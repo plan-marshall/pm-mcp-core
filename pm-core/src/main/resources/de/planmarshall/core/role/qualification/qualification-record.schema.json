@@ -38,7 +38,7 @@
     },
     "warm_fresh_gap": { "type": ["number", "null"], "description": "The largest, over the topics, of the topic's fresh agreement minus its warm agreement in percentage points; null when only one form was graded." },
     "ungraded": { "type": "integer", "minimum": 0, "description": "Items whose judge task closed lost, or whose item task ended for a reason of the runtime (role_unavailable, withdrawn); excluded from the agreement. A record with ungraded > 0 qualifies no form." },
-    "judge_check": { "type": "string", "enum": ["passed", "failed"], "description": "The result of the judge instrument check the grading's judge ran (model-work/01, Judge Instrument Check); absent where no check ran (while the corpus holds no topic judge/), and in every record written before this member existed. It blocks no grading." },
+    "judge_check": { "type": "string", "enum": ["passed"], "description": "The result of the judge instrument check the grading's judge ran (model-work/01, Judge Instrument Check); absent where no check ran (while the corpus holds no topic judge/), and in every record written before this member existed. While the corpus holds the topic judge/, a check that failed or has no verdict refuses the grading judge_unfit and writes no record, so a record carries only 'passed'." },
     "graded_at": { "type": "string", "format": "date-time" },
     "items": {
       "type": "array",
