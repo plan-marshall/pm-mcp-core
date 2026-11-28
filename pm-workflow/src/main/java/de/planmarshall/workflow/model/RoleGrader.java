@@ -49,13 +49,14 @@ import org.jspecify.annotations.Nullable;
  * The grading run of one role's configuration (Model Work § Grading; § Judge Instrument Check; § Corpus Sources).
  * <p>
  * A run starts only on the operator's consent, and never on a failed corpus import. It validates the judge as an
- * instrument first — running or rerunning the check when no current record carries a verdict, and recording the result
- * in the record — and refuses {@code scorer_not_independent} when the judge runs the graded model or a declared sibling.
- * While the corpus holds a {@code judge/} item the check gates the grading: a check that failed, and one without a
- * verdict, refuse it with {@code judge_unfit}, and a grading whose corpus holds no {@code judge/} item records no
- * result at all. Every item of the role's topics is then offered to the graded configuration in the fresh form and,
- * unless the role is a {@code zero_tool} role, in the warm form; the screener's items are offered as often as its
- * profile says, each in its own worker.
+ * instrument first — running the check when no current record is bound to the judge's qualification digest and the
+ * corpus revision, and recording its result in the record — and refuses {@code scorer_not_independent} when the judge
+ * runs the graded model or a declared sibling. While the corpus holds a {@code judge/} item the check gates the
+ * grading: a check that failed, and one without a verdict, refuse it with {@code judge_unfit}; the grading never runs
+ * such a check again, the caller does. A grading whose corpus holds no {@code judge/} item records no result at all.
+ * Every item of the role's topics is then offered to the graded configuration in the fresh form and, unless the role is
+ * a {@code zero_tool} role, in the warm form; the screener's items are offered as often as its profile says, each in its
+ * own worker.
  * <p>
  * A closed answer is scored deterministically; a rubric answer goes to a task of the judge role. A lost answer or judge
  * task leaves the item ungraded. The next run reuses every graded item of the same digest and corpus revision and
@@ -165,9 +166,11 @@ public final class RoleGrader {
 
     /**
      * Runs or reads the judge instrument check and decides what it does to the grading. While the corpus holds a
-     * {@code judge/} item the check gates the grading: a check that failed refuses it, and so does a check without a
-     * verdict (an answer a lost judge task left unscored), which the grading runs again first. A record the check did
-     * not run (the corpus holds no {@code judge/} item) is a result of {@code null}, whatever a stored record holds.
+     * {@code judge/} item the check gates the grading: a check that does not pass — one that failed, and one without a
+     * verdict (an answer left unscored) — refuses it, and the grading never runs such a check again; the caller runs the
+     * check again and stores it. Only a record that is absent, or stale for this judge and corpus revision, is measured
+     * by the grading. A record the check did not run (the corpus holds no {@code judge/} item) is a result of
+     * {@code null}, whatever a stored record holds.
      *
      * @param plan a grading plan
      * @return the result the record carries, or the refusal of the grading
@@ -180,14 +183,10 @@ public final class RoleGrader {
         var judge = plan.judge().role();
         var digest = judge.qualificationDigest();
         var stored = judgeChecks.lookup().orElse(null);
-        if (stored != null) {
-            var verdict = JudgeCheck.Verdict.of(stored, digest, plan.corpusRevision());
-            if (verdict.passes()) {
-                return new JudgeCheckOutcome.Checked(QualificationRecord.JudgeCheckResult.PASSED);
-            }
-            if (stored.current(digest, plan.corpusRevision())) {
-                return unfit(stored);
-            }
+        if (stored != null && stored.current(digest, plan.corpusRevision())) {
+            return JudgeCheck.Verdict.of(stored, digest, plan.corpusRevision()).passes()
+                    ? new JudgeCheckOutcome.Checked(QualificationRecord.JudgeCheckResult.PASSED)
+                    : unfit(stored);
         }
         var checkRecord = instrumentCheck.run(judge, plan.judge().items(), plan.corpusRevision());
         judgeChecks.write(checkRecord);

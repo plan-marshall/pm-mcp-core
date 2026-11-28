@@ -239,8 +239,9 @@ the blind prompt — and records the two accuracies and the baseline; `JudgeChec
 oracle exceeds the baseline and the blind accuracy by the margin and nothing is unscored. While the corpus holds the
 topic `judge/` the check gates the grading: a check that failed, and one without a verdict (an answer left unscored,
 `JudgeCheck.Record.hasVerdict()`), refuse it with `GradingOutcome.Refused.JUDGE_UNFIT` and write no qualification
-record, and a stored check that is stale or verdict-less is run again before it decides. A corpus without a `judge/` item
-runs no check and records no result at all. The conformance harness keeps its own `judge_unchecked` refusal.
+record; the grading never runs such a check again, the caller does. A stored check that is stale for the judge's digest
+or the corpus revision is measured by the next grading, and a corpus without a `judge/` item runs no check and records no
+result at all. The conformance harness keeps its own `judge_unchecked` refusal.
 
 == Invariants and Failure Modes
 

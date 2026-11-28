@@ -15,8 +15,9 @@ import java.util.Optional;
  * The judge check record a grading reads before it offers a rubric item (Model Work § Judge Instrument Check): the
  * project set's {@code qualification/judge-check.json}. A lookup that finds no record answers empty and the grading runs
  * the check first. A lookup does not test the record against the current judge digest or corpus revision; the caller
- * applies {@link JudgeCheck.Verdict#of}: a passing verdict is reused, a current record whose every answer is scored and
- * whose verdict fails refuses the grading, and only a stale or verdict-less record is run again.
+ * applies {@link JudgeCheck.Verdict#of}: a passing verdict is reused, a current record that does not pass refuses the
+ * grading — whether it failed or carries no verdict — and only a record that is stale for the current judge digest and
+ * corpus revision is measured again.
  *
  * @since 0.1
  */
