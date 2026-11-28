@@ -90,6 +90,14 @@ public final class JudgeCheck {
             }
         }
 
+        /**
+         * @return whether the record carries a verdict: a judge task that closed {@code lost} leaves its answer unscored
+         *         and the check without one
+         */
+        public boolean hasVerdict() {
+            return unscored == 0;
+        }
+
         private static void require(BigDecimal value, String field) {
             Objects.requireNonNull(value, field);
             if (value.signum() < 0 || value.compareTo(BigDecimal.valueOf(100)) > 0) {

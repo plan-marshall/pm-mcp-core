@@ -51,8 +51,9 @@ import org.jspecify.annotations.Nullable;
  * A run starts only on the operator's consent, and never on a failed corpus import. It validates the judge as an
  * instrument first — running the check when the project holds no valid record for the judge's qualification digest and
  * the corpus revision and recording its result in the record — and refuses {@code scorer_not_independent} when the
- * judge runs the graded model or a declared sibling. The check blocks no grading: a failed check is recorded and
- * reported, and a grading whose corpus holds no {@code judge/} item records no result at all. Every item of the
+ * judge runs the graded model or a declared sibling. While the corpus holds a {@code judge/} item the check gates the
+ * grading: a check that failed, and one without a verdict, refuse it with {@code judge_unfit}, and a grading whose
+ * corpus holds no {@code judge/} item records no result at all. Every item of the
  * role's topics is then offered to the graded configuration in the fresh form and, unless the role is a
  * {@code zero_tool} role, in the warm form; the screener's items are offered as often as its profile says, each in its
  * own worker.
@@ -125,6 +126,13 @@ public final class RoleGrader {
             return refused(GradingOutcome.Refused.NO_TOPICS, "the corpus holds no item for the role");
         }
         var judgeCheck = judgeCheck(plan);
+        QualificationRecord.@Nullable JudgeCheckResult judgeCheckResult;
+        switch (judgeCheck) {
+            case JudgeCheckOutcome.Checked checked -> judgeCheckResult = checked.result();
+            case JudgeCheckOutcome.Unfit unfit -> {
+                return refused(GradingOutcome.Refused.JUDGE_UNFIT, unfit.detail());
+            }
+        }
         var runs = GradingOffer.runs(plan);
         // pm-core boundary: GradingPlan.previous() is nullable and filtered here, once
         var recorded = plan.previous();
@@ -146,7 +154,7 @@ public final class RoleGrader {
         var entry = QualificationRecord.builder().role(name).qualificationDigest(role.qualificationDigest())
                 .configuration(GradedConfiguration.of(role)).corpusRevision(plan.corpusRevision())
                 .missedSources(missedSources(plan)).forms(forms).warmFreshGap(warmFreshGap(forms).orElse(null))
-                .judgeCheck(judgeCheck)
+                .judgeCheck(judgeCheckResult)
                 .ungraded(ungraded(results)).gradedAt(clock.instant()).items(results).build();
         records.write(entry);
         return new GradingOutcome.Graded(entry);
@@ -157,31 +165,83 @@ public final class RoleGrader {
     }
 
     /**
-     * Runs or reads the judge instrument check and reports its result. The check blocks no grading: a record the check
-     * did not run (the corpus holds no {@code judge/} item) answers {@code null}, and a failed check answers
-     * {@link QualificationRecord.JudgeCheckResult#FAILED}, which the record carries beside the measurements.
+     * Runs or reads the judge instrument check and decides what it does to the grading. While the corpus holds a
+     * {@code judge/} item the check gates the grading: a check that failed refuses it, and so does a check without a
+     * verdict (an answer a lost judge task left unscored), which the grading runs again first. A record the check did
+     * not run (the corpus holds no {@code judge/} item) is a result of {@code null}, whatever a stored record holds.
      *
      * @param plan a grading plan
-     * @return the check's result; {@code null} where no check ran
+     * @return the result the record carries, or the refusal of the grading
      */
-    private QualificationRecord.@Nullable JudgeCheckResult judgeCheck(GradingPlan plan) {
+    private JudgeCheckOutcome judgeCheck(GradingPlan plan) {
         if (plan.judge().items().isEmpty()) {
             // The corpus holds no judge item: no check can run, so no result is recorded, whatever a stored record holds.
-            return null;
+            return new JudgeCheckOutcome.Checked(null);
         }
         var judge = plan.judge().role();
         var digest = judge.qualificationDigest();
         var stored = judgeChecks.lookup().orElse(null);
-        var verdict = stored == null ? null : JudgeCheck.Verdict.of(stored, digest, plan.corpusRevision());
-        if (verdict != null && verdict.passes()) {
-            return QualificationRecord.JudgeCheckResult.PASSED;
+        if (stored != null) {
+            var verdict = JudgeCheck.Verdict.of(stored, digest, plan.corpusRevision());
+            if (verdict.passes()) {
+                return new JudgeCheckOutcome.Checked(QualificationRecord.JudgeCheckResult.PASSED);
+            }
+            if (decides(stored, digest, plan.corpusRevision())) {
+                return unfit(stored);
+            }
         }
         var checkRecord = instrumentCheck.run(judge, plan.judge().items(), plan.corpusRevision());
         judgeChecks.write(checkRecord);
-        var checked = JudgeCheck.Verdict.of(checkRecord, digest, plan.corpusRevision());
-        return checked.passes()
-                ? QualificationRecord.JudgeCheckResult.PASSED
-                : QualificationRecord.JudgeCheckResult.FAILED;
+        return JudgeCheck.Verdict.of(checkRecord, digest, plan.corpusRevision()).passes()
+                ? new JudgeCheckOutcome.Checked(QualificationRecord.JudgeCheckResult.PASSED)
+                : unfit(checkRecord);
+    }
+
+    /**
+     * @param record         a stored check
+     * @param digest         the judge's current qualification digest
+     * @param corpusRevision the shipped corpus revision
+     * @return whether the stored check speaks for this grading: its digest and corpus revision are current and every
+     *         answer is scored, so its failure is a measurement and neither a stale nor a verdict-less record
+     */
+    private static boolean decides(JudgeCheck.Record record, String digest, String corpusRevision) {
+        return record.hasVerdict() && record.qualificationDigest().equals(digest)
+                && record.corpusRevision().equals(corpusRevision);
+    }
+
+    /**
+     * @param record the check that refuses the grading
+     * @return the refusal, its detail naming whether the check failed or has no verdict
+     */
+    private static JudgeCheckOutcome unfit(JudgeCheck.Record record) {
+        return new JudgeCheckOutcome.Unfit(record.hasVerdict()
+                ? "the judge check failed: oracle %s, blind %s, constant baseline %s".formatted(
+                        record.oracleAccuracy().toPlainString(), record.blindAccuracy().toPlainString(),
+                        record.constantBaseline().toPlainString())
+                : "the judge check has no verdict: %d of its answers are unscored".formatted(record.unscored()));
+    }
+
+    /**
+     * What the judge instrument check does to a grading: the result the record carries, or the refusal of the grading.
+     */
+    private sealed interface JudgeCheckOutcome {
+
+        /**
+         * @param result the result the record carries; {@code null} where no check ran
+         */
+        record Checked(QualificationRecord.@Nullable JudgeCheckResult result) implements JudgeCheckOutcome {
+        }
+
+        /**
+         * @param detail what the check found, named in the refusal
+         */
+        record Unfit(String detail) implements JudgeCheckOutcome {
+
+            /** @throws NullPointerException if the detail is {@code null} */
+            public Unfit {
+                Objects.requireNonNull(detail, "detail");
+            }
+        }
     }
 
     private List<QualificationRecord.ItemResult> gradeForm(GradingPlan plan, RoleTopics topics, RoleForm form,
