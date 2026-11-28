@@ -38,14 +38,14 @@ state finalize.create-pr
             completes default:create-pr as done
 
 state finalize.merge-gate
-    auto test.gate-entry
-        pr_merged -> finalize.land
-            completes default:branch-cleanup as done
-        not_pr_merged -> finalize.merge
+    auto test.proceed
+        done -> finalize.merge
 
 state finalize.merge
     auto test.merge
         merged -> finalize.land
+            completes default:branch-cleanup as done
+        pr_merged -> finalize.land
             completes default:branch-cleanup as done
         not_merged -> finalize.hand-back
 

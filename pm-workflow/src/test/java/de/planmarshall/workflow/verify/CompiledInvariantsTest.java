@@ -178,7 +178,7 @@ class CompiledInvariantsTest {
     class CleanupOnTheGateEntryOutcome {
 
         @Test
-        @DisplayName("a gate-entry transition on pr_merged that does not complete the cleanup is reported")
+        @DisplayName("a merge transition on pr_merged that does not complete the cleanup is reported")
         void prMergedWithoutTheCleanupIsReported() {
             var mutation = new Mutation("the gate-entry outcome without the cleanup", FINALIZE_FILE,
                     "        pr_merged -> finalize.land\n            completes default:branch-cleanup as done",
@@ -191,13 +191,13 @@ class CompiledInvariantsTest {
 
             assertAll("the gate-entry outcome owes the cleanup",
                     () -> assertTrue(found.stream().anyMatch(violation -> violation.id() == InvariantId.INV_FIN_6
-                                    && "finalize.merge-gate".equals(violation.stateId())
+                                    && "finalize.merge".equals(violation.stateId())
                                     && violation.location().line() == expectedLine),
                             "INV-FIN-6 reports the pr_merged transition"));
         }
 
         @Test
-        @DisplayName("a gate-entry transition on pr_merged that completes the cleanup passes beside the merged one")
+        @DisplayName("a merge transition on pr_merged that completes the cleanup passes beside the merged one")
         void prMergedWithTheCleanupPasses() {
             var unit = InvariantFixtures.defaultUnits().get("phase-6-finalize");
             var rules = InvariantFixtures.validator().verify(unit);
@@ -211,7 +211,8 @@ class CompiledInvariantsTest {
                                     .filter(violation -> violation.id() == InvariantId.INV_FIN_6).toList(),
                             "INV-FIN-6 accepts the pr_merged transition"),
                     () -> assertTrue(InvariantFixtures.read(FINALIZE_FILE)
-                                    .contains("merged -> finalize.land\n            completes default:branch-cleanup"),
+                                    .contains("\n        merged -> finalize.land\n"
+                                            + "            completes default:branch-cleanup"),
                             "the fixture keeps the merged transition's completion"));
         }
 
@@ -710,8 +711,8 @@ class CompiledInvariantsTest {
         @Test
         @DisplayName("a merge gate that routes spend_overrun to the hand-back, calling no remediation unit, passes INV-FIN-5")
         void mergeGateOverrunNeedsNoRemediationCall() {
-            var found = checkMutatedPlanUnit(FINALIZE_FILE, "        not_pr_merged -> finalize.merge\n",
-                    "        not_pr_merged -> finalize.merge\n        spend_overrun -> finalize.hand-back\n");
+            var found = checkMutatedPlanUnit(FINALIZE_FILE, "        done -> finalize.merge\n",
+                    "        done -> finalize.merge\n        spend_overrun -> finalize.hand-back\n");
 
             assertEquals(List.of(), found.stream().filter(violation -> violation.id() == InvariantId.INV_FIN_5)
                     .toList(), "the hand-back route needs no remediation call");
