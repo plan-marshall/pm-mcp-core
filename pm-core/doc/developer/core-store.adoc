@@ -957,8 +957,10 @@ sets `claim{plan_id, claimed_at}`; `release` clears it and does not retire the l
 the verdict `applied` and clears the claim, so the plan stays the author in `retired.by`, which is what reach is computed
 from
 (link:../adr/core-store/076-the-end-of-a-claim-clears-the-claim-and-keeps-the-retirement.adoc[ADR core-store/076]).
-The release and the end are authorized by the durable `claim.plan_id` alone, never by their
-argument (R14 (2)); a transition that does not act returns `Unavailable` with the state it found — the resolution states,
+The release is authorized by the durable `claim.plan_id` alone, never by its argument (R14 (2)); the end acts on that
+claim and on an unclaimed lesson, which the epic queue's reconciliation of a handed-back plan retires `applied` after the
+pull request was observed merged, and refuses a claim of another plan. A transition that does not act returns
+`Unavailable` with the state it found — the resolution states,
 `claimed` with the claiming plan, `retired` and `unclaimed`
 (link:../adr/core-store/065-the-vocabulary-of-the-unavailable-states.adoc[ADR core-store/065]) — and a repeated end
 reports the retirement without writing.
