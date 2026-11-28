@@ -362,13 +362,22 @@ final class GraderFixtures {
     /** The scripted judge, which scores against the reference like a good instrument. */
     static final class Judge implements JudgeScorer {
 
-        private final List<JudgePrompt> prompts = new ArrayList<>();
-        private Function<JudgePrompt, Optional<BigDecimal>> score =
+        /** The default scoring: a judge that follows the reference. */
+        private static final Function<JudgePrompt, Optional<BigDecimal>> FOLLOWS_REFERENCE =
                 prompt -> Optional.of(prompt.reference() == null ? BigDecimal.ZERO
                         : prompt.reference().equals(prompt.answer()) ? BigDecimal.ONE : BigDecimal.ZERO);
 
+        private final List<JudgePrompt> prompts = new ArrayList<>();
+        private Function<JudgePrompt, Optional<BigDecimal>> score = FOLLOWS_REFERENCE;
+
         Judge scores(Function<JudgePrompt, Optional<BigDecimal>> score) {
             this.score = score;
+            return this;
+        }
+
+        /** @return the judge scoring against the reference again, as it does until a test scripts another answer */
+        Judge followsReference() {
+            this.score = FOLLOWS_REFERENCE;
             return this;
         }
 

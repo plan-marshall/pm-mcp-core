@@ -9,6 +9,7 @@
  */
 package de.planmarshall.workflow.model;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -215,21 +216,63 @@ class RoleGraderTest {
         }
 
         @Test
-        @DisplayName("a judge that does not follow the reference is recorded failed and the grading still runs")
-        void judgeUnchecked() {
+        @DisplayName("a judge that does not follow the reference refuses the grading judge_unfit")
+        void judgeUnfit() {
             var fixtures = new Fixtures();
             fixtures.judge.scores(prompt -> Optional.of(BigDecimal.ONE));
             var plan = plan(fixtures, GraderFixtures.complete());
 
+            var refused = assertInstanceOf(GradingOutcome.Refused.class,
+                    fixtures.grader.grade(plan, GradingConsent.GRANTED),
+                    "a judge off the reference refuses the run");
+
+            assertAll(
+                    () -> assertEquals(GradingOutcome.Refused.JUDGE_UNFIT, refused.reason(),
+                            "the refusal names the unfit judge"),
+                    () -> assertTrue(fixtures.harness.offered().isEmpty(), "a refused run offers no item"),
+                    () -> assertEquals(Optional.empty(), fixtures.store.lookup(GraderFixtures.ROLE),
+                            "a refused run writes no record"));
+        }
+
+        @Test
+        @DisplayName("a check without a verdict refuses the grading judge_unfit")
+        void judgeCheckWithoutVerdict() {
+            var fixtures = new Fixtures();
+            fixtures.judge.scores(prompt -> Optional.empty());
+            var plan = plan(fixtures, GraderFixtures.complete());
+
+            var refused = assertInstanceOf(GradingOutcome.Refused.class,
+                    fixtures.grader.grade(plan, GradingConsent.GRANTED),
+                    "a check without a verdict refuses the run");
+
+            assertAll(
+                    () -> assertEquals(GradingOutcome.Refused.JUDGE_UNFIT, refused.reason(),
+                            "the refusal names the judge check"),
+                    () -> assertTrue(fixtures.harness.offered().isEmpty(), "a refused run offers no item"),
+                    () -> assertEquals(Optional.empty(), fixtures.store.lookup(GraderFixtures.ROLE),
+                            "a refused run writes no record"));
+        }
+
+        @Test
+        @DisplayName("a check that is run again with a verdict lets the next grading proceed")
+        void judgeCheckRunAgain() {
+            var fixtures = new Fixtures();
+            fixtures.judge.scores(prompt -> Optional.empty());
+            var plan = plan(fixtures, GraderFixtures.complete());
+            var refused = assertInstanceOf(GradingOutcome.Refused.class,
+                    fixtures.grader.grade(plan, GradingConsent.GRANTED),
+                    "the verdict-less check refuses the first run");
+            fixtures.judge.followsReference();
+
             var graded = assertInstanceOf(GradingOutcome.Graded.class,
                     fixtures.grader.grade(plan, GradingConsent.GRANTED),
-                    "a judge off the reference no longer refuses the run");
+                    "the rerun of the check lifts the refusal");
 
-            assertEquals(QualificationRecord.JudgeCheckResult.FAILED, graded.entry().judgeCheck(),
-                    "the record names the failed instrument check");
-            assertEquals(4, fixtures.harness.offered().size(), "the items are offered all the same");
-            assertEquals(Optional.of(graded.entry()), fixtures.store.lookup(GraderFixtures.ROLE),
-                    "the grading writes its record");
+            assertAll(
+                    () -> assertEquals(GradingOutcome.Refused.JUDGE_UNFIT, refused.reason(),
+                            "the first run is refused judge_unfit"),
+                    () -> assertEquals(QualificationRecord.JudgeCheckResult.PASSED,
+                            graded.entry().judgeCheck(), "the record carries the passed check"));
         }
 
         @Test
@@ -266,16 +309,24 @@ class RoleGraderTest {
         void judgeCheckReused() {
             var fixtures = new Fixtures();
             var plan = plan(fixtures, GraderFixtures.complete());
-            fixtures.grader.grade(plan, GradingConsent.GRANTED);
+            var first = assertInstanceOf(GradingOutcome.Graded.class,
+                    fixtures.grader.grade(plan, GradingConsent.GRANTED),
+                    "the passing check grades the first run");
             var writes = fixtures.judgeChecks.writes();
             var prompts = fixtures.judge.prompts().size();
             fixtures.harness.offered().clear();
 
             fixtures.grader.grade(plan, GradingConsent.GRANTED);
 
-            assertEquals(writes, fixtures.judgeChecks.writes(), "the reused check writes nothing again");
-            assertEquals(prompts, fixtures.judge.prompts().size(), "the reused check asks the judge nothing");
-            assertEquals(4, fixtures.harness.offered().size(), "both items are offered in both forms");
+            assertAll(
+                    () -> assertEquals(QualificationRecord.JudgeCheckResult.PASSED,
+                            first.entry().judgeCheck(), "the record carries the passed check"),
+                    () -> assertEquals(writes, fixtures.judgeChecks.writes(),
+                            "the reused check writes nothing again"),
+                    () -> assertEquals(prompts, fixtures.judge.prompts().size(),
+                            "the reused check asks the judge nothing"),
+                    () -> assertEquals(4, fixtures.harness.offered().size(),
+                            "both items are offered in both forms"));
         }
 
         @Test

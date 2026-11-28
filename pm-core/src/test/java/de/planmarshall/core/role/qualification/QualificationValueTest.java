@@ -77,6 +77,20 @@ class QualificationValueTest {
                 "an unknown judge label is empty");
         assertEquals(Optional.empty(), RoleForm.fromWireName("none"),
                 "an unknown form name is empty");
+        for (var result : QualificationRecord.JudgeCheckResult.values()) {
+            assertEquals(Optional.of(result), QualificationRecord.JudgeCheckResult.fromWireName(
+                            result.wireName()),
+                    "the judge check result round-trips");
+        }
+    }
+
+    // The refusal code is the wire contract of the specification (model-work/01, Judge Instrument Check), so it is a
+    // literal here
+    @Test
+    @DisplayName("the judge check's refusal code is the wire contract judge_unfit")
+    void judgeUnfitCode() {
+        assertEquals("judge_unfit", GradingOutcome.Refused.JUDGE_UNFIT,
+                "the refusal code is judge_unfit");
     }
 
     @Test
