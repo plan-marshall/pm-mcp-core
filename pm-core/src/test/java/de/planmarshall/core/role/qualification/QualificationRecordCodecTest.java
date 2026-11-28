@@ -68,26 +68,21 @@ class QualificationRecordCodecTest {
                         "the canonical text is stable on rewrite"));
     }
 
+    // The value 'failed' is the wire contract the record no longer admits, so the document is a literal
     @Test
-    @DisplayName("a failed judge check round-trips beside the measurements")
-    void failedJudgeCheck() {
-        var base = fullRecord();
-        var failed = QualificationRecord.builder().role(base.role())
-                .qualificationDigest(base.qualificationDigest()).configuration(base.configuration())
-                .corpusRevision(base.corpusRevision()).missedSources(base.missedSources()).forms(base.forms())
-                .warmFreshGap(base.warmFreshGap()).ungraded(base.ungraded())
-                .judgeCheck(QualificationRecord.JudgeCheckResult.FAILED).gradedAt(base.gradedAt())
-                .items(base.items()).build();
+    @DisplayName("a stored record marked judge_check 'failed' is refused, naming the member and the value")
+    void failedJudgeCheckIsRefused() {
+        var file = directory.resolve("failed.json");
+        var document = text().replace("\"judge_check\":\"passed\"", "\"judge_check\":\"failed\"")
+                .getBytes(StandardCharsets.UTF_8);
 
-        var read = QualificationRecordCodec.read(directory.resolve("failed.json"),
-                QualificationRecordCodec.write(failed));
+        var refused = assertThrows(StoreRefusal.class, () -> QualificationRecordCodec.read(file, document),
+                "a record marked with a failed check is refused whole");
 
         assertAll(
-                () -> assertEquals(QualificationRecord.JudgeCheckResult.FAILED, read.judgeCheck(),
-                        "the failed result is read back"),
-                () -> assertTrue(new String(QualificationRecordCodec.write(read), StandardCharsets.UTF_8)
-                        .contains("\"judge_check\":\"failed\""),
-                        "the failed result is written"));
+                () -> assertEquals(file, refused.file(), "the refusal names the record file"),
+                () -> assertTrue(refused.getMessage().contains("judge_check"), "the refusal names the member"),
+                () -> assertTrue(refused.getMessage().contains("failed"), "the refusal names the value"));
     }
 
     @Test
