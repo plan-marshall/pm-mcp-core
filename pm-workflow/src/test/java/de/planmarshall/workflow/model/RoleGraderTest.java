@@ -245,11 +245,12 @@ class RoleGraderTest {
         }
 
         @Test
-        @DisplayName("a check without a verdict refuses the grading judge_unfit")
+        @DisplayName("a stored check without a verdict refuses the grading and is not run again")
         void judgeCheckWithoutVerdict() {
             var fixtures = new Fixtures();
-            fixtures.judge.scores(prompt -> Optional.empty());
+            fixtures.judgeChecks.holds(GraderFixtures.verdictlessJudgeCheck(GraderFixtures.CORPUS_REVISION));
             var plan = plan(fixtures, GraderFixtures.complete());
+            var prompts = fixtures.judge.prompts().size();
 
             var refused = assertInstanceOf(GradingOutcome.Refused.class,
                     fixtures.grader.grade(plan, GradingConsent.GRANTED),
@@ -260,25 +261,27 @@ class RoleGraderTest {
                             "the refusal names the judge check"),
                     () -> assertTrue(refused.detail().contains("no verdict"),
                             "the detail names the missing verdict"),
+                    () -> assertEquals(prompts, fixtures.judge.prompts().size(),
+                            "the grading does not run the check again"),
                     () -> assertTrue(fixtures.harness.offered().isEmpty(), "a refused run offers no item"),
                     () -> assertEquals(Optional.empty(), fixtures.store.lookup(GraderFixtures.ROLE),
                             "a refused run writes no record"));
         }
 
         @Test
-        @DisplayName("a check that is run again with a verdict lets the next grading proceed")
-        void judgeCheckRunAgain() {
+        @DisplayName("the caller's new check lets the next grading proceed once it carries a verdict")
+        void judgeCheckLiftedByANewCheck() {
             var fixtures = new Fixtures();
-            fixtures.judge.scores(prompt -> Optional.empty());
+            fixtures.judgeChecks.holds(GraderFixtures.verdictlessJudgeCheck(GraderFixtures.CORPUS_REVISION));
             var plan = plan(fixtures, GraderFixtures.complete());
             var refused = assertInstanceOf(GradingOutcome.Refused.class,
                     fixtures.grader.grade(plan, GradingConsent.GRANTED),
                     "the verdict-less check refuses the first run");
-            fixtures.judge.followsReference();
+            fixtures.judgeChecks.holds(GraderFixtures.passingJudgeCheck());
 
             var graded = assertInstanceOf(GradingOutcome.Graded.class,
                     fixtures.grader.grade(plan, GradingConsent.GRANTED),
-                    "the rerun of the check lifts the refusal");
+                    "the caller's check with a verdict lifts the refusal");
 
             assertAll(
                     () -> assertEquals(GradingOutcome.Refused.JUDGE_UNFIT, refused.reason(),
