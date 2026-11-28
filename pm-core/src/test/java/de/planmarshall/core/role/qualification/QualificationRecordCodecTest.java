@@ -72,7 +72,7 @@ class QualificationRecordCodecTest {
     @Test
     @DisplayName("a stored record marked judge_check 'failed' is refused, naming the member and the value")
     void failedJudgeCheckIsRefused() {
-        var file = directory.resolve("failed.json");
+        var file = directory.resolve("record.json");
         var document = text().replace("\"judge_check\":\"passed\"", "\"judge_check\":\"failed\"")
                 .getBytes(StandardCharsets.UTF_8);
 
@@ -82,7 +82,8 @@ class QualificationRecordCodecTest {
         assertAll(
                 () -> assertEquals(file, refused.file(), "the refusal names the record file"),
                 () -> assertTrue(refused.getMessage().contains("judge_check"), "the refusal names the member"),
-                () -> assertTrue(refused.getMessage().contains("failed"), "the refusal names the value"));
+                () -> assertTrue(refused.getMessage().contains("undeclared value 'failed'"),
+                        "the refusal names the undeclared value"));
     }
 
     @Test

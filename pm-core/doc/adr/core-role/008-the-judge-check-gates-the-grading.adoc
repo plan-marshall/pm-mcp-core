@@ -59,8 +59,9 @@ item of the role is offered and before its qualification record is written:
 
 == Consequences
 
-* A refused grading writes nothing, so a role that holds no valid record stays unqualified and the conservative fallback
-  applies to it exactly as to any unqualified role; a valid record an earlier grading wrote still qualifies its role.
+* A refused grading writes no qualification record — the check record is written where the check runs — so a role that
+  holds no valid record stays unqualified and the conservative fallback applies to it exactly as to any unqualified role;
+  a valid record an earlier grading wrote still qualifies its role.
 * A changed judge configuration or corpus revision makes the stored check stale, so the next grading runs it again.
 * The qualification record carries `passed` or nothing. A document an older build wrote with `failed` is refused at its
   next read rather than migrated (pre-1.0, R13).
