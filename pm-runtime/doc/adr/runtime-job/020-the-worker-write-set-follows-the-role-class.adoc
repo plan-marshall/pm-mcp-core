@@ -16,7 +16,8 @@ The job runtime specification gives a worker a write set by its role class
 Confinement], the write-access items on the project root and on `write_paths`): a `writer` writes only the worktree of
 the plan its task serves and the project's `.marshall/local/temp/`, and a `read_only` worker and the worker of a chat
 write no path of the project; a `write_paths` entry inside the project root stays writable for the build jobs and
-`writer` workers only. A writer therefore never writes the main checkout or another plan's worktree.
+`writer` workers only. Confinement therefore grants a writer neither the project root itself nor another plan's
+worktree; the `write_paths` entries inside the root and a plan worktree below it stay the exceptions.
 
 `JobConfinementComposer.forJob` composed the same write set for every kind: the project root, every `write_paths`
 entry, the system temporary directory and the device nodes, plus the kind's extras

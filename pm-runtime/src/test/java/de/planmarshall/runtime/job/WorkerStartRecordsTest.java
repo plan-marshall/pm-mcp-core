@@ -111,9 +111,10 @@ class WorkerStartRecordsTest {
     void workerStartRefusesMismatchedRoleClass() {
         var launch = workerLaunch();
         var other = launch.roleClass() == RoleClass.READ_ONLY ? RoleClass.WRITER : RoleClass.READ_ONLY;
+        var workingDirectory = launch.workingDirectory();
 
         var refusal = assertThrows(IllegalArgumentException.class,
-                () -> startOf(launch, other, launch.workingDirectory()),
+                () -> startOf(launch, other, workingDirectory),
                 "a role class differing from the launch is refused");
 
         assertTrue(refusal.getMessage().contains("roleClass"), "the refusal names the role class");
@@ -124,9 +125,10 @@ class WorkerStartRecordsTest {
     void workerStartRefusesRelativePlanWorktree() {
         var launch = workerLaunch();
         var relative = Path.of(Generators.letterStrings(1, 20).next());
+        var roleClass = launch.roleClass();
 
         var refusal = assertThrows(IllegalArgumentException.class,
-                () -> startOf(launch, launch.roleClass(), relative), "a relative plan worktree is refused");
+                () -> startOf(launch, roleClass, relative), "a relative plan worktree is refused");
 
         assertTrue(refusal.getMessage().contains("planWorktree"), "the refusal names the plan worktree");
     }
