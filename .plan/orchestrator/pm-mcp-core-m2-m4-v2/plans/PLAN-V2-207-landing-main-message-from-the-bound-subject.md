@@ -55,7 +55,7 @@ Two deliverables, about 6 files, no split needed.
 - OBSERVED: `GitResolveMessagePrimitiveCallSiteTest.java:43-53, 71-91` build the expected message from `prTitle` and `body`; `provider-git-primitive.adoc:193` lists `finalize.land-main` with `prTitle`.
   - verdict: corroborated | checked_at: 115d5987ff625e790ef49df7d2bf2c4163c5870a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: GitResolveMessagePrimitiveCallSiteTest.java:43-53 (prTitle/body, expected prTitle + "\n\n" + body) and :71-91 (variants subjectOnly with prTitle); provider-git-primitive.adoc:193 lists finalize.land-main (prTitle, optional body).
 - OBSERVED (the doc review): the call site now runs `step_or_fallback` with `message = slot.landing_message`; the server appends the server sections as the body; the `ADR_RENUMBERING` call site stays.
-  - verdict: corroborated | checked_at: 115d5987ff625e790ef49df7d2bf2c4163c5870a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Spec text: workflow-dsl/06-reusable-sub-workflows.adoc:270 'only finalize.land-main binds message = slot.landing_message ... the server appends the server sections as the body', :269 keeps the ADR renumbering call site; state-catalogue/05:62 step_or_fallback uses the bound message; code still has ADR_RENUMBERING (:266).
+  - verdict: corroborated | checked_at: 0a47c6ca4360558c4948f5b7e8e15313a80140d2 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: 06-reusable-sub-workflows.adoc:271 carries the sentence (was :270); the ADR renumbering call site stays
 - HYPOTHESIS: `CommitMessages.validate` accepts a landing subject of the shape the task writes (it validates every bound message); confirm at the class.
   - verdict: corroborated | checked_at: 115d5987ff625e790ef49df7d2bf2c4163c5870a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: GitResolveMessagePrimitive.java:140 'if (!CommitMessages.validate(message).isEmpty())' validates the resolved message; CommitMessages.validate (:73ff) applies ConventionalCommitValidator, length, surrogate, control and Co-Authored-By rules, so a Conventional Commit subject passes.
 - HYPOTHESIS: the assembly has no binding of this call site yet (the call-site table is bound by the assembly, the primitive reads no store); grep `plan-marshall-mcp` at the outline.
@@ -85,3 +85,8 @@ Not surface (R19): `doc/plans/README.adoc`, `doc/specification/phase-workflows/0
 ## Write-Boundary
 
 The plan touches only its own repository source and tests. It creates and edits NO file under `.plan/orchestrator/` other than its own `inbox/{sender}-{seq}` message. See `persona-plan-orchestrator/standards/orchestration-model.md` § Ledger Write-Boundary.
+
+## Re-Ground Record of 2026-11-28 (cleanup, forty-seventh run, at `0a47c6ca`, BINDING over any contradicting older text of this spec)
+
+- Path correction: the entry `doc/specification/phase-workflows/06-finalize-and-merge.adoc` in the Not-surface list does not exist; the file is `doc/specification/phase-workflows/06-finalize-re-entry-and-merge.adoc`. Deliverable 2: `doc/Traceability.adoc` has no row that names `finalize.land-main`, `prTitle` or the call-site inputs (it lists `GitResolveMessagePrimitive` at `:879` and the test at `:895`); the row to edit is `doc/plans/provider-git-primitive.adoc:193`, which still lists `prTitle`. `workflow-dsl/06-reusable-sub-workflows.adoc` now carries the binding sentence at `:271`.
+- `finalize.land-message` is owned by the work package `finalize-pipeline-and-merge` (operator answer of 2026-11-28, "1").

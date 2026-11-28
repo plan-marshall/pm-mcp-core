@@ -176,3 +176,9 @@ Read by a read-only leaf at `origin/main` `3ba79c4f96dab1f6954cbaf2b5a7a145f8d45
 Binding, like every earlier record: where a claim above and this record disagree, the record is what is true at the head; the claim bullets are not rewritten. Read by read-only leaves (R21) from the head `origin/main` 115d5987; each contradicted claim is absorbed here (`rescoped: yes`).
 
 - Claim 2: At head: 80 pm-core *BuilderContractTest (HarnessVerificationBuilderContractTest new, #552), 57 pm-workflow *RecordsTest, 44 pm-runtime *RecordsTest plus config/ProviderDefaultBuilderContractTest; spec says 79 and 56. ADR 025 :71,:78,:136-137 still say 79 and 55.
+
+## Re-Ground Record of 2026-11-28 (cleanup, forty-seventh run, at `0a47c6ca`, BINDING over any contradicting older text of this spec)
+
+- Counts unchanged from the 2026-11-27 re-check: 80 `*BuilderContractTest` in `pm-core`, 57 `*RecordsTest` in `pm-workflow`, 44 in `pm-runtime`; ADRs 024, 025 and 026 are present and the next free ADR number of `doc/adr` is 034. #645, #648, #650, #651 and #654 touch nothing this spec claims.
+- **Carried here (operator pass of 2026-11-28, the standing rule "leftovers go into a staged plan"):** the other 68 baseline entries of `pm-runtime/src/test/resources/hand-written-doubles.txt` that PLAN-V2-217 leaves (it deletes 21 named ones) and the sentence of `CLAUDE.md` that still says "until PLAN-V2-125 and PLAN-V2-126 convert it" although PLAN-V2-126 shipped only its first deliverable: classify each remaining entry (convert, keep with its reason in the closed list of ADR `doc/adr/026`, or delete) and correct the sentence in this plan's own pull request. Re-count the baseline at the head before editing.
+

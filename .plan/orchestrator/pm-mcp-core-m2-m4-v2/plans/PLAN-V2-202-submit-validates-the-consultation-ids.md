@@ -95,3 +95,7 @@ Not surface (R19): `pm-workflow/doc/adr/workflow-consult/005-the-consultation-id
 ## Write-Boundary
 
 The plan touches only its own repository source and tests. It creates and edits NO file under `.plan/orchestrator/` other than its own `inbox/{sender}-{seq}` message. See `persona-plan-orchestrator/standards/orchestration-model.md` § Ledger Write-Boundary.
+
+## Re-Ground Record of 2026-11-28 (cleanup, forty-seventh run, at `0a47c6ca`, BINDING over any contradicting older text of this spec)
+
+- **Operator pass of 2026-11-28 (confidence 88):** `consultations[]` on the asking task IS the record and the answer is recorded on the asker's entry when the consultation closes (`doc/specification/store-schemas/16-task-queue.adoc:33`, `doc/specification/model-work/05-consultation.adoc:48`): the spec's question is settled, no ask-at-refine is owed for it.

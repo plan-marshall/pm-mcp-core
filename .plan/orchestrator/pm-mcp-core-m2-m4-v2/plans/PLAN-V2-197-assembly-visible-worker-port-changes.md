@@ -118,3 +118,8 @@ PLAN-V2-162 was cut at its delivered boundary. What it left are changes to ports
 ## Write-Boundary
 
 The plan touches only its own repository source and tests, and its PR in plan-marshall-mcp. It creates and edits NO file under `.plan/orchestrator/` other than its own `inbox/{sender}-{seq}` message. See `persona-plan-orchestrator/standards/orchestration-model.md` § Ledger Write-Boundary.
+
+## Re-Ground Record of 2026-11-28 (cleanup, forty-seventh run, at `0a47c6ca`, BINDING over any contradicting older text of this spec)
+
+- **Operator decision of 2026-11-28 (48(d), "1"):** change the port: `ItemTaskOffers.offer` reports why a task closed (the Model Work text stays as written, `model-work/01-roles-and-configuration.adoc:357`). The companion pull request in `plan-marshall-mcp` does not exist yet and cannot before this plan ships (the 30 newest pull requests there are docs, chore and CI; none touches the grading port); it is owed outside this repository after this plan ships.
+- #648 changed `WorkerActivityPump`, `ActivityRecorder`, `SupervisionPass`, their tests and `WorkerRecyclingTest`, and added ADR `runtime-worker/026`; this plan cites none of them; the new runtime-worker ADR of this plan is 027. The cited ports are unchanged (`SupervisorCalls.answerDelivered` stays at `:239`).
