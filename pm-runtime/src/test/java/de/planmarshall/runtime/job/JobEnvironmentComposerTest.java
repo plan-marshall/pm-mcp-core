@@ -28,7 +28,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
+import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.core.store.ProjectEnrolment.ContainerEngine;
@@ -75,7 +78,7 @@ class JobEnvironmentComposerTest {
 
     private Map<String, String> buildJob(ProjectEnrolment enrolment) {
         return composer().forJob(enrolment, new JobId(jobIds(JobId.Kind.BUILD).next()), Map.of(), null,
-                null, null, null, null, null, false);
+                null, null, null, null, null, false, null);
     }
 
     @Nested
@@ -109,7 +112,7 @@ class JobEnvironmentComposerTest {
             var job = new JobId(jobIds(JobId.Kind.BUILD).next());
 
             var environment = composer().forJob(enrolment, job, Map.of(), null, null,
-                    null, null, null, null, false);
+                    null, null, null, null, false, null);
             var store = Path.of(environment.get("MVND_DAEMON_STORAGE")).getParent();
             var confinement = new JobConfinementComposer(base, TMP, Path.of("/dev"), null)
                     .forJob(enrolment, job, List.of(), null, null, false);
@@ -196,7 +199,7 @@ class JobEnvironmentComposerTest {
 
             var environment = composer().forJob(enrolment(null, Map.of()), job, Map.of(harnessVariable, harnessValue),
                     token, "XDG_DATA_HOME", proxy, null,
-                    null, null, false);
+                    null, null, false, RoleClass.WRITER);
 
             var data = base.resolve("run/jobs").resolve(job.value()).resolve("data");
             assertAll(
@@ -208,7 +211,60 @@ class JobEnvironmentComposerTest {
                             "the data home is the job's data directory"),
                     () -> assertEquals(proxy, environment.get("HTTPS_PROXY"), "HTTPS_PROXY is the egress proxy"),
                     () -> assertEquals(proxy, environment.get("HTTP_PROXY"), "HTTP_PROXY is the egress proxy"),
-                    () -> assertEquals("", environment.get("NO_PROXY"), "NO_PROXY is empty for a worker"));
+                    () -> assertEquals("", environment.get("NO_PROXY"), "NO_PROXY is empty for a worker"),
+                    () -> assertEquals(TMP.toString(), environment.get("TMPDIR"),
+                            "a project outside /tmp keeps TMPDIR /tmp"));
+        }
+
+        @Nested
+        @DisplayName("of a project under the system temporary directory")
+        class UnderSystemTemp {
+
+            private Path systemTemp;
+            private ProjectEnrolment enrolment;
+            private JobId job;
+
+            @BeforeEach
+            void layout() {
+                systemTemp = absolute();
+                enrolment = ConfinementFixture.enrolment(systemTemp.resolve(words().next()), null, List.of(),
+                        Map.of(), List.of(ConfinementFixture.tool(toolDirectory.resolve("git").toString())));
+                job = new JobId(jobIds(JobId.Kind.LLM).next());
+            }
+
+            private Map<String, String> workerEnvironment(RoleClass roleClass) {
+                return new JobEnvironmentComposer(base, systemTemp).ofWorker(enrolment, job, Map.of(), null, null,
+                        null, roleClass);
+            }
+
+            // contract literal: the project temp directory .marshall/local/temp below the project root
+            @Test
+            @DisplayName("a writer's TMPDIR is its project temp directory, a write path of its confinement")
+            void writerUsesProjectTemp() {
+                var projectTemp = Path.of(enrolment.projectRoot()).resolve(".marshall/local/temp");
+
+                var environment = workerEnvironment(RoleClass.WRITER);
+                var confinement = new JobConfinementComposer(base, systemTemp, Path.of("/dev"), null)
+                        .forJob(enrolment, job, List.of(), RoleClass.WRITER, null, false);
+
+                assertAll(
+                        () -> assertEquals(projectTemp.toString(), environment.get("TMPDIR"),
+                                "a writer's TMPDIR is the project temp dir"),
+                        () -> assertTrue(confinement.writePaths().contains(projectTemp),
+                                "the writer's write set grants its TMPDIR"),
+                        () -> assertFalse(confinement.writePaths().contains(systemTemp),
+                                "the system temp dir stays out of the write set"));
+            }
+
+            @ParameterizedTest
+            @EnumSource(value = RoleClass.class, names = "WRITER", mode = EnumSource.Mode.EXCLUDE)
+            @DisplayName("a worker that is no writer keeps TMPDIR at the system temporary directory")
+            void nonWriterKeepsSystemTemp(RoleClass roleClass) {
+                var environment = workerEnvironment(roleClass);
+
+                assertEquals(systemTemp.toString(), environment.get("TMPDIR"),
+                        "a non-writer's TMPDIR stays the system temp");
+            }
         }
     }
 
@@ -226,7 +282,7 @@ class JobEnvironmentComposerTest {
             var environment = composer().forJob(
                     enrolment(null, Map.of("GH_CONFIG_DIR", gh, "GLAB_CONFIG_DIR", glab, "XDG_CONFIG_HOME", xdg)),
                     new JobId(jobIds(JobId.Kind.CI).next()), Map.of(), null, null,
-                    null, null, null, null, false);
+                    null, null, null, null, false, null);
 
             assertAll(
                     () -> assertEquals(gh, environment.get("GH_CONFIG_DIR"), "GH_CONFIG_DIR is the captured one"),
@@ -246,7 +302,7 @@ class JobEnvironmentComposerTest {
 
             var environment = composer().forJob(enrolment(null, Map.of()), new JobId(jobIds(JobId.Kind.GIT).next()),
                     Map.of(), null, null, null, agent,
-                    committer, email, false);
+                    committer, email, false, null);
 
             assertAll(
                     () -> assertEquals("0", environment.get("GIT_TERMINAL_PROMPT"), "git never prompts for a password"),

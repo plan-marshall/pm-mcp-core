@@ -398,7 +398,8 @@ class GitMetadataJobTest {
     private static SubprocessJobRunner.Environment environment() {
         SubprocessJobRunner.Environment environment = createMock(SubprocessJobRunner.Environment.class);
         expect(environment.of(anyObject(), anyObject())).andReturn(ENVIRONMENT).anyTimes();
-        expect(environment.ofWorker(anyObject(), anyObject(), anyObject(), anyObject(), anyObject(), anyObject()))
+        expect(environment.ofWorker(anyObject(), anyObject(), anyObject(), anyObject(), anyObject(), anyObject(),
+                anyObject()))
                 .andReturn(ENVIRONMENT).anyTimes();
         replay(environment);
         return environment;

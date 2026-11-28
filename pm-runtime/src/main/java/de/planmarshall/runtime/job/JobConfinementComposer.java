@@ -199,7 +199,7 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
             write.addAll(workerProjectWrites(projectRoot, writePaths, roleClass, planWorktree));
             // a system temporary directory that equals or contains the project root would make the whole project
             // writable for the worker, so the role-scoped write set leaves it out
-            if (!projectRoot.startsWith(systemTemp.toAbsolutePath().normalize())) {
+            if (!projectUnderSystemTemp(projectRoot, systemTemp)) {
                 write.add(systemTemp);
             }
         } else {
@@ -274,6 +274,39 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
                     .forEach(write::add);
         }
         return write;
+    }
+
+    /**
+     * Whether the project root equals or lies below the system temporary directory (a project below {@code /tmp}, for
+     * example). This is the one decision both composers read: the confinement then leaves the system temporary
+     * directory out of a worker's write set, and the environment points a {@code writer}'s {@code TMPDIR} at its
+     * project temp directory instead ({@link #workerTemp}).
+     *
+     * @param projectRoot the project root
+     * @param systemTemp  the system temporary directory
+     * @return whether the system temporary directory equals or contains the project root
+     */
+    static boolean projectUnderSystemTemp(Path projectRoot, Path systemTemp) {
+        return projectRoot.toAbsolutePath().normalize().startsWith(systemTemp.toAbsolutePath().normalize());
+    }
+
+    /**
+     * The temporary directory a worker's {@code TMPDIR} names, in agreement with its write set: a {@code writer} whose
+     * project root lies under the system temporary directory gets {@code <root>/}{@value #PROJECT_TEMP}, which its write
+     * set grants; every other worker, and every worker of a project outside the system temporary directory, keeps the
+     * system temporary directory. A {@code read_only}, chat or {@code zero_tool} worker of a project under the system
+     * temporary directory therefore has no writable temporary directory.
+     *
+     * @param projectRoot the project root
+     * @param systemTemp  the system temporary directory
+     * @param roleClass   the role class of the worker; {@code null} when none is known
+     * @return the directory {@code TMPDIR} names
+     */
+    static Path workerTemp(Path projectRoot, Path systemTemp, @Nullable RoleClass roleClass) {
+        if (roleClass == RoleClass.WRITER && projectUnderSystemTemp(projectRoot, systemTemp)) {
+            return projectRoot.toAbsolutePath().normalize().resolve(PROJECT_TEMP);
+        }
+        return systemTemp;
     }
 
     /**

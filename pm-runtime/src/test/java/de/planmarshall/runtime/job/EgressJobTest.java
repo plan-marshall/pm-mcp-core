@@ -211,7 +211,8 @@ class EgressJobTest {
     private SubprocessJobRunner.Environment environment() {
         SubprocessJobRunner.Environment environment = createMock(SubprocessJobRunner.Environment.class);
         expect(environment.of(anyObject(), anyObject())).andReturn(ENVIRONMENT).anyTimes();
-        expect(environment.ofWorker(anyObject(), anyObject(), anyObject(), anyObject(), anyObject(), anyObject()))
+        expect(environment.ofWorker(anyObject(), anyObject(), anyObject(), anyObject(), anyObject(), anyObject(),
+                anyObject()))
                 .andAnswer(() -> {
                     atLaunch.addAll(JobRecordStore.ofProject(fixture.base, fixture.project).records());
                     return ENVIRONMENT;

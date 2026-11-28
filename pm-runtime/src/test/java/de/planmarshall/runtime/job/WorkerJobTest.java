@@ -248,7 +248,7 @@ class WorkerJobTest {
         @Override
         public Map<String, String> ofWorker(ProjectEnrolment enrolment, JobId jobId,
                 Map<String, String> harnessSwitches, @Nullable String jobToken, @Nullable String workerDataVariable,
-                @Nullable String egressProxy) {
+                @Nullable String egressProxy, @Nullable RoleClass roleClass) {
             return ENVIRONMENT;
         }
     }

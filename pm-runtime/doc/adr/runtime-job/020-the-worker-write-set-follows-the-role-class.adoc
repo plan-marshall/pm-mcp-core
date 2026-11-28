@@ -33,8 +33,9 @@ class of the worker nor the plan worktree it runs in; `WorkerStart` carried neit
   checked against the runtime base directory and `~/.plan-marshall/` for every kind.
 * A `writer` writes its plan worktree and `<root>/.marshall/local/temp/`, and every `write_paths` entry that does not
   contain the project root: an entry that contains the root would make the main checkout writable. A `writer`
-  without a plan worktree (a start in the project checkout) writes `<root>/.marshall/local/temp/` as its only project
-  path: the conservative rule, which never widens to the root.
+  without a plan worktree (a start in the project checkout) is given no project path except
+  `<root>/.marshall/local/temp/` in place of the plan worktree, while its eligible `write_paths` entries stay
+  writable: the conservative rule, which never widens to the root.
 * A `read_only` or `zero_tool` worker, and so the worker of a chat, writes no path of the project and keeps only the
   `write_paths` entries that lie outside the project root and do not contain it: an entry that contains the root would
   make the whole project writable.
@@ -42,6 +43,14 @@ class of the worker nor the plan worktree it runs in; `WorkerStart` carried neit
   or contains the project root (a project below `/tmp`, for example): it would make the whole project writable, the
   main checkout included. Every other kind keeps the system temporary directory unchanged, and a worker keeps it
   whenever it lies apart from the root.
+* A worker's `TMPDIR` agrees with its write set. In that layout a `writer`'s `TMPDIR` names
+  `<root>/.marshall/local/temp/`, which its write set grants; a `read_only` or `zero_tool` worker, and so the worker
+  of a chat, gets no writable temporary location: no further grant and no further launch code, its `TMPDIR` still
+  names the system temporary directory. In every other layout every worker's `TMPDIR` is the system temporary
+  directory. The condition is derived once (`JobConfinementComposer.projectUnderSystemTemp`) and read by both
+  composers: the confinement to leave the directory out, the environment through `JobConfinementComposer.workerTemp`
+  to choose `TMPDIR`. `SubprocessJobRunner.Environment.ofWorker` and `JobEnvironmentComposer.forJob` take the
+  worker's `roleClass` for it.
 * A worker job without a role class is refused with `IllegalArgumentException`. A `writer` whose plan worktree is the
   project root or lies outside it is refused the same way, so the root itself cannot enter a writer's write set as its
   plan worktree. A plan worktree below the root is taken as given: the composer cannot tell it from another directory of
@@ -71,7 +80,10 @@ class of the worker nor the plan worktree it runs in; `WorkerStart` carried neit
   can still reach of the main checkout, and what that check can then no longer see, are its `write_paths` entries
   inside the project root and a plan worktree below the root, which is taken as given
   (link:../../../../pm-providers/pm-provider-git/doc/adr/provider-git-primitive/012-the-main-checkout-check-holds-only-without-confinement.adoc[ADR provider-git-primitive/012]).
-* The assembly `plan-marshall-mcp` follows the changed `forJob` and `WorkerStart` signatures in its own pull request.
+* The assembly `plan-marshall-mcp` follows the changed `forJob`, `ofWorker` and `WorkerStart` signatures in its own
+  pull request.
+* A non-writer worker of a project under the system temporary directory has no writable `TMPDIR`; a harness that needs
+  a temporary file there fails, which is accepted.
 * A launcher that cannot open a missing `.marshall/local/temp/` refuses a writer's start. Nothing in this repository
   creates the directory, so whatever lays out the project's workspace has to.
 * The credential-location filter of the write set (Job Runtime § Worker Read Set) is not part of this decision.
@@ -81,4 +93,4 @@ class of the worker nor the plan worktree it runs in; `WorkerStart` carried neit
 * Work package: PLAN-V2-193 `worker-write-set-main-checkout-guard`
 * link:../../../../doc/specification/job-runtime/02-confinement-and-environment.adoc[Job Runtime § Linux Filesystem Confinement]
 * link:../../developer/runtime-job.adoc#worker-write-set[Job Runtime Developer Guide § The Write Set of a Worker]
-* `pm-runtime/src/main/java/de/planmarshall/runtime/job/JobConfinementComposer.java`, `WorkerStart.java`, `SubprocessJobRunner.java`, `pm-runtime/src/main/java/de/planmarshall/runtime/worker/WorkerSupervisor.java`
+* `pm-runtime/src/main/java/de/planmarshall/runtime/job/JobConfinementComposer.java`, `JobEnvironmentComposer.java`, `WorkerStart.java`, `SubprocessJobRunner.java`,`pm-runtime/src/main/java/de/planmarshall/runtime/worker/WorkerSupervisor.java`

@@ -47,6 +47,7 @@ import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.profile.CanonicalJson;
+import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.JobRunner;
@@ -433,11 +434,13 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
          * @param jobToken           the minted job token; {@code null} when none
          * @param workerDataVariable the data-home variable of the harness; {@code null} when it shares one store
          * @param egressProxy        the loopback URL of the worker's egress proxy; {@code null} when none
+         * @param roleClass          the role class of the worker, which its {@code TMPDIR} follows together with its
+         *                           write set; {@code null} when none is known
          * @return the complete environment of the worker
          */
         default Map<String, String> ofWorker(ProjectEnrolment enrolment, JobId jobId,
                 Map<String, String> harnessSwitches, @Nullable String jobToken, @Nullable String workerDataVariable,
-                @Nullable String egressProxy) {
+                @Nullable String egressProxy, @Nullable RoleClass roleClass) {
             throw new UnsupportedOperationException("This environment composes no worker launch");
         }
     }
@@ -615,7 +618,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                 .workingDirectory(launch.workingDirectory())
                 .argv(launch.argv())
                 .environment(environment.ofWorker(request.enrolment(), jobId, launch.env(), token,
-                        null, request.egressProxy()))
+                        null, request.egressProxy(), request.roleClass()))
                 .stdin(null)
                 .log(log)
                 .confinement(confinementComposer.forJob(request.enrolment(), jobId, request.writablePaths(),
