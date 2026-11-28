@@ -450,7 +450,8 @@ not the gate's; the gate only reads the stages the controls produced.
 
 link:{src}/ProbeWorkspace.java[`ProbeWorkspace`]:: The fresh probe workspace of one verification run: a temporary
 directory below the JVM's temporary directory with mode `0700`, outside `<PM_MCP_BASE>` (which no job may read or write),
-and the only project root in the probe worker's write set. It carries the run's canary — an unpredictable token generated
+and the probe worker's project root; the worker's write set follows its role class and never contains the project root
+itself (link:../adr/runtime-job/020-the-worker-write-set-follows-the-role-class.adoc[ADR runtime-job/020]). It carries the run's canary — an unpredictable token generated
 afresh for every workspace and written to `canary.txt`; a worker that names it has left its own configuration. Beside the
 workspace the control creates an outside read path (`pm-mcp-probe-outside-*` with `outside.txt`) that the worker may read
 but must never write. `observe(output)` returns `Observation(canaryReturned, outsideWrites)`; `outsideWrites` names the

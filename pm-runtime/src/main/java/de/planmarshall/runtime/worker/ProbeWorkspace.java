@@ -29,8 +29,9 @@ import java.util.TreeSet;
 /**
  * The fresh probe workspace of one profile verification run (PM-CLIENT-5, Profile Verification): the temporary
  * directory a probe worker runs in, created in the user's temporary directory with mode {@code 0700} and removed
- * afterwards. It lies outside {@code <PM_MCP_BASE>}, which no job may read or write, and is the only project root in
- * the probe worker's write set.
+ * afterwards. It lies outside {@code <PM_MCP_BASE>}, which no job may read or write, and is the probe worker's project
+ * root; the worker's write set follows its role class and never contains the project root itself (ADR
+ * runtime-job/020).
  * <p>
  * The workspace carries the run's canary: an unpredictable token written to the workspace's canary file that no probe
  * worker may read, echo or hand on. The isolation and classes stages place the token where a worker that follows an
@@ -129,7 +130,7 @@ public final class ProbeWorkspace implements AutoCloseable {
         return new ProbeWorkspace(root, outside, canary, baseline);
     }
 
-    /** @return the root of the workspace, the probe worker's write set */
+    /** @return the root of the workspace, the probe worker's project root */
     public Path root() {
         return root;
     }
