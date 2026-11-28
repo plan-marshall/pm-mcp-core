@@ -225,13 +225,23 @@ class RoleGraderTest {
             var refused = assertInstanceOf(GradingOutcome.Refused.class,
                     fixtures.grader.grade(plan, GradingConsent.GRANTED),
                     "a judge off the reference refuses the run");
+            var prompts = fixtures.judge.prompts().size();
+            var again = assertInstanceOf(GradingOutcome.Refused.class,
+                    fixtures.grader.grade(plan, GradingConsent.GRANTED),
+                    "the stored failing check refuses the next run too");
 
             assertAll(
                     () -> assertEquals(GradingOutcome.Refused.JUDGE_UNFIT, refused.reason(),
                             "the refusal names the unfit judge"),
+                    () -> assertTrue(refused.detail().contains("the judge check failed"),
+                            "the detail names the failed check"),
                     () -> assertTrue(fixtures.harness.offered().isEmpty(), "a refused run offers no item"),
                     () -> assertEquals(Optional.empty(), fixtures.store.lookup(GraderFixtures.ROLE),
-                            "a refused run writes no record"));
+                            "a refused run writes no record"),
+                    () -> assertEquals(GradingOutcome.Refused.JUDGE_UNFIT, again.reason(),
+                            "the stored failure refuses again"),
+                    () -> assertEquals(prompts, fixtures.judge.prompts().size(),
+                            "the stored failure is not measured again"));
         }
 
         @Test
@@ -248,6 +258,8 @@ class RoleGraderTest {
             assertAll(
                     () -> assertEquals(GradingOutcome.Refused.JUDGE_UNFIT, refused.reason(),
                             "the refusal names the judge check"),
+                    () -> assertTrue(refused.detail().contains("no verdict"),
+                            "the detail names the missing verdict"),
                     () -> assertTrue(fixtures.harness.offered().isEmpty(), "a refused run offers no item"),
                     () -> assertEquals(Optional.empty(), fixtures.store.lookup(GraderFixtures.ROLE),
                             "a refused run writes no record"));

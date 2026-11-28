@@ -27,7 +27,7 @@ answer is missing.
 == Decision
 
 `GradingOutcome.Refused` declares `JUDGE_UNFIT` (`judge_unfit`), and `RoleGrader` refuses the grading with it before any
-item is offered and before any record is written:
+item of the role is offered and before its qualification record is written:
 
 * A stored check is the decision only when it carries a verdict and its digest and the corpus revision are current
   (`JudgeCheck.Record.hasVerdict()` and the record's own binding). A passing one is recorded as `passed`; a measured

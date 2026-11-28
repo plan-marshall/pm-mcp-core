@@ -47,7 +47,9 @@ zero to one is the item's score, and an object without such a `score` yields no 
 score). An ungraded item raises the record's `ungraded` count, for which no form qualifies (`QualificationCheckTest`),
 and the next grading run re-grades only that item while the qualification digest and the corpus revision are
 unchanged. `RoleGrader` refuses the run `no_graded_items` and writes no record as soon as one form has no graded item;
-no test drives that refusal. The judge's
+no test drives that refusal. While the corpus holds the topic `judge/` the judge instrument check gates the grading:
+`RoleGrader` refuses `judge_unfit` for a check that failed or has no verdict and writes no qualification record
+(`RoleGraderTest.judgeUnfit`, `RoleGraderTest.judgeCheckWithoutVerdict`). The judge's
 job keeps the zero-tool launch rule: the job-private `cwd/`, no tool and no MCP connection (`LaunchComposerTest`),
 one turn (`WorkerVectorCheckTest`).
 Matched control: a reply that carries a `score` in the range is the item's score.

@@ -49,11 +49,11 @@ import org.jspecify.annotations.Nullable;
  * The grading run of one role's configuration (Model Work § Grading; § Judge Instrument Check; § Corpus Sources).
  * <p>
  * A run starts only on the operator's consent, and never on a failed corpus import. It validates the judge as an
- * instrument first — running the check when the project holds no valid record for the judge's qualification digest and
- * the corpus revision and recording its result in the record — and refuses {@code scorer_not_independent} when the
- * judge runs the graded model or a declared sibling. While the corpus holds a {@code judge/} item the check gates the
- * grading: a check that failed, and one without a verdict, refuse it with {@code judge_unfit}, and a grading whose
- * corpus holds no {@code judge/} item records no result at all. Every item of the
+ * instrument first — running or rerunning the check when no current record carries a verdict, and recording the result
+ * in the record — and refuses {@code scorer_not_independent} when the judge runs the graded model or a declared sibling.
+ * While the corpus holds a {@code judge/} item the check gates the grading: a check that failed, and one without a
+ * verdict, refuse it with {@code judge_unfit}, and a grading whose corpus holds no {@code judge/} item records no result
+ * at all. Every item of the
  * role's topics is then offered to the graded configuration in the fresh form and, unless the role is a
  * {@code zero_tool} role, in the warm form; the screener's items are offered as often as its profile says, each in its
  * own worker.
