@@ -216,8 +216,8 @@ public final class RoleGrader {
     private static JudgeCheckOutcome unfit(JudgeCheck.Record record) {
         return new JudgeCheckOutcome.Unfit(record.hasVerdict()
                 ? "the judge check failed: oracle %s, blind %s, constant baseline %s".formatted(
-                        record.oracleAccuracy().toPlainString(), record.blindAccuracy().toPlainString(),
-                        record.constantBaseline().toPlainString())
+                record.oracleAccuracy().toPlainString(), record.blindAccuracy().toPlainString(),
+                record.constantBaseline().toPlainString())
                 : "the judge check has no verdict: %d of its answers are unscored".formatted(record.unscored()));
     }
 
