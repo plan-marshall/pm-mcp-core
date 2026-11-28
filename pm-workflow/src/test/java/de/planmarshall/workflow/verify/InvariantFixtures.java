@@ -339,6 +339,7 @@ public final class InvariantFixtures {
                 new Declared<>("test.route", RouteOutcome.class),
                 new Declared<>("test.next-task", NextTaskOutcome.class),
                 new Declared<>("test.merge", MergeOutcome.class),
+                new Declared<>("test.gate-entry", GateEntryOutcome.class),
                 new Declared<>("test.merge-barrier", BarrierOutcome.class),
                 new Declared<>("test.deliver", DeliverOutcome.class),
                 new Declared<>("test.evaluate-decision", DecisionOutcome.class),
@@ -689,6 +690,29 @@ public final class InvariantFixtures {
         private final OutcomeClass outcomeClass;
 
         MergeOutcome(String wireName, OutcomeClass outcomeClass) {
+            this.wireName = wireName;
+            this.outcomeClass = outcomeClass;
+        }
+
+        @Override
+        public String wireName() {
+            return wireName;
+        }
+
+        @Override
+        public OutcomeClass outcomeClass() {
+            return outcomeClass;
+        }
+    }
+
+    /** The outcomes of the merge gate's observation of the pull request: merged with the plan's head, or not. */
+    enum GateEntryOutcome implements PrimitiveOutcome {
+        PR_MERGED("pr_merged", OutcomeClass.SUCCESS), NOT_PR_MERGED("not_pr_merged", OutcomeClass.SUCCESS);
+
+        private final String wireName;
+        private final OutcomeClass outcomeClass;
+
+        GateEntryOutcome(String wireName, OutcomeClass outcomeClass) {
             this.wireName = wireName;
             this.outcomeClass = outcomeClass;
         }

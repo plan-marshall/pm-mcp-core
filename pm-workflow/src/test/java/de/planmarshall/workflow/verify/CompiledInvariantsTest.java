@@ -174,6 +174,68 @@ class CompiledInvariantsTest {
     }
 
     @Nested
+    @DisplayName("The cleanup on the gate-entry outcome")
+    class CleanupOnTheGateEntryOutcome {
+
+        @Test
+        @DisplayName("a gate-entry transition on pr_merged that does not complete the cleanup is reported")
+        void prMergedWithoutTheCleanupIsReported() {
+            var mutation = new Mutation("the gate-entry outcome without the cleanup", FINALIZE_FILE,
+                    "        pr_merged -> finalize.land\n            completes default:branch-cleanup as done",
+                    "        pr_merged -> finalize.land");
+            var unit = InvariantFixtures.mutatedUnit(mutation);
+            var rules = InvariantFixtures.validator().verify(unit);
+            var expectedLine = InvariantFixtures.lineOf(mutation.applied(), "pr_merged -> finalize.land");
+
+            var found = InvariantFixtures.invariants().check(unit, rules, List.of(), UNKNOWN_LANE);
+
+            assertAll("the gate-entry outcome owes the cleanup",
+                    () -> assertTrue(found.stream().anyMatch(violation -> violation.id() == InvariantId.INV_FIN_6
+                                    && "finalize.merge-gate".equals(violation.stateId())
+                                    && violation.location().line() == expectedLine),
+                            "INV-FIN-6 reports the pr_merged transition"));
+        }
+
+        @Test
+        @DisplayName("a gate-entry transition on pr_merged that completes the cleanup passes beside the merged one")
+        void prMergedWithTheCleanupPasses() {
+            var unit = InvariantFixtures.defaultUnits().get("phase-6-finalize");
+            var rules = InvariantFixtures.validator().verify(unit);
+
+            var found = InvariantFixtures.invariants().check(unit, rules, List.of(), UNKNOWN_LANE);
+
+            assertAll("the pr_merged edge completes the cleanup",
+                    () -> assertTrue(InvariantFixtures.read(FINALIZE_FILE).contains("pr_merged -> finalize.land"),
+                            "the fixture carries the pr_merged transition"),
+                    () -> assertEquals(List.of(), found.stream()
+                                    .filter(violation -> violation.id() == InvariantId.INV_FIN_6).toList(),
+                            "INV-FIN-6 accepts the pr_merged transition"),
+                    () -> assertTrue(InvariantFixtures.read(FINALIZE_FILE)
+                                    .contains("merged -> finalize.land\n            completes default:branch-cleanup"),
+                            "the fixture keeps the merged transition's completion"));
+        }
+
+        @Test
+        @DisplayName("an edge into a delivery terminal outside the archive plan is still reported")
+        void deliveryTerminalOutsideTheArchivePlan() {
+            var mutation = new Mutation("a delivery terminal entered without the archive plan", FINALIZE_FILE,
+                    "done -> finalize.archive-plan\n            completes default:emit-landing as done",
+                    "done -> completed\n            completes default:emit-landing as done");
+            var unit = InvariantFixtures.mutatedUnit(mutation);
+            var rules = InvariantFixtures.validator().verify(unit);
+            var expectedLine = InvariantFixtures.lineOf(mutation.applied(), "done -> completed");
+
+            var found = InvariantFixtures.invariants().check(unit, rules, List.of(), UNKNOWN_LANE);
+
+            assertAll("the delivery terminal is reported",
+                    () -> assertTrue(found.stream().anyMatch(violation -> violation.id() == InvariantId.INV_FIN_6
+                                    && "finalize.land".equals(violation.stateId())
+                                    && violation.location().line() == expectedLine),
+                            "INV-FIN-6 reports the delivery-terminal edge"));
+        }
+    }
+
+    @Nested
     @DisplayName("Budget parameters")
     class BudgetParameters {
 
@@ -648,8 +710,8 @@ class CompiledInvariantsTest {
         @Test
         @DisplayName("a merge gate that routes spend_overrun to the hand-back, calling no remediation unit, passes INV-FIN-5")
         void mergeGateOverrunNeedsNoRemediationCall() {
-            var found = checkMutatedPlanUnit(FINALIZE_FILE, "        done -> finalize.merge\n",
-                    "        done -> finalize.merge\n        spend_overrun -> finalize.hand-back\n");
+            var found = checkMutatedPlanUnit(FINALIZE_FILE, "        not_pr_merged -> finalize.merge\n",
+                    "        not_pr_merged -> finalize.merge\n        spend_overrun -> finalize.hand-back\n");
 
             assertEquals(List.of(), found.stream().filter(violation -> violation.id() == InvariantId.INV_FIN_5)
                     .toList(), "the hand-back route needs no remediation call");
