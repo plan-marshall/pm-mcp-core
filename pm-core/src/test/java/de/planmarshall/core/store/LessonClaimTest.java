@@ -188,6 +188,18 @@ class LessonClaimTest {
         return unavailable;
     }
 
+    private static void assertRetiredApplied(Outcome outcome, String planId) {
+        var retired = assertInstanceOf(LessonResolution.Retired.class, outcome,
+                "the unclaimed lesson is retired");
+        var retirement = retired.lesson().frontMatter().retired();
+        assertAll("the unclaimed end retires applied",
+                () -> assertEquals(Verdict.APPLIED, retirement.verdict(), "the verdict is applied"),
+                () -> assertEquals(planId, retirement.by(), "the plan is the author"),
+                () -> assertNull(retired.lesson().frontMatter().claim(), "the claim stays cleared"),
+                () -> assertEquals(Status.RETIRED, retired.lesson().frontMatter().status(),
+                        "the lesson is retired"));
+    }
+
     private Refusal resolutionRefusal(State state) {
         return switch (state) {
             case PRESENT_UNREADABLE -> Refusal.PRESENT_UNREADABLE;
@@ -403,8 +415,7 @@ class LessonClaimTest {
 
             var outcome = withoutCommit(write -> store.endClaimApplied(write, LESSON_ID, planA, NOW));
 
-            assertInstanceOf(LessonResolution.Retired.class, outcome,
-                    "an unclaimed lesson is retired applied");
+            assertRetiredApplied(outcome, planA);
         }
 
         @Test
@@ -430,8 +441,7 @@ class LessonClaimTest {
             switch (state) {
                 case CLAIMED_BY_A -> assertInstanceOf(LessonResolution.Retired.class, outcome,
                         "the plan's own claim is retired applied");
-                case UNCLAIMED -> assertInstanceOf(LessonResolution.Retired.class, outcome,
-                        "an unclaimed lesson is retired applied");
+                case UNCLAIMED -> assertRetiredApplied(outcome, planA);
                 case CLAIMED_BY_B -> refused(outcome, Refusal.CLAIMED, planB);
                 case RETIRED -> refused(outcome, Refusal.RETIRED, null);
                 default -> refused(outcome, resolutionRefusal(state), null);
@@ -453,8 +463,7 @@ class LessonClaimTest {
             switch (state) {
                 case CLAIMED_BY_B -> assertInstanceOf(LessonResolution.Retired.class, outcome,
                         "the plan's own claim is retired applied");
-                case UNCLAIMED -> assertInstanceOf(LessonResolution.Retired.class, outcome,
-                        "an unclaimed lesson is retired applied");
+                case UNCLAIMED -> assertRetiredApplied(outcome, planB);
                 case CLAIMED_BY_A -> refused(outcome, Refusal.CLAIMED, planA);
                 case RETIRED -> refused(outcome, Refusal.RETIRED, null);
                 default -> refused(outcome, resolutionRefusal(state), null);

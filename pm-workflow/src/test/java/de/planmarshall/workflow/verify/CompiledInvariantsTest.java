@@ -174,13 +174,13 @@ class CompiledInvariantsTest {
     }
 
     @Nested
-    @DisplayName("The cleanup on the gate-entry outcome")
-    class CleanupOnTheGateEntryOutcome {
+    @DisplayName("The cleanup on the merge outcomes")
+    class CleanupOnTheMergeOutcomes {
 
         @Test
         @DisplayName("a merge transition on pr_merged that does not complete the cleanup is reported")
         void prMergedWithoutTheCleanupIsReported() {
-            var mutation = new Mutation("the gate-entry outcome without the cleanup", FINALIZE_FILE,
+            var mutation = new Mutation("the pr_merged outcome without the cleanup", FINALIZE_FILE,
                     "        pr_merged -> finalize.land\n            completes default:branch-cleanup as done",
                     "        pr_merged -> finalize.land");
             var unit = InvariantFixtures.mutatedUnit(mutation);
@@ -189,7 +189,7 @@ class CompiledInvariantsTest {
 
             var found = InvariantFixtures.invariants().check(unit, rules, List.of(), UNKNOWN_LANE);
 
-            assertAll("the gate-entry outcome owes the cleanup",
+            assertAll("the pr_merged outcome owes the cleanup",
                     () -> assertTrue(found.stream().anyMatch(violation -> violation.id() == InvariantId.INV_FIN_6
                                     && "finalize.merge".equals(violation.stateId())
                                     && violation.location().line() == expectedLine),
