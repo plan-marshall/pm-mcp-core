@@ -77,6 +77,9 @@ class CompiledInvariantsTest {
     private static final String EXECUTE_FILE = "execute.pmwf";
     private static final String FINALIZE_FILE = "finalize.pmwf";
 
+    /** The completion of the branch cleanup as the finalize fixture writes it. */
+    private static final String CLEANUP_COMPLETION = "            completes default:branch-cleanup as done";
+
     /** The header of the plan unit, where a violation of the unit as a whole is located. */
     private static final String PLAN_HEADER = "workflow plan version 1 format 1";
 
@@ -181,7 +184,7 @@ class CompiledInvariantsTest {
         @DisplayName("a merge transition on pr_merged that does not complete the cleanup is reported")
         void prMergedWithoutTheCleanupIsReported() {
             var mutation = new Mutation("the pr_merged outcome without the cleanup", FINALIZE_FILE,
-                    "        pr_merged -> finalize.land\n            completes default:branch-cleanup as done",
+                    "        pr_merged -> finalize.land\n" + CLEANUP_COMPLETION,
                     "        pr_merged -> finalize.land");
             var unit = InvariantFixtures.mutatedUnit(mutation);
             var rules = InvariantFixtures.validator().verify(unit);
@@ -211,8 +214,7 @@ class CompiledInvariantsTest {
                                     .filter(violation -> violation.id() == InvariantId.INV_FIN_6).toList(),
                             "INV-FIN-6 accepts the pr_merged transition"),
                     () -> assertTrue(InvariantFixtures.read(FINALIZE_FILE)
-                                    .contains("\n        merged -> finalize.land\n"
-                                            + "            completes default:branch-cleanup"),
+                                    .contains("\n        merged -> finalize.land\n" + CLEANUP_COMPLETION),
                             "the fixture keeps the merged transition's completion"));
         }
 
