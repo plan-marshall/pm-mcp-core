@@ -319,8 +319,8 @@ Where an invariant says that the unit equals the default unit, or that a state l
 `requireDominance` and `requireDominatorsOf` require a state that lies on every path of the default unit into a target to be present in the unit and to lie on every path of the unit into it; `requireNoNewBypass` requires every route around a gate to be a route of the default unit as well.
 A project unit may tighten its default unit, never open a path the default unit does not have.
 
-The finalize cleanup invariant, `INV-FIN-6`, holds the merge outcomes of the specification: the dispatch's `merged` and
-the gate entry's `pr_merged` each complete `default:branch-cleanup` as `done` off `finalize.archive-plan`, and a
+The finalize cleanup invariant, `INV-FIN-6`, holds the merge outcomes of the specification: every transition on
+`merged` or `pr_merged` other than those of `finalize.archive-plan` completes `default:branch-cleanup` as `done`, and a
 transition on either outcome that skips the completion is refused.
 
 Two invariants take a result computed elsewhere.
