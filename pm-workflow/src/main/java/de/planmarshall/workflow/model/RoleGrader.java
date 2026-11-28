@@ -206,7 +206,7 @@ public final class RoleGrader {
                 record.oracleAccuracy().toPlainString(), record.blindAccuracy().toPlainString(),
                 record.constantBaseline().toPlainString())
                 : "the judge check has no verdict: %d answer(s) left unscored by a lost judge task"
-                        .formatted(record.unscored()));
+                .formatted(record.unscored()));
     }
 
     /**
