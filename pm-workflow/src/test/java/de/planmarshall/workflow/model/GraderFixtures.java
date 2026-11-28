@@ -243,6 +243,26 @@ final class GraderFixtures {
     }
 
     /**
+     * @param corpusRevision the corpus revision the record is bound to
+     * @return a failing judge check record bound to the fixture judge's digest: the oracle sits at zero
+     */
+    static JudgeCheck.Record failingJudgeCheck(String corpusRevision) {
+        var passing = passingJudgeCheck();
+        return JudgeCheck.Record.builder()
+                .qualificationDigest(passing.qualificationDigest())
+                .harness(passing.harness())
+                .model(passing.model())
+                .corpusRevision(corpusRevision)
+                .oracleAccuracy(BigDecimal.ZERO)
+                .blindAccuracy(passing.blindAccuracy())
+                .constantBaseline(passing.constantBaseline())
+                .unscored(0)
+                .checkedAt(passing.checkedAt())
+                .items(passing.items())
+                .build();
+    }
+
+    /**
      * @param role      the graded role
      * @param items     the corpus items
      * @param judge     the judge configuration

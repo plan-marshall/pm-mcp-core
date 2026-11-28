@@ -52,11 +52,10 @@ import org.jspecify.annotations.Nullable;
  * instrument first — running or rerunning the check when no current record carries a verdict, and recording the result
  * in the record — and refuses {@code scorer_not_independent} when the judge runs the graded model or a declared sibling.
  * While the corpus holds a {@code judge/} item the check gates the grading: a check that failed, and one without a
- * verdict, refuse it with {@code judge_unfit}, and a grading whose corpus holds no {@code judge/} item records no result
- * at all. Every item of the
- * role's topics is then offered to the graded configuration in the fresh form and, unless the role is a
- * {@code zero_tool} role, in the warm form; the screener's items are offered as often as its profile says, each in its
- * own worker.
+ * verdict, refuse it with {@code judge_unfit}, and a grading whose corpus holds no {@code judge/} item records no
+ * result at all. Every item of the role's topics is then offered to the graded configuration in the fresh form and,
+ * unless the role is a {@code zero_tool} role, in the warm form; the screener's items are offered as often as its
+ * profile says, each in its own worker.
  * <p>
  * A closed answer is scored deterministically; a rubric answer goes to a task of the judge role. A lost answer or judge
  * task leaves the item ungraded. The next run reuses every graded item of the same digest and corpus revision and
@@ -186,7 +185,7 @@ public final class RoleGrader {
             if (verdict.passes()) {
                 return new JudgeCheckOutcome.Checked(QualificationRecord.JudgeCheckResult.PASSED);
             }
-            if (decides(stored, digest, plan.corpusRevision())) {
+            if (stored.current(digest, plan.corpusRevision())) {
                 return unfit(stored);
             }
         }
@@ -198,18 +197,6 @@ public final class RoleGrader {
     }
 
     /**
-     * @param record         a stored check
-     * @param digest         the judge's current qualification digest
-     * @param corpusRevision the shipped corpus revision
-     * @return whether the stored check speaks for this grading: its digest and corpus revision are current and every
-     *         answer is scored, so its failure is a measurement and neither a stale nor a verdict-less record
-     */
-    private static boolean decides(JudgeCheck.Record record, String digest, String corpusRevision) {
-        return record.hasVerdict() && record.qualificationDigest().equals(digest)
-                && record.corpusRevision().equals(corpusRevision);
-    }
-
-    /**
      * @param record the check that refuses the grading
      * @return the refusal, its detail naming whether the check failed or has no verdict
      */
@@ -218,7 +205,8 @@ public final class RoleGrader {
                 ? "the judge check failed: oracle %s, blind %s, constant baseline %s".formatted(
                 record.oracleAccuracy().toPlainString(), record.blindAccuracy().toPlainString(),
                 record.constantBaseline().toPlainString())
-                : "the judge check has no verdict: %d of its answers are unscored".formatted(record.unscored()));
+                : "the judge check has no verdict: %d answer(s) left unscored by a lost judge task"
+                        .formatted(record.unscored()));
     }
 
     /**

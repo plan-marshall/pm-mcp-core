@@ -317,6 +317,24 @@ class RoleGraderTest {
         }
 
         @Test
+        @DisplayName("a stored check for another corpus revision is run again")
+        void judgeCheckStale() {
+            var fixtures = new Fixtures();
+            fixtures.judgeChecks.holds(GraderFixtures.failingJudgeCheck(Generators.letterStrings(3, 10).next()));
+            var plan = plan(fixtures, GraderFixtures.complete());
+
+            var graded = assertInstanceOf(GradingOutcome.Graded.class,
+                    fixtures.grader.grade(plan, GradingConsent.GRANTED),
+                    "a stale check is measured again and the grading proceeds");
+
+            assertAll(
+                    () -> assertEquals(4, fixtures.judge.prompts().size(),
+                            "the stale check measures both judge items twice"),
+                    () -> assertEquals(QualificationRecord.JudgeCheckResult.PASSED, graded.entry().judgeCheck(),
+                            "the rerun's passed check is recorded"));
+        }
+
+        @Test
         @DisplayName("a valid judge check record is reused instead of running the check again")
         void judgeCheckReused() {
             var fixtures = new Fixtures();

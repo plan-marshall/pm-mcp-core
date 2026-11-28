@@ -98,6 +98,17 @@ public final class JudgeCheck {
             return unscored == 0;
         }
 
+        /**
+         * @param digest         the judge's current qualification digest
+         * @param corpusRevision the shipped corpus revision
+         * @return whether the record speaks for this judge and corpus: its digest and revision are current and every
+         *         answer is scored, so a failing record is a measurement of this judge
+         */
+        public boolean current(String digest, String corpusRevision) {
+            return hasVerdict() && qualificationDigest().equals(digest)
+                    && corpusRevision().equals(corpusRevision);
+        }
+
         private static void require(BigDecimal value, String field) {
             Objects.requireNonNull(value, field);
             if (value.signum() < 0 || value.compareTo(BigDecimal.valueOf(100)) > 0) {

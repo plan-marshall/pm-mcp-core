@@ -30,8 +30,8 @@ answer is missing.
 item of the role is offered and before its qualification record is written:
 
 * A stored check is the decision only when it carries a verdict and its digest and the corpus revision are current
-  (`JudgeCheck.Record.hasVerdict()` and the record's own binding). A passing one is recorded as `passed`; a measured
-  failing one refuses the grading and is not run again, because the record is bound to the judged configuration and the
+  (`JudgeCheck.Record.current`). A passing one is recorded as `passed`; a measured
+  failing one refuses the grading and is not run again, because the record is bound to the judge configuration and the
   corpus revision (Store Schemas § Judge Check Record).
 * A stored check that is stale, or that has no verdict because an answer is unscored, is not the decision: the grading
   runs the check again. That rerun is the specification's "until the check is run again" — nothing else runs the check —
@@ -59,8 +59,8 @@ item of the role is offered and before its qualification record is written:
 
 == Consequences
 
-* A failed or verdict-less check leaves the role unqualified, and the conservative fallback applies to it exactly as to
-  any unqualified role.
+* A refused grading writes nothing, so a role that holds no valid record stays unqualified and the conservative fallback
+  applies to it exactly as to any unqualified role; a valid record an earlier grading wrote still qualifies its role.
 * A changed judge configuration or corpus revision makes the stored check stale, so the next grading runs it again.
 * The qualification record carries `passed` or nothing. A document an older build wrote with `failed` is refused at its
   next read rather than migrated (pre-1.0, R13).

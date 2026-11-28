@@ -268,7 +268,8 @@ steward, the catalogue precedence), `RoleDigestTest` (the digest table), `Effect
 the context-budget and idle fallbacks, the off-track defaults), `ShippedRolesTest` (the classpath reader and the
 reserved file), `QualificationCheckTest` (the validity matrix, the level change, the baseline and the warm downgrade),
 `ConstantBaselineTest`, `RoleTopicsTest`, `ScoringTest`, `JudgeCheckTest` (the oracle and blind accuracies, the lost
-judge task, the stale record), `QualificationRecordCodecTest`, `QualificationRecordStoreTest` and
+judge task, the stale record, the verdict a record carries from its answers), `QualificationRecordCodecTest`,
+`QualificationRecordStoreTest` and
 `QualificationSchemaParityTest` (the two grading schema files, their members, enumerations and the validity of the
 written documents: the judge-check record as written, and the qualification record with its topic mark and its optional
 judge check).
