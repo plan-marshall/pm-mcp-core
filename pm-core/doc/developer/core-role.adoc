@@ -236,10 +236,11 @@ denominator and never in a numerator. `Scoring` scores a closed item against its
 control is right only when it reports nothing) and decides whether a rubric score reaches the item's pass threshold.
 `JudgeInstrumentCheck` runs the judge twice per judge-topic item — oracle and blind, with the reference withheld from
 the blind prompt — and records the two accuracies and the baseline; `JudgeCheck.Verdict.of` passes only when the
-oracle exceeds the baseline and the blind accuracy by the margin and nothing is unscored. The check blocks no grading:
-the role grading records its result (`JudgeCheckResult.PASSED` or `FAILED`) in the qualification record and runs either
-way, and a corpus without a `judge/` item records no result at all, so `GradingOutcome.Refused` declares no refusal on
-the check. The conformance harness keeps its own `judge_unchecked` refusal.
+oracle exceeds the baseline and the blind accuracy by the margin and nothing is unscored. While the corpus holds the
+topic `judge/` the check gates the grading: a check that failed, and one without a verdict (an answer a lost judge task
+left unscored, `JudgeCheck.Record.hasVerdict()`), refuse it with `GradingOutcome.Refused.JUDGE_UNFIT` and write no
+record, and a stored check that is stale or verdict-less is run again before it decides. A corpus without a `judge/` item
+runs no check and records no result at all. The conformance harness keeps its own `judge_unchecked` refusal.
 
 == Invariants and Failure Modes
 

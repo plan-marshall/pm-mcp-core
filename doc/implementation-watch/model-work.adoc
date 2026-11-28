@@ -53,10 +53,7 @@ one turn (`WorkerVectorCheckTest`).
 Matched control: a reply that carries a `score` in the range is the item's score.
 Remaining: the members of `judge-score` beyond `score` are validated by no reader, so a reply that carries an
 undeclared member, or omits one, is accepted; validating the reply against its schema, and a test of the
-`no_graded_items` refusal, are what is left; and the judge instrument check gating the grading: with the topic
-`judge/` in the corpus, a judge configuration whose check failed refuses the grading `judge_unfit` and one without a
-check verdict refuses it until the check runs again, neither writing a qualification record; matched control: without
-the topic the grading proceeds and its record carries no `judge_check`.
+`no_graded_items` refusal, are what is left.
 Source:: design review.
 
 [#PM-WATCH-DISP-77]
