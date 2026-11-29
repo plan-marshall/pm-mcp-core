@@ -22,22 +22,21 @@ import de.cuioss.test.mockwebserver.URIBuilder;
 import de.cuioss.test.mockwebserver.dispatcher.HttpMethodMapper;
 import de.cuioss.test.mockwebserver.dispatcher.ModuleDispatcher;
 import de.cuioss.test.mockwebserver.dispatcher.ModuleDispatcherElement;
+import de.cuioss.test.mockwebserver.mockresponse.MockResponseConfig;
 import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.URI;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
-import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
 import mockwebserver3.RecordedRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import de.planmarshall.core.testing.routing.Routing;
 
 /**
  * The HTTP calls to a loopback endpoint (PM-CLIENT-2, Client Profiles § The Request): an answer keeps its status and
@@ -61,39 +60,15 @@ class EndpointClientTest {
     /** The path of the models listing of the protocol (contract). */
     private static final String MODELS = "/models";
 
-    /** Canned responses by {@code METHOD target}; each answers every request to its target. */
-    private final Map<String, MockResponse> routes = new ConcurrentHashMap<>();
+    /** The answers primed per test, keyed by method and target, and the requests seen. */
+    private final Routing routing = new Routing();
     private final EndpointClient client = new EndpointClient();
     private MockWebServer server;
     private String base;
 
     /** Answers a GET or POST with the response primed for its method and target; anything else gets none. */
     ModuleDispatcherElement getModuleDispatcher() {
-        return new ModuleDispatcherElement() {
-            @Override
-            public String getBaseUrl() {
-                return "/";
-            }
-
-            @Override
-            public Optional<MockResponse> handleGet(RecordedRequest request) {
-                return answer(request);
-            }
-
-            @Override
-            public Optional<MockResponse> handlePost(RecordedRequest request) {
-                return answer(request);
-            }
-
-            @Override
-            public Set<HttpMethodMapper> supportedMethods() {
-                return Set.of(HttpMethodMapper.GET, HttpMethodMapper.POST);
-            }
-        };
-    }
-
-    private Optional<MockResponse> answer(RecordedRequest request) {
-        return Optional.ofNullable(routes.get(request.getMethod() + " " + request.getTarget()));
+        return routing.dispatcher("/", HttpMethodMapper.GET, HttpMethodMapper.POST);
     }
 
     @BeforeEach
@@ -104,7 +79,7 @@ class EndpointClientTest {
     }
 
     private void on(String method, String target, int status, String body) {
-        routes.put(method + " " + target, new MockResponse.Builder().code(status).body(body).build());
+        routing.on(method, target, Routing.response(status, body, Map.of()));
     }
 
     /** @return a generated lower-case word, safe in a URL path, a host label and a JSON string */
@@ -157,9 +132,10 @@ class EndpointClientTest {
 
     @Test
     @DisplayName("a POST sends the body it is given")
+    @MockResponseConfig(path = EndpointClient.CHAT_PATH, method = HttpMethodMapper.POST, status = 200,
+            stringContent = "{}")
     void postSendsTheBody() throws Exception {
         var body = "{\"model\":\"" + word() + "\"}";
-        on("POST", EndpointClient.CHAT_PATH, 200, "{}");
 
         var response = client.post(EndpointFixtures.profile(base), EndpointClient.CHAT_PATH, body);
         var recorded = nextRequest();

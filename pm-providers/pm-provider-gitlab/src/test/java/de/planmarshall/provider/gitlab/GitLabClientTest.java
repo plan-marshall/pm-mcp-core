@@ -17,19 +17,15 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.URI;
-import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentLinkedDeque;
-import java.util.concurrent.CopyOnWriteArrayList;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
 import mockwebserver3.RecordedRequest;
 
+import de.planmarshall.core.testing.routing.Routing;
 import de.planmarshall.provider.http.HttpClient;
 import de.planmarshall.provider.http.Json;
 import de.planmarshall.provider.http.Result;
@@ -83,10 +79,8 @@ class GitLabClientTest {
     /** The answer to a missing resource (contract: GitLab's wire shape). */
     private static final String NOT_FOUND = "{\"message\":\"404 Not Found\"}";
 
-    /** Canned responses by {@code METHOD target}; each answers one request, in the order they were primed. */
-    private final Map<String, Deque<MockResponse>> routes = new ConcurrentHashMap<>();
-    /** The requests the dispatcher saw, in arrival order. */
-    private final List<RecordedRequest> requests = new CopyOnWriteArrayList<>();
+    /** The answers that carry generated data, keyed by method and target, and the requests seen. */
+    private final Routing routing = new Routing();
     private String base;
     private String token;
     private String projectPath;
@@ -95,38 +89,12 @@ class GitLabClientTest {
 
     /** Records every request and answers it with the next response primed for its method and target. */
     ModuleDispatcherElement dispatcher() {
-        return new ModuleDispatcherElement() {
-            @Override
-            public String getBaseUrl() {
-                return "/api/v4";
-            }
-
-            @Override
-            public Optional<MockResponse> handleGet(RecordedRequest request) {
-                return next(request);
-            }
-
-            @Override
-            public Optional<MockResponse> handlePost(RecordedRequest request) {
-                return next(request);
-            }
-
-            @Override
-            public Optional<MockResponse> handlePut(RecordedRequest request) {
-                return next(request);
-            }
-
-            @Override
-            public Set<HttpMethodMapper> supportedMethods() {
-                return Set.of(HttpMethodMapper.GET, HttpMethodMapper.POST, HttpMethodMapper.PUT);
-            }
-        };
+        return routing.dispatcher("/api/v4", HttpMethodMapper.GET, HttpMethodMapper.POST, HttpMethodMapper.PUT);
     }
 
-    private Optional<MockResponse> next(RecordedRequest request) {
-        requests.add(request);
-        Deque<MockResponse> queue = routes.get(request.getMethod() + " " + request.getTarget());
-        return Optional.ofNullable(queue == null ? null : queue.poll());
+    /** @return the requests the routing answered, in arrival order */
+    private List<RecordedRequest> requests() {
+        return routing.requests();
     }
 
     @BeforeEach
@@ -146,17 +114,15 @@ class GitLabClientTest {
     }
 
     private void on(String method, String target, MockResponse response) {
-        routes.computeIfAbsent(method + " " + target, k -> new ConcurrentLinkedDeque<>()).add(response);
+        routing.on(method, target, response);
     }
 
     private static MockResponse response(int status, String body, Map<String, String> headers) {
-        var builder = new MockResponse.Builder().code(status).body(body);
-        headers.forEach(builder::addHeader);
-        return builder.build();
+        return Routing.response(status, body, headers);
     }
 
     private static MockResponse json(int status, String body) {
-        return response(status, body, Map.of("Content-Type", "application/json"));
+        return Routing.json(status, body);
     }
 
     /** @return a generated word, safe in a path, a JSON string and a header */
@@ -179,7 +145,7 @@ class GitLabClientTest {
     }
 
     private Object body(int index) {
-        var body = requests.get(index).getBody();
+        var body = requests().get(index).getBody();
         assertNotNull(body, "the request carries a body");
         return Json.parse(body.utf8()).orElseThrow();
     }
@@ -206,7 +172,7 @@ class GitLabClientTest {
             assertAll("the merge",
                     () -> assertEquals(mergeCommit, result.value(), "the merge commit is returned"),
                     () -> assertEquals(Optional.of(head), Json.string(body(0), "sha"), "the expected head is sent"),
-                    () -> assertEquals("Bearer " + token, requests.getFirst().getHeaders().get("Authorization"),
+                    () -> assertEquals("Bearer " + token, requests().getFirst().getHeaders().get("Authorization"),
                             "the token is sent as a bearer token"));
         }
 
@@ -483,9 +449,9 @@ class GitLabClientTest {
                     () -> assertEquals(List.of(), identity.scopes(), "no token scopes are known"),
                     () -> assertNull(identity.expiresAt(), "no expiry is reported"),
                     () -> assertEquals(List.of("GET " + SELF, "GET " + USER),
-                            requests.stream().map(r -> r.getMethod() + " " + r.getTarget()).toList(),
+                            requests().stream().map(r -> r.getMethod() + " " + r.getTarget()).toList(),
                             "the token is read first, then the user"),
-                    () -> assertEquals("Bearer " + token, requests.getLast().getHeaders().get("Authorization"),
+                    () -> assertEquals("Bearer " + token, requests().getLast().getHeaders().get("Authorization"),
                             "the user read carries the token"));
         }
 
@@ -509,7 +475,7 @@ class GitLabClientTest {
                     () -> assertEquals(Result.Outcome.FAILED, unreadable.outcome(), "an empty user is a failure"),
                     () -> assertEquals(Result.Outcome.AUTH_FAILED, refused.outcome(),
                             "a refused user read is an auth failure"),
-                    () -> assertEquals(6, requests.size(), "each read asks the token, then the user"));
+                    () -> assertEquals(6, requests().size(), "each read asks the token, then the user"));
         }
 
         @Test
