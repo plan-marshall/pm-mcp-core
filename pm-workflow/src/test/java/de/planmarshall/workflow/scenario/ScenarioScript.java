@@ -36,8 +36,8 @@ import de.planmarshall.core.store.JournalScopeType;
  * words separated by blanks, a {@code #} outside a quoted string starting a comment, and the JSON-shaped argument of
  * {@code complete_job}, {@code answer_question}, {@code operator_do} and {@code worker_do} reduced to the members the
  * directive uses ({@code outcome}, {@code branch_key}, {@code question}, {@code answer} and the free parameters of an
- * operator link); the removed {@code consultation_ids} is refused with its line and its name:
- *
+ * operator link). The removed {@code consultation_ids} is refused with its line and its name.
+ * <p>
  * <pre>
  * scenario review-and-ask
  * start plan plan-a
@@ -84,6 +84,13 @@ record ScenarioScript(String name, List<ScenarioDirective.Worker> workers, List<
     private static final Pattern NAME = Pattern.compile("^[a-z0-9][a-z0-9-]*$");
     private static final Pattern BLANKS = Pattern.compile("\\s+");
     private static final JsonFactory JSON = new JsonFactory();
+
+    /**
+     * The JSON members a script may no longer name: the removed argument is refused with its line and its name, so a
+     * legacy script never passes by having the argument ignored.
+     */
+    private static final Map<String, String> RETIRED_MEMBERS = Map.of(
+            "consultation_ids", "a submit names no consultation; the server records the delivered ones");
 
     /**
      * @throws NullPointerException     if a component is {@code null}
@@ -536,6 +543,9 @@ record ScenarioScript(String name, List<ScenarioDirective.Worker> workers, List<
                     var value = parser.nextToken();
                     if (value == null || value.isStructStart()) {
                         throw refused("the JSON member '%s' is no scalar".formatted(key));
+                    }
+                    if (RETIRED_MEMBERS.containsKey(key)) {
+                        throw refused("the JSON member '%s' is unknown: %s".formatted(key, RETIRED_MEMBERS.get(key)));
                     }
                     members.put(key, parser.getText());
                 }
