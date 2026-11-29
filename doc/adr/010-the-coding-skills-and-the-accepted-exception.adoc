@@ -35,7 +35,7 @@ ____
 the coding skills of the marketplace are binding (R20), and the code is brought to them first. […] the
 dependencies `cui-test-generator`, `cui-test-value-objects`, JSpecify (direct), Lombok in `pm-workflow` and
 `pm-provider-sonar` and EasyMock are allowed; all tests are migrated to generated data (exemption: a literal that is
-the contract); the twelve HTTP test classes go to `@MockResponseConfig` / `@ModuleDispatcher` and ADR 002 is
+the contract); the twelve HTTP test classes went to `@MockResponseConfig` / `@ModuleDispatcher` and ADR 002 was
 superseded; every production package is `@NullMarked`, absence is `Optional`, and every existing `Optional`
 parameter, field and record component is converted to `@Nullable`; records of four or more components get `@Builder`
 (the documented rule); every assertion gets a message; the hand-written fakes become EasyMock doubles; the one
@@ -90,9 +90,11 @@ repository).
 ____
 
 The annotation-based HTTP test rule replaces ADR link:002-cui-http-and-the-mock-web-server-for-http.adoc[002], which
-allowed a hand-written dispatcher. ADR 002 is superseded by PLAN-V2-93, which migrates the twelve existing HTTP test
-classes to `@MockResponseConfig` / `@ModuleDispatcher` with an injected `URIBuilder`; this ADR records the rule, that
-plan carries the migration.
+allowed a hand-written dispatcher. ADR 002 is superseded by ADR
+link:017-http-tests-through-mock-response-config-and-module-dispatcher.adoc[017] (PLAN-V2-93), which migrated the twelve
+existing HTTP test classes to `@MockResponseConfig` / `@ModuleDispatcher` with an injected `URIBuilder`; PLAN-V2-204
+completed the migration, moving every static answer to `@MockResponseConfig` and the remaining routing into the shared
+helper `Routing` of `pm-core:tests`. This ADR records the rule; the plans carried the migration.
 
 == Alternatives Considered
 
@@ -129,4 +131,4 @@ The operator's decision of 2026-10-30, quoted above from the epic's decision log
 `skills-audit-2026-10-30.md` §§ 1, 4 and 5; the standing rules of the epic, revision r4, R20; the plan spec
 `+.plan/orchestrator/pm-mcp-core-m2-m4-v2/plans/PLAN-V2-83-skills-conformance-foundation.md+`; the parent POM
 `de.planmarshall:pm-mcp-parent` for the managed versions; ADR
-link:002-cui-http-and-the-mock-web-server-for-http.adoc[002] for the HTTP test style that PLAN-V2-93 supersedes.
+link:002-cui-http-and-the-mock-web-server-for-http.adoc[002] for the HTTP test style that PLAN-V2-93 superseded.
