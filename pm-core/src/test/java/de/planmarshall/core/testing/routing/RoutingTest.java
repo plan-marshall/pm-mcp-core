@@ -134,6 +134,7 @@ class RoutingTest {
         var routing = new Routing();
         var target = "/" + word();
         routing.on("GET", target, Routing.json(200, "{}"));
+        routing.on("GET", target, Routing.json(500, "{}"));
         var dispatcher = routing.dispatcher("/", HttpMethodMapper.GET);
         dispatcher.handleGet(request("GET", target, ""));
 
@@ -142,7 +143,7 @@ class RoutingTest {
         assertAll("the reset routing",
                 () -> assertTrue(routing.requests().isEmpty(), "the request log is empty after the reset"),
                 () -> assertTrue(dispatcher.handleGet(request("GET", target, "")).isEmpty(),
-                        "a primed answer is gone after the reset"));
+                        "a retained primed answer is gone after the reset"));
     }
 
     @Test
