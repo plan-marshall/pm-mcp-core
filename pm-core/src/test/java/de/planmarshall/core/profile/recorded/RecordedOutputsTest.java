@@ -1,0 +1,91 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.profile.recorded;
+
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import de.planmarshall.core.profile.UsageTurns;
+import de.planmarshall.core.store.UsagePointers;
+
+/**
+ * The parsing fixtures of the recorded outputs (PM-CLIENT-5, Harness Profiles § Profile Verification): every fixture is
+ * synthetic, and the stage {@code usage} reads the same row from it twice (the repeated evaluation a harness version's
+ * figures are trusted after, {@code VerifiedUsage}). The figures the fixtures declare are the fixture's contract, so they
+ * are literals here.
+ */
+@DisplayName("Recorded output fixtures")
+class RecordedOutputsTest {
+
+    private static final UsagePointers POINTERS = UsagePointers.builder()
+            .inputTokens("/usage/input_tokens")
+            .outputTokens("/usage/output_tokens")
+            .build();
+
+    private static final List<String> FIXTURES = List.of("usage-acme-per-turn.json",
+            "usage-acme-running-total.json");
+
+    @Test
+    @DisplayName("every fixture is labelled synthetic")
+    void everyFixtureIsSynthetic() {
+        assertAll(FIXTURES.stream().map(name -> () -> assertTrue(RecordedOutput.read(name).synthetic(),
+                "the fixture says it is synthetic: " + name)));
+    }
+
+    @Test
+    @DisplayName("a per_turn fixture hands the turns' own figures to the stage")
+    void perTurnFixtureSumsTheOwnFigures() {
+        var fixture = RecordedOutput.read("usage-acme-per-turn.json");
+
+        var figures = UsageTurns.figures(UsageTurns.row(POINTERS, fixture.accumulation(), fixture.lines(),
+                fixture.resultPointer()));
+
+        assertAll(
+                () -> assertEquals(Map.of("input_tokens", new BigDecimal("770"),
+                        "output_tokens", new BigDecimal("120")), figures, "the turns' figures are summed"),
+                () -> assertTrue(figures.get("input_tokens").compareTo(new BigDecimal("9999")) < 0,
+                        "the final result line is excluded"));
+    }
+
+    @Test
+    @DisplayName("a running_total fixture hands each turn's own figures to the stage")
+    void runningTotalFixtureTurnsTotalsIntoOwnFigures() {
+        var fixture = RecordedOutput.read("usage-acme-running-total.json");
+
+        var figures = UsageTurns.figures(UsageTurns.row(POINTERS, fixture.accumulation(), fixture.lines(),
+                fixture.resultPointer()));
+
+        assertAll(
+                () -> assertEquals(new BigDecimal("480"), figures.get("input_tokens"),
+                        "the running totals are turned into turns"),
+                () -> assertEquals(new BigDecimal("90"), figures.get("output_tokens"),
+                        "the restarted total counts zero"));
+    }
+
+    @Test
+    @DisplayName("the repeated evaluation over a fixture agrees with itself")
+    void theRepeatedEvaluationAgrees() {
+        var fixture = RecordedOutput.read("usage-acme-per-turn.json");
+
+        var first = UsageTurns.figures(UsageTurns.row(POINTERS, fixture.accumulation(), fixture.lines(),
+                fixture.resultPointer()));
+        var second = UsageTurns.figures(UsageTurns.row(POINTERS, fixture.accumulation(), fixture.lines(),
+                fixture.resultPointer()));
+
+        assertEquals(first, second, "two evaluations of one fixture agree");
+    }
+}
