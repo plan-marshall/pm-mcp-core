@@ -27,6 +27,10 @@ integer, a boolean and a list of strings).
 
 == Decision
 
+link:../runtime-start/015-stall-derived-on-read-one-record-per-episode.adoc[ADR 015] records the hold `stalled` as
+derived on read with one record per episode; this decision extends that hold and that record and changes none of its
+rules.
+
 1. `call_path` takes the form of the Call-Path Breadcrumb of the Hypermedia Format Specification: the call-site state ids
    (`callerStateId`) of the scope's call stack, from the root frame outward, an empty list at the root frame
    (link:../../../../doc/specification/hypermedia-format/01-representation-and-link-forms.adoc#call-path-breadcrumb[Hypermedia
@@ -39,7 +43,9 @@ integer, a boolean and a list of strings).
 3. The `awaited` shape and the correlation ids are two records of `runtime.start` shared with the hold `overdue` of the
    same package: `Awaited` (its kind `job`, `task`, `wait` or `lease`, the one id that kind gives an object to, the
    instant the wait began, the bound or the expected duration and the last observed change) and `CorrelationIds` (the
-   four ids, each absent where the status names none). The hold `stalled` declares both and populates neither.
+   four ids, each absent where the status names none). The hold `stalled` declares both and populates neither. The wire
+   keys of an `awaited` are `kind`, `id`, `since`, `duration` and `last_change`, so the component that holds the last is
+   `lastObservedChange`; the wire name of a kind is the value `Awaited.Kind.wireName()` returns.
 4. The bound or the expected duration inside an `Awaited` is a plain nullable member, `duration`, filled by whoever
    opens the hold. Its source for an awaited primitive is the awaiting primitives' bound table (the operator's decision
    L1 of 2026-11-28, the work package `awaiting-bounds`); this plan declares the member and wires no lookup, and calls
