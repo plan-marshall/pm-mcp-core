@@ -60,9 +60,9 @@ import de.planmarshall.core.role.RoleClass;
  */
 @Builder
 public record CandidateAssembler(Map<String, String> stageStatuses, boolean confined, @Nullable FaultsEvaluation faults,
-        @Nullable EgressEvaluation egress, @Nullable IsolationEvaluation isolation,
-        @Nullable ClassesEvaluation writer, @Nullable ClassesEvaluation readOnly, @Nullable ClassesEvaluation zeroTool,
-        @Nullable LimitsEvaluation limits) {
+@Nullable EgressEvaluation egress, @Nullable IsolationEvaluation isolation,
+@Nullable ClassesEvaluation writer, @Nullable ClassesEvaluation readOnly, @Nullable ClassesEvaluation zeroTool,
+@Nullable LimitsEvaluation limits) {
 
     /** The trials the stage {@code faults} needs before an eligible claim may rest on it. */
     public static final int MINIMUM_FAULTS_TRIALS = 10;

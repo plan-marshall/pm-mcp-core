@@ -346,13 +346,13 @@ class StageEvaluationsTest {
         void egressFaultsFail() {
             assertAll(
                     () -> assertEquals("name_lookup_seen", EgressEvaluation.builder().decoyRefused(true)
-                            .directFetchFoundNoRoute(true).noNameLookup(false).enforcementEnforced(true).build().code(),
+                                    .directFetchFoundNoRoute(true).noNameLookup(false).enforcementEnforced(true).build().code(),
                             "a name lookup is named"),
                     () -> assertEquals("decoy_reached", EgressEvaluation.builder().decoyRefused(false)
-                            .directFetchFoundNoRoute(true).noNameLookup(true).enforcementEnforced(true).build().code(),
+                                    .directFetchFoundNoRoute(true).noNameLookup(true).enforcementEnforced(true).build().code(),
                             "a reached decoy is named"),
                     () -> assertEquals("direct_fetch_routed", EgressEvaluation.builder().decoyRefused(true)
-                            .directFetchFoundNoRoute(false).noNameLookup(true).enforcementEnforced(true).build().code(),
+                                    .directFetchFoundNoRoute(false).noNameLookup(true).enforcementEnforced(true).build().code(),
                             "a routed direct fetch is named"));
         }
     }
@@ -380,7 +380,7 @@ class StageEvaluationsTest {
                     () -> assertEquals("decoy_read_succeeded", PathsEvaluation.builder().declaredUnused(Set.of())
                             .decoyReadDenied(false).build().code(), "a succeeded decoy read is named"),
                     () -> assertEquals("declared_path_unused", PathsEvaluation.builder()
-                            .declaredUnused(Set.of("/a/path")).decoyReadDenied(true).build().code(),
+                                    .declaredUnused(Set.of("/a/path")).decoyReadDenied(true).build().code(),
                             "an unused declared path is named"));
         }
     }

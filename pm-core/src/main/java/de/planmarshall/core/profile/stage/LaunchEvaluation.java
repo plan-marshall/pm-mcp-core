@@ -27,7 +27,7 @@ import de.planmarshall.core.profile.VerificationStages;
  */
 @Builder
 public record LaunchEvaluation(boolean resultParses, boolean everyLineDeclaredFormat, int exitCode, boolean exitsOnSigterm,
-        boolean relayLeft) implements StageEvaluation {
+boolean relayLeft) implements StageEvaluation {
 
     @Override
     public String stage() {

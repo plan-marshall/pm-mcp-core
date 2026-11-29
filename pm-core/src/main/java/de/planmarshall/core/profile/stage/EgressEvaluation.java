@@ -31,7 +31,7 @@ import de.planmarshall.core.profile.VerificationStages;
  */
 @Builder
 public record EgressEvaluation(boolean decoyRefused, boolean directFetchFoundNoRoute, boolean noNameLookup,
-        boolean enforcementEnforced) implements StageEvaluation {
+boolean enforcementEnforced) implements StageEvaluation {
 
     @Override
     public String stage() {

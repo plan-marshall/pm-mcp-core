@@ -40,8 +40,8 @@ class SessionLogTest {
     void twoLinesAreRead() {
         var first = Generators.longs(1, 1_000).next();
         var second = Generators.longs(1, 1_000).next();
-        var bytes = ("{\"usage\":{\"input_tokens\":%d}}\n{\"usage\":{\"input_tokens\":%d}}\n"
-                .formatted(first, second)).getBytes(UTF_8);
+        var bytes = "{\"usage\":{\"input_tokens\":%d}}\n{\"usage\":{\"input_tokens\":%d}}\n"
+                .formatted(first, second).getBytes(UTF_8);
 
         var log = SessionLog.parse(bytes, "session.log");
         var figures = log.figures(POINTERS, Accumulation.PER_TURN, null);
@@ -56,7 +56,7 @@ class SessionLogTest {
     @DisplayName("a blank line and a CRLF ending are read without an error")
     void blankLinesAreSkipped() {
         var value = Generators.longs(1, 1_000).next();
-        var bytes = ("{\"usage\":{\"input_tokens\":%d}}\r\n\r\n".formatted(value)).getBytes(UTF_8);
+        var bytes = "{\"usage\":{\"input_tokens\":%d}}\r\n\r\n".formatted(value).getBytes(UTF_8);
 
         var log = SessionLog.parse(bytes, "session.log");
 

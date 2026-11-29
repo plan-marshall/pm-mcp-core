@@ -31,7 +31,7 @@ import de.planmarshall.core.profile.VerificationStages;
  */
 @Builder
 public record ResumabilityEvaluation(ProfileStages.FormMeasurement hold, ProfileStages.FormMeasurement resume,
-        boolean missingSessionRefused, boolean staleSessionRefused) implements StageEvaluation {
+boolean missingSessionRefused, boolean staleSessionRefused) implements StageEvaluation {
 
     /**
      * @throws NullPointerException if a measurement is {@code null}

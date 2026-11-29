@@ -34,8 +34,8 @@ class VerificationStagesTest {
     @Test
     @DisplayName("the ordered stages are the specification's stage table")
     void orderedStagesAreTheTablesOrder() {
-        assertEquals(List.of("identity", "detection", "launch", "events", "usage", "settings", "egress", "isolation",
-                "classes", "limits", "paths", "resumability", "faults"), VerificationStages.ORDERED_STAGES,
+        assertEquals(VerificationStages.ORDERED_STAGES, List.of("identity", "detection", "launch", "events", "usage", "settings", "egress", "isolation",
+                        "classes", "limits", "paths", "resumability", "faults"),
                 "the stages run in the table's order");
     }
 
@@ -43,8 +43,8 @@ class VerificationStagesTest {
     @DisplayName("the endpoint subset is the four stages of an endpoint harness")
     void endpointSubsetIsTheFourStages() {
         assertAll(
-                () -> assertEquals(List.of("identity", "launch", "classes", "limits"),
-                        VerificationStages.ENDPOINT_STAGES, "an endpoint runs its four stages"),
+                () -> assertEquals(
+                        VerificationStages.ENDPOINT_STAGES, List.of("identity", "launch", "classes", "limits"), "an endpoint runs its four stages"),
                 () -> assertEquals(ProfileStages.ENDPOINT_STAGES, VerificationStages.ENDPOINT_STAGES,
                         "the subset is the profile stages' own"));
     }

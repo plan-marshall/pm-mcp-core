@@ -44,8 +44,8 @@ import lombok.Builder;
  */
 @Builder(toBuilder = true)
 public record VerificationRecordWriter(String harnessId, String profileDigest, Instant verifiedAt,
-        VerificationRecord.Tool tool, VerificationRecord.HarnessBuild harness, VerificationRecord.Platform platform,
-        Map<String, VerificationRecord.Stage> stages, List<CandidateValue> values) {
+VerificationRecord.Tool tool, VerificationRecord.HarnessBuild harness, VerificationRecord.Platform platform,
+Map<String, VerificationRecord.Stage> stages, List<CandidateValue> values) {
 
     /**
      * @throws NullPointerException     if a component is {@code null}

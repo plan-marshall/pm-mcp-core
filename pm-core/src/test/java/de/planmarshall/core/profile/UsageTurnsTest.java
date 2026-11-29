@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.math.BigDecimal;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -108,7 +109,7 @@ class UsageTurnsTest {
     void figuresAreNamedAsTheProfileNamesThem() {
         var row = UsageTurns.row(POINTERS, Accumulation.PER_TURN, List.of(line(FIRST)), null);
 
-        assertEquals(Map.of("input_tokens", java.math.BigDecimal.valueOf(FIRST)), UsageTurns.figures(row),
+        assertEquals(Map.of("input_tokens", BigDecimal.valueOf(FIRST)), UsageTurns.figures(row),
                 "the measured figure carries its name");
     }
 

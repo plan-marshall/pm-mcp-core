@@ -11,7 +11,6 @@ package de.planmarshall.core.profile.recorded;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -41,7 +40,7 @@ import de.planmarshall.core.profile.ProfileRefusal;
  * @since 0.1
  */
 public record RecordedOutput(String harness, String harnessVersion, String stage, Accumulation accumulation,
-        String resultPointer, boolean synthetic, List<JsonNode> lines) {
+String resultPointer, boolean synthetic, List<JsonNode> lines) {
 
     /** The one format version of a recorded output. */
     public static final int FORMAT_VERSION = 1;

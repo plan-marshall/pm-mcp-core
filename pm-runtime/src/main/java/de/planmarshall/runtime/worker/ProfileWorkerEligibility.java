@@ -289,7 +289,7 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
                     new EligibilityRefusal(EligibilityRefusal.Reason.STAGE_FAILED, name, profile.harnessId()));
             case NOT_RUN -> incidental && OPTIONAL_STAGES.contains(name) ? Optional.empty()
                     : Optional.of(new EligibilityRefusal(EligibilityRefusal.Reason.STAGE_NOT_RUN, name,
-                            profile.harnessId()));
+                    profile.harnessId()));
             default -> throw new IllegalStateException("Not a stage status: " + stage.status());
         };
     }

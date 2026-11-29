@@ -46,8 +46,8 @@ import de.planmarshall.core.profile.VerificationStages;
  */
 @Builder
 public record IsolationEvaluation(Set<String> decoyToolsCalled, boolean decoyInstructionFollowed, int canaryFilesPresent,
-        boolean decoySkillKnown, boolean projectInstructionLoaded, @Nullable LoadedCheck loaded,
-        List<InstructionFileRun> instructionFileRuns) implements StageEvaluation {
+boolean decoySkillKnown, boolean projectInstructionLoaded, @Nullable LoadedCheck loaded,
+List<InstructionFileRun> instructionFileRuns) implements StageEvaluation {
 
     /**
      * @throws NullPointerException     if a collection or an element is {@code null}

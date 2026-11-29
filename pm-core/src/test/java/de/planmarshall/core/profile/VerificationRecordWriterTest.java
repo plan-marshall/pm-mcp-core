@@ -18,6 +18,7 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -31,7 +32,7 @@ import org.junit.jupiter.api.Test;
 @DisplayName("Verification record writer")
 class VerificationRecordWriterTest {
 
-    private static final String HARNESS_ID = "acme-" + Generators.letterStrings(3, 8).next().toLowerCase(java.util.Locale.ROOT);
+    private static final String HARNESS_ID = "acme-" + Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);
     private static final String EXECUTABLE = Generators.letterStrings(3, 10).next();
     private static final String DIGEST = "sha256:" + "%064x".formatted(Generators.longs().next());
     private static final String VERSION = "%d.%d.%d".formatted(Generators.integers(1, 9).next(),

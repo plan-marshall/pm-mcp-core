@@ -957,12 +957,12 @@ public class ProfileValidator {
          */
         private void usage(JsonNode usage, String pointer) {
             var members = Set.copyOf(ProfileStages.USAGE_MEMBERS);
-            var required = new java.util.HashSet<>(members);
+            var required = new HashSet<>(members);
             required.remove(ProfileStages.ACCUMULATION);
             object(usage, pointer, NAME_USAGE, required, members);
             for (var member : members) {
                 var value = usage.member(member).orElse(null);
-                if (member.equals(ProfileStages.ACCUMULATION)) {
+                if (ProfileStages.ACCUMULATION.equals(member)) {
                     if (value != null) {
                         enumValue(value, pointer + "/" + member, member, Accumulation.wireNames());
                     }
