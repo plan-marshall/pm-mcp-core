@@ -35,8 +35,8 @@ import de.planmarshall.core.store.JournalScopeType;
  * The text uses the line syntax of the harness: a first line {@code scenario <name>}, then one directive per line,
  * words separated by blanks, a {@code #} outside a quoted string starting a comment, and the JSON-shaped argument of
  * {@code complete_job}, {@code answer_question}, {@code operator_do} and {@code worker_do} reduced to the members the
- * directive uses ({@code outcome}, {@code branch_key}, {@code question}, {@code answer}, {@code consultation_ids} and
- * the free parameters of an operator link):
+ * directive uses ({@code outcome}, {@code branch_key}, {@code question}, {@code answer} and the free parameters of an
+ * operator link); the removed {@code consultation_ids} is refused with its line and its name:
  *
  * <pre>
  * scenario review-and-ask

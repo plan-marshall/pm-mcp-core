@@ -34,7 +34,6 @@ import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
 import de.planmarshall.workflow.consult.ConsultationOutcome;
 import de.planmarshall.workflow.consult.ConsultationRequest;
-import de.planmarshall.workflow.consult.SubmitValidation;
 import de.planmarshall.workflow.engine.EngineEvent;
 import de.planmarshall.workflow.engine.EngineStep;
 import de.planmarshall.workflow.engine.WorkflowEngine;
@@ -428,8 +427,8 @@ final class ScenarioReplayRunner {
     }
 
     /**
-     * Submits the protocol worker's task: the shipped consultation service validates the consultation references the
-     * call names, and the protocol closes the task once.
+     * Submits the protocol worker's task: the task protocol closes the task once, and the closed record keeps the
+     * consultations the server delivered to the task.
      */
     private CallResult submit(ScenarioDirective.WorkerDo call, ScenarioDirective.Action.Submit submit,
             ScriptedProtocolWorker worker, Instant at) {
@@ -438,11 +437,6 @@ final class ScenarioReplayRunner {
         if (!submit.kind().equals(task.entity())) {
             var message = "worker_do submit:%s names a kind, but the task %s works the entity %s";
             throw new ScenarioFailure(call.line(), message.formatted(submit.kind(), taskId, task.entity()));
-        }
-        var validation = fixtures.consultations.validateSubmit(taskId,
-                consultationIds(call.call().arguments()));
-        if (validation instanceof SubmitValidation.Refused refused) {
-            throw new ScenarioFailure(call.line(), "the submit was refused: " + refused.detail());
         }
         return worker.submit(at);
     }
@@ -492,15 +486,6 @@ final class ScenarioReplayRunner {
         return worker.queueTaskId().orElseThrow(() -> new ScenarioFailure(line,
                 "the worker of role %s holds no leased task: no worker_wait of the role was offered one"
                         .formatted(worker.role())));
-    }
-
-    /** @return the consultation references the call's argument names; empty when it names none */
-    private static List<String> consultationIds(Map<String, String> arguments) {
-        var ids = arguments.get("consultation_ids");
-        if (ids == null || ids.isBlank()) {
-            return List.of();
-        }
-        return Arrays.stream(ids.split(",")).map(String::strip).filter(id -> !id.isEmpty()).toList();
     }
 
     /** Settles the task state of the engine with the task the protocol just closed. */

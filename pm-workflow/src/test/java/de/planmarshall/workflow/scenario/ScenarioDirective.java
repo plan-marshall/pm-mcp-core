@@ -265,8 +265,8 @@ sealed interface ScenarioDirective {
 
         /**
          * @throws IllegalArgumentException if the role is neither {@code null} nor a role name, the action is
-         *                                  {@code null}, an argument name is no token, or a call that requires an
-         *                                  argument does not name it
+         *                                  {@code null}, an argument name is no token, an argument is one the harness
+         *                                  removed, or a call that requires an argument does not name it
          */
         public Call {
             if (role != null) {
@@ -279,6 +279,7 @@ sealed interface ScenarioDirective {
                 Objects.requireNonNull(value, name);
             });
             arguments = Map.copyOf(arguments);
+            requireNotRetired(arguments);
             if (action instanceof Action.Submit submit && "answer".equals(submit.kind())
                     && !arguments.containsKey("answer")) {
                 throw new IllegalArgumentException("missing argument: submit:answer takes {\"answer\":\"…\"}");
@@ -287,6 +288,21 @@ sealed interface ScenarioDirective {
                 throw new IllegalArgumentException("missing argument: consult:%s takes {\"question\":\"…\"}"
                         .formatted(consult.role()));
             }
+        }
+    }
+
+    /**
+     * The members a script may no longer name: the removed argument is refused when the script is read, with its line
+     * and its name, so a legacy script never passes by having the argument ignored.
+     */
+    Map<String, String> RETIRED_MEMBERS = Map.of(
+            "consultation_ids", "a submit names no consultation; the server records the delivered ones");
+
+    private static void requireNotRetired(Map<String, String> arguments) {
+        var retired = arguments.keySet().stream().filter(RETIRED_MEMBERS::containsKey).findFirst();
+        if (retired.isPresent()) {
+            throw new IllegalArgumentException("the JSON member '%s' is unknown to the harness: %s"
+                    .formatted(retired.get(), RETIRED_MEMBERS.get(retired.get())));
         }
     }
 
