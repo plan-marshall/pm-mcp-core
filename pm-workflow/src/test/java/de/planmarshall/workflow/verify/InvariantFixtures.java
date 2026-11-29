@@ -150,7 +150,7 @@ public final class InvariantFixtures {
      * The shared states before the split of the lanes: every state reachable from {@code init.begin} without taking a
      * lane exit of {@code init.ready}, in declaration order.
      */
-    public static final List<String> BEFORE_SPLIT = List.of("init.begin", "init.classify", "init.clarify",
+    public static final List<String> BEFORE_SPLIT = List.of("init.begin", "init.classify", "init.options",
             "init.stamp", "init.ready");
 
     /**

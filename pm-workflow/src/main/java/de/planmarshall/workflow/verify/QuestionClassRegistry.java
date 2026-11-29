@@ -74,7 +74,6 @@ public final class QuestionClassRegistry {
      */
     public static QuestionClassRegistry defaults() {
         return new QuestionClassRegistry(List.of(
-                new QuestionClass("init", Set.of(ANSWERED)),
                 new QuestionClass("clarification", Set.of(ANSWERED)),
                 new QuestionClass("review", Set.of("approve", "revise")),
                 new QuestionClass("task", Set.of(ANSWERED)),

@@ -157,11 +157,11 @@ class RegistriesAndRecordsTest {
     @Test
     @DisplayName("QuestionClass should support record components and null validation")
     void questionClass() {
-        var qc = new QuestionClass("init", Set.of("answered"));
+        var qc = new QuestionClass("clarification", Set.of("answered"));
         var outcomes = Set.of(Generators.letterStrings(1, 8).next());
         var name = Generators.letterStrings(1, 8).next();
         assertAll(
-                () -> assertEquals("init", qc.name(), "the question class keeps its name"),
+                () -> assertEquals("clarification", qc.name(), "the question class keeps its name"),
                 () -> assertEquals(Set.of("answered"), qc.outcomes(), "the question class keeps its outcomes"),
                 () -> assertThrows(NullPointerException.class, () -> new QuestionClass(null, outcomes),
                         "a null question class name is refused"),
@@ -175,7 +175,7 @@ class RegistriesAndRecordsTest {
     void questionClassRegistry() {
         var defaults = QuestionClassRegistry.defaults();
         assertAll(
-                () -> assertTrue(defaults.find("init").isPresent(), "the defaults register the init class"),
+                () -> assertFalse(defaults.find("init").isPresent(), "the defaults register no init class"),
                 () -> assertTrue(defaults.find("clarification").isPresent(),
                         "the defaults register the clarification class"),
                 () -> assertTrue(defaults.find("review").isPresent(), "the defaults register the review class"),
@@ -187,8 +187,6 @@ class RegistriesAndRecordsTest {
         );
 
         assertAll(
-                () -> assertEquals(Set.of("answered"), defaults.find("init").orElseThrow().outcomes(),
-                        "init answers with the answered outcome"),
                 () -> assertEquals(Set.of("answered"), defaults.find("clarification").orElseThrow().outcomes(),
                         "clarification answers with the answered outcome"),
                 () -> assertEquals(Set.of("approve", "revise"), defaults.find("review").orElseThrow().outcomes(),

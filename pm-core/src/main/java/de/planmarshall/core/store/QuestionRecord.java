@@ -149,8 +149,6 @@ public record QuestionRecord(QuestionEvent event, String questionId, @Nullable Q
      * @since 0.1
      */
     public enum QuestionClass implements WireName {
-        /** Raised by an init classifier. */
-        INIT,
         /** A clarification of the request. */
         CLARIFICATION,
         /** A review, such as the outline review. */

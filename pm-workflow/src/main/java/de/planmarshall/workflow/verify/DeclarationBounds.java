@@ -126,12 +126,9 @@ public final class DeclarationBounds {
                     new Declaration("vote_wait_seconds", new IntRange(60, 1800), new CallValue.IntValue(900)),
                     new Declaration("max_false_auto_percent", new IntRange(0, 10), new CallValue.IntValue(5)),
                     new Declaration("kind_recipe_candidate", new DecisionKind(), new CallValue.EnumValue("approach")),
-                    new Declaration("kind_sibling_collision", new DecisionKind(), new CallValue.EnumValue("scope")),
-                    new Declaration("kind_domain_choice", new DecisionKind(), new CallValue.EnumValue("placement")),
                     new Declaration("kind_outline_review", new DecisionKind(), new CallValue.EnumValue("scope"))),
             REPLAN_UNIT, List.of(
                     new Declaration("replan_budget", new IntRange(0, 5), new CallValue.IntValue(3)),
-                    new Declaration("base_overlap_min_files", new IntRange(1, 50), new CallValue.IntValue(5)),
                     new Declaration("conflict_min_files", new IntRange(1, 50), new CallValue.IntValue(10)),
                     new Declaration("prerequisite_wait_seconds", new IntRange(3600, 604800),
                             new CallValue.IntValue(604800))),

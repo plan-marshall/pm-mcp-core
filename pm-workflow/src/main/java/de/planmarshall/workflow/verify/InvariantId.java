@@ -61,7 +61,7 @@ public enum InvariantId {
     /** Model work only as tasks: no {@code worker-task} use, no resting link state, a conservative {@code lost}. */
     INV_GEN_5("INV-GEN-5", List.of(InvariantId.ALL_UNITS), null),
 
-    /** {@code init.classify} on every path, init questions return to it, the stamps before {@code init.ready}. */
+    /** {@code init.classify} on every path, the operator wait {@code init.options} returns to it, the stamps before {@code init.ready}. */
     INV_INIT_1("INV-INIT-1", List.of(InvariantId.PLAN_UNIT, Phase.INIT.unitId()), null),
 
     /**

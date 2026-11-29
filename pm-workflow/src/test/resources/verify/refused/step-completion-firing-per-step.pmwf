@@ -16,12 +16,12 @@ start verify.entry
 
 state verify.entry
     auto test.prepare
-        done -> finalize.review-cap-check
+        done -> finalize.concurrent-wait
             completes step:a as done
         skipped -> verify.done
             completes step:a as skipped
 
-state finalize.review-cap-check
+state finalize.concurrent-wait
     auto test.prepare
         done -> verify.after
             completes step:b as done

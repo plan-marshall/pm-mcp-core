@@ -906,7 +906,7 @@ class CompiledInvariantsTest {
                 change(InvariantId.INV_GEN_5, "the lost outcome of the vote ends in the decided terminal",
                         ADJUDICATION_FILE, "lost -> adjudicate.escalated", "lost -> adjudicate.decided",
                         "lost -> adjudicate.decided"),
-                change(InvariantId.INV_INIT_1, "an init question returns elsewhere than init.classify", INIT_FILE,
+                change(InvariantId.INV_INIT_1, "the operator wait returns elsewhere than init.classify", INIT_FILE,
                         "answered -> init.classify", "answered -> init.stamp", "answered -> init.stamp"),
                 change(InvariantId.INV_INIT_2, "the light lane skips outline.light-gate", OUTLINE_FILE,
                         "approved -> outline.light-gate", "approved -> outline.gate", "state outline.gate"),
