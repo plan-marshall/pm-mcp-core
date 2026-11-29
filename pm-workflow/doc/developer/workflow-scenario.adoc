@@ -365,7 +365,7 @@ it:
 A changed transition shows in the bytes at the step that takes it; the replay fails at the first assertion that
 observes it, so a script asserts the state after every step whose route it pins. A consultation is no exception: the
 replay's `ConsultationService` draws its consultation ids from the fixtures' counter, so a consultation scenario
-names the id its submit lists and replays to byte-identical stores; `ScenarioReplayRunnerTest` replays the accepted
+records a deterministic id and replays to byte-identical stores; `ScenarioReplayRunnerTest` replays the accepted
 submit of regression scenario 14 twice and compares the bytes.
 
 == Writing a Scenario
@@ -409,8 +409,9 @@ with the expected and actual value; an unaccepted event failing, never skipped; 
 the bytes kept after every step; an operator act taking its link and its free parameters; a protocol worker waiting,
 acknowledging, submitting, reporting infeasible and reading its closed outcome from the queue record, with the
 role-less `worker_do` the specification writes; a refused call asserted and a wrong refusal or state failing at its
-line; a wait answered with no offer failing; the consultation re-offering the asker's task at its next wait, with the
-submit that omits its reference refused and the one that names it accepted; the seven fault-matrix scenarios of
+line; a wait answered with no offer failing; the consultation re-offering the asker's task at its next wait, the
+submit that names no reference accepted with the consultation on the closed record, and a script naming the removed
+`consultation_ids` refused at its line; the seven fault-matrix scenarios of
 `WorkerFaultScenarios` with their properties (one submit, the loss at its deadline and not before, the lease released at
 the fence, `generation_fenced` for a late call, a live worker not replaced before its deadline), the budget exhaustion
 closing the task `lost`, the five runtime-crash scenarios with the loss after a restart among them, and the protocol half of a pause at

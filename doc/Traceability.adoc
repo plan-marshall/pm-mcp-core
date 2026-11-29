@@ -3573,6 +3573,7 @@ Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/consult/
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/task/TaskProtocolSubmitTest.java[TaskProtocolSubmitTest]
 
 Documentation: link:../pm-workflow/doc/developer/workflow-consult.adoc[Consultation Developer Guide],
+link:../pm-workflow/doc/developer/workflow-task.adoc[Task Protocol Developer Guide],
 link:../pm-workflow/doc/adr/workflow-consult/001-delivery-is-decided-from-the-askers-lease.adoc[ADR workflow-consult/001],
 link:../pm-workflow/doc/adr/workflow-consult/002-the-consultation-link-rules-are-derived-from-the-record.adoc[ADR workflow-consult/002],
 link:../pm-workflow/doc/adr/workflow-consult/003-the-asking-task-records-the-consultation-before-the-task-is-created.adoc[ADR workflow-consult/003],

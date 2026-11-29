@@ -103,7 +103,7 @@ consultation task was never created once the entry is older than the creation gr
 no longer lists it open `lost` `withdrawn`. It is idempotent, and the server calls it on its queue reconciliation
 tick.
 
-== The submit refers to the consultation
+== The result refers to the consultation
 
 The worker names no consultation: the server records the consultations it delivered to the task, and the accepted
 final submission keeps them on the task's record — each `consultation_id` with its role. A task that consulted nobody
