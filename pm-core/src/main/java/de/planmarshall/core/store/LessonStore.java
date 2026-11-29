@@ -62,7 +62,9 @@ import de.planmarshall.core.store.LessonFrontMatter.Status;
  * the journal of the scope and decides through {@link ScopeIntegrity}. <em>Transitions</em> — {@link #claim},
  * {@link #release}, {@link #endClaimApplied}, {@link #revise} and {@link #retire} — decide from the front matter
  * actually recorded, never from their arguments: a lesson in any other state than {@link LessonResolution.State#FOUND}
- * is left as it is and reported as {@link LessonResolution.Unavailable} (R14).
+ * is left as it is and reported as {@link LessonResolution.Unavailable} (R14). The end of a claim accepts an unclaimed
+ * lesson beside the plan's own claim, so the epic queue's reconciliation of a handed-back plan retires the lesson
+ * {@code applied}; every other end decides from the claim actually recorded.
  * <p>
  * The listing names only files whose name parses as {@code <lesson_id>.md}: the staged files
  * {@code <lesson_id>.md.tmp.<transaction id>} and the sidecar are never lessons (R14 (6)). No path turns
@@ -528,9 +530,11 @@ public final class LessonStore {
     /**
      * Ends the claim of a plan that landed its changes: the lesson is retired with the verdict {@code applied},
      * {@code by} the plan, and the claim is cleared — the link to the plan stays in {@code retired.by}, which is what
-     * reach is computed from. It acts only when the durable {@code claim.plan_id} is the plan's (R14 (2)), and a
-     * lesson already retired by that plan with the verdict {@code applied} is left untouched and reported as
-     * {@link LessonResolution.Retired}, so the recovery of the plan's end can repeat it.
+     * reach is computed from. It acts on the plan's own claim (R14 (2)) and on an unclaimed lesson, which the epic
+     * queue's reconciliation of a handed-back plan retires after the pull request was observed merged; a claim of
+     * another plan is refused and changes nothing. A lesson already retired by that plan with the verdict
+     * {@code applied} is left untouched and reported as {@link LessonResolution.Retired}, so the recovery of the
+     * plan's end can repeat it.
      *
      * @param transaction an open transaction of the lesson store
      * @param lessonId    the lesson
@@ -556,10 +560,7 @@ public final class LessonStore {
             }
             return new LessonResolution.Unavailable(lessonId, LessonResolution.Refusal.RETIRED, null);
         }
-        if (frontMatter.claim() == null) {
-            return new LessonResolution.Unavailable(lessonId, LessonResolution.Refusal.UNCLAIMED, null);
-        }
-        if (!planId.equals(frontMatter.claim().planId())) {
+        if (frontMatter.claim() != null && !planId.equals(frontMatter.claim().planId())) {
             return new LessonResolution.Unavailable(lessonId, LessonResolution.Refusal.CLAIMED,
                     frontMatter.claim().planId());
         }

@@ -19,7 +19,9 @@ author: plan-marshall
 # the product. The push barrier is the only push before the pull request; finalize.merge-gate precedes the merge,
 # which completes the branch cleanup; the landing is completed; finalize.archive-plan alone enters the delivery
 # terminals. A plan that must go on re-enters execute: that is the `reentry` outcome of the phase, not a phase of its
-# own. The completes clauses name the mandatory steps of the test roster.
+# own. The completes clauses name the mandatory steps of the test roster. The merge state routes both merge outcomes,
+# merged and pr_merged; the shared test primitive carries pr_merged, so the invariant reads the gate-entry outcome
+# without a second hand-written double (ADR 026).
 workflow phase-6-finalize version 1 format 1
 scope subworkflow
 entry start -> finalize.push-barrier
@@ -44,6 +46,8 @@ state finalize.merge-gate
 state finalize.merge
     auto test.merge
         merged -> finalize.land
+            completes default:branch-cleanup as done
+        pr_merged -> finalize.land
             completes default:branch-cleanup as done
         not_merged -> finalize.hand-back
 

@@ -47,9 +47,10 @@ import de.planmarshall.core.store.LessonResolution.Unavailable;
 /**
  * The claim of a lesson by a plan, its release and its end (Store Schemas § Lesson Record, Claim and § A Claimed Lesson
  * Ends with the Landing; R14): a claim is set from the front matter actually recorded, never from the argument; the
- * release and the end are authorized by the durable {@code claim.plan_id} alone; a repeated end is a no-op that reports
- * the retirement; and every cell of the lesson-state by operation table leaves a lesson the store did not act on
- * unchanged.
+ * release and the end of a plan's own claim are authorized by the durable {@code claim.plan_id} alone, and the end
+ * also accepts an unclaimed lesson (the epic queue's reconciliation of a handed-back plan); a repeated end is a no-op
+ * that reports the retirement; and every cell of the lesson-state by operation table leaves a lesson the store did not
+ * act on unchanged.
  * <p>
  * The literals the assertions pin — the lesson ids at the fixed clock's hour and the stated bodies — are the contract
  * the id grammar and the codec state; the project name and the plan ids are generated.
@@ -185,6 +186,18 @@ class LessonClaimTest {
         assertEquals(refusal, unavailable.refusal(), "the refusal names the state");
         assertEquals(claimingPlan, unavailable.claimingPlan(), "the refusal names the claiming plan");
         return unavailable;
+    }
+
+    private static void assertRetiredApplied(Outcome outcome, String planId) {
+        var retired = assertInstanceOf(LessonResolution.Retired.class, outcome,
+                "the unclaimed lesson is retired");
+        var retirement = retired.lesson().frontMatter().retired();
+        assertAll("the unclaimed end retires applied",
+                () -> assertEquals(Verdict.APPLIED, retirement.verdict(), "the verdict is applied"),
+                () -> assertEquals(planId, retirement.by(), "the plan is the author"),
+                () -> assertNull(retired.lesson().frontMatter().claim(), "the claim stays cleared"),
+                () -> assertEquals(Status.RETIRED, retired.lesson().frontMatter().status(),
+                        "the lesson is retired"));
     }
 
     private Refusal resolutionRefusal(State state) {
@@ -394,7 +407,7 @@ class LessonClaimTest {
         }
 
         @Test
-        @DisplayName("after a release changes nothing and reports that no claim is held")
+        @DisplayName("an unclaimed lesson, after its release, is retired applied")
         void afterRelease() {
             create();
             run(write -> store.claim(write, LESSON_ID, planA, NOW));
@@ -402,7 +415,7 @@ class LessonClaimTest {
 
             var outcome = withoutCommit(write -> store.endClaimApplied(write, LESSON_ID, planA, NOW));
 
-            refused(outcome, Refusal.UNCLAIMED, null);
+            assertRetiredApplied(outcome, planA);
         }
 
         @Test
@@ -428,12 +441,12 @@ class LessonClaimTest {
             switch (state) {
                 case CLAIMED_BY_A -> assertInstanceOf(LessonResolution.Retired.class, outcome,
                         "the plan's own claim is retired applied");
-                case UNCLAIMED -> refused(outcome, Refusal.UNCLAIMED, null);
+                case UNCLAIMED -> assertRetiredApplied(outcome, planA);
                 case CLAIMED_BY_B -> refused(outcome, Refusal.CLAIMED, planB);
                 case RETIRED -> refused(outcome, Refusal.RETIRED, null);
                 default -> refused(outcome, resolutionRefusal(state), null);
             }
-            if (state != State.CLAIMED_BY_A) {
+            if (state != State.CLAIMED_BY_A && state != State.UNCLAIMED) {
                 assertUnchanged(before);
             }
         }
@@ -450,12 +463,12 @@ class LessonClaimTest {
             switch (state) {
                 case CLAIMED_BY_B -> assertInstanceOf(LessonResolution.Retired.class, outcome,
                         "the plan's own claim is retired applied");
-                case UNCLAIMED -> refused(outcome, Refusal.UNCLAIMED, null);
+                case UNCLAIMED -> assertRetiredApplied(outcome, planB);
                 case CLAIMED_BY_A -> refused(outcome, Refusal.CLAIMED, planA);
                 case RETIRED -> refused(outcome, Refusal.RETIRED, null);
                 default -> refused(outcome, resolutionRefusal(state), null);
             }
-            if (state != State.CLAIMED_BY_B) {
+            if (state != State.CLAIMED_BY_B && state != State.UNCLAIMED) {
                 assertUnchanged(before);
             }
         }

@@ -77,6 +77,9 @@ class CompiledInvariantsTest {
     private static final String EXECUTE_FILE = "execute.pmwf";
     private static final String FINALIZE_FILE = "finalize.pmwf";
 
+    /** The completion of the branch cleanup as the finalize fixture writes it. */
+    private static final String CLEANUP_COMPLETION = "            completes default:branch-cleanup as done";
+
     /** The header of the plan unit, where a violation of the unit as a whole is located. */
     private static final String PLAN_HEADER = "workflow plan version 1 format 1";
 
@@ -170,6 +173,68 @@ class CompiledInvariantsTest {
                             "the execute call state names phase execute"),
                     () -> assertEquals(Optional.of(Phase.FINALIZE), Phase.ofCallState("phases.finalize"),
                             "the finalize call state names phase finalize"));
+        }
+    }
+
+    @Nested
+    @DisplayName("The cleanup on the merge outcomes")
+    class CleanupOnTheMergeOutcomes {
+
+        @Test
+        @DisplayName("a merge transition on pr_merged that does not complete the cleanup is reported")
+        void prMergedWithoutTheCleanupIsReported() {
+            var mutation = new Mutation("the pr_merged outcome without the cleanup", FINALIZE_FILE,
+                    "        pr_merged -> finalize.land\n" + CLEANUP_COMPLETION,
+                    "        pr_merged -> finalize.land");
+            var unit = InvariantFixtures.mutatedUnit(mutation);
+            var rules = InvariantFixtures.validator().verify(unit);
+            var expectedLine = InvariantFixtures.lineOf(mutation.applied(), "pr_merged -> finalize.land");
+
+            var found = InvariantFixtures.invariants().check(unit, rules, List.of(), UNKNOWN_LANE);
+
+            assertAll("the pr_merged outcome owes the cleanup",
+                    () -> assertTrue(found.stream().anyMatch(violation -> violation.id() == InvariantId.INV_FIN_6
+                                    && "finalize.merge".equals(violation.stateId())
+                                    && violation.location().line() == expectedLine),
+                            "INV-FIN-6 reports the pr_merged transition"));
+        }
+
+        @Test
+        @DisplayName("a merge transition on pr_merged that completes the cleanup passes beside the merged one")
+        void prMergedWithTheCleanupPasses() {
+            var unit = InvariantFixtures.defaultUnits().get("phase-6-finalize");
+            var rules = InvariantFixtures.validator().verify(unit);
+
+            var found = InvariantFixtures.invariants().check(unit, rules, List.of(), UNKNOWN_LANE);
+
+            assertAll("the pr_merged edge completes the cleanup",
+                    () -> assertTrue(InvariantFixtures.read(FINALIZE_FILE).contains("pr_merged -> finalize.land"),
+                            "the fixture carries the pr_merged transition"),
+                    () -> assertEquals(List.of(), found.stream()
+                                    .filter(violation -> violation.id() == InvariantId.INV_FIN_6).toList(),
+                            "INV-FIN-6 accepts the pr_merged transition"),
+                    () -> assertTrue(InvariantFixtures.read(FINALIZE_FILE)
+                                    .contains("\n        merged -> finalize.land\n" + CLEANUP_COMPLETION),
+                            "the fixture keeps the merged transition's completion"));
+        }
+
+        @Test
+        @DisplayName("an edge into a delivery terminal outside the archive plan is still reported")
+        void deliveryTerminalOutsideTheArchivePlan() {
+            var mutation = new Mutation("a delivery terminal entered without the archive plan", FINALIZE_FILE,
+                    "done -> finalize.archive-plan\n            completes default:emit-landing as done",
+                    "done -> completed\n            completes default:emit-landing as done");
+            var unit = InvariantFixtures.mutatedUnit(mutation);
+            var rules = InvariantFixtures.validator().verify(unit);
+            var expectedLine = InvariantFixtures.lineOf(mutation.applied(), "done -> completed");
+
+            var found = InvariantFixtures.invariants().check(unit, rules, List.of(), UNKNOWN_LANE);
+
+            assertAll("the delivery terminal is reported",
+                    () -> assertTrue(found.stream().anyMatch(violation -> violation.id() == InvariantId.INV_FIN_6
+                                    && "finalize.land".equals(violation.stateId())
+                                    && violation.location().line() == expectedLine),
+                            "INV-FIN-6 reports the delivery-terminal edge"));
         }
     }
 

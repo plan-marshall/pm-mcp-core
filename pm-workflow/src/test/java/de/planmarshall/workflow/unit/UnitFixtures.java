@@ -84,7 +84,7 @@ final class UnitFixtures {
 
     /** A transition of the finalize phase targets a state no file declares: a violation of Rules 1-12. */
     static final Mutation RULE_VIOLATION = new Mutation("a transition targets an undeclared state", FINALIZE_FILE,
-            "merged -> finalize.land", "merged -> finalize.nowhere");
+            "\n        merged -> finalize.land", "\n        merged -> finalize.nowhere");
 
     /** The vote wait of the adjudication unit lies below its bound of 60 seconds. */
     static final Mutation DECLARATION_OUT_OF_BOUNDS = new Mutation("the vote wait lies below its bound",

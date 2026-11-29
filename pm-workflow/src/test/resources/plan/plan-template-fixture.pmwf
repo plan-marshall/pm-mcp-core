@@ -61,6 +61,8 @@ state finalize.merge-queue-wait
     auto test.merge
         merged -> finalize.merge-queue-exit
             completes default:branch-cleanup as done
+        pr_merged -> finalize.merge-queue-exit
+            completes default:branch-cleanup as done
         not_merged -> finalize.hand-back
 
 state finalize.merge-queue-exit

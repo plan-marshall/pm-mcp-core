@@ -48,7 +48,7 @@ import org.jspecify.annotations.Nullable;
  * {@code finalize.merge-gate} where it does so in the default unit.</li>
  * <li>{@link InvariantId#INV_FIN_5}: {@code finalize.merge-gate} is a state of the unit and lies on every path into a
  * state that routes the outcome {@code merged} (other than {@code finalize.archive-plan}).</li>
- * <li>{@link InvariantId#INV_FIN_6}: every transition on {@code merged} (other than that of
+ * <li>{@link InvariantId#INV_FIN_6}: every transition on {@code merged} or {@code pr_merged} (other than that of
  * {@code finalize.archive-plan}) completes {@code default:branch-cleanup} as {@code done}; every {@code call} state of
  * Phases 5 and 6 routes {@code stepped_out} to {@code finalize.hand-back}, the only fallback after Phase 4; the unit
  * completes {@code default:emit-landing} where the default unit does; and only {@code finalize.archive-plan} enters
@@ -80,6 +80,12 @@ final class FinalizeInvariants {
 
     /** The outcome of the merge. */
     static final String MERGED = "merged";
+
+    /** The outcome of the merge gate's observation of a pull request merged with the plan's HEAD. */
+    static final String PR_MERGED = "pr_merged";
+
+    /** The outcomes on which the merge completes the branch cleanup, those of the dispatch and of the gate entry. */
+    private static final Set<String> MERGE_OUTCOMES = Set.of(MERGED, PR_MERGED);
 
     /** The parameter of {@code git.commit_and_push} that decides whether it pushes. */
     static final String PUSH_MODE = "push_mode";
@@ -257,11 +263,11 @@ final class FinalizeInvariants {
         for (var edge : context.allEdges()) {
             var source = edge.source();
             var transition = edge.transition();
-            if (MERGED.equals(transition.outcomeName()) && !ARCHIVE_PLAN.equals(source.id())
+            if (MERGE_OUTCOMES.contains(transition.outcomeName()) && !ARCHIVE_PLAN.equals(source.id())
                     && transition.completions().stream().noneMatch(completion -> BRANCH_CLEANUP
                     .equals(completion.stepId()) && completion.status() == StepCompletionStatus.DONE)) {
                 context.reportTransition(id, source, transition, "the outcome '%s' of '%s' does not complete '%s' as done"
-                        .formatted(MERGED, source.id(), BRANCH_CLEANUP));
+                        .formatted(transition.outcomeName(), source.id(), BRANCH_CLEANUP));
             }
             var lateCall = source.behavior() instanceof StateBehavior.SubWorkflowCall
                     && context.ownerOf(source.id()).flatMap(Phase::ofUnit)
