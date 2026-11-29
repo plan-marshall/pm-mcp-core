@@ -6,6 +6,6 @@
   "lane": "runbook",
   "plan_marshall_plan_id": "rb-v2-162-runtime-worker-and-job-residue",
   "pr": "567",
-  "landing": "landings/PLAN-V2-162.md",
+  "landing": "history.md#PLAN-V2-162",
   "seq": 150
 }

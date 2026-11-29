@@ -6,6 +6,6 @@
   "lane": "runbook",
   "plan_marshall_plan_id": "v2-88-workflow-tests",
   "pr": "#291",
-  "landing": "landings/PLAN-V2-88.md",
+  "landing": "history.md#PLAN-V2-88",
   "seq": -19
 }

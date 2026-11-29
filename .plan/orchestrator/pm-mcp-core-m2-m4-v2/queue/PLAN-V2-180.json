@@ -6,6 +6,6 @@
   "lane": "runbook",
   "plan_marshall_plan_id": "rb-v2-180-cut-log-and-pending-entry-residue-closeout",
   "pr": "#593",
-  "landing": "landings/PLAN-V2-180.md",
+  "landing": "history.md#PLAN-V2-180",
   "seq": 168
 }

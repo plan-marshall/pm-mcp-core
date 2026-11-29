@@ -6,6 +6,6 @@
   "lane": "runbook",
   "plan_marshall_plan_id": "v2-84-null-safety-nullmarked",
   "pr": "255, 256, 257, 258, 261",
-  "landing": "landings/PLAN-V2-84.md",
+  "landing": "history.md#PLAN-V2-84",
   "seq": -24
 }

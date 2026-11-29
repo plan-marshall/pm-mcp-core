@@ -6,6 +6,6 @@
   "lane": "runbook",
   "plan_marshall_plan_id": "rb-v2-22-start-source-intake",
   "pr": "#560",
-  "landing": "landings/PLAN-V2-22.md",
+  "landing": "history.md#PLAN-V2-22",
   "seq": 22
 }

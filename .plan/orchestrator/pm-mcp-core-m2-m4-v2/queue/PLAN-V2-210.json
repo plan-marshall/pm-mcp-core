@@ -6,6 +6,6 @@
   "lane": "plan-marshall",
   "plan_marshall_plan_id": "plan-v2-210-package-texts-third-doc-review",
   "pr": "#636",
-  "landing": "landings/PLAN-V2-210.md",
+  "landing": "history.md#PLAN-V2-210",
   "seq": 198
 }

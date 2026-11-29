@@ -6,6 +6,6 @@
   "lane": "plan-marshall",
   "plan_marshall_plan_id": "plan-v2-132-coverage-parser-hardening",
   "pr": "#388",
-  "landing": "landings/PLAN-V2-132.md",
+  "landing": "history.md#PLAN-V2-132",
   "seq": 120
 }
