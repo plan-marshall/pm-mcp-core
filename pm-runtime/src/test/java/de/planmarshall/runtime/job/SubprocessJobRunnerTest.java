@@ -64,9 +64,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
-import java.util.logging.Handler;
-import java.util.logging.LogRecord;
-import java.util.logging.Logger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -223,47 +220,6 @@ class SubprocessJobRunnerTest {
             return environment.of(job, ignoredJobId);
         }).probeEnvironment((candidate, jobId) -> ENVIRONMENT).parser(parser).primitives(primitives).clock(clock)
                 .settlementSteps(settlementSteps).build();
-    }
-
-    /**
-     * Tells when a message is logged on another thread: the handler of the thread that waits for a job logs its failure
-     * after the job has left the running jobs. It is registered on the root logger before the test starts the job, so
-     * after the handler of the test logger, which has recorded the message when this one is told; the test then waits
-     * on {@link #await()} instead of polling the recorded messages.
-     */
-    private static final class LoggedWatch extends Handler {
-
-        private final TestLogLevel level;
-        private final String text;
-        private final CompletableFuture<Void> logged = new CompletableFuture<>();
-
-        LoggedWatch(TestLogLevel level, String text) {
-            this.level = level;
-            this.text = text;
-            Logger.getLogger("").addHandler(this);
-        }
-
-        @Override
-        public void publish(LogRecord logRecord) {
-            if (!TestLoggerFactory.getTestHandler().resolveLogMessagesContaining(level, text).isEmpty()) {
-                logged.complete(null);
-            }
-        }
-
-        @Override
-        public void flush() {
-            // nothing is buffered
-        }
-
-        @Override
-        public void close() {
-            Logger.getLogger("").removeHandler(this);
-        }
-
-        /** Waits until the message is logged, at most ten seconds. */
-        void await() throws InterruptedException, ExecutionException, TimeoutException {
-            logged.get(10, TimeUnit.SECONDS);
-        }
     }
 
     /** @return whether the process of a PID still lives; a reaped process does not */
@@ -1139,18 +1095,30 @@ class SubprocessJobRunnerTest {
     @DisplayName("settles a job whose waiting thread fails and leaves no process running")
     class SupervisionFails {
 
-        private LoggedWatch supervisionFailureLogged;
-
         @BeforeEach
         void install() throws IOException {
             FakePmExec.install(home, FakePmExec.Mode.REPORT);
-            supervisionFailureLogged = new LoggedWatch(TestLogLevel.ERROR,
-                    ERROR.JOB_SUPERVISION_FAILED.resolveIdentifierString());
         }
 
-        @AfterEach
-        void removeWatch() {
-            supervisionFailureLogged.close();
+        /**
+         * Waits until the supervision failure of the job is asserted, by retrying the assertion: the record is written
+         * on the thread that settles the job, so the assertion on the recorded messages is the barrier and no handler
+         * watches the logger.
+         */
+        private void awaitSupervisionFailure(JobId jobId) throws InterruptedException {
+            var deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+            while (true) {
+                try {
+                    LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.ERROR,
+                            "Supervision of job '%s' failed".formatted(jobId));
+                    return;
+                } catch (AssertionError notYetLogged) {
+                    if (System.nanoTime() >= deadline) {
+                        throw notYetLogged;
+                    }
+                    Thread.sleep(10);
+                }
+            }
         }
 
         @Test
@@ -1185,7 +1153,7 @@ class SubprocessJobRunnerTest {
         private void assertSettledWithoutFinding(JobId jobId, Throwable failure)
                 throws InterruptedException, ExecutionException, TimeoutException {
             var settled = settled(jobId);
-            supervisionFailureLogged.await();
+            awaitSupervisionFailure(jobId);
 
             assertAll(
                     () -> assertEquals(Status.ENDED, settled.status(), "the record does not stay running"),
@@ -1222,7 +1190,7 @@ class SubprocessJobRunnerTest {
 
             var cancelled = runner.cancel(jobId, CancelCause.ENGINE_CANCEL);
             var settled = settled(jobId);
-            supervisionFailureLogged.await();
+            awaitSupervisionFailure(jobId);
 
             assertAll(
                     () -> assertTrue(cancelled, "the cancel decided the end of the job"),
@@ -1251,7 +1219,7 @@ class SubprocessJobRunnerTest {
 
             var jobId = started(runner.start(git(30, "ok")));
             var settled = settled(jobId);
-            supervisionFailureLogged.await();
+            awaitSupervisionFailure(jobId);
 
             assertAll(
                     () -> assertEquals(Status.ENDED, settled.status(),
@@ -1282,7 +1250,7 @@ class SubprocessJobRunnerTest {
                     }, request -> Optional.empty());
 
             var jobId = started(runner.start(git(30, "ok")));
-            supervisionFailureLogged.await();
+            awaitSupervisionFailure(jobId);
 
             var stored = jobs.read(jobId).orElseThrow();
             assertAll(
