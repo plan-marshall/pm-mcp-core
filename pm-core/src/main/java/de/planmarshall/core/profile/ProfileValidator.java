@@ -951,13 +951,24 @@ public class ProfileValidator {
          * {@code tool_uses} are never {@code not_applicable}; this validator checks only its shape and leaves the meaning
          * of a figure to the stage {@code usage} of the profile verification. The member {@code model} stands beside the
          * seven figures: it is a JSON Pointer into the harness output, or {@code null} when the harness reports no model.
+         * The member {@code accumulation} is optional for the shipped documents of {@code pm-api}, which omit it:
+         * where it is declared it is one of the two closed names, and where it is absent the reader applies
+         * {@code per_turn} (PM-WATCH-CLIENT-21, ADR core-profile/019).
          */
         private void usage(JsonNode usage, String pointer) {
             var members = Set.copyOf(ProfileStages.USAGE_MEMBERS);
-            object(usage, pointer, NAME_USAGE, members, members);
+            var required = new java.util.HashSet<>(members);
+            required.remove(ProfileStages.ACCUMULATION);
+            object(usage, pointer, NAME_USAGE, required, members);
             for (var member : members) {
-                var value = required(usage, pointer, member);
-                if (value.isNull()) {
+                var value = usage.member(member).orElse(null);
+                if (member.equals(ProfileStages.ACCUMULATION)) {
+                    if (value != null) {
+                        enumValue(value, pointer + "/" + member, member, Accumulation.wireNames());
+                    }
+                    continue;
+                }
+                if (value == null || value.isNull()) {
                     continue;
                 }
                 var pointerValue = text(value, pointer + "/" + member, member, 256);

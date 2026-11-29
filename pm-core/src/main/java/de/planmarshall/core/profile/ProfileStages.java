@@ -17,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -26,6 +27,9 @@ import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.role.RoleClass;
+import de.planmarshall.core.store.HarnessUsage;
+import de.planmarshall.core.store.Measurement;
+import de.planmarshall.core.store.UsagePointers;
 
 /**
  * The profile values the stages {@code isolation}, {@code egress} and {@code usage} of the profile verification settle,
@@ -73,12 +77,19 @@ public final class ProfileStages {
     public static final String MODEL = "model";
 
     /**
-     * The members of {@code headless.usage}, in schema order: the seven figures and the model pointer. The model stands
-     * beside the figures rather than inside them, so a harness that reports no model declares {@code null} and no
-     * consumer of {@link #USAGE_FIGURES} reads a non-numeric value.
+     * The member of {@code headless.usage} that names how the figures of a turn line accumulate, spelled once
+     * (PM-WATCH-CLIENT-21).
+     */
+    public static final String ACCUMULATION = "accumulation";
+
+    /**
+     * The members of {@code headless.usage}, in schema order: the seven figures, the model pointer and the accumulation.
+     * The model stands beside the figures rather than inside them, so a harness that reports no model declares
+     * {@code null} and no consumer of {@link #USAGE_FIGURES} reads a non-numeric value; the accumulation says whether a
+     * line carries the turn's own figures or the run's running totals.
      */
     public static final List<String> USAGE_MEMBERS =
-            Stream.concat(USAGE_FIGURES.stream(), Stream.of(MODEL)).toList();
+            Stream.concat(USAGE_FIGURES.stream(), Stream.of(MODEL, ACCUMULATION)).toList();
 
     /** The figures the enrolment's usage report carries, in schema order; the cost is recorded data and never shown. */
     public static final List<String> REPORT_FIGURES = List.of(INPUT_TOKENS, OUTPUT_TOKENS, CACHE_READ, CACHE_CREATION,
@@ -396,6 +407,93 @@ public final class ProfileStages {
                 throw new IllegalArgumentException("Not a resumability value status: " + status);
             }
         }
+    }
+
+    /**
+     * Reads each declared usage figure over a window of several turns, records it, compares it with the harness's own
+     * record of the same run, and takes the start context of every class and model the {@code launch} stage ran
+     * (PM-WATCH-CLIENT-21, Harness Profiles § One Turn Counted Once).
+     * <p>
+     * The window is computed by {@link UsageTurns}: the final result line is excluded, a {@code running_total} profile is
+     * turned into each turn's own figures, and a total that restarts counts {@code 0}. The comparison is field by field
+     * against the harness's own record, so a figure that differs fails the stage.
+     *
+     * @param profile       the effective profile
+     * @param turns         the parsed turn lines of the harness output, in their order
+     * @param harnessRecord the harness's own figures for the same run; empty when the harness keeps no such record
+     * @param startContexts the first turn of each class and model the {@code launch} stage ran
+     * @return the record of the usage stage
+     * @throws ProfileRefusal if a declared pointer does not resolve on the output, or a parsed figure differs from the
+     *                        harness's own record
+     */
+    public static UsageResult usage(LoadedProfile profile, List<JsonNode> turns, Map<String, BigDecimal> harnessRecord,
+            List<StartContextInput> startContexts) {
+        Objects.requireNonNull(turns, "turns");
+        Objects.requireNonNull(harnessRecord, "harnessRecord");
+        Objects.requireNonNull(startContexts, "startContexts");
+        var usage = profile.headless("/usage").orElseThrow(
+                () -> ProfileRefusal.invalid(profile.harnessId() + PROFILE_SUFFIX, "/headless/usage",
+                        "a profile that is verified for usage names its usage block"));
+        var row = UsageTurns.row(UsagePointers.of(usage), Accumulation.of(usage), turns, resultPointer(profile));
+        var figures = new LinkedHashMap<String, UsageStatus>();
+        var parsed = new LinkedHashMap<String, BigDecimal>();
+        for (var figure : USAGE_FIGURES) {
+            var declaration = usage.member(figure).orElse(JsonNode.nullValue());
+            if (declaration.isNull()) {
+                figures.put(figure, UsageStatus.MISSING);
+                continue;
+            }
+            if (Wire.NOT_APPLICABLE.equals(declaration.text().orElseThrow())) {
+                if (NEVER_NOT_APPLICABLE.contains(figure)) {
+                    throw ProfileRefusal.invalid(profile.harnessId() + PROFILE_SUFFIX,
+                            "/headless/usage/" + figure,
+                            "'%s' is never not_applicable".formatted(figure));
+                }
+                figures.put(figure, UsageStatus.NOT_APPLICABLE);
+                continue;
+            }
+            var number = figureValue(row, figure);
+            if (number.isEmpty()) {
+                figures.put(figure, UsageStatus.MISSING);
+                continue;
+            }
+            var recorded = harnessRecord.get(figure);
+            if (recorded != null && recorded.compareTo(number.get()) != 0) {
+                throw ProfileRefusal.invalid(profile.harnessId() + PROFILE_SUFFIX,
+                        "/headless/usage/" + figure,
+                        "the parsed figure of '%s' is %s, the harness records %s".formatted(figure, number.get(),
+                                recorded));
+            }
+            figures.put(figure, UsageStatus.REPORTED);
+            parsed.put(figure, number.get());
+        }
+        return new UsageResult(figures, parsed, startContext(profile, usage, startContexts));
+    }
+
+    private static @Nullable String resultPointer(LoadedProfile profile) {
+        return profile.headless("/output")
+                .flatMap(output -> output.member("result_pointer"))
+                .filter(value -> !value.isNull())
+                .flatMap(JsonNode::text)
+                .orElse(null);
+    }
+
+    private static Optional<BigDecimal> figureValue(HarnessUsage row, String figure) {
+        Optional<Measurement> measurement = switch (figure) {
+            case INPUT_TOKENS -> Optional.of(row.inputTokens());
+            case OUTPUT_TOKENS -> Optional.of(row.outputTokens());
+            case CACHE_READ -> Optional.of(row.cacheReadInputTokens());
+            case CACHE_CREATION -> Optional.of(row.cacheCreationInputTokens());
+            case REASONING -> Optional.of(row.reasoningTokens());
+            case TOOL_USES -> Optional.of(row.toolUses());
+            case COST_USD -> Optional.empty();
+            default -> throw new IllegalArgumentException("Not a usage figure: " + figure);
+        };
+        if (measurement.isPresent()) {
+            return measurement.get().isMeasured()
+                    ? Optional.of(BigDecimal.valueOf(measurement.get().value())) : Optional.empty();
+        }
+        return Optional.ofNullable(row.costUsd());
     }
 
     /**

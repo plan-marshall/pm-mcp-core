@@ -32,11 +32,12 @@ import de.planmarshall.core.SchemaResource;
  * where the two are built: the document the validator accepts is the file's required member set, the schema version is
  * the validator's, and the validator's usage figures are the file's minus the one member it does not implement. The
  * file is {@code harness-profile-v1.schema.json} in {@code pm-core/src/main/resources/de/planmarshall/core/profile/},
- * read through {@link SchemaResource}. Two deviations are pinned, each with its owner:
+ * read through {@link SchemaResource}. The deviations are pinned, each with its owner:
  * {@code headless.inline_settings} and {@code headless.loaded} (owned by the {@code client-profile-measured-values}
- * package), {@code headless.readable_paths} (owned by the
- * {@code job-confinement-and-environment} package); and
- * {@code headless.usage.accumulation} (owned by PLAN-V2-147). The usage member {@code model} is implemented beside the
+ * package) and {@code headless.readable_paths} (owned by the
+ * {@code job-confinement-and-environment} package).
+ * {@code headless.usage.accumulation} is implemented (PLAN-V2-147), so the usage block is the file's whole member set. The
+ * usage member {@code model} is implemented beside the
  * seven figures. The id member is no longer a deviation: the validator's
  * canonical member is the file's {@code harness_id}, and the {@code client_id} of a document written before the rename
  * is read beside it, never instead of it. The comparison is structural: the file's relative
@@ -53,7 +54,7 @@ class HarnessProfileSchemaParityTest {
     private static final String ID_MEMBER = "harness_id";
     private static final String READER_ID_MEMBER = "client_id";
     private static final Set<String> UNIMPLEMENTED_HEADLESS = Set.of("inline_settings", "loaded", "readable_paths");
-    private static final Set<String> UNIMPLEMENTED_USAGE = Set.of("accumulation");
+    private static final Set<String> UNIMPLEMENTED_USAGE = Set.of();
 
     @Test
     @DisplayName("the file's required members are the document the validator accepts")
@@ -159,6 +160,21 @@ class HarnessProfileSchemaParityTest {
                         "The threshold minimum is the validator's"),
                 () -> assertEquals(Integer.MAX_VALUE, ((Number) threshold.get("maximum")).longValue(),
                         "The threshold maximum is the integer maximum"));
+    }
+
+    @Test
+    @DisplayName("the accumulation is optional because the shipped documents omit it")
+    void accumulationIsOptional() {
+        var withoutAccumulation = ProfileFixtures.valid().remove("/headless/usage/accumulation").bytes();
+        var wrongAccumulation = ProfileFixtures.valid().set("/headless/usage/accumulation", "per_request").bytes();
+
+        assertAll(
+                () -> assertDoesNotThrow(() -> ProfileValidator.validate(withoutAccumulation,
+                                "profiles/acme-cli.json", ProfileRules.none()),
+                        "a document without the member is accepted"),
+                () -> assertThrows(ProfileRefusal.class, () -> ProfileValidator.validate(wrongAccumulation,
+                                "profiles/acme-cli.json", ProfileRules.none()),
+                        "an unknown accumulation is refused"));
     }
 
     private static Map<?, ?> document() {
