@@ -2,7 +2,7 @@
 
 epic: pm-mcp-core-m2-m4-v2
 workstream: WS-04
-origin: the three-layer analysis of the landing of PLAN-V2-142 (`landings/PLAN-V2-142.md`, 2026-11-22, #552 `c910c59b` and #548 `fee03237`) and the operator's rule that leftovers go into a staged plan (no staged plan owns the icon store or the rename's remainder)
+origin: the three-layer analysis of the landing of PLAN-V2-142 (`history.md#PLAN-V2-142`, 2026-11-22, #552 `c910c59b` and #548 `fee03237`) and the operator's rule that leftovers go into a staged plan (no staged plan owns the icon store or the rename's remainder)
 lane: runbook
 > Staged plan spec — one shippable unit of work, ready for `/plan-marshall-runbook-lane` hand-off.
 > Lives at `plans/PLAN-V2-168-harness-icon-and-rename-closeout.md` and is queued as one row file, `queue/PLAN-V2-168.json`,
@@ -83,7 +83,7 @@ Source, tests, specification and documentation (specific files, R19; the outline
 
 ## Dependencies and Sequencing
 
-- Depends on: PLAN-V2-142 (shipped, `landings/PLAN-V2-142.md`: the plan this one succeeds), PLAN-V2-83.
+- Depends on: PLAN-V2-142 (shipped, `history.md#PLAN-V2-142`: the plan this one succeeds), PLAN-V2-83.
 - Overlaps with (class level): PLAN-V2-161 by `RoleArtifactValidator.java` (its item 80 corrects the reserved-keyword copy in the same class), PLAN-V2-146 to 150 and 162 by the profile and launch classes and `Traceability.adoc`: the gate decides at emit; one shared file does not block.
 
 ## Hand-Off Command
@@ -103,7 +103,7 @@ sole sanctioned write mechanism are stated in
 
 ## Carried Open Items
 
-86. **The residue of the landing of PLAN-V2-142, the sanitiser corners, the store's recovery, the rename's remainder and the grammar copies** (`landings/PLAN-V2-142.md`, carried 2026-11-22; merged as #552 `c910c59b` and #548 `fee03237`; read by the analysis leaf at `fee03237`, four points re-read by the orchestrator; no blocker). Deliverables 1 to 4 above carry each point in detail: (a) PNG without a pixel bound; (b) `iCCP` and `sPLT` copied; (c) the DOCTYPE scan and the signed-byte sniffer; (d) the index-sharing slice of `requireLocalUrls`; (e) the ADR 012 list and the style gaps; (f) `id` and `class` allow-listed (a lead for the client); (g) the unreadable index wedge and the crash window; (h) `source_url` userinfo and the echoed id; (i) the unrecorded same-user race of `find`; (j) the store's test gaps; (k) the order of the missing row; (l) the stale wording; (m) the neither-member pointer; (n) the fixtures and tests on the old name; (o) the missing `harnessIdIsRead`, the endpoint both-refused case and the audit-key test; (p) the unnamed gate rewrites; (q) the claims of the message that the diff does not bear (36 and 97 files against 37 and 107; "no stored format changes" while the audit detail key changed; the link check reported 3247 broken links against the required 0); (r) the six copies of the harness-id grammar, ask-at-refine. The start spacing that no production class calls is PLAN-V2-162 item 85. API the assembly must follow: the accessors and builder methods `clientId` to `harnessId` on `HarnessEnrolment`, `LoadedProfile`, `VerificationRecord`, `EndpointProfile`, `HarnessProfile` and `EligibilityRefusal`, `ProfileValidator.clientId(JsonNode)` to `harnessId(JsonNode)`, `AuditEvent.DETAIL_CLIENT_ID` to `DETAIL_HARNESS_ID`, `HarnessUsageCoverage.of(UsageResult)` removed, a builder on `HarnessVerification.Request`.
+86. **The residue of the landing of PLAN-V2-142, the sanitiser corners, the store's recovery, the rename's remainder and the grammar copies** (`history.md#PLAN-V2-142`, carried 2026-11-22; merged as #552 `c910c59b` and #548 `fee03237`; read by the analysis leaf at `fee03237`, four points re-read by the orchestrator; no blocker). Deliverables 1 to 4 above carry each point in detail: (a) PNG without a pixel bound; (b) `iCCP` and `sPLT` copied; (c) the DOCTYPE scan and the signed-byte sniffer; (d) the index-sharing slice of `requireLocalUrls`; (e) the ADR 012 list and the style gaps; (f) `id` and `class` allow-listed (a lead for the client); (g) the unreadable index wedge and the crash window; (h) `source_url` userinfo and the echoed id; (i) the unrecorded same-user race of `find`; (j) the store's test gaps; (k) the order of the missing row; (l) the stale wording; (m) the neither-member pointer; (n) the fixtures and tests on the old name; (o) the missing `harnessIdIsRead`, the endpoint both-refused case and the audit-key test; (p) the unnamed gate rewrites; (q) the claims of the message that the diff does not bear (36 and 97 files against 37 and 107; "no stored format changes" while the audit detail key changed; the link check reported 3247 broken links against the required 0); (r) the six copies of the harness-id grammar, ask-at-refine. The start spacing that no production class calls is PLAN-V2-162 item 85. API the assembly must follow: the accessors and builder methods `clientId` to `harnessId` on `HarnessEnrolment`, `LoadedProfile`, `VerificationRecord`, `EndpointProfile`, `HarnessProfile` and `EligibilityRefusal`, `ProfileValidator.clientId(JsonNode)` to `harnessId(JsonNode)`, `AuditEvent.DETAIL_CLIENT_ID` to `DETAIL_HARNESS_ID`, `HarnessUsageCoverage.of(UsageResult)` removed, a builder on `HarnessVerification.Request`.
 
 ## Re-Ground Record of 2026-11-23 (cleanup)
 

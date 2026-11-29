@@ -6,6 +6,6 @@
   "lane": "plan-marshall",
   "plan_marshall_plan_id": "plan-v2-25-command-record-and-dispatch",
   "pr": "#542",
-  "landing": "landings/PLAN-V2-25.md",
+  "landing": "history.md#PLAN-V2-25",
   "seq": 25
 }

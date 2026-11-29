@@ -6,6 +6,6 @@
   "lane": "runbook",
   "plan_marshall_plan_id": "rb-v2-126-test-conformance-runtime-and-providers",
   "pr": "#612",
-  "landing": "landings/PLAN-V2-126.md",
+  "landing": "history.md#PLAN-V2-126",
   "seq": 114
 }

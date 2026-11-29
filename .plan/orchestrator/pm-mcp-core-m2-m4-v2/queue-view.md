@@ -4,12 +4,13 @@
 
 ## START HERE
 
-**Resume anchor**: RUNNING 3 of 4: 209 (baseline red cause and adopt-base-branch in the schemas, runbook), 202 (submit validates the consultation ids, runbook) and 204 (HTTP tests one routing shape and the Sonar boundaries, runbook; adds the mockwebserver test dependency in pm-core:tests on the operator's word of 2026-11-28). Recorded running on the operator's word, forty-eighth run. ONE FREE SLOT: the forty-ninth run EMITS the next admitted plan in queue order (recorded running only on the operator's word, auto_emit is false). NEXT analyze drains the lanes of 209, 202 and 204; message names not known yet. NEXT IN LINE (queue order, recheck gates then; land first, the runbook lane reads specs from the main checkout): 218, 219, 222, 224, 147, 168, 206, 216, 217, 220, 223, 225 (NEW, the closeout of 191/194/212, two ask-at-refine questions: persist a measured verdict-less judge-check record, recommendation no, 70; INV-FIN-6 routes enforce or narrow, recommendation narrow, 65), 226 (NEW, the closeout of 193, no question); overlap prompt needed (more than one shared file): 125, 141, 146, 148, 149, 150, 161, 192, 196, 197, 198, 203, 205, 207, 208, 214; 78 blocked (no ChangeMap code); 221 PARKED. SHIPPED on the forty-ninth run: 193 (#653 dd9fc0ab, plan-marshall lane, no major finding, landings/PLAN-V2-193.md; leftovers staged as PLAN-V2-226; two candidate lessons routed to the plan-marshall lessons-routing inbox as 408 and 409, uncommitted there). SHIPPED on the forty-eighth run: 191 (#659 394e868c), 194 (#658 b46b9ed5), 212 (#657 c3ce90f5), no major finding (landings/PLAN-V2-191.md, 194.md, 212.md). EARLIER: 191 (#659), 194 (#658), 212 (#657), 215 (#651), 211 (#654), 190 (#645), 199 (#648), 213 (#644), 200 (#641), 189 (#635), 210 (#636). LANE: RUNBOOK for every emit; started plans keep their lane. NO OPERATOR QUESTION IS OPEN. OPEN DEFECTS without decision (owner questions for the next handle-open): (a) graded writer-class roles no longer write their working directory (WorkerGradingHarness starts PROJECT_CHECKOUT, planWorktree null), (b) nothing creates <root>/.marshall/local/temp (the assembly, plus a statement in job-runtime/02), (c) the specification names no actor who reruns a verdict-less judge check, no distinct reason code, no carrier of the figures of a refused grading (an owner question for the next handle-open). WAITING ON THE OPERATOR'S WORD (not questions): staging a regular cleanup plan for 123(d) of PLAN-V2-217's Remaining, whether the runtime-metrics registry also drops Micrometer, whether to split 217 (31.5 KB, six deliverables; cheapest cuts D6(c), D6(d), D2(c)), the registry repin (0.1.2189 ahead of executor 0.1.2184: regenerate the executor). RULE: decide every item strictly above the run threshold (default 90), do not ask it; always display the remaining open questions with each question. Owed outside this repo: plugin registry repin, documentation repository drift (three liveness specification contradictions; runtime-lifecycle.adoc:64 and operator.adoc:72 if M is not 60), phase-workflows/01:120 lead, the assembly's InstanceComposition mapping of execute.verify-sweep to realized, the assembly's submit-time refusal of a blocks payload, the 197 companion PR after 197 ships, the writer of declared_files, phase-1-init.pmwf of the assembly (init.options, no question init), the shipped default finalize unit against INV-FIN-6, plan-marshall lessons -081..-106 uncommitted in the plan-marshall ledger.
+**Resume anchor**: RUNNING 4 of 4: 218 (awaiting bounds table, liveness code plan A, runbook; recorded running on the operator's word "#218", forty-ninth run), 209 (baseline red cause and adopt-base-branch in the schemas, runbook), 202 (submit validates the consultation ids, runbook) and 204 (HTTP tests one routing shape and the Sonar boundaries, runbook; adds the mockwebserver test dependency in pm-core:tests on the operator's word of 2026-11-28). 209, 202 and 204 recorded running on the operator's word, forty-eighth run. NO FREE SLOT. NEXT analyze drains the lanes of 218, 209, 202 and 204; message names not known yet. NEXT IN LINE when a slot frees (queue order, recheck gates then; land first, the runbook lane reads specs from the main checkout): 219, 222, 224, 147, 168, 206, 216, 217, 220, 223, 225 (NEW, the closeout of 191/194/212, two ask-at-refine questions: persist a measured verdict-less judge-check record, recommendation no, 70; INV-FIN-6 routes enforce or narrow, recommendation narrow, 65), 226 (NEW, the closeout of 193, no question); overlap prompt needed (more than one shared file): 125, 141, 146, 148, 149, 150, 161, 192, 196, 197, 198, 203, 205, 207, 208, 214; 78 blocked (no ChangeMap code); 221 PARKED. SHIPPED on the forty-ninth run: 193 (#653 dd9fc0ab, plan-marshall lane, no major finding, landings/PLAN-V2-193.md; leftovers staged as PLAN-V2-226; two candidate lessons routed to the plan-marshall lessons-routing inbox as 408 and 409, uncommitted there). SHIPPED on the forty-eighth run: 191 (#659 394e868c), 194 (#658 b46b9ed5), 212 (#657 c3ce90f5), no major finding (landings/PLAN-V2-191.md, 194.md, 212.md). EARLIER: 191 (#659), 194 (#658), 212 (#657), 215 (#651), 211 (#654), 190 (#645), 199 (#648), 213 (#644), 200 (#641), 189 (#635), 210 (#636). LANE: RUNBOOK for every emit; started plans keep their lane. NO OPERATOR QUESTION IS OPEN. OPEN DEFECTS without decision (owner questions for the next handle-open): (a) graded writer-class roles no longer write their working directory (WorkerGradingHarness starts PROJECT_CHECKOUT, planWorktree null), (b) nothing creates <root>/.marshall/local/temp (the assembly, plus a statement in job-runtime/02), (c) the specification names no actor who reruns a verdict-less judge check, no distinct reason code, no carrier of the figures of a refused grading (an owner question for the next handle-open). WAITING ON THE OPERATOR'S WORD (not questions): staging a regular cleanup plan for 123(d) of PLAN-V2-217's Remaining, whether the runtime-metrics registry also drops Micrometer, whether to split 217 (31.5 KB, six deliverables; cheapest cuts D6(c), D6(d), D2(c)), the registry repin (0.1.2189 ahead of executor 0.1.2184: regenerate the executor). RULE: decide every item strictly above the run threshold (default 90), do not ask it; always display the remaining open questions with each question. Owed outside this repo: plugin registry repin, documentation repository drift (three liveness specification contradictions; runtime-lifecycle.adoc:64 and operator.adoc:72 if M is not 60), phase-workflows/01:120 lead, the assembly's InstanceComposition mapping of execute.verify-sweep to realized, the assembly's submit-time refusal of a blocks payload, the 197 companion PR after 197 ships, the writer of declared_files, phase-1-init.pmwf of the assembly (init.options, no question init), the shipped default finalize unit against INV-FIN-6, plan-marshall lessons -081..-106 uncommitted in the plan-marshall ledger. CLEANUP done (forty-ninth run, the operator: full cleanup and archive everything not running/staged/open/parked into history.md): history.md (2.4 MB) holds the outcome index of 157 terminal rows, the landing reports (rows' landing field = history.md#PLAN-V2-NN), run records, old queue annotations, the former settled.md; epic.md 227 KB to 99 KB (standing decisions, open defects, watches); terminal specs are stubs (queue_spec_bidirectional needs one file per row), full text at ledger commit e3a62554; 217 claims of 33 staged/parked specs re-grounded at e3a62554, 28 Re-Ground Records of 2026-11-29 appended; 143 claims of the parked specs and 20 of the running ones stay stale (re-ground when un-parked); restart verdict not_ready (4 running; registry 0.1.2189 ahead of executor 0.1.2184: regenerate the executor). Read history.md only for the past; epic.md and queue-view.md are the current state.
 **Phase**: orchestrating
 **Running**:
 - PLAN-V2-202 (WS-06)
 - PLAN-V2-204 (WS-11)
 - PLAN-V2-209 (WS-12)
+- PLAN-V2-218 (WS-10)
 **Parked**:
 - PLAN-V2-03 (WS-05)
 - PLAN-V2-07 (WS-05)
@@ -68,173 +69,172 @@
 18. PLAN-V2-207 (WS-01)
 19. PLAN-V2-208 (WS-06)
 20. PLAN-V2-214 (WS-12)
-21. PLAN-V2-218 (WS-10)
-22. PLAN-V2-219 (WS-10)
-23. PLAN-V2-222 (WS-10)
-24. PLAN-V2-220 (WS-10)
-25. PLAN-V2-216 (WS-11)
-26. PLAN-V2-223 (WS-10)
-27. PLAN-V2-217 (WS-11)
-28. PLAN-V2-224 (WS-10)
-29. PLAN-V2-225 (WS-02)
-30. PLAN-V2-226 (WS-06)
-- PLAN-V2-83 (WS-11) — plan=v2-83-skills-conformance-foundation — PR 248 — landing=landings/PLAN-V2-83.md — status: shipped
-- PLAN-V2-84 (WS-11) — plan=v2-84-null-safety-nullmarked — PR 255, 256, 257, 258, 261 — landing=landings/PLAN-V2-84.md — status: shipped
-- PLAN-V2-107 (WS-11) — plan=v2-107-generator-artifacts — PR 269 — landing=landings/PLAN-V2-107.md — status: shipped
-- PLAN-V2-85 (WS-11) — plan=v2-85-core-store-tests-a — PR #298 — landing=landings/PLAN-V2-85.md — status: shipped
-- PLAN-V2-86 (WS-11) — PR #301 — landing=landings/PLAN-V2-86.md — status: shipped
-- PLAN-V2-87 (WS-11) — PR #294, #295 — landing=landings/PLAN-V2-87.md — status: shipped
-- PLAN-V2-88 (WS-11) — plan=v2-88-workflow-tests — PR #291 — landing=landings/PLAN-V2-88.md — status: shipped
-- PLAN-V2-89 (WS-11) — PR #302 — landing=landings/PLAN-V2-89.md — status: shipped
-- PLAN-V2-90 (WS-11) — PR #314 — landing=landings/PLAN-V2-90.md — status: landed
-- PLAN-V2-91 (WS-11) — plan=v2-91-runtime-tests-workers-and-endpoints — PR #327 — landing=landings/PLAN-V2-91.md — status: shipped
-- PLAN-V2-94 (WS-11) — plan=rb-v2-94-utility-classes-and-generic-catches — PR #437 — landing=landings/PLAN-V2-94.md — status: shipped
-- PLAN-V2-92 (WS-11) — PR #312 — landing=landings/PLAN-V2-92.md — status: landed
-- PLAN-V2-93 (WS-11) — PR #316 — landing=landings/PLAN-V2-93.md — status: landed
-- PLAN-V2-95 (WS-05) — plan=v2-95-lock-manager-channel-close — PR #328 — landing=landings/PLAN-V2-95.md — status: shipped
-- PLAN-V2-97 (WS-11) — plan=v2-97-optional-conversion-core — PR #344, #347 — landing=landings/PLAN-V2-97.md — status: shipped
-- PLAN-V2-98 (WS-11) — PR #309,#310 — landing=landings/PLAN-V2-98.md — status: landed
-- PLAN-V2-99 (WS-11) — plan=v2-99-optional-conversion-runtime-and-providers — PR #342, #343 — landing=landings/PLAN-V2-99.md — status: shipped
-- PLAN-V2-100 (WS-11) — plan=v2-100-builders-for-records-core — PR #367 — landing=landings/PLAN-V2-100.md — status: shipped
-- PLAN-V2-108 (WS-11) — plan=v2-108-builders-for-records-workflow-runtime-providers — PR #359 — landing=landings/PLAN-V2-108.md — status: shipped
-- PLAN-V2-106 (WS-11) — plan=v2-106-easymock-for-fakes — PR #355 — landing=landings/PLAN-V2-106.md — status: shipped
-- PLAN-V2-101 (WS-11) — PR #438 — landing=landings/PLAN-V2-101.md — status: shipped
-- PLAN-V2-102 (WS-11) — plan=rb-v2-102-assertion-messages-core-rest — PR #446, #447 — landing=landings/PLAN-V2-102.md — status: shipped
-- PLAN-V2-103 (WS-11) — plan=rb-v2-103-assertion-messages-workflow-and-providers — PR #450, #452 — landing=landings/PLAN-V2-103.md — status: shipped
+21. PLAN-V2-219 (WS-10)
+22. PLAN-V2-222 (WS-10)
+23. PLAN-V2-220 (WS-10)
+24. PLAN-V2-216 (WS-11)
+25. PLAN-V2-223 (WS-10)
+26. PLAN-V2-217 (WS-11)
+27. PLAN-V2-224 (WS-10)
+28. PLAN-V2-225 (WS-02)
+29. PLAN-V2-226 (WS-06)
+- PLAN-V2-83 (WS-11) — plan=v2-83-skills-conformance-foundation — PR 248 — landing=history.md#PLAN-V2-83 — status: shipped
+- PLAN-V2-84 (WS-11) — plan=v2-84-null-safety-nullmarked — PR 255, 256, 257, 258, 261 — landing=history.md#PLAN-V2-84 — status: shipped
+- PLAN-V2-107 (WS-11) — plan=v2-107-generator-artifacts — PR 269 — landing=history.md#PLAN-V2-107 — status: shipped
+- PLAN-V2-85 (WS-11) — plan=v2-85-core-store-tests-a — PR #298 — landing=history.md#PLAN-V2-85 — status: shipped
+- PLAN-V2-86 (WS-11) — PR #301 — landing=history.md#PLAN-V2-86 — status: shipped
+- PLAN-V2-87 (WS-11) — PR #294, #295 — landing=history.md#PLAN-V2-87 — status: shipped
+- PLAN-V2-88 (WS-11) — plan=v2-88-workflow-tests — PR #291 — landing=history.md#PLAN-V2-88 — status: shipped
+- PLAN-V2-89 (WS-11) — PR #302 — landing=history.md#PLAN-V2-89 — status: shipped
+- PLAN-V2-90 (WS-11) — PR #314 — landing=history.md#PLAN-V2-90 — status: landed
+- PLAN-V2-91 (WS-11) — plan=v2-91-runtime-tests-workers-and-endpoints — PR #327 — landing=history.md#PLAN-V2-91 — status: shipped
+- PLAN-V2-94 (WS-11) — plan=rb-v2-94-utility-classes-and-generic-catches — PR #437 — landing=history.md#PLAN-V2-94 — status: shipped
+- PLAN-V2-92 (WS-11) — PR #312 — landing=history.md#PLAN-V2-92 — status: landed
+- PLAN-V2-93 (WS-11) — PR #316 — landing=history.md#PLAN-V2-93 — status: landed
+- PLAN-V2-95 (WS-05) — plan=v2-95-lock-manager-channel-close — PR #328 — landing=history.md#PLAN-V2-95 — status: shipped
+- PLAN-V2-97 (WS-11) — plan=v2-97-optional-conversion-core — PR #344, #347 — landing=history.md#PLAN-V2-97 — status: shipped
+- PLAN-V2-98 (WS-11) — PR #309,#310 — landing=history.md#PLAN-V2-98 — status: landed
+- PLAN-V2-99 (WS-11) — plan=v2-99-optional-conversion-runtime-and-providers — PR #342, #343 — landing=history.md#PLAN-V2-99 — status: shipped
+- PLAN-V2-100 (WS-11) — plan=v2-100-builders-for-records-core — PR #367 — landing=history.md#PLAN-V2-100 — status: shipped
+- PLAN-V2-108 (WS-11) — plan=v2-108-builders-for-records-workflow-runtime-providers — PR #359 — landing=history.md#PLAN-V2-108 — status: shipped
+- PLAN-V2-106 (WS-11) — plan=v2-106-easymock-for-fakes — PR #355 — landing=history.md#PLAN-V2-106 — status: shipped
+- PLAN-V2-101 (WS-11) — PR #438 — landing=history.md#PLAN-V2-101 — status: shipped
+- PLAN-V2-102 (WS-11) — plan=rb-v2-102-assertion-messages-core-rest — PR #446, #447 — landing=history.md#PLAN-V2-102 — status: shipped
+- PLAN-V2-103 (WS-11) — plan=rb-v2-103-assertion-messages-workflow-and-providers — PR #450, #452 — landing=history.md#PLAN-V2-103 — status: shipped
 - PLAN-V2-104 (WS-11) — status: superseded
-- PLAN-V2-105 (WS-11) — plan=rb-v2-105-assertion-messages-runtime-b — PR #451, #455 — landing=landings/PLAN-V2-105.md — status: shipped
-- PLAN-V2-01 (WS-01) — plan=v2-01-primitive-failure-reasons — PR 271 — landing=landings/PLAN-V2-01.md — status: shipped
-- PLAN-V2-02 (WS-05) — plan=v2-02-derived-facts-records-and-kinds — PR 266 — landing=landings/PLAN-V2-02.md — status: shipped
-- PLAN-V2-04 (WS-01) — plan=rb-v2-04-unit-input-interface — PR #460 — landing=landings/PLAN-V2-04.md — status: shipped
-- PLAN-V2-05 (WS-05) — plan=v2-05-derived-facts-store-operations — PR 272 — landing=landings/PLAN-V2-05.md — status: shipped
-- PLAN-V2-06 (WS-05) — plan=rb-v2-06-role-name-single-definition — PR #410 — landing=landings/PLAN-V2-06.md — status: shipped
-- PLAN-V2-08 (WS-07) — plan=v2-08-native-build-parsers-jvm — PR 277 — landing=landings/PLAN-V2-08.md — status: shipped
-- PLAN-V2-10 (WS-01) — plan=rb-v2-10-production-registries-and-wiring — PR #495 — landing=landings/PLAN-V2-10.md — status: shipped
-- PLAN-V2-11 (WS-05) — plan=v2-11-lesson-record-and-codec — PR 279 — landing=landings/PLAN-V2-11.md — status: shipped
-- PLAN-V2-12 (WS-09) — plan=v2-12-ci-contract-module — PR 281 — landing=landings/PLAN-V2-12.md — status: shipped
-- PLAN-V2-13 (WS-02) — plan=rb-v2-13-plan-instance-versions — PR #503 — landing=landings/PLAN-V2-13.md — status: shipped
-- PLAN-V2-15 (WS-01) — plan=rb-v2-15-call-time-inputs-and-slots — PR #513 — landing=landings/PLAN-V2-15.md — status: shipped
-- PLAN-V2-16 (WS-05) — plan=v2-16-lesson-store-operations — PR 284 — landing=landings/PLAN-V2-16.md — status: shipped
-- PLAN-V2-17 (WS-04) — plan=rb-v2-17-project-onboarding-unit — PR #496 — landing=landings/PLAN-V2-17.md — status: shipped
-- PLAN-V2-18 (WS-07) — plan=v2-18-coverage-report-parsers — PR #336 — landing=landings/PLAN-V2-18.md — status: shipped
-- PLAN-V2-19 (WS-01) — plan=plan-v2-19-engine-carries-reasons — PR #531 — landing=landings/PLAN-V2-19.md — status: shipped
-- PLAN-V2-20 (WS-01) — plan=plan-v2-20-git-commit-primitives — PR #545 — landing=landings/PLAN-V2-20.md — status: shipped
-- PLAN-V2-22 (WS-03) — plan=rb-v2-22-start-source-intake — PR #560 — landing=landings/PLAN-V2-22.md — status: shipped
-- PLAN-V2-25 (WS-01) — plan=plan-v2-25-command-record-and-dispatch — PR #542 — landing=landings/PLAN-V2-25.md — status: shipped
-- PLAN-V2-28 (WS-07) — plan=v2-28-native-build-parsers-npm-and-python — PR #285 — landing=landings/PLAN-V2-28.md — status: shipped
-- PLAN-V2-31 (WS-06) — plan=rb-v2-31-supervisor-calls-and-pass — PR #472 — landing=landings/PLAN-V2-31.md — status: shipped
-- PLAN-V2-33 (WS-02) — plan=rb-v2-33-scenario-task-protocol — PR #457 — landing=landings/PLAN-V2-33.md — status: shipped
-- PLAN-V2-34 (WS-10) — plan=rb-v2-34-r05-reduction-waits-launch-protocol — PR #456 — landing=landings/PLAN-V2-34.md — status: shipped
-- PLAN-V2-36 (WS-07) — PR #297 — landing=landings/PLAN-V2-36.md — status: shipped
-- PLAN-V2-39 (WS-04) — plan=rb-v2-39-machine-harness-verification — PR #412 — landing=landings/PLAN-V2-39.md — status: shipped
-- PLAN-V2-40 (WS-04) — plan=plan-v2-40-envelope-packing — PR #402 — landing=landings/PLAN-V2-40.md — status: shipped
-- PLAN-V2-43 (WS-04) — plan=rb-v2-43-machine-settings-and-axes — PR #462 — landing=landings/PLAN-V2-43.md — status: shipped
+- PLAN-V2-105 (WS-11) — plan=rb-v2-105-assertion-messages-runtime-b — PR #451, #455 — landing=history.md#PLAN-V2-105 — status: shipped
+- PLAN-V2-01 (WS-01) — plan=v2-01-primitive-failure-reasons — PR 271 — landing=history.md#PLAN-V2-01 — status: shipped
+- PLAN-V2-02 (WS-05) — plan=v2-02-derived-facts-records-and-kinds — PR 266 — landing=history.md#PLAN-V2-02 — status: shipped
+- PLAN-V2-04 (WS-01) — plan=rb-v2-04-unit-input-interface — PR #460 — landing=history.md#PLAN-V2-04 — status: shipped
+- PLAN-V2-05 (WS-05) — plan=v2-05-derived-facts-store-operations — PR 272 — landing=history.md#PLAN-V2-05 — status: shipped
+- PLAN-V2-06 (WS-05) — plan=rb-v2-06-role-name-single-definition — PR #410 — landing=history.md#PLAN-V2-06 — status: shipped
+- PLAN-V2-08 (WS-07) — plan=v2-08-native-build-parsers-jvm — PR 277 — landing=history.md#PLAN-V2-08 — status: shipped
+- PLAN-V2-10 (WS-01) — plan=rb-v2-10-production-registries-and-wiring — PR #495 — landing=history.md#PLAN-V2-10 — status: shipped
+- PLAN-V2-11 (WS-05) — plan=v2-11-lesson-record-and-codec — PR 279 — landing=history.md#PLAN-V2-11 — status: shipped
+- PLAN-V2-12 (WS-09) — plan=v2-12-ci-contract-module — PR 281 — landing=history.md#PLAN-V2-12 — status: shipped
+- PLAN-V2-13 (WS-02) — plan=rb-v2-13-plan-instance-versions — PR #503 — landing=history.md#PLAN-V2-13 — status: shipped
+- PLAN-V2-15 (WS-01) — plan=rb-v2-15-call-time-inputs-and-slots — PR #513 — landing=history.md#PLAN-V2-15 — status: shipped
+- PLAN-V2-16 (WS-05) — plan=v2-16-lesson-store-operations — PR 284 — landing=history.md#PLAN-V2-16 — status: shipped
+- PLAN-V2-17 (WS-04) — plan=rb-v2-17-project-onboarding-unit — PR #496 — landing=history.md#PLAN-V2-17 — status: shipped
+- PLAN-V2-18 (WS-07) — plan=v2-18-coverage-report-parsers — PR #336 — landing=history.md#PLAN-V2-18 — status: shipped
+- PLAN-V2-19 (WS-01) — plan=plan-v2-19-engine-carries-reasons — PR #531 — landing=history.md#PLAN-V2-19 — status: shipped
+- PLAN-V2-20 (WS-01) — plan=plan-v2-20-git-commit-primitives — PR #545 — landing=history.md#PLAN-V2-20 — status: shipped
+- PLAN-V2-22 (WS-03) — plan=rb-v2-22-start-source-intake — PR #560 — landing=history.md#PLAN-V2-22 — status: shipped
+- PLAN-V2-25 (WS-01) — plan=plan-v2-25-command-record-and-dispatch — PR #542 — landing=history.md#PLAN-V2-25 — status: shipped
+- PLAN-V2-28 (WS-07) — plan=v2-28-native-build-parsers-npm-and-python — PR #285 — landing=history.md#PLAN-V2-28 — status: shipped
+- PLAN-V2-31 (WS-06) — plan=rb-v2-31-supervisor-calls-and-pass — PR #472 — landing=history.md#PLAN-V2-31 — status: shipped
+- PLAN-V2-33 (WS-02) — plan=rb-v2-33-scenario-task-protocol — PR #457 — landing=history.md#PLAN-V2-33 — status: shipped
+- PLAN-V2-34 (WS-10) — plan=rb-v2-34-r05-reduction-waits-launch-protocol — PR #456 — landing=history.md#PLAN-V2-34 — status: shipped
+- PLAN-V2-36 (WS-07) — PR #297 — landing=history.md#PLAN-V2-36 — status: shipped
+- PLAN-V2-39 (WS-04) — plan=rb-v2-39-machine-harness-verification — PR #412 — landing=history.md#PLAN-V2-39 — status: shipped
+- PLAN-V2-40 (WS-04) — plan=plan-v2-40-envelope-packing — PR #402 — landing=history.md#PLAN-V2-40 — status: shipped
+- PLAN-V2-43 (WS-04) — plan=rb-v2-43-machine-settings-and-axes — PR #462 — landing=history.md#PLAN-V2-43 — status: shipped
 - PLAN-V2-45 (WS-10) — status: retired
-- PLAN-V2-46 (WS-06) — plan=rb-v2-46-runtime-endpoint-residues — PR #494 — landing=landings/PLAN-V2-46.md — status: shipped
-- PLAN-V2-47 (WS-06) — plan=rb-v2-47-continuation-hold-and-budget — PR #506 — landing=landings/PLAN-V2-47.md — status: shipped
-- PLAN-V2-48 (WS-06) — plan=rb-v2-48-worker-vector-verify-not-resolve — PR #442 — landing=landings/PLAN-V2-48.md — status: shipped
-- PLAN-V2-49 (WS-02) — plan=rb-v2-49-scenario-worker-faults — PR #464 — landing=landings/PLAN-V2-49.md — status: shipped
-- PLAN-V2-50 (WS-10) — plan=rb-v2-50-r05-reduction-role-sets — PR #504 — landing=landings/PLAN-V2-50.md — status: shipped
-- PLAN-V2-53 (WS-06) — plan=v2-53-outbound-calls-guard — PR #365 — landing=landings/PLAN-V2-53.md — status: shipped
-- PLAN-V2-56 (WS-05) — plan=rb-v2-56-qualification-token-split — PR #465 — landing=landings/PLAN-V2-56.md — status: shipped
-- PLAN-V2-57 (WS-02) — plan=plan-v2-57-default-plan-lanes-and-run — PR #378 — landing=landings/PLAN-V2-57.md — status: shipped
-- PLAN-V2-58 (WS-02) — plan=rb-v2-58-verifier-cycle-scale — PR #379 — landing=landings/PLAN-V2-58.md — status: shipped
-- PLAN-V2-59 (WS-06) — plan=rb-v2-59-egress-record — PR #487 — landing=landings/PLAN-V2-59.md — status: shipped
-- PLAN-V2-62 (WS-09) — PR #299 — landing=landings/PLAN-V2-62.md — status: shipped
-- PLAN-V2-63 (WS-04) — PR #441 — landing=landings/PLAN-V2-63.md — status: shipped
-- PLAN-V2-65 (WS-05) — plan=rb-v2-65-corpus-schema-length-bounds — PR #389 — landing=landings/PLAN-V2-65.md — status: shipped
-- PLAN-V2-66 (WS-06) — plan=rb-v2-66-process-tree-sweep-pid-reuse — PR #390 — landing=landings/PLAN-V2-66.md — status: shipped
-- PLAN-V2-67 (WS-10) — plan=rb-v2-67-main-hygiene-leftovers — PR #445 — landing=landings/PLAN-V2-67.md — status: shipped
-- PLAN-V2-68 (WS-04) — PR #426 — landing=landings/PLAN-V2-68.md — status: shipped
-- PLAN-V2-71 (WS-04) — PR #430 — landing=landings/PLAN-V2-71.md — status: shipped
+- PLAN-V2-46 (WS-06) — plan=rb-v2-46-runtime-endpoint-residues — PR #494 — landing=history.md#PLAN-V2-46 — status: shipped
+- PLAN-V2-47 (WS-06) — plan=rb-v2-47-continuation-hold-and-budget — PR #506 — landing=history.md#PLAN-V2-47 — status: shipped
+- PLAN-V2-48 (WS-06) — plan=rb-v2-48-worker-vector-verify-not-resolve — PR #442 — landing=history.md#PLAN-V2-48 — status: shipped
+- PLAN-V2-49 (WS-02) — plan=rb-v2-49-scenario-worker-faults — PR #464 — landing=history.md#PLAN-V2-49 — status: shipped
+- PLAN-V2-50 (WS-10) — plan=rb-v2-50-r05-reduction-role-sets — PR #504 — landing=history.md#PLAN-V2-50 — status: shipped
+- PLAN-V2-53 (WS-06) — plan=v2-53-outbound-calls-guard — PR #365 — landing=history.md#PLAN-V2-53 — status: shipped
+- PLAN-V2-56 (WS-05) — plan=rb-v2-56-qualification-token-split — PR #465 — landing=history.md#PLAN-V2-56 — status: shipped
+- PLAN-V2-57 (WS-02) — plan=plan-v2-57-default-plan-lanes-and-run — PR #378 — landing=history.md#PLAN-V2-57 — status: shipped
+- PLAN-V2-58 (WS-02) — plan=rb-v2-58-verifier-cycle-scale — PR #379 — landing=history.md#PLAN-V2-58 — status: shipped
+- PLAN-V2-59 (WS-06) — plan=rb-v2-59-egress-record — PR #487 — landing=history.md#PLAN-V2-59 — status: shipped
+- PLAN-V2-62 (WS-09) — PR #299 — landing=history.md#PLAN-V2-62 — status: shipped
+- PLAN-V2-63 (WS-04) — PR #441 — landing=history.md#PLAN-V2-63 — status: shipped
+- PLAN-V2-65 (WS-05) — plan=rb-v2-65-corpus-schema-length-bounds — PR #389 — landing=history.md#PLAN-V2-65 — status: shipped
+- PLAN-V2-66 (WS-06) — plan=rb-v2-66-process-tree-sweep-pid-reuse — PR #390 — landing=history.md#PLAN-V2-66 — status: shipped
+- PLAN-V2-67 (WS-10) — plan=rb-v2-67-main-hygiene-leftovers — PR #445 — landing=history.md#PLAN-V2-67 — status: shipped
+- PLAN-V2-68 (WS-04) — PR #426 — landing=history.md#PLAN-V2-68 — status: shipped
+- PLAN-V2-71 (WS-04) — PR #430 — landing=history.md#PLAN-V2-71 — status: shipped
 - PLAN-V2-76 (WS-03) — status: retired
-- PLAN-V2-81 (WS-04) — plan=v2-81-machine-stores-residue — PR #368 — landing=landings/PLAN-V2-81.md — status: shipped
-- PLAN-V2-82 (WS-02) — plan=rb-v2-82-instance-composition-residue — PR #492 — landing=landings/PLAN-V2-82.md — status: shipped
-- PLAN-V2-96 (WS-05) — plan=rb-v2-96-role-qualification-adapter — PR #486 — landing=landings/PLAN-V2-96.md — status: shipped
-- PLAN-V2-109 (WS-10) — plan=v2-109-store-digest-main-green — PR 250 — landing=landings/PLAN-V2-109.md — status: shipped
-- PLAN-V2-110 (WS-11) — plan=v2-110-null-contract-main-green — PR 264,268,274,282 — landing=landings/PLAN-V2-110.md — status: shipped
-- PLAN-V2-111 (WS-05) — plan=v2-111-derived-facts-guard-coverage — PR 283 — landing=landings/PLAN-V2-111.md — status: shipped
-- PLAN-V2-112 (WS-11) — plan=v2-112-main-green-reliability-bugs — PR #293 — landing=landings/PLAN-V2-112.md — status: shipped
-- PLAN-V2-113 (WS-09) — plan=v2-113-ci-contract-defects-and-hardening — PR #296 — landing=landings/PLAN-V2-113.md — status: shipped
-- PLAN-V2-114 (WS-11) — plan=rb-v2-114-analysis-findings-fixes — PR #512 — landing=landings/PLAN-V2-114.md — status: shipped
-- PLAN-V2-115 (WS-12) — PR #311 — landing=landings/PLAN-V2-115.md — status: landed
-- PLAN-V2-116 (WS-12) — plan=plan-v2-116-schema-files-tested-records — PR #323 — landing=landings/PLAN-V2-116.md — status: shipped
-- PLAN-V2-117 (WS-12) — plan=v2-117-schema-files-machine-stores — PR #320 — landing=landings/PLAN-V2-117.md — status: shipped
-- PLAN-V2-118 (WS-12) — plan=v2-118-schema-files-remaining-records — PR #319 — landing=landings/PLAN-V2-118.md — status: shipped
-- PLAN-V2-119 (WS-12) — plan=rb-v2-119-schema-files-other-specifications — PR #404 — landing=landings/PLAN-V2-119.md — status: shipped
-- PLAN-V2-120 (WS-12) — plan=v2-120-limits-in-data-files — PR #321 — landing=landings/PLAN-V2-120.md — status: shipped
-- PLAN-V2-121 (WS-12) — plan=v2-121-generated-listings — PR #339 — landing=landings/PLAN-V2-121.md — status: shipped
-- PLAN-V2-122 (WS-12) — plan=rb-v2-122-adoc-reading-retired — PR #468 — landing=landings/PLAN-V2-122.md — status: shipped
-- PLAN-V2-123 (WS-12) — PR #427 — landing=landings/PLAN-V2-123.md — status: shipped
-- PLAN-V2-124 (WS-05) — plan=rb-v2-124-lock-manager-spec-and-os-lock-tests — PR #380 — landing=landings/PLAN-V2-124.md — status: shipped
-- PLAN-V2-126 (WS-11) — plan=rb-v2-126-test-conformance-runtime-and-providers — PR #612 — landing=landings/PLAN-V2-126.md — status: shipped
-- PLAN-V2-127 (WS-07) — plan=v2-127-npm-parser-success-and-redaction — PR #353 — landing=landings/PLAN-V2-127.md — status: shipped
-- PLAN-V2-128 (WS-09) — plan=v2-128-ci-contract-pull-request-numbers — PR #348 — landing=landings/PLAN-V2-128.md — status: shipped
-- PLAN-V2-129 (WS-10) — plan=plan-v2-129-deferred-code-removal — PR #396, #397 — landing=landings/PLAN-V2-129.md — status: shipped
-- PLAN-V2-130 (WS-10) — plan=rb-v2-130-json-schema-validator-3-upgrade — PR #473 — landing=landings/PLAN-V2-130.md — status: shipped
-- PLAN-V2-131 (WS-07) — plan=rb-v2-131-build-log-bounds — PR #382 — landing=landings/PLAN-V2-131.md — status: shipped
-- PLAN-V2-132 (WS-07) — plan=plan-v2-132-coverage-parser-hardening — PR #388 — landing=landings/PLAN-V2-132.md — status: shipped
-- PLAN-V2-135 (WS-06) — plan=rb-v2-135-served-model-recorded — PR #594 — landing=landings/PLAN-V2-135.md — status: shipped
-- PLAN-V2-134 (WS-06) — plan=rb-v2-134-git-metadata-out-of-workers-reach — PR #469 — landing=landings/PLAN-V2-134.md — status: shipped
-- PLAN-V2-136 (WS-11) — plan=rb-v2-136-easymock-for-fakes-residue — PR #411, #416 — landing=landings/PLAN-V2-136.md — status: shipped
-- PLAN-V2-137 (WS-11) — PR #432 — landing=landings/PLAN-V2-137.md — status: shipped
-- PLAN-V2-138 (WS-07) — plan=plan-v2-138-secret-redactor-hardening — PR #407 — landing=landings/PLAN-V2-138.md — status: shipped
+- PLAN-V2-81 (WS-04) — plan=v2-81-machine-stores-residue — PR #368 — landing=history.md#PLAN-V2-81 — status: shipped
+- PLAN-V2-82 (WS-02) — plan=rb-v2-82-instance-composition-residue — PR #492 — landing=history.md#PLAN-V2-82 — status: shipped
+- PLAN-V2-96 (WS-05) — plan=rb-v2-96-role-qualification-adapter — PR #486 — landing=history.md#PLAN-V2-96 — status: shipped
+- PLAN-V2-109 (WS-10) — plan=v2-109-store-digest-main-green — PR 250 — landing=history.md#PLAN-V2-109 — status: shipped
+- PLAN-V2-110 (WS-11) — plan=v2-110-null-contract-main-green — PR 264,268,274,282 — landing=history.md#PLAN-V2-110 — status: shipped
+- PLAN-V2-111 (WS-05) — plan=v2-111-derived-facts-guard-coverage — PR 283 — landing=history.md#PLAN-V2-111 — status: shipped
+- PLAN-V2-112 (WS-11) — plan=v2-112-main-green-reliability-bugs — PR #293 — landing=history.md#PLAN-V2-112 — status: shipped
+- PLAN-V2-113 (WS-09) — plan=v2-113-ci-contract-defects-and-hardening — PR #296 — landing=history.md#PLAN-V2-113 — status: shipped
+- PLAN-V2-114 (WS-11) — plan=rb-v2-114-analysis-findings-fixes — PR #512 — landing=history.md#PLAN-V2-114 — status: shipped
+- PLAN-V2-115 (WS-12) — PR #311 — landing=history.md#PLAN-V2-115 — status: landed
+- PLAN-V2-116 (WS-12) — plan=plan-v2-116-schema-files-tested-records — PR #323 — landing=history.md#PLAN-V2-116 — status: shipped
+- PLAN-V2-117 (WS-12) — plan=v2-117-schema-files-machine-stores — PR #320 — landing=history.md#PLAN-V2-117 — status: shipped
+- PLAN-V2-118 (WS-12) — plan=v2-118-schema-files-remaining-records — PR #319 — landing=history.md#PLAN-V2-118 — status: shipped
+- PLAN-V2-119 (WS-12) — plan=rb-v2-119-schema-files-other-specifications — PR #404 — landing=history.md#PLAN-V2-119 — status: shipped
+- PLAN-V2-120 (WS-12) — plan=v2-120-limits-in-data-files — PR #321 — landing=history.md#PLAN-V2-120 — status: shipped
+- PLAN-V2-121 (WS-12) — plan=v2-121-generated-listings — PR #339 — landing=history.md#PLAN-V2-121 — status: shipped
+- PLAN-V2-122 (WS-12) — plan=rb-v2-122-adoc-reading-retired — PR #468 — landing=history.md#PLAN-V2-122 — status: shipped
+- PLAN-V2-123 (WS-12) — PR #427 — landing=history.md#PLAN-V2-123 — status: shipped
+- PLAN-V2-124 (WS-05) — plan=rb-v2-124-lock-manager-spec-and-os-lock-tests — PR #380 — landing=history.md#PLAN-V2-124 — status: shipped
+- PLAN-V2-126 (WS-11) — plan=rb-v2-126-test-conformance-runtime-and-providers — PR #612 — landing=history.md#PLAN-V2-126 — status: shipped
+- PLAN-V2-127 (WS-07) — plan=v2-127-npm-parser-success-and-redaction — PR #353 — landing=history.md#PLAN-V2-127 — status: shipped
+- PLAN-V2-128 (WS-09) — plan=v2-128-ci-contract-pull-request-numbers — PR #348 — landing=history.md#PLAN-V2-128 — status: shipped
+- PLAN-V2-129 (WS-10) — plan=plan-v2-129-deferred-code-removal — PR #396, #397 — landing=history.md#PLAN-V2-129 — status: shipped
+- PLAN-V2-130 (WS-10) — plan=rb-v2-130-json-schema-validator-3-upgrade — PR #473 — landing=history.md#PLAN-V2-130 — status: shipped
+- PLAN-V2-131 (WS-07) — plan=rb-v2-131-build-log-bounds — PR #382 — landing=history.md#PLAN-V2-131 — status: shipped
+- PLAN-V2-132 (WS-07) — plan=plan-v2-132-coverage-parser-hardening — PR #388 — landing=history.md#PLAN-V2-132 — status: shipped
+- PLAN-V2-135 (WS-06) — plan=rb-v2-135-served-model-recorded — PR #594 — landing=history.md#PLAN-V2-135 — status: shipped
+- PLAN-V2-134 (WS-06) — plan=rb-v2-134-git-metadata-out-of-workers-reach — PR #469 — landing=history.md#PLAN-V2-134 — status: shipped
+- PLAN-V2-136 (WS-11) — plan=rb-v2-136-easymock-for-fakes-residue — PR #411, #416 — landing=history.md#PLAN-V2-136 — status: shipped
+- PLAN-V2-137 (WS-11) — PR #432 — landing=history.md#PLAN-V2-137 — status: shipped
+- PLAN-V2-138 (WS-07) — plan=plan-v2-138-secret-redactor-hardening — PR #407 — landing=history.md#PLAN-V2-138 — status: shipped
 - PLAN-V2-139 (WS-06) — status: superseded
-- PLAN-V2-140 (WS-07) — plan=plan-v2-140-verify-duration-and-test-design — PR #403 — landing=landings/PLAN-V2-140.md — status: shipped
-- PLAN-V2-142 (WS-04) — plan=rb-v2-142-harness-verification-residue — PR #552, #548 — landing=landings/PLAN-V2-142.md — status: shipped
-- PLAN-V2-143 (WS-07) — PR #434 — landing=landings/PLAN-V2-143.md — status: shipped
-- PLAN-V2-144 (WS-10) — PR #433 — landing=landings/PLAN-V2-144.md — status: shipped
-- PLAN-V2-145 (WS-04) — plan=rb-v2-145-harness-eligibility-gate — PR #490 — landing=landings/PLAN-V2-145.md — status: shipped
-- PLAN-V2-151 (WS-07) — plan=rb-v2-151-secret-redactor-hardening-2 — PR #475 — landing=landings/PLAN-V2-151.md — status: shipped
-- PLAN-V2-152 (WS-11) — plan=rb-v2-152-assertion-messages-workflow — PR #471, #474 — landing=landings/PLAN-V2-152.md — status: shipped
-- PLAN-V2-153 (WS-04) — plan=rb-v2-153-machine-onboarding-remainder — PR #470 — landing=landings/PLAN-V2-153.md — status: shipped
-- PLAN-V2-154 (WS-06) — plan=rb-v2-154-supervisor-end-path-settlement — PR #518 — landing=landings/PLAN-V2-154.md — status: shipped
-- PLAN-V2-155 (WS-10) — plan=rb-v2-155-q12-condensation-second-pass — PR #524 — landing=landings/PLAN-V2-155.md — status: shipped
-- PLAN-V2-156 (WS-11) — plan=rb-v2-156-analysis-findings-remainder — PR #516 — landing=landings/PLAN-V2-156.md — status: shipped
-- PLAN-V2-157 (WS-01) — plan=rb-v2-157-call-time-bind-and-input-residue — PR #522 — landing=landings/PLAN-V2-157.md — status: shipped
-- PLAN-V2-158 (WS-11) — plan=plan-v2-158-null-contracts-and-optional-conversion — PR #529 — landing=landings/PLAN-V2-158.md — status: shipped
-- PLAN-V2-159 (WS-11) — plan=rb-v2-159-lesson-store-closeout — PR #527 — landing=landings/PLAN-V2-159.md — status: shipped
-- PLAN-V2-160 (WS-11) — plan=plan-v2-160-assertion-message-residue — PR #532, #533, #534 — landing=landings/PLAN-V2-160.md — status: shipped
-- PLAN-V2-162 (WS-06) — plan=rb-v2-162-runtime-worker-and-job-residue — PR 567 — landing=landings/PLAN-V2-162.md — status: shipped
-- PLAN-V2-163 (WS-11) — plan=plan-v2-163-core-and-doc-statement-residue — PR #553, #554, #555, #556, #557, #559 — landing=landings/PLAN-V2-163.md — status: shipped
-- PLAN-V2-164 (WS-01) — plan=rb-v2-164-call-bind-closeout — PR #551 — landing=landings/PLAN-V2-164.md — status: shipped
-- PLAN-V2-165 (WS-06) — plan=plan-v2-165-supervisor-end-path-closeout — PR #540 — landing=landings/PLAN-V2-165.md — status: shipped
-- PLAN-V2-166 (WS-11) — plan=rb-v2-166-statement-residue-closeout — PR #564 — landing=landings/PLAN-V2-166.md — status: shipped
-- PLAN-V2-167 (WS-03) — plan=rb-v2-167-pending-entry-closeout — PR #566 — landing=landings/PLAN-V2-167.md — status: shipped
-- PLAN-V2-169 (WS-01) — plan=rb-v2-169-git-commit-primitives-closeout — PR #568 — landing=landings/PLAN-V2-169.md — status: shipped
-- PLAN-V2-170 (WS-11) — plan=rb-v2-170-cut-log-and-statement-closeout — PR #570 — landing=landings/PLAN-V2-170.md — status: shipped
-- PLAN-V2-171 (WS-03) — plan=rb-v2-171-pending-entry-residue-closeout — PR #572, #573 — landing=landings/PLAN-V2-171.md — status: shipped
-- PLAN-V2-172 (WS-01) — plan=rb-v2-172-commit-primitives-residue-closeout — PR #576 — landing=landings/PLAN-V2-172.md — status: shipped
-- PLAN-V2-173 (WS-11) — plan=rb-v2-173-cut-log-residue-closeout — PR #580 — landing=landings/PLAN-V2-173.md — status: shipped
-- PLAN-V2-174 (WS-03) — plan=rb-v2-174-pending-entry-second-residue-closeout — PR #578 — landing=landings/PLAN-V2-174.md — status: shipped
-- PLAN-V2-175 (WS-10) — plan=rb-v2-175-links-check-requirement-removed — PR #582 — landing=landings/PLAN-V2-175.md — status: shipped
-- PLAN-V2-176 (WS-01) — plan=rb-v2-176-commit-unit-remainder — PR #586 — landing=landings/PLAN-V2-176.md — status: shipped
-- PLAN-V2-177 (WS-11) — plan=rb-v2-177-cut-log-second-residue-closeout — PR #585 — landing=landings/PLAN-V2-177.md — status: shipped
-- PLAN-V2-178 (WS-03) — plan=rb-v2-178-pending-entry-third-residue-closeout — PR #588 — landing=landings/PLAN-V2-178.md — status: shipped
-- PLAN-V2-179 (WS-01) — plan=rb-v2-179-commit-unit-second-residue-closeout — PR #598 — landing=landings/PLAN-V2-179.md — status: shipped
-- PLAN-V2-180 (WS-03) — plan=rb-v2-180-cut-log-and-pending-entry-residue-closeout — PR #593 — landing=landings/PLAN-V2-180.md — status: shipped
-- PLAN-V2-181 (WS-03) — plan=rb-v2-181-cut-log-and-sweep-third-residue-closeout — PR #599 — landing=landings/PLAN-V2-181.md — status: shipped
-- PLAN-V2-182 (WS-01) — plan=rb-v2-182-commit-unit-third-residue-closeout — PR #604 — landing=landings/PLAN-V2-182.md — status: shipped
-- PLAN-V2-183 (WS-03) — plan=rb-v2-183-sweep-test-and-statement-residue-closeout — PR #603 — landing=landings/PLAN-V2-183.md — status: shipped
-- PLAN-V2-184 (WS-03) — plan=rb-v2-184-sweep-first-fault-message-and-statement-closeout — PR #606 — landing=landings/PLAN-V2-184.md — status: shipped
-- PLAN-V2-185 (WS-01) — plan=rb-v2-185-commit-unit-caps-rule-and-licensing-residue — PR #613 — landing=landings/PLAN-V2-185.md — status: shipped
-- PLAN-V2-186 (WS-03) — plan=rb-v2-186-sweep-run-catch-test-and-statement-residue — PR #609 — landing=landings/PLAN-V2-186.md — status: shipped
-- PLAN-V2-187 (WS-03) — plan=rb-v2-187-build-output-parser-statement-and-sweep-wording-residue — PR #620 — landing=landings/PLAN-V2-187.md — status: shipped
-- PLAN-V2-188 (WS-12) — plan=rb-v2-188-schema-and-store-removals — PR #621 — landing=landings/PLAN-V2-188.md — status: shipped
-- PLAN-V2-189 (WS-12) — plan=plan-v2-189-outline-record-scope — PR #635 — landing=landings/PLAN-V2-189.md — status: shipped
-- PLAN-V2-190 (WS-02) — plan=plan-v2-190-lane-entries-realized-composition — PR #645 — landing=landings/PLAN-V2-190.md — status: shipped
-- PLAN-V2-191 (WS-02) — plan=rb-v2-191-declaration-bounds-and-review-cap-removals — PR #659 — landing=landings/PLAN-V2-191.md — status: shipped
-- PLAN-V2-193 (WS-06) — plan=plan-v2-193-worker-write-set-main-checkout-guard — PR #653 — landing=landings/PLAN-V2-193.md — status: shipped
-- PLAN-V2-194 (WS-05) — plan=rb-v2-194-judge-check-refuses-grading — PR #658 — landing=landings/PLAN-V2-194.md — status: shipped
-- PLAN-V2-195 (WS-10) — plan=rb-v2-195-package-text-edits-from-the-doc-reviews — PR #623 — landing=landings/PLAN-V2-195.md — status: shipped
-- PLAN-V2-199 (WS-06) — plan=plan-v2-199-supervisor-t3-test-gaps — PR #648 — landing=landings/PLAN-V2-199.md — status: shipped
-- PLAN-V2-200 (WS-06) — plan=plan-v2-200-composed-vector-check-parser-limits — PR #641 — landing=landings/PLAN-V2-200.md — status: shipped
-- PLAN-V2-201 (WS-06) — plan=rb-v2-201-start-spacing-ownership-and-monitor-held-wait — PR #625 — landing=landings/PLAN-V2-201.md — status: shipped
-- PLAN-V2-210 (WS-10) — plan=plan-v2-210-package-texts-third-doc-review — PR #636 — landing=landings/PLAN-V2-210.md — status: shipped
-- PLAN-V2-211 (WS-12) — plan=rb-v2-211-question-blocks-and-finding-evidence-classes-removed — PR #654 — landing=landings/PLAN-V2-211.md — status: shipped
-- PLAN-V2-212 (WS-12) — plan=rb-v2-212-lesson-claim-at-hand-back-and-merged-completion-of-the-cleanup-step — PR #657 — landing=landings/PLAN-V2-212.md — status: shipped
-- PLAN-V2-213 (WS-10) — plan=package-texts-liveness-guarantee — PR #644 — landing=landings/PLAN-V2-213.md — status: shipped
-- PLAN-V2-215 (WS-10) — plan=rb-v2-215-liveness-package-texts-corrections — PR #651 — landing=landings/PLAN-V2-215.md — status: shipped
+- PLAN-V2-140 (WS-07) — plan=plan-v2-140-verify-duration-and-test-design — PR #403 — landing=history.md#PLAN-V2-140 — status: shipped
+- PLAN-V2-142 (WS-04) — plan=rb-v2-142-harness-verification-residue — PR #552, #548 — landing=history.md#PLAN-V2-142 — status: shipped
+- PLAN-V2-143 (WS-07) — PR #434 — landing=history.md#PLAN-V2-143 — status: shipped
+- PLAN-V2-144 (WS-10) — PR #433 — landing=history.md#PLAN-V2-144 — status: shipped
+- PLAN-V2-145 (WS-04) — plan=rb-v2-145-harness-eligibility-gate — PR #490 — landing=history.md#PLAN-V2-145 — status: shipped
+- PLAN-V2-151 (WS-07) — plan=rb-v2-151-secret-redactor-hardening-2 — PR #475 — landing=history.md#PLAN-V2-151 — status: shipped
+- PLAN-V2-152 (WS-11) — plan=rb-v2-152-assertion-messages-workflow — PR #471, #474 — landing=history.md#PLAN-V2-152 — status: shipped
+- PLAN-V2-153 (WS-04) — plan=rb-v2-153-machine-onboarding-remainder — PR #470 — landing=history.md#PLAN-V2-153 — status: shipped
+- PLAN-V2-154 (WS-06) — plan=rb-v2-154-supervisor-end-path-settlement — PR #518 — landing=history.md#PLAN-V2-154 — status: shipped
+- PLAN-V2-155 (WS-10) — plan=rb-v2-155-q12-condensation-second-pass — PR #524 — landing=history.md#PLAN-V2-155 — status: shipped
+- PLAN-V2-156 (WS-11) — plan=rb-v2-156-analysis-findings-remainder — PR #516 — landing=history.md#PLAN-V2-156 — status: shipped
+- PLAN-V2-157 (WS-01) — plan=rb-v2-157-call-time-bind-and-input-residue — PR #522 — landing=history.md#PLAN-V2-157 — status: shipped
+- PLAN-V2-158 (WS-11) — plan=plan-v2-158-null-contracts-and-optional-conversion — PR #529 — landing=history.md#PLAN-V2-158 — status: shipped
+- PLAN-V2-159 (WS-11) — plan=rb-v2-159-lesson-store-closeout — PR #527 — landing=history.md#PLAN-V2-159 — status: shipped
+- PLAN-V2-160 (WS-11) — plan=plan-v2-160-assertion-message-residue — PR #532, #533, #534 — landing=history.md#PLAN-V2-160 — status: shipped
+- PLAN-V2-162 (WS-06) — plan=rb-v2-162-runtime-worker-and-job-residue — PR 567 — landing=history.md#PLAN-V2-162 — status: shipped
+- PLAN-V2-163 (WS-11) — plan=plan-v2-163-core-and-doc-statement-residue — PR #553, #554, #555, #556, #557, #559 — landing=history.md#PLAN-V2-163 — status: shipped
+- PLAN-V2-164 (WS-01) — plan=rb-v2-164-call-bind-closeout — PR #551 — landing=history.md#PLAN-V2-164 — status: shipped
+- PLAN-V2-165 (WS-06) — plan=plan-v2-165-supervisor-end-path-closeout — PR #540 — landing=history.md#PLAN-V2-165 — status: shipped
+- PLAN-V2-166 (WS-11) — plan=rb-v2-166-statement-residue-closeout — PR #564 — landing=history.md#PLAN-V2-166 — status: shipped
+- PLAN-V2-167 (WS-03) — plan=rb-v2-167-pending-entry-closeout — PR #566 — landing=history.md#PLAN-V2-167 — status: shipped
+- PLAN-V2-169 (WS-01) — plan=rb-v2-169-git-commit-primitives-closeout — PR #568 — landing=history.md#PLAN-V2-169 — status: shipped
+- PLAN-V2-170 (WS-11) — plan=rb-v2-170-cut-log-and-statement-closeout — PR #570 — landing=history.md#PLAN-V2-170 — status: shipped
+- PLAN-V2-171 (WS-03) — plan=rb-v2-171-pending-entry-residue-closeout — PR #572, #573 — landing=history.md#PLAN-V2-171 — status: shipped
+- PLAN-V2-172 (WS-01) — plan=rb-v2-172-commit-primitives-residue-closeout — PR #576 — landing=history.md#PLAN-V2-172 — status: shipped
+- PLAN-V2-173 (WS-11) — plan=rb-v2-173-cut-log-residue-closeout — PR #580 — landing=history.md#PLAN-V2-173 — status: shipped
+- PLAN-V2-174 (WS-03) — plan=rb-v2-174-pending-entry-second-residue-closeout — PR #578 — landing=history.md#PLAN-V2-174 — status: shipped
+- PLAN-V2-175 (WS-10) — plan=rb-v2-175-links-check-requirement-removed — PR #582 — landing=history.md#PLAN-V2-175 — status: shipped
+- PLAN-V2-176 (WS-01) — plan=rb-v2-176-commit-unit-remainder — PR #586 — landing=history.md#PLAN-V2-176 — status: shipped
+- PLAN-V2-177 (WS-11) — plan=rb-v2-177-cut-log-second-residue-closeout — PR #585 — landing=history.md#PLAN-V2-177 — status: shipped
+- PLAN-V2-178 (WS-03) — plan=rb-v2-178-pending-entry-third-residue-closeout — PR #588 — landing=history.md#PLAN-V2-178 — status: shipped
+- PLAN-V2-179 (WS-01) — plan=rb-v2-179-commit-unit-second-residue-closeout — PR #598 — landing=history.md#PLAN-V2-179 — status: shipped
+- PLAN-V2-180 (WS-03) — plan=rb-v2-180-cut-log-and-pending-entry-residue-closeout — PR #593 — landing=history.md#PLAN-V2-180 — status: shipped
+- PLAN-V2-181 (WS-03) — plan=rb-v2-181-cut-log-and-sweep-third-residue-closeout — PR #599 — landing=history.md#PLAN-V2-181 — status: shipped
+- PLAN-V2-182 (WS-01) — plan=rb-v2-182-commit-unit-third-residue-closeout — PR #604 — landing=history.md#PLAN-V2-182 — status: shipped
+- PLAN-V2-183 (WS-03) — plan=rb-v2-183-sweep-test-and-statement-residue-closeout — PR #603 — landing=history.md#PLAN-V2-183 — status: shipped
+- PLAN-V2-184 (WS-03) — plan=rb-v2-184-sweep-first-fault-message-and-statement-closeout — PR #606 — landing=history.md#PLAN-V2-184 — status: shipped
+- PLAN-V2-185 (WS-01) — plan=rb-v2-185-commit-unit-caps-rule-and-licensing-residue — PR #613 — landing=history.md#PLAN-V2-185 — status: shipped
+- PLAN-V2-186 (WS-03) — plan=rb-v2-186-sweep-run-catch-test-and-statement-residue — PR #609 — landing=history.md#PLAN-V2-186 — status: shipped
+- PLAN-V2-187 (WS-03) — plan=rb-v2-187-build-output-parser-statement-and-sweep-wording-residue — PR #620 — landing=history.md#PLAN-V2-187 — status: shipped
+- PLAN-V2-188 (WS-12) — plan=rb-v2-188-schema-and-store-removals — PR #621 — landing=history.md#PLAN-V2-188 — status: shipped
+- PLAN-V2-189 (WS-12) — plan=plan-v2-189-outline-record-scope — PR #635 — landing=history.md#PLAN-V2-189 — status: shipped
+- PLAN-V2-190 (WS-02) — plan=plan-v2-190-lane-entries-realized-composition — PR #645 — landing=history.md#PLAN-V2-190 — status: shipped
+- PLAN-V2-191 (WS-02) — plan=rb-v2-191-declaration-bounds-and-review-cap-removals — PR #659 — landing=history.md#PLAN-V2-191 — status: shipped
+- PLAN-V2-193 (WS-06) — plan=plan-v2-193-worker-write-set-main-checkout-guard — PR #653 — landing=history.md#PLAN-V2-193 — status: shipped
+- PLAN-V2-194 (WS-05) — plan=rb-v2-194-judge-check-refuses-grading — PR #658 — landing=history.md#PLAN-V2-194 — status: shipped
+- PLAN-V2-195 (WS-10) — plan=rb-v2-195-package-text-edits-from-the-doc-reviews — PR #623 — landing=history.md#PLAN-V2-195 — status: shipped
+- PLAN-V2-199 (WS-06) — plan=plan-v2-199-supervisor-t3-test-gaps — PR #648 — landing=history.md#PLAN-V2-199 — status: shipped
+- PLAN-V2-200 (WS-06) — plan=plan-v2-200-composed-vector-check-parser-limits — PR #641 — landing=history.md#PLAN-V2-200 — status: shipped
+- PLAN-V2-201 (WS-06) — plan=rb-v2-201-start-spacing-ownership-and-monitor-held-wait — PR #625 — landing=history.md#PLAN-V2-201 — status: shipped
+- PLAN-V2-210 (WS-10) — plan=plan-v2-210-package-texts-third-doc-review — PR #636 — landing=history.md#PLAN-V2-210 — status: shipped
+- PLAN-V2-211 (WS-12) — plan=rb-v2-211-question-blocks-and-finding-evidence-classes-removed — PR #654 — landing=history.md#PLAN-V2-211 — status: shipped
+- PLAN-V2-212 (WS-12) — plan=rb-v2-212-lesson-claim-at-hand-back-and-merged-completion-of-the-cleanup-step — PR #657 — landing=history.md#PLAN-V2-212 — status: shipped
+- PLAN-V2-213 (WS-10) — plan=package-texts-liveness-guarantee — PR #644 — landing=history.md#PLAN-V2-213 — status: shipped
+- PLAN-V2-215 (WS-10) — plan=rb-v2-215-liveness-package-texts-corrections — PR #651 — landing=history.md#PLAN-V2-215 — status: shipped
 
 ## Ordered Queue
 
@@ -298,7 +298,7 @@
 | 56 | PLAN-V2-208 | WS-06 | staged | doc/Traceability.adoc; doc/implementation-watch/model-work.adoc; doc/specification/job-runtime/01-pipeline-and-subprocesses.adoc; doc/specification/model-work/03-supervision-and-recycling.adoc; doc/specification/store-schemas/11-enrolment-store.adoc; pm-runtime/doc/developer/runtime-worker.adoc; pm-runtime/src/main/java/de/planmarshall/runtime/worker/HarnessStartSpacing.java; pm-runtime/src/main/java/de/planmarshall/runtime/worker/WorkerSupervisor.java; pm-runtime/src/test/java/de/planmarshall/runtime/worker/WorkerSupervisorStartFailureTest.java; pm-runtime/src/test/java/de/planmarshall/runtime/worker/WorkerSupervisorStartTest.java | runbook |
 | 57 | PLAN-V2-209 | WS-12 | running | pm-core/doc/adr/core-spi/002-content-validators-report-violations-as-values.adoc; pm-core/doc/adr/core-store/006-retry-counter-key-list.adoc; pm-core/doc/adr/core-store/049-intent-and-outline-records-are-revision-stores.adoc; pm-core/doc/adr/core-store/069-the-plan-overrides-are-written-through-the-plan-transaction.adoc; pm-core/doc/developer/core-store.adoc; pm-core/src/main/java/de/planmarshall/core/findings/Finding.java; pm-core/src/main/java/de/planmarshall/core/store/PlanOverrides.java; pm-core/src/main/java/de/planmarshall/core/store/RetryCounters.java; pm-core/src/main/resources/de/planmarshall/core/findings/finding-record.schema.json; pm-core/src/main/resources/de/planmarshall/core/store/decision-record.schema.json; pm-core/src/main/resources/de/planmarshall/core/store/gap-record.schema.json; pm-core/src/main/resources/de/planmarshall/core/store/outline-record-v1.schema.json; pm-core/src/main/resources/de/planmarshall/core/store/plan-overrides.schema.json; pm-core/src/main/resources/de/planmarshall/core/store/queue-row.schema.json; pm-core/src/main/resources/de/planmarshall/core/store/status.schema.json; pm-core/src/test/java/de/planmarshall/core/store/OutlineRecordTest.java; pm-core/src/test/java/de/planmarshall/core/store/OutlineSchemaParityTest.java; pm-core/src/test/java/de/planmarshall/core/store/RemovedSchemaMembersTest.java; pm-core/src/test/java/de/planmarshall/core/store/RetryCountersTest.java; pm-workflow/src/main/java/de/planmarshall/workflow/plan/CompositionCause.java; pm-workflow/src/main/resources/de/planmarshall/workflow/plan/composition-record.schema.json; pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanInstanceHeaderTest.java; pm-workflow/src/test/java/de/planmarshall/workflow/verify/InvariantFixtures.java | runbook |
 | 58 | PLAN-V2-214 | WS-12 | staged | doc/Traceability.adoc; doc/implementation-watch/model-work.adoc; doc/specification/harness-profiles/01-profile-schema.adoc; doc/specification/model-work/04-worker-launch.adoc; pm-core/doc/developer/core-profile.adoc; pm-core/src/main/java/de/planmarshall/core/profile/ProfileValidator.java; pm-core/src/test/java/de/planmarshall/core/profile/ProfileValidatorTest.java; pm-runtime/doc/adr/runtime-launch/010-the-composed-vector-is-parsed-back.adoc; pm-runtime/doc/adr/runtime-launch/014-the-vector-check-bounds-a-slot-by-known-values-and-both-ends.adoc; pm-runtime/doc/developer/runtime-launch.adoc; pm-runtime/src/main/java/de/planmarshall/runtime/job/BuildOutputParser.java; pm-runtime/src/main/java/de/planmarshall/runtime/launch/WorkerVectorCheck.java; pm-runtime/src/main/java/de/planmarshall/runtime/start/PendingEntryRecordsSweep.java; pm-runtime/src/main/java/de/planmarshall/runtime/worker/HarnessStartSpacing.java; pm-runtime/src/main/java/de/planmarshall/runtime/worker/WorkerSupervisor.java; pm-runtime/src/test/java/de/planmarshall/runtime/launch/LaunchComposerTest.java; pm-runtime/src/test/java/de/planmarshall/runtime/launch/LaunchFixtures.java; pm-runtime/src/test/java/de/planmarshall/runtime/launch/WorkerVectorCheckTest.java; pm-runtime/src/test/java/de/planmarshall/runtime/start/PendingEntryRecordsSweepTest.java; pm-runtime/src/test/java/de/planmarshall/runtime/worker/StartSpacingInterleavingTest.java | runbook |
-| 59 | PLAN-V2-218 | WS-10 | staged | doc/implementation-watch/workflow-dsl.adoc; doc/plans/awaiting-bounds.adoc; pm-core/src/main/java/de/planmarshall/core/spi/AwaitingBound.java; pm-core/src/main/java/de/planmarshall/core/spi/AwaitingBounds.java; pm-core/src/main/java/de/planmarshall/core/spi/AwaitingBoundsCheck.java; pm-core/src/main/java/de/planmarshall/core/spi/BoundSource.java; pm-core/src/main/java/de/planmarshall/core/spi/BoundViolation.java; pm-core/src/main/java/de/planmarshall/core/spi/package-info.java; pm-core/src/test/java/de/planmarshall/core/spi/AwaitingBoundsBuilderContractTest.java; pm-core/src/test/java/de/planmarshall/core/spi/AwaitingBoundsCheckTest.java; pm-core/src/test/java/de/planmarshall/core/spi/SpiVocabularyTest.java | runbook |
+| 59 | PLAN-V2-218 | WS-10 | running | doc/implementation-watch/workflow-dsl.adoc; doc/plans/awaiting-bounds.adoc; pm-core/src/main/java/de/planmarshall/core/spi/AwaitingBound.java; pm-core/src/main/java/de/planmarshall/core/spi/AwaitingBounds.java; pm-core/src/main/java/de/planmarshall/core/spi/AwaitingBoundsCheck.java; pm-core/src/main/java/de/planmarshall/core/spi/BoundSource.java; pm-core/src/main/java/de/planmarshall/core/spi/BoundViolation.java; pm-core/src/main/java/de/planmarshall/core/spi/package-info.java; pm-core/src/test/java/de/planmarshall/core/spi/AwaitingBoundsBuilderContractTest.java; pm-core/src/test/java/de/planmarshall/core/spi/AwaitingBoundsCheckTest.java; pm-core/src/test/java/de/planmarshall/core/spi/SpiVocabularyTest.java | runbook |
 | 60 | PLAN-V2-219 | WS-10 | staged | doc/plans/stall-clocks-and-overdue-waits.adoc; doc/specification/state-catalogue/01-conventions-generic-conditions.adoc; doc/specification/store-schemas/12-machine-stores.adoc; pm-core/doc/developer/core-service.adoc; pm-core/src/main/java/de/planmarshall/core/service/AuditEvent.java; pm-core/src/test/java/de/planmarshall/core/service/AuditEventTest.java; pm-runtime/doc/developer/runtime-start.adoc; pm-runtime/src/main/java/de/planmarshall/runtime/start/StalledScopeDetector.java; pm-runtime/src/main/java/de/planmarshall/runtime/start/package-info.java; pm-runtime/src/test/java/de/planmarshall/runtime/start/StalledScopeDetectorRecordsTest.java; pm-runtime/src/test/java/de/planmarshall/runtime/start/StalledScopeDetectorTest.java | runbook |
 | 61 | PLAN-V2-221 | WS-10 | parked | pm-core/src/main/java/de/planmarshall/core/service/AuditEvent.java; pm-core/src/test/java/de/planmarshall/core/service/AuditEventTest.java; pm-runtime/doc/developer/runtime-start.adoc; pm-runtime/src/main/java/de/planmarshall/runtime/start/OverdueWaitDetector.java; pm-runtime/src/main/java/de/planmarshall/runtime/start/package-info.java; pm-runtime/src/main/resources/de/planmarshall/runtime/start/stalled-scope.properties; pm-runtime/src/test/java/de/planmarshall/runtime/start/OverdueWaitDetectorTest.java | runbook |
 | 62 | PLAN-V2-222 | WS-10 | staged | doc/implementation-watch/runtime-lifecycle.adoc; doc/plans/stall-clocks-and-overdue-waits.adoc; doc/specification/runtime-lifecycle/01-startup-recovery-drain.adoc; doc/specification/timeouts/02-runtime-leases-operator-web.adoc; pm-runtime/src/main/java/de/planmarshall/runtime/log/RuntimeLogMessages.java; pm-runtime/src/main/java/de/planmarshall/runtime/start/Heartbeat.java; pm-runtime/src/main/java/de/planmarshall/runtime/start/HeartbeatName.java; pm-runtime/src/main/java/de/planmarshall/runtime/start/PeriodicSweep.java; pm-runtime/src/main/java/de/planmarshall/runtime/start/package-info.java; pm-runtime/src/main/resources/de/planmarshall/runtime/start/self-watch.properties; pm-runtime/src/test/java/de/planmarshall/runtime/start/PeriodicSweepTest.java; pm-runtime/src/test/java/de/planmarshall/runtime/start/RuntimeSelfWatchTest.java | runbook |

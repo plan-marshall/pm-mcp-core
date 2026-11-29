@@ -6,6 +6,6 @@
   "lane": "plan-marshall",
   "plan_marshall_plan_id": "plan-v2-200-composed-vector-check-parser-limits",
   "pr": "#641",
-  "landing": "landings/PLAN-V2-200.md",
+  "landing": "history.md#PLAN-V2-200",
   "seq": 188
 }

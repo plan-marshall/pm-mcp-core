@@ -6,6 +6,6 @@
   "lane": "runbook",
   "plan_marshall_plan_id": "rb-v2-131-build-log-bounds",
   "pr": "#382",
-  "landing": "landings/PLAN-V2-131.md",
+  "landing": "history.md#PLAN-V2-131",
   "seq": 119
 }

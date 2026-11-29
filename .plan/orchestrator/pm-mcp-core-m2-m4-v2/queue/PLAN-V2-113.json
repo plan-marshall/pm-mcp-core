@@ -6,6 +6,6 @@
   "lane": "runbook",
   "plan_marshall_plan_id": "v2-113-ci-contract-defects-and-hardening",
   "pr": "#296",
-  "landing": "landings/PLAN-V2-113.md",
+  "landing": "history.md#PLAN-V2-113",
   "seq": 101
 }

@@ -6,6 +6,6 @@
   "lane": "runbook",
   "plan_marshall_plan_id": "v2-12-ci-contract-module",
   "pr": "281",
-  "landing": "landings/PLAN-V2-12.md",
+  "landing": "history.md#PLAN-V2-12",
   "seq": 12
 }
