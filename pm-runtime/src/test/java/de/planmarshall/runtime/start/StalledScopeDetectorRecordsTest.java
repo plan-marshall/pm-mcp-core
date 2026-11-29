@@ -9,11 +9,14 @@
  */
 package de.planmarshall.runtime.start;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -30,8 +33,10 @@ import de.planmarshall.runtime.start.StalledScopeDetector.View;
 import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
 /**
- * Proves that the builders of {@link View} and {@link StalledHold} build the values their canonical constructors build,
- * including their null refusals. The ids and the instants are generated; the status is a real plan status.
+ * Proves that the builders of {@link View}, {@link StalledHold}, {@link Awaited} and {@link CorrelationIds} build the
+ * values their canonical constructors build, including their null refusals. The ids and the instants are generated;
+ * the status is a real plan status. The hold built here with an {@link Awaited} and with all four correlation ids is
+ * the matched control of the detector's fixtures, which carry neither.
  */
 @EnableGeneratorController
 @DisplayName("StalledScopeDetector builders")
@@ -49,9 +54,34 @@ class StalledScopeDetectorRecordsTest {
                 .retryCounters(RetryCounters.empty())
                 .activeJobs(Map.of())
                 .activeTasks(Map.of())
-                .updatedAt(Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 2_000_000_000L).next()))
+                .updatedAt(instant())
                 .retained(Map.of())
                 .build();
+    }
+
+    /** @return a generated instant */
+    private static Instant instant() {
+        return Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 2_000_000_000L).next());
+    }
+
+    /** @return an awaited of one wait, with every member set */
+    private static Awaited awaited() {
+        return new Awaited(Awaited.Kind.WAIT, RuntimeGenerators.words().next(), instant(),
+                Duration.ofSeconds(Generators.longs(1, 3_600).next()), instant());
+    }
+
+    /** @return the four correlation ids, all set */
+    private static CorrelationIds correlationIds() {
+        return new CorrelationIds(RuntimeGenerators.words().next(), RuntimeGenerators.words().next(),
+                RuntimeGenerators.words().next(), RuntimeGenerators.words().next());
+    }
+
+    /** @return a stalled hold with its position, its awaited and its correlation ids, every member set */
+    private static StalledHold stalledHold() {
+        return new StalledHold(AuditRecord.Scope.PLAN, RuntimeGenerators.planIds().next(), "execute.review",
+                Cause.NO_PROGRESS, instant(), Generators.longs(0, 100_000).next(),
+                List.of("plan.finalize", "finalize.settle"), Generators.integers(1, 100).next(), awaited(),
+                correlationIds());
     }
 
     @Test
@@ -88,26 +118,28 @@ class StalledScopeDetectorRecordsTest {
     }
 
     @Test
-    @DisplayName("the builder builds the stalled hold the constructor builds")
+    @DisplayName("the builder builds the stalled hold the constructor builds, with its position and ids kept")
     void stalledHoldBuilderEqualsConstructor() {
-        var scopeType = AuditRecord.Scope.PLAN;
-        var scopeId = RuntimeGenerators.planIds().next();
-        var state = "execute.review";
-        var cause = Cause.NO_PROGRESS;
-        var idleSince = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 2_000_000_000L).next());
-        var idleSeconds = Generators.longs(0, 100_000).next();
+        var constructed = stalledHold();
 
-        var constructed = new StalledHold(scopeType, scopeId, state, cause, idleSince, idleSeconds);
         var built = StalledHold.builder()
-                .scopeType(scopeType)
-                .scopeId(scopeId)
-                .state(state)
-                .cause(cause)
-                .idleSince(idleSince)
-                .idleSeconds(idleSeconds)
+                .scopeType(constructed.scopeType())
+                .scopeId(constructed.scopeId())
+                .state(constructed.state())
+                .cause(constructed.cause())
+                .idleSince(constructed.idleSince())
+                .idleSeconds(constructed.idleSeconds())
+                .callPath(constructed.callPath())
+                .instanceVersion(constructed.instanceVersion())
+                .awaited(constructed.awaited())
+                .correlationIds(constructed.correlationIds())
                 .build();
 
-        assertEquals(constructed, built, "the builder builds the same stalled hold");
+        assertAll(
+                () -> assertEquals(constructed, built, "the builder builds the same stalled hold"),
+                () -> assertEquals(constructed.callPath(), built.callPath(), "the control keeps its call path"),
+                () -> assertNotNull(built.awaited(), "the control keeps its awaited"),
+                () -> assertNotNull(built.correlationIds(), "the control keeps its correlation ids"));
     }
 
     @Test
@@ -118,5 +150,75 @@ class StalledScopeDetectorRecordsTest {
                 "the builder names the missing scope type");
 
         assertEquals("scopeType", refusal.getMessage(), "the refusal names the scope type");
+    }
+
+    @Test
+    @DisplayName("the builder refuses a missing call path like the constructor")
+    void stalledHoldRefusesMissingCallPath() {
+        var builder = StalledHold.builder()
+                .scopeType(AuditRecord.Scope.PLAN)
+                .scopeId(RuntimeGenerators.planIds().next())
+                .state("execute.review")
+                .cause(Cause.NO_PROGRESS)
+                .idleSince(instant())
+                .idleSeconds(Generators.longs(0, 100_000).next());
+        var refusal = assertThrows(NullPointerException.class, builder::build,
+                "the builder names the missing call path");
+
+        assertEquals("callPath", refusal.getMessage(), "the refusal names the call path");
+    }
+
+    @Test
+    @DisplayName("the awaited builder builds the awaited the constructor builds")
+    void awaitedBuilderEqualsConstructor() {
+        var constructed = awaited();
+
+        var built = Awaited.builder()
+                .kind(constructed.kind())
+                .id(constructed.id())
+                .since(constructed.since())
+                .duration(constructed.duration())
+                .lastObservedChange(constructed.lastObservedChange())
+                .build();
+
+        assertEquals(constructed, built, "the builder builds the same awaited");
+    }
+
+    @Test
+    @DisplayName("an awaited without its kind, its id or the instant it began is refused")
+    void awaitedRefusesMissingValues() {
+        var value = awaited();
+
+        assertAll(
+                () -> assertThrows(NullPointerException.class,
+                        () -> new Awaited(null, value.id(), value.since(), value.duration(),
+                                value.lastObservedChange()),
+                        "an awaited needs its kind"),
+                () -> assertThrows(NullPointerException.class,
+                        () -> new Awaited(value.kind(), null, value.since(), value.duration(),
+                                value.lastObservedChange()),
+                        "an awaited needs its id"),
+                () -> assertThrows(NullPointerException.class,
+                        () -> new Awaited(value.kind(), value.id(), null, value.duration(),
+                                value.lastObservedChange()),
+                        "an awaited needs the instant it began"),
+                () -> assertThrows(NullPointerException.class,
+                        () -> Awaited.builder().id(value.id()).since(value.since()).build(),
+                        "the awaited builder names the missing kind"));
+    }
+
+    @Test
+    @DisplayName("the correlation-id builder builds the correlation ids the constructor builds")
+    void correlationIdsBuilderEqualsConstructor() {
+        var constructed = correlationIds();
+
+        var built = CorrelationIds.builder()
+                .transactionId(constructed.transactionId())
+                .jobId(constructed.jobId())
+                .queueTaskId(constructed.queueTaskId())
+                .generationId(constructed.generationId())
+                .build();
+
+        assertEquals(constructed, built, "the builder builds the same correlation ids");
     }
 }

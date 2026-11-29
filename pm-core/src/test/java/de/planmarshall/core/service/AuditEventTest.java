@@ -39,6 +39,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 class AuditEventTest {
 
     private static final String TRANSACTION_ID = Generators.letterStrings(8, 20).next();
+    private static final String JOB_ID = "b-" + Generators.strings("0123456789abcdef", 16, 16).next();
+    private static final String QUEUE_TASK_ID = "qt-" + Generators.strings("0123456789abcdef", 16, 16).next();
+    private static final String GENERATION_ID = Generators.strings("0123456789abcdef", 16, 16).next();
 
     @Test
     @DisplayName("a torn tail repair names the store, the bytes cut off, their SHA-256 and the id of the repair")
@@ -73,13 +76,16 @@ class AuditEventTest {
     }
 
     @Test
-    @DisplayName("a stall record is one transition warning with the scope, the state, the cause and the span")
+    @DisplayName("a stall record names the scope, the state, the cause, the span, the position and the ids that apply")
     void planStalled() {
         var progress = Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
         var scopeId = "p" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
         var idleSeconds = Generators.longs(1, 100_000).next();
+        var callPath = List.of("plan.finalize", "finalize.settle");
+        var instanceVersion = Generators.integers(1, 100).next();
 
-        var event = AuditEvent.planStalled("plan", scopeId, "execute.review", "no_progress", progress, idleSeconds);
+        var event = AuditEvent.planStalled("plan", scopeId, "execute.review", "no_progress", progress, idleSeconds,
+                callPath, instanceVersion, TRANSACTION_ID, JOB_ID, QUEUE_TASK_ID, GENERATION_ID);
 
         assertAll(
                 () -> assertEquals("plan_stalled", event.event(), "stall record event name is plan_stalled"),
@@ -87,11 +93,35 @@ class AuditEventTest {
                 () -> assertEquals("warning", event.outcome(), "stall record outcome is warning"),
                 () -> assertEquals(Map.of("scope_type", "plan", "scope_id", scopeId, "state", "execute.review",
                         "cause", "no_progress", "idle_since", progress.toString(), "idle_seconds",
-                        idleSeconds), event.details(), "stall details name scope, state, cause and span"));
+                        idleSeconds, "call_path", callPath, "instance_version", instanceVersion,
+                        "transaction_id", TRANSACTION_ID, "job_id", JOB_ID, "queue_task_id", QUEUE_TASK_ID,
+                        "generation_id", GENERATION_ID), event.details(),
+                        "stall details name scope, span, position and ids"));
     }
 
     @Test
-    @DisplayName("a stall record without its scope, state, cause or instant is refused")
+    @DisplayName("a stall record leaves the position and the ids it does not have out of its details")
+    void planStalledWithoutPositionOrIds() {
+        var progress = Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
+        var scopeId = "e" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+        var idleSeconds = Generators.longs(1, 100_000).next();
+
+        var event = AuditEvent.planStalled("epic", scopeId, "epic.next-work", "no_progress", progress, idleSeconds,
+                List.of(), null, null, null, null, null);
+
+        assertAll(
+                () -> assertEquals(Map.of("scope_type", "epic", "scope_id", scopeId, "state", "epic.next-work",
+                        "cause", "no_progress", "idle_since", progress.toString(), "idle_seconds",
+                        idleSeconds), event.details(), "the six details stay exactly as they were"),
+                () -> assertFalse(event.details().containsKey("call_path"), "an empty path leaves its key out"),
+                () -> assertFalse(event.details().containsKey("instance_version"), "an absent version leaves its key out"),
+                () -> assertFalse(event.details().containsKey("job_id"), "an absent job id leaves its key out"),
+                () -> assertFalse(event.details().containsKey("queue_task_id"), "an absent task id leaves its key out"),
+                () -> assertFalse(event.details().containsKey("generation_id"), "an absent generation leaves its key out"));
+    }
+
+    @Test
+    @DisplayName("a stall record without its scope, state, cause, instant or call path is refused")
     void planStalledRefusesMissingValues() {
         var progress = Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
         var scopeId = "p" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
@@ -100,20 +130,29 @@ class AuditEventTest {
 
         assertAll(
                 () -> assertThrows(NullPointerException.class,
-                        () -> AuditEvent.planStalled(null, scopeId, state, "no_progress", progress, idleSeconds),
+                        () -> AuditEvent.planStalled(null, scopeId, state, "no_progress", progress, idleSeconds,
+                                List.of(), null, null, null, null, null),
                         "stall record needs a scope type"),
                 () -> assertThrows(NullPointerException.class,
-                        () -> AuditEvent.planStalled("plan", null, state, "no_progress", progress, idleSeconds),
+                        () -> AuditEvent.planStalled("plan", null, state, "no_progress", progress, idleSeconds,
+                                List.of(), null, null, null, null, null),
                         "stall record needs a scope id"),
                 () -> assertThrows(NullPointerException.class,
-                        () -> AuditEvent.planStalled("plan", scopeId, null, "no_progress", progress, idleSeconds),
+                        () -> AuditEvent.planStalled("plan", scopeId, null, "no_progress", progress, idleSeconds,
+                                List.of(), null, null, null, null, null),
                         "stall record needs a state"),
                 () -> assertThrows(NullPointerException.class,
-                        () -> AuditEvent.planStalled("plan", scopeId, state, null, progress, idleSeconds),
+                        () -> AuditEvent.planStalled("plan", scopeId, state, null, progress, idleSeconds,
+                                List.of(), null, null, null, null, null),
                         "stall record needs a cause"),
                 () -> assertThrows(NullPointerException.class,
-                        () -> AuditEvent.planStalled("plan", scopeId, state, "no_progress", null, idleSeconds),
-                        "stall record needs an idle instant"));
+                        () -> AuditEvent.planStalled("plan", scopeId, state, "no_progress", null, idleSeconds,
+                                List.of(), null, null, null, null, null),
+                        "stall record needs an idle instant"),
+                () -> assertThrows(NullPointerException.class,
+                        () -> AuditEvent.planStalled("plan", scopeId, state, "no_progress", progress, idleSeconds,
+                                null, null, null, null, null, null),
+                        "stall record needs a call path"));
     }
 
     @Nested

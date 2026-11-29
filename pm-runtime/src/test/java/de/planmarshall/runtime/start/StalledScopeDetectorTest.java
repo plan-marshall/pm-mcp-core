@@ -31,6 +31,7 @@ import java.util.Properties;
 import java.util.concurrent.BrokenBarrierException;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -39,11 +40,14 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.config.LimitProperties;
+import de.planmarshall.core.id.CommandId;
+import de.planmarshall.core.id.CorrelationId;
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.store.AuditRecord;
 import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.WorkflowStatus;
+import de.planmarshall.core.store.WorkflowStatus.CallFrame;
 import de.planmarshall.core.store.WorkflowStatus.JobEntry;
 import de.planmarshall.core.store.WorkflowStatus.PendingCondition;
 import de.planmarshall.core.store.WorkflowStatus.TaskEntry;
@@ -149,6 +153,14 @@ class StalledScopeDetectorTest {
                 .retained(Map.of());
     }
 
+    /** @return a call frame whose call-site state id is the given one; the other members are fixture data */
+    private static CallFrame frame(String callSite) {
+        return new CallFrame("caller", callSite, "called", "entry", Map.of(), Map.of(),
+                new CommandId("cmd-" + Generators.strings("0123456789abcdef", 32, 32).next()),
+                new CorrelationId("cor-" + Generators.strings("0123456789abcdef", 16, 16).next()),
+                LAST_PROGRESS);
+    }
+
     static Stream<Arguments> idleSpans() {
         return Stream.of(
                 Arguments.of(-1L, false),
@@ -245,6 +257,97 @@ class StalledScopeDetectorTest {
 
         assertEquals(AuditRecord.Scope.EPIC, activity.hold().scopeType(),
                 "the hold of an epic must name the epic scope");
+    }
+
+    static Stream<Arguments> callStacks() {
+        return Stream.of(0, 1, WorkflowStatus.MAX_CALL_DEPTH).mapToObj(depth -> {
+            var frames = IntStream.range(0, depth).mapToObj(index -> frame("state-" + index)).toList();
+            return Arguments.of(depth, frames, frames.stream().map(CallFrame::callerStateId).toList());
+        });
+    }
+
+    @ParameterizedTest(name = "{0} frames")
+    @MethodSource("callStacks")
+    @DisplayName("a stalled plan carries the call-site state ids of its call stack, from the root frame outward")
+    void shouldCarryTheCallPath(int depth, List<CallFrame> frames, List<String> expected) {
+        var activity = detector().detect(View.of(PROJECT, plan().callStack(frames).build()),
+                LAST_PROGRESS.plusSeconds(overThreshold()));
+
+        var hold = activity.hold();
+        assertNotNull(hold, "the plan with a call stack must be held");
+        assertAll(
+                () -> assertEquals(expected, hold.callPath(), "the hold must carry the call path"),
+                () -> assertEquals(depth, hold.callPath().size(), "one id must stand for each frame"));
+    }
+
+    @Test
+    @DisplayName("a stalled epic carries the empty call path")
+    void shouldCarryNoCallPathForAnEpic() {
+        var activity = detector().detect(View.of(PROJECT, epic().build()), LAST_PROGRESS.plusSeconds(overThreshold()));
+
+        var hold = activity.hold();
+        assertNotNull(hold, "the epic must be held");
+        assertEquals(List.of(), hold.callPath(), "an epic at the root frame carries the empty path");
+    }
+
+    static Stream<Arguments> instanceVersions() {
+        var version = Generators.integers(1, 100).next();
+        return Stream.of(
+                Arguments.of(plan().instanceVersion(version).build(), version),
+                Arguments.of(plan().build(), null),
+                Arguments.of(epic().build(), null));
+    }
+
+    @ParameterizedTest(name = "version {1}")
+    @MethodSource("instanceVersions")
+    @DisplayName("a plan carries its instance version, a plan without one and an epic carry none")
+    void shouldCarryTheInstanceVersion(WorkflowStatus status, Integer expected) {
+        var activity = detector().detect(View.of(PROJECT, status), LAST_PROGRESS.plusSeconds(overThreshold()));
+
+        var hold = activity.hold();
+        assertNotNull(hold, "the scope must be held");
+        assertEquals(expected, hold.instanceVersion(), "the hold must carry the version the status has");
+    }
+
+    @Test
+    @DisplayName("a stalled hold carries no awaited and no correlation ids")
+    void shouldCarryNoAwaitedAndNoCorrelationIds() {
+        var detector = detector();
+        var idle = overThreshold();
+
+        detector.detect(View.of(PROJECT, plan().build()), LAST_PROGRESS.plusSeconds(idle));
+        detector.detect(View.of(PROJECT, epic().build()), LAST_PROGRESS.plusSeconds(idle + span()));
+
+        var holds = List.copyOf(opened);
+        assertAll(
+                () -> assertEquals(2, holds.size(), "both stalled scopes must announce their hold"),
+                () -> assertTrue(holds.stream().allMatch(hold -> hold.awaited() == null),
+                        "no stalled hold must carry an awaited"),
+                () -> assertTrue(holds.stream().allMatch(hold -> hold.correlationIds() == null),
+                        "no stalled hold must carry correlation ids"));
+    }
+
+    @Test
+    @DisplayName("a changed call path appends nothing in one episode, a new episode appends one record")
+    void shouldKeepOneRecordPerEpisodeAcrossCallPaths() {
+        var detector = detector();
+        var idle = overThreshold();
+        var first = plan().callStack(List.of(frame("plan.finalize"))).build();
+        var deeper = plan().callStack(List.of(frame("plan.finalize"), frame("finalize.settle"))).build();
+
+        detector.detect(View.of(PROJECT, first), LAST_PROGRESS.plusSeconds(idle));
+        detector.detect(View.of(PROJECT, deeper), LAST_PROGRESS.plusSeconds(idle + span()));
+
+        assertEquals(1, records.size(), "one episode must append one record across call paths");
+
+        var progressAt = LAST_PROGRESS.plusSeconds(idle + 2 * span());
+        var progressed = deeper.toBuilder().updatedAt(progressAt).build();
+        detector.detect(View.of(PROJECT, progressed), progressAt.plusSeconds(idle));
+
+        assertAll(
+                () -> assertEquals(2, records.size(), "the new episode must append its own record"),
+                () -> assertEquals(2, opened.size(), "each episode must announce its hold once"),
+                () -> assertEquals(1, released.size(), "the ended episode must be released once"));
     }
 
     @Test
@@ -623,21 +726,24 @@ class StalledScopeDetectorTest {
                 () -> assertThrows(NullPointerException.class, () -> target.detect(view, null),
                         "a detection without an instant is refused"),
                 () -> assertThrows(NullPointerException.class,
-                        () -> new StalledHold(null, PLAN_ID, STATE, Cause.NO_PROGRESS, LAST_PROGRESS, idle),
+                        () -> new StalledHold(null, PLAN_ID, STATE, Cause.NO_PROGRESS, LAST_PROGRESS, idle, List.of(),
+                                null, null, null),
                         "a hold without a scope type must be refused"),
                 () -> assertThrows(NullPointerException.class,
                         () -> new StalledHold(AuditRecord.Scope.PLAN, null, STATE, Cause.NO_PROGRESS,
-                                LAST_PROGRESS, idle),
+                                LAST_PROGRESS, idle, List.of(), null, null, null),
                         "a hold without a scope id must be refused"),
                 () -> assertThrows(NullPointerException.class,
                         () -> new StalledHold(AuditRecord.Scope.PLAN, PLAN_ID, null, Cause.NO_PROGRESS, LAST_PROGRESS,
-                                idle),
+                                idle, List.of(), null, null, null),
                         "a hold without a state must be refused"),
                 () -> assertThrows(NullPointerException.class,
-                        () -> new StalledHold(AuditRecord.Scope.PLAN, PLAN_ID, STATE, null, LAST_PROGRESS, idle),
+                        () -> new StalledHold(AuditRecord.Scope.PLAN, PLAN_ID, STATE, null, LAST_PROGRESS, idle,
+                                List.of(), null, null, null),
                         "a hold without a cause must be refused"),
                 () -> assertThrows(NullPointerException.class,
-                        () -> new StalledHold(AuditRecord.Scope.PLAN, PLAN_ID, STATE, Cause.NO_PROGRESS, null, idle),
+                        () -> new StalledHold(AuditRecord.Scope.PLAN, PLAN_ID, STATE, Cause.NO_PROGRESS, null, idle,
+                                List.of(), null, null, null),
                         "a hold without an idle start must be refused"),
                 () -> assertNull(new Activity(null).hold(),
                         "an activity without a hold is null"));
