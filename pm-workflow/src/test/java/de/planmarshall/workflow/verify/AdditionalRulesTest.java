@@ -748,7 +748,6 @@ class AdditionalRulesTest {
     @DisplayName("QUESTION_CLASS_BINDING: question class not registered")
     void questionClassUnregistered() {
         var customQuestions = new QuestionClassRegistry(List.of(
-                new QuestionClass("init", Set.of("answered")),
                 new QuestionClass("clarification", Set.of("answered")),
                 new QuestionClass("review", Set.of("approve", "revise")),
                 new QuestionClass("task", Set.of("answered")),

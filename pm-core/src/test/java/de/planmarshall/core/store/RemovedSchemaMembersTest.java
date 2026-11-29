@@ -427,6 +427,27 @@ class RemovedSchemaMembersTest {
     }
 
     @Nested
+    @DisplayName("Re-planning record schema")
+    class ReplanRecordSchema {
+
+        @Test
+        @DisplayName("the base-advance and downstream-limit trigger kinds are gone, the three kept kinds stay")
+        void triggerKindsAreGone() {
+            var defs = object(schema(STORE + "replan-record.schema.json").get("$defs"));
+            var trigger = object(defs.get("trigger"));
+            var kinds = strings(object(properties(trigger).get("kind")), "enum");
+
+            assertAll("The removed trigger kinds are gone",
+                    () -> assertFalse(kinds.contains("base_advanced"),
+                            "the base advance trigger should be absent"),
+                    () -> assertFalse(kinds.contains("downstream_limit"),
+                            "the downstream limit trigger should be absent"),
+                    () -> assertEquals(List.of("infeasible", "merge_conflict", "ceiling"), kinds,
+                            "the three kept trigger kinds are declared in order"));
+        }
+    }
+
+    @Nested
     @DisplayName("Positive controls")
     class PositiveControls {
 

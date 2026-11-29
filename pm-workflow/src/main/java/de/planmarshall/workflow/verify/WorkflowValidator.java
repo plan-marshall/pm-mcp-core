@@ -94,7 +94,7 @@ public final class WorkflowValidator {
      */
 
     /** The region entry states, each the beginning state of the steps that share it. */
-    private static final Set<String> REGION_ENTRY_STATES = Set.of("finalize.review-cap-check",
+    private static final Set<String> REGION_ENTRY_STATES = Set.of("finalize.concurrent-wait",
             "finalize.merge-evidence-wait");
 
     /** The state of order 70; a firing ends on entry into it. */

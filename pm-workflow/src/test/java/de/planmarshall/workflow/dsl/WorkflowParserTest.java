@@ -902,7 +902,7 @@ class WorkflowParserTest {
         }
 
         @ParameterizedTest(name = "question {0}")
-        @ValueSource(strings = {"init", "clarification", "review", "task", "setup", "ask"})
+        @ValueSource(strings = {"clarification", "review", "task", "setup", "ask"})
         @DisplayName("reads every question class")
         void questionClasses(String questionClass) {
             var source = unitWithBody("plan", "question " + questionClass, "answered -> demo.begin");
@@ -910,6 +910,22 @@ class WorkflowParserTest {
             var question = (StateBehavior.QuestionWait) startBody(source);
 
             assertEquals(questionClass, question.questionClass(), "the question class is read from its keyword");
+        }
+
+        @Test
+        @DisplayName("refuses the removed question class init, and the refusal names the class")
+        void removedQuestionClassInit() {
+            var source = unitWithBody("plan", "question init", "answered -> demo.begin");
+
+            var diagnostic = assertInstanceOf(ParseResult.Refused.class,
+                    WorkflowParser.parse(RESOURCE, source, UnitOrigin.DEFAULT), "the removed class is refused")
+                    .diagnostic();
+
+            assertAll("The removed class is refused",
+                    () -> assertEquals(RefusalRule.STRUCTURE, diagnostic.rule(), "the refusal is a structure refusal"),
+                    () -> assertTrue(diagnostic.message().contains("a question class"),
+                            "the refusal names the question class"),
+                    () -> assertTrue(diagnostic.message().contains("init"), "the refusal names init"));
         }
 
         @ParameterizedTest(name = "decide {0}")
