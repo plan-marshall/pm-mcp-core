@@ -19,15 +19,18 @@ server-rule retry of the provider call in `finalize.open-pr`.
 
 == Decision
 
-The operator decided the key list as corrected in the specification and implemented by `RetryCounters.RetryRule`:
+The operator decided the key list as corrected in the specification and implemented by `RetryCounters.RetryRule`
+(amended 2026-11-29 by PLAN-V2-209: `merge_head_moved`, the count of a head that moved at `finalize.merge-dispatch`):
 
 [cols="2,4"]
 |===
 |Key |Retry it counts
 
 |`sync_failed` |a failed fetch or push of `finalize.merge-sync`
-|`merge_barrier_indeterminate` |`finalize.merge-barrier` when the findings store could not be evaluated
-|`merge_refused_re_enter` |a refusal `finalize.merge-refused` enters the merge gate again for
+|`merge_barrier_indeterminate` |`finalize.merge-barrier`'s `indeterminate` and `baseline_cleared`
+|`merge_head_moved` |`finalize.merge-dispatch`, the head that moved at the act
+|`merge_refused_re_enter` |a refusal `finalize.merge-refused` enters the merge gate again for, a repeated
+`checks_pending` of the same `HEAD` included
 |`merge_queue_re_enter` |an ejected pull request at `finalize.merge-queue-exit`
 |`push_failed` |a push failure other than a rejection, counted at `git.push-retry-wait`
 |`open_pr` |the provider call of `finalize.open-pr`
@@ -46,7 +49,7 @@ The operator decided the key list as corrected in the specification and implemen
 
 == Consequences
 
-* `RetryCounters.RetryRule` and the schema's `propertyNames` enum list the same eight keys; `WorkflowStatusCodecTest`
+* `RetryCounters.RetryRule` and the schema's `propertyNames` enum list the same nine keys; `WorkflowStatusCodecTest`
   refuses a key outside them.
 * A rule a later package needs is a schema addition without a format change, like every other member.
 * Budgets the catalogue counts per wait-region firing in another member (for example the watch restart budget,

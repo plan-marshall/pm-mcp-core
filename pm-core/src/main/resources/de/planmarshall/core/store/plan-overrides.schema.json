@@ -32,7 +32,7 @@
       }
     },
     "posture": { "type": "string", "enum": ["minimal", "standard", "full"], "description": "The plan's posture, written by the answer of init.options or from the plan's settings; absent defers to plan_defaults.posture of the project and the machine." },
-    "base_branch": { "type": "string", "minLength": 1, "maxLength": 255, "description": "The plan's base branch, written by the answer of init.options or from the plan's settings before the base is stamped; absent defers to the project's base branch." },
+    "base_branch": { "type": "string", "minLength": 1, "maxLength": 255, "description": "The plan's base branch, written by the answer of init.options or from the plan's settings before the base is stamped, by the start of a plan of the adopt lane from the pull request's base, and by finalize.adopt-pr and by the merge path's gate entry when they observe a retargeted base; absent defers to the project's base branch." },
     "integrations": { "type": "object", "propertyNames": { "pattern": "^[a-z][a-z0-9-]{1,31}$" }, "additionalProperties": { "type": "string", "enum": ["native", "cli"] }, "description": "Per integration the variant the plan uses." },
     "providers": {
       "type": "object",
@@ -48,7 +48,7 @@
       "required": ["channel", "device_id"],
       "additionalProperties": false,
       "properties": {
-        "channel": { "type": "string", "enum": ["cli", "web"] },
+        "channel": { "type": "string", "enum": ["cli", "web", "server"] },
         "device_id": { "type": ["string", "null"], "pattern": "^dev-[0-9a-f]{12}$" }
       }
     }

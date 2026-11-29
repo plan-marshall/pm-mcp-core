@@ -101,7 +101,20 @@ CompositionResult.@Nullable Refusal refusal) {
         /** No push remote exists; not a failure. */
         LOCAL_ONLY("local_only"),
         /** The changes of {@code landing.files} could not be written into the main checkout. */
-        FILES_NOT_APPLICABLE("files_not_applicable");
+        FILES_NOT_APPLICABLE("files_not_applicable"),
+        /**
+         * The pre-merge barrier ended {@code baseline_red_required}: every red required check of {@code HEAD} is covered
+         * by a {@code baseline_red} row of the change ledger and the base still shows the same red, so the plan cannot
+         * remedy it.
+         */
+        BASELINE_RED("baseline_red"),
+        /** The plan's pull request was observed closed; it is left closed and never reopened. */
+        PR_CLOSED("pr_closed"),
+        /**
+         * The pull request was observed merged without the plan's {@code HEAD}; the commits the merge did not carry are
+         * kept.
+         */
+        PR_MERGED("pr_merged");
 
         private final String wireName;
 

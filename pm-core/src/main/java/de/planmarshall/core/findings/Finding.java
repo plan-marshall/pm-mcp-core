@@ -234,7 +234,8 @@ Instant createdAt,
      * @param checkName     the non-empty provider name of the failed check or pipeline job
      * @param failureClass  the class of the failure, from the provider's conclusion
      * @param failureKind   the kind of the failure, from the check's log
-     * @param requiredCheck whether the check is required, from the provider's read of the check at that moment
+     * @param requiredCheck whether the check is required for the base branch, from the checks read at that moment; a
+     *                      check the read does not mark required is filed with {@code blocking: false}
      */
     @Builder
     public record CiFailure(String checkName, FailureClass failureClass, FailureKind failureKind,

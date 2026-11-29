@@ -56,6 +56,9 @@ offers `replace` but no read.
 * A caller composes the `override` version and writes the document in one transaction; a version that fails the position
   rule is refused before the document is staged, so a refused override changes nothing.
 * The absent document reads as `PlanOverrides.absent()` at revision 0; the first write creates revision 1.
+* The operator writes the document, in either client, with the server's own writes as the exception: the start of an
+  `adopt` plan and `finalize.adopt-pr` write the pull request's base, and the merge path's gate entry writes a retargeted
+  base, their `updated_by.channel` `server` (amended 2026-11-29 by PLAN-V2-209).
 * A key the document does not hold defers to the project's and the machine's level; the composition reads that precedence
   through `PlanFacts` and the document's digest is an input of the instance header.
 

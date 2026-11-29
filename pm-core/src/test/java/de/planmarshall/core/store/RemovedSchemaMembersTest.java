@@ -36,10 +36,10 @@ import de.planmarshall.core.SchemaResource;
  * the reader lost the file. The deleted schema file has no such sibling; it is checked against the resource tree with a
  * surviving sibling resource as witness.
  * <p>
- * Seven cases assert the corrected descriptions instead of a member: the {@code change_type} description of the status,
+ * Eight cases assert the corrected descriptions instead of a member: the {@code change_type} description of the status,
  * the {@code decision_point} example, the outline's {@code change_type} description, the {@code scope_class} text, the
- * quality report's {@code footprint} description, the {@code claim_refuted} text, and the two descriptions of the
- * message event. Each carries the
+ * quality report's {@code footprint} description, the {@code claim_refuted} text, the two descriptions of the message
+ * event, and the {@code required_check} sentence of the finding record. Each carries the
  * statement it must keep beside the one it must lose.
  * <p>
  * Every schema file here is test input (R10): the members it declares are the contract this test pins.
@@ -199,6 +199,21 @@ class RemovedSchemaMembersTest {
                             "the code review source should stay declared"),
                     () -> assertTrue(sources.contains("ci"),
                             "the ci source should stay declared"));
+        }
+
+        @Test
+        @DisplayName("the required check reads the checks of that moment, as the step catalogue words it")
+        void requiredCheckReadsTheChecksOfThatMoment() {
+            var finding = schema(FINDINGS + "finding-record.schema.json");
+            var failure = object(properties(finding).get("ci_failure"));
+
+            assertAll("The required flag reads the checks of that moment",
+                    () -> assertTrue(String.valueOf(object(properties(object(failure)).get("required_check"))
+                                    .get("description")).contains("from the checks read at that moment"),
+                            "the description should name the checks read"),
+                    () -> assertTrue(String.valueOf(object(properties(object(failure)).get("required_check"))
+                                    .get("description")).contains("blocking false"),
+                            "the description should keep the non-required filing"));
         }
 
         @Test
@@ -374,12 +389,14 @@ class RemovedSchemaMembersTest {
             assertAll("The removed decision point is gone",
                     () -> assertFalse(description.contains("outline.classify-change-type"),
                             "the removed classify point should be absent"),
+                    () -> assertTrue(description.contains("outline.change-type"),
+                            "the derivation point should be the example"),
                     () -> assertTrue(description.contains("remediation.choose"),
                             "a declared decision point should stay named"));
         }
 
         @Test
-        @DisplayName("the outline record no longer names the scope disagreement refusal")
+        @DisplayName("the outline record names the deliverable's own type, from which the server derives the plan's")
         void outlineChangeTypeDropsTheRefusal() {
             var outline = schema(STORE + "outline-record-v1.schema.json");
             var deliverables = object(properties(outline).get("deliverables"));
@@ -389,8 +406,10 @@ class RemovedSchemaMembersTest {
             assertAll("The refusal is gone from the description",
                     () -> assertFalse(description.contains("Scope Disagreement Refusal"),
                             "the removed refusal should be absent"),
-                    () -> assertTrue(description.contains("reconciled with the plan"),
-                            "the reconciliation should stay described"));
+                    () -> assertFalse(description.contains("reconciled"),
+                            "the dropped reconciliation should be absent"),
+                    () -> assertTrue(description.contains("from which the server derives the plan's"),
+                            "the derivation should be described"));
         }
 
         @Test
@@ -421,6 +440,8 @@ class RemovedSchemaMembersTest {
             assertAll("The scope class reads the realized footprint",
                     () -> assertTrue(description.contains("realized footprint"),
                             "the description should name the realized footprint"),
+                    () -> assertFalse(description.contains("effective footprint"),
+                            "the dropped footprint wording should be absent"),
                     () -> assertTrue(description.contains("unplanned"),
                             "the description should include unplanned changes"));
         }
