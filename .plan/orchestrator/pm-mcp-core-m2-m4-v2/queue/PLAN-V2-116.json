@@ -6,6 +6,6 @@
   "lane": "plan-marshall",
   "plan_marshall_plan_id": "plan-v2-116-schema-files-tested-records",
   "pr": "#323",
-  "landing": "landings/PLAN-V2-116.md",
+  "landing": "history.md#PLAN-V2-116",
   "seq": 104
 }

@@ -6,6 +6,6 @@
   "lane": "runbook",
   "plan_marshall_plan_id": "rb-v2-47-continuation-hold-and-budget",
   "pr": "#506",
-  "landing": "landings/PLAN-V2-47.md",
+  "landing": "history.md#PLAN-V2-47",
   "seq": 47
 }

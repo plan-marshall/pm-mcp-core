@@ -6,6 +6,6 @@
   "lane": "runbook",
   "plan_marshall_plan_id": "v2-120-limits-in-data-files",
   "pr": "#321",
-  "landing": "landings/PLAN-V2-120.md",
+  "landing": "history.md#PLAN-V2-120",
   "seq": 108
 }

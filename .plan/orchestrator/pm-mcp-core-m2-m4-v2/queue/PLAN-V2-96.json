@@ -6,6 +6,6 @@
   "lane": "runbook",
   "plan_marshall_plan_id": "rb-v2-96-role-qualification-adapter",
   "pr": "#486",
-  "landing": "landings/PLAN-V2-96.md",
+  "landing": "history.md#PLAN-V2-96",
   "seq": 96
 }

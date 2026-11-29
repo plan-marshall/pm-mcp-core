@@ -6,6 +6,6 @@
   "lane": "runbook",
   "plan_marshall_plan_id": "rb-v2-103-assertion-messages-workflow-and-providers",
   "pr": "#450, #452",
-  "landing": "landings/PLAN-V2-103.md",
+  "landing": "history.md#PLAN-V2-103",
   "seq": -3
 }

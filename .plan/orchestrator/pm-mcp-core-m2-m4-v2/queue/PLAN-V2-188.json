@@ -6,6 +6,6 @@
   "lane": "runbook",
   "plan_marshall_plan_id": "rb-v2-188-schema-and-store-removals",
   "pr": "#621",
-  "landing": "landings/PLAN-V2-188.md",
+  "landing": "history.md#PLAN-V2-188",
   "seq": 176
 }

@@ -6,6 +6,6 @@
   "lane": "runbook",
   "plan_marshall_plan_id": "v2-111-derived-facts-guard-coverage",
   "pr": "283",
-  "landing": "landings/PLAN-V2-111.md",
+  "landing": "history.md#PLAN-V2-111",
   "seq": 99
 }

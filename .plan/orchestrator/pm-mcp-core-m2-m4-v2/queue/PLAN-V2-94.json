@@ -6,6 +6,6 @@
   "lane": "runbook",
   "plan_marshall_plan_id": "rb-v2-94-utility-classes-and-generic-catches",
   "pr": "#437",
-  "landing": "landings/PLAN-V2-94.md",
+  "landing": "history.md#PLAN-V2-94",
   "seq": -15
 }

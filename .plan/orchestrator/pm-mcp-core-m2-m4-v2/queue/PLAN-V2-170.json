@@ -6,6 +6,6 @@
   "lane": "runbook",
   "plan_marshall_plan_id": "rb-v2-170-cut-log-and-statement-closeout",
   "pr": "#570",
-  "landing": "landings/PLAN-V2-170.md",
+  "landing": "history.md#PLAN-V2-170",
   "seq": 158
 }

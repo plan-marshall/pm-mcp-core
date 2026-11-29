@@ -59,13 +59,13 @@ Plan-specific constraints (the epic-wide rules are in `standing-rules.md`, named
 ## Claim Labels
 
 - OBSERVED: the Objective, Deliverables, Done when and Trace above are the package file's own — read at `doc/plans/runtime-metrics.adoc` § What, Trace, Done When on `origin/main` at `4617865` (6 bullets; the spec is regenerated from it by cleanup on 2026-10-22)
-  - verdict: contradicted | checked_at: d506e8187ce63e70cf324879222fa7eec6235508 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: doc/plans/runtime-metrics.adoc now has 5 numbered Tasks, Trace, 2-bullet Done When; no What section and not 6 bullets
+  - verdict: contradicted | checked_at: e3a625549f13e8aa691dffce5712749a76eb8fb4 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: doc/plans/runtime-metrics.adoc at dd9fc0ab has == Tasks (:11, 5 numbered :15-19), == Trace (:23), == Done When (:32, 2 bullets :34-35); no What section and not 6 bullets.
 - OBSERVED: the package file and its index row (`open`; depends on PLAN-30 (`supervisor`); PLAN-28 (`task-queue-and-protocol`); PLAN-31 (`slots-usage-and-budgets`); PLAN-61 (`token-usage`); PLAN-V2-21 (`plan-and-epic-control`) (held and paused)) — read at `doc/plans/runtime-metrics.adoc` and `doc/plans/README.adoc` on `origin/main` at `4617865`
-  - verdict: contradicted | checked_at: d506e8187ce63e70cf324879222fa7eec6235508 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: README.adoc:216-220 runtime-metrics is open and depends only on plan-and-epic-control (held and paused); PLAN-30, PLAN-28, PLAN-31 and PLAN-61 are no longer listed
+  - verdict: contradicted | checked_at: e3a625549f13e8aa691dffce5712749a76eb8fb4 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: README.adoc:198-202 runtime-metrics is open and depends only on plan-and-epic-control (held and paused); PLAN-30, PLAN-28, PLAN-31 and PLAN-61 are not listed.
 - HYPOTHESIS: the Expected Surface below is inferred from the `Where` line only — confirm/refute at the trace matrix (verify-at-outline)
-  - verdict: unverifiable | checked_at: d506e8187ce63e70cf324879222fa7eec6235508 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Hypothesis about an Expected Surface inferred from the Where line; package file has no such section
+  - verdict: unverifiable | checked_at: e3a625549f13e8aa691dffce5712749a76eb8fb4 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Hypothesis about an Expected Surface inferred from the Where line; the package file has no such section; settled only at the trace matrix.
 - Verify-first clause: before scoping, check that the index no longer says `blocked`, that the use cases are agreed, that the parent POM manages `micrometer-core`, and which of the packages this one restructures have shipped since; a refutation loops back to re-scope.
-  - verdict: unverifiable | checked_at: d506e8187ce63e70cf324879222fa7eec6235508 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Clause includes that the parent POM manages micrometer-core, a registry artifact in another repository; index row is open
+  - verdict: unverifiable | checked_at: e3a625549f13e8aa691dffce5712749a76eb8fb4 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Verify-first clause includes that the parent POM manages micrometer-core (another repository); index row is open (README.adoc:200); not settleable by reading here.
 
 ## Expected Surface
 
@@ -189,3 +189,10 @@ and edits NO file under `.plan/orchestrator/` other than its own
 its outcome through its PR and its inbox message. The inbox exception's qualifiers and the
 sole sanctioned write mechanism are stated in
 `persona-plan-orchestrator/standards/orchestration-model.md` § Ledger Write-Boundary.
+
+## Re-Ground Record of 2026-11-29 (cleanup, forty-ninth run, at `e3a62554`, BINDING over any contradicting older text of this spec)
+
+Read by read-only leaves (R21) from the head; each contradicted claim is absorbed here (`rescoped: yes`); the claim bullets are not rewritten. Where a claim above and this record disagree, the record is what is true at the head.
+
+- Claim 0: doc/plans/runtime-metrics.adoc at dd9fc0ab has == Tasks (:11, 5 numbered :15-19), == Trace (:23), == Done When (:32, 2 bullets :34-35); no What section and not 6 bullets.
+- Claim 1: README.adoc:198-202 runtime-metrics is open and depends only on plan-and-epic-control (held and paused); PLAN-30, PLAN-28, PLAN-31 and PLAN-61 are not listed.

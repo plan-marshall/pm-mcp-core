@@ -6,6 +6,6 @@
   "lane": "runbook",
   "plan_marshall_plan_id": "v2-99-optional-conversion-runtime-and-providers",
   "pr": "#342, #343",
-  "landing": "landings/PLAN-V2-99.md",
+  "landing": "history.md#PLAN-V2-99",
   "seq": -9
 }

@@ -6,6 +6,6 @@
   "lane": "runbook",
   "plan_marshall_plan_id": "rb-v2-211-question-blocks-and-finding-evidence-classes-removed",
   "pr": "#654",
-  "landing": "landings/PLAN-V2-211.md",
+  "landing": "history.md#PLAN-V2-211",
   "seq": 199
 }

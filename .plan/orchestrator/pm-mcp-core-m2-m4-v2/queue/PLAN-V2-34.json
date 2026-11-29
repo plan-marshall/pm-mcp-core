@@ -6,6 +6,6 @@
   "lane": "runbook",
   "plan_marshall_plan_id": "rb-v2-34-r05-reduction-waits-launch-protocol",
   "pr": "#456",
-  "landing": "landings/PLAN-V2-34.md",
+  "landing": "history.md#PLAN-V2-34",
   "seq": 34
 }

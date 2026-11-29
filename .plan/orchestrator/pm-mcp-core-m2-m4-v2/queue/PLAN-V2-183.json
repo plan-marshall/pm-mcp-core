@@ -6,6 +6,6 @@
   "lane": "runbook",
   "plan_marshall_plan_id": "rb-v2-183-sweep-test-and-statement-residue-closeout",
   "pr": "#603",
-  "landing": "landings/PLAN-V2-183.md",
+  "landing": "history.md#PLAN-V2-183",
   "seq": 171
 }

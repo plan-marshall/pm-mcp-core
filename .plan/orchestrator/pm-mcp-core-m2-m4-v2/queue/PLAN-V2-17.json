@@ -6,6 +6,6 @@
   "lane": "runbook",
   "plan_marshall_plan_id": "rb-v2-17-project-onboarding-unit",
   "pr": "#496",
-  "landing": "landings/PLAN-V2-17.md",
+  "landing": "history.md#PLAN-V2-17",
   "seq": 17
 }

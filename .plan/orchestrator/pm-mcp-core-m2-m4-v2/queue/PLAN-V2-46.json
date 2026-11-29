@@ -6,6 +6,6 @@
   "lane": "runbook",
   "plan_marshall_plan_id": "rb-v2-46-runtime-endpoint-residues",
   "pr": "#494",
-  "landing": "landings/PLAN-V2-46.md",
+  "landing": "history.md#PLAN-V2-46",
   "seq": 46
 }

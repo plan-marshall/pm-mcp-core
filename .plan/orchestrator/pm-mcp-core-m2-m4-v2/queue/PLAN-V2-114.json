@@ -6,6 +6,6 @@
   "lane": "runbook",
   "plan_marshall_plan_id": "rb-v2-114-analysis-findings-fixes",
   "pr": "#512",
-  "landing": "landings/PLAN-V2-114.md",
+  "landing": "history.md#PLAN-V2-114",
   "seq": 102
 }

@@ -6,6 +6,6 @@
   "lane": "runbook",
   "plan_marshall_plan_id": "v2-107-generator-artifacts",
   "pr": "269",
-  "landing": "landings/PLAN-V2-107.md",
+  "landing": "history.md#PLAN-V2-107",
   "seq": -23
 }

@@ -6,6 +6,6 @@
   "lane": "runbook",
   "plan_marshall_plan_id": "rb-v2-169-git-commit-primitives-closeout",
   "pr": "#568",
-  "landing": "landings/PLAN-V2-169.md",
+  "landing": "history.md#PLAN-V2-169",
   "seq": 157
 }

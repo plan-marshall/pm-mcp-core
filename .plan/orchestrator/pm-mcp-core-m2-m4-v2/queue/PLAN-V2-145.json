@@ -6,6 +6,6 @@
   "lane": "runbook",
   "plan_marshall_plan_id": "rb-v2-145-harness-eligibility-gate",
   "pr": "#490",
-  "landing": "landings/PLAN-V2-145.md",
+  "landing": "history.md#PLAN-V2-145",
   "seq": 133
 }

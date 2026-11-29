@@ -6,6 +6,6 @@
   "lane": "runbook",
   "plan_marshall_plan_id": "v2-109-store-digest-main-green",
   "pr": "250",
-  "landing": "landings/PLAN-V2-109.md",
+  "landing": "history.md#PLAN-V2-109",
   "seq": 97
 }

@@ -6,6 +6,6 @@
   "lane": "runbook",
   "plan_marshall_plan_id": "v2-81-machine-stores-residue",
   "pr": "#368",
-  "landing": "landings/PLAN-V2-81.md",
+  "landing": "history.md#PLAN-V2-81",
   "seq": 81
 }

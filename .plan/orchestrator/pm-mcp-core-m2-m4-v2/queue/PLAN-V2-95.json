@@ -6,6 +6,6 @@
   "lane": "runbook",
   "plan_marshall_plan_id": "v2-95-lock-manager-channel-close",
   "pr": "#328",
-  "landing": "landings/PLAN-V2-95.md",
+  "landing": "history.md#PLAN-V2-95",
   "seq": -12
 }

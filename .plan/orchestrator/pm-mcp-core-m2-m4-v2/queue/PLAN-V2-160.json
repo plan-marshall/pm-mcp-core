@@ -6,6 +6,6 @@
   "lane": "plan-marshall",
   "plan_marshall_plan_id": "plan-v2-160-assertion-message-residue",
   "pr": "#532, #533, #534",
-  "landing": "landings/PLAN-V2-160.md",
+  "landing": "history.md#PLAN-V2-160",
   "seq": 148
 }

@@ -6,6 +6,6 @@
   "lane": "runbook",
   "plan_marshall_plan_id": "v2-91-runtime-tests-workers-and-endpoints",
   "pr": "#327",
-  "landing": "landings/PLAN-V2-91.md",
+  "landing": "history.md#PLAN-V2-91",
   "seq": -16
 }

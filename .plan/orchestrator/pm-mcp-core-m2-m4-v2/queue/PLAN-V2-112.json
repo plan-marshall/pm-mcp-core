@@ -6,6 +6,6 @@
   "lane": "runbook",
   "plan_marshall_plan_id": "v2-112-main-green-reliability-bugs",
   "pr": "#293",
-  "landing": "landings/PLAN-V2-112.md",
+  "landing": "history.md#PLAN-V2-112",
   "seq": 100
 }

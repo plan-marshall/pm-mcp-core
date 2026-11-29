@@ -6,6 +6,6 @@
   "lane": "runbook",
   "plan_marshall_plan_id": "v2-128-ci-contract-pull-request-numbers",
   "pr": "#348",
-  "landing": "landings/PLAN-V2-128.md",
+  "landing": "history.md#PLAN-V2-128",
   "seq": 116
 }

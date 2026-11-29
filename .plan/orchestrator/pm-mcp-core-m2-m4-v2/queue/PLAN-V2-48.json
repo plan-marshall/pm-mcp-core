@@ -6,6 +6,6 @@
   "lane": "runbook",
   "plan_marshall_plan_id": "rb-v2-48-worker-vector-verify-not-resolve",
   "pr": "#442",
-  "landing": "landings/PLAN-V2-48.md",
+  "landing": "history.md#PLAN-V2-48",
   "seq": 48
 }

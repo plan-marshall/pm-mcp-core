@@ -6,6 +6,6 @@
   "lane": "runbook",
   "plan_marshall_plan_id": "v2-18-coverage-report-parsers",
   "pr": "#336",
-  "landing": "landings/PLAN-V2-18.md",
+  "landing": "history.md#PLAN-V2-18",
   "seq": 18
 }
