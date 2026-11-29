@@ -31,7 +31,7 @@ class AwaitingBoundsBuilderContractTest {
     @Test
     @DisplayName("the bound reference refuses an absent source")
     void shouldRefuseAnAbsentBoundSource() {
-        assertThrows(NullPointerException.class, () -> new AwaitingBound((BoundSource) null),
+        assertThrows(NullPointerException.class, () -> new AwaitingBound(null),
                 "the reference refuses an absent source");
     }
 

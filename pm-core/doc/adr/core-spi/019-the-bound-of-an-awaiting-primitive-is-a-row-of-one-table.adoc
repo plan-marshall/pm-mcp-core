@@ -100,8 +100,9 @@ named by the anchor `server-rule-retry`
 
 Where a cell of the specification names a deadline or a counter by a link rather than by the key itself, the row names
 the anchor the cell links: the name field carries the specification's key where the cell gives one ("`deadline <key>`: an
-instant or span of this specification, named by its key"), and that anchor where it links the value instead. The `name`
-field therefore carries the specification's own name for the value, never an invented one.
+instant or span of this specification, named by its key"), and the section anchor the cell links where it gives none —
+row 7 names the one anchor `review-bot-windows` for its two deadlines. The field therefore carries the specification's
+own name for the value, or the name of the section that states it, never an invented one.
 
 == Alternatives Considered
 

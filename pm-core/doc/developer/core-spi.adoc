@@ -216,8 +216,9 @@ The types:
 
 link:{src}/BoundSource.java[`BoundSource`]:: the closed list of where the bound of a wait comes from, and whether it is a
 bound at all. The specification's section is the authority on what each source means; this guide does not copy the
-list. A reference to a `COUNTER` or a `DEADLINE` names the counter or the key of the specification, and
-`requiresName()` says which sources do — the other sources are a source without a name.
+list. A reference to a `COUNTER` or a `DEADLINE` names the counter, the key of the specification, or the anchor of the
+section that states it — rows 7, 8, 10 and 11 of the specification's table link the value rather than spelling its key —
+and `requiresName()` says which sources do; the other sources are a source without a name.
 link:{src}/AwaitingBound.java[`AwaitingBound`]:: one reference to a `BoundSource`, with the name the source may take.
 link:{src}/AwaitingBounds.java[`AwaitingBounds`]:: one row: the primitive group, the events the group waits for, one or
 more bound references, the hold a `STALL_WATCHED` row names, and the text of what happens at the bound. It is a record
