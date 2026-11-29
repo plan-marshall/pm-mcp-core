@@ -81,6 +81,13 @@ WorkflowStatus ──write──► WorkflowStatusCodec ──bytes──► Sco
       └──read── WorkflowStatusCodec ◄──bytes── StoreSnapshot ◄─┘
 ----
 
+The gaps a fallback records (`gaps[]`, Store Schemas § Gap Record) carry the closed `cause` of the schema file
+`gap-record.schema.json` beside the status document, and this plan's three values of it: `baseline_red` is the hand-back
+of a plan whose pre-merge barrier ended `baseline_red_required` with every red required check of `HEAD` covered by a
+`baseline_red` row of the change ledger, and the gap lists the checks and the base commit that shows them red;
+`pr_closed` and `pr_merged` are the hand-back of a plan whose pull request was observed closed, or merged without the
+plan's `HEAD`.
+
 === Invariants
 
 * *Format version first*: a document of another `format_version` is refused before any member is read.
@@ -284,8 +291,10 @@ closed enum `RetryCounters.RetryRule`:
 |Key |Counted by
 
 |`sync_failed` |a failed fetch or push of `finalize.merge-sync`
-|`merge_barrier_indeterminate` |`finalize.merge-barrier` when the findings store could not be evaluated
-|`merge_refused_re_enter` |`finalize.merge-refused`, a refusal the merge gate is entered again for
+|`merge_barrier_indeterminate` |`finalize.merge-barrier`'s `indeterminate` and `baseline_cleared`
+|`merge_head_moved` |`finalize.merge-dispatch`, the head that moved at the act
+|`merge_refused_re_enter` |`finalize.merge-refused`, a refusal the merge gate is entered again for or a repeated
+`checks_pending` of the same `HEAD`
 |`merge_queue_re_enter` |`finalize.merge-queue-exit`, an ejected pull request
 |`push_failed` |`git.push-retry-wait`, a push failure other than a rejection
 |`open_pr` |the provider call of `finalize.open-pr`
@@ -2877,7 +2886,11 @@ binds (`PlanFacts.Axis`). Each name is checked by the grammar of what it names: 
 `harness` by `HarnessId`, an integration key by `IntegrationName`; the three agree today and stay apart. A `maxLength`
 of the schema counts code points, so the codec counts them too (`codePointCount`), never UTF-16 units.
 
-`PlanOverridesStore` is the reader and writer of `plans/<plan_id>/overrides.json`. A write is one act of the operator's:
+`PlanOverridesStore` is the reader and writer of `plans/<plan_id>/overrides.json`. The specification words the server's
+own writes as the exception to the operator's: the start of an `adopt` plan and `finalize.adopt-pr` write the pull
+request's base, and the merge path's gate entry writes a retargeted base, their `updated_by.channel` `server`; no code
+performs these writes yet, so the store's only writer is the operator's.
+The operator's write is one act:
 `write(transaction, values, revision, updatedBy, updatedAt)` reads the current document inside the plan's open
 transaction — the plan lock is held, so no writer can move it before the commit — refuses a revision the document moved
 past with `core.config.SettingsConflict` and the current document, and stages `replace("overrides.json", …)` at the next

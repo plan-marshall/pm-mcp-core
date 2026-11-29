@@ -73,7 +73,7 @@
               "tech_debt",
               "verification"
             ],
-            "description": "Deliverable-scoped; reconciled with the plan's change_type (phase-workflows/03, Server-Derived change_type)."
+            "description": "Deliverable-scoped; the deliverable's own type, from which the server derives the plan's change_type when the outline is accepted (phase-workflows/03, Server-Derived change_type)."
           },
           "execution_mode": {
             "type": "string",

@@ -25,7 +25,10 @@ import org.jspecify.annotations.Nullable;
  * posture and base branch; the variant of an integration; and the optional providers the plan uses. A key the document
  * does not hold defers to the project's and the machine's value, so every member beyond the revision may be absent.
  * <p>
- * Only the operator writes the document, in either client, and a write names the {@code revision} it changes; the first
+ * The operator writes the document, in either client. The specification words the server's own writes as the
+ * exception: the start of an {@code adopt} plan and {@code finalize.adopt-pr} write the pull request's base, and the
+ * merge path's gate entry writes a retargeted base, their channel {@code server}; no code writes them yet. A write names
+ * the {@code revision} it changes; the first
  * change wins and a later one against an older revision is refused with {@code conflict} and the current value
  * ({@link de.planmarshall.core.config.SettingsConflict}).
  *
@@ -246,7 +249,14 @@ public record PlanOverrides(long revision, Map<String, Role> roles, Map<Axis, St
         CLI("cli"),
 
         /** A paired device or the browser on the loopback listener. */
-        WEB("web");
+        WEB("web"),
+
+        /**
+         * The channel the specification names for a write the server makes itself: the adopt lane's start and
+         * {@code finalize.adopt-pr} write the pull request's base, and the merge path's gate entry writes a retargeted
+         * base. No code writes them yet.
+         */
+        SERVER("server");
 
         private final String wireName;
 
