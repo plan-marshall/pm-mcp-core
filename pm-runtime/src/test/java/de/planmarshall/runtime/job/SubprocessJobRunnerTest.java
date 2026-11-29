@@ -1110,7 +1110,7 @@ class SubprocessJobRunnerTest {
             while (true) {
                 try {
                     LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.ERROR,
-                            "Supervision of job '%s' failed".formatted(jobId));
+                            ERROR.JOB_SUPERVISION_FAILED.resolveIdentifierString());
                     return;
                 } catch (AssertionError notYetLogged) {
                     if (System.nanoTime() >= deadline) {

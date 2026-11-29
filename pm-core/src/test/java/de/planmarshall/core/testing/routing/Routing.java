@@ -147,8 +147,11 @@ public final class Routing {
      * @return an answer with the given status, body and headers
      */
     public static MockResponse response(int status, String body, Map<String, String> headers) {
-        var builder = new MockResponse.Builder().code(status).body(body);
+        var builder = new MockResponse.Builder().code(status);
         headers.forEach(builder::addHeader);
+        if (!body.isEmpty()) {
+            builder.body(body);
+        }
         return builder.build();
     }
 }

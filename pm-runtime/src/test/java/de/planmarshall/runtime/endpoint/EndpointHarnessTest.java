@@ -46,7 +46,8 @@ import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
  * One task on an endpoint harness (PM-CLIENT-2, Client Profiles § The Request, § Enrolment): the owner check refuses a
  * program that is not the enrolled one before any task text is sent, and an accepted answer carries its usage.
  * <p>
- * Every request is answered by the response primed per test into the {@link ModuleDispatcherElement} of
+ * Every request is answered by one canned response. The static ones are {@code @MockResponseConfig} on the test; the
+ * ones that carry generated data are primed per test into the {@link ModuleDispatcherElement} of
  * {@link #getModuleDispatcher()}, keyed by method and request target, so a request for a wrong path or with a wrong
  * method gets no answer. The port comes from the injected {@link URIBuilder}; the host is the loopback literal of the
  * address the server is bound to, because the client admits only the loopback literals. Contract literals, kept by
@@ -250,6 +251,8 @@ class EndpointHarnessTest {
         var profile = EndpointFixtures.profile(base);
 
         assertAll("the waiting endpoint",
+                () -> assertEquals("/ready", profile.endpoint().readinessOrModelsPath(),
+                        "the fixture names the readiness path"),
                 () -> assertFalse(enrolledHarness().ready(profile), "a 503 on the readiness path is not ready"),
                 () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
                         WARN.ENDPOINT_NOT_READY.resolveIdentifierString()));
@@ -271,7 +274,10 @@ class EndpointHarnessTest {
     void malformedListing() {
         var profile = EndpointFixtures.profile(base);
 
-        assertTrue(enrolledHarness().listing(profile).isEmpty(), "a body that is no JSON yields no models");
+        assertAll("the unreadable listing",
+                () -> assertEquals("/models", profile.endpoint().modelsPath(), "the fixture names the models path"),
+                () -> assertTrue(enrolledHarness().listing(profile).isEmpty(),
+                        "a body that is no JSON yields no models"));
     }
 
     @Test

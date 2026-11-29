@@ -12,8 +12,8 @@ PLAN-V2-204)
 
 2026-10-31; amended 2026-11-06 by operator decision (PLAN-V2-92: the provider artifacts `pm-provider-ci:tests` and
 `pm-provider-git:tests`); amended 2026-11-15 by operator decision (PLAN-V2-103: the shared assertion-message scanner);
-amended 2026-11-29 by operator decision (PLAN-V2-204: the shared routing helper and the mockwebserver test dependency of
-`pm-core`).
+amended 2026-11-29 by PLAN-V2-204 for the operator's decision of 2026-11-28 (the shared routing helper and the
+mockwebserver test dependency of `pm-core`).
 
 == Context
 

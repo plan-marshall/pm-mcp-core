@@ -129,7 +129,8 @@ convention and the consumers of each artifact are recorded in
   `de.cuioss.test:cui-test-generator` (test), `de.cuioss.test:cui-test-value-objects` (test),
   `org.jspecify:jspecify` (compile), `org.projectlombok:lombok` (provided and annotation processor) in
   `pm-workflow` and `pm-provider-sonar`, and `org.easymock:easymock` (test). `de.cuioss.test:cui-test-mockwebserver-junit5`
-  (test) in `pm-provider-sonar` is the R04 dependency (operator decision 2026-10-09). Their versions come from the
+  (test) in `pm-provider-sonar` and, for the shared routing helper of `pm-core:tests`, in `pm-core` is the R04
+  dependency (operator decision 2026-10-09; the `pm-core` half is the operator's word of 2026-11-28). Their versions come from the
   parent POM; a module POM carries no version literal.
 - Never add a dependency or a plugin without asking the user first. The six above are the operator's answers — the
   five of 2026-10-30 and the R04 dependency of 2026-10-09 — for the coding-skill conformance family (PLAN-V2-83 to

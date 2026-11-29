@@ -42,7 +42,8 @@ import de.planmarshall.core.testing.routing.Routing;
  * The HTTP calls to a loopback endpoint (PM-CLIENT-2, Client Profiles § The Request): an answer keeps its status and
  * body, a target that answers nothing is unreachable, and the URL is the profile's base URL and the path.
  * <p>
- * Every request is answered by the response primed per test into the {@link ModuleDispatcherElement} of
+ * Every request is answered by one canned response. The static ones are {@code @MockResponseConfig} on the test; the
+ * ones that carry generated data are primed per test into the {@link ModuleDispatcherElement} of
  * {@link #getModuleDispatcher()}, keyed by method and request target, so a request for a wrong path or with a wrong
  * method gets no answer. The port comes from the injected {@link URIBuilder}; the host is the loopback literal of the
  * address the server is bound to, because the client admits only the two loopback literals. Contract literals, kept
