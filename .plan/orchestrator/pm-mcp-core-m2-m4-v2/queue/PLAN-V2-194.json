@@ -2,10 +2,10 @@
   "id": "PLAN-V2-194",
   "slug": "judge-check-refuses-grading",
   "workstream": "WS-05",
-  "status": "running",
+  "status": "shipped",
   "lane": "runbook",
-  "plan_marshall_plan_id": "",
-  "pr": "",
-  "landing": "",
+  "plan_marshall_plan_id": "rb-v2-194-judge-check-refuses-grading",
+  "pr": "#658",
+  "landing": "landings/PLAN-V2-194.md",
   "seq": 182
 }
