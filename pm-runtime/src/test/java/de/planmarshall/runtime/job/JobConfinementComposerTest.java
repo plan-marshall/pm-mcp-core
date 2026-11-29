@@ -318,7 +318,7 @@ class JobConfinementComposerTest {
 
         @Test
         @DisplayName("a writer drops a write_paths entry that contains the project root and keeps the others")
-        void writerDropsEntryContainingRoot() throws IOException {
+        void writerDropsEntryContainingRoot() throws Exception {
             var job = new JobId(jobIds(JobId.Kind.LLM).next());
             var nestedRoot = Files.createDirectories(project.resolve(words().next()));
             var inside = nestedRoot.resolve(words().next());
@@ -407,7 +407,7 @@ class JobConfinementComposerTest {
         @ParameterizedTest(name = "a {0} worker")
         @EnumSource(value = RoleClass.class, names = {"READ_ONLY", "ZERO_TOOL"})
         @DisplayName("a non-writer drops a write_paths entry that contains the project root")
-        void nonWriterDropsEntryContainingRoot(RoleClass roleClass) throws IOException {
+        void nonWriterDropsEntryContainingRoot(RoleClass roleClass) throws Exception {
             var job = new JobId(jobIds(JobId.Kind.LLM).next());
             var nestedRoot = Files.createDirectories(project.resolve(words().next()));
             var enrolment = ConfinementFixture.enrolment(nestedRoot, null,

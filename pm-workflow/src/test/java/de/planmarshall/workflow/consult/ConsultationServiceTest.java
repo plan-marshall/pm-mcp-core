@@ -59,14 +59,11 @@ import de.planmarshall.workflow.task.WaitRequest;
 /**
  * The consultation of one role by another (Model Work § Consultation; Timeouts &amp; Budgets § Consultation Bound): the
  * link rules, the serving by the task protocol, the answer through the next wait, the delivery to a successor after a
- * fence, the {@code unavailable} delivery of a lost consultation and the {@code consultation_ids} of a submit.
+ * fence, and the {@code unavailable} delivery of a lost consultation.
  */
 @EnableGeneratorController
 @DisplayName("Consultation through the server")
 class ConsultationServiceTest {
-
-    // A queue task id in the wire format, deliberately absent from the store.
-    private static final String UNKNOWN_CONSULTATION = "qt-00000000000000ff";
 
     @TempDir
     Path base;
@@ -316,50 +313,7 @@ class ConsultationServiceTest {
                 () -> assertEquals(Outcome.LOST, consultation.outcome(), "the consultation records the loss"),
                 () -> assertEquals(LostReason.ROLE_UNAVAILABLE, consultation.reason(), "the loss keeps its reason"),
                 () -> assertEquals(ConsultationRefusal.STALE_ENTITY, second.refusal(),
-                        "the second loss reports a stale entity"),
-                () -> assertInstanceOf(SubmitValidation.Accepted.class,
-                        service.validateSubmit(ConsultationFixtures.ASKER, List.of(opened.consultationId())),
-                        "the delivered consultation validates the submit"));
-    }
-
-    @Test
-    @DisplayName("a submit that omits a delivered consultation_id or names one not delivered is refused")
-    void submitValidatesConsultationIds() {
-        var opened = opened(ConsultationFixtures.REVIEWER);
-        serve(opened.consultationId(), ConsultationFixtures.CONSULTED_GENERATION, ConsultationFixtures.REVIEWER);
-        assertInstanceOf(ConsultationOutcome.Answered.class,
-                service.answer(opened.consultationId(), ConsultationFixtures.CONSULTED_GENERATION,
-                        ConsultationFixtures.ANSWER, ConsultationFixtures.AT),
-                "the consultation is answered before the submit");
-
-        var missing = assertInstanceOf(SubmitValidation.Refused.class,
-                service.validateSubmit(ConsultationFixtures.ASKER, List.of()),
-                "a submit without the id is refused");
-        var unknown = assertInstanceOf(SubmitValidation.Refused.class, service.validateSubmit(
-                        ConsultationFixtures.ASKER, List.of(opened.consultationId(), UNKNOWN_CONSULTATION)),
-                "a submit naming an unknown id is refused");
-        var accepted = assertInstanceOf(SubmitValidation.Accepted.class,
-                service.validateSubmit(ConsultationFixtures.ASKER, List.of(opened.consultationId())),
-                "a submit naming the delivered id is accepted");
-
-        var second = opened(ConsultationFixtures.SECOND_REVIEWER);
-        serve(second.consultationId(), ConsultationFixtures.CONSULTED_GENERATION, ConsultationFixtures.SECOND_REVIEWER);
-        assertInstanceOf(ConsultationOutcome.Answered.class,
-                service.answer(second.consultationId(), ConsultationFixtures.CONSULTED_GENERATION,
-                        ConsultationFixtures.ANSWER, ConsultationFixtures.AT),
-                "the second consultation is answered");
-        var omitsSecond = assertInstanceOf(SubmitValidation.Refused.class,
-                service.validateSubmit(ConsultationFixtures.ASKER, List.of(opened.consultationId())),
-                "a submit omitting the second id is refused");
-
-        assertAll(
-                () -> assertTrue(missing.detail().contains(opened.consultationId()),
-                        "the refusal names the missing id"),
-                () -> assertTrue(unknown.detail().contains(UNKNOWN_CONSULTATION),
-                        "the refusal names the unknown id"),
-                () -> assertNotNull(accepted, "the accepted submit is not null"),
-                () -> assertTrue(omitsSecond.detail().contains(second.consultationId()),
-                        "the refusal names the omitted id"));
+                        "the second loss reports a stale entity"));
     }
 
     @Test

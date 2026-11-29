@@ -156,7 +156,7 @@ class WorkerJobTest {
 
     @Test
     @DisplayName("a writer worker is launched with its plan worktree writable and not the project root")
-    void launchedConfinementIsRoleScoped() throws IOException {
+    void launchedConfinementIsRoleScoped() throws Exception {
         FakePmExec.install(home, FakePmExec.Mode.REPORT_ARGV);
 
         var result = runner.startWorker(start("ok"));
