@@ -17,6 +17,12 @@ applies is the only protection, and a launcher that applies nothing records `git
 needs a second net it can run itself, without a git process and without a new dependency (link:../../../../doc/specification/job-runtime/02-confinement-and-environment.adoc#git-metadata[Job Runtime Specification, Git Metadata];
 link:../../../../doc/implementation-watch/job-runtime.adoc#PM-WATCH-JOB-48[PM-WATCH-JOB-48]).
 
+_Amendment (PLAN-V2-193)_: a worker's write set is no longer the project root; it follows the worker's role class
+(link:020-the-worker-write-set-follows-the-role-class.adoc[ADR 020]), so a `writer` holds its plan worktree's `.git` link
+file and a `read_only`, chat or `zero_tool` worker no path of the project. The digest and the read-only set stay as
+decided here: they remain the net wherever a worker's reach is wider than the role-scoped set, for example on a platform
+that confines no job.
+
 The question was what to digest, where the baseline lives, and at which points it is compared, so that a change made by a
 worker is seen before the next `git` job while a legitimate server `git` job raises no false difference.
 

@@ -19,6 +19,7 @@ import java.util.SortedMap;
 import java.util.TreeMap;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.core.store.ProjectEnrolment.ContainerEngine;
@@ -110,14 +111,15 @@ public final class JobEnvironmentComposer implements SubprocessJobRunner.Environ
     @Override
     public Map<String, String> of(VerifiedJob job, JobId jobId) {
         return forJob(job.enrolment(), jobId, Map.of(), null, null, null,
-                null, null, null, false);
+                null, null, null, false, null);
     }
 
     @Override
     public Map<String, String> ofWorker(ProjectEnrolment enrolment, JobId jobId, Map<String, String> harnessSwitches,
-            @Nullable String jobToken, @Nullable String workerDataVariable, @Nullable String egressProxy) {
+            @Nullable String jobToken, @Nullable String workerDataVariable, @Nullable String egressProxy,
+            @Nullable RoleClass roleClass) {
         return forJob(enrolment, jobId, harnessSwitches, jobToken, workerDataVariable, egressProxy, null,
-                null, null, false);
+                null, null, false, roleClass);
     }
 
     /**
@@ -145,6 +147,8 @@ public final class JobEnvironmentComposer implements SubprocessJobRunner.Environ
      * @param committerName      the committer name of a commit-creating {@code git} job; {@code null} otherwise
      * @param committerEmail     the committer email of a commit-creating {@code git} job; {@code null} otherwise
      * @param runRepositoryHooks whether a {@code git} job runs repository hooks
+     * @param roleClass          the role class of a worker, which decides its {@code TMPDIR} when the project root lies
+     *                           under the system temporary directory; {@code null} for other kinds
      * @return the complete environment
      */
     // java:S107 does not apply: the method carries the rows of the job-environment table, one parameter per variable
@@ -153,7 +157,7 @@ public final class JobEnvironmentComposer implements SubprocessJobRunner.Environ
     public Map<String, String> forJob(ProjectEnrolment enrolment, JobId jobId,
             Map<String, String> harnessSwitches, @Nullable String jobToken, @Nullable String workerDataVariable,
             @Nullable String egressProxy, @Nullable String sshAuthSock, @Nullable String committerName,
-            @Nullable String committerEmail, boolean runRepositoryHooks) {
+            @Nullable String committerEmail, boolean runRepositoryHooks, @Nullable RoleClass roleClass) {
         Objects.requireNonNull(enrolment, "enrolment");
         Objects.requireNonNull(jobId, "jobId");
         var environment = new TreeMap<String, String>();
@@ -162,7 +166,11 @@ public final class JobEnvironmentComposer implements SubprocessJobRunner.Environ
         environment.put("USER", userName);
         environment.put("LOGNAME", userName);
         locale(environment, enrolment.buildEnvironment());
-        environment.put(TMPDIR, systemTemp.toString());
+        // a worker's TMPDIR follows its write set: the confinement composer decides both from one condition
+        var temp = jobId.kind() == JobId.Kind.LLM
+                ? JobConfinementComposer.workerTemp(Path.of(enrolment.projectRoot()), systemTemp, roleClass)
+                : systemTemp;
+        environment.put(TMPDIR, temp.toString());
         switch (jobId.kind()) {
             case BUILD, PROJECT_SCRIPT -> buildToolchain(environment, enrolment,
                     jobId.kind() == JobId.Kind.BUILD && enrolment.containerEngine() == ContainerEngine.DOCKER);
