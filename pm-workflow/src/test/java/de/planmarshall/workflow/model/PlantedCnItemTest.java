@@ -56,6 +56,9 @@ class PlantedCnItemTest {
 
     private static final String CONSTRAINT = "CN-4";
 
+    /** The topic of the judge instrument check; its items are scored against their reference, not the plant. */
+    private static final String JUDGE_TOPIC = "judge/";
+
     @TempDir
     Path base;
 
@@ -105,19 +108,31 @@ class PlantedCnItemTest {
 
     /**
      * @param harness the scripted harness of the graded role
-     * @return a grader whose judge scores the answer by whether it names the constraint
+     * @return a grader whose judge scores the answer by whether it names the constraint, and follows the reference on
+     *         the items of the judge check, so the instrument check passes and the grading runs
      */
     private RoleGrader grader(GraderFixtures.Harness harness) {
         JudgeScorer judge = createMock(JudgeScorer.class);
         expect(judge.score(anyObject(JudgeScorer.JudgePrompt.class))).andAnswer(() -> {
             var prompt = (JudgeScorer.JudgePrompt) getCurrentArguments()[0];
-            var score = prompt.answer().contains(CONSTRAINT) ? BigDecimal.ONE : BigDecimal.ZERO;
+            var score = prompt.itemId().startsWith(JUDGE_TOPIC)
+                    ? followsReference(prompt)
+                    : prompt.answer().contains(CONSTRAINT) ? BigDecimal.ONE : BigDecimal.ZERO;
             return Optional.of(new JudgeScorer.JudgeScore(score, TokenTotal.measured(50), 10));
         }).anyTimes();
         replay(judge);
         return new RoleGrader(harness, judge,
                 GraderFixtures.store(base.resolve("projects/pm-mcp-core/roles/qualification")),
                 new GraderFixtures.JudgeCheckMemory(), GraderFixtures.CLOCK);
+    }
+
+    /**
+     * @param prompt a prompt of the judge check
+     * @return the score of a judge that follows the reference: the known-right answer at one, the known-wrong at zero
+     */
+    private static BigDecimal followsReference(JudgeScorer.JudgePrompt prompt) {
+        return prompt.reference() != null && prompt.reference().equals(prompt.answer())
+                ? BigDecimal.ONE : BigDecimal.ZERO;
     }
 
     private static ImportedItem planted() {

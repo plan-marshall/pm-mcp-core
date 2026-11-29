@@ -1,0 +1,83 @@
+= ADR 008: The judge instrument check gates the grading
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-11-28
+
+== Context
+
+The specification (Model Work § Judge Instrument Check) says the check gates the grading: while the corpus holds the
+topic `judge/`, a judge configuration whose check failed refuses the grading with `judge_unfit`, and a check without a
+verdict refuses it until the check is run again; the graded role keeps its conservative fallback meanwhile. Without the
+topic no check runs and the grading proceeds, its record without a check result. A judge task that closes `lost`
+leaves its answer unscored, and a record with an unscored answer has no verdict.
+
+Until this decision the check blocked no grading. `RoleGrader` recorded `JudgeCheckResult.PASSED` or `FAILED` beside the
+measurements, so the record could carry `judge_check: failed`, which the schema now forbids.
+
+The check is run by one caller only, `RoleGrader`. `JudgeCheck.Verdict.of` decides from a stored record whether it
+passes for the current judge qualification digest and corpus revision, and reports `unscored` among its reasons when an
+answer is missing.
+
+== Decision
+
+`GradingOutcome.Refused` declares `JUDGE_UNFIT` (`judge_unfit`), and `RoleGrader` refuses the grading with it before any
+item of the role is offered and before its qualification record is written:
+
+* A stored check that is current for the judge's digest and the corpus revision decides the grading
+  (`JudgeCheck.Record.current`). A passing one is recorded as `passed`; one that does not pass — a measured failure, and
+  one without a verdict because an answer is unscored — refuses the grading, and the grading never runs such a check
+  again; the caller runs the check again and stores its result (operator decision 2026-11-28).
+* Only a check record that is absent, or stale for the judge's digest or the corpus revision, is measured by the
+  grading, which then writes the project set's `judge-check.json` and decides on it.
+* One reason code covers both refusals. The specification names `judge_unfit` only for the failed check; it names no
+  reason for the verdict-less one, and none is invented. The refusal's detail tells the two causes apart, from the
+  oracle, blind and constant-baseline figures of a failure or the count of unscored answers.
+* The record's `judge_check` enumeration carries `passed` alone. A stored document that names `failed` is refused whole
+  by the codec, the refusal naming the member and the value; the format version stays at 1 and no reader is kept for the
+  old value (R13).
+* A corpus without a `judge/` item runs no check and records no result, whatever a stored record holds; the grading
+  proceeds.
+
+== Alternatives Considered
+
+* *A separate reason code for a verdict-less check* (for example `judge_no_verdict`). Refused: the specification names
+  no such code, and this decision does not invent one; the detail distinguishes the two causes and the operator-facing
+  reason set stays closed.
+* *Run the check again inside the grading when the record has no verdict* (what the code did before this decision).
+  Refused by the operator on 2026-11-28: the specification says a check without a verdict refuses the grading "until the
+  check is run again", and the grading is not the runner — rerunning it inline would let one grading attempt spend the
+  judge's tokens a second time without the operator having asked for a new check.
+* *Run a measured failing check again at every grading.* Refused: the stored record is a measurement bound to the
+  judge's qualification digest and the corpus revision, so the failure stands until one of them changes, and rerunning
+  would spend the judge's tokens on every attempt.
+* *Keep recording the failed result beside the measurements.* Refused: the specification now says the check gates the
+  grading, and a record that carries a failed check can never be written.
+
+== Consequences
+
+* A refused grading writes no qualification record — the check record is written where the check runs — so a role that
+  holds no valid record stays unqualified and the conservative fallback applies to it exactly as to any unqualified role;
+  a valid record an earlier grading wrote still qualifies its role.
+* The escape from a verdict-less refusal is a caller-side act: something outside the grading has to run the check and
+  store its result. This repository exposes no such surface today except a changed judge configuration or corpus
+  revision, which makes the stored record stale and lets the next grading measure it. That is a specification gap, not a
+  decision of this ADR: § Judge Instrument Check says "until the check is run again" without naming who runs it.
+* A changed judge configuration or corpus revision makes the stored check stale, so the next grading runs it again.
+* The qualification record carries `passed` or nothing. A document an older build wrote with `failed` is refused at its
+  next read rather than migrated (pre-1.0, R13).
+* The refusal is decided before the role's items are offered, so the check's own tokens are the only cost of a refused
+  grading.
+
+== Source
+
+Plan `PLAN-V2-194` of the epic `pm-mcp-core-m2-m4-v2`
+(link:../../../../.plan/orchestrator/pm-mcp-core-m2-m4-v2/plans/PLAN-V2-194-judge-check-refuses-grading.md[plan spec]),
+specification `doc/specification/model-work/01-roles-and-configuration.adoc` § Judge Instrument Check and
+`doc/specification/store-schemas/16-task-queue.adoc#judge-check-record`, and
+link:003-qualification-measurements-decided-at-every-check.adoc[ADR core-role/003].

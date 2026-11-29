@@ -36,7 +36,8 @@ import de.planmarshall.core.role.RoleForm;
  * agreement level and allowed gap, so a changed level applies to every existing record at once; a record with an
  * ungraded item qualifies no form. It is bound to the role's qualification digest and to the corpus revision: a change
  * of either makes it stale. The result of the judge instrument check the grading's judge ran is recorded beside the
- * measurements where the check ran; it blocks no grading.
+ * measurements where the check ran: only a passing check is recorded, because a failed or verdict-less check refuses
+ * the grading before a record is written.
  *
  * @param role                the graded role
  * @param qualificationDigest the digest of the graded members the record is bound to
@@ -254,17 +255,14 @@ List<ItemResult> items) {
     }
 
     /**
-     * The result of the judge instrument check a grading's judge ran (Model Work § Judge Instrument Check): the check
-     * blocks no grading, so a failed check is recorded beside the measurements and reported, never turned into a
-     * refusal of the role's grading.
+     * The result of the judge instrument check a grading's judge ran (Model Work § Judge Instrument Check): while the
+     * corpus holds the topic {@code judge/} the check gates the grading, so only a passing check reaches the record.
      *
      * @since 0.1
      */
     public enum JudgeCheckResult {
         /** The judge followed the reference: oracle above the baseline and above the blind accuracy, both by the margin. */
-        PASSED("passed"),
-        /** The judge did not: the figures are recorded and the role's grading still runs. */
-        FAILED("failed");
+        PASSED("passed");
 
         private final String wireName;
 
