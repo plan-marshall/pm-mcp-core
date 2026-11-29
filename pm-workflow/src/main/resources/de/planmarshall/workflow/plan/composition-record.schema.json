@@ -16,7 +16,7 @@
       "additionalProperties": false,
       "properties": {
         "gate": { "type": ["string", "null"], "description": "fallback: the gate or condition whose exhaustion took the fallback." },
-        "fallback_cause": { "type": ["string", "null"], "enum": ["exhausted", "stepped_out", "decided", "infeasible", "condition", "provider_refused", "merge_by_operator", "operator_path", "local_only", "files_not_applicable", null], "description": "fallback: the gap cause of the fallback (Gap Record, cause); deliverable_removed is no fallback, its re-planning composes a replan version." },
+        "fallback_cause": { "type": ["string", "null"], "enum": ["exhausted", "stepped_out", "decided", "infeasible", "condition", "provider_refused", "merge_by_operator", "operator_path", "local_only", "files_not_applicable", "baseline_red", null], "description": "fallback: the gap cause of the fallback (Gap Record, cause); deliverable_removed is no fallback, its re-planning composes a replan version." },
         "waiver_id": { "type": ["string", "null"], "pattern": "^W-[0-9]+$" },
         "deliverable_id": { "type": ["string", "null"], "pattern": "^D[0-9]+$" },
         "replan_id": { "type": ["string", "null"], "pattern": "^RP-[0-9]+$", "description": "replan: the re-planning whose revision composed the version." },
