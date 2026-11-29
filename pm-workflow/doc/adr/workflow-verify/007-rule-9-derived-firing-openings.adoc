@@ -5,7 +5,7 @@
 
 Accepted
 
-Amended 2026-11-29: the region entry state `finalize.review-cap-check` is renamed `finalize.concurrent-wait`; the review-cap gate that named it no longer exists, and the region is the concurrent wait.
+Amended 2026-11-29 (PLAN-V2-191): the region entry state `finalize.review-cap-check` is renamed `finalize.concurrent-wait`; the review-cap gate that named it no longer exists, and the region is the concurrent wait.
 
 == Date
 

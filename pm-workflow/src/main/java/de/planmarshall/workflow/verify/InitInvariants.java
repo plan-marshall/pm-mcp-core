@@ -13,7 +13,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import de.planmarshall.workflow.ast.StateBehavior;
 import de.planmarshall.workflow.ast.StateNode;
 import de.planmarshall.workflow.verify.CompiledInvariants.Check;
 import de.planmarshall.workflow.verify.CompiledInvariants.Context;
@@ -74,12 +73,12 @@ final class InitInvariants {
         var id = InvariantId.INV_INIT_1;
         context.requirePresent(id, CLASSIFY);
         context.requireNoNewBypass(id, Set.of(CLASSIFY), READY);
-        context.state(OPTIONS).filter(state -> state.behavior() instanceof StateBehavior.QuestionWait)
-                .ifPresent(options -> Context.transitions(options).stream()
-                        .filter(transition -> !CLASSIFY.equals(transition.targetStateId()))
-                        .forEach(transition -> context.reportTransition(id, options, transition,
-                                "the operator wait '%s' routes '%s' to '%s', not back to '%s'".formatted(options.id(),
-                                        transition.outcomeName(), transition.targetStateId(), CLASSIFY))));
+        context.requirePresent(id, OPTIONS);
+        context.state(OPTIONS).ifPresent(options -> Context.transitions(options).stream()
+                .filter(transition -> !CLASSIFY.equals(transition.targetStateId()))
+                .forEach(transition -> context.reportTransition(id, options, transition,
+                        "the operator wait '%s' routes '%s' to '%s', not back to '%s'".formatted(options.id(),
+                                transition.outcomeName(), transition.targetStateId(), CLASSIFY))));
         context.requireDominatorsOf(id, state -> READY.equals(state.id()), state -> true);
     }
 
