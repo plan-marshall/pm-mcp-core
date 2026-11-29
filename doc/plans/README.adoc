@@ -268,7 +268,7 @@ The status of a package is `open`, `blocked`, `done` or `dropped`; a `dropped` r
 |Milestone 8
 
 |link:remediation-units.adoc[`remediation-units`]
-|The six remediation policy units with their evidence, their closed action set, the shared template and the call-site budgets, and the compiled invariants
+|The six remediation policy units with their evidence, their closed action set, the shared template and the call-site budgets, the compiled invariants, and the findings write seam
 |`open`
 |`decision-engine`; `phase-sub-workflows` (the Q-Gate and execute parts)
 |Milestones 8 and 10
