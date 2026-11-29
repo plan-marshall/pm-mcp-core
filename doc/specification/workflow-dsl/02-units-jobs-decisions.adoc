@@ -89,7 +89,7 @@ The engine offers the following links without a declaration in DSL source. Each 
 |`consult`
 |`submit`
 |a task entity in `task.executing`, once per `consult role <role>` clause of the task state, to the worker
-|`question: text[1..4000]`. Moves the task to `task.consulting` and creates a task of the named role (link:../model-work/05-consultation.adoc[Model Work Specification, Consultation]); the answer arrives as the answer to the worker's next `pm_wait`, and the task's final submit must refer to it; never offered on a consultation task.
+|`question: text[1..4000]`. Moves the task to `task.consulting` and creates a task of the named role (link:../model-work/05-consultation.adoc[Model Work Specification, Consultation]); the answer arrives as the answer to the worker's next `pm_wait`, and the asking task's record keeps it with the accepted final submission; never offered on a consultation task.
 
 |`infeasible`
 |`submit`
