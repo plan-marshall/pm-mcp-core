@@ -310,7 +310,7 @@ The status of a package is `open`, `blocked`, `done` or `dropped`; a `dropped` r
 |Milestone 10
 
 |link:initial-lane-router.adoc[`initial-lane-router`]
-|The initial planning-lane router with its `lane_route` record, the light gate `outline.light-gate`, the tie rule of `init.classify`, the bound of the clarification batch, the builder check's overflow, and the outline review's revisions of a light plan; outside the window: starts when its milestone is planned
+|The initial planning-lane router with its `lane_route` record, the light gate `outline.light-gate`, the tie rule of `init.classify`, the bound of the clarification batch, the builder check's overflow, the outline review's revisions of a light plan, and the evidence class of the refine score; outside the window: starts when its milestone is planned
 |`open`
 |`z3-deferred-code-removal`; `phase-sub-workflows` (the default units as phase sub-workflows, the outline record); `domain-extensions-and-architecture` (the module graph of the light gate)
 |Milestone 8
