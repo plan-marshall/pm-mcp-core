@@ -30,7 +30,7 @@ Alternatives not recorded.
 
 * Each validator has its own test class.
 * Everything the validators need lies inside `pm-core`.
-* `OutlineValidator` rules that need the working tree, task derivation or build extensions are not implemented; the dependency coordinate forms it accepts (Maven, npm, PEP 508) are an implementer judgment, not taken from a specification.
+* `OutlineValidator` rules that need the working tree, task derivation or build extensions are not implemented; it dropped the dependency rules (PLAN-V2-189), so no dependency coordinate form is accepted (amended 2026-11-29 by PLAN-V2-209).
 * No rule checks a `deliverable_id`, because no document states the form of a deliverable heading in an outline.
 
 == Source
