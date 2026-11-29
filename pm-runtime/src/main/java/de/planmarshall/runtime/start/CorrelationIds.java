@@ -1,0 +1,33 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.runtime.start;
+
+import lombok.Builder;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * The correlation ids a hold carries, as the hold record of the State Catalogue lists them
+ * (doc/specification/state-catalogue/01-conventions-generic-conditions.adoc, Holds and Their Acts): the transaction of
+ * the scope's last transition, the job it awaits, the queue task it awaits and the worker generation it awaits.
+ * <p>
+ * An id applies only when the scope's status names the object it identifies, so every member is {@code @Nullable} and
+ * a hold that has none of them carries no instance of this shape at all. The hold {@code stalled} never carries one,
+ * because a stalled scope awaits nothing; the hold {@code overdue} of this package is the first to.
+ *
+ * @param transactionId the transaction of the scope's last transition; {@code null} where the status names none
+ * @param jobId         the job the scope awaits; {@code null} where it awaits none
+ * @param queueTaskId   the queue task the scope awaits; {@code null} where it awaits none
+ * @param generationId  the worker generation the scope awaits; {@code null} where it awaits none
+ * @since 0.1
+ */
+@Builder
+public record CorrelationIds(@Nullable String transactionId, @Nullable String jobId,
+        @Nullable String queueTaskId, @Nullable String generationId) {
+}

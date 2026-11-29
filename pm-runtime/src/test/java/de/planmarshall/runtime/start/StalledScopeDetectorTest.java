@@ -156,7 +156,7 @@ class StalledScopeDetectorTest {
     /** @return a call frame whose call-site state id is the given one; the other members are fixture data */
     private static CallFrame frame(String callSite) {
         return new CallFrame("caller", callSite, "called", "entry", Map.of(), Map.of(),
-                new CommandId("cmd-" + Generators.strings("0123456789abcdef", 32, 32).next()),
+                new CommandId("cmd-" + Generators.strings("0123456789abcdef", 16, 16).next()),
                 new CorrelationId("cor-" + Generators.strings("0123456789abcdef", 16, 16).next()),
                 LAST_PROGRESS);
     }
@@ -260,7 +260,7 @@ class StalledScopeDetectorTest {
     }
 
     static Stream<Arguments> callStacks() {
-        return Stream.of(0, 1, WorkflowStatus.MAX_CALL_DEPTH).mapToObj(depth -> {
+        return IntStream.of(0, 1, WorkflowStatus.MAX_CALL_DEPTH).mapToObj(depth -> {
             var frames = IntStream.range(0, depth).mapToObj(index -> frame("state-" + index)).toList();
             return Arguments.of(depth, frames, frames.stream().map(CallFrame::callerStateId).toList());
         });
