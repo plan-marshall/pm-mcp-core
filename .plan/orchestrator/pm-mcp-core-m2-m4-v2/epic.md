@@ -20,6 +20,7 @@ Live notes only; the queue itself is `queue-view.md` (generated). The workstream
 - **PLAN-V2-221** is parked until 219, 220 and the CI-wait record exist. **PLAN-V2-55** stays parked, 192 goes first. **PLAN-V2-78** is blocked (no ChangeMap code).
 - **PLAN-V2-217** is large (31.5 KB, six deliverables): the cheapest cuts are D6(c), D6(d) and D2(c); waiting on the operator's word whether to split.
 - **PLAN-V2-225 and 226** (the closeouts of the landings of 191, 194, 212 and of 193) carry the ask-at-refine questions named in their specs.
+- **PLAN-V2-227** (the closeout of 202, WS-06, no ask-at-refine) carries the stale `ConsultationRefusal` Javadoc, the retired-member refusal pinned for every scenario directive, and the owner of the watch item PM-WATCH-DISP-78 (the argument half: the plan that gives `TaskCall` its arguments, the assembly's submit wire). Owed outside: the `plan-marshall-mcp` `QuestionStub` still requires `consultation_ids` (`pm-e2e/.../QuestionStub.java:1881, 2165-2167`, `QuestionStubTest.java:576-590, 1263`, `QuestionDriver.java:2415`).
 
 ## Decisions
 
