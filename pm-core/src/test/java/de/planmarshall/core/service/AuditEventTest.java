@@ -91,12 +91,13 @@ class AuditEventTest {
                 () -> assertEquals("plan_stalled", event.event(), "stall record event name is plan_stalled"),
                 () -> assertEquals("transition", event.category(), "stall record category is transition"),
                 () -> assertEquals("warning", event.outcome(), "stall record outcome is warning"),
-                () -> assertEquals(Map.of("scope_type", "plan", "scope_id", scopeId, "state", "execute.review",
-                        "cause", "no_progress", "idle_since", progress.toString(), "idle_seconds",
-                        idleSeconds, "call_path", callPath, "instance_version", instanceVersion,
-                        "transaction_id", TRANSACTION_ID, "job_id", JOB_ID, "queue_task_id", QUEUE_TASK_ID,
-                        "generation_id", GENERATION_ID), event.details(),
-                        "stall details name scope, span, position and ids"));
+                () -> assertEquals(Map.ofEntries(Map.entry("scope_type", "plan"), Map.entry("scope_id", scopeId),
+                        Map.entry("state", "execute.review"), Map.entry("cause", "no_progress"),
+                        Map.entry("idle_since", progress.toString()), Map.entry("idle_seconds", idleSeconds),
+                        Map.entry("call_path", callPath), Map.entry("instance_version", instanceVersion),
+                        Map.entry("transaction_id", TRANSACTION_ID), Map.entry("job_id", JOB_ID),
+                        Map.entry("queue_task_id", QUEUE_TASK_ID), Map.entry("generation_id", GENERATION_ID)),
+                        event.details(), "stall details name scope, span, position and ids"));
     }
 
     @Test
