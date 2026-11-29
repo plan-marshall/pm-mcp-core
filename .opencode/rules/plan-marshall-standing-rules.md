@@ -207,8 +207,8 @@ them with a fixture project below `src/guard-controls`:
 - Every `LogRecord` a class logs is asserted by its constant with `LogAsserts` (`@EnableTestLogger`); no hand-made
   log handler.
 - HTTP tests use `@EnableMockWebServer` with `@MockResponseConfig` or `@ModuleDispatcher` and an injected
-  `URIBuilder`; no hand-written `Dispatcher` (R20 replaces ADR `doc/adr/002`, which PLAN-V2-93 supersedes and whose
-  migration carries the existing test classes).
+  `URIBuilder`; no hand-written `Dispatcher` (R20 replaces ADR `doc/adr/002`, which ADR `doc/adr/017` superseded;
+  its migration carried the existing test classes).
 - Until a plan of the conformance family has landed, the existing code of its module is not a precedent for a new
   class.
 - OS-specific behaviour (Secret Service, Keychain) is tested with `@EnabledOnOs`.
