@@ -47,9 +47,17 @@ public record RetryCounters(Map<RetryRule, Entry> entries) {
     public enum RetryRule {
         /** {@code sync_failed} of {@code finalize.merge-sync}: a failed fetch or push of the merge sync. */
         SYNC_FAILED("sync_failed"),
-        /** {@code indeterminate} of {@code finalize.merge-barrier}: the findings store could not be evaluated. */
+        /**
+         * The outcomes {@code indeterminate} and {@code baseline_cleared} of {@code finalize.merge-barrier}: the findings
+         * store could not be evaluated, or the base no longer shows the baseline red.
+         */
         MERGE_BARRIER_INDETERMINATE("merge_barrier_indeterminate"),
-        /** {@code re_enter} of {@code finalize.merge-refused}: a refusal the merge gate is entered again for. */
+        /** {@code head_moved} of {@code finalize.merge-dispatch}: the head moved since the barrier evaluated it. */
+        MERGE_HEAD_MOVED("merge_head_moved"),
+        /**
+         * {@code re_enter} of {@code finalize.merge-refused}: a refusal the merge gate is entered again for, a repeated
+         * {@code checks_pending} of the same {@code HEAD} included.
+         */
         MERGE_REFUSED_RE_ENTER("merge_refused_re_enter"),
         /** {@code re_enter} of {@code finalize.merge-queue-exit}: an ejected pull request. */
         MERGE_QUEUE_RE_ENTER("merge_queue_re_enter"),

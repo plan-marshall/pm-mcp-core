@@ -3,11 +3,13 @@
 
 == Status
 
-Accepted
+Accepted, amended 2026-11-29 by PLAN-V2-204 (the answers that carry generated data route through one shared helper,
+`Routing` of `pm-core:tests`; the Context corrected for the four classes that already keyed on method and target before
+PLAN-V2-93)
 
 == Date
 
-2026-11-07
+2026-11-07; amended 2026-11-29 (PLAN-V2-204: the shared routing helper and the four classes of the Context).
 
 == Context
 
@@ -23,11 +25,25 @@ with the base URI from the injected `URIBuilder`, and no hand-written `Dispatche
 twelve HTTP test classes in `pm-provider-http`, `pm-provider-github`, `pm-provider-gitlab` and `pm-runtime` still
 installed a hand-written dispatcher, and `pm-provider-sonar` held no HTTP test.
 
+**Correction of 2026-11-29 (PLAN-V2-204).** `HttpClientTest`, `GitHubClientTest`, `GitLabClientTest` and
+`LfsBatchClientTest` already keyed their hand-written dispatcher on method and request target before PLAN-V2-93, as
+their `METHOD target` routes show; the sentence above is about classes that still served a catch-all route, and it is
+not a statement that every converted class routed by a catch-all. PLAN-V2-93 and PLAN-V2-204 converted the remaining
+answers.
+
 == Decision
 
 * Every HTTP test class carries `@EnableMockWebServer` and serves its canned responses through the annotations of `cui-test-mockwebserver-junit5`:
 ** a static response through `@MockResponseConfig`, one per request, naming the path, the method and the query the request must carry;
 ** a response that carries generated data, depends on the request or pages through a `ModuleDispatcherElement` returned by `getModuleDispatcher()` under `@ModuleDispatcher`.
+* **Amended 2026-11-29 (PLAN-V2-204).** The answers of the second kind route through one shared helper, `Routing` of
+  `pm-core:tests` (`de.planmarshall.core.testing.routing`): the test primes them by HTTP method and request target, the
+  helper serves each queued answer once and a branch decides from the request, and the nested test classes return
+  `routing.dispatcher(baseUrl, methods...)` from their `getModuleDispatcher()`. The helper is still a
+  `ModuleDispatcherElement`, never a `mockwebserver3.Dispatcher`. A static answer does not go through it.
+  `pm-core:tests` carries the package and declares `de.cuioss.test:cui-test-mockwebserver-junit5` in test scope (the
+  operator's decision of 2026-11-28), so `pm-runtime`, which depends on the foundation alone, reaches the same helper as
+  the provider modules.
 * The base URI of the server comes from the injected `URIBuilder`.
 * No test class implements `mockwebserver3.Dispatcher`, and none calls `server.setDispatcher(...)`.
 * Kept from ADR 002: every HTTP call goes through `cui-http`, pinned by the guard test `sendsThroughCuiHttp` in `HttpClientTest`; cross-origin tests address the one mock web server as the literal of the address it bound (`127.0.0.1` or `[::1]`) and as `localhost`, two origins on one machine.
@@ -39,8 +55,12 @@ passing on a catch-all route.
 
 * *Keep the hand-written dispatchers of ADR 002.* Rejected by rule R20: each class repeats its routing, and a catch-all
   route lets a wrong request pass unnoticed.
-* *One shared dispatcher helper for all modules.* Rejected: ADR 002 already ruled out a shared helper class, and the
-  annotations of the library give each class its routing without one.
+* *One shared dispatcher helper for all modules.* Rejected in 2026-11-07: ADR 002 already ruled out a shared helper
+  class, and the annotations of the library give each class its routing without one. **Amended 2026-11-29
+  (PLAN-V2-204, the operator's decision of that day):** the shared helper is accepted for the answers the annotations
+  cannot express. It lives in `pm-core:tests`, the one test artifact every module of the product reaches, `pm-runtime`
+  included, over a module-local helper in the `pm-runtime` test tree and over the copies kept in each class; it is a
+  `ModuleDispatcherElement` factory, so the rule against a hand-written `Dispatcher` is untouched.
 
 == Consequences
 
@@ -48,10 +68,17 @@ passing on a catch-all route.
 * A new HTTP test is written on the annotation route from its first line; the converted classes and the precedents `GitHubCiProviderTest` and `GitLabCiProviderTest` are its pattern.
 * `pm-provider-sonar` holds an HTTP test now, `SonarClientTest` for its issue client; the consequence of ADR 002 that it holds none no longer applies.
 * A boundary test keeps its boundary: a test of a closed port opens its own `ServerSocket`, because no mock web server answers there.
+* **Amended 2026-11-29 (PLAN-V2-204).** The test classes whose answers carry generated data, depend on the request or
+  page return the one `Routing` dispatcher instead of their own skeleton; the shared helper is published in
+  `pm-core:tests` and tested there, and `pm-core` declares `cui-test-mockwebserver-junit5` in test scope for it.
+  `pm-provider-http:tests` keeps its generator-only contents rule; the routing helper is not a generator and does not
+  join it.
 
 == Source
 
 * Work package PLAN-V2-93, `test(http): annotation-based HTTP tests, first Sonar client and test`
 * Rule R20 of the operator (HTTP tests through `@MockResponseConfig` or `@ModuleDispatcher` and an injected `URIBuilder`)
 * Precedent: `GitHubCiProviderTest` and `GitLabCiProviderTest`, PLAN-V2-92
+* The amendment of 2026-11-29 is PLAN-V2-204 (the operator's decision of 2026-11-28, option "2": `pm-core:tests` gains
+  `cui-test-mockwebserver-junit5` in test scope so the one routing helper reaches `pm-runtime`)
 * Supersedes ADR link:002-cui-http-and-the-mock-web-server-for-http.adoc[002]

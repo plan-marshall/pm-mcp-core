@@ -26,19 +26,17 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
-import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.TimeUnit;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
 import mockwebserver3.RecordedRequest;
 
+import de.planmarshall.core.testing.routing.Routing;
 import de.planmarshall.provider.http.Response.Outcome;
 import de.cuioss.http.client.handler.RedirectPolicy.RedirectRefusal;
 import de.cuioss.test.generator.Generators;
@@ -86,8 +84,8 @@ class HttpClientTest {
     /** Redirects queued for the redirect loop, more hops than cui-http follows. */
     private static final int LOOP_REDIRECTS = 20;
 
-    /** Canned responses by {@code METHOD target}; each answers one request, in the order they were primed. */
-    private final Map<String, Deque<MockResponse>> routes = new ConcurrentHashMap<>();
+    /** The answers that carry generated data, keyed by method and target, and the requests seen. */
+    private final Routing routing = new Routing();
     private MockWebServer server;
     private String host;
     private Instant now;
@@ -99,32 +97,7 @@ class HttpClientTest {
      * for is left to the static configurations, and after them to the mock web server's refusal.
      */
     ModuleDispatcherElement dispatcher() {
-        return new ModuleDispatcherElement() {
-            @Override
-            public String getBaseUrl() {
-                return "/";
-            }
-
-            @Override
-            public Optional<MockResponse> handleGet(RecordedRequest request) {
-                return next(request);
-            }
-
-            @Override
-            public Optional<MockResponse> handlePost(RecordedRequest request) {
-                return next(request);
-            }
-
-            @Override
-            public Set<HttpMethodMapper> supportedMethods() {
-                return Set.of(HttpMethodMapper.GET, HttpMethodMapper.POST);
-            }
-        };
-    }
-
-    private Optional<MockResponse> next(RecordedRequest request) {
-        Deque<MockResponse> queue = routes.get(request.getMethod() + " " + request.getTarget());
-        return Optional.ofNullable(queue == null ? null : queue.poll());
+        return routing.dispatcher("/", HttpMethodMapper.GET, HttpMethodMapper.POST);
     }
 
     @BeforeEach
@@ -143,20 +116,7 @@ class HttpClientTest {
     }
 
     private void on(String method, String target, MockResponse response) {
-        routes.computeIfAbsent(method + " " + target, k -> new ConcurrentLinkedDeque<>()).add(response);
-    }
-
-    private static MockResponse response(int status, String body, Map<String, String> headers) {
-        var builder = new MockResponse.Builder().code(status);
-        headers.forEach(builder::addHeader);
-        if (!body.isEmpty()) {
-            builder.body(body);
-        }
-        return builder.build();
-    }
-
-    private static MockResponse json(int status, String body) {
-        return response(status, body, Map.of("Content-Type", "application/json"));
+        routing.on(method, target, response);
     }
 
     /** @return a generated path segment, prefixed so two segments of one test never collide */
@@ -224,7 +184,7 @@ class HttpClientTest {
             String path = segment("r");
             String content = body();
             String tag = etag();
-            on("GET", "/" + path, response(200, content, Map.of("ETag", tag)));
+            on("GET", "/" + path, Routing.response(200, content, Map.of("ETag", tag)));
 
             Response response = client.get(path);
 
@@ -245,7 +205,7 @@ class HttpClientTest {
             String path = segment("h");
             String name = "x-" + segment("n");
             String value = body();
-            on("GET", "/" + path, response(200, body(), Map.of(name, value)));
+            on("GET", "/" + path, Routing.response(200, body(), Map.of(name, value)));
 
             ResponseWithHeaders observed = client.getWithHeaders("/" + path);
 
@@ -261,7 +221,7 @@ class HttpClientTest {
         void postsJson() throws Exception {
             String path = segment("p");
             String sent = "{\"body\":\"" + body() + "\\n" + body() + "\"}";
-            on("POST", "/" + path, json(201, "{}"));
+            on("POST", "/" + path, Routing.json(201, "{}"));
 
             Response response = client.send("POST", "/" + path, sent, null);
 
@@ -279,7 +239,7 @@ class HttpClientTest {
         void noToken() throws Exception {
             String path = segment("o");
             try (var anonymous = new HttpClient(Endpoint.of(base()), TokenSource.NONE, Map.of())) {
-                on("GET", "/" + path, json(200, "[]"));
+                on("GET", "/" + path, Routing.json(200, "[]"));
 
                 assertTrue(anonymous.get("/" + path).isOk(), "the anonymous read is ok");
                 assertNull(header(nextRequest(), "Authorization"), "no Authorization header is sent");
@@ -342,8 +302,8 @@ class HttpClientTest {
             String content = body();
             try (var redirecting = new HttpClient(new Endpoint(base(), Set.of(other.toLowerCase(Locale.ROOT))),
                          () -> Optional.of(token), Map.of())) {
-                on("GET", "/" + to, json(200, content));
-                on("GET", "/" + from, response(302, "", Map.of("Location", base(other) + to)));
+                on("GET", "/" + to, Routing.json(200, content));
+                on("GET", "/" + from, Routing.response(302, "", Map.of("Location", base(other) + to)));
 
                 Response response = redirecting.get("/" + from);
 
@@ -366,7 +326,7 @@ class HttpClientTest {
         @DisplayName("refuses a redirect to a host that is not allowlisted")
         void refusesRedirect() {
             String from = segment("f");
-            on("GET", "/" + from, response(302, "", Map.of("Location", base(otherHost()) + segment("t"))));
+            on("GET", "/" + from, Routing.response(302, "", Map.of("Location", base(otherHost()) + segment("t"))));
 
             Response response = client.get("/" + from);
 
@@ -383,7 +343,7 @@ class HttpClientTest {
             String loop = segment("l");
             // the loop sends the same path once per hop: one redirect for each, more than cui-http follows
             for (int hop = 0; hop < LOOP_REDIRECTS; hop++) {
-                on("GET", "/" + loop, response(302, "", Map.of("Location", base() + loop)));
+                on("GET", "/" + loop, Routing.response(302, "", Map.of("Location", base() + loop)));
             }
 
             Response response = client.get("/" + loop);
@@ -417,7 +377,7 @@ class HttpClientTest {
                         : Map.<String, String>of();
                 String content = body();
                 bodies.add(content);
-                on("GET", "/" + path + "?page=" + i, response(200, content, headers));
+                on("GET", "/" + path + "?page=" + i, Routing.response(200, content, headers));
             }
             return bodies;
         }
@@ -459,8 +419,8 @@ class HttpClientTest {
             String leaving = segment("b");
             String first = body();
             on("GET", "/" + failing + "?page=1",
-                    response(200, body(), Map.of("Link", "<" + base() + failing + "?page=2>; rel=next")));
-            on("GET", "/" + leaving + "?page=1", response(200, first,
+                    Routing.response(200, body(), Map.of("Link", "<" + base() + failing + "?page=2>; rel=next")));
+            on("GET", "/" + leaving + "?page=1", Routing.response(200, first,
                     Map.of("Link", "<" + base(otherHost()) + leaving + "?page=2>; rel=\"next\"")));
 
             PagedResult failedPage = client.getAll(failing + "?page=1", 10);
@@ -498,7 +458,7 @@ class HttpClientTest {
         void notModified() throws Exception {
             String path = segment("c");
             String tag = etag();
-            on("GET", "/" + path, response(304, "", Map.of("ETag", tag)));
+            on("GET", "/" + path, Routing.response(304, "", Map.of("ETag", tag)));
 
             Response response = client.get("/" + path, tag);
 
@@ -526,7 +486,7 @@ class HttpClientTest {
         @MockResponseConfig(path = "/untagged", method = HttpMethodMapper.GET, status = 200, stringContent = "{}")
         void absentEtag() {
             String path = segment("u");
-            on("GET", "/" + path, response(304, "", Map.of()));
+            on("GET", "/" + path, Routing.response(304, "", Map.of()));
 
             Response ok = client.get("/untagged");
             Response notModified = client.get("/" + path, etag());
@@ -544,7 +504,7 @@ class HttpClientTest {
         void retryAfter() {
             String path = segment("r");
             int seconds = Generators.integers(1, 3600).next();
-            on("GET", "/" + path, response(429, body(), Map.of("Retry-After", String.valueOf(seconds))));
+            on("GET", "/" + path, Routing.response(429, body(), Map.of("Retry-After", String.valueOf(seconds))));
 
             Response response = client.get("/" + path);
 
@@ -564,9 +524,9 @@ class HttpClientTest {
             String secondary = segment("s");
             long primaryReset = epochSeconds();
             long secondaryReset = epochSeconds();
-            on("GET", "/" + primary, response(403, "{}",
+            on("GET", "/" + primary, Routing.response(403, "{}",
                     Map.of("x-ratelimit-remaining", "0", "x-ratelimit-reset", String.valueOf(primaryReset))));
-            on("GET", "/" + secondary, response(429, "{}",
+            on("GET", "/" + secondary, Routing.response(429, "{}",
                     Map.of("RateLimit-Reset", String.valueOf(secondaryReset))));
 
             assertAll("the reset instants",

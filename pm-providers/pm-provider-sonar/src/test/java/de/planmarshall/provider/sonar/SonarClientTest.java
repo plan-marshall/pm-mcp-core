@@ -21,20 +21,16 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentLinkedDeque;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Stream;
 import mockwebserver3.MockResponse;
 import mockwebserver3.RecordedRequest;
 
+import de.planmarshall.core.testing.routing.Routing;
 import de.planmarshall.provider.http.Endpoint;
 import de.planmarshall.provider.http.Json;
 import de.planmarshall.provider.http.Result;
@@ -51,6 +47,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -82,10 +79,8 @@ class SonarClientTest {
     /** The path of the issue search (contract: Sonar's Web API). */
     private static final String SEARCH = "/api/issues/search";
 
-    /** Canned responses by {@code METHOD target}; each answers one request, in the order they were primed. */
-    private final Map<String, Deque<MockResponse>> routes = new ConcurrentHashMap<>();
-    /** The requests the dispatcher saw, in arrival order. */
-    private final List<RecordedRequest> requests = new CopyOnWriteArrayList<>();
+    /** The answers primed per test, keyed by method and target, and the requests seen; reset before each test. */
+    private final Routing routing = new Routing();
     private String token;
     private String projectKey;
     private int pullRequest;
@@ -93,33 +88,23 @@ class SonarClientTest {
 
     /** Records every request and answers it with the next response primed for its method and target. */
     ModuleDispatcherElement dispatcher() {
-        return new ModuleDispatcherElement() {
-            @Override
-            public String getBaseUrl() {
-                return SEARCH;
-            }
+        return routing.dispatcher(SEARCH, HttpMethodMapper.GET);
+    }
 
-            @Override
-            public Optional<MockResponse> handleGet(RecordedRequest request) {
-                requests.add(request);
-                Deque<MockResponse> queue = routes.get(request.getMethod() + " " + request.getTarget());
-                return Optional.ofNullable(queue == null ? null : queue.poll());
-            }
-
-            @Override
-            public Set<HttpMethodMapper> supportedMethods() {
-                return Set.of(HttpMethodMapper.GET);
-            }
-        };
+    /** @return the requests the routing answered, in arrival order */
+    private List<RecordedRequest> requests() {
+        return routing.requests();
     }
 
     @BeforeEach
     void start(URIBuilder uriBuilder) {
+        routing.reset();
         URI root = uriBuilder.build();
         token = word();
+        // contract: 1 is the lowest pull request number the client accepts
+        pullRequest = 1;
         // a Sonar project key joins its parts with ':', which the query carries URL-encoded
         projectKey = word() + ":" + word();
-        pullRequest = Generators.integers(1, 100_000).next();
         client = new SonarClient(Endpoint.of(URI.create(root.getScheme() + "://" + root.getHost() + ":"
                 + root.getPort() + "/")), () -> Optional.of(token));
     }
@@ -136,12 +121,11 @@ class SonarClientTest {
     }
 
     private void onPage(int page, MockResponse response) {
-        routes.computeIfAbsent("GET " + target(page), k -> new ConcurrentLinkedDeque<>()).add(response);
+        routing.on("GET", target(page), response);
     }
 
     private static MockResponse json(int status, String body) {
-        return new MockResponse.Builder().code(status).body(body).addHeader("Content-Type", "application/json")
-                .build();
+        return Routing.json(status, body);
     }
 
     /** @return an answer of the issue search: the issues of page {@code page} of {@code total} issues */
@@ -200,7 +184,7 @@ class SonarClientTest {
 
             var result = client.openIssues(projectKey, pullRequest);
 
-            var request = requests.getFirst();
+            var request = requests().getFirst();
             assertAll("the read",
                     () -> assertEquals(issues, result.value(), "the issues are read field by field"),
                     () -> assertTrue(result.complete(), "a single page read is complete"),
@@ -222,14 +206,15 @@ class SonarClientTest {
             assertAll("the empty read",
                     () -> assertEquals(List.of(), result.value(), "no open issue is read"),
                     () -> assertTrue(result.complete(), "the empty read is complete"),
-                    () -> assertEquals(1, requests.size(), "one page is asked for"));
+                    () -> assertEquals(1, requests().size(), "one page is asked for"));
         }
 
         @Test
         @DisplayName("refuses no, a blank or an unusable project key and a pull request below 1")
         void refusesArguments() {
             var blank = " ".repeat(Generators.integers(0, 3).next());
-            var belowOne = Generators.integers(-100, 0).next();
+            // contract: 0 is one below the lowest pull request number the client accepts
+            int belowOne = 0;
 
             assertAll("the refused arguments",
                     () -> assertThrows(NullPointerException.class, () -> client.openIssues(null, pullRequest),
@@ -238,7 +223,7 @@ class SonarClientTest {
                             "a blank project key is refused"),
                     () -> assertThrows(IllegalArgumentException.class, () -> client.openIssues(projectKey, belowOne),
                             "a pull request below 1 is refused"),
-                    () -> assertTrue(requests.isEmpty(), "a refused read sends no request"));
+                    () -> assertTrue(requests().isEmpty(), "a refused read sends no request"));
         }
     }
 
@@ -268,15 +253,46 @@ class SonarClientTest {
                     () -> assertEquals(all, result.value(), "the issues of both pages are read"),
                     () -> assertTrue(result.complete(), "a read to the last page is complete"),
                     () -> assertEquals(List.of(target(1), target(2)),
-                            requests.stream().map(RecordedRequest::getTarget).toList(),
+                            requests().stream().map(RecordedRequest::getTarget).toList(),
                             "the pages are asked for in order"));
+        }
+
+        @Test
+        @DisplayName("reads one full page as complete and asks for no second page")
+        void completesAtOneFullPage() {
+            // contract: paging.total == ps says the one page holds every issue
+            var issues = List.of(issue(true), issue(false));
+            onPage(1, page(1, SonarClient.PAGE_SIZE, issues));
+
+            var result = client.openIssues(projectKey, pullRequest);
+
+            assertAll("the one full page",
+                    () -> assertEquals(issues, result.value(), "the issues of the one page are read"),
+                    () -> assertTrue(result.complete(), "a full page that holds every issue is complete"),
+                    () -> assertEquals(1, requests().size(), "no second page is asked"));
+        }
+
+        @Test
+        @DisplayName("completes a read of exactly the 20-page window without a 21st request")
+        void completesAtTheCap() {
+            // contract: MAX_PAGES * PAGE_SIZE is the last total the client reads completely
+            int total = SonarClient.MAX_PAGES * SonarClient.PAGE_SIZE;
+            for (int p = 1; p <= SonarClient.MAX_PAGES; p++) {
+                onPage(p, page(p, total, List.of(issue(true))));
+            }
+
+            var result = client.openIssues(projectKey, pullRequest);
+
+            assertAll("the complete cap",
+                    () -> assertTrue(result.complete(), "the read to the last page of the window is complete"),
+                    () -> assertEquals(SonarClient.MAX_PAGES, requests().size(), "no page past the window is asked"));
         }
 
         @Test
         @DisplayName("stops at 20 pages and reports the read as not complete")
         void stopsAtTheCap() {
-            // more issues than the 20 pages of 500 the client reads
-            int total = SonarClient.MAX_PAGES * SonarClient.PAGE_SIZE + Generators.integers(1, 1000).next();
+            // contract: one issue above the 20-page window is beyond what the client reads
+            int total = SonarClient.MAX_PAGES * SonarClient.PAGE_SIZE + 1;
             var issues = new ArrayList<SonarIssue>();
             for (int p = 1; p <= SonarClient.MAX_PAGES + 1; p++) {
                 var issue = issue(true);
@@ -292,7 +308,7 @@ class SonarClientTest {
                     () -> assertEquals(Result.Outcome.OK, result.outcome(), "a capped read is still OK"),
                     () -> assertFalse(result.complete(), "a read stopped at the cap is incomplete"),
                     () -> assertEquals(issues, result.value(), "the issues of the 20 pages are kept"),
-                    () -> assertEquals(SonarClient.MAX_PAGES, requests.size(), "no page past the cap is asked"));
+                    () -> assertEquals(SonarClient.MAX_PAGES, requests().size(), "no page past the cap is asked"));
         }
 
         @Test
@@ -311,6 +327,7 @@ class SonarClientTest {
     }
 
     @Nested
+    @TestInstance(TestInstance.Lifecycle.PER_CLASS)
     @DisplayName("outcomes")
     class Outcomes {
 
@@ -398,7 +415,7 @@ class SonarClientTest {
         }
 
         @ParameterizedTest(name = "{0}")
-        @MethodSource("de.planmarshall.provider.sonar.SonarClientTest#unreadablePages")
+        @MethodSource("unreadablePages")
         @DisplayName("reports an answer it cannot read as failed (the field names are the wire format)")
         void unreadable(String what, String body) {
             onPage(1, json(200, body));
@@ -410,30 +427,30 @@ class SonarClientTest {
                     () -> assertTrue(result.detail().startsWith("unreadable issue page 1: "),
                             "the detail names the unreadable page"));
         }
-    }
 
-    /** @return answers of the issue search the client cannot read, each named by what makes it unreadable */
-    static Stream<Arguments> unreadablePages() {
-        var paging = Map.of("pageIndex", 1, "pageSize", 500, "total", 1);
-        Map<String, Object> issue = Map.of("key", word(), "rule", word(), "severity", "MAJOR", "type", "BUG",
-                "component", word(), "message", word());
-        return Stream.of(
-                Arguments.of("the JSON null literal", "null"),
-                Arguments.of("no paging", Json.write(Map.of("issues", List.of()))),
-                Arguments.of("a paging out of range",
-                        Json.write(Map.of("paging", Map.of("pageIndex", 0, "pageSize", 500, "total", 1),
-                                "issues", List.of()))),
-                Arguments.of("a page size that is no whole number",
-                        "{\"paging\":{\"pageIndex\":1,\"pageSize\":1.5,\"total\":1},\"issues\":[]}"),
-                Arguments.of("no issues array", Json.write(Map.of("paging", paging, "issues", Map.of()))),
-                Arguments.of("an issue that is no object",
-                        Json.write(Map.of("paging", paging, "issues", List.of(word())))),
-                Arguments.of("an issue without rule", Json.write(Map.of("paging", paging,
-                        "issues", List.of(without(issue, "rule"))))),
-                Arguments.of("a line that is no number", Json.write(Map.of("paging", paging,
-                        "issues", List.of(with(issue, "line", word()))))),
-                Arguments.of("an issue key Sonar could not have issued", Json.write(Map.of("paging", paging,
-                        "issues", List.of(with(issue, "key", word() + " " + word()))))));
+        /** @return answers of the issue search the client cannot read, each named by what makes it unreadable */
+        Stream<Arguments> unreadablePages() {
+            var paging = Map.of("pageIndex", 1, "pageSize", 500, "total", 1);
+            Map<String, Object> issue = Map.of("key", word(), "rule", word(), "severity", "MAJOR", "type", "BUG",
+                    "component", word(), "message", word());
+            return Stream.of(
+                    Arguments.of("the JSON null literal", "null"),
+                    Arguments.of("no paging", Json.write(Map.of("issues", List.of()))),
+                    Arguments.of("a paging out of range",
+                            Json.write(Map.of("paging", Map.of("pageIndex", 0, "pageSize", 500, "total", 1),
+                                    "issues", List.of()))),
+                    Arguments.of("a page size that is no whole number",
+                            "{\"paging\":{\"pageIndex\":1,\"pageSize\":1.5,\"total\":1},\"issues\":[]}"),
+                    Arguments.of("no issues array", Json.write(Map.of("paging", paging, "issues", Map.of()))),
+                    Arguments.of("an issue that is no object",
+                            Json.write(Map.of("paging", paging, "issues", List.of(word())))),
+                    Arguments.of("an issue without rule", Json.write(Map.of("paging", paging,
+                            "issues", List.of(without(issue, "rule"))))),
+                    Arguments.of("a line that is no number", Json.write(Map.of("paging", paging,
+                            "issues", List.of(with(issue, "line", word()))))),
+                    Arguments.of("an issue key Sonar could not have issued", Json.write(Map.of("paging", paging,
+                            "issues", List.of(with(issue, "key", word() + " " + word()))))));
+        }
     }
 
     private static Map<String, Object> with(Map<String, Object> issue, String field, Object value) {
