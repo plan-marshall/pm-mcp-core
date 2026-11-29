@@ -683,7 +683,8 @@ public final class InvariantFixtures {
     }
 
     enum MergeOutcome implements PrimitiveOutcome {
-        MERGED("merged", OutcomeClass.SUCCESS), NOT_MERGED("not_merged", OutcomeClass.FAILURE);
+        MERGED("merged", OutcomeClass.SUCCESS), PR_MERGED("pr_merged", OutcomeClass.SUCCESS),
+        NOT_MERGED("not_merged", OutcomeClass.FAILURE);
 
         private final String wireName;
         private final OutcomeClass outcomeClass;
