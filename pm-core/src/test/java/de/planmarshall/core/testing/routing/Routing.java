@@ -79,6 +79,17 @@ public final class Routing {
     }
 
     /**
+     * Drops every primed answer and the request log, so a test instance shared across invocations starts clean. The
+     * dispatcher element keeps serving the same routing, so a class that returns it once from
+     * {@code getModuleDispatcher()} keeps working.
+     */
+    public void reset() {
+        queues.clear();
+        branches.clear();
+        requests.clear();
+    }
+
+    /**
      * @param baseUrl the base URL the answers of this routing start with, the parent of the paths it answers
      * @param methods the HTTP methods the routing answers
      * @return the element the {@code @ModuleDispatcher} test returns from its {@code getModuleDispatcher()}

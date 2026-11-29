@@ -126,6 +126,23 @@ class RoutingTest {
     }
 
     @Test
+    @DisplayName("drops every primed answer and the request log on reset")
+    void resetsEveryPrimedAnswerAndTheRequestLog() {
+        var routing = new Routing();
+        var target = "/" + word();
+        routing.on("GET", target, Routing.json(200, "{}"));
+        var dispatcher = routing.dispatcher("/", HttpMethodMapper.GET);
+        dispatcher.handleGet(request("GET", target, ""));
+
+        routing.reset();
+
+        assertAll("the reset routing",
+                () -> assertTrue(routing.requests().isEmpty(), "the request log is empty after the reset"),
+                () -> assertTrue(dispatcher.handleGet(request("GET", target, "")).isEmpty(),
+                        "a primed answer is gone after the reset"));
+    }
+
+    @Test
     @DisplayName("names the base URL and the supported methods of its element")
     void namesBaseUrlAndMethods() {
         var routing = new Routing();

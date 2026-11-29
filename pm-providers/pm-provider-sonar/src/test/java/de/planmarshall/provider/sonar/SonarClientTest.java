@@ -80,7 +80,7 @@ class SonarClientTest {
     private static final String SEARCH = "/api/issues/search";
 
     /** The answers primed per test, keyed by method and target, and the requests seen; reset before each test. */
-    private Routing routing = new Routing();
+    private final Routing routing = new Routing();
     private String token;
     private String projectKey;
     private int pullRequest;
@@ -98,7 +98,7 @@ class SonarClientTest {
 
     @BeforeEach
     void start(URIBuilder uriBuilder) {
-        routing = new Routing();
+        routing.reset();
         URI root = uriBuilder.build();
         token = word();
         // contract: 1 is the lowest pull request number the client accepts
