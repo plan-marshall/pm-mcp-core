@@ -41,7 +41,11 @@ rules.
    `idle_since`, `idle_seconds` — extended by `call_path` and `instance_version` where the scope has them and by the
    correlation ids the status names:
    `transaction_id`, `job_id`, `queue_task_id` and `generation_id`, an id only when the status names the object it
-   identifies. It carries no `awaited`.
+   identifies. It carries no `awaited`. `transaction_id` is the id this record carries in the audit log, unique per
+   record and not the transaction of the transition that caused the stall: the reader of the log drops a record whose
+   id it has already seen, so a stall record that repeated the transition's id would be dropped with it. The
+   specification's listing of the key among the record's correlation ids is therefore read as this one id, and the
+   plan that first has a transition's transaction to correlate records the difference.
 3. The `awaited` shape and the correlation ids are two records of `runtime.start` shared with the hold `overdue` of the
    same package: `Awaited` (its kind `job`, `task`, `wait` or `lease`, the one id that kind gives an object to, the
    instant the wait began, the bound or the expected duration and the last observed change) and `CorrelationIds` (the
