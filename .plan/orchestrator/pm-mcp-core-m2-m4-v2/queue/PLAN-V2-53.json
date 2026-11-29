@@ -6,6 +6,6 @@
   "lane": "runbook",
   "plan_marshall_plan_id": "v2-53-outbound-calls-guard",
   "pr": "#365",
-  "landing": "landings/PLAN-V2-53.md",
+  "landing": "history.md#PLAN-V2-53",
   "seq": 53
 }

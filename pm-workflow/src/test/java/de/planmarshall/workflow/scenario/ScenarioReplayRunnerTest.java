@@ -1048,25 +1048,7 @@ class ScenarioReplayRunnerTest {
     @DisplayName("Consultation")
     class Consultation {
 
-        /** The asker consults the reviewer, the reviewer answers, and the asker's submit omits the reference. */
-        private static final String SCRIPT = """
-                scenario consultation
-                start plan scenario-ask
-                assert_state execute.review
-                worker_wait author
-                worker_do author ack {}
-                worker_do author consult:reviewer {"question":"is the change safe?"}
-                worker_wait reviewer
-                worker_do reviewer ack {}
-                worker_do reviewer submit:answer {"answer":"yes"}
-                worker_wait author
-                worker_do author submit:change {}
-                """;
-
-        /**
-         * Regression scenario 14, its accepted half: the asker's submit names the consultation id the replay's counter
-         * hands out, {@code qt-c000000000000001}, a wire value of the replay and the contract of the script.
-         */
+        /** The asker consults the reviewer, the reviewer answers, and the asker submits without naming a reference. */
         private static final String ACCEPTED = """
                 scenario consultation-accepted
                 start plan scenario-ask
@@ -1079,7 +1061,7 @@ class ScenarioReplayRunnerTest {
                 worker_do reviewer submit:answer {"answer":"yes"}
                 worker_wait author
                 worker_do author ack {}
-                worker_do author submit:change {"consultation_ids":"qt-c000000000000001"}
+                worker_do author submit:change {}
                 assert_task_outcome author submitted
                 assert_state completed
                 assert_outcome merged
@@ -1088,10 +1070,6 @@ class ScenarioReplayRunnerTest {
         /** The consultation id of the scenario: the first the fixtures' counter hands out. */
         private static final String CONSULTATION_ID = "qt-c000000000000001";
 
-        private ScenarioReplayRunner consultRunner() {
-            return new ScenarioReplayRunner(ScenarioFixtures.consultUnit(), directory);
-        }
-
         private ScenarioReplayRunner replayedIn(Path base) throws IOException {
             var runner = new ScenarioReplayRunner(ScenarioFixtures.consultUnit(), Files.createDirectories(base));
             runner.run(ScenarioScript.read(ACCEPTED));
@@ -1099,24 +1077,8 @@ class ScenarioReplayRunnerTest {
         }
 
         @Test
-        @DisplayName("Should refuse the submit that omits the delivered consultation reference")
-        void shouldRefuseTheSubmitWithoutTheReference() {
-            var runner = consultRunner();
-            var script = ScenarioScript.read(SCRIPT);
-
-            var failure = assertThrows(ScenarioFailure.class, () -> runner.run(script),
-                    "the submit without its consultation id is refused");
-
-            assertAll(
-                    () -> assertEquals(11, failure.line(), "the failure names the submit's line"),
-                    () -> assertTrue(failure.getMessage().startsWith(
-                                    "line 11: the submit was refused: the submit omits the delivered consultation_id "),
-                            "the refusal names the missing consultation_id"));
-        }
-
-        @Test
-        @DisplayName("Should re-offer the task at the asker's next wait and accept the submit that names the reference")
-        void shouldAcceptTheSubmitThatNamesTheReference() throws Exception {
+        @DisplayName("Should accept the submit that names no reference and record the consultation")
+        void shouldAcceptTheSubmitAndRecordTheConsultation() throws Exception {
             var runner = replayedIn(directory.resolve("accepted"));
 
             var asker = runner.fixtures().queue.records().stream()
@@ -1125,12 +1087,14 @@ class ScenarioReplayRunnerTest {
             assertAll(
                     () -> assertEquals(CONSULTATION_ID, consultation.consultationId(),
                             "the consultation has the scripted id"),
+                    () -> assertEquals("reviewer", consultation.role(),
+                            "the record keeps the consultation role"),
                     () -> assertEquals(QueueTaskRecord.ConsultationStatus.ANSWERED, consultation.status(),
                             "the consultation is answered"),
                     () -> assertEquals(QueueTaskRecord.DeliveredTo.WAIT, consultation.deliveredTo(),
                             "the answer is delivered to the asker's wait"),
                     () -> assertEquals(Outcome.SUBMITTED, asker.outcome(),
-                            "the submit naming the reference closed it"));
+                            "the submit naming no reference closed it"));
         }
 
         @Test

@@ -6,6 +6,6 @@
   "lane": "runbook",
   "plan_marshall_plan_id": "rb-v2-194-judge-check-refuses-grading",
   "pr": "#658",
-  "landing": "landings/PLAN-V2-194.md",
+  "landing": "history.md#PLAN-V2-194",
   "seq": 182
 }

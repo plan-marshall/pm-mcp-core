@@ -6,6 +6,6 @@
   "lane": "runbook",
   "plan_marshall_plan_id": "rb-v2-164-call-bind-closeout",
   "pr": "#551",
-  "landing": "landings/PLAN-V2-164.md",
+  "landing": "history.md#PLAN-V2-164",
   "seq": 152
 }

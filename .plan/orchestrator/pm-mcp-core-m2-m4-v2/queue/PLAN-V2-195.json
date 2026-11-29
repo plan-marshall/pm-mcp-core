@@ -6,6 +6,6 @@
   "lane": "runbook",
   "plan_marshall_plan_id": "rb-v2-195-package-text-edits-from-the-doc-reviews",
   "pr": "#623",
-  "landing": "landings/PLAN-V2-195.md",
+  "landing": "history.md#PLAN-V2-195",
   "seq": 183
 }

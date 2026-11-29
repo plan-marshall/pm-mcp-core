@@ -6,6 +6,6 @@
   "lane": "runbook",
   "plan_marshall_plan_id": "rb-v2-215-liveness-package-texts-corrections",
   "pr": "#651",
-  "landing": "landings/PLAN-V2-215.md",
+  "landing": "history.md#PLAN-V2-215",
   "seq": 203
 }

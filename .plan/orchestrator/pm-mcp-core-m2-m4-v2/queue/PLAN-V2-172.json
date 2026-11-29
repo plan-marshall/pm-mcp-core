@@ -6,6 +6,6 @@
   "lane": "runbook",
   "plan_marshall_plan_id": "rb-v2-172-commit-primitives-residue-closeout",
   "pr": "#576",
-  "landing": "landings/PLAN-V2-172.md",
+  "landing": "history.md#PLAN-V2-172",
   "seq": 160
 }

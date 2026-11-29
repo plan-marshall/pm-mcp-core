@@ -6,6 +6,6 @@
   "lane": "runbook",
   "plan_marshall_plan_id": "v2-100-builders-for-records-core",
   "pr": "#367",
-  "landing": "landings/PLAN-V2-100.md",
+  "landing": "history.md#PLAN-V2-100",
   "seq": -8
 }
