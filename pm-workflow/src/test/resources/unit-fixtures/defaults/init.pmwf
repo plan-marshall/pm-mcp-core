@@ -30,10 +30,11 @@ state init.classify
         unclear -> init.options
 
 state init.options
+    skill pm/verify/init
     link submit set [submit] (note: text[1..80])
-        do test.choose
-            chosen -> init.classify
-            declined -> init.classify
+        do test.classify
+            proceed -> init.classify
+            unclear -> init.classify
 
 state init.stamp
     auto test.proceed

@@ -907,7 +907,7 @@ class CompiledInvariantsTest {
                         ADJUDICATION_FILE, "lost -> adjudicate.escalated", "lost -> adjudicate.decided",
                         "lost -> adjudicate.decided"),
                 change(InvariantId.INV_INIT_1, "the operator wait returns elsewhere than init.classify", INIT_FILE,
-                        "chosen -> init.classify", "chosen -> init.stamp", "chosen -> init.stamp"),
+                        "proceed -> init.classify", "proceed -> init.stamp", "proceed -> init.stamp"),
                 change(InvariantId.INV_INIT_2, "the light lane skips outline.light-gate", OUTLINE_FILE,
                         "approved -> outline.light-gate", "approved -> outline.gate", "state outline.gate"),
                 change(InvariantId.INV_REFINE_1, "the deep path enters refine past refine.analyze", REFINE_FILE,
