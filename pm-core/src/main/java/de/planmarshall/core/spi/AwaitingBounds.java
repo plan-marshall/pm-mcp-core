@@ -28,7 +28,7 @@ import org.jspecify.annotations.Nullable;
  */
 @Builder
 public record AwaitingBounds(String group, Set<AwaitedEvent> awaitedEvents, List<AwaitingBound> bounds,
-        @Nullable String hold, String atBound) {
+@Nullable String hold, String atBound) {
 
     /**
      * @throws NullPointerException if the group, the events, the bounds or the text is {@code null}

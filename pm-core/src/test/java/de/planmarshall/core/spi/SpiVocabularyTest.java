@@ -45,7 +45,7 @@ class SpiVocabularyTest {
         var names = Arrays.stream(BoundSource.values()).map(Enum::name).toList();
 
         assertEquals(List.of("JOB_BUDGET", "COUNTER", "DEADLINE", "HOLDER_LEASE", "OPERATOR", "RESIDENT",
-                        "STALL_WATCHED"), names, "the seven bound sources in contract order");
+                "STALL_WATCHED"), names, "the seven bound sources in contract order");
     }
 
     @Test

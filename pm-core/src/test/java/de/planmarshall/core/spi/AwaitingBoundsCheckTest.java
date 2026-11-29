@@ -16,7 +16,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
-import de.planmarshall.core.spi.BoundViolation.Reason;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -25,6 +24,8 @@ import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+
+import de.planmarshall.core.spi.BoundViolation.Reason;
 
 /**
  * The check that every awaiting primitive of a registry has a group, that the group has a row, and that the row is
@@ -195,7 +196,7 @@ class AwaitingBoundsCheckTest {
             var registry = new PrimitiveRegistry(List.of(awaiting(AwaitedEvent.TIME, "test.retry-wait")));
             var table = new AwaitingBoundsTable(List.of(AwaitingBounds.builder().group(group)
                     .awaitedEvents(Set.of(AwaitedEvent.TIME)).bounds(List.of(new AwaitingBound(BoundSource.DEADLINE,
-                            name())))
+                    name())))
                     .hold(name()).atBound(atBound()).build()));
 
             var violations = AwaitingBoundsCheck.check(registry, table, Map.of("test.retry-wait", group));
