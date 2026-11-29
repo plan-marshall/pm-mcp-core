@@ -425,9 +425,10 @@ class ProjectUnitLoaderTest {
         @DisplayName("a project step that breaks the finalize pipeline is refused at the state completing it")
         void pipelineViolation() {
             var mutation = new UnitFixtures.Mutation("the merge state completes the project step",
-                    UnitFixtures.FINALIZE_FILE, "            completes default:branch-cleanup as done",
-                    "            completes default:branch-cleanup as done\n            completes "
-                            + UnitFixtures.PROJECT_STEP + " as done");
+                    UnitFixtures.FINALIZE_FILE,
+                    "        merged -> finalize.land\n            completes default:branch-cleanup as done",
+                    "        merged -> finalize.land\n            completes default:branch-cleanup as done\n"
+                            + "            completes " + UnitFixtures.PROJECT_STEP + " as done");
             UnitFixtures.writeProject(project, mutation);
 
             var result = UnitFixtures.load(projectId, project,
