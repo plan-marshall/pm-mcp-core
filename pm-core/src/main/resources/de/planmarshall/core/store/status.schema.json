@@ -44,7 +44,7 @@
     "main_sha": {
       "type": "string",
       "pattern": "^[0-9a-f]{40}$",
-      "description": "Base-branch HEAD the plan was created against (git rev-parse origin/<base_branch>); written once by phase-1-init and re-stamped only by the sync-baseline and branch-cleanup rebases. Absent only before phase-1-init has stamped it, where consumers treat the baseline as unknown; plans are never imported from plan-marshall (PM-MIG-2)."
+      "description": "Base-branch HEAD the plan was created against (git rev-parse origin/<base_branch>); written once by phase-1-init and re-stamped by finalize.adopt-pr and by the merge path's gate entry when they observe a retargeted base, and by every server rebase of the plan branch onto the base: finalize.sync-baseline, finalize.merge-sync, finalize.land-main and replan.integrate-base. Absent only before phase-1-init has stamped it, where consumers treat the baseline as unknown; plans are never imported from plan-marshall (PM-MIG-2)."
     },
     "origin": {
       "type": "object",
@@ -238,7 +238,7 @@
     "retry_counters": {
       "type": "object",
       "description": "The attempts of the server-rule retries and of the compiled condition budgets counted outside a condition (Retry Counters below), per retry rule bound to the state that counts it; absent or {} before the first retry. An entry is counted (attempts + 1) in the transaction of the retry it records, by the primitive of state_id; an entry bound to another state is replaced, starting at 1. It is dropped by that primitive in the transaction in which the state settles an outcome that ends the retry (the retried operation succeeded, or the budget's spent outcome), and by the engine for every state of a sub-workflow in the transaction that pops or unwinds its call frame. Never decremented otherwise, and never reset by a runtime restart, a drain, or a re-read of the store.",
-      "propertyNames": { "enum": ["sync_failed", "merge_barrier_indeterminate", "merge_refused_re_enter", "merge_queue_re_enter", "push_failed", "open_pr", "retry_once", "condition_budget"] },
+      "propertyNames": { "enum": ["sync_failed", "merge_barrier_indeterminate", "merge_head_moved", "merge_refused_re_enter", "merge_queue_re_enter", "push_failed", "open_pr", "retry_once", "condition_budget"] },
       "additionalProperties": {
         "type": "object",
         "required": ["state_id", "attempts"],

@@ -42,8 +42,9 @@ class RetryCountersTest {
     @Test
     @DisplayName("the closed rule set is the key list of retry_counters in the specification (wire contract)")
     void closedRuleSet() {
-        assertEquals(List.of("sync_failed", "merge_barrier_indeterminate", "merge_refused_re_enter",
-                        "merge_queue_re_enter", "push_failed", "open_pr", "retry_once", "condition_budget"),
+        assertEquals(List.of("sync_failed", "merge_barrier_indeterminate", "merge_head_moved",
+                        "merge_refused_re_enter", "merge_queue_re_enter", "push_failed", "open_pr", "retry_once",
+                        "condition_budget"),
                 Arrays.stream(RetryRule.values()).map(RetryRule::wireName).toList(),
                 "the rule keys should be the specified key list");
     }

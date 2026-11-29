@@ -54,8 +54,10 @@ the plan; the specification places both under the plan's source directory.
 * The `history[]` grows with every acceptance; the plan's archive carries it.
 * The readers accept only the declared members, so a record written before PLAN-V2-129 (2026-11-12) is refused whole:
   an intent carries `capability` on every criterion, an outline `interfaces` and `key_links` on every deliverable, and
-  `metrics.json` `attempt_end` on every task row. The refusal names the member; there is no tolerant reader and no
-  migration, and the format version stays 1 (pre-1.0, amended 2026-11-21 by PLAN-V2-163).
+  `metrics.json` `attempt_end` on every task row. A record that still carries `scope_estimate` on the outline record or
+  `added_dependencies` on a deliverable is refused the same way. The refusal names the member; there is no tolerant
+  reader and no migration, and the format version stays 1 (pre-1.0, amended 2026-11-21 by PLAN-V2-163; amended
+  2026-11-29 by PLAN-V2-209).
 
 == Source
 

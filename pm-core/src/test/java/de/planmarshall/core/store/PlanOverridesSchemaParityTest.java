@@ -12,6 +12,7 @@ package de.planmarshall.core.store;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -20,6 +21,7 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
@@ -83,6 +85,22 @@ class PlanOverridesSchemaParityTest {
                                 .get("enum"))), "the integration variants are the schema's"),
                 () -> assertEquals(Arrays.stream(Channel.values()).map(Channel::wireName).toList(),
                         names(SchemaResource.array(channel.get("enum"))), "the channels are the schema's"));
+    }
+
+    @Test
+    @DisplayName("the server's own write names the server channel the schema lists")
+    void serverChannelIsDeclared() {
+        var properties = SchemaResource.object(SchemaResource.load(SCHEMA).get("properties"));
+        var channel = SchemaResource.object(SchemaResource.object(SchemaResource.object(
+                properties.get("updated_by")).get("properties")).get("channel"));
+
+        assertAll(
+                () -> assertTrue(names(SchemaResource.array(channel.get("enum"))).contains("server"),
+                        "the schema should list the server channel"),
+                () -> assertEquals(Optional.of("server"), Channel.of("server").map(Channel::wireName),
+                        "the type should accept the server channel"),
+                () -> assertEquals(Optional.of("cli"), Channel.of("cli").map(Channel::wireName),
+                        "the kept neighbour should stay accepted"));
     }
 
     @Test
