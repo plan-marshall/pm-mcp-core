@@ -125,3 +125,9 @@ Not surface (R19): `doc/plans/README.adoc`, `doc/Traceability.adoc`, the ADR dir
 ## Write-Boundary
 
 The plan implementing this spec touches only its own repository source, tests and documents. It creates and edits NO file under `.plan/orchestrator/` other than its own `inbox/{sender}-{seq}` message — the orchestrator owns every other ledger write — and reports its outcome through its PR and its inbox message. See `persona-plan-orchestrator/standards/orchestration-model.md` § Ledger Write-Boundary.
+
+## Carried Items of 2026-11-29 (the blurt ingestion, inbox message `blurt-ingestion-2026-11-29-001`; read at `origin/main` `0353aa22`)
+
+The message came from an ingestion session of the documentation repository; the documents are merged (core #667 `c9a2bdd1`, clients #633, docs #212) and the code was not touched. The text below is carried, not decided: the plan's own outline adopts it or names why not. The specification sections it names are the single statement of the target.
+
+- **A re-check only brings a deadline closer (cross-cutting watch item PM-WATCH-GEN-64 of the documentation repository, backlinked from `runtime-lifecycle/02-plan-pause-and-stalled-plans.adoc#overdue-waits`).** The overdue clock of the hold `overdue` is such a bound: it restarts only on an event of what it watches; an observation, a check or a recovery attempt may end it sooner and never later. The guard is a test of a silent peer whose connection stays open, repeatedly observed, reaching its bound on time, with a matched control that restarts once on a real change. Carried here with PLAN-V2-220, which builds the clocks first; re-ground when this plan is un-parked.
