@@ -107,3 +107,7 @@ Binding, like every earlier record: where a claim above and this record disagree
 
 - Claim 1: SubprocessJobRunner.java:560 (verify before a git job) and :1047 (gitMetadataGuard.record(job.projectRoot)) hold, but the verify after the fate is at :1691 (gitMetadataGuard.verify(root) ... reportChange WORKER_END), not :1674.
 - Claim 2: ADR runtime-job/019 names option C (file below the project's store) and "the guard's interface is the seam: a later plan changes only its storage" (Alternatives), but the phrase "accepted because the recovery ends such a worker" is absent (git grep "accepted because" empty); the ADR was reworded by 90505ad2 (#567): "ending the worker does not revert its writes".
+
+## Re-Ground Record of 2026-11-28 (cleanup, forty-seventh run, at `0a47c6ca`, BINDING over any contradicting older text of this spec)
+
+- **Operator decision of 2026-11-28 ("4", the combination):** the git-metadata baseline is PERSISTED OUTSIDE THE PROCESS (covers the restart window) AND ADVANCED after a git job that reports `Unchanged` (covers the false refusal after a legitimate `worktree add` or `push -u`); options 1 and 2 together. This plan is no longer ask-at-refine for that question. No cited file changed since the last re-ground.

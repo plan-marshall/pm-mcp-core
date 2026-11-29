@@ -106,3 +106,7 @@ About 30 existing files plus about 3 new (the helper, its test, an ADR).
 ## Write-Boundary
 
 The plan touches only its own repository source and tests. It creates and edits NO file under `.plan/orchestrator/` other than its own `inbox/{sender}-{seq}` message. See `persona-plan-orchestrator/standards/orchestration-model.md` § Ledger Write-Boundary.
+
+## Re-Ground Record of 2026-11-28 (cleanup, forty-seventh run, at `0a47c6ca`, BINDING over any contradicting older text of this spec)
+
+- **Operator decision of 2026-11-28 ("2"):** `pm-core:tests` gains the mockwebserver test dependency (`de.cuioss.test:cui-test-mockwebserver-junit5`, test scope) so the shared routing helper reaches `pm-runtime`; this is the operator's word of that date for a NEW dependency (CLAUDE.md: never add a dependency without asking). The plan adds it with its version from the parent POM, and amends the dependency list in `CLAUDE.md` (the `cui-test-mockwebserver-junit5` bullet names `pm-provider-sonar` only) in its own pull request. This plan is no longer ask-at-refine for the routing helper.

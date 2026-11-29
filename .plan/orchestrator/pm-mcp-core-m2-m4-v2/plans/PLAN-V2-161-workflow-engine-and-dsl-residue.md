@@ -176,3 +176,8 @@ Read by a read-only leaf at `origin/main` `3ba79c4f96dab1f6954cbaf2b5a7a145f8d45
 Binding, like every earlier record: where a claim above and this record disagree, the record is what is true at the head; the claim bullets are not rewritten. Read by read-only leaves (R21) from the head `origin/main` 115d5987; each contradicted claim is absorbed here (`rescoped: yes`).
 
 - Claim 0: WorkflowEngine.java start(..., store, transaction, history) is :341-350 and a null transaction is a NullPointerException via Objects.requireNonNull :344-345; the IllegalStateException is thrown only by composeStart :1481-1488 (message at :1486) when the creation composition is refused. Anchors :1225-1235, :650-657, :602, :407, :441, :1145-1149 moved (#513, #522, #531, #542, #551).
+
+## Re-Ground Record of 2026-11-28 (cleanup, forty-seventh run, at `0a47c6ca`, BINDING over any contradicting older text of this spec)
+
+- The carried-item line anchors in the files #645 changed (`PlanInstanceComposer`, `CompositionEvent`, `CompositionRules`, `PlanFacts`, `HeaderSchemaCheck`, `HeaderJson`, the workflow files `plan.pmwf` and `per-lane-rework.pmwf`, and their tests) moved: the spec's re-read-at-head rule covers them. Carried item 80: ADR `041-the-cycle-enumeration-is-capped.adoc` is renamed to the NEXT free number of `workflow-verify`, which is now 045 (044 is `the-lane-entries-follow-the-specification`); `workflow-plan/029-the-composition-reads-the-realized-change.adoc` is new.
+- The stale Done-whens of the earlier question are corrected by this plan at its outline (operator pass of 2026-11-28, confidence 82): the Re-Ground Records mark them contradicted and the Prep-ready gate holds the emit until the plan is prepared.

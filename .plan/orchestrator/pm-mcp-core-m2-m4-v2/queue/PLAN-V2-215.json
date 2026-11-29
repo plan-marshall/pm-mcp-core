@@ -2,10 +2,10 @@
   "id": "PLAN-V2-215",
   "slug": "liveness-package-texts-corrections",
   "workstream": "WS-10",
-  "status": "running",
+  "status": "shipped",
   "lane": "runbook",
-  "plan_marshall_plan_id": "",
-  "pr": "",
-  "landing": "",
+  "plan_marshall_plan_id": "rb-v2-215-liveness-package-texts-corrections",
+  "pr": "#651",
+  "landing": "landings/PLAN-V2-215.md",
   "seq": 203
 }
