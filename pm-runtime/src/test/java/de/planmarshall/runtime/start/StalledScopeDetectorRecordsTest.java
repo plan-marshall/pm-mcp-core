@@ -188,22 +188,24 @@ class StalledScopeDetectorRecordsTest {
     @DisplayName("an awaited without its kind, its id or the instant it began is refused")
     void awaitedRefusesMissingValues() {
         var value = awaited();
+        var kind = value.kind();
+        var id = value.id();
+        var since = value.since();
+        var duration = value.duration();
+        var lastObservedChange = value.lastObservedChange();
+        var withoutKind = Awaited.builder().id(id).since(since);
 
         assertAll(
                 () -> assertThrows(NullPointerException.class,
-                        () -> new Awaited(null, value.id(), value.since(), value.duration(),
-                                value.lastObservedChange()),
+                        () -> new Awaited(null, id, since, duration, lastObservedChange),
                         "an awaited needs its kind"),
                 () -> assertThrows(NullPointerException.class,
-                        () -> new Awaited(value.kind(), null, value.since(), value.duration(),
-                                value.lastObservedChange()),
+                        () -> new Awaited(kind, null, since, duration, lastObservedChange),
                         "an awaited needs its id"),
                 () -> assertThrows(NullPointerException.class,
-                        () -> new Awaited(value.kind(), value.id(), null, value.duration(),
-                                value.lastObservedChange()),
+                        () -> new Awaited(kind, id, null, duration, lastObservedChange),
                         "an awaited needs the instant it began"),
-                () -> assertThrows(NullPointerException.class,
-                        () -> Awaited.builder().id(value.id()).since(value.since()).build(),
+                () -> assertThrows(NullPointerException.class, withoutKind::build,
                         "the awaited builder names the missing kind"));
     }
 

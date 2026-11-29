@@ -324,11 +324,12 @@ class StalledScopeDetectorTest {
                 .callPath(callPath)
                 .build();
         callPath.add("finalize.settle");
+        var copied = hold.callPath();
 
         assertAll(
-                () -> assertEquals(List.of("plan.finalize"), hold.callPath(),
+                () -> assertEquals(List.of("plan.finalize"), copied,
                         "the hold must keep its own copy"),
-                () -> assertThrows(UnsupportedOperationException.class, () -> hold.callPath().add("x"),
+                () -> assertThrows(UnsupportedOperationException.class, () -> copied.add("x"),
                         "the copied call path must be unmodifiable"));
     }
 
