@@ -82,9 +82,11 @@ WorkflowStatus ──write──► WorkflowStatusCodec ──bytes──► Sco
 ----
 
 The gaps a fallback records (`gaps[]`, Store Schemas § Gap Record) carry the closed `cause` of the schema file
-`gap-record.schema.json` beside the status document: `baseline_red` is the hand-back of a plan whose pre-merge barrier
-ended `baseline_red_required` with every red required check of `HEAD` covered by a `baseline_red` row of the change
-ledger, and the gap lists the checks and the base commit that shows them red.
+`gap-record.schema.json` beside the status document, and this plan's three values of it: `baseline_red` is the hand-back
+of a plan whose pre-merge barrier ended `baseline_red_required` with every red required check of `HEAD` covered by a
+`baseline_red` row of the change ledger, and the gap lists the checks and the base commit that shows them red;
+`pr_closed` and `pr_merged` are the hand-back of a plan whose pull request was observed closed, or merged without the
+plan's `HEAD`.
 
 === Invariants
 
@@ -2887,7 +2889,7 @@ of the schema counts code points, so the codec counts them too (`codePointCount`
 `PlanOverridesStore` is the reader and writer of `plans/<plan_id>/overrides.json`. The operator writes the document, in
 either client, with the server's own writes as the exception: the start of an `adopt` plan and `finalize.adopt-pr` write
 the pull request's base, and the merge path's gate entry writes a retargeted base, their `updated_by.channel` `server`.
-A write is one act of the operator's:
+The operator's write is one act:
 `write(transaction, values, revision, updatedBy, updatedAt)` reads the current document inside the plan's open
 transaction — the plan lock is held, so no writer can move it before the commit — refuses a revision the document moved
 past with `core.config.SettingsConflict` and the current document, and stages `replace("overrides.json", …)` at the next

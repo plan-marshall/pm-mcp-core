@@ -44,7 +44,7 @@
     "main_sha": {
       "type": "string",
       "pattern": "^[0-9a-f]{40}$",
-      "description": "Base-branch HEAD the plan was created against (git rev-parse origin/<base_branch>); written once by phase-1-init and re-stamped by the sync-baseline and branch-cleanup rebases, by finalize.adopt-pr and by the merge path's gate entry when they observe a retargeted base, and by the rebase onto that base. Absent only before phase-1-init has stamped it, where consumers treat the baseline as unknown; plans are never imported from plan-marshall (PM-MIG-2)."
+      "description": "Base-branch HEAD the plan was created against (git rev-parse origin/<base_branch>); written once by phase-1-init and re-stamped by finalize.adopt-pr and by the merge path's gate entry when they observe a retargeted base, and by every server rebase of the plan branch onto the base: finalize.sync-baseline, finalize.merge-sync, finalize.land-main and replan.integrate-base. Absent only before phase-1-init has stamped it, where consumers treat the baseline as unknown; plans are never imported from plan-marshall (PM-MIG-2)."
     },
     "origin": {
       "type": "object",

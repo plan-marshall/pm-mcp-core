@@ -108,7 +108,7 @@ CompositionResult.@Nullable Refusal refusal) {
          * remedy it.
          */
         BASELINE_RED("baseline_red"),
-        /** The plan's pull request was observed closed at the gate entry; it is left closed and never reopened. */
+        /** The plan's pull request was observed closed; it is left closed and never reopened. */
         PR_CLOSED("pr_closed"),
         /**
          * The pull request was observed merged without the plan's {@code HEAD}; the commits the merge did not carry are
