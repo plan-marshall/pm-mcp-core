@@ -41,7 +41,8 @@ import de.planmarshall.core.queue.QueueTaskRecord.Status;
 /**
  * A task is done exactly once (Model Work § Execute &amp; Submit): the first valid submit closes it, every later call
  * of that generation is {@code stale_entity}, a late call of a replaced generation is {@code generation_fenced}, and a
- * lease survives a restart.
+ * lease survives a restart. The closed record keeps the consultations the server delivered to the task, which the
+ * submit names none of (Model Work § The Result Refers to the Consultation).
  */
 @EnableGeneratorController
 @SuppressWarnings("java:S5778")
@@ -347,7 +348,7 @@ class TaskProtocolSubmitTest {
 
     @Test
     @DisplayName("an answer that arrives before the submit is part of the record")
-    void submitKeepsTheConsultationAnsweredAfterTheWorkersRead(@TempDir Path base) {
+    void submitKeepsTheConsultationAnsweredAfterTheWorkerRead(@TempDir Path base) {
         var locks = new TestLocks();
         var queue = QueueStore.ofProject(base, "project-a", locks);
         queue.create(TaskFixtures.queued("qt-0000000000000001", TaskFixtures.ROLE).build());
