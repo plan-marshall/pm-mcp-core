@@ -128,9 +128,9 @@ public final class RoleGrader {
         var judgeCheck = judgeCheck(plan);
         QualificationRecord.@Nullable JudgeCheckResult judgeCheckResult;
         switch (judgeCheck) {
-            case JudgeCheckOutcome.Checked checked -> judgeCheckResult = checked.result();
-            case JudgeCheckOutcome.Unfit unfit -> {
-                return refused(GradingOutcome.Refused.JUDGE_UNFIT, unfit.detail());
+            case JudgeCheckOutcome.Checked(var result) -> judgeCheckResult = result;
+            case JudgeCheckOutcome.Unfit(var detail) -> {
+                return refused(GradingOutcome.Refused.JUDGE_UNFIT, detail);
             }
         }
         var runs = GradingOffer.runs(plan);
@@ -196,15 +196,15 @@ public final class RoleGrader {
     }
 
     /**
-     * @param record the check that refuses the grading
+     * @param check the check that refuses the grading
      * @return the refusal, its detail naming whether the check failed or has no verdict
      */
-    private static JudgeCheckOutcome unfit(JudgeCheck.Record record) {
-        return new JudgeCheckOutcome.Unfit(record.hasVerdict()
+    private static JudgeCheckOutcome unfit(JudgeCheck.Record check) {
+        return new JudgeCheckOutcome.Unfit(check.hasVerdict()
                 ? "the judge check failed: oracle %s, blind %s, constant baseline %s".formatted(
-                record.oracleAccuracy().toPlainString(), record.blindAccuracy().toPlainString(),
-                record.constantBaseline().toPlainString())
-                : "the judge check has no verdict: %d answer(s) left unscored".formatted(record.unscored()));
+                check.oracleAccuracy().toPlainString(), check.blindAccuracy().toPlainString(),
+                check.constantBaseline().toPlainString())
+                : "the judge check has no verdict: %d answer(s) left unscored".formatted(check.unscored()));
     }
 
     /**
