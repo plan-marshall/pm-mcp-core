@@ -177,7 +177,14 @@ Specification, Stalled Threshold], read from `pm.runtime.stalled-threshold-secon
 `pm-runtime/src/main/resources/de/planmarshall/runtime/start/stalled-scope.properties` when the class loads; a missing
 resource or key fails the load, never defaults.
 `StalledHold`:: The hold: its kind `stalled`, the closed cause `NO_PROGRESS` (`no_progress`), the scope, the state the
-scope rests in, the instant of the last transition or task progress and the idle seconds.
+scope rests in, the instant of the last transition or task progress, the idle seconds, and the scope's position — the
+`call_path` of the Call-Path Breadcrumb (the call-site state ids of the call stack, from the root frame outward; empty
+at the root frame) and the plan instance version in force. It also declares the two shared shapes the hold `overdue`
+fills: `Awaited`, what the scope awaits (its kind `job`, `task`, `wait` or `lease`, the one id that kind gives an object
+to, the instant the wait began, the bound or the expected duration and the last observed change), and `CorrelationIds`,
+the four ids (`transaction_id`, `job_id`, `queue_task_id`, `generation_id`). A stalled scope awaits nothing, so its hold
+carries neither `Awaited` nor `CorrelationIds`: no job, task or generation id of its status would name an object it
+waits for.
 `Activity`:: What the detection found: the hold, or nothing, and its `needs_operator()` count (1 with a hold, 0
 without), which a `needs_operator` summary counts on read.
 `OperatorPort`:: Where the hold is announced: `holdOpened` when an episode begins, `holdReleased` when it clears by
@@ -189,13 +196,16 @@ number fails the load, never defaults.
 A scope is stalled when it has no pending condition, no active job, no active task, and has been idle at least the
 threshold. The detector keeps the open episodes in memory, keyed by project, scope type and scope id: the first
 detection of an episode hands one `AuditEvent.planStalled` record (`transition`, `warning`,
-`details{scope_type, scope_id, state, cause, idle_since, idle_seconds}`,
+`details{scope_type, scope_id, state, cause, idle_since, idle_seconds}`, beside them `call_path` and
+`instance_version` where the scope has them and the correlation ids its status names — of which a stalled scope's
+status names none —
 link:../../../doc/specification/store-schemas/12-machine-stores.adoc#audit-log[Store Schemas Specification, Audit Log,
 Stall records]) to the `AuditSink` and announces the hold; every further detection of the episode appends nothing. A
 detection that finds the scope moved on ends the episode and announces the hold as released. The detector writes no
 store: the status document gains no member, so the stall never reaches a stored or model-facing representation. The
 acts a hold offers are `plan-and-epic-control`'s
-(link:../adr/runtime-start/015-stall-derived-on-read-one-record-per-episode.adoc[ADR 015]).
+(link:../adr/runtime-start/015-stall-derived-on-read-one-record-per-episode.adoc[ADR 015],
+link:../adr/runtime-start/018-the-hold-record-carries-position-awaited-and-correlation-ids.adoc[ADR 018]).
 
 [#_the_audit_chain_seam]
 == The Audit Chain Seam
