@@ -56,9 +56,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
@@ -1103,9 +1101,11 @@ class SubprocessJobRunnerTest {
         /**
          * Waits until the supervision failure of the job is asserted, by retrying the assertion: the record is written
          * on the thread that settles the job, so the assertion on the recorded messages is the barrier and no handler
-         * watches the logger.
+         * watches the logger. The small pause between two attempts keeps the loop off the CPU; S2925 is suppressed
+         * because the test logger offers no latch to wait on.
          */
-        private void awaitSupervisionFailure(JobId jobId) throws InterruptedException {
+        @SuppressWarnings("java:S2925")
+        private void awaitSupervisionFailure() throws InterruptedException {
             var deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
             while (true) {
                 try {
@@ -1150,10 +1150,9 @@ class SubprocessJobRunnerTest {
         }
 
         /** A job that exited 0 and whose parser failed: indeterminate by row 8, the failure logged as it was thrown. */
-        private void assertSettledWithoutFinding(JobId jobId, Throwable failure)
-                throws InterruptedException, ExecutionException, TimeoutException {
+        private void assertSettledWithoutFinding(JobId jobId, Throwable failure) throws InterruptedException {
             var settled = settled(jobId);
-            awaitSupervisionFailure(jobId);
+            awaitSupervisionFailure();
 
             assertAll(
                     () -> assertEquals(Status.ENDED, settled.status(), "the record does not stay running"),
@@ -1190,7 +1189,7 @@ class SubprocessJobRunnerTest {
 
             var cancelled = runner.cancel(jobId, CancelCause.ENGINE_CANCEL);
             var settled = settled(jobId);
-            awaitSupervisionFailure(jobId);
+            awaitSupervisionFailure();
 
             assertAll(
                     () -> assertTrue(cancelled, "the cancel decided the end of the job"),
@@ -1219,7 +1218,7 @@ class SubprocessJobRunnerTest {
 
             var jobId = started(runner.start(git(30, "ok")));
             var settled = settled(jobId);
-            awaitSupervisionFailure(jobId);
+            awaitSupervisionFailure();
 
             assertAll(
                     () -> assertEquals(Status.ENDED, settled.status(),
@@ -1250,7 +1249,7 @@ class SubprocessJobRunnerTest {
                     }, request -> Optional.empty());
 
             var jobId = started(runner.start(git(30, "ok")));
-            awaitSupervisionFailure(jobId);
+            awaitSupervisionFailure();
 
             var stored = jobs.read(jobId).orElseThrow();
             assertAll(

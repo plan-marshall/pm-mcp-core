@@ -79,9 +79,12 @@ class RoutingTest {
     void answersABranchFromTheRequest() {
         var routing = new Routing();
         var target = "/" + word();
-        routing.on("POST", target, request -> "yes".equals(request.getBody().utf8())
-                ? Routing.json(201, "{}")
-                : Routing.json(400, "{}"));
+        routing.on("POST", target, request -> {
+            if ("yes".equals(request.getBody().utf8())) {
+                return Routing.json(201, "{}");
+            }
+            return Routing.json(400, "{}");
+        });
         var dispatcher = routing.dispatcher("/", HttpMethodMapper.POST);
 
         assertAll("the branching answer",
