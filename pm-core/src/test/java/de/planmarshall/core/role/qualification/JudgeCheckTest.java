@@ -138,6 +138,18 @@ class JudgeCheckTest {
     }
 
     @Test
+    @DisplayName("a record with an unscored answer has no verdict and a fully scored one does")
+    void verdictFromTheAnswers() {
+        var withoutVerdict = new Runner(prompt -> FIRST_RIGHT.equals(prompt.itemId())
+                ? Optional.empty()
+                : Optional.of(score(BigDecimal.ONE))).run();
+        var withVerdict = new Runner(JudgeCheckTest::followsReference).run();
+
+        assertFalse(withoutVerdict.hasVerdict(), "an unscored answer leaves the check without a verdict");
+        assertTrue(withVerdict.hasVerdict(), "every answer scored gives the check a verdict");
+    }
+
+    @Test
     @DisplayName("the blind scoring withholds the reference and the oracle scoring carries it")
     void blindWithholdsReference() {
         var runner = new Runner(JudgeCheckTest::followsReference);

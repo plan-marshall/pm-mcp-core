@@ -90,6 +90,24 @@ public final class JudgeCheck {
             }
         }
 
+        /**
+         * @return whether the record carries a verdict: a judge task that closed {@code lost} leaves its answer unscored
+         *         and the check without one
+         */
+        public boolean hasVerdict() {
+            return unscored == 0;
+        }
+
+        /**
+         * @param digest         the judge's current qualification digest
+         * @param corpusRevision the shipped corpus revision
+         * @return whether the record is bound to this judge and corpus: its digest and revision are current, so the
+         *         record — with or without a verdict — speaks for this grading
+         */
+        public boolean current(String digest, String corpusRevision) {
+            return qualificationDigest().equals(digest) && corpusRevision().equals(corpusRevision);
+        }
+
         private static void require(BigDecimal value, String field) {
             Objects.requireNonNull(value, field);
             if (value.signum() < 0 || value.compareTo(BigDecimal.valueOf(100)) > 0) {

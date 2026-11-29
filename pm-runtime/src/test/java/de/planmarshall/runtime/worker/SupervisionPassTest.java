@@ -201,7 +201,7 @@ class SupervisionPassTest {
             var attempt = openTasks.get(asked);
             return attempt == null ? Optional.<WorkerTaskActivity.TaskActivity>empty()
                     : Optional.of(new WorkerTaskActivity.TaskActivity(attempt, role.artifact(), Set.of(), null,
-                            unplannedChanges));
+                    unplannedChanges));
         }).anyTimes();
         replay(mock);
         return mock;
@@ -1188,7 +1188,7 @@ class SupervisionPassTest {
         var entries = journal.entries(task);
         assertAll(
                 () -> assertEquals(List.of(ActivityEntry.Kind.TEXT, ActivityEntry.Kind.TEXT, ActivityEntry.Kind.TEXT,
-                        ActivityEntry.Kind.ATTEMPT_END), entries.stream().map(ActivityEntry::kind).toList(),
+                                ActivityEntry.Kind.ATTEMPT_END), entries.stream().map(ActivityEntry::kind).toList(),
                         "the tail precedes the one attempt end"),
                 () -> assertEquals(List.of(first, tail.get(0), tail.get(1)),
                         entries.stream().filter(entry -> entry.kind() == ActivityEntry.Kind.TEXT)

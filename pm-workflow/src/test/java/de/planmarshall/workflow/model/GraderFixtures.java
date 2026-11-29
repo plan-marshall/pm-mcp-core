@@ -243,6 +243,47 @@ final class GraderFixtures {
     }
 
     /**
+     * @param corpusRevision the corpus revision the record is bound to
+     * @return a failing judge check record bound to the fixture judge's digest: the oracle sits at zero
+     */
+    static JudgeCheck.Record failingJudgeCheck(String corpusRevision) {
+        var passing = passingJudgeCheck();
+        return JudgeCheck.Record.builder()
+                .qualificationDigest(passing.qualificationDigest())
+                .harness(passing.harness())
+                .model(passing.model())
+                .corpusRevision(corpusRevision)
+                .oracleAccuracy(BigDecimal.ZERO)
+                .blindAccuracy(passing.blindAccuracy())
+                .constantBaseline(passing.constantBaseline())
+                .unscored(0)
+                .checkedAt(passing.checkedAt())
+                .items(passing.items())
+                .build();
+    }
+
+    /**
+     * @param corpusRevision the corpus revision the record is bound to
+     * @return a check record bound to the fixture judge's digest and that revision with one answer unscored: its
+     *         figures pass, so only the missing verdict can refuse a grading
+     */
+    static JudgeCheck.Record verdictlessJudgeCheck(String corpusRevision) {
+        var passing = passingJudgeCheck();
+        return JudgeCheck.Record.builder()
+                .qualificationDigest(passing.qualificationDigest())
+                .harness(passing.harness())
+                .model(passing.model())
+                .corpusRevision(corpusRevision)
+                .oracleAccuracy(passing.oracleAccuracy())
+                .blindAccuracy(passing.blindAccuracy())
+                .constantBaseline(passing.constantBaseline())
+                .unscored(1)
+                .checkedAt(passing.checkedAt())
+                .items(passing.items())
+                .build();
+    }
+
+    /**
      * @param role      the graded role
      * @param items     the corpus items
      * @param judge     the judge configuration
@@ -362,13 +403,22 @@ final class GraderFixtures {
     /** The scripted judge, which scores against the reference like a good instrument. */
     static final class Judge implements JudgeScorer {
 
-        private final List<JudgePrompt> prompts = new ArrayList<>();
-        private Function<JudgePrompt, Optional<BigDecimal>> score =
+        /** The default scoring: a judge that follows the reference. */
+        private static final Function<JudgePrompt, Optional<BigDecimal>> FOLLOWS_REFERENCE =
                 prompt -> Optional.of(prompt.reference() == null ? BigDecimal.ZERO
                         : prompt.reference().equals(prompt.answer()) ? BigDecimal.ONE : BigDecimal.ZERO);
 
+        private final List<JudgePrompt> prompts = new ArrayList<>();
+        private Function<JudgePrompt, Optional<BigDecimal>> score = FOLLOWS_REFERENCE;
+
         Judge scores(Function<JudgePrompt, Optional<BigDecimal>> score) {
             this.score = score;
+            return this;
+        }
+
+        /** @return the judge scoring against the reference again, as it does until a test scripts another answer */
+        Judge followsReference() {
+            this.score = FOLLOWS_REFERENCE;
             return this;
         }
 

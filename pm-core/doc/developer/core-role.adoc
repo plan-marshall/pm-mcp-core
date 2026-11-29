@@ -236,10 +236,12 @@ denominator and never in a numerator. `Scoring` scores a closed item against its
 control is right only when it reports nothing) and decides whether a rubric score reaches the item's pass threshold.
 `JudgeInstrumentCheck` runs the judge twice per judge-topic item — oracle and blind, with the reference withheld from
 the blind prompt — and records the two accuracies and the baseline; `JudgeCheck.Verdict.of` passes only when the
-oracle exceeds the baseline and the blind accuracy by the margin and nothing is unscored. The check blocks no grading:
-the role grading records its result (`JudgeCheckResult.PASSED` or `FAILED`) in the qualification record and runs either
-way, and a corpus without a `judge/` item records no result at all, so `GradingOutcome.Refused` declares no refusal on
-the check. The conformance harness keeps its own `judge_unchecked` refusal.
+oracle exceeds the baseline and the blind accuracy by the margin and nothing is unscored. While the corpus holds the
+topic `judge/` the check gates the grading: a check that failed, and one without a verdict (an answer left unscored,
+`JudgeCheck.Record.hasVerdict()`), refuse it with `GradingOutcome.Refused.JUDGE_UNFIT` and write no qualification
+record; the grading never runs such a check again, the caller does. A stored check that is stale for the judge's digest
+or the corpus revision is measured by the next grading, and a corpus without a `judge/` item runs no check and records no
+result at all. The conformance harness keeps its own `judge_unchecked` refusal.
 
 == Invariants and Failure Modes
 
@@ -267,7 +269,8 @@ steward, the catalogue precedence), `RoleDigestTest` (the digest table), `Effect
 the context-budget and idle fallbacks, the off-track defaults), `ShippedRolesTest` (the classpath reader and the
 reserved file), `QualificationCheckTest` (the validity matrix, the level change, the baseline and the warm downgrade),
 `ConstantBaselineTest`, `RoleTopicsTest`, `ScoringTest`, `JudgeCheckTest` (the oracle and blind accuracies, the lost
-judge task, the stale record), `QualificationRecordCodecTest`, `QualificationRecordStoreTest` and
+judge task, the stale record, the verdict a record carries from its answers), `QualificationRecordCodecTest`,
+`QualificationRecordStoreTest` and
 `QualificationSchemaParityTest` (the two grading schema files, their members, enumerations and the validity of the
 written documents: the judge-check record as written, and the qualification record with its topic mark and its optional
 judge check).
