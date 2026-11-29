@@ -1,0 +1,100 @@
+= ADR 018: The Hold Record Carries the Position, the Awaited Shape and the Correlation Ids
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-11-29
+
+== Context
+
+The hold record of the State Catalogue lists, beside the hold's id, kind, cause, since and what was tried, the
+`awaited` of a scope that awaits something, the scope's position (`state`, `call_path`, `instance_version`) and the
+correlation ids that apply
+(link:../../../../doc/specification/state-catalogue/01-conventions-generic-conditions.adoc#holds[State Catalogue
+Specification, Holds and Their Acts]). The runtime's hold `stalled` carried the scope, the state, the closed cause and
+the idle span only, and its one `plan_stalled` record carried the same. The store schema of that record names the
+details `scope_type`, `scope_id`, `state`, `cause`, `idle_since` and `idle_seconds`, the correlation ids that apply,
+and, for the hold `overdue` alone, `awaited`
+(link:../../../../doc/specification/store-schemas/12-machine-stores.adoc#audit-log[Store Schemas Specification, Audit
+Log, Stall and overdue records]). It names neither `call_path` nor `instance_version` for that record, although the
+hold record of the State Catalogue carries both. Two choices were therefore open: the form of `call_path`, and whether the
+`plan_stalled` record carries the whole hold record or what the specification lists — a nested `awaited` as an audit
+detail would need `AuditRecord` and `AuditCodec` to admit a nested object, which they do not (they admit a string, an
+integer, a boolean and a list of strings).
+
+== Decision
+
+link:015-stall-derived-on-read-one-record-per-episode.adoc[ADR 015] records the hold `stalled` as
+derived on read with one record per episode; this decision extends that hold and that record and changes none of its
+rules.
+
+1. `call_path` takes the form of the Call-Path Breadcrumb of the Hypermedia Format Specification: the call-site state ids
+   (`callerStateId`) of the scope's call stack, from the root frame outward, an empty list at the root frame
+   (link:../../../../doc/specification/hypermedia-format/01-representation-and-link-forms.adoc#call-path-breadcrumb[Hypermedia
+   Format Specification, Call-Path Breadcrumb]). The hold carries it as a list, so a stalled epic and a plan resting at
+   the root frame carry the empty path, and the record leaves the detail out for them.
+2. The `plan_stalled` record carries what the specification lists — `scope_type`, `scope_id`, `state`, `cause`,
+   `idle_since`, `idle_seconds` — extended by `call_path` and `instance_version` where the scope has them and by the
+   correlation ids the status names:
+   `transaction_id`, `job_id`, `queue_task_id` and `generation_id`, an id only when the status names the object it
+   identifies. It carries no `awaited`. `transaction_id` is the id this record carries in the audit log, unique per
+   record and not the transaction of the transition that caused the stall: the reader of the log drops a record whose
+   id it has already seen, so a stall record that repeated the transition's id would be dropped with it. The
+   specification's listing of the key among the record's correlation ids is therefore read as this one id, and the
+   plan that first has a transition's transaction to correlate records the difference.
+3. The `awaited` shape and the correlation ids are two records of `runtime.start` shared with the hold `overdue` of the
+   same package: `Awaited` (its kind `job`, `task`, `wait` or `lease`, the one id that kind gives an object to, the
+   instant the wait began, the bound or the expected duration and the last observed change) and `CorrelationIds` (the
+   four ids, each absent where the status names none). The hold `stalled` declares both and populates neither. The wire
+   keys of an `awaited` are `kind`, `id`, `since`, `duration` and `last_change`, so the component that holds the last is
+   `lastObservedChange`; the wire name of a kind is the value `Awaited.Kind.wireName()` returns.
+4. The bound or the expected duration inside an `Awaited` is a plain nullable member, `duration`, filled by whoever
+   opens the hold. Its source for an awaited primitive is the awaiting primitives' bound table (the operator's decision
+   L1 of 2026-11-28, the work package `awaiting-bounds`); this plan declares the member and wires no lookup, and calls
+   nothing of `core.spi`.
+
+== Alternatives Considered
+
+1. *The plan history's `call_path`* — the `subworkflow_id` of every frame, bottom to top
+   (link:../../../../pm-core/src/main/resources/de/planmarshall/core/store/history-line.schema.json[history-line
+   schema]). _Rejected_: that is the stored history line's form, not the one the operator's clients render; the only
+   specification text that defines a `call_path` shown to an operator is the Call-Path Breadcrumb, and a path of
+   call-site state ids names where the scope rests, which is what the position is for.
+2. *The record carries `awaited` too* — the work package's task text names it. _Rejected_: a stalled scope awaits
+   nothing by definition (`awaitsNoEvent` in the detector's terms), so the detail would always be absent; and a nested
+   object needs `AuditRecord` and `AuditCodec` widened with a test each, for a member that is never written. `awaited`
+   stays a member of the hold, and its nested encoding belongs to `plan_overdue`, where the specification puts it.
+3. *One parameter object for the position and the correlation ids* in the factory of the record. _Rejected_: the four
+   ids apply independently and a grouping type in `core.service` would mirror `runtime.start`'s shape across the module
+   boundary; the factory takes one argument per detail, and its declaration states that reason for the parameter count.
+4. *Read the bound inside the hold*. _Rejected_: the bound table is another plan's; naming the member as the seam is
+   this plan's decision, and a lookup here would call into `core.spi` ahead of the plan that owns the table.
+
+== Consequences
+
+* No stored format changes: `details` is an open object in `audit-record.schema.json`, so no `format_version` moves and
+  `AuditSchemaParityTest` stays the schema's existing reader.
+* A changed `call_path` within one open episode appends no second record: the record is decided by the episode, not by
+  the path a read carries.
+* `Awaited` and `CorrelationIds` are built ahead of their first producer; the hold `overdue` of the work package
+  `stall-clocks-and-overdue-waits` (tasks 3 and 4) fills them, and the nested encoding of `awaited` in an audit detail
+  is that plan's.
+* The `plan_stalled` factory carries twelve arguments, one per detail it writes; Sonar's `java:S107` is suppressed at
+  the declaration with that reason beside it.
+* The detector passes no correlation id when it writes the record, because it leaves them absent on the hold; the plan
+  that populates them passes them then.
+
+== Source
+
+* Plan spec `PLAN-V2-219` of the epic `pm-mcp-core-m2-m4-v2`
+* link:../../../../doc/specification/state-catalogue/01-conventions-generic-conditions.adoc#holds[State Catalogue
+  Specification, Holds and Their Acts]
+* link:../../../../doc/specification/store-schemas/12-machine-stores.adoc#audit-log[Store Schemas Specification, Audit
+  Log, Stall and overdue records]
+* link:../../../../doc/specification/hypermedia-format/01-representation-and-link-forms.adoc#call-path-breadcrumb[Hypermedia
+  Format Specification, Call-Path Breadcrumb]
+* Work package link:../../../../doc/plans/stall-clocks-and-overdue-waits.adoc[`stall-clocks-and-overdue-waits`], task 1

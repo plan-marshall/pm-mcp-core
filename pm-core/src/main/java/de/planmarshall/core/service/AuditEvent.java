@@ -246,6 +246,24 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
     /** The detail of a stall record that holds the seconds since that instant. */
     public static final String DETAIL_IDLE_SECONDS = "idle_seconds";
 
+    /**
+     * The detail of a stall record that lists the call-site state ids of the scope's call stack, from the root frame
+     * outward; left out at the root frame.
+     */
+    public static final String DETAIL_CALL_PATH = "call_path";
+
+    /**
+     * The detail of a stall record that holds the plan instance version in force; left out for an epic and for a plan
+     * that composed none.
+     */
+    public static final String DETAIL_INSTANCE_VERSION = "instance_version";
+
+    /** The detail of a stall record that names the job the scope awaits; left out when the scope awaits none. */
+    public static final String DETAIL_JOB_ID = "job_id";
+
+    /** The detail of a stall record that names the queue task the scope awaits; left out when it awaits none. */
+    public static final String DETAIL_QUEUE_TASK_ID = "queue_task_id";
+
     /** The name of the transaction id argument, as a null check reports it. */
     private static final String TRANSACTION_ID_ARGUMENT = "transactionId";
 
@@ -347,20 +365,35 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
 
     /**
      * The one {@code plan_stalled} record of a stall episode (PM-ARCH-8; Store Schemas § Audit Log, Stall records): a
-     * {@code transition} record with outcome {@code warning}, the scope, the state the scope rests in, the closed cause
-     * and the idle span. It is operator and metrics data only and never part of a model-facing representation.
+     * {@code transition} record with outcome {@code warning}, the scope, the state the scope rests in, the closed cause,
+     * the idle span, the scope's position and the correlation ids the scope's status names. It is operator and metrics
+     * data only and never part of a model-facing representation.
      *
-     * @param scopeType   the type of the scope, {@code plan} or {@code epic}
-     * @param scopeId     the id of the plan or epic
-     * @param state       the state the scope rests in
-     * @param cause       the closed cause of the stall
-     * @param idleSince   the instant of the last transition or task progress
-     * @param idleSeconds the seconds since that instant
+     * @param scopeType       the type of the scope, {@code plan} or {@code epic}
+     * @param scopeId         the id of the plan or epic
+     * @param state           the state the scope rests in
+     * @param cause           the closed cause of the stall
+     * @param idleSince       the instant of the last transition or task progress
+     * @param idleSeconds     the seconds since that instant
+     * @param callPath        the call-site state ids of the scope's call stack, from the root frame outward; empty at
+     *                        the root frame, which leaves the detail out
+     * @param instanceVersion the plan instance version in force, {@code null} for an epic or a plan that composed none
+     * @param transactionId   the id this one stall record carries in the audit log, unique per record and distinct
+     *                        from the transaction of the transition that caused the stall, because the reader of the
+     *                        log drops a record whose id it has already seen; {@code null} when the caller issues none
+     * @param jobId           the job the scope awaits, {@code null} when it awaits none
+     * @param queueTaskId     the queue task the scope awaits, {@code null} when it awaits none
+     * @param generationId    the worker generation the scope awaits, {@code null} when it awaits none
      * @return the record of the stall
-     * @throws NullPointerException if a component is {@code null}
+     * @throws NullPointerException if a required component is {@code null}
      */
+    // java:S107 does not apply: the factory writes one detail per member of the hold record the specification lists,
+    // one argument per detail, so a grouping type would hide which detail a caller sets.
+    @SuppressWarnings("java:S107")
     public static AuditEvent planStalled(String scopeType, String scopeId, String state, String cause,
-            Instant idleSince, long idleSeconds) {
+            Instant idleSince, long idleSeconds, List<String> callPath, @Nullable Integer instanceVersion,
+            @Nullable String transactionId, @Nullable String jobId, @Nullable String queueTaskId,
+            @Nullable String generationId) {
         var details = new LinkedHashMap<String, Object>();
         details.put(DETAIL_SCOPE_TYPE, Objects.requireNonNull(scopeType, "scopeType"));
         details.put(DETAIL_SCOPE_ID, Objects.requireNonNull(scopeId, "scopeId"));
@@ -368,6 +401,15 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
         details.put(DETAIL_CAUSE, Objects.requireNonNull(cause, DETAIL_CAUSE));
         details.put(DETAIL_IDLE_SINCE, Objects.requireNonNull(idleSince, "idleSince").toString());
         details.put(DETAIL_IDLE_SECONDS, idleSeconds);
+        var path = List.copyOf(Objects.requireNonNull(callPath, "callPath"));
+        if (!path.isEmpty()) {
+            details.put(DETAIL_CALL_PATH, path);
+        }
+        putIfPresent(details, DETAIL_INSTANCE_VERSION, instanceVersion);
+        putIfPresent(details, DETAIL_TRANSACTION_ID, transactionId);
+        putIfPresent(details, DETAIL_JOB_ID, jobId);
+        putIfPresent(details, DETAIL_QUEUE_TASK_ID, queueTaskId);
+        putIfPresent(details, DETAIL_GENERATION_ID, generationId);
         return new AuditEvent(PLAN_STALLED, CATEGORY_TRANSITION, OUTCOME_WARNING, details);
     }
 
@@ -589,6 +631,13 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
         return new AuditEvent(event, CATEGORY_OPERATOR, OUTCOME_SUCCEEDED,
                 Map.of(DETAIL_PROJECT_ID, Objects.requireNonNull(projectId, PROJECT_ID_ARGUMENT),
                         DETAIL_TRANSACTION_ID, Objects.requireNonNull(transactionId, TRANSACTION_ID_ARGUMENT)));
+    }
+
+    /** Puts a detail only where the scope has the value: an absent member is no {@code null} value. */
+    private static <T> void putIfPresent(Map<String, Object> details, String key, @Nullable T value) {
+        if (value != null) {
+            details.put(key, value);
+        }
     }
 
     /**

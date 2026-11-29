@@ -11,6 +11,7 @@ package de.planmarshall.runtime.start;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Queue;
@@ -131,27 +132,37 @@ public final class StalledScopeDetector {
     }
 
     /**
-     * The hold {@code stalled} of a scope, derived on read with its cause and the idle span.
+     * The hold {@code stalled} of a scope, derived on read with its cause, the idle span and the scope's position.
      *
-     * @param scopeType   the type of the scope: plan or epic
-     * @param scopeId     the id of the plan or epic
-     * @param state       the state the scope rests in
-     * @param cause       why the scope is stalled
-     * @param idleSince   the instant of the last transition or task progress
-     * @param idleSeconds the seconds since that instant
+     * @param scopeType       the type of the scope: plan or epic
+     * @param scopeId         the id of the plan or epic
+     * @param state           the state the scope rests in
+     * @param cause           why the scope is stalled
+     * @param idleSince       the instant of the last transition or task progress
+     * @param idleSeconds     the seconds since that instant
+     * @param callPath        the call-site state ids of the scope's call stack, from the root frame outward; empty at
+     *                        the root frame
+     * @param instanceVersion the plan instance version in force; {@code null} for an epic and for a plan that composed
+     *                        none
+     * @param awaited         what the scope awaits; {@code null} for every hold this detector opens, whose scope awaits
+     *                        nothing
+     * @param correlationIds  the ids of the objects the scope awaits; {@code null} for every hold this detector opens,
+     *                        whose status names none of them
      * @since 0.1
      */
     @Builder
     public record StalledHold(AuditRecord.Scope scopeType, String scopeId, String state, Cause cause, Instant idleSince,
-    long idleSeconds) {
+    long idleSeconds, List<String> callPath, @Nullable Integer instanceVersion, @Nullable Awaited awaited,
+    @Nullable CorrelationIds correlationIds) {
 
-        /** @throws NullPointerException if a component is {@code null} */
+        /** @throws NullPointerException if a required component is {@code null} */
         public StalledHold {
             Objects.requireNonNull(scopeType, "scopeType");
             Objects.requireNonNull(scopeId, "scopeId");
             Objects.requireNonNull(state, "state");
             Objects.requireNonNull(cause, "cause");
             Objects.requireNonNull(idleSince, "idleSince");
+            callPath = List.copyOf(Objects.requireNonNull(callPath, "callPath"));
         }
 
         /** The kind of every hold this detector opens. */
@@ -219,13 +230,14 @@ public final class StalledScopeDetector {
                 .cause(Cause.NO_PROGRESS)
                 .idleSince(status.updatedAt())
                 .idleSeconds(idleSeconds)
+                .callPath(callPath(status))
+                .instanceVersion(status.instanceVersion())
                 .build();
         stalled.compute(key, (ignored, previous) -> {
             if (previous != null && !status.updatedAt().isAfter(previous.hold().idleSince())) {
                 return previous;
             }
-            auditSink.append(AuditEvent.planStalled(hold.scopeType().wireName(), hold.scopeId(), hold.state(),
-                    hold.cause().wireName(), hold.idleSince(), hold.idleSeconds()));
+            auditSink.append(stallRecord(hold));
             if (previous != null) {
                 pendingReleases.computeIfAbsent(key, ignoredKey -> new ConcurrentLinkedQueue<>())
                         .add(previous.hold());
@@ -294,6 +306,21 @@ public final class StalledScopeDetector {
         private Episode {
             Objects.requireNonNull(hold, "hold");
         }
+    }
+
+    /**
+     * @return the one {@code plan_stalled} record of an episode, with the position the hold carries and without the
+     *         correlation ids, which the status of a stalled scope names none of
+     */
+    private static AuditEvent stallRecord(StalledHold hold) {
+        return AuditEvent.planStalled(hold.scopeType().wireName(), hold.scopeId(), hold.state(),
+                hold.cause().wireName(), hold.idleSince(), hold.idleSeconds(), hold.callPath(),
+                hold.instanceVersion(), null, null, null, null);
+    }
+
+    /** @return the call-site state ids of the scope's call stack, from the root frame outward */
+    private static List<String> callPath(WorkflowStatus status) {
+        return status.callStack().stream().map(WorkflowStatus.CallFrame::callerStateId).toList();
     }
 
     /** @return whether a scope of that type can stall at all: a plan or an epic, never the workspace */
