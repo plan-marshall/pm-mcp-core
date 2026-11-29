@@ -20,7 +20,8 @@ the idle span only, and its one `plan_stalled` record carried the same. The stor
 details `scope_type`, `scope_id`, `state`, `cause`, `idle_since` and `idle_seconds`, the correlation ids that apply,
 and, for the hold `overdue` alone, `awaited`
 (link:../../../../doc/specification/store-schemas/12-machine-stores.adoc#audit-log[Store Schemas Specification, Audit
-Log, Stall and overdue records]). Two choices were therefore open: the form of `call_path`, and whether the
+Log, Stall and overdue records]). It names neither `call_path` nor `instance_version` for that record, although the
+hold record of the State Catalogue carries both. Two choices were therefore open: the form of `call_path`, and whether the
 `plan_stalled` record carries the whole hold record or what the specification lists — a nested `awaited` as an audit
 detail would need `AuditRecord` and `AuditCodec` to admit a nested object, which they do not (they admit a string, an
 integer, a boolean and a list of strings).

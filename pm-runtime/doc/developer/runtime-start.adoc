@@ -183,8 +183,8 @@ at the root frame) and the plan instance version in force. It also declares the 
 fills: `Awaited`, what the scope awaits (its kind `job`, `task`, `wait` or `lease`, the one id that kind gives an object
 to, the instant the wait began, the bound or the expected duration and the last observed change), and `CorrelationIds`,
 the four ids (`transaction_id`, `job_id`, `queue_task_id`, `generation_id`). A stalled scope awaits nothing, so its hold
-carries neither `Awaited` nor `CorrelationIds`: no job, task or generation id of its status would name an object it
-waits for.
+carries no `Awaited`; and its status names none of the objects the ids identify — no job, task or generation it waits
+for, and no transaction of its last transition — so it carries no `CorrelationIds` either.
 `Activity`:: What the detection found: the hold, or nothing, and its `needs_operator()` count (1 with a hold, 0
 without), which a `needs_operator` summary counts on read.
 `OperatorPort`:: Where the hold is announced: `holdOpened` when an episode begins, `holdReleased` when it clears by

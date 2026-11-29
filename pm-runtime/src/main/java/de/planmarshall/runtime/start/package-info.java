@@ -101,7 +101,8 @@
  * another kind. The hold carries the scope's position — the call path of the scope's call stack from the root frame
  * outward and the plan instance version in force — and declares the shared shapes {@link
  * de.planmarshall.runtime.start.Awaited} and {@link de.planmarshall.runtime.start.CorrelationIds} that the hold
- * {@code overdue} fills; a stalled scope awaits nothing, so its hold populates neither. The hold is never stored; its
+ * {@code overdue} fills; a stalled scope awaits nothing and its status names none of the objects the shapes identify,
+ * so its hold populates neither. The hold is never stored; its
  * first detection in an episode hands one {@code plan_stalled} audit record over, which carries the position and the
  * correlation ids its status names, and announces the hold, a detection that finds the scope moved on announces the
  * report {@code plan.hold_released}, and the hold's count is what a {@code needs_operator} summary counts on read.
