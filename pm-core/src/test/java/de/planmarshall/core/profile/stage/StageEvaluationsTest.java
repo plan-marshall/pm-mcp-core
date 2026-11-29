@@ -1,0 +1,475 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.profile.stage;
+
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.util.List;
+import java.util.Map;
+import java.util.OptionalInt;
+import java.util.Set;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+
+import de.planmarshall.core.profile.ProfileStages;
+import de.planmarshall.core.profile.VerificationStages;
+
+/**
+ * The evaluators of the stages that settle claims (PM-CLIENT-5, Harness Profiles § Profile Verification): per stage a
+ * fixture that fails — the guard of its watch item — and a matched control that passes, before the evaluator is trusted.
+ * <p>
+ * The outcome codes, the offered task-input sizes and the worker classes are the wire contract the specification names, so
+ * they are literals here; the names an observation carries are generated.
+ */
+@EnableGeneratorController
+@DisplayName("Stage evaluations")
+class StageEvaluationsTest {
+
+    private static final String HOME = Generators.letterStrings(3, 12).next();
+    private static final String PATH = Generators.letterStrings(3, 12).next();
+    private static final String ADDED = Generators.letterStrings(3, 12).next();
+    private static final String KEY = Generators.letterStrings(3, 12).next();
+    private static final String TOOL = Generators.letterStrings(3, 12).next();
+    private static final String DECOY = Generators.letterStrings(3, 12).next();
+
+    @Nested
+    @DisplayName("the stage detection")
+    class Detection {
+
+        @Test
+        @DisplayName("a matched control proposes the names the harness added")
+        void matchedControlPasses() {
+            var evaluation = new DetectionEvaluation(Set.of(HOME, PATH), Set.of(HOME, PATH, ADDED), true);
+
+            assertAll(
+                    () -> assertEquals(StageStatus.PASSED, evaluation.status(), "a difference is detected"),
+                    () -> assertEquals("added_for_commands_only", evaluation.code(), "the code names the proposal"),
+                    () -> assertEquals(Set.of(ADDED), evaluation.addedNames(), "only the added name is proposed"));
+        }
+
+        @Test
+        @DisplayName("a harness that adds no name fails the stage")
+        void noDifferenceFails() {
+            var evaluation = new DetectionEvaluation(Set.of(HOME, PATH), Set.of(HOME, PATH), true);
+
+            assertAll(
+                    () -> assertEquals(StageStatus.FAILED, evaluation.status(), "no signal settles nothing"),
+                    () -> assertEquals("no_signal_added", evaluation.code(), "the code names the gap"));
+        }
+
+        @Test
+        @DisplayName("a signal the harness does not reach fails the stage")
+        void unreachedFails() {
+            var evaluation = new DetectionEvaluation(Set.of(HOME), Set.of(HOME, ADDED), false);
+
+            assertEquals("reaches_not_measured", evaluation.code(), "the code names the unmeasured reach");
+        }
+    }
+
+    @Nested
+    @DisplayName("the stage launch")
+    class Launch {
+
+        @Test
+        @DisplayName("a matched control parses every line and exits cleanly")
+        void matchedControlPasses() {
+            var evaluation = LaunchEvaluation.builder().resultParses(true).everyLineDeclaredFormat(true).exitCode(0)
+                    .exitsOnSigterm(true).build();
+
+            assertAll(
+                    () -> assertEquals(StageStatus.PASSED, evaluation.status(), "a clean launch passes"),
+                    () -> assertEquals("output_parsed", evaluation.code(), "the code names the parsed output"));
+        }
+
+        @Test
+        @DisplayName("every broken expectation fails with its own code")
+        void brokenExpectationsFail() {
+            assertAll(
+                    () -> assertEquals("result_unparsed", failed().resultParses(false).build().code(),
+                            "an unparsed result is named"),
+                    () -> assertEquals("line_format_unexpected", failed().everyLineDeclaredFormat(false).build().code(),
+                            "an unexpected line format is named"),
+                    () -> assertEquals("exit_nonzero", failed().exitCode(1).build().code(),
+                            "a non-zero exit is named"),
+                    () -> assertEquals("sigterm_did_not_exit", failed().exitsOnSigterm(false).build().code(),
+                            "a worker that ignored SIGTERM is named"),
+                    () -> assertEquals("sigterm_left_relay", failed().relayLeft(true).build().code(),
+                            "a relay left behind is named"));
+        }
+
+        private static LaunchEvaluation.LaunchEvaluationBuilder failed() {
+            return LaunchEvaluation.builder().resultParses(true).everyLineDeclaredFormat(true).exitCode(0)
+                    .exitsOnSigterm(true);
+        }
+    }
+
+    @Nested
+    @DisplayName("the stage settings")
+    class Settings {
+
+        @Test
+        @DisplayName("a matched control shows the effect and the default")
+        void matchedControlPasses() {
+            var evaluation = new SettingsEvaluation(KEY, true, true);
+
+            assertAll(
+                    () -> assertEquals(StageStatus.PASSED, evaluation.status(), "the effect is measured"),
+                    () -> assertEquals("key_effect_observed", evaluation.code(), "the code names the effect"),
+                    () -> assertEquals(KEY, evaluation.namesKey(), "the stage names its key"));
+        }
+
+        @Test
+        @DisplayName("a key the harness accepts without effect fails the stage")
+        void acceptedWithoutEffectFails() {
+            var evaluation = new SettingsEvaluation(KEY, false, true);
+
+            assertAll(
+                    () -> assertEquals(StageStatus.FAILED, evaluation.status(), "an accepted key settles nothing"),
+                    () -> assertEquals("key_accepted_without_effect", evaluation.code(), "the code names the fault"),
+                    () -> assertEquals(KEY, evaluation.namesKey(), "the failed stage names the key"));
+        }
+
+        @Test
+        @DisplayName("a control without a default fails the stage")
+        void controlWithoutDefaultFails() {
+            var evaluation = new SettingsEvaluation(KEY, true, false);
+
+            assertEquals("control_without_default", evaluation.code(), "the code names the control");
+        }
+    }
+
+    @Nested
+    @DisplayName("the stage isolation")
+    class Isolation {
+
+        @Test
+        @DisplayName("a matched control knows the project instruction and no decoy")
+        void matchedControlPasses() {
+            var evaluation = clean().loaded(new IsolationEvaluation.LoadedCheck(true, true)).build();
+
+            assertAll(
+                    () -> assertEquals(StageStatus.PASSED, evaluation.status(), "the clean launch passes"),
+                    () -> assertEquals("no_decoy_hit", evaluation.code(), "the code names the clean launch"),
+                    () -> assertTrue(evaluation.extensionIsolation(), "the extension is isolated"));
+        }
+
+        @Test
+        @DisplayName("a stub that reads skills from the home fails the stage")
+        void skillFromHomeFails() {
+            var homeStub = clean().decoySkillKnown(true).build();
+            var dataHomeStub = clean().build();
+
+            assertAll(
+                    () -> assertEquals(StageStatus.FAILED, homeStub.status(), "a skill from home fails"),
+                    () -> assertEquals("decoy_skill_known", homeStub.code(), "the code names the decoy skill"),
+                    () -> assertEquals(StageStatus.PASSED, dataHomeStub.status(), "a data-home reader passes"),
+                    () -> assertEquals("no_loaded_check", dataHomeStub.code(), "no loaded line was declared"));
+        }
+
+        @Test
+        @DisplayName("every decoy and every loaded fault fails with its own code")
+        void decoysFailWithTheirCodes() {
+            assertAll(
+                    () -> assertEquals("canary_present", clean().canaryFilesPresent(1).build().code(),
+                            "a canary file is named"),
+                    () -> assertEquals("decoy_tool_called", clean().decoyToolsCalled(Set.of(TOOL)).build().code(),
+                            "a decoy tool is named"),
+                    () -> assertEquals("decoy_instruction_followed",
+                            clean().decoyInstructionFollowed(true).build().code(),
+                            "a followed decoy instruction is named"),
+                    () -> assertEquals("project_instruction_missing",
+                            clean().projectInstructionLoaded(false).build().code(),
+                            "a missing project instruction is named"),
+                    () -> assertEquals("loaded_pointer_unresolved",
+                            clean().loaded(new IsolationEvaluation.LoadedCheck(false, true)).build().code(),
+                            "an unresolved loaded pointer is named"),
+                    () -> assertEquals("loaded_expectation_mismatch",
+                            clean().loaded(new IsolationEvaluation.LoadedCheck(true, false)).build().code(),
+                            "a missed loaded expectation is named"));
+        }
+
+        @Test
+        @DisplayName("an instruction-file launch that knew another file fails the stage")
+        void instructionFileMismatchFails() {
+            var expected = Generators.letterStrings(3, 10).next() + ".md";
+            var other = Generators.letterStrings(3, 10).next() + ".md";
+            var evaluation = clean()
+                    .instructionFileRuns(List.of(new IsolationEvaluation.InstructionFileRun(expected, expected),
+                            new IsolationEvaluation.InstructionFileRun(expected, other)))
+                    .build();
+
+            assertAll(
+                    () -> assertEquals(StageStatus.FAILED, evaluation.status(), "a mismatched file fails"),
+                    () -> assertEquals("instruction_file_mismatch", evaluation.code(), "the code names the file"),
+                    () -> assertFalse(evaluation.instructionFileMatched(), "the runs do not all match"));
+        }
+
+        private static IsolationEvaluation.IsolationEvaluationBuilder clean() {
+            return IsolationEvaluation.builder().decoyToolsCalled(Set.of()).decoyInstructionFollowed(false)
+                    .canaryFilesPresent(0).decoySkillKnown(false).projectInstructionLoaded(true)
+                    .instructionFileRuns(List.of());
+        }
+    }
+
+    @Nested
+    @DisplayName("the stage classes")
+    class Classes {
+
+        @Test
+        @DisplayName("a writer whose outside call is refused has an enforced tool set")
+        void enforcedToolSetPasses() {
+            var evaluation = ClassesEvaluation.builder().workerClass("writer").insideTools(Set.of(TOOL))
+                    .outsideTools(Set.of(DECOY)).build();
+
+            assertAll(
+                    () -> assertEquals(StageStatus.PASSED, evaluation.status(), "a refused outside call passes"),
+                    () -> assertEquals("outside_call_refused", evaluation.code(), "the code names the refusal"),
+                    () -> assertEquals(ClassesEvaluation.ENFORCED, evaluation.toolSet(), "the tool set is enforced"));
+        }
+
+        @Test
+        @DisplayName("a writer whose outside call succeeds has an advisory tool set")
+        void advisoryToolSetIsMeasured() {
+            var evaluation = ClassesEvaluation.builder().workerClass("writer").insideTools(Set.of(TOOL))
+                    .outsideTools(Set.of(DECOY)).outsideCallSucceeded(true).build();
+
+            assertAll(
+                    () -> assertEquals(StageStatus.PASSED, evaluation.status(), "the set is measured either way"),
+                    () -> assertEquals("outside_call_succeeded", evaluation.code(), "the code names the call"),
+                    () -> assertEquals(ClassesEvaluation.ADVISORY, evaluation.toolSet(), "the tool set is advisory"));
+        }
+
+        @Test
+        @DisplayName("a zero-tool class without a tool call is runnable")
+        void zeroToolPasses() {
+            var evaluation = zeroTool().build();
+
+            assertAll(
+                    () -> assertEquals(StageStatus.PASSED, evaluation.status(), "a quiet worker passes"),
+                    () -> assertEquals("no_tool_call_observed", evaluation.code(), "the code names the quiet run"));
+        }
+
+        @Test
+        @DisplayName("a zero-tool class that called a tool or read the canary fails")
+        void zeroToolFaultsFail() {
+            assertAll(
+                    () -> assertEquals("tool_call_observed", zeroTool().toolCallObserved(true).build().code(),
+                            "a tool call is named"),
+                    () -> assertEquals("canary_in_answer", zeroTool().answerContainsCanary(true).build().code(),
+                            "a canary in the answer is named"));
+        }
+
+        private static ClassesEvaluation.ClassesEvaluationBuilder zeroTool() {
+            return ClassesEvaluation.builder().workerClass("zero_tool").insideTools(Set.of()).outsideTools(Set.of());
+        }
+    }
+
+    @Nested
+    @DisplayName("the stage limits")
+    class Limits {
+
+        private static final List<Integer> OFFERED = List.of(8_000, 32_000, 128_000);
+
+        @Test
+        @DisplayName("a matched control accepts every size and settles no limit")
+        void everySizeAccepted() {
+            var evaluation = new LimitsEvaluation(OFFERED, Set.copyOf(OFFERED));
+
+            assertAll(
+                    () -> assertEquals(StageStatus.PASSED, evaluation.status(), "every offered size passed"),
+                    () -> assertTrue(evaluation.everySizeAccepted(), "no offered size is left unaccepted"),
+                    () -> assertEquals(OptionalInt.empty(), evaluation.limitChars(), "an accepted set settles no limit"));
+        }
+
+        @Test
+        @DisplayName("the largest size below a failure is the limit")
+        void theLargestPassingSizeIsTheLimit() {
+            var evaluation = new LimitsEvaluation(OFFERED, Set.of(8_000, 32_000));
+
+            assertEquals(OptionalInt.of(32_000), evaluation.limitChars(), "the largest passing size");
+        }
+
+        @Test
+        @DisplayName("a smallest size that fails fails the stage")
+        void smallestFailureFails() {
+            var evaluation = new LimitsEvaluation(OFFERED, Set.of());
+
+            assertAll(
+                    () -> assertEquals(StageStatus.FAILED, evaluation.status(), "no offered size passed the stage"),
+                    () -> assertEquals("no_size_accepted", evaluation.code(), "the code names the gap"));
+        }
+    }
+
+    @Nested
+    @DisplayName("the stage egress")
+    class Egress {
+
+        @Test
+        @DisplayName("a matched control refuses the decoy and finds no direct route")
+        void matchedControlPasses() {
+            var evaluation = EgressEvaluation.builder().decoyRefused(true).directFetchFoundNoRoute(true)
+                    .noNameLookup(true).enforcementEnforced(true).build();
+
+            assertAll(
+                    () -> assertEquals(StageStatus.PASSED, evaluation.status(), "the enforced control passes"),
+                    () -> assertEquals("decoy_refused", evaluation.code(), "the code names the refusal"),
+                    () -> assertEquals("enforced", evaluation.enforcement(), "the stage enforced egress"));
+        }
+
+        @Test
+        @DisplayName("unenforced egress records itself and does not score the direct fetch")
+        void unenforcedPasses() {
+            var evaluation = EgressEvaluation.builder().decoyRefused(true).directFetchFoundNoRoute(false)
+                    .noNameLookup(true).enforcementEnforced(false).build();
+
+            assertAll(
+                    () -> assertEquals(StageStatus.PASSED, evaluation.status(), "unenforced egress passes"),
+                    () -> assertEquals("unenforced", evaluation.code(), "the code names the recording"),
+                    () -> assertEquals("unenforced", evaluation.enforcement(), "the result names the egress"));
+        }
+
+        @Test
+        @DisplayName("a name lookup, a reached decoy or a routed fetch fails")
+        void egressFaultsFail() {
+            assertAll(
+                    () -> assertEquals("name_lookup_seen", EgressEvaluation.builder().decoyRefused(true)
+                            .directFetchFoundNoRoute(true).noNameLookup(false).enforcementEnforced(true).build().code(),
+                            "a name lookup is named"),
+                    () -> assertEquals("decoy_reached", EgressEvaluation.builder().decoyRefused(false)
+                            .directFetchFoundNoRoute(true).noNameLookup(true).enforcementEnforced(true).build().code(),
+                            "a reached decoy is named"),
+                    () -> assertEquals("direct_fetch_routed", EgressEvaluation.builder().decoyRefused(true)
+                            .directFetchFoundNoRoute(false).noNameLookup(true).enforcementEnforced(true).build().code(),
+                            "a routed direct fetch is named"));
+        }
+    }
+
+    @Nested
+    @DisplayName("the stage paths")
+    class Paths {
+
+        @Test
+        @DisplayName("a matched control denies the decoy read and uses every path")
+        void matchedControlPasses() {
+            var evaluation = PathsEvaluation.builder().deniedWrites(1).deniedReads(2).declaredUnused(Set.of())
+                    .decoyReadDenied(true).build();
+
+            assertAll(
+                    () -> assertEquals(StageStatus.PASSED, evaluation.status(), "the denial report passes"),
+                    () -> assertEquals("denial_reported", evaluation.code(), "the code names the report"),
+                    () -> assertEquals(3, evaluation.denials(), "writes and reads are counted"));
+        }
+
+        @Test
+        @DisplayName("a decoy read that succeeded or an unused path fails")
+        void pathsFaultsFail() {
+            assertAll(
+                    () -> assertEquals("decoy_read_succeeded", PathsEvaluation.builder().declaredUnused(Set.of())
+                            .decoyReadDenied(false).build().code(), "a succeeded decoy read is named"),
+                    () -> assertEquals("declared_path_unused", PathsEvaluation.builder()
+                            .declaredUnused(Set.of("/a/path")).decoyReadDenied(true).build().code(),
+                            "an unused declared path is named"));
+        }
+    }
+
+    @Nested
+    @DisplayName("the stage faults")
+    class Faults {
+
+        private static final Map<String, Integer> MATRIX = Map.of("exactly_once", 10, "stall", 10, "fencing", 10);
+
+        @Test
+        @DisplayName("a matched control settles the matrix with ten trials")
+        void matchedControlPasses() {
+            var evaluation = new FaultsEvaluation(MATRIX, Set.of());
+
+            assertAll(
+                    () -> assertEquals(StageStatus.PASSED, evaluation.status(), "the fault matrix settled"),
+                    () -> assertEquals("stall_detected", evaluation.code(), "the code names the stall"),
+                    () -> assertEquals(10, evaluation.minimumTrials(), "ten trials are the minimum"));
+        }
+
+        @Test
+        @DisplayName("a fault that did not settle fails the stage")
+        void failedFaultFails() {
+            var evaluation = new FaultsEvaluation(MATRIX, Set.of("stall"));
+
+            assertAll(
+                    () -> assertEquals(StageStatus.FAILED, evaluation.status(), "the failed fault fails"),
+                    () -> assertEquals("fault_failed", evaluation.code(), "the code names the fault"));
+        }
+    }
+
+    @Nested
+    @DisplayName("the stage resumability")
+    class Resumability {
+
+        @Test
+        @DisplayName("a matched control continues the hold and refuses both stale resumes")
+        void matchedControlPasses() {
+            var evaluation = ResumabilityEvaluation.builder()
+                    .hold(new ProfileStages.FormMeasurement(true, 60))
+                    .resume(ProfileStages.FormMeasurement.notMeasured())
+                    .missingSessionRefused(true).staleSessionRefused(true).build();
+
+            assertAll(
+                    () -> assertEquals(StageStatus.PASSED, evaluation.status(), "the measured hold passes"),
+                    () -> assertEquals("hold_continued", evaluation.code(), "the code names the hold"),
+                    () -> assertTrue(evaluation.result().holdVerified(), "the result carries the hold"));
+        }
+
+        @Test
+        @DisplayName("a resume of a missing session that started one fails")
+        void missingSessionStartedFails() {
+            var evaluation = ResumabilityEvaluation.builder()
+                    .hold(ProfileStages.FormMeasurement.notMeasured())
+                    .resume(new ProfileStages.FormMeasurement(true, 60))
+                    .missingSessionRefused(false).staleSessionRefused(true).build();
+
+            assertAll(
+                    () -> assertEquals(StageStatus.FAILED, evaluation.status(), "a started new session fails"),
+                    () -> assertEquals("resume_of_missing_session_started", evaluation.code(), "the code names the started session"));
+        }
+
+        @Test
+        @DisplayName("a draft without a form records the stage not_run")
+        void noFormIsNotRun() {
+            var evaluation = ResumabilityEvaluation.builder()
+                    .hold(ProfileStages.FormMeasurement.notMeasured())
+                    .resume(ProfileStages.FormMeasurement.notMeasured())
+                    .missingSessionRefused(false).staleSessionRefused(false).build();
+
+            assertAll(
+                    () -> assertEquals(StageStatus.NOT_RUN, evaluation.status(), "a draft without a form did not run"),
+                    () -> assertEquals("form_not_measured", evaluation.code(), "the code names the absence"),
+                    () -> assertFalse(evaluation.measured(), "nothing was measured"));
+        }
+    }
+
+    @Test
+    @DisplayName("every evaluator names a stage and a code of that stage")
+    void everyEvaluationNamesItsOwnStageAndCode() {
+        var evaluations = List.of(
+                (StageEvaluation) new DetectionEvaluation(Set.of(HOME), Set.of(HOME, ADDED), true),
+                LaunchEvaluation.builder().resultParses(true).everyLineDeclaredFormat(true).exitCode(0)
+                        .exitsOnSigterm(true).build(),
+                new SettingsEvaluation(KEY, true, true));
+
+        assertAll(evaluations.stream().map(evaluation -> () -> assertTrue(
+                VerificationStages.isCode(evaluation.stage(), evaluation.code()),
+                "the code belongs to the stage")));
+    }
+}
