@@ -63,7 +63,9 @@ generation, the task and the attempt; `AuditLogSecurityAudit` writes it under th
 * `submit`: callers pass the complete required-skill list through `submit(TaskCall, List<RoleSkill>, Instant)`; the
   form without the list is for a task that requires no skill. The protocol checks that every supplied skill was
   delivered to the generation (else `skills_not_loaded` with the missing `skill://` URIs, and the task stays
-  executing), then closes the task `submitted` in the transaction that validated the submit and releases the lease. A
+  executing), then closes the task `submitted` in the transaction that validated the submit and releases the lease. The
+  closed record keeps every consultation the server delivered to the task, each `consultation_id` with its role; the
+  submit names none. A
   later call of that generation is `stale_entity` unless the job-end or fence check refuses it first; the task is done
   exactly once. A consultation task is refused `link_not_available`: it offers only `submit:answer`, recorded by
   `workflow.consult`.

@@ -3557,9 +3557,9 @@ that role runs on its own effective harness and model; the answer through the as
 task's next wait, or after a fence through the successor's offer in the task's facts, with the successor offered no
 `consult` link for it; and the `unavailable` delivery of a consultation that closed `lost`, with the repair of one closed
 outside the service or never created and the durable `wait`-to-`facts` rewrite of a delivery whose generation is
-gone.
-Not implemented here, and not claimed by this package: the record of the consultations delivered to the task with its
-accepted final submission, the server that serves the wait, the supervisor that starts the
+gone; and the consultations the accepted final submission keeps on the task's record, each `consultation_id` with its
+role, the worker having named none.
+Not implemented here, and not claimed by this package: the server that serves the wait, the supervisor that starts the
 consulted role's worker, the durable home of the question in the asking entity's facts, the usage accounting of a
 consultation, and the clients): link:../pm-workflow/src/main/java/de/planmarshall/workflow/consult/ConsultationService.java[ConsultationService],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/consult/ConsultationLink.java[ConsultationLink],
@@ -3567,10 +3567,10 @@ link:../pm-workflow/src/main/java/de/planmarshall/workflow/consult/ConsultationR
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/consult/ConsultationOutcome.java[ConsultationOutcome],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/consult/ConsultationRefusal.java[ConsultationRefusal],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/consult/ConsultationFact.java[ConsultationFact],
-link:../pm-workflow/src/main/java/de/planmarshall/workflow/consult/SubmitValidation.java[SubmitValidation],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/task/TaskProtocol.java[TaskProtocol]
 
-Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/consult/ConsultationServiceTest.java[ConsultationServiceTest]
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/consult/ConsultationServiceTest.java[ConsultationServiceTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/task/TaskProtocolSubmitTest.java[TaskProtocolSubmitTest]
 
 Documentation: link:../pm-workflow/doc/developer/workflow-consult.adoc[Consultation Developer Guide],
 link:../pm-workflow/doc/adr/workflow-consult/001-delivery-is-decided-from-the-askers-lease.adoc[ADR workflow-consult/001],

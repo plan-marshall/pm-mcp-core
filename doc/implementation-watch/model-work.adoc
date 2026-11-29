@@ -123,20 +123,24 @@ counts as open, never as lost; after a restart such a task is offered again with
 Source:: harness-as-worker evaluation (doc/specification/evaluation.adoc).
 
 [#PM-WATCH-DISP-78]
-=== PM-WATCH-DISP-78: The submit checks its arguments on the production path and the result records its consultations
+=== PM-WATCH-DISP-78: The submit checks its arguments on the production path
 
 Anchor:: link:../specification/model-work/02-task-protocol.adoc#execute-submit[Model Work § Execute & Submit],
 link:../specification/model-work/05-consultation.adoc#consult-reference[§ The Result Refers to the Consultation],
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WORK-2[PM-WORK-2],
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WORK-4[PM-WORK-4]
 Hazard:: A check that exists only beside the submit path, never in it, accepts every submit: a result whose arguments
-do not match the link's closed schema closes the task and reaches the return evaluation; and a result recorded
-without the consultations delivered to the task loses the link between the decision and the judgment it rested on.
-Guard:: Tests through the submit path of the task protocol, not of the check alone: a submit with an argument outside
+do not match the link's closed schema closes the task and reaches the return evaluation.
+Guard:: A test through the submit path of the task protocol, not of a check alone: a submit with an argument outside
 the link's closed schema is refused `invalid_link_args` with a reason the worker can act on and leaves the task
-executing, and the corrected submit closes the task. After a consultation answer, the accepted final submission's
-record names exactly the consultations delivered to the task (each `consultation_id` with its role), the worker
-having named none. Matched control: a task that consulted nobody records an empty set.
+executing, and the corrected submit closes the task.
+Remaining: the submit carries no arguments to check. `TaskCall` is `record TaskCall(String queueTaskId, String
+generationId)` and `TaskProtocol.submit` reads no argument, so the closed schema this guard names does not exist yet;
+no plan of this ledger owns it, and PLAN-V2-202, which removed the consultation reference from the submit, changes no
+behaviour beyond that removal. The record half this item also named is built: the accepted final submission's record
+keeps exactly the consultations delivered to the task, the worker having named none, with the matched control of a
+task that consulted nobody (`TaskProtocolSubmitTest#submitKeepsTheDeliveredConsultation`,
+`#submitRecordsNoConsultation`, `#submitKeepsTheConsultationAnsweredAfterTheWorkersRead`).
 Source:: design review.
 
 [#PM-WATCH-DISP-79]
