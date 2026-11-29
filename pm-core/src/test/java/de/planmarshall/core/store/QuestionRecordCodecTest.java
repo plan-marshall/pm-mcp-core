@@ -316,4 +316,15 @@ class QuestionRecordCodecTest {
                 () -> assertTrue(QuestionRecord.fromWireName(Origin.class, "MODEL").isEmpty(),
                         "a constant name is no wire name of an origin"));
     }
+
+    @Test
+    @DisplayName("refuses a stored question line of the removed class init, naming the class (wire contract)")
+    void removedQuestionClassInit() {
+        var members = askedMembers();
+        members.put("class", "\"init\"");
+
+        var refusal = assertRefused(members);
+
+        assertTrue(refusal.getMessage().contains("init"), "the refusal should name the removed class");
+    }
 }

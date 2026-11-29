@@ -25,8 +25,8 @@ import lombok.experimental.UtilityClass;
  * <ul>
  * <li>{@link InvariantId#INV_INIT_1}: {@code init.classify} is a state of the unit; the routes from the start state
  * into {@code init.ready} that pass no {@code init.classify} are those of the default unit (the {@code recipe},
- * {@code local_changes} and {@code pr} sources), so no new route skips the recipe scorer and the lane router; every
- * question state of phase {@code init} returns every resolution to {@code init.classify}; and every state that lies on
+ * {@code local_changes} and {@code pr} sources), so no new route skips the recipe scorer and the lane router; the
+ * operator wait {@code init.options} returns every resolution to {@code init.classify}; and every state that lies on
  * every path of the default unit into {@code init.ready}, the stamp of {@code main_sha} included, lies on every path
  * of the unit into it.</li>
  * <li>{@link InvariantId#INV_INIT_2}, per lane (Workflow DSL Specification, Compiled Invariants): wherever the light
@@ -48,6 +48,9 @@ final class InitInvariants {
     /** The re-entrant classification state of the init phase. */
     static final String CLASSIFY = "init.classify";
 
+    /** The operator wait that asks the plan's open options. */
+    static final String OPTIONS = "init.options";
+
     /** The last state of the init phase. */
     static final String READY = "init.ready";
 
@@ -57,9 +60,6 @@ final class InitInvariants {
      */
     private static final Set<String> LIGHT_PATH_ENDS = Set.of(LaneEntryIds.LIGHT_GATE, LaneEntryIds.DEEP_ENTRY,
             CompiledInvariants.PLAN_RETURN, CompiledInvariants.HAND_BACK, CompiledInvariants.PLAN_ABORTED);
-
-    /** The phase value of the init phase. */
-    private static final String PHASE_INIT = "init";
 
     /** The wire name of the light lane, the one lane besides an unknown lane that needs the ratchet. */
     static final String LANE_LIGHT = "light";
@@ -74,15 +74,12 @@ final class InitInvariants {
         var id = InvariantId.INV_INIT_1;
         context.requirePresent(id, CLASSIFY);
         context.requireNoNewBypass(id, Set.of(CLASSIFY), READY);
-        for (var state : context.states()) {
-            if (state.behavior() instanceof StateBehavior.QuestionWait && context.inPhase(state, PHASE_INIT)) {
-                Context.transitions(state).stream()
+        context.state(OPTIONS).filter(state -> state.behavior() instanceof StateBehavior.QuestionWait)
+                .ifPresent(options -> Context.transitions(options).stream()
                         .filter(transition -> !CLASSIFY.equals(transition.targetStateId()))
-                        .forEach(transition -> context.reportTransition(id, state, transition,
-                                "the init question '%s' routes '%s' to '%s', not back to '%s'".formatted(state.id(),
-                                        transition.outcomeName(), transition.targetStateId(), CLASSIFY)));
-            }
-        }
+                        .forEach(transition -> context.reportTransition(id, options, transition,
+                                "the operator wait '%s' routes '%s' to '%s', not back to '%s'".formatted(options.id(),
+                                        transition.outcomeName(), transition.targetStateId(), CLASSIFY))));
         context.requireDominatorsOf(id, state -> READY.equals(state.id()), state -> true);
     }
 

@@ -131,8 +131,7 @@ public final class WorkflowParser {
 
     private static final Set<String> DECISION_KINDS = Set.copyOf(DecisionDeclaration.DECISION_KINDS);
 
-    private static final Set<String> QUESTION_CLASSES = Set.of("init", "clarification", "review", "task", "setup",
-            "ask");
+    private static final Set<String> QUESTION_CLASSES = Set.of("clarification", "review", "task", "setup", "ask");
 
     private static final Set<String> BODY_KEYWORDS = Set.of("auto", "job", KEYWORD_COMPOSITE_JOB, "call",
             KEYWORD_QUESTION, KEYWORD_LINK);
