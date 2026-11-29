@@ -247,7 +247,7 @@ class ScenarioScriptTest {
                     worker_wait reviewer
                     worker_do ack {}
                     worker_do reviewer ack {}
-                    worker_do reviewer submit:change {"consultation_ids":"qt-0000000000000002,qt-0000000000000003"}
+                    worker_do reviewer submit:change {}
                     worker_do reviewer infeasible
                     worker_do reviewer consult:architect {"question":"is it safe?"}
                     """), "the protocol worker script reads without a refusal");
@@ -257,8 +257,7 @@ class ScenarioScriptTest {
                                     new WorkerWait(2, "reviewer"),
                                     new WorkerDo(3, new Call(null, new Action.Ack(), Map.of())),
                                     new WorkerDo(4, new Call("reviewer", new Action.Ack(), Map.of())),
-                                    new WorkerDo(5, new Call("reviewer", new Action.Submit("change"),
-                                            Map.of("consultation_ids", "qt-0000000000000002,qt-0000000000000003"))),
+                                    new WorkerDo(5, new Call("reviewer", new Action.Submit("change"), Map.of())),
                                     new WorkerDo(6, new Call("reviewer", new Action.Infeasible(), Map.of())),
                                     new WorkerDo(7, new Call("reviewer", new Action.Consult("architect"),
                                             Map.of("question", "is it safe?")))), script.directives(),
@@ -267,6 +266,26 @@ class ScenarioScriptTest {
                             "worker_wait is no longer refused"),
                     () -> assertFalse(ScenarioScript.REFUSED.containsKey("worker_do"),
                             "worker_do is no longer refused"));
+        }
+
+        @Test
+        @DisplayName("Should refuse the legacy consultation_ids member of a submit")
+        void shouldRefuseTheConsultationIdsMember() {
+            var script = """
+                    scenario legacy
+                    worker_wait reviewer
+                    worker_do ack {}
+                    worker_do reviewer submit:change {"consultation_ids":"qt-0000000000000002"}
+                    """;
+
+            var refusal = assertThrows(IllegalArgumentException.class, () -> ScenarioScript.read(script),
+                    "a script naming the removed member is refused");
+
+            assertAll(
+                    () -> assertTrue(refusal.getMessage().contains("consultation_ids"),
+                            "the refusal names the removed member"),
+                    () -> assertTrue(refusal.getMessage().startsWith("line 4: "),
+                            "the refusal names the member's line"));
         }
 
         @Test

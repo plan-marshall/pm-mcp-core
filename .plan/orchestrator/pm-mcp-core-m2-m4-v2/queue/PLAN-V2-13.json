@@ -6,6 +6,6 @@
   "lane": "runbook",
   "plan_marshall_plan_id": "rb-v2-13-plan-instance-versions",
   "pr": "#503",
-  "landing": "landings/PLAN-V2-13.md",
+  "landing": "history.md#PLAN-V2-13",
   "seq": 13
 }

@@ -52,7 +52,7 @@ The runtime continues every plan and epic itself, so a scope that does not move 
 == Overdue Waits
 _See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-ARCH-7[PM-ARCH-7: Runtime & Relay Lifecycle, Crash Recovery & Job Drain]_
 
-_Implementation watch: link:../../implementation-watch/runtime-lifecycle.adoc#PM-WATCH-LIFE-2[PM-WATCH-LIFE-2]_
+_Implementation watch: link:../../implementation-watch/runtime-lifecycle.adoc#PM-WATCH-LIFE-2[PM-WATCH-LIFE-2], link:../../../../plan-marshall-documentation/doc/implementation-watch/cross-cutting.adoc#PM-WATCH-GEN-64[PM-WATCH-GEN-64]_
 
 A wait that has no deadline of its own, the CI wait, is *stall-watched*: it continues until it ends, and two clocks show the operator, never a model, when it has waited far longer than expected: a stall clock that restarts on every observed change of what it awaits, and the wait's own duration, which no change restarts, so a wait whose observed state keeps changing without end is shown too:
 

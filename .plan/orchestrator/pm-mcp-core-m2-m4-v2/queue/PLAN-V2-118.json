@@ -6,6 +6,6 @@
   "lane": "runbook",
   "plan_marshall_plan_id": "v2-118-schema-files-remaining-records",
   "pr": "#319",
-  "landing": "landings/PLAN-V2-118.md",
+  "landing": "history.md#PLAN-V2-118",
   "seq": 106
 }

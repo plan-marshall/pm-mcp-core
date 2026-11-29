@@ -6,6 +6,6 @@
   "lane": "plan-marshall",
   "plan_marshall_plan_id": "plan-v2-129-deferred-code-removal",
   "pr": "#396, #397",
-  "landing": "landings/PLAN-V2-129.md",
+  "landing": "history.md#PLAN-V2-129",
   "seq": 117
 }

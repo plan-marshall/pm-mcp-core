@@ -149,15 +149,15 @@ Run for the machine from `onboard.assign-roles`, and for a project from its onbo
 |`machine`; `workspace` in a project's run
 |`composite_job`
 |`roles.speech-consent` (`answered`); `roles.speech` (`allow`).
-|The local speech model, a `whisper.cpp` program the operator installed, looked for on the login `PATH` and checked with a fixed sample, each a probe job; a line ending in ✓ or ✗ with its cause.
+|The local speech model, a `whisper.cpp` program the operator installed, looked for on the login `PATH` and checked with a fixed sample, each a probe job; a line ending in ✓ or ✗ with its cause, the ✓ line naming the real-time factor measured and, where it is shorter than the longest recording allowed, the longest recording in time.
 |`found` -> `roles.speech-write`; `not_found`, `check_failed`, `cancelled` -> `roles.speech` (the reason shown).
-|link:../job-runtime/02-confinement-and-environment.adoc#probe-jobs[Job Runtime Specification, Probe Jobs]
+|link:../job-runtime/02-confinement-and-environment.adoc#probe-jobs[Job Runtime Specification, Probe Jobs]; link:../model-work/01-roles-and-configuration.adoc#transcribe-speed[Model Work Specification, Speech Transcription, real-time factor]
 
 |[[state-roles.speech-write]]`roles.speech-write`
 |`machine`; `workspace` in a project's run
 |`auto`
 |`roles.speech-consent`, `roles.speech-check` (`found`), `roles.speech` (`allow`).
-|Writes `transcribe` of `machine-config.json`: the methods allowed, the local model with the path and digest of its command, the provider with its credential key.
+|Writes `transcribe` of `machine-config.json`: the methods allowed, the local model with the path and digest of its command and its measured real-time factor, the provider with its credential key.
 |`written` -> `roles.review`.
 |link:../store-schemas/12-machine-stores.adoc#machine-config[Store Schemas Specification, Machine Configuration Store]
 |===

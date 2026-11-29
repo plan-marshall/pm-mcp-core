@@ -66,15 +66,15 @@ None beyond the standing rules named in the First Instruction above.
 ## Claim Labels
 
 - OBSERVED: the Objective, Deliverables, Done when and Trace above are the package file's own — read at `doc/plans/decision-engine.adoc` § What, Trace, Done When on `origin/main` at `4617865` (9 bullets; the spec is regenerated from it by cleanup on 2026-10-22)
-  - verdict: contradicted | checked_at: d506e8187ce63e70cf324879222fa7eec6235508 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: Package file now has sections Tasks, Trace, Done When (no What); 7 numbered tasks, 4 trace bullets, 2 done bullets.
+  - verdict: contradicted | checked_at: e3a625549f13e8aa691dffce5712749a76eb8fb4 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: doc/plans/decision-engine.adoc has Tasks :11 (7 numbered), Trace :25 (4 bullets :29-32), Done When :34 (2 bullets :36-37); no What section, not 9 bullets.
 - OBSERVED: the package file and its index row (`open`; depends on PLAN-42 (`operator-wait-and-machine-scope`); PLAN-V2-22 (`start-source-intake`) (the entry's decision stores and their move)) — read at `doc/plans/decision-engine.adoc` and `doc/plans/README.adoc` on `origin/main` at `4617865`
-  - verdict: contradicted | checked_at: d506e8187ce63e70cf324879222fa7eec6235508 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: doc/plans/README.adoc index row of decision-engine: `open`; depends only on `start-source-intake` (PLAN-42 no longer listed).
+  - verdict: contradicted | checked_at: e3a625549f13e8aa691dffce5712749a76eb8fb4 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: doc/plans/README.adoc:66-70 decision-engine row: status open, depends only on start-source-intake (the entry's decision logs and their move); PLAN-42 (operator-wait-and-machine-scope) is no longer listed.
 - HYPOTHESIS: the Expected Surface below is inferred from the `Where` line only — confirm/refute at the trace matrix (verify-at-outline)
-  - verdict: unverifiable | checked_at: d506e8187ce63e70cf324879222fa7eec6235508 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Expected Surface is a statement of the spec itself, not of the repository; the package file Where line exists but how the surface was inferred is not reachable by reading.
+  - verdict: unverifiable | checked_at: e3a625549f13e8aa691dffce5712749a76eb8fb4 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: The Expected Surface is the spec's own statement; how it was inferred from the Where line is not decidable by reading; the package file at head has no Where line, only Tasks :11.
 - Verify-first clause: before scoping, check that the index no longer says `blocked`, that the use cases are agreed, and which of the packages this one restructures have shipped since; a refutation loops back to re-scope.
-  - verdict: corroborated | checked_at: d506e8187ce63e70cf324879222fa7eec6235508 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: doc/plans/README.adoc: decision-engine is `open`, not blocked; it depends on start-source-intake.
+  - verdict: corroborated | checked_at: e3a625549f13e8aa691dffce5712749a76eb8fb4 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Index 3 is the Verify-first clause bullet: README.adoc:68 says open, not blocked; depends on start-source-intake. Use-case agreement and shipped restructured packages are not read here.
 - OBSERVED: the specification parts above carry the added content — `rationale_origin` and `probabilities` in the vote schema of `store-schemas/18-decision-records.adoc`, the adjudication sentence of `model-work/11-decision-records.adoc` and § Judgment Votes of `model-work/10-decision-quorum.adoc` — read at `4617865`
-  - verdict: contradicted | checked_at: d506e8187ce63e70cf324879222fa7eec6235508 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: git grep rationale_origin, probabilities and Judgment Votes over doc finds no hit at origin/main or 3d453e6c; store-schemas/18, model-work/10 and 11 carry no such content.
+  - verdict: contradicted | checked_at: e3a625549f13e8aa691dffce5712749a76eb8fb4 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: git grep rationale_origin, probabilities, Judgment Votes at dd9fc0ab over doc/ finds nothing; store-schemas/18-decision-records.adoc, model-work/10-decision-quorum.adoc and 11-decision-records.adoc carry no such content (only the archived PLAN-47 text names it).
 
 ## Expected Surface
 
@@ -201,3 +201,11 @@ sole sanctioned write mechanism are stated in
 ## Fourth Doc-Review Round Note (2026-11-27, orchestrator)
 
 Binding for the revival of this spec: The fourth doc-review round (`inbox/doc-review-2026-11-25-004.md`, core #628) supersedes the third round's wording of this spec on what a decision blocks: it is **derived on every read from the scope's current runnable work and never stored** (a server-raised class keeps its declared value), not "written by the server from what waits"; the OBSERVED line on `QuestionRecord.java:183-190` (`enum Blocks` gains `EPIC`, `SETUP`, `ENTRY`) becomes "the record member and the codec read go away, a stored or declared `blocks` is refused" (PLAN-V2-211 builds the removal). When this spec is revived its `blocks` lines are re-read against the specification at that head.
+
+## Re-Ground Record of 2026-11-29 (cleanup, forty-ninth run, at `e3a62554`, BINDING over any contradicting older text of this spec)
+
+Read by read-only leaves (R21) from the head; each contradicted claim is absorbed here (`rescoped: yes`); the claim bullets are not rewritten. Where a claim above and this record disagree, the record is what is true at the head.
+
+- Claim 0: doc/plans/decision-engine.adoc has Tasks :11 (7 numbered), Trace :25 (4 bullets :29-32), Done When :34 (2 bullets :36-37); no What section, not 9 bullets.
+- Claim 1: doc/plans/README.adoc:66-70 decision-engine row: status open, depends only on start-source-intake (the entry's decision logs and their move); PLAN-42 (operator-wait-and-machine-scope) is no longer listed.
+- Claim 4: git grep rationale_origin, probabilities, Judgment Votes at dd9fc0ab over doc/ finds nothing; store-schemas/18-decision-records.adoc, model-work/10-decision-quorum.adoc and 11-decision-records.adoc carry no such content (only the archived PLAN-47 text names it).

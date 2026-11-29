@@ -182,7 +182,8 @@ class EgressJobTest {
                 JobTokens.sha256Hex(token), "claude", version(), Generators.letterStrings(1, 16).next(), null, null,
                 JsonDocument.parse(workerBlock().getBytes(StandardCharsets.UTF_8), "worker"));
         return new WorkerStart(launch, fixture.enrolment(), PROJECT, "worker:" + role, budgetSeconds, FLOOR,
-                List.of(), null);
+                List.of(), null, RoleClass.WRITER,
+                fixture.root.resolve(Generators.letterStrings(4, 16).next().toLowerCase(Locale.ROOT)));
     }
 
     private String workerBlock() {
@@ -210,7 +211,8 @@ class EgressJobTest {
     private SubprocessJobRunner.Environment environment() {
         SubprocessJobRunner.Environment environment = createMock(SubprocessJobRunner.Environment.class);
         expect(environment.of(anyObject(), anyObject())).andReturn(ENVIRONMENT).anyTimes();
-        expect(environment.ofWorker(anyObject(), anyObject(), anyObject(), anyObject(), anyObject(), anyObject()))
+        expect(environment.ofWorker(anyObject(), anyObject(), anyObject(), anyObject(), anyObject(), anyObject(),
+                anyObject()))
                 .andAnswer(() -> {
                     atLaunch.addAll(JobRecordStore.ofProject(fixture.base, fixture.project).records());
                     return ENVIRONMENT;

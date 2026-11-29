@@ -123,20 +123,25 @@ counts as open, never as lost; after a restart such a task is offered again with
 Source:: harness-as-worker evaluation (doc/specification/evaluation.adoc).
 
 [#PM-WATCH-DISP-78]
-=== PM-WATCH-DISP-78: The submit checks its arguments on the production path and the result records its consultations
+=== PM-WATCH-DISP-78: The submit checks its arguments on the production path
 
 Anchor:: link:../specification/model-work/02-task-protocol.adoc#execute-submit[Model Work § Execute & Submit],
 link:../specification/model-work/05-consultation.adoc#consult-reference[§ The Result Refers to the Consultation],
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WORK-2[PM-WORK-2],
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WORK-4[PM-WORK-4]
 Hazard:: A check that exists only beside the submit path, never in it, accepts every submit: a result whose arguments
-do not match the link's closed schema closes the task and reaches the return evaluation; and a result recorded
-without the consultations delivered to the task loses the link between the decision and the judgment it rested on.
-Guard:: Tests through the submit path of the task protocol, not of the check alone: a submit with an argument outside
-the link's closed schema is refused `invalid_link_args` with a reason the worker can act on and leaves the task
-executing, and the corrected submit closes the task. After a consultation answer, the accepted final submission's
-record names exactly the consultations delivered to the task (each `consultation_id` with its role), the worker
-having named none. Matched control: a task that consulted nobody records an empty set.
+do not match the link's closed schema closes the task and reaches the return evaluation.
+Guard:: The record half is covered: the accepted final submission's record keeps exactly the consultations delivered
+to the task — each `consultation_id` with its role — the worker having named none, with the matched control of a task
+that consulted nobody (`TaskProtocolSubmitTest#submitKeepsTheDeliveredConsultation`,
+`#submitRecordsNoConsultation`, `#submitKeepsTheConsultationAnsweredAfterTheWorkerRead`).
+Remaining: the argument half, adopted as this item's remaining guard — a test through the submit path of the task
+protocol, not of a check alone: a submit with an argument outside the link's closed schema refused
+`invalid_link_args` with a reason the worker can act on and the task left executing, and the corrected submit closing
+it. Nothing can be tested yet: `TaskCall` is `record TaskCall(String queueTaskId, String generationId)` and
+`TaskProtocol.submit` reads no argument, so the closed schema does not exist. The half stays with this item, not split
+off: no staged plan of this ledger owns it, and PLAN-V2-202, which removed the consultation reference from the submit,
+changes no behaviour beyond that removal.
 Source:: design review.
 
 [#PM-WATCH-DISP-79]
@@ -1160,3 +1165,19 @@ exceed the budget while the input alone fits closes the task `input_too_large` b
 input estimated below the budget is queued and sent whole.
 Source:: Article analysis `lightpanda-agent-bill` of plan-marshall-documentation: characters ÷ 4 undercounted the tokens of
 real web pages by 1.4 to 2.2 times.
+
+[#PM-WATCH-DISP-86]
+=== PM-WATCH-DISP-86: Drafting again never undoes the operator's edits and drops
+
+Anchor:: link:../specification/model-work/08-epic-coordination.adoc#decomposition-review[Model Work § The Decomposition Is Reviewed]
+(_Drafting again keeps the operator's work_), link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-15[PM-WF-15]
+Hazard:: The `stage` and `spec_section` submits of a new `decompose` task write the draft as they write a first draft,
+so _draft again_ replaces a row the operator edited with the model's version, and a plan the operator dropped in the
+review is staged again under the same id; the operator agrees to a draft that no longer holds what they shaped.
+Guard:: Scenario test over a draft in `decomposition.review`: the operator edits one row's `done_when` and drops
+another plan, then draws _draft again_ with an instruction that names neither; the new task's `stage` of the edited
+row is refused `operator_edited`, its `stage` of the dropped plan id is refused `operator_dropped`, and the draft
+after the task holds the edited row byte-identical and not the dropped plan. Matched control: the same with an
+instruction that names the edited row accepts the task's change of that row.
+Source:: Article analysis `vibe-coding-companion-blurt` of plan-marshall-documentation: the tool keeps fields its user edited and items its
+user dropped or merged when its agent rewrites the list, under tests, a guard our draft has the flag for but no rule.

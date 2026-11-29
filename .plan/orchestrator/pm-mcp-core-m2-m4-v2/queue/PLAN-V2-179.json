@@ -6,6 +6,6 @@
   "lane": "runbook",
   "plan_marshall_plan_id": "rb-v2-179-commit-unit-second-residue-closeout",
   "pr": "#598",
-  "landing": "landings/PLAN-V2-179.md",
+  "landing": "history.md#PLAN-V2-179",
   "seq": 167
 }

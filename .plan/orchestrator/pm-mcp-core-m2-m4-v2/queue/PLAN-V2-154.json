@@ -6,6 +6,6 @@
   "lane": "runbook",
   "plan_marshall_plan_id": "rb-v2-154-supervisor-end-path-settlement",
   "pr": "#518",
-  "landing": "landings/PLAN-V2-154.md",
+  "landing": "history.md#PLAN-V2-154",
   "seq": 142
 }

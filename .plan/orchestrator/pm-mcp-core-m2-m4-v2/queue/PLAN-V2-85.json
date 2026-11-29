@@ -6,6 +6,6 @@
   "lane": "runbook",
   "plan_marshall_plan_id": "v2-85-core-store-tests-a",
   "pr": "#298",
-  "landing": "landings/PLAN-V2-85.md",
+  "landing": "history.md#PLAN-V2-85",
   "seq": -22
 }
