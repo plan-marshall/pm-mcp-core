@@ -1,0 +1,165 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.profile;
+
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/**
+ * The stage model of the profile verification (PM-CLIENT-5, Harness Profiles § Profile Verification): the order the
+ * specification's stage table lists, the prerequisites that leave a dependant {@code not_run}, the selection of a run and
+ * the closed outcome codes. The four example codes of the specification's example record are a wire contract, so they are
+ * literals here.
+ */
+@DisplayName("Verification stages")
+class VerificationStagesTest {
+
+    @Test
+    @DisplayName("the ordered stages are the specification's stage table")
+    void orderedStagesAreTheTablesOrder() {
+        assertEquals(List.of("identity", "detection", "launch", "events", "usage", "settings", "egress", "isolation",
+                "classes", "limits", "paths", "resumability", "faults"), VerificationStages.ORDERED_STAGES,
+                "the stages run in the table's order");
+    }
+
+    @Test
+    @DisplayName("the endpoint subset is the four stages of an endpoint harness")
+    void endpointSubsetIsTheFourStages() {
+        assertAll(
+                () -> assertEquals(List.of("identity", "launch", "classes", "limits"),
+                        VerificationStages.ENDPOINT_STAGES, "an endpoint runs its four stages"),
+                () -> assertEquals(ProfileStages.ENDPOINT_STAGES, VerificationStages.ENDPOINT_STAGES,
+                        "the subset is the profile stages' own"));
+    }
+
+    @Test
+    @DisplayName("an unknown stage is refused by the selection")
+    void unknownStageRefused() {
+        var requested = List.of("identity", "no-such-stage");
+
+        assertThrows(IllegalArgumentException.class, () -> VerificationStages.select(requested),
+                "an unknown stage is refused");
+    }
+
+    @Test
+    @DisplayName("a stage named twice in one run is refused")
+    void duplicateStageRefused() {
+        var requested = List.of("launch", "launch");
+
+        assertThrows(IllegalArgumentException.class, () -> VerificationStages.select(requested),
+                "a stage twice is refused");
+    }
+
+    @Test
+    @DisplayName("a selection runs in the order of the stage table")
+    void selectionKeepsTheTablesOrder() {
+        var selected = VerificationStages.select(List.of("faults", "identity", "egress"));
+
+        assertEquals(List.of("identity", "egress", "faults"), selected, "the selection is reordered");
+    }
+
+    @Test
+    @DisplayName("an empty selection runs every stage")
+    void emptySelectionRunsEveryStage() {
+        assertEquals(VerificationStages.ORDERED_STAGES, VerificationStages.select(List.of()),
+                "the whole order is the default");
+    }
+
+    @Test
+    @DisplayName("a failed prerequisite leaves its dependants not_run")
+    void failedPrerequisiteLeavesDependantsNotRun() {
+        var measured = new LinkedHashMap<String, String>();
+        measured.put("identity", VerificationStages.PASSED);
+        measured.put("launch", VerificationStages.FAILED);
+        measured.put("detection", VerificationStages.PASSED);
+        measured.put("faults", VerificationStages.PASSED);
+
+        var resolved = VerificationStages.resolve(VerificationStages.ORDERED_STAGES, measured);
+
+        assertAll(
+                () -> assertEquals(VerificationStages.FAILED, resolved.get("launch"), "launch keeps its failure"),
+                () -> assertEquals(VerificationStages.NOT_RUN, resolved.get("detection"),
+                        "a measured dependant is not_run"),
+                () -> assertEquals(VerificationStages.NOT_RUN, resolved.get("faults"), "every dependant is not_run"),
+                () -> assertEquals(VerificationStages.PASSED, resolved.get("identity"), "identity stays passed"));
+    }
+
+    @Test
+    @DisplayName("a prerequisite outside the run does not constrain a selected stage")
+    void prerequisiteOutsideTheRunDoesNotConstrain() {
+        var resolved = VerificationStages.resolve(List.of("classes"),
+                Map.of("classes", VerificationStages.PASSED));
+
+        assertEquals(VerificationStages.PASSED, resolved.get("classes"), "a chosen subset is not refused");
+    }
+
+    @Test
+    @DisplayName("a stage that was not measured is not_run")
+    void unmeasuredStageIsNotRun() {
+        var resolved = VerificationStages.resolve(VerificationStages.ORDERED_STAGES,
+                Map.of("identity", VerificationStages.PASSED));
+
+        assertEquals(VerificationStages.NOT_RUN, resolved.get("faults"), "an unmeasured stage is not_run");
+    }
+
+    @Test
+    @DisplayName("every stage has a non-empty closed code vocabulary")
+    void everyStageHasCodes() {
+        assertAll(() -> VerificationStages.ORDERED_STAGES.forEach(stage -> assertFalse(
+                VerificationStages.codesOf(stage).isEmpty(), "the stage has codes: " + stage)));
+    }
+
+    @Test
+    @DisplayName("the four example codes of the specification are in the vocabulary")
+    void exampleCodesAreMembers() {
+        assertAll(
+                () -> assertTrue(VerificationStages.isCode("classes", "no_tool_call_observed"),
+                        "no_tool_call_observed is a classes code"),
+                () -> assertTrue(VerificationStages.isCode("classes", "outside_call_refused"),
+                        "outside_call_refused is a classes code"),
+                () -> assertTrue(VerificationStages.isCode("detection", "added_for_commands_only"),
+                        "added_for_commands_only is a detection code"),
+                () -> assertTrue(VerificationStages.isCode("faults", "stall_detected"),
+                        "stall_detected is a faults code"));
+    }
+
+    @Test
+    @DisplayName("an unknown code is not in the vocabulary")
+    void unknownCodeIsNotAMember() {
+        assertAll(
+                () -> assertFalse(VerificationStages.isCode("made_up_code"), "an unknown code is refused"),
+                () -> assertFalse(VerificationStages.isCode("classes", "stall_detected"),
+                        "a code of another stage is refused"));
+    }
+
+    @Test
+    @DisplayName("the closed results are the specification's sets")
+    void closedResultsAreTheSpecificationsSets() {
+        assertAll(
+                () -> assertEquals(Set.of("text", "tool_call", "tool_result", "file_changed", "turn"),
+                        VerificationStages.resultsOf("events").keySet(), "the events kinds are the closed five"),
+                () -> assertEquals(Set.of("enforcement"), VerificationStages.resultsOf("egress").keySet(),
+                        "egress records its enforcement"),
+                () -> assertTrue(VerificationStages.isResult("egress", "enforcement", "unenforced"),
+                        "egress admits the unenforced recording"),
+                () -> assertTrue(VerificationStages.resultsOf("identity").isEmpty(),
+                        "identity records no result"));
+    }
+}

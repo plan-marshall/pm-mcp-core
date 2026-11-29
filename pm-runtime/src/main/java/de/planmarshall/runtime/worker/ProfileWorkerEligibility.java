@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -92,6 +93,16 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
 
     /** The stages an endpoint harness's verification records: its profile carries no worker, tool or session claim. */
     private static final List<String> ENDPOINT_STAGES = ProfileStages.ENDPOINT_STAGES;
+
+    /**
+     * The stages the specification may record as {@code not_run} for a draft that declares nothing to run them on: the
+     * stage {@code events} only for a draft whose {@code headless.events} is null, {@code settings} only for a draft
+     * without inline settings or a harness switch, {@code resumability} only for a draft that declares no form, and
+     * {@code paths} only where the platform confines jobs. A stage that settles no claim of this gate is therefore not
+     * part of the "every recorded stage is passed" clause when it did not run (ADR core-profile/018); a stage that
+     * FAILED is refused as before, and a claimed stage is refused as before even when it did not run.
+     */
+    private static final Set<String> OPTIONAL_STAGES = Set.of("events", "settings", "paths", "resumability");
 
     private final LoadedProfile profile;
     private final RuntimePlatform platform;
@@ -225,7 +236,7 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
             if (recorded == null) {
                 return refuse(EligibilityRefusal.Reason.CLAIM_STAGE_ABSENT, stage, profile);
             }
-            var refusal = refusalOf(recorded, stage, profile, unenforcedEgressAccepted);
+            var refusal = refusalOf(recorded, stage, profile, unenforcedEgressAccepted, false);
             if (refusal.isPresent()) {
                 return EligibilityVerdict.refused(refusal.get());
             }
@@ -233,7 +244,8 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
         var incidentalStages = new TreeSet<>(verificationRecord.stages().keySet());
         incidentalStages.removeAll(claimedStages);
         for (var stage : incidentalStages) {
-            var refusal = refusalOf(verificationRecord.stages().get(stage), stage, profile, unenforcedEgressAccepted);
+            var refusal = refusalOf(verificationRecord.stages().get(stage), stage, profile, unenforcedEgressAccepted,
+                    true);
             if (refusal.isPresent()) {
                 return EligibilityVerdict.refused(refusal.get());
             }
@@ -270,13 +282,14 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
     }
 
     private static Optional<EligibilityRefusal> refusalOf(VerificationRecord.Stage stage, String name,
-            LoadedProfile profile, boolean unenforcedEgressAccepted) {
+            LoadedProfile profile, boolean unenforcedEgressAccepted, boolean incidental) {
         return switch (stage.status()) {
             case PASSED -> stageFactRefusal(stage, name, profile, unenforcedEgressAccepted);
             case FAILED -> Optional.of(
                     new EligibilityRefusal(EligibilityRefusal.Reason.STAGE_FAILED, name, profile.harnessId()));
-            case NOT_RUN -> Optional.of(
-                    new EligibilityRefusal(EligibilityRefusal.Reason.STAGE_NOT_RUN, name, profile.harnessId()));
+            case NOT_RUN -> incidental && OPTIONAL_STAGES.contains(name) ? Optional.empty()
+                    : Optional.of(new EligibilityRefusal(EligibilityRefusal.Reason.STAGE_NOT_RUN, name,
+                            profile.harnessId()));
             default -> throw new IllegalStateException("Not a stage status: " + stage.status());
         };
     }

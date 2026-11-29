@@ -30,7 +30,10 @@ import org.jspecify.annotations.Nullable;
  * member present, every stage a closed status. It keeps what the profile loader decides on — the profile digest, the
  * harness build, the platform and the stages — and refuses a record that breaks the shape of any part, so a record
  * written elsewhere never becomes an empty promise. The per-kind results of {@code events} and {@code usage} are kept
- * as they are recorded; the stage {@code usage} compares them with the parsed figures.
+ * as they are recorded, and the {@code egress} stage's {@code enforcement}; the stage {@code usage} compares the
+ * recorded usage results with the parsed figures. The {@code code} of a value is a code of the stage vocabulary
+ * {@link VerificationStages} declares, and the {@code figures} keys and the {@code results} keys and values are closed,
+ * so a record with an unknown code, a figure key or a result is refused.
  *
  * @param formatVersion   the format version of the record
  * @param harnessId        the harness id of the verified profile
@@ -49,9 +52,8 @@ Tool tool, HarnessBuild harness, Platform platform, Map<String, Stage> stages) {
     /** The one format version of a verification record. */
     public static final int FORMAT_VERSION = 1;
 
-    /** The closed stage names of a verification. */
-    public static final Set<String> STAGE_NAMES = Set.of("identity", "detection", "launch", "events", "egress",
-            "isolation", "classes", "limits", "paths", "resumability", "faults", "usage");
+    /** The closed stage names of a verification: the stage model's order, {@code settings} included. */
+    public static final Set<String> STAGE_NAMES = Set.copyOf(VerificationStages.ORDERED_STAGES);
 
     /**
      * @param formatVersion the format version
@@ -70,7 +72,8 @@ Tool tool, HarnessBuild harness, Platform platform, Map<String, Stage> stages) {
      * One stage of the record.
      *
      * @param status       {@code passed}, {@code failed} or {@code not_run}
-     * @param results      the per-kind results of the stages {@code events} and {@code usage}; empty for another stage
+     * @param results      the per-kind results of the stages {@code events} and {@code usage}, and the {@code egress}
+     *                     stage's {@code enforcement}; empty for another stage
      * @param trials       the trials of the stage {@code faults}; {@code null} for another stage
      * @param startContext the start context of the stage {@code usage}; empty for another stage
      * @since 0.1
@@ -289,7 +292,7 @@ Tool tool, HarnessBuild harness, Platform platform, Map<String, Stage> stages) {
                     throw ProfileRefusal.recordInvalid(document, pointer + PTR_STATUS,
                             "not a stage status: '%s'".formatted(status));
                 }
-                var results = results(stage.member(NAME_RESULTS).orElse(null), pointer + "/results");
+                var results = results(stage.member(NAME_RESULTS).orElse(null), pointer + "/results", name);
                 @Nullable Integer trials = null;
                 var trialNode = stage.member(NAME_TRIALS).orElse(null);
                 if (trialNode != null) {
@@ -360,7 +363,7 @@ Tool tool, HarnessBuild harness, Platform platform, Map<String, Stage> stages) {
                     "'tokens' must be an integer or 'unmeasured'");
         }
 
-        private Map<String, String> results(@Nullable JsonNode results, String pointer) {
+        private Map<String, String> results(@Nullable JsonNode results, String pointer, String stage) {
             if (results == null) {
                 return Map.of();
             }
@@ -369,10 +372,15 @@ Tool tool, HarnessBuild harness, Platform platform, Map<String, Stage> stages) {
             for (var entry : results.members().entrySet()) {
                 var value = entry.getValue();
                 if (!value.isString()) {
-                    throw ProfileRefusal.recordInvalid(document, pointer + "/" + entry.getKey(),
+                    throw ProfileRefusal.recordInvalid(document, pointer + "/" + escape(entry.getKey()),
                             "a stage result is a string");
                 }
-                read.put(entry.getKey(), value.text().orElseThrow());
+                var text = value.text().orElseThrow();
+                if (!VerificationStages.isResult(stage, entry.getKey(), text)) {
+                    throw ProfileRefusal.recordInvalid(document, pointer + "/" + escape(entry.getKey()),
+                            "the stage '%s' records no result '%s' of '%s'".formatted(stage, entry.getKey(), text));
+                }
+                read.put(entry.getKey(), text);
             }
             return read;
         }
@@ -391,6 +399,52 @@ Tool tool, HarnessBuild harness, Platform platform, Map<String, Stage> stages) {
                 if (!Set.of("measured", "confirmed", "declared", "not_measured").contains(status)) {
                     throw ProfileRefusal.recordInvalid(document, pointer + PTR_STATUS,
                             "not a value status: '%s'".formatted(status));
+                }
+                code(value, pointer);
+                figures(value, pointer);
+            }
+        }
+
+        /**
+         * The closed outcome code of a value: a code of the stage vocabulary the stage model declares. The specification
+         * names the closed list without enumerating it, so the stage model's list is the one the reader holds a record
+         * to (ADR core-profile/018).
+         */
+        private void code(JsonNode value, String pointer) {
+            var code = value.member("code").orElse(null);
+            if (code == null || code.isNull()) {
+                return;
+            }
+            if (!code.isString()) {
+                throw ProfileRefusal.recordInvalid(document, pointer + "/code", "a value code is a string");
+            }
+            var text = code.text().orElseThrow();
+            if (!VerificationStages.isCode(text)) {
+                throw ProfileRefusal.recordInvalid(document, pointer + "/code",
+                        "not an outcome code of a stage: '%s'".formatted(text));
+            }
+        }
+
+        /** The closed figure keys of a value, each an integer: the specification's five. */
+        private void figures(JsonNode value, String pointer) {
+            var figures = value.member("figures").orElse(null);
+            if (figures == null || figures.isNull()) {
+                return;
+            }
+            if (!figures.isObject()) {
+                throw ProfileRefusal.recordInvalid(document, pointer + "/figures", "the figures must be an object");
+            }
+            for (var entry : figures.members().entrySet()) {
+                var figurePointer = pointer + "/figures/" + escape(entry.getKey());
+                if (!VerificationStages.FIGURE_KEYS.contains(entry.getKey())) {
+                    throw ProfileRefusal.recordInvalid(document, figurePointer,
+                            "not a figure key: '%s'".formatted(entry.getKey()));
+                }
+                if (!entry.getValue().isInteger()) {
+                    throw ProfileRefusal.recordInvalid(document, figurePointer, "a figure is an integer");
+                }
+                if (entry.getValue().integerValue().orElseThrow() < 0) {
+                    throw ProfileRefusal.recordInvalid(document, figurePointer, "a figure is not negative");
                 }
             }
         }
