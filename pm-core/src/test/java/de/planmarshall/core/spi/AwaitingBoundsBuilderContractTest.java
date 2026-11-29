@@ -22,11 +22,18 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The builder of {@link AwaitingBounds} builds the value the canonical constructor builds, and a missing group is
- * refused with the same refusal.
+ * refused with the same refusal; a {@link AwaitingBound} refuses an absent source.
  */
 @EnableGeneratorController
 @DisplayName("Awaiting bounds builder")
 class AwaitingBoundsBuilderContractTest {
+
+    @Test
+    @DisplayName("the bound reference refuses an absent source")
+    void shouldRefuseAnAbsentBoundSource() {
+        assertThrows(NullPointerException.class, () -> new AwaitingBound((BoundSource) null),
+                "the reference refuses an absent source");
+    }
 
     @Test
     @DisplayName("the row builder builds the constructor's value and refuses an absent group alike")

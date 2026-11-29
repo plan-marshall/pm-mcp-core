@@ -21,8 +21,10 @@ import org.jspecify.annotations.Nullable;
  *
  * @param group the primitive group the row is for; primitives that wait alike share one row
  * @param awaitedEvents the events the group waits for
- * @param bounds the sources the bound of the wait comes from; one or more
- * @param hold the hold a {@link BoundSource#STALL_WATCHED} row shows the scope as; {@code null} otherwise
+ * @param bounds the sources the bound of the wait comes from; one or more in a valid row, and none is the violation
+ *        {@code ROW_WITHOUT_SOURCE}
+ * @param hold the hold a {@link BoundSource#STALL_WATCHED} row shows the scope as; {@code null} when the row names
+ *        none, which only a {@code STALL_WATCHED} row must not do
  * @param atBound the text of what happens when the bound is reached
  * @since 0.1
  */

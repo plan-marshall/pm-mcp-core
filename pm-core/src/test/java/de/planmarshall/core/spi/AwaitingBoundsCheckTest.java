@@ -31,8 +31,9 @@ import de.planmarshall.core.spi.BoundViolation.Reason;
  * The check that every awaiting primitive of a registry has a group, that the group has a row, and that the row is
  * bounded (PM-WF-8).
  * <p>
- * The primitive ids, the events and the bound sources are contracts and say so in the display names; the group names,
- * the counter and deadline names and the text of what happens at the bound are generated.
+ * The primitive ids, the events and the bound sources are contracts: the fixture ids are named after the contract they
+ * stand for, and the source names and violation reasons appear in the display names. The group names, the counter and
+ * deadline names and the text of what happens at the bound are generated.
  */
 @EnableGeneratorController
 @DisplayName("Bounds of the awaiting primitives")
@@ -240,7 +241,7 @@ class AwaitingBoundsCheckTest {
 
             assertAll("table lookup",
                     () -> assertEquals(Optional.of(onlyRow), table.find(group), "the table finds the row of a group"),
-                    () -> assertTrue(table.find(name()).isEmpty(), "an unknown group has no row"),
+                    () -> assertTrue(table.find(group + "-absent").isEmpty(), "an unknown group has no row"),
                     () -> assertEquals(Set.of(group), table.groups(), "the table lists the groups it holds"));
         }
 

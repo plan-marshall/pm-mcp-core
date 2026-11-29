@@ -46,7 +46,9 @@ primitives? The operator answered on 2026-11-29 in this plan: the type and the c
   a second row for one group is refused with an `IllegalArgumentException`, so a group's primitives never disagree about
   where the bound of their wait comes from.
 * `AwaitingBoundsCheck.check(registry, table, groupByPrimitiveId)` returns the violations as `BoundViolation` values,
-  the precedent of the content validators (ADR `core-spi/002`), never as an exception. It reads the primitives through
+  the precedent of the content validators (ADR `core-spi/002`), never as an exception; the one thing it throws for is an
+  internal invariant of the registry it reads (an id `ids()` lists and `find` cannot resolve), which no declaration of a
+  primitive can produce and which is therefore no bound violation. It reads the primitives through
   `PrimitiveRegistry.find` and `ids` and the event through `Primitive.awaitedEvent()`, so neither `Primitive` nor
   `PrimitiveRegistry` is changed. It returns an empty list for a registry whose awaiting primitives are all bounded, and
   a primitive whose awaited event is `NONE` needs no group and no row.
@@ -81,13 +83,13 @@ fourteen rows is expressible:
 |5 |`QUESTION_ANSWER` and `TIME`, two named deadlines |two events, `DEADLINE` named `questions.hold_seconds` and
 `DEADLINE` named `questions.resume_within_seconds`
 |6 |`JOB_SETTLED`, `stall-watched`, the hold `overdue` |one event, one unnamed `STALL_WATCHED` bound, the hold `overdue`
-|7 |`JOB_SETTLED` and `TIME`, a deadline of the rate window and `counter attempt_ceiling` |two events, `DEADLINE` named
-by the anchor `review-bot-windows`, `COUNTER` named `attempt_ceiling`
+|7 |`JOB_SETTLED` and `TIME`, a deadline of the rate window and of the re-review timeout, `counter attempt_ceiling` |two
+events, two `DEADLINE` bounds both named by the anchor `review-bot-windows`, `COUNTER` named `attempt_ceiling`
 |8 |`JOB_SETTLED`, a deadline of the queue's stall clock and `counter watch_restarts` |one event, `DEADLINE` named by the
 anchor `merge-queue-wait`, `COUNTER` named `watch_restarts`
 |9 |`JOB_SETTLED`, `holder lease` |one event, one unnamed `HOLDER_LEASE` bound
 |10 |`TIME` and `EXTERNAL_STATE`, a deadline of the backoff, a counter of the rule, and `operator` |two events,
-`DEADLINE` named by the anchor `server-retry-backoff`, `COUNTER` named by the anchors `server-rule-retry`,
+`DEADLINE` named by the anchor `server-retry-backoff`, three `COUNTER` bounds named by the anchors `server-rule-retry`,
 `condition-budget` and `retry-budget`, and an unnamed `OPERATOR` bound
 |11 |`EXTERNAL_STATE`, `job budget` and a counter of the retry wait |one event, an unnamed `JOB_BUDGET` and a `COUNTER`
 named by the anchor `server-rule-retry`
@@ -97,8 +99,9 @@ named by the anchor `server-rule-retry`
 |===
 
 Where a cell of the specification names a deadline or a counter by a link rather than by the key itself, the row names
-the anchor the cell links: that anchor is the key the specification gives the value ("`deadline <key>`: an instant or
-span of this specification, named by its key").
+the anchor the cell links: the name field carries the specification's key where the cell gives one ("`deadline <key>`: an
+instant or span of this specification, named by its key"), and that anchor where it links the value instead. The `name`
+field therefore carries the specification's own name for the value, never an invented one.
 
 == Alternatives Considered
 

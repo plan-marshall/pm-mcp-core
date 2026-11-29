@@ -473,9 +473,11 @@ link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/ConnectionSett
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/WaitSettings.java[WaitSettings],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/ModelCall.java[ModelCall],
 link:../pm-core/src/main/java/de/planmarshall/core/spi/BoundSource.java[BoundSource],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/AwaitingBound.java[AwaitingBound],
 link:../pm-core/src/main/java/de/planmarshall/core/spi/AwaitingBounds.java[AwaitingBounds],
 link:../pm-core/src/main/java/de/planmarshall/core/spi/AwaitingBoundsTable.java[AwaitingBoundsTable],
-link:../pm-core/src/main/java/de/planmarshall/core/spi/AwaitingBoundsCheck.java[AwaitingBoundsCheck]
+link:../pm-core/src/main/java/de/planmarshall/core/spi/AwaitingBoundsCheck.java[AwaitingBoundsCheck],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/BoundViolation.java[BoundViolation]
 
 Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/ModelWaitTest.java[ModelWaitTest],
 link:../pm-core/src/test/java/de/planmarshall/core/spi/AwaitingBoundsCheckTest.java[AwaitingBoundsCheckTest],

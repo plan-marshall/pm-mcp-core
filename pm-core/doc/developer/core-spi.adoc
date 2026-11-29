@@ -258,7 +258,7 @@ the group of each registered primitive:
 ----
 var registry = new PrimitiveRegistry(primitives);
 var table = new AwaitingBoundsTable(rows);
-var groupByPrimitiveId = Map.of("git.stage-and-commit", "git-commit", "ci.pr-observe", "ci-observe");
+var groupByPrimitiveId = Map.of("git.stage-and-commit", "git-commit");
 var violations = AwaitingBoundsCheck.check(registry, table, groupByPrimitiveId);
 if (!violations.isEmpty()) {
     throw new IllegalStateException("unbounded awaiting primitives: " + violations);
