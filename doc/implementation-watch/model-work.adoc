@@ -1165,3 +1165,19 @@ exceed the budget while the input alone fits closes the task `input_too_large` b
 input estimated below the budget is queued and sent whole.
 Source:: Article analysis `lightpanda-agent-bill` of plan-marshall-documentation: characters ÷ 4 undercounted the tokens of
 real web pages by 1.4 to 2.2 times.
+
+[#PM-WATCH-DISP-86]
+=== PM-WATCH-DISP-86: Drafting again never undoes the operator's edits and drops
+
+Anchor:: link:../specification/model-work/08-epic-coordination.adoc#decomposition-review[Model Work § The Decomposition Is Reviewed]
+(_Drafting again keeps the operator's work_), link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-15[PM-WF-15]
+Hazard:: The `stage` and `spec_section` submits of a new `decompose` task write the draft as they write a first draft,
+so _draft again_ replaces a row the operator edited with the model's version, and a plan the operator dropped in the
+review is staged again under the same id; the operator agrees to a draft that no longer holds what they shaped.
+Guard:: Scenario test over a draft in `decomposition.review`: the operator edits one row's `done_when` and drops
+another plan, then draws _draft again_ with an instruction that names neither; the new task's `stage` of the edited
+row is refused `operator_edited`, its `stage` of the dropped plan id is refused `operator_dropped`, and the draft
+after the task holds the edited row byte-identical and not the dropped plan. Matched control: the same with an
+instruction that names the edited row accepts the task's change of that row.
+Source:: Article analysis `vibe-coding-companion-blurt` of plan-marshall-documentation: the tool keeps fields its user edited and items its
+user dropped or merged when its agent rewrites the list, under tests, a guard our draft has the flag for but no rule.
