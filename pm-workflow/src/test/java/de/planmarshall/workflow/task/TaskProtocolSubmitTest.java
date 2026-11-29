@@ -12,6 +12,7 @@ package de.planmarshall.workflow.task;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
 import java.util.List;
@@ -30,6 +31,9 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.queue.QueueStore;
 import de.planmarshall.core.queue.QueueTaskRecord;
 import de.planmarshall.core.queue.QueueTaskRecord.AttemptEnd;
+import de.planmarshall.core.queue.QueueTaskRecord.Consultation;
+import de.planmarshall.core.queue.QueueTaskRecord.ConsultationStatus;
+import de.planmarshall.core.queue.QueueTaskRecord.DeliveredTo;
 import de.planmarshall.core.queue.QueueTaskRecord.LostReason;
 import de.planmarshall.core.queue.QueueTaskRecord.Outcome;
 import de.planmarshall.core.queue.QueueTaskRecord.Status;
@@ -273,5 +277,100 @@ class TaskProtocolSubmitTest {
                         "the task closes with the lost outcome"),
                 () -> assertEquals(LostReason.ATTEMPTS_SPENT, reported.task().reason(),
                         "the loss is a spent budget"));
+    }
+
+    // The consultation id is the wire format; the answer, role and instants are the fixture's contract.
+    private static final String CONSULTATION_ID = "qt-c000000000000001";
+
+    private static Consultation delivered(String role) {
+        return Consultation.builder()
+                .consultationId(CONSULTATION_ID)
+                .role(role)
+                .askedBy(TaskFixtures.GENERATION)
+                .askedAt(TaskFixtures.AT)
+                .status(ConsultationStatus.ANSWERED)
+                .answer(Generators.letterStrings(10, 20).next())
+                .closedAt(TaskFixtures.AT.plusSeconds(1))
+                .deliveredAt(TaskFixtures.AT.plusSeconds(1))
+                .deliveredTo(DeliveredTo.WAIT)
+                .build();
+    }
+
+    @Test
+    @DisplayName("a submit keeps the consultation the server delivered")
+    void submitKeepsTheDeliveredConsultation(@TempDir Path base) {
+        var locks = new TestLocks();
+        var queue = QueueStore.ofProject(base, "project-a", locks);
+        queue.create(TaskFixtures.queued("qt-0000000000000001", TaskFixtures.ROLE)
+                .consultations(List.of(delivered(TaskFixtures.REVIEWER))).build());
+        var protocol = protocol(queue, locks);
+        var call = TaskFixtures.call(TaskFixtures.task(
+                protocol.wait(TaskFixtures.waitFor(TaskFixtures.GENERATION), TaskFixtures.AT)));
+        protocol.acknowledge(call, TaskFixtures.AT.plusSeconds(1));
+
+        var submitted = assertInstanceOf(CallResult.Accepted.class,
+                protocol.submit(call, TaskFixtures.AT.plusSeconds(2)),
+                "a submit that names no consultation is accepted");
+
+        assertAll(
+                () -> assertEquals(Outcome.SUBMITTED, submitted.task().outcome(),
+                        "the submit closes the task submitted"),
+                () -> assertEquals(1, submitted.task().consultations().size(),
+                        "the closed record keeps the consultation"),
+                () -> assertEquals(CONSULTATION_ID, submitted.task().consultations().getFirst().consultationId(),
+                        "the record keeps the consultation id"),
+                () -> assertEquals(TaskFixtures.REVIEWER, submitted.task().consultations().getFirst().role(),
+                        "the record keeps the consultation role"));
+    }
+
+    @Test
+    @DisplayName("a submit of a task that consulted nobody records no consultation")
+    void submitRecordsNoConsultation(@TempDir Path base) {
+        var locks = new TestLocks();
+        var queue = QueueStore.ofProject(base, "project-a", locks);
+        queue.create(TaskFixtures.queued("qt-0000000000000001", TaskFixtures.ROLE).build());
+        var protocol = protocol(queue, locks);
+        var call = TaskFixtures.call(TaskFixtures.task(
+                protocol.wait(TaskFixtures.waitFor(TaskFixtures.GENERATION), TaskFixtures.AT)));
+        protocol.acknowledge(call, TaskFixtures.AT.plusSeconds(1));
+
+        var submitted = assertInstanceOf(CallResult.Accepted.class,
+                protocol.submit(call, TaskFixtures.AT.plusSeconds(2)),
+                "the submit of a task with no consultation is accepted");
+
+        assertAll(
+                () -> assertEquals(Outcome.SUBMITTED, submitted.task().outcome(),
+                        "the submit closes the task submitted"),
+                () -> assertTrue(submitted.task().consultations().isEmpty(),
+                        "the closed record carries no consultation"));
+    }
+
+    @Test
+    @DisplayName("an answer that arrives before the submit is part of the record")
+    void submitKeepsTheConsultationAnsweredAfterTheWorkersRead(@TempDir Path base) {
+        var locks = new TestLocks();
+        var queue = QueueStore.ofProject(base, "project-a", locks);
+        queue.create(TaskFixtures.queued("qt-0000000000000001", TaskFixtures.ROLE).build());
+        var protocol = protocol(queue, locks);
+        var call = TaskFixtures.call(TaskFixtures.task(
+                protocol.wait(TaskFixtures.waitFor(TaskFixtures.GENERATION), TaskFixtures.AT)));
+        protocol.acknowledge(call, TaskFixtures.AT.plusSeconds(1));
+        queue.updateAll(records -> records.stream()
+                .map(task -> task.queueTaskId().equals(call.queueTaskId())
+                        ? task.withConsultations(List.of(delivered(TaskFixtures.REVIEWER)))
+                        : task)
+                .toList());
+
+        var submitted = assertInstanceOf(CallResult.Accepted.class,
+                protocol.submit(call, TaskFixtures.AT.plusSeconds(2)),
+                "the submit names no consultation and is accepted");
+
+        assertAll(
+                () -> assertEquals(Outcome.SUBMITTED, submitted.task().outcome(),
+                        "the submit closes the task submitted"),
+                () -> assertEquals(1, submitted.task().consultations().size(),
+                        "the record carries the consultation answered meanwhile"),
+                () -> assertEquals(CONSULTATION_ID, submitted.task().consultations().getFirst().consultationId(),
+                        "the record keeps the consultation id"));
     }
 }
