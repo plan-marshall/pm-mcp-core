@@ -47,6 +47,7 @@ import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.profile.CanonicalJson;
+import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.JobRunner;
@@ -433,11 +434,13 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
          * @param jobToken           the minted job token; {@code null} when none
          * @param workerDataVariable the data-home variable of the harness; {@code null} when it shares one store
          * @param egressProxy        the loopback URL of the worker's egress proxy; {@code null} when none
+         * @param roleClass          the role class of the worker, which its {@code TMPDIR} follows together with its
+         *                           write set; {@code null} when none is known
          * @return the complete environment of the worker
          */
         default Map<String, String> ofWorker(ProjectEnrolment enrolment, JobId jobId,
                 Map<String, String> harnessSwitches, @Nullable String jobToken, @Nullable String workerDataVariable,
-                @Nullable String egressProxy) {
+                @Nullable String egressProxy, @Nullable RoleClass roleClass) {
             throw new UnsupportedOperationException("This environment composes no worker launch");
         }
     }
@@ -570,11 +573,18 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
      * the job id; the record carries the {@code worker} block, the argument vector is digested like every job's, and the
      * job token is registered with its digest and revoked once the settlement has recorded the job's fate.
      * <p>
+     * The worker runs under a role-scoped confinement: its write set follows the request's role class and plan worktree
+     * ({@link JobConfinementComposer#forJob}), so a {@code writer} writes its plan worktree and the project's
+     * {@value JobConfinementComposer#PROJECT_TEMP} and a {@code read_only}, chat or {@code zero_tool} worker writes no
+     * path of the project.
+     * <p>
      * A worker whose id is already taken, or is no worker id, is refused before anything is written.
      *
      * @param request the composed launch and its budget
      * @return the started job, or the queued id while the runtime drains
-     * @throws IllegalArgumentException if the generation id is not a free worker id
+     * @throws IllegalArgumentException if the generation id is not a free worker id, or, when the confinement is
+     *                                  composed after admission, a writer's plan worktree is the project root or lies
+     *                                  outside it
      * @throws UncheckedIOException     if a record or the job-private directory cannot be written
      * @throws StoreRefusal             if a record of the job's store cannot be read
      */
@@ -608,11 +618,11 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                 .workingDirectory(launch.workingDirectory())
                 .argv(launch.argv())
                 .environment(environment.ofWorker(request.enrolment(), jobId, launch.env(), token,
-                        null, request.egressProxy()))
+                        null, request.egressProxy(), request.roleClass()))
                 .stdin(null)
                 .log(log)
                 .confinement(confinementComposer.forJob(request.enrolment(), jobId, request.writablePaths(),
-                        false))
+                        request.roleClass(), request.planWorktree(), false))
                 .build());
     }
 
@@ -1017,7 +1027,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         var runningJob = job.get();
         return run(runningJob, log -> Launch.of(verified, environment.of(verified, runningJob.latest.jobId()),
                 request.stdin(), log,
-                confinementComposer.forJob(verified.enrolment(), runningJob.latest.jobId(), List.of(), false)));
+                confinementComposer.forJob(verified.enrolment(), runningJob.latest.jobId(), List.of(), null, null,
+                        false)));
     }
 
     /**

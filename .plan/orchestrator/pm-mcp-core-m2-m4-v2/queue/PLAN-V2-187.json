@@ -6,6 +6,6 @@
   "lane": "runbook",
   "plan_marshall_plan_id": "rb-v2-187-build-output-parser-statement-and-sweep-wording-residue",
   "pr": "#620",
-  "landing": "landings/PLAN-V2-187.md",
+  "landing": "history.md#PLAN-V2-187",
   "seq": 175
 }

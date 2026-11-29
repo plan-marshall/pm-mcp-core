@@ -6,6 +6,6 @@
   "lane": "runbook",
   "plan_marshall_plan_id": "rb-v2-82-instance-composition-residue",
   "pr": "#492",
-  "landing": "landings/PLAN-V2-82.md",
+  "landing": "history.md#PLAN-V2-82",
   "seq": 82
 }

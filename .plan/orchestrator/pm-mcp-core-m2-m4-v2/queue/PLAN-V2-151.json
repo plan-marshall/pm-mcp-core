@@ -6,6 +6,6 @@
   "lane": "runbook",
   "plan_marshall_plan_id": "rb-v2-151-secret-redactor-hardening-2",
   "pr": "#475",
-  "landing": "landings/PLAN-V2-151.md",
+  "landing": "history.md#PLAN-V2-151",
   "seq": 139
 }
