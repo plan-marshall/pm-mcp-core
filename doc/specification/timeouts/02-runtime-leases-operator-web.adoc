@@ -358,7 +358,7 @@ The runtime owns every value of this section: it serves web access itself, on it
 |link:../../../../plan-marshall-documentation/doc/specification/cli-and-security/03-web-server.adoc#web-listener[CLI & Security, Web Listener]
 
 |[[transcription-bounds]]Transcription bounds
-|A recording of at most `120` s and `8` MB; a transcription of the local model or the provider within `60` s.
+|A recording of at most `120` s and `8` MB; a transcription of the local model or the provider within `60` s. For the local model the web app ends a recording at the longest recording in time its check derived, where that is shorter (link:../model-work/01-roles-and-configuration.adoc#transcribe-speed[Model Work, real-time factor]).
 |fixed (compiled constants)
 |—
 |`POST /api/v1/transcriptions`; the `speech` job and the provider's call

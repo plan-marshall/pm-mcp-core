@@ -139,7 +139,7 @@ A parameter of type `schema[<schema_name>]` takes a JSON object as its value; th
 |`submit:builder-check` of `refine.builder-check` (`questions:schema[builder-questions]`)
 
 |`epic-intent`
-|The intent of an epic: `destination`, `done_when` (three to six checks), `non_goals`, `not_yet_specified`; definition in link:../store-schemas/04-epic-and-change-ledger.adoc#epic-header[Store Schemas Specification, Epic Header]
+|The intent of an epic: `destination`, `done_when` (three to six checks), `non_goals`, `not_yet_specified`, `source_claims`; definition in link:../store-schemas/04-epic-and-change-ledger.adoc#epic-header[Store Schemas Specification, Epic Header]
 |`submit:intent` of the `decompose` entity (`intent:schema[epic-intent]`)
 
 |`question-answer`
