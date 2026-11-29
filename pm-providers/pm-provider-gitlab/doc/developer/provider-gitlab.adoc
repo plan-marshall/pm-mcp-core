@@ -220,5 +220,5 @@ operation set.
   link:../../../pm-provider-ci/doc/adr/provider-ci/001-contract-returns-the-closed-result.adoc[`provider.ci` ADR 001],
   link:../../../pm-provider-ci/doc/adr/provider-ci/007-head-writable-is-the-credentials-push-fact.adoc[`provider.ci` ADR 007],
   link:../../../pm-provider-ci/doc/adr/provider-ci/008-a-non-open-pull-request-is-a-value.adoc[`provider.ci` ADR 008],
-  link:../../../../doc/adr/002-cui-http-and-the-mock-web-server-for-http.adoc[repository ADR 002],
+  link:../../../../doc/adr/017-http-tests-through-mock-response-config-and-module-dispatcher.adoc[repository ADR 017],
   link:../../../../doc/adr/014-the-ci-contract-is-the-module-pm-provider-ci.adoc[repository ADR 014]

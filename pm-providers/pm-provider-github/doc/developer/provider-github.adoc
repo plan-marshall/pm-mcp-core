@@ -230,5 +230,5 @@ comment-endpoint rule.
   link:../../../pm-provider-ci/doc/adr/provider-ci/008-a-non-open-pull-request-is-a-value.adoc[`provider.ci` ADR 008],
   link:../../../pm-provider-ci/doc/adr/provider-ci/010-the-github-issue-comment-reads-the-issue.adoc[`provider.ci` ADR 010],
   link:../../../pm-provider-ci/doc/adr/provider-ci/011-the-github-comment-guard-reads-only-the-pull-request-flag.adoc[`provider.ci` ADR 011],
-  link:../../../../doc/adr/002-cui-http-and-the-mock-web-server-for-http.adoc[repository ADR 002],
+  link:../../../../doc/adr/017-http-tests-through-mock-response-config-and-module-dispatcher.adoc[repository ADR 017],
   link:../../../../doc/adr/014-the-ci-contract-is-the-module-pm-provider-ci.adoc[repository ADR 014]

@@ -4,12 +4,16 @@
 == Status
 
 Accepted, amended by ADR link:016-schemas-are-files-of-the-implementing-module.adoc[016] (`pm-core:tests` also carries `SchemaResource`),
-and by the operator's decision of 2026-11-15 (`pm-core:tests` also carries the assertion-message scanner, PLAN-V2-103)
+by the operator's decision of 2026-11-15 (`pm-core:tests` also carries the assertion-message scanner, PLAN-V2-103),
+and by the operator's decision of 2026-11-28 (`pm-core:tests` also carries the shared routing helper of the HTTP tests,
+PLAN-V2-204)
 
 == Date
 
 2026-10-31; amended 2026-11-06 by operator decision (PLAN-V2-92: the provider artifacts `pm-provider-ci:tests` and
-`pm-provider-git:tests`); amended 2026-11-15 by operator decision (PLAN-V2-103: the shared assertion-message scanner).
+`pm-provider-git:tests`); amended 2026-11-15 by operator decision (PLAN-V2-103: the shared assertion-message scanner);
+amended 2026-11-29 by PLAN-V2-204 for the operator's decision of 2026-11-28 (the shared routing helper and the
+mockwebserver test dependency of `pm-core`).
 
 == Context
 
@@ -69,6 +73,14 @@ and its text to 29 plus 15, and neither figure is the measured one.
 The rule for later work: **a test that needs a generator for a type of another module takes it from that module's
 artifact; a new generator for a type of this module goes into this module's artifact, not into a test class.**
 
+**Amended 2026-11-29 (PLAN-V2-204).** `pm-core:tests` also carries the one routing helper of the HTTP tests,
+`de.planmarshall.core.testing.routing.Routing`, beside the generator package, `SchemaResource` and the assertion-message
+scanner. It is not a generator, but it is the one test artifact every module of the product reaches, `pm-runtime`
+included; the operator chose it on 2026-11-28 over a module-local helper in the `pm-runtime` test tree. Because the
+helper is a `ModuleDispatcherElement` factory, `pm-core` declares `de.cuioss.test:cui-test-mockwebserver-junit5` in test
+scope (the operator's word of that day for a new dependency); the provider modules already declared it. The helper's own
+test stays unpublished, like every `*Test` of the artifact.
+
 == Alternatives Considered
 
 * **A single repository-wide generator module.** It would give every module one artifact, but it would have to depend
@@ -85,8 +97,9 @@ artifact; a new generator for a type of this module goes into this module's arti
   deployed with the `SNAPSHOT`, so a consumer needs no local build of the producer.
 * The five generator artifacts package only their generator package: the `test-jar` goal's `includes` narrows the artifact
   to it, so a module's own test classes, fixtures and fakes are not published. `pm-core:tests` adds the assertion-message
-  scanner of PLAN-V2-103 to the artifact beside the generator package and `SchemaResource`; the scan's own controls
-  (`AssertionMessagesTest`) stay unpublished, because the `*Test` exclusion removes them. `pm-runtime:tests` keeps its
+  scanner of PLAN-V2-103 and the routing helper of PLAN-V2-204 to the artifact beside the generator package and
+  `SchemaResource`; the scan's own controls (`AssertionMessagesTest`) and the helper's test (`RoutingTest`) stay
+  unpublished, because the `*Test` exclusion removes them. `pm-runtime:tests` keeps its
   whole test scope, because the assembly already consumes `TestBases` and the fakes there; the generator package joins
   it.
   PLAN-V2-106 started the replacement of the hand-written fakes by EasyMock doubles; PLAN-V2-136 completed it and keeps

@@ -114,8 +114,9 @@ link:{test}/SonarIssueKeyTest.java[`SonarIssueKeyTest`]:: an ordinary Sonar key 
 space, a no-break space, a tab and a control character are refused; and no key is ever transformed.
 link:{test}/SonarClientTest.java[`SonarClientTest`]:: against a mock Sonar API on the annotation route of ADR
 link:../../../../doc/adr/017-http-tests-through-mock-response-config-and-module-dispatcher.adoc[017]
-(`@EnableMockWebServer`, a `ModuleDispatcherElement` under `@ModuleDispatcher` keyed on method and request target, the
-base URI from the injected `URIBuilder`), so a request with a wrong path, method, query or page gets no answer: the read
+(`@EnableMockWebServer`, the shared `Routing` helper of `pm-core:tests` under `@ModuleDispatcher` keyed on method and
+request target, the base URI from the injected `URIBuilder`), so a request with a wrong path, method, query or page gets
+no answer: the read
 with its query and the `Bearer` token, an empty read, the refused arguments, two pages, the 20-page cap, a failed later
 page, `401`, `403`, `404`, a `400` with and without the messages of Sonar, `429` with `Retry-After`, `500`, a body that is
 no JSON and nine further unreadable answers.

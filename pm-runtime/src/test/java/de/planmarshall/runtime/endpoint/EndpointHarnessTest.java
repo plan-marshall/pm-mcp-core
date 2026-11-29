@@ -17,34 +17,37 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.cuioss.test.juli.LogAsserts;
+import de.cuioss.test.juli.TestLogLevel;
+import de.cuioss.test.juli.junit5.EnableTestLogger;
 import de.cuioss.test.mockwebserver.EnableMockWebServer;
 import de.cuioss.test.mockwebserver.URIBuilder;
 import de.cuioss.test.mockwebserver.dispatcher.HttpMethodMapper;
 import de.cuioss.test.mockwebserver.dispatcher.ModuleDispatcher;
 import de.cuioss.test.mockwebserver.dispatcher.ModuleDispatcherElement;
+import de.cuioss.test.mockwebserver.mockresponse.MockResponseConfig;
 import java.net.Inet6Address;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
-import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
-import mockwebserver3.RecordedRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.profile.JsonDocument;
 import de.planmarshall.core.profile.JsonNode;
+import de.planmarshall.core.testing.routing.Routing;
+import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
 
 /**
  * One task on an endpoint harness (PM-CLIENT-2, Client Profiles § The Request, § Enrolment): the owner check refuses a
  * program that is not the enrolled one before any task text is sent, and an accepted answer carries its usage.
  * <p>
- * Every request is answered by the response primed per test into the {@link ModuleDispatcherElement} of
+ * Every request is answered by one canned response. The static ones are {@code @MockResponseConfig} on the test; the
+ * ones that carry generated data are primed per test into the {@link ModuleDispatcherElement} of
  * {@link #getModuleDispatcher()}, keyed by method and request target, so a request for a wrong path or with a wrong
  * method gets no answer. The port comes from the injected {@link URIBuilder}; the host is the loopback literal of the
  * address the server is bound to, because the client admits only the loopback literals. Contract literals, kept by
@@ -57,12 +60,13 @@ import de.planmarshall.core.profile.JsonNode;
  */
 @EnableMockWebServer
 @EnableGeneratorController
+@EnableTestLogger
 @ModuleDispatcher
 @DisplayName("Endpoint harness")
 class EndpointHarnessTest {
 
-    /** Canned responses by {@code METHOD target}; each answers every request to its target. */
-    private final Map<String, MockResponse> routes = new ConcurrentHashMap<>();
+    /** The answers primed per test, keyed by method and target, and the requests seen. */
+    private final Routing routing = new Routing();
     private MockWebServer server;
     private String base;
     private String model;
@@ -72,31 +76,7 @@ class EndpointHarnessTest {
 
     /** Answers a GET or POST with the response primed for its method and target; anything else gets none. */
     ModuleDispatcherElement getModuleDispatcher() {
-        return new ModuleDispatcherElement() {
-            @Override
-            public String getBaseUrl() {
-                return "/";
-            }
-
-            @Override
-            public Optional<MockResponse> handleGet(RecordedRequest request) {
-                return answer(request);
-            }
-
-            @Override
-            public Optional<MockResponse> handlePost(RecordedRequest request) {
-                return answer(request);
-            }
-
-            @Override
-            public Set<HttpMethodMapper> supportedMethods() {
-                return Set.of(HttpMethodMapper.GET, HttpMethodMapper.POST);
-            }
-        };
-    }
-
-    private Optional<MockResponse> answer(RecordedRequest request) {
-        return Optional.ofNullable(routes.get(request.getMethod() + " " + request.getTarget()));
+        return routing.dispatcher("/", HttpMethodMapper.GET, HttpMethodMapper.POST);
     }
 
     @BeforeEach
@@ -111,7 +91,7 @@ class EndpointHarnessTest {
     }
 
     private void on(String method, String target, int status, String body) {
-        routes.put(method + " " + target, new MockResponse.Builder().code(status).body(body).build());
+        routing.on(method, target, Routing.response(status, body, Map.of()));
     }
 
     /** @return a generated lower-case word, safe in a URL, a JSON string and a host label */
@@ -161,7 +141,9 @@ class EndpointHarnessTest {
                         "the refusal names the missing enrolment"),
                 () -> assertTrue(outcome.detail().contains("the enrolled executable"),
                         "the detail names the enrolled executable"),
-                () -> assertEquals(0, server.getRequestCount(), "no task text reached the server"));
+                () -> assertEquals(0, server.getRequestCount(), "no task text reached the server"),
+                () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                        WARN.WORKER_LAUNCH_REFUSED.resolveIdentifierString()));
     }
 
     @Test
@@ -178,7 +160,9 @@ class EndpointHarnessTest {
                 () -> assertEquals(EndpointOutcome.Reason.HARNESS_NOT_ENROLLED, outcome.reason(),
                         "the refusal names the missing enrolment"),
                 () -> assertTrue(outcome.detail().contains(detail), "the detail carries the lookup's detail"),
-                () -> assertEquals(0, server.getRequestCount(), "no request reached the mock web server"));
+                () -> assertEquals(0, server.getRequestCount(), "no request reached the mock web server"),
+                () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                        WARN.WORKER_LAUNCH_REFUSED.resolveIdentifierString()));
     }
 
     @Test
@@ -196,7 +180,9 @@ class EndpointHarnessTest {
                         "the refusal names the missing enrolment"),
                 () -> assertTrue(outcome.detail().contains("not the build the enrolment recorded"),
                         "the detail says the build is not the enrolled one"),
-                () -> assertEquals(0, server.getRequestCount(), "no request reached the mock web server"));
+                () -> assertEquals(0, server.getRequestCount(), "no request reached the mock web server"),
+                () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                        WARN.WORKER_LAUNCH_REFUSED.resolveIdentifierString()));
     }
 
     @Test
@@ -223,8 +209,9 @@ class EndpointHarnessTest {
 
     @Test
     @DisplayName("a profile whose result schema is none still has its answer validated by the server")
+    @MockResponseConfig(path = EndpointClient.CHAT_PATH, method = HttpMethodMapper.POST, status = 200,
+            stringContent = "{\"choices\":[{\"message\":{\"content\":\"{}\"}}]}")
     void noneStillValidated() {
-        on("POST", EndpointClient.CHAT_PATH, 200, chatAnswer());
         var schema = JsonDocument.parse(("{\"type\":\"object\",\"required\":[\"missing_" + word() + "\"]}")
                 .getBytes(StandardCharsets.UTF_8), "schema");
 
@@ -234,14 +221,17 @@ class EndpointHarnessTest {
         assertAll("the validated answer",
                 () -> assertEquals(EndpointOutcome.Fate.ENDED, outcome.fate(), "the answer outside the schema ENDED"),
                 () -> assertEquals(EndpointOutcome.Reason.INVALID_ANSWER, outcome.reason(),
-                        "an answer outside the schema is invalid"));
+                        "an answer outside the schema is invalid"),
+                () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                        WARN.ENDPOINT_ATTEMPT_ENDED.resolveIdentifierString()));
     }
 
     @Test
     @DisplayName("the readiness check answers true only for a success status")
+    // contract: the readiness path of the fixture profile, /ready
+    @MockResponseConfig(path = "/ready", method = HttpMethodMapper.GET, status = 200, stringContent = "{}")
     void readiness() throws Exception {
         var profile = EndpointFixtures.profile(base);
-        on("GET", profile.endpoint().readinessOrModelsPath(), 200, "{}");
 
         var ready = enrolledHarness().ready(profile);
         var recorded = server.takeRequest(2, TimeUnit.SECONDS);
@@ -255,11 +245,17 @@ class EndpointHarnessTest {
 
     @Test
     @DisplayName("a readiness check that does not answer a success status is not ready")
+    // contract: the readiness path of the fixture profile, /ready
+    @MockResponseConfig(path = "/ready", method = HttpMethodMapper.GET, status = 503, stringContent = "{}")
     void notReady() {
         var profile = EndpointFixtures.profile(base);
-        on("GET", profile.endpoint().readinessOrModelsPath(), 503, "{}");
 
-        assertFalse(enrolledHarness().ready(profile), "a 503 on the readiness path is not ready");
+        assertAll("the waiting endpoint",
+                () -> assertEquals("/ready", profile.endpoint().readinessOrModelsPath(),
+                        "the fixture names the readiness path"),
+                () -> assertFalse(enrolledHarness().ready(profile), "a 503 on the readiness path is not ready"),
+                () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                        WARN.ENDPOINT_NOT_READY.resolveIdentifierString()));
     }
 
     @Test
@@ -273,11 +269,15 @@ class EndpointHarnessTest {
 
     @Test
     @DisplayName("a models listing whose body is not JSON is no listing")
+    // contract: the models path of the fixture profile, /models
+    @MockResponseConfig(path = "/models", method = HttpMethodMapper.GET, status = 200, stringContent = "{")
     void malformedListing() {
         var profile = EndpointFixtures.profile(base);
-        on("GET", profile.endpoint().modelsPath(), 200, "{");
 
-        assertTrue(enrolledHarness().listing(profile).isEmpty(), "a body that is no JSON yields no models");
+        assertAll("the unreadable listing",
+                () -> assertEquals("/models", profile.endpoint().modelsPath(), "the fixture names the models path"),
+                () -> assertTrue(enrolledHarness().listing(profile).isEmpty(),
+                        "a body that is no JSON yields no models"));
     }
 
     @Test

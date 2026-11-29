@@ -85,8 +85,9 @@ its own pull request.
 
 Six modules publish their test scope as a `tests`-classified test JAR, built by `verify` and deployed with the
 `SNAPSHOT` like every other artifact of the repository. The five generator artifacts carry only their generator
-package, and `pm-core:tests` also the schema loader `SchemaResource` (ADR `doc/adr/016`) and the assertion-message
-scanner (ADR `doc/adr/012`); `pm-runtime:tests` carries
+package, and `pm-core:tests` also the schema loader `SchemaResource` (ADR `doc/adr/016`), the assertion-message
+scanner (ADR `doc/adr/012`) and the shared routing helper `de.planmarshall.core.testing.routing` of the HTTP tests
+(ADR `doc/adr/017`); `pm-runtime:tests` carries
 its whole test scope, because the assembly already consumes `TestBases` and the
 fakes there:
 
@@ -122,7 +123,8 @@ convention and the consumers of each artifact are recorded in
   `de.cuioss.test:cui-test-generator` (test), `de.cuioss.test:cui-test-value-objects` (test),
   `org.jspecify:jspecify` (compile), `org.projectlombok:lombok` (provided and annotation processor) in
   `pm-workflow` and `pm-provider-sonar`, and `org.easymock:easymock` (test). `de.cuioss.test:cui-test-mockwebserver-junit5`
-  (test) in `pm-provider-sonar` is the R04 dependency (operator decision 2026-10-09). Their versions come from the
+  (test) in `pm-provider-sonar` and, for the shared routing helper of `pm-core:tests`, in `pm-core` is the R04
+  dependency (operator decision 2026-10-09; the `pm-core` half is the operator's word of 2026-11-28). Their versions come from the
   parent POM; a module POM carries no version literal.
 - `com.tngtech.archunit:archunit-junit5` (test) in `pm-runtime` and in `pm-core`, the version from the parent POM. In
   `pm-runtime` it carries the architecture guard `OutboundCallsArchTest`, for which the operator gave the word on
@@ -203,8 +205,8 @@ them with a fixture project below `src/guard-controls`:
 - Every `LogRecord` a class logs is asserted by its constant with `LogAsserts` (`@EnableTestLogger`); no hand-made
   log handler.
 - HTTP tests use `@EnableMockWebServer` with `@MockResponseConfig` or `@ModuleDispatcher` and an injected
-  `URIBuilder`; no hand-written `Dispatcher` (R20 replaces ADR `doc/adr/002`, which PLAN-V2-93 supersedes and whose
-  migration carries the existing test classes).
+  `URIBuilder`; no hand-written `Dispatcher` (R20 replaces ADR `doc/adr/002`, which ADR `doc/adr/017` superseded;
+  its migration carried the existing test classes).
 - Until a plan of the conformance family has landed, the existing code of its module is not a precedent for a new
   class.
 - OS-specific behaviour (Secret Service, Keychain) is tested with `@EnabledOnOs`.

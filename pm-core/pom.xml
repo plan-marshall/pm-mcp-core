@@ -68,6 +68,14 @@
             <artifactId>cui-test-value-objects</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- The shared routing helper of the HTTP tests (PLAN-V2-204, ADR 017 amended): pm-core:tests publishes
+             de.planmarshall.core.testing.routing so that every module of the product, pm-runtime included, reaches
+             the one routing shape. The operator's word of 2026-11-28; the version comes from the parent POM. -->
+        <dependency>
+            <groupId>de.cuioss.test</groupId>
+            <artifactId>cui-test-mockwebserver-junit5</artifactId>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>
@@ -135,15 +143,18 @@
                         </goals>
                         <configuration>
                             <!-- The artifact holds the generator package (PLAN-V2-107), the assertion-message
-                                 scanner (PLAN-V2-103, ADR 012 amended) and the schema loader SchemaResource with its
-                                 synthetic classes (the enum switch of its parser compiles to SchemaResource$1): the
-                                 move packages of pm-runtime load their schema files through it (ADR 016), and the
+                                 scanner (PLAN-V2-103, ADR 012 amended), the shared routing helper of the HTTP tests
+                                 (PLAN-V2-204, ADR 012 and ADR 017 amended) and the schema loader SchemaResource with
+                                 its synthetic classes (the enum switch of its parser compiles to SchemaResource$1):
+                                 the move packages of pm-runtime load their schema files through it (ADR 016), the
                                  thin guards of pm-runtime, pm-workflow and the provider modules scan their own test
-                                 trees through the scanner. The tests of this module are not published, and a fixture joins
-                                 the generator package when a generator needs it. -->
+                                 trees through the scanner, and the HTTP tests of pm-runtime and the provider modules
+                                 route through the one helper. The tests of this module are not published, and a fixture
+                                 joins the generator package when a generator needs it. -->
                             <includes>
                                 <include>de/planmarshall/core/testing/generators/**</include>
                                 <include>de/planmarshall/core/testing/assertions/**</include>
+                                <include>de/planmarshall/core/testing/routing/**</include>
                                 <include>de/planmarshall/core/SchemaResource.class</include>
                                 <include>de/planmarshall/core/SchemaResource$*.class</include>
                             </includes>

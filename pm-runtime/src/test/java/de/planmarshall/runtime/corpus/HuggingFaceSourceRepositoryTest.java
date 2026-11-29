@@ -33,14 +33,8 @@ import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
-import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.TimeUnit;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
@@ -54,6 +48,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import de.planmarshall.core.testing.routing.Routing;
 import de.planmarshall.core.role.corpus.CorpusImport;
 import de.planmarshall.core.role.corpus.ImportResult.Reason;
 import de.planmarshall.core.role.corpus.ImportResult.Verdict;
@@ -98,8 +93,8 @@ import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
 @DisplayName("HuggingFaceSourceRepository")
 class HuggingFaceSourceRepositoryTest {
 
-    /** Canned responses by {@code METHOD target}; each answers one request, in the order they were primed. */
-    private final Map<String, Deque<MockResponse>> routes = new ConcurrentHashMap<>();
+    /** The answers primed per test, keyed by method and target, and the requests seen. */
+    private final Routing routing = new Routing();
     private MockWebServer server;
     private String base;
     private String name;
@@ -115,23 +110,7 @@ class HuggingFaceSourceRepositoryTest {
 
     /** Answers a GET with the next response primed for its target; anything else gets no answer. */
     ModuleDispatcherElement dispatcher() {
-        return new ModuleDispatcherElement() {
-            @Override
-            public String getBaseUrl() {
-                return "/";
-            }
-
-            @Override
-            public Optional<MockResponse> handleGet(RecordedRequest request) {
-                Deque<MockResponse> queue = routes.get(request.getMethod() + " " + request.getTarget());
-                return Optional.ofNullable(queue == null ? null : queue.poll());
-            }
-
-            @Override
-            public Set<HttpMethodMapper> supportedMethods() {
-                return Set.of(HttpMethodMapper.GET);
-            }
-        };
+        return routing.dispatcher("/", HttpMethodMapper.GET);
     }
 
     ModuleDispatcherElement getModuleDispatcher() {
@@ -153,7 +132,7 @@ class HuggingFaceSourceRepositoryTest {
     }
 
     private void on(String target, MockResponse response) {
-        routes.computeIfAbsent("GET " + target, k -> new ConcurrentLinkedDeque<>()).add(response);
+        routing.on("GET", target, response);
     }
 
     /** @return a generated lower-case word, safe in a URL path and a CSV cell */

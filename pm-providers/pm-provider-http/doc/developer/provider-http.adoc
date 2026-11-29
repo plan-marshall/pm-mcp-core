@@ -100,14 +100,15 @@ A new provider adapter depends on this module and `pm-core` alone among the modu
 
 == Testing
 
-HTTP tests run against `cui-test-mockwebserver-junit5` (link:../../../../doc/adr/002-cui-http-and-the-mock-web-server-for-http.adoc[repository ADR 002]);
+HTTP tests run against `cui-test-mockwebserver-junit5` (link:../../../../doc/adr/017-http-tests-through-mock-response-config-and-module-dispatcher.adoc[repository ADR 017]);
 no hand-made fake server. The tests need no network.
 
 The shape is the same in `HttpClientTest`: the class carries `@EnableMockWebServer` and JUnit injects the
 `MockWebServer`; the server's base URL is the only base URI, so the `Endpoint` is built from the mock-server URL and no
-address is hard-coded; and a dispatcher answers from single-use route responses keyed by `METHOD target`, each response
-consumed by one request. A key with no response left answers `404`, so a request the test did not expect fails the test
-instead of hanging. A test that needs a sequence queues the responses in order for the same key.
+address is hard-coded; a static answer is a `@MockResponseConfig` on the test; and the answers that carry generated data
+come from the shared routing helper `Routing` of `pm-core:tests`, keyed by `METHOD target`, each queued response consumed
+by one request. A key with no response left answers `404`, so a request the test did not expect fails the test instead of
+hanging. A test that needs a sequence queues the responses in order for the same key.
 
 [horizontal]
 link:{test}/HttpClientTest.java[`HttpClientTest`]:: Sends the bearer token and the default headers to
@@ -139,4 +140,4 @@ _Requirements:_ link:{req}/Requirements.adoc#PM-IMPL-1[PM-IMPL-1], link:{req}/re
 * Specification: link:{docs}/specification/module-structure.adoc#module-pm-provider-http[Module Structure § `pm-provider-http`],
   link:{spec}/credentials-and-enrolment/01-provider-credentials.adoc#agent-credentials[Credentials & Enrolment § Agent Credentials of the Native Variant],
   link:{spec}/credentials-and-enrolment/03-audit-and-outbound-https.adoc[Credentials & Enrolment § Outbound HTTPS]
-* Decisions: link:../adr/provider-http/001-neutral-class-names.adoc[ADR 001], link:../../../../doc/adr/002-cui-http-and-the-mock-web-server-for-http.adoc[repository ADR 002]
+* Decisions: link:../adr/provider-http/001-neutral-class-names.adoc[ADR 001], link:../../../../doc/adr/017-http-tests-through-mock-response-config-and-module-dispatcher.adoc[repository ADR 017]

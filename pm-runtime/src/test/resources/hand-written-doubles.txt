@@ -39,7 +39,6 @@ de/planmarshall/runtime/job/ArgumentCheckTest.java#lambda:DefaultTemplates#1
 de/planmarshall/runtime/job/JobEnrolmentFixture.java#lambda:AuditSink#1
 de/planmarshall/runtime/job/JobEnrolmentFixture.java#lambda:DefaultTemplates#1
 de/planmarshall/runtime/job/ProcessTreeTrackerTest.java#FakeTime#1
-de/planmarshall/runtime/job/SubprocessJobRunnerTest.java#LoggedWatch#1
 de/planmarshall/runtime/job/SubprocessJobRunnerTest.java#RecordingLocks#1
 de/planmarshall/runtime/job/SubprocessJobRunnerTest.java#anonymous:LockTransaction#1
 de/planmarshall/runtime/job/SubprocessJobRunnerTest.java#anonymous:ProcessGroupSignals#1

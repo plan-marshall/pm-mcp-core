@@ -56,17 +56,12 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
-import java.util.logging.Handler;
-import java.util.logging.LogRecord;
-import java.util.logging.Logger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -223,47 +218,6 @@ class SubprocessJobRunnerTest {
             return environment.of(job, ignoredJobId);
         }).probeEnvironment((candidate, jobId) -> ENVIRONMENT).parser(parser).primitives(primitives).clock(clock)
                 .settlementSteps(settlementSteps).build();
-    }
-
-    /**
-     * Tells when a message is logged on another thread: the handler of the thread that waits for a job logs its failure
-     * after the job has left the running jobs. It is registered on the root logger before the test starts the job, so
-     * after the handler of the test logger, which has recorded the message when this one is told; the test then waits
-     * on {@link #await()} instead of polling the recorded messages.
-     */
-    private static final class LoggedWatch extends Handler {
-
-        private final TestLogLevel level;
-        private final String text;
-        private final CompletableFuture<Void> logged = new CompletableFuture<>();
-
-        LoggedWatch(TestLogLevel level, String text) {
-            this.level = level;
-            this.text = text;
-            Logger.getLogger("").addHandler(this);
-        }
-
-        @Override
-        public void publish(LogRecord logRecord) {
-            if (!TestLoggerFactory.getTestHandler().resolveLogMessagesContaining(level, text).isEmpty()) {
-                logged.complete(null);
-            }
-        }
-
-        @Override
-        public void flush() {
-            // nothing is buffered
-        }
-
-        @Override
-        public void close() {
-            Logger.getLogger("").removeHandler(this);
-        }
-
-        /** Waits until the message is logged, at most ten seconds. */
-        void await() throws InterruptedException, ExecutionException, TimeoutException {
-            logged.get(10, TimeUnit.SECONDS);
-        }
     }
 
     /** @return whether the process of a PID still lives; a reaped process does not */
@@ -1139,18 +1093,32 @@ class SubprocessJobRunnerTest {
     @DisplayName("settles a job whose waiting thread fails and leaves no process running")
     class SupervisionFails {
 
-        private LoggedWatch supervisionFailureLogged;
-
         @BeforeEach
         void install() throws IOException {
             FakePmExec.install(home, FakePmExec.Mode.REPORT);
-            supervisionFailureLogged = new LoggedWatch(TestLogLevel.ERROR,
-                    ERROR.JOB_SUPERVISION_FAILED.resolveIdentifierString());
         }
 
-        @AfterEach
-        void removeWatch() {
-            supervisionFailureLogged.close();
+        /**
+         * Waits until the supervision failure of the job is asserted, by retrying the assertion: the record is written
+         * on the thread that settles the job, so the assertion on the recorded messages is the barrier and no handler
+         * watches the logger. The small pause between two attempts keeps the loop off the CPU; S2925 is suppressed
+         * because the test logger offers no latch to wait on.
+         */
+        @SuppressWarnings("java:S2925")
+        private void awaitSupervisionFailure() throws InterruptedException {
+            var deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+            while (true) {
+                try {
+                    LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.ERROR,
+                            ERROR.JOB_SUPERVISION_FAILED.resolveIdentifierString());
+                    return;
+                } catch (AssertionError notYetLogged) {
+                    if (System.nanoTime() >= deadline) {
+                        throw notYetLogged;
+                    }
+                    Thread.sleep(10);
+                }
+            }
         }
 
         @Test
@@ -1182,10 +1150,9 @@ class SubprocessJobRunnerTest {
         }
 
         /** A job that exited 0 and whose parser failed: indeterminate by row 8, the failure logged as it was thrown. */
-        private void assertSettledWithoutFinding(JobId jobId, Throwable failure)
-                throws InterruptedException, ExecutionException, TimeoutException {
+        private void assertSettledWithoutFinding(JobId jobId, Throwable failure) throws InterruptedException {
             var settled = settled(jobId);
-            supervisionFailureLogged.await();
+            awaitSupervisionFailure();
 
             assertAll(
                     () -> assertEquals(Status.ENDED, settled.status(), "the record does not stay running"),
@@ -1222,7 +1189,7 @@ class SubprocessJobRunnerTest {
 
             var cancelled = runner.cancel(jobId, CancelCause.ENGINE_CANCEL);
             var settled = settled(jobId);
-            supervisionFailureLogged.await();
+            awaitSupervisionFailure();
 
             assertAll(
                     () -> assertTrue(cancelled, "the cancel decided the end of the job"),
@@ -1251,7 +1218,7 @@ class SubprocessJobRunnerTest {
 
             var jobId = started(runner.start(git(30, "ok")));
             var settled = settled(jobId);
-            supervisionFailureLogged.await();
+            awaitSupervisionFailure();
 
             assertAll(
                     () -> assertEquals(Status.ENDED, settled.status(),
@@ -1282,7 +1249,7 @@ class SubprocessJobRunnerTest {
                     }, request -> Optional.empty());
 
             var jobId = started(runner.start(git(30, "ok")));
-            supervisionFailureLogged.await();
+            awaitSupervisionFailure();
 
             var stored = jobs.read(jobId).orElseThrow();
             assertAll(

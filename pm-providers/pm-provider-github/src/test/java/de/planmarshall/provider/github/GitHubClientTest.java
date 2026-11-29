@@ -17,18 +17,14 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.URI;
-import java.util.Deque;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentLinkedDeque;
-import java.util.concurrent.CopyOnWriteArrayList;
 import lombok.Builder;
 import mockwebserver3.MockResponse;
 import mockwebserver3.RecordedRequest;
 
+import de.planmarshall.core.testing.routing.Routing;
 import de.planmarshall.provider.github.GitHubClient.ReviewThread;
 import de.planmarshall.provider.http.HttpClient;
 import de.planmarshall.provider.http.Json;
@@ -73,10 +69,8 @@ class GitHubClientTest {
     /** The authorization scheme of a token (contract: RFC 6750). */
     private static final String BEARER = "Bearer ";
 
-    /** Canned responses by {@code METHOD target}; each answers one request, in the order they were primed. */
-    private final Map<String, Deque<MockResponse>> routes = new ConcurrentHashMap<>();
-    /** The requests the dispatcher saw, in arrival order. */
-    private final List<RecordedRequest> requests = new CopyOnWriteArrayList<>();
+    /** The answers that carry generated data, keyed by method and target, and the requests seen. */
+    private final Routing routing = new Routing();
     private String token;
     private String owner;
     private String repository;
@@ -85,33 +79,12 @@ class GitHubClientTest {
 
     /** Records every GET and POST and answers it with the next response primed for its method and target. */
     ModuleDispatcherElement dispatcher() {
-        return new ModuleDispatcherElement() {
-            @Override
-            public String getBaseUrl() {
-                return "/";
-            }
-
-            @Override
-            public Optional<MockResponse> handleGet(RecordedRequest request) {
-                return next(request);
-            }
-
-            @Override
-            public Optional<MockResponse> handlePost(RecordedRequest request) {
-                return next(request);
-            }
-
-            @Override
-            public Set<HttpMethodMapper> supportedMethods() {
-                return Set.of(HttpMethodMapper.GET, HttpMethodMapper.POST);
-            }
-        };
+        return routing.dispatcher("/", HttpMethodMapper.GET, HttpMethodMapper.POST);
     }
 
-    private Optional<MockResponse> next(RecordedRequest request) {
-        requests.add(request);
-        Deque<MockResponse> queue = routes.get(request.getMethod() + " " + request.getTarget());
-        return Optional.ofNullable(queue == null ? null : queue.poll());
+    /** @return the requests the routing answered, in arrival order */
+    private List<RecordedRequest> requests() {
+        return routing.requests();
     }
 
     @BeforeEach
@@ -132,21 +105,19 @@ class GitHubClientTest {
     }
 
     private void on(String method, String target, MockResponse response) {
-        routes.computeIfAbsent(method + " " + target, k -> new ConcurrentLinkedDeque<>()).add(response);
+        routing.on(method, target, response);
     }
 
     private void graphql(MockResponse response) {
-        on("POST", "/graphql", response);
+        routing.on("POST", "/graphql", response);
     }
 
     private static MockResponse response(int status, String body, Map<String, String> headers) {
-        var builder = new MockResponse.Builder().code(status).body(body);
-        headers.forEach(builder::addHeader);
-        return builder.build();
+        return Routing.response(status, body, headers);
     }
 
     private static MockResponse json(int status, String body) {
-        return response(status, body, Map.of("Content-Type", "application/json"));
+        return Routing.json(status, body);
     }
 
     /** @return a generated word, safe in a path, a JSON string and a header */
@@ -189,7 +160,7 @@ class GitHubClientTest {
     }
 
     private Object requestJson(int index) {
-        var body = requests.get(index).getBody();
+        var body = requests().get(index).getBody();
         assertNotNull(body, "the request carries a body");
         return Json.parse(body.utf8()).orElseThrow();
     }
@@ -236,7 +207,7 @@ class GitHubClientTest {
                             "the second page sends the cursor"),
                     () -> assertEquals(Optional.of(String.valueOf(pullRequest)),
                             Json.string(requestJson(1), "variables", "number"), "the pull request number is sent"),
-                    () -> assertEquals(BEARER + token, requests.getFirst().getHeaders().get("Authorization"),
+                    () -> assertEquals(BEARER + token, requests().getFirst().getHeaders().get("Authorization"),
                             "the installation token is sent"));
         }
 
@@ -314,7 +285,7 @@ class GitHubClientTest {
                 assertEquals(new GitHubClient.AppIdentity(slug, String.valueOf(appId)), result.value(),
                         "the App slug and id are read");
             }
-            assertEquals(BEARER + jwt, requests.getFirst().getHeaders().get("Authorization"),
+            assertEquals(BEARER + jwt, requests().getFirst().getHeaders().get("Authorization"),
                     "the App JWT is the bearer token");
         }
 

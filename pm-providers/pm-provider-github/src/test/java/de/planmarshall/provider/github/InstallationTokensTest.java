@@ -22,17 +22,13 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
-import java.util.Deque;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentLinkedDeque;
-import java.util.concurrent.CopyOnWriteArrayList;
 import mockwebserver3.MockResponse;
 import mockwebserver3.RecordedRequest;
 
+import de.planmarshall.core.testing.routing.Routing;
 import de.planmarshall.provider.http.Endpoint;
 import de.planmarshall.provider.http.Json;
 import de.planmarshall.provider.http.Result;
@@ -98,10 +94,8 @@ class InstallationTokensTest {
         }
     }
 
-    /** Canned responses by {@code METHOD target}; each answers one request, in the order they were primed. */
-    private final Map<String, Deque<MockResponse>> routes = new ConcurrentHashMap<>();
-    /** The requests the mock web server received, in arrival order. */
-    private final List<RecordedRequest> requests = new CopyOnWriteArrayList<>();
+    /** The answers that carry generated data, keyed by method and target, and the requests seen. */
+    private final Routing routing = new Routing();
     private Instant now;
     private String clientId;
     private int installation;
@@ -113,24 +107,12 @@ class InstallationTokensTest {
 
     /** Records every request and answers it with the next response primed for its method and target. */
     ModuleDispatcherElement getModuleDispatcher() {
-        return new ModuleDispatcherElement() {
-            @Override
-            public String getBaseUrl() {
-                return "/app";
-            }
+        return routing.dispatcher("/app", HttpMethodMapper.POST);
+    }
 
-            @Override
-            public Optional<MockResponse> handlePost(RecordedRequest request) {
-                requests.add(request);
-                Deque<MockResponse> queue = routes.get(request.getMethod() + " " + request.getTarget());
-                return Optional.ofNullable(queue == null ? null : queue.poll());
-            }
-
-            @Override
-            public Set<HttpMethodMapper> supportedMethods() {
-                return Set.of(HttpMethodMapper.POST);
-            }
-        };
+    /** @return the requests the routing answered, in arrival order */
+    private List<RecordedRequest> requests() {
+        return routing.requests();
     }
 
     @BeforeEach
@@ -152,7 +134,7 @@ class InstallationTokensTest {
     }
 
     private void on(int installationId, MockResponse response) {
-        routes.computeIfAbsent("POST " + path(installationId), k -> new ConcurrentLinkedDeque<>()).add(response);
+        routing.on("POST", path(installationId), response);
     }
 
     private static String path(int installationId) {
@@ -160,8 +142,7 @@ class InstallationTokensTest {
     }
 
     private static MockResponse json(int status, String body) {
-        return new MockResponse.Builder().code(status).addHeader("Content-Type", "application/json").body(body)
-                .build();
+        return Routing.json(status, body);
     }
 
     private static MockResponse minted(String token, Instant expiresAt) {
@@ -196,7 +177,7 @@ class InstallationTokensTest {
         Result<InstallationTokens.InstallationToken> result = tokens.token(installation, repository, PERMISSIONS);
 
         assertTrue(result.isOk(), "the installation mint succeeds");
-        var request = requests.getFirst();
+        var request = requests().getFirst();
         String authorization = header(request, "Authorization");
         assertTrue(authorization.startsWith("Bearer "), "the JWT is sent as a bearer token");
         Object claims = Json.parse(TestKeys.verifiedClaims(authorization.substring(7),
@@ -225,7 +206,7 @@ class InstallationTokensTest {
 
             assertTrue(result.isOk(), "the PKCS#1 signed mint succeeds");
         }
-        var request = requests.getFirst();
+        var request = requests().getFirst();
         TestKeys.verifiedClaims(header(request, "Authorization").substring(7), TestKeys.PAIR.getPublic());
         assertEquals("{\"repositories\":[\"" + repository + "\"],\"permissions\":{\"pull_requests\":\"write\"}}",
                 body(request), "the comment mint asks for pull_requests:write");
@@ -249,9 +230,9 @@ class InstallationTokensTest {
                 () -> assertEquals(one, first, "the first token is minted"),
                 () -> assertEquals(one, reused, "the token is reused before the margin"),
                 () -> assertEquals(two, renewed, "a new token is minted at the margin"),
-                () -> assertEquals(2, requests.size(), "two mint requests are sent"),
-                () -> assertNotEquals(header(requests.get(0), "Authorization"),
-                        header(requests.get(1), "Authorization"), "a JWT is never reused"));
+                () -> assertEquals(2, requests().size(), "two mint requests are sent"),
+                () -> assertNotEquals(header(requests().get(0), "Authorization"),
+                        header(requests().get(1), "Authorization"), "a JWT is never reused"));
     }
 
     @Test
@@ -293,6 +274,6 @@ class InstallationTokensTest {
                     "an unusable key is an auth failure");
         }
         assertTrue(redacted.isEmpty(), "no failed mint registers a token");
-        assertEquals(4, requests.size(), "an unusable key sends no request");
+        assertEquals(4, requests().size(), "an unusable key sends no request");
     }
 }

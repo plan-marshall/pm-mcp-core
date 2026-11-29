@@ -35,14 +35,8 @@ import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
-import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import mockwebserver3.MockResponse;
@@ -60,6 +54,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import de.planmarshall.core.testing.routing.Routing;
 import de.planmarshall.core.role.corpus.CorpusImport;
 import de.planmarshall.core.role.corpus.ImportResult.Reason;
 import de.planmarshall.core.role.corpus.ImportResult.Verdict;
@@ -108,8 +103,8 @@ class LfsBatchClientTest {
     /** The marker every secret of the test carries (contract: no detail and no log line may hold it). */
     private static final String SECRET_MARKER = "s3cret";
 
-    /** Canned responses by {@code METHOD target}; each answers one request, in the order they were primed. */
-    private final Map<String, Deque<MockResponse>> routes = new ConcurrentHashMap<>();
+    /** The answers primed per test, keyed by method and target, and the requests seen. */
+    private final Routing routing = new Routing();
     private MockWebServer server;
     private String base;
     private String repositoryPath;
@@ -120,32 +115,7 @@ class LfsBatchClientTest {
 
     /** Answers a GET or POST with the next response primed for its method and target; anything else gets none. */
     ModuleDispatcherElement dispatcher() {
-        return new ModuleDispatcherElement() {
-            @Override
-            public String getBaseUrl() {
-                return "/";
-            }
-
-            @Override
-            public Optional<MockResponse> handleGet(RecordedRequest request) {
-                return next(request);
-            }
-
-            @Override
-            public Optional<MockResponse> handlePost(RecordedRequest request) {
-                return next(request);
-            }
-
-            @Override
-            public Set<HttpMethodMapper> supportedMethods() {
-                return Set.of(HttpMethodMapper.GET, HttpMethodMapper.POST);
-            }
-        };
-    }
-
-    private Optional<MockResponse> next(RecordedRequest request) {
-        Deque<MockResponse> queue = routes.get(request.getMethod() + " " + request.getTarget());
-        return Optional.ofNullable(queue == null ? null : queue.poll());
+        return routing.dispatcher("/", HttpMethodMapper.GET, HttpMethodMapper.POST);
     }
 
     ModuleDispatcherElement getModuleDispatcher() {
@@ -171,7 +141,7 @@ class LfsBatchClientTest {
     }
 
     private void on(String method, String target, MockResponse response) {
-        routes.computeIfAbsent(method + " " + target, k -> new ConcurrentLinkedDeque<>()).add(response);
+        routing.on(method, target, response);
     }
 
     private String batch() {

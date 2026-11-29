@@ -25,10 +25,7 @@ import java.net.Inet6Address;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
@@ -41,6 +38,7 @@ import de.planmarshall.core.profile.EndpointProfile;
 import de.planmarshall.core.profile.JsonDocument;
 import de.planmarshall.core.profile.JsonNode;
 import de.planmarshall.core.profile.ProfileStages;
+import de.planmarshall.core.testing.routing.Routing;
 
 /**
  * The four stages that verify an endpoint draft (PM-CLIENT-5, Client Profiles § Verification of an Endpoint): the
@@ -70,8 +68,8 @@ class EndpointVerificationTest {
     /** The model of the standard tier of the fixture profile (contract). */
     private static final String MODEL = "mid";
 
-    /** Canned answers by {@code METHOD target}; each answers every request to its target. */
-    private final Map<String, Function<RecordedRequest, MockResponse>> routes = new ConcurrentHashMap<>();
+    /** The branches primed per test, keyed by method and target, and the requests seen. */
+    private final Routing routing = new Routing();
     private MockWebServer server;
     private EndpointProfile profile;
     private String decoy;
@@ -81,32 +79,7 @@ class EndpointVerificationTest {
 
     /** Answers a GET or POST through the branch primed for its method and target; anything else gets none. */
     ModuleDispatcherElement getModuleDispatcher() {
-        return new ModuleDispatcherElement() {
-            @Override
-            public String getBaseUrl() {
-                return "/";
-            }
-
-            @Override
-            public Optional<MockResponse> handleGet(RecordedRequest request) {
-                return answer(request);
-            }
-
-            @Override
-            public Optional<MockResponse> handlePost(RecordedRequest request) {
-                return answer(request);
-            }
-
-            @Override
-            public Set<HttpMethodMapper> supportedMethods() {
-                return Set.of(HttpMethodMapper.GET, HttpMethodMapper.POST);
-            }
-        };
-    }
-
-    private Optional<MockResponse> answer(RecordedRequest request) {
-        return Optional.ofNullable(routes.get(request.getMethod() + " " + request.getTarget()))
-                .map(branch -> branch.apply(request));
+        return routing.dispatcher("/", HttpMethodMapper.GET, HttpMethodMapper.POST);
     }
 
     @BeforeEach
@@ -128,7 +101,7 @@ class EndpointVerificationTest {
     }
 
     private void on(String method, String target, Function<RecordedRequest, MockResponse> branch) {
-        routes.put(method + " " + target, branch);
+        routing.on(method, target, branch);
     }
 
     private static Function<RecordedRequest, MockResponse> fixed(int status, String body) {
