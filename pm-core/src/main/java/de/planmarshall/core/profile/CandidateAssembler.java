@@ -1,0 +1,195 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.profile;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.OptionalInt;
+import lombok.Builder;
+import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.core.profile.stage.ClassesEvaluation;
+import de.planmarshall.core.profile.stage.EgressEvaluation;
+import de.planmarshall.core.profile.stage.FaultsEvaluation;
+import de.planmarshall.core.profile.stage.IsolationEvaluation;
+import de.planmarshall.core.profile.stage.LimitsEvaluation;
+import de.planmarshall.core.role.RoleClass;
+
+/**
+ * The candidate a verification assembles from its stage results (PM-CLIENT-5, Harness Profiles § Profile Verification,
+ * "the candidate claims only what was measured"): the record's {@code values[]} and the three claims, each derived by the
+ * specification's rules and never from what the draft says.
+ * <p>
+ * The four rules, as the specification states them:
+ * <ul>
+ * <li>{@code worker.eligible} is {@code true} only when {@code faults} passed every fault with at least ten trials on a
+ * platform with a confinement, {@code paths} passed, and {@code egress} passed or recorded {@code unenforced}; whether
+ * {@code unenforced} counts is the eligibility gate's decision, and the record carries the enforcement it measured
+ * (ADR runtime-worker/015).</li>
+ * <li>{@code headless.classes.zero_tool} is non-null only when {@code classes} passed it and {@code isolation} measured an
+ * exclusive configuration with settings control.</li>
+ * <li>A {@code writer} or {@code read_only} class is non-null when its base task passed and {@code isolation} measured an
+ * exclusive configuration with extension isolation for its launch, with the {@code tool_set} the stage measured.</li>
+ * <li>{@code tool_result_limit_chars} is the largest offered size that passed when a larger one failed, and {@code null}
+ * only when every offered size passed.</li>
+ * </ul>
+ * A value whose stage did not run keeps the draft's value with status {@code declared}; a value whose stage failed is
+ * {@code not_measured}; and the three claims fall back to their closed side in both cases.
+ *
+ * @param stageStatuses the status of every stage of the run, by stage name
+ * @param confined      whether the verification ran on a platform with a confinement
+ * @param faults        the evaluated stage {@code faults}; {@code null} when it did not run
+ * @param egress        the evaluated stage {@code egress}; {@code null} when it did not run
+ * @param isolation     the evaluated stage {@code isolation}; {@code null} when it did not run
+ * @param writer        the evaluated stage {@code classes} of the {@code writer} class; {@code null} when it did not run
+ * @param readOnly      the evaluated stage {@code classes} of the {@code read_only} class; {@code null}
+ * @param zeroTool      the evaluated stage {@code classes} of the {@code zero_tool} class; {@code null}
+ * @param limits        the evaluated stage {@code limits}; {@code null} when it did not run
+ * @since 0.1
+ */
+@Builder
+public record CandidateAssembler(Map<String, String> stageStatuses, boolean confined, @Nullable FaultsEvaluation faults,
+        @Nullable EgressEvaluation egress, @Nullable IsolationEvaluation isolation,
+        @Nullable ClassesEvaluation writer, @Nullable ClassesEvaluation readOnly, @Nullable ClassesEvaluation zeroTool,
+        @Nullable LimitsEvaluation limits) {
+
+    /** The trials the stage {@code faults} needs before an eligible claim may rest on it. */
+    public static final int MINIMUM_FAULTS_TRIALS = 10;
+
+    private static final String ELIGIBLE = "/worker/eligible";
+    private static final String ZERO_TOOL = "/headless/classes/zero_tool";
+    private static final String LIMIT = "/headless/tool_result_limit_chars";
+
+    /**
+     * @throws NullPointerException     if the stage statuses are {@code null}
+     * @throws IllegalArgumentException if a stage name or a status is not one the specification declares
+     */
+    public CandidateAssembler {
+        stageStatuses = Collections.unmodifiableMap(new LinkedHashMap<>(
+                Objects.requireNonNull(stageStatuses, "stageStatuses")));
+        for (var entry : stageStatuses.entrySet()) {
+            if (!VerificationRecord.STAGE_NAMES.contains(entry.getKey())) {
+                throw new IllegalArgumentException("Not a stage: " + entry.getKey());
+            }
+            if (!VerificationRecord.Stage.STATUSES.contains(entry.getValue())) {
+                throw new IllegalArgumentException("Not a stage status: " + entry.getValue());
+            }
+        }
+    }
+
+    /**
+     * @return whether the candidate may claim {@code worker.eligible: true}: the specification's four conditions
+     */
+    public boolean workerEligible() {
+        return confined && stagePassed(VerificationStages.FAULTS) && stagePassed(VerificationStages.PATHS)
+                && stagePassed(VerificationStages.EGRESS) && faults != null && faults.passed()
+                && faults.minimumTrials() >= MINIMUM_FAULTS_TRIALS && egress != null && egress.passed();
+    }
+
+    /** @return whether the candidate may claim a runnable {@code zero_tool} class */
+    public boolean zeroToolRunnable() {
+        return zeroToolMeasureable() && classesPassed(zeroTool);
+    }
+
+    /**
+     * @param roleClass the class of a role
+     * @return the claim of a {@code writer} or {@code read_only} class: the measured tool set, or {@code null} when the
+     *         class may not be claimed
+     */
+    public @Nullable String toolSetOf(RoleClass roleClass) {
+        var evaluation = roleClass == RoleClass.WRITER ? writer : roleClass == RoleClass.READ_ONLY ? readOnly : null;
+        if (evaluation == null || !classesPassed(evaluation) || !isolationMeasured()) {
+            return null;
+        }
+        return evaluation.toolSet();
+    }
+
+    /**
+     * @return the {@code headless.tool_result_limit_chars} the stage measured: the largest size below a failure, or
+     *         empty when every size passed or the stage did not settle a limit
+     */
+    public OptionalInt toolResultLimitChars() {
+        if (limits == null || !stagePassed(VerificationStages.LIMITS)) {
+            return OptionalInt.empty();
+        }
+        return limits.limitChars();
+    }
+
+    /**
+     * @return the {@code values[]} of the record, in the specification's order: each value measured, declared or not
+     *         measured by the state of the stage that settles it
+     */
+    public List<CandidateValue> values() {
+        var values = new ArrayList<CandidateValue>();
+        values.add(value(ELIGIBLE, VerificationStages.FAULTS, faults == null ? null : faults.code(),
+                faults == null ? Map.of() : Map.of("trials", (long) faults.minimumTrials())));
+        values.add(value(ZERO_TOOL, VerificationStages.CLASSES, codeOf(zeroTool), Map.of()));
+        values.add(value("/headless/classes/writer/tool_set", VerificationStages.CLASSES, codeOf(writer), Map.of()));
+        values.add(value("/headless/classes/read_only/tool_set", VerificationStages.CLASSES, codeOf(readOnly), Map.of()));
+        values.add(limit());
+        return List.copyOf(values);
+    }
+
+    /**
+     * @param stage a stage name
+     * @return whether the stage passed in this run
+     */
+    public boolean stagePassed(String stage) {
+        return VerificationStages.PASSED.equals(stageStatuses.get(stage));
+    }
+
+    private boolean zeroToolMeasureable() {
+        return zeroTool != null && zeroTool.zeroTool() && isolationMeasured();
+    }
+
+    private boolean classesPassed(@Nullable ClassesEvaluation evaluation) {
+        return evaluation != null && stagePassed(VerificationStages.CLASSES) && evaluation.passed();
+    }
+
+    private boolean isolationMeasured() {
+        return isolation != null && stagePassed(VerificationStages.ISOLATION) && isolation.extensionIsolation()
+                && isolation.projectSettingsControl();
+    }
+
+    private @Nullable String codeOf(@Nullable ClassesEvaluation evaluation) {
+        return evaluation == null ? null : evaluation.code();
+    }
+
+    private CandidateValue value(String pointer, String stage, @Nullable String code, Map<String, Long> figures) {
+        var status = stageStatuses.getOrDefault(stage, VerificationStages.NOT_RUN);
+        if (VerificationStages.NOT_RUN.equals(status)) {
+            return CandidateValue.builder().pointer(pointer).status(ValueStatus.DECLARED).figures(Map.of()).build();
+        }
+        if (!VerificationStages.PASSED.equals(status)) {
+            return CandidateValue.builder().pointer(pointer).status(ValueStatus.NOT_MEASURED).code(code)
+                    .figures(Map.of()).build();
+        }
+        return CandidateValue.builder().pointer(pointer).status(ValueStatus.MEASURED).code(code).figures(figures)
+                .build();
+    }
+
+    private CandidateValue limit() {
+        var status = stageStatuses.getOrDefault(VerificationStages.LIMITS, VerificationStages.NOT_RUN);
+        if (VerificationStages.NOT_RUN.equals(status)) {
+            return CandidateValue.builder().pointer(LIMIT).status(ValueStatus.DECLARED).figures(Map.of()).build();
+        }
+        if (!VerificationStages.PASSED.equals(status) || limits == null) {
+            return CandidateValue.builder().pointer(LIMIT).status(ValueStatus.NOT_MEASURED).code("no_size_accepted")
+                    .figures(Map.of()).build();
+        }
+        var limit = limits.limitChars();
+        return CandidateValue.builder().pointer(LIMIT).status(ValueStatus.MEASURED).code(limits.code())
+                .figures(limit.isPresent() ? Map.of("chars", (long) limit.getAsInt()) : Map.of()).build();
+    }
+}

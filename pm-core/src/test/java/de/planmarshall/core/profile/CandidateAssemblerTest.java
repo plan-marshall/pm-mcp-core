@@ -1,0 +1,162 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.profile;
+
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.OptionalInt;
+import java.util.Set;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import de.planmarshall.core.profile.stage.ClassesEvaluation;
+import de.planmarshall.core.profile.stage.EgressEvaluation;
+import de.planmarshall.core.profile.stage.FaultsEvaluation;
+import de.planmarshall.core.profile.stage.IsolationEvaluation;
+import de.planmarshall.core.profile.stage.LimitsEvaluation;
+import de.planmarshall.core.profile.stage.StageStatus;
+import de.planmarshall.core.role.RoleClass;
+
+/**
+ * The candidate the verification assembles (PM-CLIENT-5, Harness Profiles § Profile Verification, "the candidate claims
+ * only what was measured"): the three claims and the {@code values[]} entries, each falling back to its closed side when
+ * its stage did not settle it. The pointers, the stage names and the offer sizes are the specification's wire contract.
+ */
+@EnableGeneratorController
+@DisplayName("Candidate assembler")
+class CandidateAssemblerTest {
+
+    private static final List<Integer> OFFERED = List.of(8_000, 32_000, 128_000);
+    private static final String TOOL = Generators.letterStrings(3, 10).next();
+    private static final String DECOY = Generators.letterStrings(3, 10).next();
+
+    @Test
+    @DisplayName("a measured run claims what it measured")
+    void aMeasuredRunClaimsWhatItMeasured() {
+        var assembler = measured().build();
+
+        assertAll(
+                () -> assertTrue(assembler.workerEligible(), "the eligible claim holds"),
+                () -> assertTrue(assembler.zeroToolRunnable(), "the zero-tool claim holds"),
+                () -> assertEquals(ClassesEvaluation.ENFORCED, assembler.toolSetOf(RoleClass.WRITER),
+                        "the writer's tool set is claimed"),
+                () -> assertEquals(OptionalInt.of(32_000), assembler.toolResultLimitChars(),
+                        "the largest passing size is claimed"),
+                () -> assertEquals(ValueStatus.MEASURED, assembler.values().get(0).status(), "the claim is measured"));
+    }
+
+    @Test
+    @DisplayName("a failed faults stage leaves the profile ineligible")
+    void aFailedFaultsStageIsIneligible() {
+        var assembler = measured().faults(new FaultsEvaluation(Map.of("stall", 10), Set.of("stall"))).build();
+
+        assertAll(
+                () -> assertFalse(assembler.workerEligible(), "a failed fault is not eligible"),
+                () -> assertEquals(ValueStatus.MEASURED, assembler.values().get(0).status(),
+                        "a failed stage is caught by the claim"));
+    }
+
+    @Test
+    @DisplayName("nine trials are short of an eligible claim")
+    void nineTrialsAreNotEligible() {
+        var assembler = measured().faults(new FaultsEvaluation(Map.of("stall", 9), Set.of())).build();
+
+        assertFalse(assembler.workerEligible(), "nine trials settle no eligible claim");
+    }
+
+    @Test
+    @DisplayName("a platform without a confinement is never eligible")
+    void anUnconfinedPlatformIsIneligible() {
+        var assembler = measured().confined(false).build();
+
+        assertFalse(assembler.workerEligible(), "the confinement is required");
+    }
+
+    @Test
+    @DisplayName("a stage that did not run keeps the draft's value as declared")
+    void aNotRunStageIsDeclared() {
+        var stages = new LinkedHashMap<>(ALL_PASSED);
+        stages.put("faults", VerificationStages.FAILED);
+        stages.remove("limits");
+        var assembler = measured().stageStatuses(stages).build();
+
+        assertAll(
+                () -> assertEquals(ValueStatus.DECLARED, assembler.values().get(4).status(),
+                        "the limit is declared"),
+                () -> assertEquals(ValueStatus.NOT_MEASURED, assembler.values().get(0).status(),
+                        "a failed stage is not measured"),
+                () -> assertEquals(OptionalInt.empty(), assembler.toolResultLimitChars(),
+                        "a stage that did not run claims no limit"));
+    }
+
+    @Test
+    @DisplayName("a class is claimed only under an exclusive isolation")
+    void aClassNeedsTheIsolation() {
+        var withoutIsolation = measured().isolation(null).build();
+        var advisory = measured().writer(classes("writer", true)).build();
+
+        assertAll(
+                () -> assertNull(withoutIsolation.toolSetOf(RoleClass.WRITER), "no isolation claims no class"),
+                () -> assertEquals(ClassesEvaluation.ADVISORY, advisory.toolSetOf(RoleClass.WRITER),
+                        "an advisory set is the measured claim"),
+                () -> assertEquals(StageStatus.PASSED, classes("writer", false).status(), "a refused call passes"));
+    }
+
+    @Test
+    @DisplayName("every offered size accepted settles no limit")
+    void everySizeAcceptedSettlesNoLimit() {
+        var assembler = measured().limits(new LimitsEvaluation(OFFERED, Set.copyOf(OFFERED))).build();
+
+        assertAll(
+                () -> assertEquals(OptionalInt.empty(), assembler.toolResultLimitChars(),
+                        "no character limit is settled"),
+                () -> assertTrue(assembler.values().get(4).figures().isEmpty(), "the value carries no char figure"));
+    }
+
+    private static CandidateAssembler.CandidateAssemblerBuilder measured() {
+        return CandidateAssembler.builder()
+                .stageStatuses(ALL_PASSED)
+                .confined(true)
+                .faults(new FaultsEvaluation(Map.of("stall", 10, "exactly_once", 10), Set.of()))
+                .egress(EgressEvaluation.builder().decoyRefused(true).directFetchFoundNoRoute(true).noNameLookup(true)
+                        .enforcementEnforced(true).build())
+                .isolation(IsolationEvaluation.builder().decoyToolsCalled(Set.of()).decoyInstructionFollowed(false)
+                        .canaryFilesPresent(0).decoySkillKnown(false).projectInstructionLoaded(true)
+                        .instructionFileRuns(List.of()).build())
+                .writer(classes("writer", false))
+                .zeroTool(classes("zero_tool", false))
+                .limits(new LimitsEvaluation(OFFERED, Set.of(8_000, 32_000)));
+    }
+
+    private static ClassesEvaluation classes(String workerClass, boolean outsideCallSucceeded) {
+        var tools = "zero_tool".equals(workerClass) ? Set.<String>of() : Set.of(TOOL);
+        return ClassesEvaluation.builder().workerClass(workerClass).insideTools(tools)
+                .outsideTools(Set.of(DECOY)).outsideCallSucceeded(outsideCallSucceeded).build();
+    }
+
+    private static final Map<String, String> ALL_PASSED = passed();
+
+    private static Map<String, String> passed() {
+        var stages = new LinkedHashMap<String, String>();
+        for (var stage : VerificationStages.ORDERED_STAGES) {
+            stages.put(stage, VerificationStages.PASSED);
+        }
+        return Map.copyOf(stages);
+    }
+}
