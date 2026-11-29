@@ -81,6 +81,11 @@ WorkflowStatus ──write──► WorkflowStatusCodec ──bytes──► Sco
       └──read── WorkflowStatusCodec ◄──bytes── StoreSnapshot ◄─┘
 ----
 
+The gaps a fallback records (`gaps[]`, Store Schemas § Gap Record) carry the closed `cause` of the schema file
+`gap-record.schema.json` beside the status document: `baseline_red` is the hand-back of a plan whose pre-merge barrier
+ended `baseline_red_required` with every red required check of `HEAD` covered by a `baseline_red` row of the change
+ledger, and the gap lists the checks and the base commit that shows them red.
+
 === Invariants
 
 * *Format version first*: a document of another `format_version` is refused before any member is read.
