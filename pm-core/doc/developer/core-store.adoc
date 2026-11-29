@@ -2886,9 +2886,10 @@ binds (`PlanFacts.Axis`). Each name is checked by the grammar of what it names: 
 `harness` by `HarnessId`, an integration key by `IntegrationName`; the three agree today and stay apart. A `maxLength`
 of the schema counts code points, so the codec counts them too (`codePointCount`), never UTF-16 units.
 
-`PlanOverridesStore` is the reader and writer of `plans/<plan_id>/overrides.json`. The operator writes the document, in
-either client, with the server's own writes as the exception: the start of an `adopt` plan and `finalize.adopt-pr` write
-the pull request's base, and the merge path's gate entry writes a retargeted base, their `updated_by.channel` `server`.
+`PlanOverridesStore` is the reader and writer of `plans/<plan_id>/overrides.json`. The specification words the server's
+own writes as the exception to the operator's: the start of an `adopt` plan and `finalize.adopt-pr` write the pull
+request's base, and the merge path's gate entry writes a retargeted base, their `updated_by.channel` `server`; no code
+performs these writes yet, so the store's only writer is the operator's.
 The operator's write is one act:
 `write(transaction, values, revision, updatedBy, updatedAt)` reads the current document inside the plan's open
 transaction — the plan lock is held, so no writer can move it before the commit — refuses a revision the document moved
