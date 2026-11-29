@@ -128,8 +128,8 @@ class AuditEventTest {
         var scopeId = "p" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
         var callPath = new ArrayList<>(List.of("plan.finalize"));
 
-        var event = AuditEvent.planStalled("plan", scopeId, "execute.review", "no_progress", progress, 1L,
-                callPath, null, null, null, null, null);
+        var event = AuditEvent.planStalled("plan", scopeId, "execute.review", "no_progress", progress,
+                Generators.longs(1, 100_000).next(), callPath, null, null, null, null, null);
         callPath.add("finalize.settle");
 
         assertEquals(List.of("plan.finalize"), event.details().get("call_path"),

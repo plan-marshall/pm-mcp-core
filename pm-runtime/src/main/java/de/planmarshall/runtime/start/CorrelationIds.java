@@ -19,8 +19,9 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * An id applies only when the scope's status names the object it identifies, so every member is {@code @Nullable} and
  * a caller carries the shape only when at least one id applies: a hold whose scope names none carries no instance of
- * it. The hold {@code stalled} never carries one, because a stalled scope awaits nothing; the hold {@code overdue} of
- * this package is the first to.
+ * it. The hold {@code stalled} does not carry one — the detector leaves it absent on every hold it opens, whose scope
+ * awaits nothing and whose status names no transaction of its last transition either. The hold {@code overdue} of this
+ * package is the first to.
  *
  * @param transactionId the transaction of the scope's last transition; {@code null} where the status names none
  * @param jobId         the job the scope awaits; {@code null} where it awaits none

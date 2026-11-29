@@ -21,9 +21,10 @@ import org.jspecify.annotations.Nullable;
  * awaited object, the one id whose object that kind gives, the instant the wait began, the bound or the expected
  * duration and the last observed change.
  * <p>
- * The hold {@code stalled} never populates it: a stalled scope awaits nothing by definition. The hold {@code overdue}
- * of this package is the first to, and the bound it records is the member a later plan fills from the awaiting
- * primitives' bound table; this shape carries that member and looks up nothing.
+ * The hold {@code stalled} does not populate it: the detector leaves it absent on every hold it opens, because the
+ * scope it holds stalled awaits nothing. The hold {@code overdue} of this package is the first to, and the bound it
+ * records is the member a later plan fills from the awaiting primitives' bound table; this shape carries that member
+ * and looks up nothing.
  *
  * @param kind               the kind of the awaited object
  * @param id                 the id of that object

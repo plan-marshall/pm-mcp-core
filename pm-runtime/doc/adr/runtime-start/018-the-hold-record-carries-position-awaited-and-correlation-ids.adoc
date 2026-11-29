@@ -16,9 +16,9 @@ The hold record of the State Catalogue lists, beside the hold's id, kind, cause,
 correlation ids that apply
 (link:../../../../doc/specification/state-catalogue/01-conventions-generic-conditions.adoc#holds[State Catalogue
 Specification, Holds and Their Acts]). The runtime's hold `stalled` carried the scope, the state, the closed cause and
-the idle span only, and its one `plan_stalled` record carried the same. The store schema of that record lists
-`details{state, cause, idle_since, idle_seconds}` plus the correlation ids that apply, and puts `awaited` in the details
-of `plan_overdue`
+the idle span only, and its one `plan_stalled` record carried the same. The store schema of that record names the
+details `scope_type`, `scope_id`, `state`, `cause`, `idle_since` and `idle_seconds`, the correlation ids that apply,
+and, for the hold `overdue` alone, `awaited`
 (link:../../../../doc/specification/store-schemas/12-machine-stores.adoc#audit-log[Store Schemas Specification, Audit
 Log, Stall and overdue records]). Two choices were therefore open: the form of `call_path`, and whether the
 `plan_stalled` record carries the whole hold record or what the specification lists — a nested `awaited` as an audit
@@ -27,7 +27,7 @@ integer, a boolean and a list of strings).
 
 == Decision
 
-link:../runtime-start/015-stall-derived-on-read-one-record-per-episode.adoc[ADR 015] records the hold `stalled` as
+link:015-stall-derived-on-read-one-record-per-episode.adoc[ADR 015] records the hold `stalled` as
 derived on read with one record per episode; this decision extends that hold and that record and changes none of its
 rules.
 
@@ -36,8 +36,9 @@ rules.
    (link:../../../../doc/specification/hypermedia-format/01-representation-and-link-forms.adoc#call-path-breadcrumb[Hypermedia
    Format Specification, Call-Path Breadcrumb]). The hold carries it as a list, so a stalled epic and a plan resting at
    the root frame carry the empty path, and the record leaves the detail out for them.
-2. The `plan_stalled` record carries what the specification lists — `state`, `cause`, `idle_since`, `idle_seconds` —
-   extended by `call_path` and `instance_version` where the scope has them and by the correlation ids the status names:
+2. The `plan_stalled` record carries what the specification lists — `scope_type`, `scope_id`, `state`, `cause`,
+   `idle_since`, `idle_seconds` — extended by `call_path` and `instance_version` where the scope has them and by the
+   correlation ids the status names:
    `transaction_id`, `job_id`, `queue_task_id` and `generation_id`, an id only when the status names the object it
    identifies. It carries no `awaited`.
 3. The `awaited` shape and the correlation ids are two records of `runtime.start` shared with the hold `overdue` of the
@@ -59,7 +60,7 @@ rules.
    specification text that defines a `call_path` shown to an operator is the Call-Path Breadcrumb, and a path of
    call-site state ids names where the scope rests, which is what the position is for.
 2. *The record carries `awaited` too* — the work package's task text names it. _Rejected_: a stalled scope awaits
-   nothing by definition (`awaitedNoEvent` in the detector's terms), so the detail would always be absent; and a nested
+   nothing by definition (`awaitsNoEvent` in the detector's terms), so the detail would always be absent; and a nested
    object needs `AuditRecord` and `AuditCodec` widened with a test each, for a member that is never written. `awaited`
    stays a member of the hold, and its nested encoding belongs to `plan_overdue`, where the specification puts it.
 3. *One parameter object for the position and the correlation ids* in the factory of the record. _Rejected_: the four

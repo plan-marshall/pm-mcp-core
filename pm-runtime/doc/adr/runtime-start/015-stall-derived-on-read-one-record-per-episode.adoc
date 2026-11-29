@@ -85,7 +85,9 @@ knows:
 * `StalledScopeDetectorTest` covers the threshold from one second below to past it, every awaited event, a pause, an
   operator wait and another hold, one record per episode, the release by itself and its report, an epic's release, two
   detections racing on one episode, the `needs_operator` count, the untouched status document, the missing-value
-  refusals, and the threshold read from the module's limits resource.
+  refusals, the threshold read from the module's limits resource, and (per ADR 018) the call path at zero, one and the
+  deepest call stack, the instance version where the status has one, the record's position, the copied call path and
+  the awaited kinds.
 
 == Source
 
