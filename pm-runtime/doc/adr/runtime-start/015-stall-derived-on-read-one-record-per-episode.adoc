@@ -34,12 +34,15 @@ knows:
    waits the status does not carry: a
    pause, an operator wait, another hold and an external wait (an open CI, merge-queue or review-bot wait, a
    prerequisite wait). The hold is a `StalledHold` with kind `stalled`, the closed cause `NO_PROGRESS`
-   (`no_progress`), the state, the instant of the last progress and the idle seconds of the read; `Activity`
+   (`no_progress`), the state, the instant of the last progress, the idle seconds of the read and, since
+   link:018-the-hold-record-carries-position-awaited-and-correlation-ids.adoc[ADR 018], the scope's position and the
+   two shared shapes the hold `overdue` fills; `Activity`
    offers the `needs_operator` count of the scope (1 with a hold, 0 without), and the summary that lists it is the
    process-and-overview package's.
 3. The detector keeps the open episodes in memory, keyed by project, scope type and scope id. The first detection of an
    episode hands one `AuditEvent.planStalled` record (`transition`, `warning`, `details{scope_type, scope_id, state,
-   cause, idle_since, idle_seconds}`) to the `AuditSink` and announces the opened hold on the `OperatorPort`; every
+   cause, idle_since, idle_seconds}`, with the position and the correlation ids that ADR 018 adds) to the `AuditSink`
+   and announces the opened hold on the `OperatorPort`; every
    further detection of the same episode appends nothing.
 4. A detection that finds the scope no longer stalled ends an open episode by itself: the detector announces the hold
    on the `OperatorPort` as released, whose report is `plan.hold_released`, and forgets the episode. A later stall is a
@@ -82,7 +85,9 @@ knows:
 * `StalledScopeDetectorTest` covers the threshold from one second below to past it, every awaited event, a pause, an
   operator wait and another hold, one record per episode, the release by itself and its report, an epic's release, two
   detections racing on one episode, the `needs_operator` count, the untouched status document, the missing-value
-  refusals, and the threshold read from the module's limits resource.
+  refusals, the threshold read from the module's limits resource, and (per ADR 018) the call path at zero, one and the
+  deepest call stack, the instance version where the status has one, the record's position, the copied call path and
+  the awaited kinds.
 
 == Source
 

@@ -157,7 +157,9 @@ _Requirements: link:{docs}/Requirements.adoc#PM-IMPL-7[PM-IMPL-7]_
 `AuditSink.append(event)` takes an `AuditEvent`: one record with an event name, a category, an outcome and its detail
 keys. The factories of `AuditEvent` are the one source of an event's name and detail keys; an enrolment write, a lock
 order violation, a store mutation and a roll-forward each have their factory, and a caller never builds a record by
-hand.
+hand. The stall record's factory `planStalled` takes the scope, the stall and the scope's position — the call path it
+walks and its instance version — with the correlation ids the scope's status names, and writes each of those details
+only where the scope has it.
 
 Delivery of a store mutation's record is at least once, deduplicated by the record's `transaction_id`: the mutation owes
 the record in a durable intent before it changes the store, and the next recovery or repair hands it over again if the
