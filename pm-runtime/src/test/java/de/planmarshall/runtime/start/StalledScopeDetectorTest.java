@@ -56,6 +56,7 @@ import de.planmarshall.runtime.start.StalledScopeDetector.Cause;
 import de.planmarshall.runtime.start.StalledScopeDetector.OperatorPort;
 import de.planmarshall.runtime.start.StalledScopeDetector.StalledHold;
 import de.planmarshall.runtime.start.StalledScopeDetector.View;
+import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
 /**
  * The stalled-scope detection (PM-ARCH-8; Runtime Lifecycle Specification, Stalled Plans; Timeouts Specification,
@@ -153,9 +154,10 @@ class StalledScopeDetectorTest {
                 .retained(Map.of());
     }
 
-    /** @return a call frame whose call-site state id is the given one; the other members are fixture data */
+    /** @return a call frame whose call-site state id is the given one; the other members are generated fixture data */
     private static CallFrame frame(String callSite) {
-        return new CallFrame("caller", callSite, "called", "entry", Map.of(), Map.of(),
+        return new CallFrame(RuntimeGenerators.words().next(), callSite, RuntimeGenerators.words().next(),
+                RuntimeGenerators.words().next(), Map.of(), Map.of(),
                 new CommandId("cmd-" + Generators.strings("0123456789abcdef", 16, 16).next()),
                 new CorrelationId("cor-" + Generators.strings("0123456789abcdef", 16, 16).next()),
                 LAST_PROGRESS);
@@ -281,13 +283,61 @@ class StalledScopeDetectorTest {
     }
 
     @Test
-    @DisplayName("a stalled epic carries the empty call path")
+    @DisplayName("a stalled epic at the root frame carries the empty call path")
     void shouldCarryNoCallPathForAnEpic() {
         var activity = detector().detect(View.of(PROJECT, epic().build()), LAST_PROGRESS.plusSeconds(overThreshold()));
 
         var hold = activity.hold();
         assertNotNull(hold, "the epic must be held");
         assertEquals(List.of(), hold.callPath(), "an epic at the root frame carries the empty path");
+    }
+
+    @Test
+    @DisplayName("the record of a plan in a sub-workflow carries its call path and its instance version")
+    void shouldRecordThePosition() {
+        var version = Generators.integers(1, 100).next();
+        var callSite = "plan.finalize";
+        var status = plan().callStack(List.of(frame(callSite))).instanceVersion(version).build();
+
+        detector().detect(View.of(PROJECT, status), LAST_PROGRESS.plusSeconds(overThreshold()));
+
+        var details = records.getFirst().details();
+        assertAll(
+                () -> assertEquals(List.of(callSite), details.get("call_path"),
+                        "the record must carry the call path"),
+                () -> assertEquals(version, details.get("instance_version"),
+                        "the record must carry the instance version"));
+    }
+
+    @Test
+    @DisplayName("the hold keeps its own unmodifiable copy of the call path")
+    void shouldCopyTheCallPath() {
+        var callPath = new ArrayList<>(List.of("plan.finalize"));
+
+        var hold = StalledHold.builder()
+                .scopeType(AuditRecord.Scope.PLAN)
+                .scopeId(PLAN_ID)
+                .state(STATE)
+                .cause(Cause.NO_PROGRESS)
+                .idleSince(LAST_PROGRESS)
+                .idleSeconds(overThreshold())
+                .callPath(callPath)
+                .build();
+        callPath.add("finalize.settle");
+
+        assertAll(
+                () -> assertEquals(List.of("plan.finalize"), hold.callPath(),
+                        "the hold must keep its own copy"),
+                () -> assertThrows(UnsupportedOperationException.class, () -> hold.callPath().add("x"),
+                        "the copied call path must be unmodifiable"));
+    }
+
+    @Test
+    @DisplayName("the awaited kinds are the four objects the hold record names")
+    void awaitedKindsAreTheClosedSet() {
+        var kinds = Stream.of(Awaited.Kind.values()).map(Awaited.Kind::wireName).toList();
+
+        assertEquals(List.of("job", "task", "wait", "lease"), kinds, "the awaited kinds must be the four");
     }
 
     static Stream<Arguments> instanceVersions() {

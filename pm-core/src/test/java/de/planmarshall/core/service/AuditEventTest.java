@@ -122,6 +122,21 @@ class AuditEventTest {
     }
 
     @Test
+    @DisplayName("a stall record copies the call path it is handed")
+    void planStalledCopiesTheCallPath() {
+        var progress = Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
+        var scopeId = "p" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+        var callPath = new ArrayList<>(List.of("plan.finalize"));
+
+        var event = AuditEvent.planStalled("plan", scopeId, "execute.review", "no_progress", progress, 1L,
+                callPath, null, null, null, null, null);
+        callPath.add("finalize.settle");
+
+        assertEquals(List.of("plan.finalize"), event.details().get("call_path"),
+                "the call path is copied, not shared");
+    }
+
+    @Test
     @DisplayName("a stall record without its scope, state, cause, instant or call path is refused")
     void planStalledRefusesMissingValues() {
         var progress = Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());

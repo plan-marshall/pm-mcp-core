@@ -18,8 +18,9 @@ import org.jspecify.annotations.Nullable;
  * the scope's last transition, the job it awaits, the queue task it awaits and the worker generation it awaits.
  * <p>
  * An id applies only when the scope's status names the object it identifies, so every member is {@code @Nullable} and
- * a hold that has none of them carries no instance of this shape at all. The hold {@code stalled} never carries one,
- * because a stalled scope awaits nothing; the hold {@code overdue} of this package is the first to.
+ * a caller carries the shape only when at least one id applies: a hold whose scope names none carries no instance of
+ * it. The hold {@code stalled} never carries one, because a stalled scope awaits nothing; the hold {@code overdue} of
+ * this package is the first to.
  *
  * @param transactionId the transaction of the scope's last transition; {@code null} where the status names none
  * @param jobId         the job the scope awaits; {@code null} where it awaits none

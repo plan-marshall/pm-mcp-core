@@ -29,7 +29,8 @@ import org.jspecify.annotations.Nullable;
  * @param id                 the id of that object
  * @param since              the instant the wait began
  * @param duration           the bound or the expected duration; {@code null} where none is known
- * @param lastObservedChange the instant of the last observed change; {@code null} where none was observed
+ * @param lastObservedChange the instant of the last observed change, the specification's {@code last_change};
+ *                           {@code null} where none was observed
  * @since 0.1
  */
 @Builder
@@ -45,18 +46,29 @@ public record Awaited(Kind kind, String id, Instant since, @Nullable Duration du
 
     /**
      * The kind of the object the one {@link #id} of an awaited identifies, a closed set of four: a job, a queue task, a
-     * wait or a lease. The wire name of every member is its own name in lower case.
+     * wait or a lease.
      *
      * @since 0.1
      */
     public enum Kind {
         /** A job the scope started and observes. */
-        JOB,
+        JOB("job"),
         /** A queue task the scope offered. */
-        TASK,
+        TASK("task"),
         /** A wait the scope holds, such as a CI, merge-queue or review-bot wait. */
-        WAIT,
+        WAIT("wait"),
         /** A lease the scope holds. */
-        LEASE
+        LEASE("lease");
+
+        private final String wireName;
+
+        Kind(String wireName) {
+            this.wireName = wireName;
+        }
+
+        /** @return the name of the kind in a record */
+        public String wireName() {
+            return wireName;
+        }
     }
 }

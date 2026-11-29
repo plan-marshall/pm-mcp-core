@@ -403,9 +403,7 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
         if (!path.isEmpty()) {
             details.put(DETAIL_CALL_PATH, path);
         }
-        if (instanceVersion != null) {
-            details.put(DETAIL_INSTANCE_VERSION, instanceVersion);
-        }
+        putIfPresent(details, DETAIL_INSTANCE_VERSION, instanceVersion);
         putIfPresent(details, DETAIL_TRANSACTION_ID, transactionId);
         putIfPresent(details, DETAIL_JOB_ID, jobId);
         putIfPresent(details, DETAIL_QUEUE_TASK_ID, queueTaskId);
@@ -633,8 +631,8 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
                         DETAIL_TRANSACTION_ID, Objects.requireNonNull(transactionId, TRANSACTION_ID_ARGUMENT)));
     }
 
-    /** Puts a correlation id into the details only where the scope's status names the object it identifies. */
-    private static void putIfPresent(Map<String, Object> details, String key, @Nullable String value) {
+    /** Puts a detail only where the scope has the value: an absent member is no {@code null} value. */
+    private static <T> void putIfPresent(Map<String, Object> details, String key, @Nullable T value) {
         if (value != null) {
             details.put(key, value);
         }

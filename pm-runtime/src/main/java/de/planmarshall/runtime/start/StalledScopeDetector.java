@@ -144,9 +144,10 @@ public final class StalledScopeDetector {
      *                        the root frame
      * @param instanceVersion the plan instance version in force; {@code null} for an epic and for a plan that composed
      *                        none
-     * @param awaited         what the scope awaits; {@code null} for a stalled scope, which awaits nothing
-     * @param correlationIds  the ids of the objects the scope awaits; {@code null} for a stalled scope, which awaits
-     *                        none of them
+     * @param awaited         what the scope awaits; {@code null} for every hold this detector opens, whose scope awaits
+     *                        nothing
+     * @param correlationIds  the ids of the objects the scope awaits; {@code null} for every hold this detector opens,
+     *                        whose status names none of them
      * @since 0.1
      */
     @Builder
