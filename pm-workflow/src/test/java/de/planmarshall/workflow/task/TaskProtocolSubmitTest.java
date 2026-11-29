@@ -41,8 +41,8 @@ import de.planmarshall.core.queue.QueueTaskRecord.Status;
 /**
  * A task is done exactly once (Model Work § Execute &amp; Submit): the first valid submit closes it, every later call
  * of that generation is {@code stale_entity}, a late call of a replaced generation is {@code generation_fenced}, and a
- * lease survives a restart. The closed record keeps the consultations the server delivered to the task, which the
- * submit names none of (Model Work § The Result Refers to the Consultation).
+ * lease survives a restart. The closed record keeps the consultations the server delivered to the task, and the
+ * submit names none of them (Model Work § The Result Refers to the Consultation).
  */
 @EnableGeneratorController
 @SuppressWarnings("java:S5778")
