@@ -11,6 +11,7 @@ package de.planmarshall.workflow.verify;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -577,11 +578,11 @@ class WorkflowValidatorTest {
                             + " with step-completion-firing-per-step.pmwf", "verify.inline", "plan", """
                             state verify.entry
                                 auto test.prepare
-                                    done -> finalize.review-cap-check
+                                    done -> finalize.concurrent-wait
                                     skipped -> verify.done
                                         completes step:a as skipped
 
-                            state finalize.review-cap-check
+                            state finalize.concurrent-wait
                                 auto test.prepare
                                     done -> verify.after
                                         completes step:b as done
@@ -693,6 +694,59 @@ class WorkflowValidatorTest {
             var result = validator.verify(unit(id, scope, states));
 
             assertEquals(List.of(), result.violations(), "the exemption's control has no violation");
+        }
+    }
+
+    @Nested
+    @DisplayName("Rule 9 region entries")
+    class RegionEntries {
+
+        @Test
+        @DisplayName("finalize.concurrent-wait opens a firing, so a loop-back completion begins a new one")
+        void concurrentWaitOpensAFiring() {
+            var result = validator.verify(unit("verify.inline", "plan", loopBackUnit("finalize.concurrent-wait")));
+
+            assertEquals(List.of(), result.violations(), "the concurrent wait opens the firing");
+        }
+
+        @Test
+        @DisplayName("a state named finalize.review-cap-check opens no firing, so a loop-back repeats the step")
+        void reviewCapCheckOpensNoFiring() {
+            var result = validator.verify(unit("verify.inline", "plan", loopBackUnit("finalize.review-cap-check")));
+
+            assertAll("The removed name opens no firing",
+                    () -> assertFalse(result.violations().isEmpty(), "the repeated completion is refused"),
+                    () -> assertTrue(result.violations().stream()
+                                    .allMatch(violation -> violation.rule() == VerificationRule.STEP_COMPLETION),
+                            "every refusal is a step completion"),
+                    () -> assertTrue(result.violations().stream()
+                                    .anyMatch(violation -> violation.message().contains("completed twice")),
+                            "a refusal names the repeated completion"));
+        }
+
+        private static String loopBackUnit(String opening) {
+            return """
+                    state verify.entry
+                        auto test.prepare
+                            done -> verify.work
+                            skipped -> verify.done
+                                completes step:a as skipped
+
+                    state verify.work
+                        job test.build
+                            succeeded -> %s
+                                completes step:a as done
+                            failed -> verify.done
+                                completes step:a as failed
+                            cancelled -> verify.done
+                                completes step:a as failed
+
+                    state %s
+                        auto test.prepare
+                            done -> verify.work
+                            skipped -> verify.done
+                                completes step:a as skipped
+                    """.formatted(opening, opening) + DONE_TERMINAL;
         }
     }
 

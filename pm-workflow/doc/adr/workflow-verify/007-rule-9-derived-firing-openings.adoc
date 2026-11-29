@@ -5,13 +5,15 @@
 
 Accepted
 
+Amended 2026-11-29: the region entry state `finalize.review-cap-check` is renamed `finalize.concurrent-wait`; the review-cap gate that named it no longer exists, and the region is the concurrent wait.
+
 == Date
 
 2026-10-12
 
 == Context
 
-The firing model of Rule 9 (Workflow DSL, § Static AST Verification Rules) opens a firing at a step's beginning state: the state `finalize.next-step` selects for it, or a region entry state for steps that share one (`finalize.review-cap-check`, `finalize.merge-evidence-wait`). It ends a firing at the next opening, at `finalize.merge-gate`, or at a terminal, and records the open firing `failed` on entry into `plan.aborted`, `plan.return`, or `finalize.hand-back`. The cycle-measure checks of the same rule must not be tied to state ids (`STEP_LIST` was tied to `finalize.next-step`, `ARCHIVE_STEPS` to `epic.next-work`). Operator decision q3 of PLAN-54 settled where the openings come from.
+The firing model of Rule 9 (Workflow DSL, § Static AST Verification Rules) opens a firing at a step's beginning state: the state `finalize.next-step` selects for it, or a region entry state for steps that share one (`finalize.concurrent-wait`, `finalize.merge-evidence-wait`). It ends a firing at the next opening, at `finalize.merge-gate`, or at a terminal, and records the open firing `failed` on entry into `plan.aborted`, `plan.return`, or `finalize.hand-back`. The cycle-measure checks of the same rule must not be tied to state ids (`STEP_LIST` was tied to `finalize.next-step`, `ARCHIVE_STEPS` to `epic.next-work`). Operator decision q3 of PLAN-54 settled where the openings come from.
 
 == Decision
 
