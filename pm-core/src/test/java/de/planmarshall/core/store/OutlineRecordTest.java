@@ -279,6 +279,7 @@ class OutlineRecordTest {
     @DisplayName("A null summary and a null deliverable list are refused")
     @Test
     void refusesNullMembers() {
+        var summary = valid().summary();
         var deliverables = List.of(deliverable(1, text(), List.of(), criterion(), text()));
 
         assertAll(
@@ -286,7 +287,7 @@ class OutlineRecordTest {
                         () -> new OutlineRecord(null, null, deliverables),
                         "a null summary should be refused"),
                 () -> assertThrows(NullPointerException.class,
-                        () -> new OutlineRecord(valid().summary(), null, null),
+                        () -> new OutlineRecord(summary, null, null),
                         "a null deliverable list should be refused"));
     }
 

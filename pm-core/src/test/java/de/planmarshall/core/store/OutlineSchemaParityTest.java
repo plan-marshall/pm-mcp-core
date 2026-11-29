@@ -118,10 +118,10 @@ class OutlineSchemaParityTest {
      * @return the record members whose absence {@link OutlineCodec#read} refuses
      */
     private static Set<String> recordRequiredByCodec() {
-        var record = recordDocument();
+        var document = recordDocument();
         var required = new TreeSet<String>();
-        for (var member : SchemaParity.members(record)) {
-            var without = asMap(record);
+        for (var member : SchemaParity.members(document)) {
+            var without = asMap(document);
             without.remove(member);
             if (refused(without)) {
                 required.add(member);
@@ -134,13 +134,13 @@ class OutlineSchemaParityTest {
      * @return the members of the first deliverable whose absence {@link OutlineCodec#read} refuses
      */
     private static Set<String> deliverableRequiredByCodec() {
-        var record = recordDocument();
-        var deliverable = asMap(SchemaParity.array(record.get("deliverables")).getFirst());
+        var document = recordDocument();
+        var deliverable = asMap(SchemaParity.array(document.get("deliverables")).getFirst());
         var required = new TreeSet<String>();
         for (var member : SchemaParity.members(deliverable)) {
             var withoutDeliverable = asMap(deliverable);
             withoutDeliverable.remove(member);
-            var withoutRecord = asMap(record);
+            var withoutRecord = asMap(document);
             withoutRecord.put("deliverables", List.of(withoutDeliverable));
             if (refused(withoutRecord)) {
                 required.add(member);
@@ -150,13 +150,13 @@ class OutlineSchemaParityTest {
     }
 
     /**
-     * @param record a record document as a map
+     * @param recordDocument a record document as a map
      * @return whether the reader refuses a store that carries it
      */
-    private static boolean refused(Map<String, Object> record) {
+    private static boolean refused(Map<String, Object> recordDocument) {
         var store = asMap(SchemaParity.document(written()));
         var current = asMap(store.get("current"));
-        current.put("record", record);
+        current.put("record", recordDocument);
         store.put("current", current);
         try {
             OutlineCodec.read(FILE, SchemaParity.text(store).getBytes(UTF_8));
