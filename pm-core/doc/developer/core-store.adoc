@@ -289,8 +289,10 @@ closed enum `RetryCounters.RetryRule`:
 |Key |Counted by
 
 |`sync_failed` |a failed fetch or push of `finalize.merge-sync`
-|`merge_barrier_indeterminate` |`finalize.merge-barrier` when the findings store could not be evaluated
-|`merge_refused_re_enter` |`finalize.merge-refused`, a refusal the merge gate is entered again for
+|`merge_barrier_indeterminate` |`finalize.merge-barrier`'s `indeterminate` and `baseline_cleared`
+|`merge_head_moved` |`finalize.merge-dispatch`, the head that moved at the act
+|`merge_refused_re_enter` |`finalize.merge-refused`, a refusal the merge gate is entered again for or a repeated
+`checks_pending` of the same `HEAD`
 |`merge_queue_re_enter` |`finalize.merge-queue-exit`, an ejected pull request
 |`push_failed` |`git.push-retry-wait`, a push failure other than a rejection
 |`open_pr` |the provider call of `finalize.open-pr`
@@ -2882,7 +2884,10 @@ binds (`PlanFacts.Axis`). Each name is checked by the grammar of what it names: 
 `harness` by `HarnessId`, an integration key by `IntegrationName`; the three agree today and stay apart. A `maxLength`
 of the schema counts code points, so the codec counts them too (`codePointCount`), never UTF-16 units.
 
-`PlanOverridesStore` is the reader and writer of `plans/<plan_id>/overrides.json`. A write is one act of the operator's:
+`PlanOverridesStore` is the reader and writer of `plans/<plan_id>/overrides.json`. The operator writes the document, in
+either client, with the server's own writes as the exception: the start of an `adopt` plan and `finalize.adopt-pr` write
+the pull request's base, and the merge path's gate entry writes a retargeted base, their `updated_by.channel` `server`.
+A write is one act of the operator's:
 `write(transaction, values, revision, updatedBy, updatedAt)` reads the current document inside the plan's open
 transaction — the plan lock is held, so no writer can move it before the commit — refuses a revision the document moved
 past with `core.config.SettingsConflict` and the current document, and stages `replace("overrides.json", …)` at the next

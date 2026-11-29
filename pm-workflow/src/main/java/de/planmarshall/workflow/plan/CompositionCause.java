@@ -107,7 +107,14 @@ CompositionResult.@Nullable Refusal refusal) {
          * by a {@code baseline_red} row of the change ledger and the base still shows the same red, so the plan cannot
          * remedy it.
          */
-        BASELINE_RED("baseline_red");
+        BASELINE_RED("baseline_red"),
+        /** The plan's pull request was observed closed at the gate entry; it is left closed and never reopened. */
+        PR_CLOSED("pr_closed"),
+        /**
+         * The pull request was observed merged without the plan's {@code HEAD}; the commits the merge did not carry are
+         * kept.
+         */
+        PR_MERGED("pr_merged");
 
         private final String wireName;
 
