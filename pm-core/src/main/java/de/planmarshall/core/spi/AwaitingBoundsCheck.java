@@ -14,6 +14,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import lombok.experimental.UtilityClass;
 
 import de.planmarshall.core.spi.BoundViolation.Reason;
@@ -52,30 +53,35 @@ public class AwaitingBoundsCheck {
         var violations = new ArrayList<BoundViolation>();
         var inspectedGroups = new HashSet<String>();
         for (String id : registry.ids()) {
-            var primitive = registry.find(id).orElseThrow(() -> new IllegalStateException(
-                    "the registry lists the id '" + id + "' and holds no primitive for it"));
-            if (primitive.awaitedEvent() == AwaitedEvent.NONE) {
-                continue;
-            }
-            var group = groupByPrimitiveId.get(id);
-            if (group == null) {
-                violations.add(new BoundViolation(id, Reason.AWAITING_PRIMITIVE_WITHOUT_GROUP));
-                continue;
-            }
-            var row = table.find(group);
-            if (row.isEmpty()) {
-                violations.add(new BoundViolation(id, Reason.GROUP_WITHOUT_ROW));
-                continue;
-            }
-            var bounds = row.get();
-            if (inspectedGroups.add(group)) {
-                addRowViolations(violations, group, bounds);
-            }
-            if (!bounds.awaitedEvents().contains(primitive.awaitedEvent())) {
-                violations.add(new BoundViolation(id, Reason.EVENT_OUTSIDE_ROW));
-            }
+            violations.addAll(violationsOf(id, registry, table, groupByPrimitiveId, inspectedGroups));
         }
         return List.copyOf(violations);
+    }
+
+    private static List<BoundViolation> violationsOf(String id, PrimitiveRegistry registry, AwaitingBoundsTable table,
+            Map<String, String> groupByPrimitiveId, Set<String> inspectedGroups) {
+        var primitive = registry.find(id).orElseThrow(() -> new IllegalStateException(
+                "the registry lists the id '" + id + "' and holds no primitive for it"));
+        if (primitive.awaitedEvent() == AwaitedEvent.NONE) {
+            return List.of();
+        }
+        var group = groupByPrimitiveId.get(id);
+        if (group == null) {
+            return List.of(new BoundViolation(id, Reason.AWAITING_PRIMITIVE_WITHOUT_GROUP));
+        }
+        var row = table.find(group);
+        if (row.isEmpty()) {
+            return List.of(new BoundViolation(id, Reason.GROUP_WITHOUT_ROW));
+        }
+        var bounds = row.get();
+        var found = new ArrayList<BoundViolation>();
+        if (inspectedGroups.add(group)) {
+            addRowViolations(found, group, bounds);
+        }
+        if (!bounds.awaitedEvents().contains(primitive.awaitedEvent())) {
+            found.add(new BoundViolation(id, Reason.EVENT_OUTSIDE_ROW));
+        }
+        return List.copyOf(found);
     }
 
     private static void addRowViolations(List<BoundViolation> violations, String group, AwaitingBounds bounds) {

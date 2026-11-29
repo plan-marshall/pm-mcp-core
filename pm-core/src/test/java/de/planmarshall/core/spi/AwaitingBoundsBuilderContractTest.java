@@ -41,7 +41,8 @@ class AwaitingBoundsBuilderContractTest {
         var group = Generators.letterStrings(3, 12).next();
         var atBound = Generators.letterStrings(20, 40).next();
         var bounds = List.of(new AwaitingBound(BoundSource.COUNTER, Generators.letterStrings(3, 12).next()));
-        var canonical = new AwaitingBounds(group, Set.of(AwaitedEvent.TIME), bounds, null, atBound);
+        var awaitedEvents = Set.of(AwaitedEvent.TIME);
+        var canonical = new AwaitingBounds(group, awaitedEvents, bounds, null, atBound);
         var built = AwaitingBounds.builder().group(canonical.group()).awaitedEvents(canonical.awaitedEvents())
                 .bounds(canonical.bounds()).hold(canonical.hold()).atBound(canonical.atBound()).build();
 
@@ -49,9 +50,9 @@ class AwaitingBoundsBuilderContractTest {
                 () -> assertEquals(canonical, built, "the builder builds the constructor's value"),
                 () -> {
                     var fromConstructor = assertThrows(NullPointerException.class,
-                            () -> new AwaitingBounds(null, Set.of(AwaitedEvent.TIME), bounds, null, atBound),
+                            () -> new AwaitingBounds(null, awaitedEvents, bounds, null, atBound),
                             "the constructor refuses a null group");
-                    var incomplete = AwaitingBounds.builder().awaitedEvents(Set.of(AwaitedEvent.TIME)).bounds(bounds)
+                    var incomplete = AwaitingBounds.builder().awaitedEvents(awaitedEvents).bounds(bounds)
                             .atBound(atBound);
                     var fromBuilder = assertThrows(NullPointerException.class, incomplete::build,
                             "the builder refuses a missing group");
