@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.store;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -16,9 +17,13 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -43,6 +48,9 @@ class OutlineSchemaParityTest {
 
     private static final String STORE = "de/planmarshall/core/store/outline.schema.json";
     private static final String RECORD = "de/planmarshall/core/store/outline-record-v1.schema.json";
+
+    // Fixture path: the name the codec reports a refused document under.
+    private static final Path FILE = Path.of("outline.json");
 
     private static byte[] written() {
         return OutlineCodec.write(OutlineStore.first(
@@ -84,8 +92,8 @@ class OutlineSchemaParityTest {
         assertAll(
                 () -> assertEquals(List.of(), SchemaParity.memberDiffs(members, schema),
                         "the record members should equal the schema"),
-                () -> assertTrue(Set.copyOf(members).containsAll(SchemaParity.required(schema)),
-                        "the record should carry every required member"));
+                () -> assertEquals(Set.copyOf(SchemaParity.required(schema)), recordRequiredByCodec(),
+                        "the required record members match both ways"));
     }
 
     @Test
@@ -99,8 +107,70 @@ class OutlineSchemaParityTest {
         assertAll(
                 () -> assertEquals(List.of(), SchemaParity.memberDiffs(members, declaration),
                         "the deliverable members should equal the schema"),
-                () -> assertTrue(Set.copyOf(members).containsAll(SchemaParity.required(declaration)),
-                        "the deliverable should carry every required member"));
+                () -> assertEquals(Set.copyOf(SchemaParity.required(declaration)), deliverableRequiredByCodec(),
+                        "the required deliverable members match both ways"));
+    }
+
+    /**
+     * The codec's read-side required list is defined by refusal: a member whose absence the reader refuses is required.
+     * Removing each member of the record in turn and reading the store again therefore yields the record's required
+     * list, which the schema's {@code required} must equal in both directions.
+     *
+     * @return the record members whose absence {@link OutlineCodec#read} refuses
+     */
+    private static Set<String> recordRequiredByCodec() {
+        var record = recordDocument();
+        var required = new TreeSet<String>();
+        for (var member : SchemaParity.members(record)) {
+            var without = asMap(record);
+            without.remove(member);
+            if (refused(without)) {
+                required.add(member);
+            }
+        }
+        return required;
+    }
+
+    /**
+     * @return the members of the first deliverable whose absence {@link OutlineCodec#read} refuses
+     */
+    private static Set<String> deliverableRequiredByCodec() {
+        var record = recordDocument();
+        var deliverable = asMap(SchemaParity.array(record.get("deliverables")).getFirst());
+        var required = new TreeSet<String>();
+        for (var member : SchemaParity.members(deliverable)) {
+            var withoutDeliverable = asMap(deliverable);
+            withoutDeliverable.remove(member);
+            var withoutRecord = asMap(record);
+            withoutRecord.put("deliverables", List.of(withoutDeliverable));
+            if (refused(withoutRecord)) {
+                required.add(member);
+            }
+        }
+        return required;
+    }
+
+    /**
+     * @param record a record document as a map
+     * @return whether the reader refuses a store that carries it
+     */
+    private static boolean refused(Map<String, Object> record) {
+        var store = asMap(SchemaParity.document(written()));
+        var current = asMap(store.get("current"));
+        current.put("record", record);
+        store.put("current", current);
+        try {
+            OutlineCodec.read(FILE, SchemaParity.text(store).getBytes(UTF_8));
+            return false;
+        } catch (StoreRefusal _) {
+            return true;
+        }
+    }
+
+    private static Map<String, Object> asMap(Object value) {
+        var copy = new LinkedHashMap<String, Object>();
+        SchemaParity.object(value).forEach((member, content) -> copy.put(String.valueOf(member), content));
+        return copy;
     }
 
     @Test

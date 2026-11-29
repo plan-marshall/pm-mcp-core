@@ -202,6 +202,21 @@ class RemovedSchemaMembersTest {
         }
 
         @Test
+        @DisplayName("the required check reads the checks of that moment, as the step catalogue words it")
+        void requiredCheckReadsTheChecksOfThatMoment() {
+            var finding = schema(FINDINGS + "finding-record.schema.json");
+            var failure = object(properties(finding).get("ci_failure"));
+
+            assertAll("The required flag reads the checks of that moment",
+                    () -> assertTrue(String.valueOf(object(properties(object(failure)).get("required_check"))
+                                    .get("description")).contains("from the checks read at that moment"),
+                            "the description should name the checks read"),
+                    () -> assertTrue(String.valueOf(object(properties(object(failure)).get("required_check"))
+                                    .get("description")).contains("blocking false"),
+                            "the description should keep the non-required filing"));
+        }
+
+        @Test
         @DisplayName("the source description names none of the three and still describes ci")
         void sourceDescriptionDropsThePreMergeSources() {
             var source = object(properties(schema(FINDINGS + "finding-record.schema.json")).get("source"));
@@ -374,12 +389,14 @@ class RemovedSchemaMembersTest {
             assertAll("The removed decision point is gone",
                     () -> assertFalse(description.contains("outline.classify-change-type"),
                             "the removed classify point should be absent"),
+                    () -> assertTrue(description.contains("outline.change-type"),
+                            "the derivation point should be the example"),
                     () -> assertTrue(description.contains("remediation.choose"),
                             "a declared decision point should stay named"));
         }
 
         @Test
-        @DisplayName("the outline record no longer names the scope disagreement refusal")
+        @DisplayName("the outline record names the deliverable's own type, from which the server derives the plan's")
         void outlineChangeTypeDropsTheRefusal() {
             var outline = schema(STORE + "outline-record-v1.schema.json");
             var deliverables = object(properties(outline).get("deliverables"));
@@ -389,8 +406,10 @@ class RemovedSchemaMembersTest {
             assertAll("The refusal is gone from the description",
                     () -> assertFalse(description.contains("Scope Disagreement Refusal"),
                             "the removed refusal should be absent"),
-                    () -> assertTrue(description.contains("reconciled with the plan"),
-                            "the reconciliation should stay described"));
+                    () -> assertFalse(description.contains("reconciled"),
+                            "the dropped reconciliation should be absent"),
+                    () -> assertTrue(description.contains("from which the server derives the plan's"),
+                            "the derivation should be described"));
         }
 
         @Test
@@ -421,6 +440,8 @@ class RemovedSchemaMembersTest {
             assertAll("The scope class reads the realized footprint",
                     () -> assertTrue(description.contains("realized footprint"),
                             "the description should name the realized footprint"),
+                    () -> assertFalse(description.contains("effective footprint"),
+                            "the dropped footprint wording should be absent"),
                     () -> assertTrue(description.contains("unplanned"),
                             "the description should include unplanned changes"));
         }
