@@ -126,4 +126,4 @@ The plan's `merge_outcome` (this store) and the landing's `merge_state` (link:..
 |`unknown` (a missing fact of the landing)
 |===
 
-The table leaves no observation unmapped. A pull request merged by someone other than the plan is recorded `merged` / `landed`, like one the plan merged while carrying its `HEAD`, and its merge commit is read from git.
+The table leaves no observation unmapped. A pull request merged by someone other than the plan, whose merge carries the plan's `HEAD`, is recorded `merged` / `landed`, and its merge commit is read from git.
