@@ -62,8 +62,7 @@ class GapRecordSchemaParityTest {
         var description = descriptionOf("cause");
 
         assertAll(
-                () -> assertTrue(description.contains("baseline_red_required")
-                                || description.contains(BASELINE_RED),
+                () -> assertTrue(description.contains("baseline_red_required"),
                         "the description should name the barrier outcome"),
                 () -> assertTrue(description.contains("the checks and the base commit"),
                         "the description should name what the gap lists"),
