@@ -18,6 +18,7 @@ import org.jspecify.annotations.Nullable;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.role.corpus.ImportedItem;
 import de.planmarshall.core.role.qualification.Checkout;
+import de.planmarshall.core.role.qualification.ClosingReason;
 import de.planmarshall.core.role.qualification.TokenTotal;
 
 /**
@@ -35,12 +36,50 @@ import de.planmarshall.core.role.qualification.TokenTotal;
 public interface ItemTaskOffers {
 
     /**
-     * Offers one item's task and waits for its answer.
+     * Offers one item's task and waits for its result.
      *
      * @param task the task to offer
-     * @return the submitted answer; empty when the task closed without one, which leaves the item ungraded
+     * @return what the task did; empty when the protocol answered neither an answer nor a closing reason, which leaves
+     *         the item ungraded
      */
-    Optional<Submitted> offer(Task task);
+    Optional<Outcome> offer(Task task);
+
+    /**
+     * What one offered task did: it submitted an answer, or it closed without one for a stated reason, which the grading
+     * weighs (Model Work § Grading, An Item without an Answer; PM-WATCH-DISP-77).
+     *
+     * @since 0.1
+     */
+    sealed interface Outcome permits Outcome.Answered, Outcome.Closed {
+
+        /**
+         * The task submitted its answer.
+         *
+         * @param submitted the submitted answer, with the tokens and the time the protocol measured
+         * @since 0.1
+         */
+        record Answered(Submitted submitted) implements Outcome {
+
+            /** @throws NullPointerException if the answer is {@code null} */
+            public Answered {
+                Objects.requireNonNull(submitted, "submitted");
+            }
+        }
+
+        /**
+         * The task closed without an answer, for the stated reason.
+         *
+         * @param reason why the task closed
+         * @since 0.1
+         */
+        record Closed(ClosingReason reason) implements Outcome {
+
+            /** @throws NullPointerException if the reason is {@code null} */
+            public Closed {
+                Objects.requireNonNull(reason, "reason");
+            }
+        }
+    }
 
     /**
      * One item offered as a task to one generation.

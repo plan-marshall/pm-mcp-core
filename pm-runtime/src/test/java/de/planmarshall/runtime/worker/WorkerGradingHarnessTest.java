@@ -45,6 +45,7 @@ import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.role.corpus.ImportedItem;
 import de.planmarshall.core.role.corpus.JsonValue;
 import de.planmarshall.core.role.qualification.Checkout;
+import de.planmarshall.core.role.qualification.ClosingReason;
 import de.planmarshall.core.role.qualification.GradingHarness;
 import de.planmarshall.core.role.qualification.TokenTotal;
 import de.planmarshall.runtime.launch.LaunchRequest;
@@ -73,17 +74,18 @@ class WorkerGradingHarnessTest {
     private final List<ItemTaskOffers.Task> tasks = new ArrayList<>();
     private SupervisorTestFixture fixture;
     private ItemTaskOffers offers;
-    private Optional<ItemTaskOffers.Submitted> submission;
+    private Optional<ItemTaskOffers.Outcome> outcome;
     private WorkerSupervisor supervisor;
 
     @BeforeEach
     void setUp() throws IOException {
         fixture = new SupervisorTestFixture(base);
-        submission = Optional.of(new ItemTaskOffers.Submitted("the answer", TokenTotal.measured(120), 40));
+        outcome = Optional.of(new ItemTaskOffers.Outcome.Answered(new ItemTaskOffers.Submitted(
+                "the answer", TokenTotal.measured(120), 40)));
         offers = createMock(ItemTaskOffers.class);
         expect(offers.offer(anyObject(ItemTaskOffers.Task.class))).andAnswer(() -> {
             tasks.add((ItemTaskOffers.Task) getCurrentArguments()[0]);
-            return submission;
+            return outcome;
         }).anyTimes();
         replay(offers);
     }
@@ -134,7 +136,7 @@ class WorkerGradingHarnessTest {
         var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 3);
         var harness = harness(role, ItemWorktrees.none());
         harness.answer(offered(item(FIRST, null), RoleForm.WARM));
-        submission = Optional.empty();
+        outcome = Optional.empty();
 
         harness.answer(offered(item(SECOND, null), RoleForm.FRESH));
 
@@ -401,7 +403,9 @@ class WorkerGradingHarnessTest {
 
         assertAll(
                 () -> assertTrue(answer.isPresent(), "the answer survives a failed release"),
-                () -> assertEquals("the answer", answer.orElseThrow().answer(), "the submitted answer stands"));
+                () -> assertEquals("the answer",
+                        ((GradingHarness.Result.Submitted) answer.orElseThrow()).answer().answer(),
+                        "the submitted answer stands"));
         LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
                 RuntimeLogMessages.WARN.WORKTREE_RELEASE_FAILED.resolveIdentifierString());
         verify(worktrees);
@@ -453,6 +457,23 @@ class WorkerGradingHarnessTest {
                         supervisor.generations().getFirst().workdirKind(),
                         "a reader keeps the project-checkout form"));
         verify(worktrees);
+    }
+
+    @Test
+    @DisplayName("a task closed without an answer carries its reason to the engine")
+    void closedTaskCarriesItsReason() {
+        var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 1);
+        outcome = Optional.of(new ItemTaskOffers.Outcome.Closed(ClosingReason.ATTEMPTS_SPENT));
+        var harness = harness(role, ItemWorktrees.none());
+
+        var result = harness.answer(offered(item(FIRST, null), RoleForm.FRESH));
+
+        assertAll(
+                () -> assertTrue(result.orElseThrow() instanceof GradingHarness.Result.Closed,
+                        "a closed task is never read as an answer"),
+                () -> assertEquals(ClosingReason.ATTEMPTS_SPENT,
+                        ((GradingHarness.Result.Closed) result.orElseThrow()).reason(),
+                        "the engine receives the closing reason"));
     }
 
     private ItemWorktrees worktrees(Path worktree) {

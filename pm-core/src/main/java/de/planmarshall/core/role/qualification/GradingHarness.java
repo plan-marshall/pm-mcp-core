@@ -33,9 +33,47 @@ public interface GradingHarness {
 
     /**
      * @param offered one item offered in one form and run
-     * @return the submitted answer; empty when the task closed without one, which leaves the item ungraded
+     * @return the result of the task; empty when the harness could not run the item at all, which leaves it ungraded
+     *         without a closing reason
      */
-    Optional<GradedAnswer> answer(Offered offered);
+    Optional<Result> answer(Offered offered);
+
+    /**
+     * What one offered task did: it submitted an answer, or it closed without one for a reason the grading weighs
+     * (Model Work § Grading, An Item without an Answer).
+     *
+     * @since 0.1
+     */
+    sealed interface Result permits Result.Submitted, Result.Closed {
+
+        /**
+         * The item's task submitted an answer.
+         *
+         * @param answer the submitted answer, with what its task measured
+         * @since 0.1
+         */
+        record Submitted(GradedAnswer answer) implements Result {
+
+            /** @throws NullPointerException if the answer is {@code null} */
+            public Submitted {
+                Objects.requireNonNull(answer, "answer");
+            }
+        }
+
+        /**
+         * The item's task closed without an answer, for the stated reason.
+         *
+         * @param reason why the task closed
+         * @since 0.1
+         */
+        record Closed(ClosingReason reason) implements Result {
+
+            /** @throws NullPointerException if the reason is {@code null} */
+            public Closed {
+                Objects.requireNonNull(reason, "reason");
+            }
+        }
+    }
 
     /**
      * One item offered to the harness.

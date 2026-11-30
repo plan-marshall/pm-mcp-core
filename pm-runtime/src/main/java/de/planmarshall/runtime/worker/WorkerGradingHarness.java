@@ -27,6 +27,7 @@ import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.role.RoleSkill;
 import de.planmarshall.core.role.corpus.ImportedItem;
 import de.planmarshall.core.role.qualification.Checkout;
+import de.planmarshall.core.role.qualification.ClosingReason;
 import de.planmarshall.core.role.qualification.GradingHarness;
 import de.planmarshall.runtime.launch.ContractEnvelope;
 import de.planmarshall.runtime.launch.LaunchRequest;
@@ -87,7 +88,7 @@ public final class WorkerGradingHarness implements GradingHarness {
     }
 
     @Override
-    public Optional<GradedAnswer> answer(Offered offered) {
+    public Optional<Result> answer(Offered offered) {
         Objects.requireNonNull(offered, "offered");
         var directory = directory(offered.checkout(), offered.item());
         if (directory.isEmpty()) {
@@ -101,9 +102,10 @@ public final class WorkerGradingHarness implements GradingHarness {
             release(worktree);
             return Optional.empty();
         }
-        var answer = offers.offer(new ItemTaskOffers.Task(role.artifact().name(), generation, offered.item(),
+        var outcome = offers.offer(new ItemTaskOffers.Task(role.artifact().name(), generation, offered.item(),
                 offered.form(), offered.checkout(), role.zeroTool() ? null : directory.get()));
-        if (answer.isEmpty() && offered.form() == RoleForm.WARM) {
+        if (!(outcome.isPresent() && outcome.get() instanceof ItemTaskOffers.Outcome.Answered)
+                && offered.form() == RoleForm.WARM) {
             // The warm worker that served no answer is no witness for the next item: it is asked to end.
             rotate();
         }
@@ -111,7 +113,15 @@ public final class WorkerGradingHarness implements GradingHarness {
             // One fresh worker serves one item, so the item's worktree is done with the answer.
             release(worktree);
         }
-        return answer.map(WorkerGradingHarness::answerOf);
+        return outcome.map(WorkerGradingHarness::resultOf);
+    }
+
+    private static Result resultOf(ItemTaskOffers.Outcome outcome) {
+        return switch (outcome) {
+            case ItemTaskOffers.Outcome.Answered(ItemTaskOffers.Submitted submitted) ->
+                    new Result.Submitted(answerOf(submitted));
+            case ItemTaskOffers.Outcome.Closed(ClosingReason reason) -> new Result.Closed(reason);
+        };
     }
 
     /**

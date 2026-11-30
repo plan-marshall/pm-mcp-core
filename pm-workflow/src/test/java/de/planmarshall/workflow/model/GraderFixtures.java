@@ -33,6 +33,7 @@ import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.role.corpus.ImportResult;
 import de.planmarshall.core.role.corpus.ImportedItem;
 import de.planmarshall.core.role.corpus.JsonValue;
+import de.planmarshall.core.role.qualification.ClosingReason;
 import de.planmarshall.core.role.qualification.Grade;
 import de.planmarshall.core.role.qualification.GradedConfiguration;
 import de.planmarshall.core.role.qualification.GradingConsent;
@@ -352,6 +353,8 @@ final class GraderFixtures {
         private final List<Offered> offered = new ArrayList<>();
         private final Map<String, String> answers = new LinkedHashMap<>();
         private final Map<String, String> formAnswers = new LinkedHashMap<>();
+        private final Map<String, ClosingReason> closed = new LinkedHashMap<>();
+        private final Map<String, ClosingReason> closedInForm = new LinkedHashMap<>();
         private final Set<String> lost = new HashSet<>();
         private final Set<String> lostInForm = new HashSet<>();
         private long tokens = 1_000;
@@ -363,6 +366,16 @@ final class GraderFixtures {
 
         Harness answers(RoleForm form, String itemId, String answer) {
             formAnswers.put(form.wireName() + "/" + itemId, answer);
+            return this;
+        }
+
+        Harness closes(String itemId, ClosingReason reason) {
+            closed.put(itemId, reason);
+            return this;
+        }
+
+        Harness closes(RoleForm form, String itemId, ClosingReason reason) {
+            closedInForm.put(form.wireName() + "/" + itemId, reason);
             return this;
         }
 
@@ -386,17 +399,21 @@ final class GraderFixtures {
         }
 
         @Override
-        public Optional<GradedAnswer> answer(Offered request) {
+        public Optional<Result> answer(Offered request) {
             offered.add(request);
             var key = request.form().wireName() + "/" + request.item().id();
             if (lost.contains(request.item().id()) || lostInForm.contains(key)) {
                 return Optional.empty();
             }
+            var reason = closedInForm.getOrDefault(key, closed.get(request.item().id()));
+            if (reason != null) {
+                return Optional.of(new Result.Closed(reason));
+            }
             var answer = formAnswers.getOrDefault(key,
                     answers.getOrDefault(request.item().id(), request.item().target().answer() == null
                             ? Generators.letterStrings(3, 20).next()
                             : request.item().target().answer()));
-            return Optional.of(new GradedAnswer(answer, TokenTotal.measured(tokens), 100));
+            return Optional.of(new Result.Submitted(new GradedAnswer(answer, TokenTotal.measured(tokens), 100)));
         }
     }
 

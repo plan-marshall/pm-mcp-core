@@ -25,6 +25,7 @@ import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.role.corpus.ImportResult;
 import de.planmarshall.core.role.corpus.ImportedItem;
 import de.planmarshall.core.role.qualification.Checkout;
+import de.planmarshall.core.role.qualification.ClosingReason;
 import de.planmarshall.core.role.qualification.ConstantBaseline;
 import de.planmarshall.core.role.qualification.Grade;
 import de.planmarshall.core.role.qualification.GradedConfiguration;
@@ -255,11 +256,19 @@ public final class RoleGrader {
     private QualificationRecord.ItemResult offer(ImportedItem item, RoleForm form, Checkout checkout, int run) {
         var answered = harness.answer(new GradingHarness.Offered(item, form, checkout, run));
         if (answered.isEmpty()) {
-            return QualificationRecord.ItemResult.builder().itemId(item.id()).form(form).checkout(checkout)
-                    .answer(JsonNode.nullValue()).score(Grade.ungraded()).totalTokens(TokenTotal.unmeasured())
-                    .build();
+            return ungraded(item, form, checkout);
         }
-        var answer = answered.get();
+        if (answered.get() instanceof GradingHarness.Result.Closed(ClosingReason reason)) {
+            if (!reason.modelReason()) {
+                // A runtime reason measured nothing about the configuration: the item stays ungraded.
+                return ungraded(item, form, checkout);
+            }
+            // A reason of the model is the configuration's own failure: the item is scored 0 and counted as not agreeing,
+            // and the next run reuses that score instead of offering the item again (PM-WATCH-DISP-77).
+            return QualificationRecord.ItemResult.builder().itemId(item.id()).form(form).checkout(checkout)
+                    .answer(JsonNode.nullValue()).score(Grade.of(false)).totalTokens(TokenTotal.unmeasured()).build();
+        }
+        var answer = ((GradingHarness.Result.Submitted) answered.get()).answer();
         if (!Scoring.judged(item)) {
             return QualificationRecord.ItemResult.builder().itemId(item.id()).form(form).checkout(checkout)
                     .answer(JsonNode.string(answer.answer())).score(Scoring.closed(item, answer.answer()))
@@ -373,7 +382,8 @@ public final class RoleGrader {
     }
 
     private static boolean right(@Nullable ImportedItem item, QualificationRecord.ItemResult result) {
-        if (item == null || result.score().isUngraded()) {
+        if (item == null || result.score().isUngraded() || result.answer().isNull()) {
+            // An item without an answer is never right, whatever the item's own pass threshold says.
             return false;
         }
         return Scoring.judged(item) ? Scoring.right(item, result.score().score()) : result.score().judgedRight();
@@ -400,6 +410,17 @@ public final class RoleGrader {
 
     private static int ungraded(List<QualificationRecord.ItemResult> results) {
         return (int) results.stream().filter(result -> result.score().isUngraded()).count();
+    }
+
+    /**
+     * @param item     the item
+     * @param form     the form it was offered in
+     * @param checkout where it ran
+     * @return the ungraded result of an item the harness did not answer
+     */
+    private static QualificationRecord.ItemResult ungraded(ImportedItem item, RoleForm form, Checkout checkout) {
+        return QualificationRecord.ItemResult.builder().itemId(item.id()).form(form).checkout(checkout)
+                .answer(JsonNode.nullValue()).score(Grade.ungraded()).totalTokens(TokenTotal.unmeasured()).build();
     }
 
     private static Checkout checkout(GradingPlan plan, ImportedItem item) {

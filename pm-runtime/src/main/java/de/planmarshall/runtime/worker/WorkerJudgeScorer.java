@@ -84,8 +84,20 @@ public final class WorkerJudgeScorer implements JudgeScorer {
         }
         return offers.offer(new ItemTaskOffers.Task(JUDGE_ROLE, generation.generationId(),
                 judgeItem(prompt), role.form(), Checkout.CURRENT, null))
-                .flatMap(submitted -> grade(submitted.answer())
-                        .map(score -> new JudgeScore(score, submitted.totalTokens(), submitted.durationMs())));
+                .flatMap(WorkerJudgeScorer::score);
+    }
+
+    /**
+     * @param outcome what the judge's task did
+     * @return the judge's score; empty when the task closed without an answer, which leaves the item unscored
+     */
+    private static Optional<JudgeScore> score(ItemTaskOffers.Outcome outcome) {
+        if (!(outcome instanceof ItemTaskOffers.Outcome.Answered(ItemTaskOffers.Submitted submitted))) {
+            // A judge task that closed lost, asked or infeasible scored nothing: the answer stays ungraded.
+            return Optional.empty();
+        }
+        return grade(submitted.answer())
+                .map(score -> new JudgeScore(score, submitted.totalTokens(), submitted.durationMs()));
     }
 
     /**
