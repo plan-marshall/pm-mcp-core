@@ -40,7 +40,7 @@ entry) and the question id (`^Q-[0-9]{3,6}$`).
 [source]
 ----
 question state ──► QuestionLogRecordReader.read(ReadRequest(scopeId, questionId))
-                     resolve the scope: workspace | plan | epic of the store directory
+                     resolve the scope: workspace | entry | plan | epic
                      confine the log path against the runtime base ──► WorkspaceConfinement (PM-SEC-2)
                      QuestionLog(scope).read()  (no lock, no write, no repair)
                      refused line? torn tail? store unreadable? ──► Unreadable
@@ -54,7 +54,11 @@ resolved in this order: an `entry_id` (`ent-` and 8 to 32 lower-case hex digits)
 the `questions.jsonl` of `pending/<entry_id>/` (`QuestionLog.ofEntry`); every other id is resolved from the store
 directory it names: `plans/<id>/questions.jsonl` is a plan, `epics/<id>/questions.jsonl` an epic. Both directories of one
 id is refused as a value — the adapter never guesses which scope the engine meant — and so is an id that is no
-identifier. An id whose store directory does not exist answers `no question log for the scope`.
+identifier. The entry form is reserved for a pending entry: `LockKey.plan`, `LockKey.epic` and `LockKey.mailbox`
+refuse a plan, epic or mailbox id of that form
+(link:../../../pm-core/doc/adr/core-store/092-the-entry-form-is-reserved-for-a-pending-entry.adoc[ADR `core-store/092`]),
+so the two id spaces are disjoint and the entry is tried first. An id that is no entry form and whose store directory
+does not exist answers `no question log for the scope`.
 The choice and its alternatives are recorded in
 link:../adr/runtime-question/001-the-adapter-resolves-the-scope-of-the-request.adoc[ADR 001]; the entry address is
 plan `PLAN-V2-22`'s deliverable 13.
