@@ -62,13 +62,13 @@ None beyond the standing rules named in the First Instruction above.
 ## Claim Labels
 
 - OBSERVED: the Objective, Deliverables, Done when and Trace above are the package file's own — read at `doc/plans/process-designer.adoc` § What, Trace, Done When on `origin/main` at `4617865` (12 bullets; the spec is regenerated from it by cleanup on 2026-10-22)
-  - verdict: contradicted | checked_at: e3a625549f13e8aa691dffce5712749a76eb8fb4 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: doc/plans/process-designer.adoc at dd9fc0ab has == Tasks (7 numbered tasks :15-21), == Trace (:25), == Done When (:34); no What section and no twelve bullets.
+  - verdict: contradicted | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: doc/plans/process-designer.adoc has == Tasks :11 (7 numbered :15-21), Trace :25, Done When :34; no What section and no twelve bullets
 - OBSERVED: the package file and its index row (`open`; depends on PLAN-43 (`phase-sub-workflows`); PLAN-V2-54 (`recipe-workflows`); PLAN-46 (`machine-onboarding-unit`) (the plan axes and their variants); PLAN-V2-22 (`start-source-intake`) (the short landings); PLAN-26 (`role-sets-and-model-caller`) (the effective role set)) — read at `doc/plans/process-designer.adoc` and `doc/plans/README.adoc` on `origin/main` at `4617865`
-  - verdict: contradicted | checked_at: e3a625549f13e8aa691dffce5712749a76eb8fb4 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: README.adoc:222-225 process-designer is `open`, depends on phase-sub-workflows, recipe-workflows and start-source-intake only; machine-onboarding-unit (PLAN-46) and role-sets-and-model-caller (PLAN-26) are not listed.
+  - verdict: contradicted | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: doc/plans/README.adoc:216-220 process-designer is open, depends on phase-sub-workflows, recipe-workflows and start-source-intake only; machine-onboarding-unit (PLAN-46) and role-sets-and-model-caller (PLAN-26) are not listed
 - HYPOTHESIS: the Expected Surface below is inferred from the `Where` line only — confirm/refute at the trace matrix (verify-at-outline)
-  - verdict: contradicted | checked_at: e3a625549f13e8aa691dffce5712749a76eb8fb4 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: process-designer.adoc has seven Tasks naming specification sections and a Where line (:8) with pm-workflow, pm-core and pm-runtime, so the surface is derivable from the tasks, not from the Where line only.
+  - verdict: unverifiable | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: How the surface was inferred is a provenance statement not readable from git (the package file has seven Tasks naming sections and a Where line :8); old verdict contradicted
 - Verify-first clause: before scoping, check that the index no longer says `blocked`, that the use cases are agreed, and which of the packages this one restructures have shipped since; a refutation loops back to re-scope.
-  - verdict: unverifiable | checked_at: e3a625549f13e8aa691dffce5712749a76eb8fb4 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Procedural clause: whether the use cases are agreed and which restructured packages shipped are run-time checks; README.adoc:224 shows the row `open`, not blocked.
+  - verdict: unverifiable | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Procedural; README.adoc:218 shows the row open, not blocked, but use-case agreement and shipped restructured packages are not readable here
 
 ## Expected Surface
 
@@ -236,3 +236,9 @@ Read by read-only leaves (R21) from the head; each contradicted claim is absorbe
 - Claim 0: doc/plans/process-designer.adoc at dd9fc0ab has == Tasks (7 numbered tasks :15-21), == Trace (:25), == Done When (:34); no What section and no twelve bullets.
 - Claim 1: README.adoc:222-225 process-designer is `open`, depends on phase-sub-workflows, recipe-workflows and start-source-intake only; machine-onboarding-unit (PLAN-46) and role-sets-and-model-caller (PLAN-26) are not listed.
 - Claim 2: process-designer.adoc has seven Tasks naming specification sections and a Where line (:8) with pm-workflow, pm-core and pm-runtime, so the surface is derivable from the tasks, not from the Where line only.
+
+## Re-Ground Record of 2026-11-30 (cleanup, fifty-fifth run, at `3fbf2389`, BINDING over any contradicting older text of this spec)
+
+Read by a read-only leaf (R21) from the head; each contradicted claim above is absorbed here (`rescoped: yes`); the claim bullets are not rewritten. Where a claim above and this record disagree, the record is what is true at the head.
+
+- idx 0: process-designer.adoc has Tasks :11 (7 numbered :15-21), Trace :25, Done When :34; no What section, no 12 bullets. idx 1: README.adoc:216-220 row is open, depends on phase-sub-workflows, recipe-workflows, start-source-intake only; PLAN-46 and PLAN-26 are no longer dependencies. A lane must use these.

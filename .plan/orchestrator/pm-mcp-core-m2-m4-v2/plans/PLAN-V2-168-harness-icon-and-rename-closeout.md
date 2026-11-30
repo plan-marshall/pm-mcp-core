@@ -67,9 +67,9 @@ All file and line references come from the landing analysis and are re-read at t
 ## Claim Labels
 
 - OBSERVED: the absence of `ProfileValidatorTest.harnessIdIsRead`, the neither-member pointer of `VerificationRecord.java:222-232`, the PNG header check at `PngSanitiser.java:158-166` and `STRIPPED` at `:42`, and the four Java copies of the grammar were re-read by the orchestrator at `origin/main`; every other point was read by the analysis leaf at `fee03237`.
-  - verdict: corroborated | checked_at: 0a47c6ca4360558c4948f5b7e8e15313a80140d2 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: ProfileValidator.java:275,283, ShippedProfiles.java:43, RoleArtifactValidator.java:63, GradedConfiguration.java:46 unchanged; harnessIdIsRead only in VerificationRecordTest.java:127
+  - verdict: corroborated | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: harnessIdIsRead only at VerificationRecordTest.java:127; VerificationRecord.java:222-232 neither-member falls to /client_id; PngSanitiser.java:42 STRIPPED, :158-166 header check; four grammar copies at ProfileValidator:275, ShippedProfiles:43, RoleArtifactValidator:63, GradedConfiguration:46
 - LEAD (unverified): the StAX behaviour for a UTF-16 DOCTYPE, the DOM clobbering by the allow-listed `id` and `class` if a client inlines an icon, whether the lock blocks across processes (`FileLockManager` was not read), and whether `pm-mcp-clients` or the assembly read the audit detail `client_id` or the removed `HarnessUsageCoverage.of(UsageResult)`.
-  - verdict: unverifiable | checked_at: 115d5987ff625e790ef49df7d2bf2c4163c5870a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: A lead marked unverified: StAX UTF-16 DOCTYPE and DOM clobbering need a run, FileLockManager cross-process blocking is not shown by reading, and the readers of audit detail client_id and of the removed HarnessUsageCoverage.of(UsageResult) are in other repositories.
+  - verdict: unverifiable | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: A lead marked unverified: StAX and DOM behaviour need a run, FileLockManager blocking is not shown by reading, and pm-mcp-clients or the assembly are other repositories
 
 ## Expected Surface
 

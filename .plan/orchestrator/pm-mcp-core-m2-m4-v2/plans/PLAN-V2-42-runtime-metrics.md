@@ -59,13 +59,13 @@ Plan-specific constraints (the epic-wide rules are in `standing-rules.md`, named
 ## Claim Labels
 
 - OBSERVED: the Objective, Deliverables, Done when and Trace above are the package file's own — read at `doc/plans/runtime-metrics.adoc` § What, Trace, Done When on `origin/main` at `4617865` (6 bullets; the spec is regenerated from it by cleanup on 2026-10-22)
-  - verdict: contradicted | checked_at: e3a625549f13e8aa691dffce5712749a76eb8fb4 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: doc/plans/runtime-metrics.adoc at dd9fc0ab has == Tasks (:11, 5 numbered :15-19), == Trace (:23), == Done When (:32, 2 bullets :34-35); no What section and not 6 bullets.
+  - verdict: contradicted | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: doc/plans/runtime-metrics.adoc has == Tasks :11 (five numbered :15-19), == Trace :23, == Done When :32 (two bullets :34-35); no What section.
 - OBSERVED: the package file and its index row (`open`; depends on PLAN-30 (`supervisor`); PLAN-28 (`task-queue-and-protocol`); PLAN-31 (`slots-usage-and-budgets`); PLAN-61 (`token-usage`); PLAN-V2-21 (`plan-and-epic-control`) (held and paused)) — read at `doc/plans/runtime-metrics.adoc` and `doc/plans/README.adoc` on `origin/main` at `4617865`
-  - verdict: contradicted | checked_at: e3a625549f13e8aa691dffce5712749a76eb8fb4 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: README.adoc:198-202 runtime-metrics is open and depends only on plan-and-epic-control (held and paused); PLAN-30, PLAN-28, PLAN-31 and PLAN-61 are not listed.
+  - verdict: contradicted | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: README.adoc:198-202 runtime-metrics is open and depends only on plan-and-epic-control (held and paused); PLAN-30, 28, 31, 61 are no longer listed.
 - HYPOTHESIS: the Expected Surface below is inferred from the `Where` line only — confirm/refute at the trace matrix (verify-at-outline)
-  - verdict: unverifiable | checked_at: e3a625549f13e8aa691dffce5712749a76eb8fb4 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Hypothesis about an Expected Surface inferred from the Where line; the package file has no such section; settled only at the trace matrix.
+  - verdict: unverifiable | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Statement about how the spec's Expected Surface was inferred; the package file has no such section; settled only at the trace matrix.
 - Verify-first clause: before scoping, check that the index no longer says `blocked`, that the use cases are agreed, that the parent POM manages `micrometer-core`, and which of the packages this one restructures have shipped since; a refutation loops back to re-scope.
-  - verdict: unverifiable | checked_at: e3a625549f13e8aa691dffce5712749a76eb8fb4 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Verify-first clause includes that the parent POM manages micrometer-core (another repository); index row is open (README.adoc:200); not settleable by reading here.
+  - verdict: unverifiable | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Index row is open, not blocked (README.adoc:200), but whether the parent POM manages micrometer-core is another repository and use-case agreement is not readable from git.
 
 ## Expected Surface
 
@@ -196,3 +196,13 @@ Read by read-only leaves (R21) from the head; each contradicted claim is absorbe
 
 - Claim 0: doc/plans/runtime-metrics.adoc at dd9fc0ab has == Tasks (:11, 5 numbered :15-19), == Trace (:23), == Done When (:32, 2 bullets :34-35); no What section and not 6 bullets.
 - Claim 1: README.adoc:198-202 runtime-metrics is open and depends only on plan-and-epic-control (held and paused); PLAN-30, PLAN-28, PLAN-31 and PLAN-61 are not listed.
+
+## Operator Decision of 2026-11-30 (handle-open, BINDING over any contradicting older text of this spec)
+
+The operator's word: "Remove micrometer from the library here (It is a dependency for the server)". The decision of 2026-10-18 (Micrometer is the registry; `micrometer-core` in `pm-runtime`) is REVERSED for this repository: no module here depends on Micrometer, names a Micrometer type or carries a Micrometer binder. Micrometer (`quarkus-micrometer`) is the server's own dependency, in `plan-marshall-mcp`, and stays owed there (owner-register E30). What this voids in this spec: the library clause of the Objective, deliverable item 6, the Standing Constraint "Micrometer is the operator's decision of 2026-10-18", the `micrometer-core` row of the Expected Surface (`pm-runtime/pom.xml`) and the verify-first check that the parent POM manages `micrometer-core`. What stays open and is NOT decided: the plain-Java registry that replaces it (its seam, the catalogue's counters, gauges and timers, the OpenMetrics text) and how the server's Micrometer registry reads it, if at all. That is an ask-at-refine question for the plan that builds `runtime-metrics`; recommendation: a registry of plain Java in `pm-runtime` behind the seam of `pm-core` (which names no library type), the server adapting it to its own registry, 60. The text `doc/plans/runtime-metrics.adoc:15` ("over Micrometer") and the opening paragraph of `doc/specification/runtime-lifecycle/03-runtime-metrics.adoc` are corrected by that plan. The plan is parked and unbuilt, and nothing is staged or emitted by this record.
+
+## Re-Ground Record of 2026-11-30 (cleanup, fifty-fifth run, at `3fbf2389`, BINDING over any contradicting older text of this spec)
+
+Read by a read-only leaf (R21) from the head; each contradicted claim above is absorbed here (`rescoped: yes`); the claim bullets are not rewritten. Where a claim above and this record disagree, the record is what is true at the head.
+
+- Claim 0: package file reads == Tasks (:11, five numbered :15-19), == Trace (:23), == Done When (:32, two bullets :34-35); no What section. Claim 1: README.adoc:198-202 row runtime-metrics is open and depends only on plan-and-epic-control (held and paused); PLAN-30, PLAN-28, PLAN-31 and PLAN-61 are no longer its dependencies, and it is not blocked.

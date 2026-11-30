@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-V2-147",
+  "slug": "profile-verification-stage-model",
+  "workstream": "WS-04",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-v2-147-profile-verification-stage-model",
+  "pr": "#680",
+  "landing": "landings/PLAN-V2-147.md",
+  "seq": 135
+}
