@@ -310,19 +310,17 @@ public class SvgSanitiser {
         private static String withoutComments(String value) {
             var out = new StringBuilder(value.length());
             var index = 0;
-            while (index < value.length()) {
-                var open = value.indexOf("/*", index);
-                if (open < 0) {
-                    out.append(value, index, value.length());
-                    break;
-                }
+            var open = value.indexOf("/*", index);
+            while (open >= 0) {
                 out.append(value, index, open);
                 var close = value.indexOf("*/", open + 2);
                 if (close < 0) {
-                    break;
+                    return out.toString();
                 }
                 index = close + 2;
+                open = value.indexOf("/*", index);
             }
+            out.append(value, index, value.length());
             return out.toString();
         }
 
