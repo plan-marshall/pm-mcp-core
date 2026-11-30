@@ -13,8 +13,11 @@ import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.lang.reflect.RecordComponent;
+import java.util.Arrays;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -26,8 +29,9 @@ import de.planmarshall.provider.git.primitive.GitResolveMessagePrimitive.Message
 import de.planmarshall.provider.git.primitive.GitResolveMessagePrimitive.Params;
 
 /**
- * {@code git.resolve-message}: the fixed message of every call site of {@code step_or_fallback}, its variants, a call
- * site without its input and the name of the state it carries.
+ * {@code git.resolve-message}: the fixed message of every call site of {@code step_or_fallback}, the bound landing
+ * subject with and without the server sections, its variants, a call site without its input and the name of the state
+ * it carries.
  */
 @EnableGeneratorController
 @DisplayName("GitResolveMessagePrimitive: call sites of step_or_fallback")
@@ -40,17 +44,21 @@ class GitResolveMessagePrimitiveCallSiteTest extends GitResolveMessagePrimitiveF
         var stepId = stepIds.next();
         var epicId = ids.next();
         var unitId = ids.next();
-        var prTitle = messages.next().lines().findFirst().orElseThrow();
+        var subject = messages.next().lines().findFirst().orElseThrow();
         var body = titles.next();
         var baseBranch = ids.next();
-        var parameters = Params.builder().messageMode(MessageMode.STEP_OR_FALLBACK).callSite(callSite)
-                .stepId(stepId).epicId(epicId).unitId(unitId).prTitle(prTitle).body(body).baseBranch(baseBranch)
-                .build();
+        var builder = Params.builder().messageMode(MessageMode.STEP_OR_FALLBACK).callSite(callSite)
+                .stepId(stepId).epicId(epicId).unitId(unitId).body(body).baseBranch(baseBranch);
+        if (callSite == CallSite.FINALIZE_LAND_MAIN) {
+            // Only finalize.land-main binds its subject from a slot (Stage 3).
+            builder.message(subject);
+        }
+        var parameters = builder.build();
 
         // The fixed messages are the literals of the specification (Stage 3).
         var expected = switch (callSite) {
             case FINALIZE_SETTLE_COMMIT -> "chore(finalize): apply %s changes".formatted(stepId);
-            case FINALIZE_LAND_MAIN -> prTitle + "\n\n" + body;
+            case FINALIZE_LAND_MAIN -> subject + "\n\n" + body;
             case EPIC_COMMIT_LEDGER -> "chore(orchestrator): update %s ledger".formatted(epicId);
             case DECOMPOSITION_COMMIT -> "chore(orchestrator): record %s decomposition".formatted(epicId);
             case LAND_REMOVAL -> "chore(land): remove documents moved into a source directory";
@@ -68,7 +76,7 @@ class GitResolveMessagePrimitiveCallSiteTest extends GitResolveMessagePrimitiveF
     void variants() {
         var epicId = ids.next();
         var unitId = ids.next();
-        var prTitle = messages.next().lines().findFirst().orElseThrow();
+        var subject = messages.next().lines().findFirst().orElseThrow();
         var builder = Params.builder().messageMode(MessageMode.STEP_OR_FALLBACK);
         replay(site, context);
 
@@ -77,7 +85,8 @@ class GitResolveMessagePrimitiveCallSiteTest extends GitResolveMessagePrimitiveF
         var remove = readyMessage(primitive.execute(context,
                 builder.callSite(CallSite.LAND_UNIT).unitId(unitId).removing(true).build()));
         var subjectOnly = readyMessage(primitive.execute(context,
-                builder.callSite(CallSite.FINALIZE_LAND_MAIN).prTitle(prTitle).build()));
+                Params.builder().messageMode(MessageMode.STEP_OR_FALLBACK).callSite(CallSite.FINALIZE_LAND_MAIN)
+                        .message(subject).build()));
         var settle = readyMessage(primitive.execute(context,
                 builder.callSite(CallSite.FINALIZE_SETTLE_COMMIT).build()));
         verify(site, context);
@@ -88,9 +97,35 @@ class GitResolveMessagePrimitiveCallSiteTest extends GitResolveMessagePrimitiveF
                         "An archiving epic archives its ledger"),
                 () -> assertEquals("chore(land): remove %s".formatted(unitId), remove,
                         "A removed unit is landed as a removal"),
-                () -> assertEquals(prTitle, subjectOnly, "Without a body the title is the whole message"),
+                () -> assertEquals(subject, subjectOnly, "Without a body the subject is the whole message"),
                 () -> assertEquals("chore(finalize): settle changes", settle,
                         "A trigger without a step settles changes"));
+    }
+
+    @Test
+    @DisplayName("finalize.land-main without a bound subject goes to the composing task")
+    void landMainWithoutSubject() {
+        var parameters = Params.builder().messageMode(MessageMode.STEP_OR_FALLBACK)
+                .callSite(CallSite.FINALIZE_LAND_MAIN).body(titles.next()).build();
+
+        assertNeedsInteractive(run(parameters));
+    }
+
+    @Test
+    @DisplayName("a bound subject the validator refuses goes to the composing task")
+    void refusedBoundSubject() {
+        var parameters = Params.builder().messageMode(MessageMode.STEP_OR_FALLBACK)
+                .callSite(CallSite.FINALIZE_LAND_MAIN).message(": " + titles.next()).body(titles.next()).build();
+
+        assertNeedsInteractive(run(parameters));
+    }
+
+    @Test
+    @DisplayName("Params carries no pull-request title input")
+    void noPullRequestTitle() {
+        var components = Arrays.stream(Params.class.getRecordComponents()).map(RecordComponent::getName).toList();
+
+        assertFalse(components.contains("prTitle"), "The landing subject is bound, not the title");
     }
 
     @ParameterizedTest(name = "{0}")

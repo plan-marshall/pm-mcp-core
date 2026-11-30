@@ -36,8 +36,9 @@ import de.planmarshall.core.spi.WorkflowExecutionContext;
  * with no message, since there is nothing to commit.</li>
  * </ul>
  * A bound {@code message} and the call site are read only under {@code step_or_fallback}; the inputs a call site's
- * message names are bound by the assembly, never read from a store here. A call site whose message lacks an input it
- * names goes to {@code needs_interactive}. The message of {@code ready} is the fact {@value #MESSAGE_FACT}; a message
+ * message names are bound by the assembly, never read from a store here. A call site may complete the bound message
+ * ({@link CallSite#FINALIZE_LAND_MAIN} appends the server sections as the body). A call site whose message lacks an
+ * input it names goes to {@code needs_interactive}. The message of {@code ready} is the fact {@value #MESSAGE_FACT}; a message
  * that {@link CommitMessages#validate(String)} refuses is never returned as {@code ready} but goes to
  * {@code needs_interactive}.
  * <p>
@@ -114,14 +115,15 @@ public final class GitResolveMessagePrimitive
     }
 
     /**
-     * @return the bound message, else the fixed message of the call site; empty when the call site lacks an input
+     * @return the bound message, else the fixed message of the call site; empty when the call site lacks an input or
+     *         the call site completes the bound message and no subject is bound
      */
     private static Optional<String> stepOrFallback(Params parameters) {
         var message = parameters.message();
-        if (message != null) {
-            return Optional.of(message);
-        }
         var callSite = parameters.callSite();
+        if (message != null) {
+            return callSite == null ? Optional.of(message) : callSite.withBoundMessage(parameters, message);
+        }
         return callSite == null ? Optional.of(settleMessage(parameters.stepId())) : callSite.message(parameters);
     }
 
@@ -175,8 +177,9 @@ public final class GitResolveMessagePrimitive
     }
 
     /**
-     * The closed set of call sites with a fixed message under {@code step_or_fallback} (Stage 3), bound by the
-     * assembly. Each names the inputs of {@link Params} its message reads.
+     * The closed set of call sites under {@code step_or_fallback} (Stage 3), bound by the assembly. Each names the
+     * inputs of {@link Params} its message reads; {@link #FINALIZE_LAND_MAIN} has no fixed message and composes the
+     * call's bound one.
      *
      * @since 0.1
      */
@@ -192,16 +195,21 @@ public final class GitResolveMessagePrimitive
         }
     },
         /**
-         * The pull-request title as the subject and the bound server sections, if any, as the body, separated by one
-         * blank line of line feeds.
+         * The bound landing subject as the first line and the bound server sections, if any, as the body, separated by
+         * one blank line of line feeds. Reads the bound {@code message} and {@code body}, never a pull-request title;
+         * a call without a bound subject has no message of its own and goes to the composing task.
          */
         FINALIZE_LAND_MAIN("finalize.land-main") {
 
             @Override
             Optional<String> message(Params parameters) {
+                return Optional.empty();
+            }
+
+            @Override
+            Optional<String> withBoundMessage(Params parameters, String subject) {
                 var body = parameters.body();
-                return Optional.ofNullable(parameters.prTitle())
-                        .map(subject -> body == null ? subject : subject + "\n\n" + body);
+                return Optional.of(body == null ? subject : subject + "\n\n" + body);
             }
         },
         /**
@@ -285,9 +293,23 @@ public final class GitResolveMessagePrimitive
 
         /**
          * @param parameters the bound inputs of the call
-         * @return the fixed message of the call site; empty when an input it names is not bound
+         * @return the fixed message of the call site; empty when an input it names is not bound, and always empty for a
+         *         call site that only completes the bound message
          */
         abstract Optional<String> message(Params parameters);
+
+        /**
+         * Completes the call's bound {@code message}. The default is the bound message itself; a call site whose
+         * message the server composes over the subject overrides it (only {@link #FINALIZE_LAND_MAIN}, which appends
+         * the server sections as the body).
+         *
+         * @param parameters the bound inputs of the call
+         * @param subject    the bound message
+         * @return the message of the call site; empty when a further input it names is not bound
+         */
+        Optional<String> withBoundMessage(Params parameters, String subject) {
+            return Optional.of(subject);
+        }
     }
 
     /**
@@ -307,17 +329,16 @@ public final class GitResolveMessagePrimitive
      * @param archiving   whether the epic archives, for {@link CallSite#EPIC_COMMIT_LEDGER}
      * @param unitId      the workflow unit of {@link CallSite#LAND_UNIT}, {@code null} for every other call site
      * @param removing    whether the unit of {@link CallSite#LAND_UNIT} is removed rather than placed
-     * @param prTitle     the plan's pull-request title for {@link CallSite#FINALIZE_LAND_MAIN}, {@code null} when none
-     *                    is recorded
-     * @param body        the server sections of {@link CallSite#FINALIZE_LAND_MAIN}, {@code null} for no body
+     * @param body        the server sections of {@link CallSite#FINALIZE_LAND_MAIN}, appended to the bound message,
+     *                    {@code null} for no body
      * @param baseBranch  the base branch of {@link CallSite#ADR_RENUMBERING}, {@code null} for every other call site
      * @since 0.1
      */
     @Builder
     public record Params(MessageMode messageMode, @Nullable String message, @Nullable CallSite callSite,
     @Nullable Integer deliverable, @Nullable String module, @Nullable String title, @Nullable String stepId,
-    @Nullable String epicId, boolean archiving, @Nullable String unitId, boolean removing, @Nullable String prTitle,
-    @Nullable String body, @Nullable String baseBranch) {
+    @Nullable String epicId, boolean archiving, @Nullable String unitId, boolean removing, @Nullable String body,
+    @Nullable String baseBranch) {
 
         /**
          * @param messageMode the message mode
@@ -331,7 +352,6 @@ public final class GitResolveMessagePrimitive
          * @param archiving   the archive flag of the epic
          * @param unitId      the unit id
          * @param removing    the removal flag of the unit
-         * @param prTitle     the pull-request title
          * @param body        the body of the landing commit
          * @param baseBranch  the base branch
          */
