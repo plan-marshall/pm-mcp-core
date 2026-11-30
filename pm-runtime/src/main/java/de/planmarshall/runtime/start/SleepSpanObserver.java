@@ -9,6 +9,7 @@
  */
 package de.planmarshall.runtime.start;
 
+import de.cuioss.tools.concurrent.Ticker;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
@@ -16,10 +17,8 @@ import java.util.Deque;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Supplier;
-
 import org.jspecify.annotations.Nullable;
 
-import de.cuioss.tools.concurrent.Ticker;
 import de.planmarshall.core.config.LimitProperties;
 
 /**

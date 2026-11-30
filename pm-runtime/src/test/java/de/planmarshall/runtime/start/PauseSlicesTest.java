@@ -132,7 +132,7 @@ class PauseSlicesTest {
 
     @Test
     @DisplayName("the paused reason is a value of the wait_reason enum of metrics.schema.json")
-    void pausedReasonIsInTheSchemaEnum() throws IOException {
+    void pausedReasonIsInTheSchemaEnum() throws Exception {
         var reasons = waitReasons();
 
         assertAll(
@@ -143,7 +143,7 @@ class PauseSlicesTest {
 
     private static Set<String> waitReasons() throws IOException {
         try (InputStream in = PauseSlicesTest.class.getResourceAsStream(SCHEMA);
-                JsonParser parser = new JsonFactory().createParser(in)) {
+             JsonParser parser = new JsonFactory().createParser(in)) {
             while (parser.nextToken() != null) {
                 if (parser.currentToken() == JsonToken.FIELD_NAME && "wait_reason".equals(parser.currentName())) {
                     parser.nextToken();

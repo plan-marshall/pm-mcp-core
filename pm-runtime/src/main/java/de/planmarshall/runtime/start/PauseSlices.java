@@ -9,7 +9,6 @@
  */
 package de.planmarshall.runtime.start;
 
-import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -108,7 +107,7 @@ public class PauseSlices {
             var from = Math.max(start, span.start().toEpochMilli());
             var to = Math.min(end, span.end().toEpochMilli());
             if (to > from) {
-                clipped.add(new long[] {from, to});
+                clipped.add(new long[]{from, to});
             }
         }
         clipped.sort(Comparator.comparingLong(span -> span[0]));
@@ -118,7 +117,7 @@ public class PauseSlices {
             if (last != null && span[0] <= last[1]) {
                 last[1] = Math.max(last[1], span[1]);
             } else {
-                merged.add(new long[] {span[0], span[1]});
+                merged.add(new long[]{span[0], span[1]});
             }
         }
         return merged;

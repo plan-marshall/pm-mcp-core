@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.cuioss.tools.concurrent.Ticker;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -28,7 +29,6 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import de.cuioss.tools.concurrent.Ticker;
 import de.planmarshall.core.config.LimitProperties;
 
 /**
@@ -177,7 +177,7 @@ class SleepSpanObserverTest {
     @Test
     @DisplayName("a sleep span is positive and never null")
     void refusesAnEmptySpan() {
-        var start = java.time.Instant.EPOCH;
+        var start = Instant.EPOCH;
 
         assertAll(
                 () -> assertThrows(IllegalArgumentException.class,

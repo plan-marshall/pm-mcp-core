@@ -14,14 +14,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.cuioss.tools.concurrent.Ticker;
 import java.util.OptionalInt;
 import java.util.concurrent.locks.LockSupport;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
-
-import de.cuioss.tools.concurrent.Ticker;
 
 /**
  * The sleep-counting clock of the stall clocks (Runtime Lifecycle Specification, Clock Gap): one foreign downcall to
@@ -67,7 +66,7 @@ class BootTimeTickerTest {
                 () -> assertTrue(bootAfter - bootBefore >= PAUSE_NANOS,
                         "the sleep clock must advance by the pause"),
                 () -> assertTrue(Math.abs((bootAfter - bootBefore) - (awakeAfter - awakeBefore))
-                                < SleepSpanObserver.THRESHOLD.toNanos(),
+                        < SleepSpanObserver.THRESHOLD.toNanos(),
                         "the divergence must stay far below the threshold"));
     }
 

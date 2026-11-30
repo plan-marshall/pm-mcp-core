@@ -13,6 +13,7 @@ import static java.lang.foreign.ValueLayout.ADDRESS;
 import static java.lang.foreign.ValueLayout.JAVA_INT;
 import static java.lang.foreign.ValueLayout.JAVA_LONG;
 
+import de.cuioss.tools.concurrent.Ticker;
 import java.lang.foreign.Arena;
 import java.lang.foreign.FunctionDescriptor;
 import java.lang.foreign.Linker;
@@ -23,10 +24,7 @@ import java.lang.invoke.VarHandle;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.OptionalInt;
-
 import org.jspecify.annotations.Nullable;
-
-import de.cuioss.tools.concurrent.Ticker;
 
 /**
  * The sleep-counting monotonic clock of the stall clocks: the clock that counts while the machine sleeps, the

@@ -9,6 +9,7 @@
  */
 package de.planmarshall.runtime.start;
 
+import de.cuioss.tools.concurrent.Ticker;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -21,7 +22,6 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
-import de.cuioss.tools.concurrent.Ticker;
 import de.planmarshall.core.config.LimitProperties;
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
@@ -287,8 +287,8 @@ public final class StalledScopeDetector {
                 previous != null && previous.updatedAt().equals(status.updatedAt())
                         ? previous
                         : new AwakeAnchor(status.updatedAt(), awakeNow,
-                                Duration.between(status.updatedAt(), now).toNanos(),
-                                overlapNanos(spans, status.updatedAt(), now)));
+                        Duration.between(status.updatedAt(), now).toNanos(),
+                        overlapNanos(spans, status.updatedAt(), now)));
         var awakeSince = Math.max(0L, awakeNow - anchor.awakeNanos());
         var idleNanos = anchor.wallIdleNanos() - anchor.sleepNanos() + awakeSince;
         return Duration.ofNanos(Math.max(0L, idleNanos)).toSeconds();
