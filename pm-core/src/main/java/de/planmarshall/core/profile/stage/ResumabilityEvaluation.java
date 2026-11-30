@@ -1,0 +1,80 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.profile.stage;
+
+import java.util.Objects;
+import lombok.Builder;
+
+import de.planmarshall.core.profile.ProfileStages;
+import de.planmarshall.core.profile.VerificationStages;
+
+/**
+ * The stage {@code resumability} evaluated (PM-CLIENT-5, Harness Profiles § Profile Verification, row {@code resumability}):
+ * what the stage measured of the hold and of the resume, and whether the two refusals the specification asks held.
+ * <p>
+ * A worker that resumed a missing session by starting a new one and exiting {@code 0} fails the check, because the server
+ * could then not tell a lost session from a continued one; a resume of a session older than the chosen limit must fail at
+ * once, never hang. A stage whose draft declares no form is {@code not_run}.
+ *
+ * @param hold                 what the stage measured of a worker holding its task for the answer
+ * @param resume               what the stage measured of a generation resumed from a stored session
+ * @param missingSessionRefused whether a resume of a missing session failed at once
+ * @param staleSessionRefused  whether a resume of a session older than the chosen limit failed at once
+ * @since 0.1
+ */
+@Builder
+public record ResumabilityEvaluation(ProfileStages.FormMeasurement hold, ProfileStages.FormMeasurement resume,
+boolean missingSessionRefused, boolean staleSessionRefused) implements StageEvaluation {
+
+    /**
+     * @throws NullPointerException if a measurement is {@code null}
+     */
+    public ResumabilityEvaluation {
+        Objects.requireNonNull(hold, "hold");
+        Objects.requireNonNull(resume, "resume");
+    }
+
+    /** @return whether the stage ran at least one form */
+    public boolean measured() {
+        return hold.measured() || resume.measured();
+    }
+
+    @Override
+    public String stage() {
+        return VerificationStages.RESUMABILITY;
+    }
+
+    @Override
+    public StageStatus status() {
+        if (!measured()) {
+            return StageStatus.NOT_RUN;
+        }
+        return missingSessionRefused && staleSessionRefused ? StageStatus.PASSED : StageStatus.FAILED;
+    }
+
+    @Override
+    public String code() {
+        if (!measured()) {
+            return "form_not_measured";
+        }
+        if (!missingSessionRefused) {
+            return "resume_of_missing_session_started";
+        }
+        if (!staleSessionRefused) {
+            return "resume_did_not_fail";
+        }
+        return hold.measured() ? "hold_continued" : "resume_continued";
+    }
+
+    /** @return the {@code resumability} result of {@link ProfileStages}, fed by this evaluation */
+    public ProfileStages.ResumabilityResult result() {
+        return new ProfileStages.ResumabilityResult(hold, resume);
+    }
+}

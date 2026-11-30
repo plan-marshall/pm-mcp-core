@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-V2-219",
+  "slug": "hold-record-awaited-and-position",
+  "workstream": "WS-10",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-v2-219-hold-record-awaited-and-position",
+  "pr": "#673",
+  "landing": "history.md#PLAN-V2-219",
+  "seq": 205
+}

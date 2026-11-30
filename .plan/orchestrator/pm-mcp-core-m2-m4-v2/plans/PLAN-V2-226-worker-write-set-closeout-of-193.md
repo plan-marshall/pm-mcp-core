@@ -106,3 +106,7 @@ Not surface (R19): the traceability document and the plans index. Read, not edit
 ## Write-Boundary
 
 The plan implementing this spec touches only its own repository source and tests. It creates and edits NO file under `.plan/orchestrator/` other than its own `inbox/{sender}-{seq}` message — the orchestrator owns every other ledger write — and reports its outcome through its PR and its inbox message (`persona-plan-orchestrator/standards/orchestration-model.md` § Ledger Write-Boundary).
+
+## Carried Items of 2026-11-30 (handle-open, the operator's answer "1"; read at `origin/main` `3fbf2389`)
+
+- **The Standing Constraint 1 above is decided.** A graded writer-class role writes its item worktree (the operator's answer "1" of 2026-11-30); the code change is PLAN-V2-197's (48(c)). The sentences of `doc/specification/job-runtime/02-confinement-and-environment.adoc` (`:18-20`) and ADR `pm-runtime/doc/adr/runtime-job/020` that this plan corrects must not say a graded writer is read-only or writes only its plan worktree and temp: a writer-class role under grading writes the item worktree of its item, and the one that has none (a zero-tool role) writes nothing but temp. The hold on emitting this plan until the question was answered is lifted; its sequencing against PLAN-V2-197 (shared sentences) is for the gate at emit.

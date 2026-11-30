@@ -36,7 +36,7 @@ import org.jspecify.annotations.Nullable;
  */
 @Builder
 public record Awaited(Kind kind, String id, Instant since, @Nullable Duration duration,
-        @Nullable Instant lastObservedChange) {
+@Nullable Instant lastObservedChange) {
 
     /** @throws NullPointerException if the kind, the id or the instant the wait began is {@code null} */
     public Awaited {

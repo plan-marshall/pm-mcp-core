@@ -70,9 +70,9 @@ All file and line references come from the landing analyses the carried items na
 ## Claim Labels
 
 - OBSERVED: `WorkflowEngine.start(..., store, tx, history)` throws `IllegalStateException` when called outside a transaction (`WorkflowEngine.java:1225-1235` at `412d141e`), and the non-transactional entry points sit at `:650-657`, `:602`, `:407`, `:441`, `:1145-1149` (landing analysis of PLAN-V2-13, `history.md#PLAN-V2-13`; lines moved with #513).
-  - verdict: contradicted | checked_at: e3a625549f13e8aa691dffce5712749a76eb8fb4 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: WorkflowEngine.java start(..., store, transaction, history) is :341; null transaction is NullPointerException via Objects.requireNonNull :344; IllegalStateException only from composeStart :1486 when creation composition is refused. Anchors :1225-1235, :650-657 etc. moved.
+  - verdict: contradicted | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: start(..., store, transaction, history) is WorkflowEngine.java:341; a null transaction is NullPointerException via Objects.requireNonNull :344; ISE at :1486 is only a refused start composition.
 - HYPOTHESIS: the engine anchors above moved with #513 (the call-time inputs) and move again with PLAN-V2-157 (the call-time bind); the outline re-reads every one at the head after both.
-  - verdict: corroborated | checked_at: e3a625549f13e8aa691dffce5712749a76eb8fb4 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Anchors moved: start :341, ISE :1486; git log of WorkflowEngine.java lists bb6a9d33 (#513), d65dbc66 (PLAN-V2-157, #522), 1ada535b, aaa7c002, ac75994b (#551); PLAN-V2-157 landed, outline re-reads at head.
+  - verdict: corroborated | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Both landed (bb6a9d33 #513, d65dbc66 PLAN-V2-157 #522, later ac75994b, aaa7c002); anchors now start :319/:341, advance :451/:487/:611-665, ISE :1486.
 
 ## Expected Surface
 
@@ -187,3 +187,9 @@ Binding, like every earlier record: where a claim above and this record disagree
 Read by read-only leaves (R21) from the head; each contradicted claim is absorbed here (`rescoped: yes`); the claim bullets are not rewritten. Where a claim above and this record disagree, the record is what is true at the head.
 
 - Claim 0: WorkflowEngine.java start(..., store, transaction, history) is :341; null transaction is NullPointerException via Objects.requireNonNull :344; IllegalStateException only from composeStart :1486 when creation composition is refused. Anchors :1225-1235, :650-657 etc. moved.
+
+## Re-Ground Record of 2026-11-30 (cleanup, fifty-fifth run, at `3fbf2389`, BINDING over any contradicting older text of this spec)
+
+Read by a read-only leaf (R21) from the head; each contradicted claim above is absorbed here (`rescoped: yes`); the claim bullets are not rewritten. Where a claim above and this record disagree, the record is what is true at the head.
+
+- Claim 0: at the head WorkflowEngine.java:341-349 start(scopeType, scopeId, store, transaction, history) takes a null transaction as NullPointerException (Objects.requireNonNull at :344, store :343, history :345); the IllegalStateException at :1486 is thrown by composeStart() when the creation composition of start is refused, not for a call outside a transaction. Non-transactional entry points are now start(scopeType, scopeId) :319, advance(status) :451, advance(status, event) :487; transactional advance overloads :611, :628, :646, :665. Use these, not :1225-1235 or :650-657.

@@ -10,6 +10,7 @@
 package de.planmarshall.core.store;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -404,6 +405,20 @@ class LockKeyTest {
                             "a missing project id is refused"),
                     () -> assertThrows(NullPointerException.class, () -> LockKey.plan(BASE, project, null),
                             "a missing plan id is refused"));
+        }
+
+        @Test
+        @DisplayName("the entry form is refused for a plan, an epic and a mailbox, but accepted for an entry")
+        void entryFormIsReservedForAnEntry() {
+            assertAll("the entry form is reserved for a pending entry",
+                    () -> assertThrows(IllegalArgumentException.class, () -> LockKey.plan(BASE, project, entry),
+                            "a plan with the entry form is refused"),
+                    () -> assertThrows(IllegalArgumentException.class, () -> LockKey.epic(BASE, project, entry),
+                            "an epic with the entry form is refused"),
+                    () -> assertThrows(IllegalArgumentException.class, () -> LockKey.mailbox(BASE, project, entry),
+                            "a mailbox with the entry form is refused"),
+                    () -> assertDoesNotThrow(() -> LockKey.onboardingEntry(BASE, entry),
+                            "an entry lock still accepts the entry form"));
         }
 
         @Test

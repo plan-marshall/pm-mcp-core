@@ -55,15 +55,15 @@ None beyond the standing rules named in the First Instruction above.
 ## Claim Labels
 
 - OBSERVED: the Objective, Deliverables, Done when and Trace above are the package file's own — read at `doc/plans/forgejo-provider.adoc` § What, Trace, Done When on `origin/main` at `4617865` (3 bullets; the spec is regenerated from it by cleanup on 2026-10-22)
-  - verdict: contradicted | checked_at: d506e8187ce63e70cf324879222fa7eec6235508 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: doc/plans/forgejo-provider.adoc now has Tasks (4 numbered tasks), Trace, Done When; no What section and no three bullets
+  - verdict: contradicted | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: forgejo-provider.adoc has == Tasks :11 (4 numbered :15-18), == Trace :22, == Done When :30 (2 bullets :32-33); no What section and no three bullets.
 - OBSERVED: the package file and its index row (`blocked`; depends on the CI contract of `pm-provider-ci` (no work package)) — read at `doc/plans/forgejo-provider.adoc` and `doc/plans/README.adoc` on `origin/main` at `4617865`
-  - verdict: contradicted | checked_at: d506e8187ce63e70cf324879222fa7eec6235508 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: README.adoc row forgejo-provider is open with dependency nothing; no longer blocked on a CI contract (pm-provider-ci exists with CiProvider.java)
+  - verdict: contradicted | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: README.adoc:102-106 forgejo-provider is open (not blocked), depends on ci-contract-finalize-operations (the behind member of ci.pr-observe), Milestone 6; pm-provider-ci exists (CiProvider.java:30-31).
 - HYPOTHESIS: the Expected Surface below is inferred from the `Where` line only — confirm/refute at the trace matrix (verify-at-outline)
-  - verdict: contradicted | checked_at: d506e8187ce63e70cf324879222fa7eec6235508 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: The package file now has four Tasks naming specification sections and a Where line, so the surface is derivable from the tasks, not from the Where line only
+  - verdict: contradicted | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: The package file has four Tasks (:15-18) naming specification sections, and the surface already lists spec files the Where line (:8) does not name, so it is no longer inferred from the Where line only.
 - OBSERVED: the Module Structure Specification at plan-marshall-documentation `b8c61b3` lists `pm-provider-forgejo` as depending on `pm-provider-ci`, `pm-provider-http` and `pm-core`, and `pm-provider-http` as the shared HTTP base module — `doc/specification/module-structure.adoc` § module tree, § `pm-provider-forgejo`, § Dependency Rules
-  - verdict: corroborated | checked_at: d506e8187ce63e70cf324879222fa7eec6235508 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: plan-marshall-documentation origin/main module-structure.adoc:119,181-183,577 lists pm-provider-forgejo depending on pm-provider-ci, pm-provider-http and pm-core, pm-provider-http the shared HTTP base
+  - verdict: corroborated | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Sibling documentation local ref origin/main (6661b0d, not fetched) module-structure.adoc:119,181-183,581 lists pm-provider-forgejo depending on pm-provider-ci, pm-provider-http and pm-core.
 - Verify-first clause: before scoping, check that the index no longer says `blocked`, that the use cases are agreed, and which of the packages this one restructures have shipped since; a refutation loops back to re-scope.
-  - verdict: unverifiable | checked_at: d506e8187ce63e70cf324879222fa7eec6235508 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Procedural clause: use cases agreed and which restructured packages shipped are run-time checks
+  - verdict: unverifiable | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Procedural clause: use cases agreed and which restructured packages shipped are run-time checks; not settleable by reading.
 
 ## Expected Surface
 
@@ -183,3 +183,9 @@ and edits NO file under `.plan/orchestrator/` other than its own
 its outcome through its PR and its inbox message. The inbox exception's qualifiers and the
 sole sanctioned write mechanism are stated in
 `persona-plan-orchestrator/standards/orchestration-model.md` § Ledger Write-Boundary.
+
+## Re-Ground Record of 2026-11-30 (cleanup, fifty-fifth run, at `3fbf2389`, BINDING over any contradicting older text of this spec)
+
+Read by a read-only leaf (R21) from the head; each contradicted claim above is absorbed here (`rescoped: yes`); the claim bullets are not rewritten. Where a claim above and this record disagree, the record is what is true at the head.
+
+- Claim 0: forgejo-provider.adoc holds == Tasks (4 numbered :15-18), == Trace :22, == Done When :30 (2 bullets), no What. Claim 1: README.adoc:102-106 row is open (not blocked) and depends on ci-contract-finalize-operations (the behind member of ci.pr-observe); the CI contract module pm-provider-ci exists (CiProvider.java:30-58, GitHubCiProvider, GitLabCiProvider). Claim 2: the surface is derivable from the four Tasks, which name the specification sections, not the Where line alone; a lane must outline from the Tasks and the sections they name.
