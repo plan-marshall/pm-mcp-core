@@ -31,5 +31,5 @@ import org.jspecify.annotations.Nullable;
  */
 @Builder
 public record CorrelationIds(@Nullable String transactionId, @Nullable String jobId,
-        @Nullable String queueTaskId, @Nullable String generationId) {
+@Nullable String queueTaskId, @Nullable String generationId) {
 }

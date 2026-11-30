@@ -9,6 +9,8 @@
  */
 package de.planmarshall.core.testing.routing;
 
+import de.cuioss.test.mockwebserver.dispatcher.HttpMethodMapper;
+import de.cuioss.test.mockwebserver.dispatcher.ModuleDispatcherElement;
 import java.util.Deque;
 import java.util.List;
 import java.util.Map;
@@ -20,9 +22,6 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Function;
 import mockwebserver3.MockResponse;
 import mockwebserver3.RecordedRequest;
-
-import de.cuioss.test.mockwebserver.dispatcher.HttpMethodMapper;
-import de.cuioss.test.mockwebserver.dispatcher.ModuleDispatcherElement;
 
 /**
  * The one routing shape of the repository's {@code @ModuleDispatcher} HTTP tests (PLAN-V2-204, ADR 017 amended).

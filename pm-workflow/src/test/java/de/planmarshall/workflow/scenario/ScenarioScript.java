@@ -540,12 +540,12 @@ record ScenarioScript(String name, List<ScenarioDirective.Worker> workers, List<
                 }
                 while (parser.nextToken() == JsonToken.FIELD_NAME) {
                     var key = parser.currentName();
+                    if (RETIRED_MEMBERS.containsKey(key)) {
+                        throw refused("the JSON member '%s' is retired: %s".formatted(key, RETIRED_MEMBERS.get(key)));
+                    }
                     var value = parser.nextToken();
                     if (value == null || value.isStructStart()) {
                         throw refused("the JSON member '%s' is no scalar".formatted(key));
-                    }
-                    if (RETIRED_MEMBERS.containsKey(key)) {
-                        throw refused("the JSON member '%s' is unknown: %s".formatted(key, RETIRED_MEMBERS.get(key)));
                     }
                     members.put(key, parser.getText());
                 }

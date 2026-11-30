@@ -76,6 +76,15 @@ class ScenarioScriptTest {
         return ScenarioScript.REFUSED.keySet().stream().sorted();
     }
 
+    /** @return one valid line per JSON-reading directive, each naming the retired member besides its own */
+    static Stream<String> retiredMemberLines() {
+        return Stream.of(
+                "complete_job b-0000000000000001 {\"outcome\":\"succeeded\",\"consultation_ids\":\"qt-0000000000000002\"}",
+                "answer_question Q-001 web {\"branch_key\":\"approve\",\"consultation_ids\":\"qt-0000000000000002\"}",
+                "operator_do choose cli {\"note\":\"go\",\"consultation_ids\":\"qt-0000000000000002\"}",
+                "worker_do reviewer submit:change {\"consultation_ids\":\"qt-0000000000000002\"}");
+    }
+
     static Stream<Arguments> malformedLines() {
         return Stream.of(
                 Arguments.of("assert_state", "missing argument"),
@@ -266,26 +275,6 @@ class ScenarioScriptTest {
                             "worker_wait is no longer refused"),
                     () -> assertFalse(ScenarioScript.REFUSED.containsKey("worker_do"),
                             "worker_do is no longer refused"));
-        }
-
-        @Test
-        @DisplayName("Should refuse the legacy consultation_ids member of a submit")
-        void shouldRefuseTheConsultationIdsMember() {
-            var script = """
-                    scenario legacy
-                    worker_wait reviewer
-                    worker_do ack {}
-                    worker_do reviewer submit:change {"consultation_ids":"qt-0000000000000002"}
-                    """;
-
-            var refusal = assertThrows(IllegalArgumentException.class, () -> ScenarioScript.read(script),
-                    "a script naming the removed member is refused");
-
-            assertAll(
-                    () -> assertTrue(refusal.getMessage().contains("consultation_ids"),
-                            "the refusal names the removed member"),
-                    () -> assertTrue(refusal.getMessage().startsWith("line 4: "),
-                            "the refusal names the member's line"));
         }
 
         @Test
@@ -523,6 +512,39 @@ class ScenarioScriptTest {
                             "the diagnostic names line 3"),
                     () -> assertTrue(refused.getMessage().contains(reason),
                             "the diagnostic states the case's reason"));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("de.planmarshall.workflow.scenario.ScenarioScriptTest#retiredMemberLines")
+        @DisplayName("Should refuse the retired consultation_ids member of every JSON-reading directive")
+        void shouldRefuseRetiredMemberForEveryJsonDirective(String line) {
+            var text = thirdLine(line);
+
+            var refused = assertThrows(IllegalArgumentException.class, () -> ScenarioScript.read(text),
+                    "a script naming the retired member is refused");
+
+            assertAll(
+                    () -> assertTrue(refused.getMessage().contains("consultation_ids"),
+                            "the refusal names the retired member"),
+                    () -> assertTrue(refused.getMessage().startsWith("line 3: "),
+                            "the refusal names the member's line"),
+                    () -> assertTrue(refused.getMessage().contains("'consultation_ids' is retired"),
+                            "the refusal calls the member retired"));
+        }
+
+        @Test
+        @DisplayName("Should refuse a retired member by its name before its value shape")
+        void shouldRefuseRetiredMemberBeforeValueShape() {
+            var text = thirdLine("operator_do choose cli {\"consultation_ids\":{\"a\":\"b\"}}");
+
+            var refused = assertThrows(IllegalArgumentException.class, () -> ScenarioScript.read(text),
+                    "a structured retired member is refused");
+
+            assertAll(
+                    () -> assertTrue(refused.getMessage().contains("'consultation_ids' is retired"),
+                            "the refusal calls the member retired"),
+                    () -> assertFalse(refused.getMessage().contains("no scalar"),
+                            "the refusal does not report the value shape"));
         }
     }
 

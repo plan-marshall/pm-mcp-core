@@ -38,7 +38,9 @@ A call names the task and the caller's generation. The result is `Accepted` (the
 with a `TaskRefusal`; the refusals, in the order the checks run, are the values of
 link:../../src/main/java/de/planmarshall/workflow/task/TaskRefusal.java[`TaskRefusal`].
 This package refuses `invalid_link_args` only for an off-track signal already held for the attempt with another action;
-the arguments of a link against its closed schema are validated by the entity representation.
+the arguments of a link against its closed schema are validated by the entity representation. That representation is the
+assembly's submit wire, where the closed-schema check lives; this repository does not build it yet
+(link:../../../doc/implementation-watch/model-work.adoc#PM-WATCH-DISP-78[PM-WATCH-DISP-78]).
 
 `SkillDelivery`::
 The skills each generation has received, by URI and digest, for the lifetime of the runtime. A new generation starts

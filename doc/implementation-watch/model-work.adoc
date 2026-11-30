@@ -139,9 +139,12 @@ Remaining: the argument half, adopted as this item's remaining guard — a test 
 protocol, not of a check alone: a submit with an argument outside the link's closed schema refused
 `invalid_link_args` with a reason the worker can act on and the task left executing, and the corrected submit closing
 it. Nothing can be tested yet: `TaskCall` is `record TaskCall(String queueTaskId, String generationId)` and
-`TaskProtocol.submit` reads no argument, so the closed schema does not exist. The half stays with this item, not split
-off: no staged plan of this ledger owns it, and PLAN-V2-202, which removed the consultation reference from the submit,
-changes no behaviour beyond that removal.
+`TaskProtocol.submit` reads no argument, so the closed schema does not exist. The half has an owner: the plan that
+gives `TaskCall` its arguments, the submit wire of the assembly `plan-marshall-mcp`. When `TaskCall` carries
+arguments, that plan adds the test through the submit path: a submit with an argument outside the link's closed schema
+is refused `invalid_link_args` with a reason the worker can act on, the task stays `executing`, and the corrected
+submit closes it. This repository does not build the check before then; PLAN-V2-202, which removed the consultation
+reference from the submit, changes no behaviour beyond that removal.
 Source:: design review.
 
 [#PM-WATCH-DISP-79]

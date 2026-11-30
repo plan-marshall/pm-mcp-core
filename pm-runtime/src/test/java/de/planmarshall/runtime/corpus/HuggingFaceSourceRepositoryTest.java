@@ -48,7 +48,6 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import de.planmarshall.core.testing.routing.Routing;
 import de.planmarshall.core.role.corpus.CorpusImport;
 import de.planmarshall.core.role.corpus.ImportResult.Reason;
 import de.planmarshall.core.role.corpus.ImportResult.Verdict;
@@ -69,6 +68,7 @@ import de.planmarshall.core.role.corpus.SourceOverlay;
 import de.planmarshall.core.role.corpus.SourceOverlay.Row;
 import de.planmarshall.core.role.corpus.SourceOverlayCodec;
 import de.planmarshall.core.role.corpus.SourceRepository;
+import de.planmarshall.core.testing.routing.Routing;
 import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
 
 /**
