@@ -14,6 +14,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -68,7 +69,7 @@ import de.planmarshall.runtime.log.RuntimeLogMessages.INFO;
  *
  * @since 0.1
  */
-public final class WorkerSupervisor {
+public final class WorkerSupervisor implements GradingWorkers {
 
     private static final CuiLogger LOGGER = new CuiLogger(WorkerSupervisor.class);
 
@@ -146,6 +147,33 @@ public final class WorkerSupervisor {
      *                                  propagates, so a throwing start never leaves the guard held with no future probe
      */
     public List<StartOutcome> start(List<WorkerStartRequest> requests) {
+        return startReplacing(requests, Set.of());
+    }
+
+    @Override
+    public Optional<String> start(WorkerStartRequest request, Collection<String> endedGenerationIds) {
+        Objects.requireNonNull(request, "request");
+        Objects.requireNonNull(endedGenerationIds, "endedGenerationIds");
+        var outcomes = startReplacing(List.of(request), endedGenerationIds);
+        if (outcomes.isEmpty()) {
+            return Optional.empty();
+        }
+        return outcomes.getFirst() instanceof StartOutcome.Started(WorkerGeneration generation)
+                ? Optional.of(generation.generationId())
+                : Optional.empty();
+    }
+
+    /**
+     * Starts the workers these requests ask for, as far as the role's form, its {@code count}, the guard, the gate and
+     * the model slots admit them. A generation the caller already asked to end holds no place of the role's
+     * {@code count}: its replacement starts in the same call, instead of after the ended generation left the registry.
+     *
+     * @param requests            the starts one caller asks for, all of one role
+     * @param endedGenerationIds  the generations the caller already asked to end
+     * @return one outcome per request the role's bounds and the guard admitted, in request order
+     */
+    private List<StartOutcome> startReplacing(List<WorkerStartRequest> requests,
+            Collection<String> endedGenerationIds) {
         Objects.requireNonNull(requests, "requests");
         if (requests.isEmpty()) {
             return List.of();
@@ -170,7 +198,7 @@ public final class WorkerSupervisor {
             }
             var outcomes = new ArrayList<StartOutcome>();
             try {
-                for (var request : admitted(role, requests)) {
+                for (var request : admitted(role, requests, endedGenerationIds)) {
                     outcomes.add(startOne(request));
                     if (environment.startGuard().holds(roleName, harness)) {
                         // the guard filled mid-batch: the remaining requests are not attempted and count nothing
@@ -188,12 +216,14 @@ public final class WorkerSupervisor {
      * @param generationId the worker's generation
      * @return the registered generation, or empty when this supervisor started none of that id
      */
+    @Override
     public synchronized Optional<WorkerGeneration> generation(String generationId) {
         Objects.requireNonNull(generationId, "generationId");
         return Optional.ofNullable(generations.get(generationId));
     }
 
     /** @return the registered generations in start order */
+    @Override
     public synchronized List<WorkerGeneration> generations() {
         return List.copyOf(generations.values());
     }
@@ -499,11 +529,12 @@ public final class WorkerSupervisor {
 
     /**
      * @return the requests the role's form and count admit, in request order: one per queued task for a fresh role, one
-     *         per working directory for a warm role
+     *         per working directory for a warm role. A generation the caller already asked to end holds no place.
      */
-    private synchronized List<WorkerStartRequest> admitted(EffectiveRole role, List<WorkerStartRequest> requests) {
+    private synchronized List<WorkerStartRequest> admitted(EffectiveRole role, List<WorkerStartRequest> requests,
+            Collection<String> endedGenerationIds) {
         var limit = role.artifact().count();
-        var existing = existing(role);
+        var existing = existing(role, endedGenerationIds);
         var room = Math.max(0, limit - existing.size());
         if (room == 0) {
             return List.of();
@@ -524,12 +555,17 @@ public final class WorkerSupervisor {
         return List.copyOf(admitted);
     }
 
-    /** @return the generations of the role's form that have not reached a terminal lifecycle state */
-    private List<WorkerGeneration> existing(EffectiveRole role) {
+    /**
+     * @param endedGenerationIds the generations the caller already asked to end
+     * @return the generations of the role's form that have not reached a terminal lifecycle state and that the caller did
+     *         not ask to end
+     */
+    private List<WorkerGeneration> existing(EffectiveRole role, Collection<String> endedGenerationIds) {
         return generations.values().stream()
                 .filter(generation -> generation.role().equals(role.artifact().name()))
                 .filter(generation -> generation.form() == role.form())
                 .filter(generation -> !generation.lifecycle().terminal())
+                .filter(generation -> !endedGenerationIds.contains(generation.generationId()))
                 .toList();
     }
 

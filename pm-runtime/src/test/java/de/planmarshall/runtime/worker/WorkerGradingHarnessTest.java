@@ -152,8 +152,8 @@ class WorkerGradingHarnessTest {
     }
 
     @Test
-    @DisplayName("a contaminated item never shares the warm worker and is left ungraded in one directory")
-    void contaminationBlocksTheSharedDirectory() {
+    @DisplayName("a contaminated item starts a replacement worker in the shared directory")
+    void contaminationStartsAReplacementInTheSharedDirectory() {
         var role = fixture.role(RoleClass.WRITER, RoleForm.WARM, 2);
         var harness = harness(role, worktrees(base.resolve("one-worktree")));
 
@@ -162,10 +162,11 @@ class WorkerGradingHarnessTest {
                 Checkout.ITEM_COMMIT));
 
         assertAll(
-                () -> assertTrue(second.isEmpty(), "the item may not be served by the worker it names"),
-                () -> assertEquals(1, fixture.starts.size(), "one directory holds one warm worker"),
-                () -> assertEquals(1, tasks.size(), "no task is offered to the worker it may not share"),
-                () -> assertEquals(FIRST, tasks.getFirst().item().id(), "the one task is the uncontaminated item"));
+                () -> assertTrue(second.isPresent(), "the item is served by the worker that replaced the ended one"),
+                () -> assertEquals(2, fixture.starts.size(), "the ended worker's replacement starts"),
+                () -> assertEquals(1, fixture.cancels.size(), "the worker the item may not share is asked to end"),
+                () -> assertEquals(2, tasks.size(), "each item is one task"),
+                () -> assertEquals(SECOND, tasks.get(1).item().id(), "the replacement serves the contaminated item"));
     }
 
     @Test
@@ -223,6 +224,34 @@ class WorkerGradingHarnessTest {
                 () -> assertTrue(second.isEmpty(), "the item with no admitted worker is left ungraded"),
                 () -> assertEquals(1, fixture.starts.size(), "the spent count admits no second worker"),
                 () -> assertEquals(1, fixture.cancels.size(), "the worker the run no longer needs is asked to end"));
+    }
+
+    @Test
+    @DisplayName("a later item starts a worker after the ended one is counted out")
+    void laterItemStartsAfterTheEndedWorker() {
+        var role = fixture.role(RoleClass.WRITER, RoleForm.WARM, 1);
+        var first = base.resolve("first-worktree");
+        var second = base.resolve("second-worktree");
+        var third = base.resolve("third-worktree");
+        ItemWorktrees worktrees = createMock(ItemWorktrees.class);
+        expect(worktrees.checkout(anyObject(URI.class), anyString()))
+                .andReturn(Optional.of(first))
+                .andReturn(Optional.of(second))
+                .andReturn(Optional.of(third))
+                .anyTimes();
+        replay(worktrees);
+        var harness = harness(role, worktrees);
+
+        harness.answer(offered(item(FIRST, null), RoleForm.WARM, Checkout.ITEM_COMMIT));
+        var spent = harness.answer(offered(item(SECOND, null), RoleForm.WARM, Checkout.ITEM_COMMIT));
+        var later = harness.answer(offered(item(THIRD, null), RoleForm.WARM, Checkout.ITEM_COMMIT));
+
+        assertAll(
+                () -> assertTrue(spent.isEmpty(), "the spent count leaves the second ungraded"),
+                () -> assertTrue(later.isPresent(), "the later item starts its replacement"),
+                () -> assertEquals(2, fixture.starts.size(), "two workers start in the run"),
+                () -> assertEquals(1, fixture.cancels.size(), "the ended worker is cancelled once"));
+        verify(worktrees);
     }
 
     @Test

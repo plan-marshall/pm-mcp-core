@@ -11,10 +11,12 @@ package de.planmarshall.runtime.worker;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.profile.JsonNode;
@@ -28,7 +30,6 @@ import de.planmarshall.runtime.launch.ContractEnvelope;
 import de.planmarshall.runtime.launch.LaunchRequest;
 import de.planmarshall.runtime.launch.LinkParameter;
 import de.planmarshall.runtime.launch.LinkSchema;
-import de.planmarshall.runtime.worker.WorkerSupervisor.StartOutcome;
 
 /**
  * The grading adapter: it offers a corpus item to the configuration under test as a task of the task protocol, runs it in
@@ -52,27 +53,28 @@ import de.planmarshall.runtime.worker.WorkerSupervisor.StartOutcome;
 public final class WorkerGradingHarness implements GradingHarness {
 
     private final EffectiveRole role;
-    private final WorkerSupervisor supervisor;
+    private final GradingWorkers workers;
     private final WorkerEnding ending;
     private final ItemTaskOffers offers;
     private final ItemWorktrees worktrees;
     private final Path projectCheckout;
     private final List<ImportedItem> warmServed = new ArrayList<>();
+    private final Set<String> ended = new HashSet<>();
     private @Nullable WarmWorker warm;
 
     /**
      * @param role            the graded configuration
-     * @param supervisor      the supervisor that starts its workers
+     * @param workers         the narrow generation view that starts its workers
      * @param ending          the one end path a rotated warm worker leaves through
      * @param offers          the port that offers an item's task to the task protocol
      * @param worktrees       the port that materialises an item's origin commit
      * @param projectCheckout the enrolled project checkout
      * @throws NullPointerException if an argument is {@code null}
      */
-    public WorkerGradingHarness(EffectiveRole role, WorkerSupervisor supervisor, WorkerEnding ending,
+    public WorkerGradingHarness(EffectiveRole role, GradingWorkers workers, WorkerEnding ending,
             ItemTaskOffers offers, ItemWorktrees worktrees, Path projectCheckout) {
         this.role = Objects.requireNonNull(role, "role");
-        this.supervisor = Objects.requireNonNull(supervisor, "supervisor");
+        this.workers = Objects.requireNonNull(workers, "workers");
         this.ending = Objects.requireNonNull(ending, "ending");
         this.offers = Objects.requireNonNull(offers, "offers");
         this.worktrees = Objects.requireNonNull(worktrees, "worktrees");
@@ -134,7 +136,7 @@ public final class WorkerGradingHarness implements GradingHarness {
             return null;
         }
         // The run no longer needs the worker it tracked: it is asked to end before its replacement starts, so no worker
-        // of this run outlives the harness's reference to it.
+        // of this run outlives the harness's reference to it, and the ended generation holds no place of the count.
         rotate();
         var generation = started(List.of(request(item, directory, RoleForm.WARM)));
         if (generation == null) {
@@ -149,28 +151,34 @@ public final class WorkerGradingHarness implements GradingHarness {
     }
 
     /**
-     * @return how many workers the role's {@code count} still admits beside the ones this run started
+     * @return how many workers the role's {@code count} still admits beside the ones this run started or ended
      */
     private long room() {
-        var running = supervisor.generations().stream()
+        var running = workers.generations().stream()
                 .filter(generation -> generation.role().equals(role.artifact().name()))
                 .filter(generation -> generation.form() == RoleForm.WARM)
                 .filter(generation -> !generation.terminal())
+                .filter(generation -> !ended.contains(generation.generationId()))
                 .count();
         return role.artifact().count() - running;
     }
 
     /**
-     * Asks the warm worker the next item may not share to end, so a later item of the run can start its replacement once
-     * the worker has exited.
+     * Asks the warm worker the next item may not share to end, so a later item of the run can start its replacement. The
+     * ended generation is recorded here, because it holds no place of the role's {@code count} any more even while the
+     * supervisor still holds its non-terminal state until the exit is registered.
      */
     private void rotate() {
         if (warm == null || warm.generationId() == null) {
             return;
         }
-        supervisor.generation(warm.generationId())
+        var generationId = warm.generationId();
+        workers.generation(generationId)
                 .filter(generation -> !generation.terminal())
-                .ifPresent(generation -> ending.forceEnd(generation, EndCause.RECYCLE));
+                .ifPresent(generation -> {
+                    ending.forceEnd(generation, EndCause.RECYCLE);
+                    ended.add(generationId);
+                });
         warm = null;
         warmServed.clear();
     }
@@ -180,7 +188,7 @@ public final class WorkerGradingHarness implements GradingHarness {
      * @return {@code true} while the supervisor still holds it in a non-terminal state
      */
     private boolean running(String generationId) {
-        return supervisor.generation(generationId).filter(generation -> !generation.terminal()).isPresent();
+        return workers.generation(generationId).filter(generation -> !generation.terminal()).isPresent();
     }
 
     /**
@@ -226,12 +234,7 @@ public final class WorkerGradingHarness implements GradingHarness {
      * @return the generation of the started worker; {@code null} when the supervisor declined the start
      */
     private @Nullable String started(List<WorkerStartRequest> requests) {
-        var outcomes = supervisor.start(requests);
-        if (outcomes.isEmpty()) {
-            return null;
-        }
-        return outcomes.getFirst() instanceof StartOutcome.Started(WorkerGeneration generation)
-                ? generation.generationId() : null;
+        return workers.start(requests.getFirst(), ended).orElse(null);
     }
 
     private static ContractEnvelope envelope(ImportedItem item) {

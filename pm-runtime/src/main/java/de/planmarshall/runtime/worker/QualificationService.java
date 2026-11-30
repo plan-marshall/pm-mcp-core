@@ -48,7 +48,7 @@ public final class QualificationService {
 
     /**
      * @param role            the role to grade
-     * @param supervisor      the supervisor that starts the workers of the role and its judge
+     * @param workers         the narrow generation view that starts the workers of the role and its judge
      * @param ending          the supervisor's own end path, which a rotated warm worker leaves through
      * @param offers          the task protocol's offer port
      * @param worktrees       the item worktrees of the project's repository
@@ -56,9 +56,9 @@ public final class QualificationService {
      * @return the harness the engine offers the role's items through
      * @throws NullPointerException if an argument is {@code null}
      */
-    public static GradingHarness harness(EffectiveRole role, WorkerSupervisor supervisor, WorkerEnding ending,
+    public static GradingHarness harness(EffectiveRole role, GradingWorkers workers, WorkerEnding ending,
             ItemTaskOffers offers, ItemWorktrees worktrees, Path projectCheckout) {
-        return new WorkerGradingHarness(role, supervisor, ending, offers, worktrees, projectCheckout);
+        return new WorkerGradingHarness(role, workers, ending, offers, worktrees, projectCheckout);
     }
 
     /**
