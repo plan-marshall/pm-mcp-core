@@ -3,11 +3,14 @@
 
 == Status
 
-Accepted
+Accepted; amended by PLAN-V2-216 (2026-11-30): the entry-first order the Decision states is now true of the code,
+because `LockKey.plan`, `LockKey.epic` and `LockKey.mailbox` refuse the entry form (ADR `core-store/092`). At the head
+the reader tried the plan and epic directories first and the shared grammar admitted the entry form, so the premise
+"its grammar is disjoint from theirs" was false; the amendment makes it true.
 
 == Date
 
-2026-10-20
+2026-10-20 (amended 2026-11-30)
 
 == Context
 
@@ -33,7 +36,8 @@ resolves the scope per read:
 * any other non-empty scope id is the plan or the epic whose store directory exists — `plans/<id>/` or `epics/<id>/`;
 * an id whose plan and epic directories both exist is refused as `Unreadable` with
   `the scope <id> names a plan and an epic`;
-* an id whose two directories do not exist is refused as `Unreadable` with `no question log for the scope`;
+* an id that is no entry form and whose two directories do not exist is refused as `Unreadable` with
+  `no question log for the scope`;
 * an id that is no identifier is refused as a value, not an exception.
 
 == Alternatives Considered
@@ -52,7 +56,7 @@ operator sees is better than a wrong record that looks right.
 
 == Consequences
 
-* One adapter per project reads the workspace, plan and epic logs.
+* One adapter per project reads the workspace, plan, epic and pending-entry logs.
 * A collision of a plan id and an epic id is observable as `Unreadable` and has to be resolved by the operator, not by
   the reader.
 * The adapter probes two store directories per read. The probe is read-only and has no side effect; it is not a

@@ -51,6 +51,7 @@ import de.planmarshall.core.spi.QuestionRecordReader.QuestionRead.Unreadable;
 import de.planmarshall.core.spi.QuestionRecordReader.ReadRequest;
 import de.planmarshall.core.store.EntryId;
 import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.QuestionEvent;
 import de.planmarshall.core.store.QuestionLog;
 import de.planmarshall.core.store.QuestionRecord;
@@ -404,6 +405,35 @@ class QuestionLogRecordReaderTest {
 
             assertEquals(new Open(), reader.read(new ReadRequest(EPIC, question)),
                     "a scope id naming an epic reads the epic log");
+        }
+
+        @ParameterizedTest
+        @EnumSource(EndOfLine.class)
+        @DisplayName("reads a pending entry when a plan directory carries the entry-form id")
+        void readsAnEntryShadowedByAPlanDirectory(EndOfLine endOfLine) throws Exception {
+            var entryId = new EntryId("ent-" + Generators.strings("0123456789abcdef", 16, 16).next());
+            // the directory is built from the store path, not from JournalScope.plan, so the fixture survives either answer
+            Files.createDirectories(LockKey.projectStore(base, PROJECT).resolve("plans").resolve(entryId.value()));
+            var log = QuestionLog.ofEntry(workspace, entryId);
+            Files.createDirectories(log.store().getParent());
+            Files.writeString(log.store(), line(asked(question)) + endOfLine.text(), UTF_8);
+
+            assertEquals(new Open(), reader.read(ReadRequest.ofEntry(entryId, question)),
+                    "the entry wins over a plan directory of the same id");
+        }
+
+        @ParameterizedTest
+        @EnumSource(EndOfLine.class)
+        @DisplayName("reads a pending entry when an epic directory carries the entry-form id")
+        void readsAnEntryShadowedByAnEpicDirectory(EndOfLine endOfLine) throws Exception {
+            var entryId = new EntryId("ent-" + Generators.strings("0123456789abcdef", 16, 16).next());
+            Files.createDirectories(LockKey.projectStore(base, PROJECT).resolve("epics").resolve(entryId.value()));
+            var log = QuestionLog.ofEntry(workspace, entryId);
+            Files.createDirectories(log.store().getParent());
+            Files.writeString(log.store(), line(asked(question)) + endOfLine.text(), UTF_8);
+
+            assertEquals(new Open(), reader.read(ReadRequest.ofEntry(entryId, question)),
+                    "the entry wins over an epic directory of the same id");
         }
 
         @Test

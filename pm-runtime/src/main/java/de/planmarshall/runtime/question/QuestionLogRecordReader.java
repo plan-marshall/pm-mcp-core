@@ -45,10 +45,11 @@ import de.planmarshall.runtime.workspace.WorkspaceConfinement;
  * and a log the store cannot read are all {@link QuestionRecordReader.QuestionRead.Unreadable}, never
  * {@link QuestionRecordReader.QuestionRead.Open} (ADR {@code core-store/039}).
  * <p>
- * The scope of the request is the plan or epic its id names, the pending entry its id names (the entry directory's
- * {@code questions.jsonl}, {@link QuestionLog#ofEntry}), or the workspace scope of the project for an empty id. A
- * scope id that names a plan and an epic is refused rather than guessed, and an id that is no identifier is a value,
- * not an exception.
+ * The scope of the request is the pending entry its id names (the entry directory's {@code questions.jsonl},
+ * {@link QuestionLog#ofEntry}), else the plan or epic its id names, or the workspace scope of the project for an empty
+ * id. The entry form is reserved for a pending entry (ADR {@code core-store/092}), so the two id spaces are disjoint
+ * and the entry is tried first. A scope id that names a plan and an epic is refused rather than guessed, and an id that
+ * is no identifier is a value, not an exception.
  *
  * @since 0.1
  */
@@ -175,6 +176,10 @@ public final class QuestionLogRecordReader implements QuestionRecordReader {
         if (scopeId == null) {
             return Resolution.of(JournalScope.workspace(base, projectId));
         }
+        var entryId = EntryId.parse(scopeId);
+        if (entryId.isPresent()) {
+            return Resolution.ofEntry(JournalScope.workspace(base, projectId), entryId.get());
+        }
         try {
             var plan = JournalScope.plan(base, projectId, scopeId);
             var epic = JournalScope.epic(base, projectId, scopeId);
@@ -185,10 +190,6 @@ public final class QuestionLogRecordReader implements QuestionRecordReader {
             }
             if (planExists || epicExists) {
                 return Resolution.of(planExists ? plan : epic);
-            }
-            var entryId = EntryId.parse(scopeId);
-            if (entryId.isPresent()) {
-                return Resolution.ofEntry(JournalScope.workspace(base, projectId), entryId.get());
             }
             return Resolution.refused("no question log for the scope");
         } catch (IllegalArgumentException _) {

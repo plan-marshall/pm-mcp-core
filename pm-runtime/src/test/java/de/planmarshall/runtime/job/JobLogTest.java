@@ -506,6 +506,48 @@ class JobLogTest {
         }
 
         @Test
+        @DisplayName("a second size below the first is truncated with the two lengths in the detail")
+        void secondSizeBelowTheFirstIsTruncated() throws Exception {
+            // the two lengths are the guard's contract: the channel reports 10 first and 7 after the reads
+            FileChannel channel = createMock(FileChannel.class);
+            expect(channel.size()).andReturn(10L).andReturn(7L);
+            expect(channel.read(anyObject(ByteBuffer.class), eq(0L))).andAnswer(() -> {
+                ((ByteBuffer) getCurrentArguments()[0])
+                        .put(Generators.letterStrings(10, 10).next().getBytes(StandardCharsets.UTF_8));
+                return 10;
+            });
+            replay(channel);
+
+            var whole = log.readWhole(channel, 0);
+
+            var unavailable = assertInstanceOf(Unavailable.class, whole, "a second size below the first is truncated");
+            assertAll(
+                    () -> assertEquals(LogState.TRUNCATED, unavailable.state(),
+                            "the second size below the first is truncated"),
+                    () -> assertTrue(unavailable.detail().contains("holds 7 bytes, 10 were already read"),
+                            "the detail states both lengths"));
+        }
+
+        @Test
+        @DisplayName("a log back at the first length before the read is complete, the documented limit")
+        void logBackAtTheFirstLengthIsComplete() throws Exception {
+            // the limit's contract: the first and the second size are 10, and the read returns all 10 bytes
+            FileChannel channel = createMock(FileChannel.class);
+            expect(channel.size()).andReturn(10L).andReturn(10L);
+            expect(channel.read(anyObject(ByteBuffer.class), eq(0L))).andAnswer(() -> {
+                ((ByteBuffer) getCurrentArguments()[0])
+                        .put(Generators.letterStrings(10, 10).next().getBytes(StandardCharsets.UTF_8));
+                return 10;
+            });
+            replay(channel);
+
+            var whole = log.readWhole(channel, 0);
+
+            var complete = assertInstanceOf(Complete.class, whole, "a log back at the first length is complete");
+            assertEquals(10L, complete.length(), "the complete length is the first size");
+        }
+
+        @Test
         @DisplayName("a window whose only line end is its last byte is kept whole")
         void fromLineStartKeepsAWindowEndingInItsOnlyLineEnd() {
             var window = (line() + "\n").getBytes(StandardCharsets.UTF_8);

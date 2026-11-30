@@ -219,10 +219,13 @@ public record JobLog(Path path) {
      * at most {@link #FIRST_LINE_MAX_BYTES} bytes read from the file start, so a report longer than the overshoot is
      * kept; a first line longer than that head is not kept and the tail alone is answered, so a cut read never takes
      * more than that head and the cap. A log that shrinks between the size read and the read of its content is
-     * {@link LogState#TRUNCATED} too: the bytes the read returned are compared with the length the channel reported, so
-     * a short read is never reported as a complete log, and a log that shrank and regrew between two size reads is
-     * caught by the same comparison. A log that grows instead loses nothing and is answered as the content read, with the
-     * length read before.
+     * {@link LogState#TRUNCATED} only when a read returned fewer bytes than it asked for or the second {@code size()}
+     * after the reads was below the first: the whole read compares the length the channel reported first with the
+     * observed length, the bytes the reads returned with that length, and a second {@code size()} with the first. A log
+     * that shrank and then grew back to at least the first length before the read passes every guard and is answered as
+     * the content read with the first length; the whole read compares sizes and never the identity of the file, which is
+     * the named limit. A log that grows instead loses nothing and is answered as the content read, with the length read
+     * before.
      *
      * @param observedLength the number of bytes the runtime already read from the log while the job ran; {@code 0} when
      *                       it read nothing
@@ -244,11 +247,13 @@ public record JobLog(Path path) {
     }
 
     /**
-     * The whole read over an open channel. Two comparisons guard the answer: the bytes the reads returned against the
-     * length the channel reported, and a second {@code size()} after the reads against the first. The first catches a
-     * log that shrank under a read, a log that shrank and regrew included; the second catches a shrink that lands after
-     * the last read, when every requested byte still came back. A log that only grows loses nothing and is answered with
-     * the length read before.
+     * The whole read over an open channel. Three comparisons guard the answer: the length the channel reported first
+     * against the observed length, the bytes the reads returned against that length, and a second {@code size()} after
+     * the reads against the first. A shrink is therefore {@link LogState#TRUNCATED} only when a read returned fewer
+     * bytes than it asked for or the second size was below the first; a log that shrank and then grew back to at least
+     * the first length before the read passes every guard and is answered with the first length, because the whole read
+     * compares sizes and never the identity of the file (the named limit). A log that only grows loses nothing and is
+     * answered with the length read before.
      *
      * @param channel        the open job log
      * @param observedLength the number of bytes the runtime already read from the log while the job ran
