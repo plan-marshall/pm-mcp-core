@@ -339,9 +339,11 @@ public final class GitStageAndCommitPrimitive
      * path-name character here: these are the pattern's stated residual cost. The same reading refuses a relative name
      * whose segment ends in a character that is no path-name character — an opening brace, a backslash, a combining
      * mark, a symbol such as {@code +} or {@code $}, or an emoji — because its separator is then read as absolute. A
-     * supplementary-plane letter is not seen by the lookbehind either: its one-unit character class cannot consume the
-     * surrogate pair, so the separator immediately after such a letter is read as absolute and a segment that is the
-     * letter alone becomes the code as well.
+     * supplementary-plane letter or digit is not seen by the lookbehind either: its one-unit character class cannot
+     * consume the surrogate pair, so a separator immediately after such a character is read as absolute and any segment
+     * that ENDS in one becomes the code — a segment that is the character alone as much as a longer segment whose last
+     * character is supplementary. A longer segment that starts with a supplementary letter and ends in a BMP path-name
+     * character keeps its name, because the lookbehind sees that last character.
      */
     static String modelDetail(GitOutcome outcome, @Nullable String detail, Path worktree) {
         if (detail == null || detail.isBlank()) {

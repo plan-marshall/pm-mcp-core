@@ -242,6 +242,40 @@ class GitStageAndCommitPrimitiveDeclarationsTest extends GitStageAndCommitPrimit
                         "A supplementary letter before the separator leaks a code"));
     }
 
+    // a segment that ends in a supplementary letter: the one-unit lookbehind sees only the low surrogate of the pair,
+    // so the separator after it is read as absolute and the name becomes the code (ADR provider-git-primitive 011)
+    @ParameterizedTest(name = "ending supplementary name \"{0}\"")
+    @ValueSource(strings = {"refused dir\uD801\uDC00/x", "file src\uD801\uDC01/main.java is refused",
+            "refused a\uD801\uDC02/y"})
+    @DisplayName("a segment that ends in a supplementary letter leaks as the outcome's code")
+    void relativeNameEndingInASupplementaryLetterIsACode(String message) {
+        var result = GitStageAndCommitPrimitive.map(GitResult.of(GitOutcome.FAILED, message), repo);
+
+        assertAll("ending supplementary name " + message,
+                () -> assertEquals(Outcome.FAILED, result.outcome(), "The refused name fails the commit"),
+                () -> assertEquals(Reason.COMMIT_FAILED, result.reason(), "The refusal carries commit_failed"),
+                () -> assertEquals("FAILED",
+                        result.updatedFacts().get(GitStageAndCommitPrimitive.DETAIL_FACT),
+                        "A supplementary letter before the separator leaks a code"));
+    }
+
+    // a longer segment that starts with a supplementary letter and ends in a BMP name character: the lookbehind sees
+    // that last character, so the separator is no introducer and the name is kept (ADR provider-git-primitive 011)
+    @ParameterizedTest(name = "starting supplementary name \"{0}\"")
+    @ValueSource(strings = {"file \uD801\uDC00src/main.java is refused", "refused \uD801\uDC01dir/x.txt",
+            "file \uD801\uDC02abc/def is refused"})
+    @DisplayName("a longer segment that starts with a supplementary letter stays as the message states it")
+    void longerNameStartingWithASupplementaryLetterIsKept(String message) {
+        var result = GitStageAndCommitPrimitive.map(GitResult.of(GitOutcome.FAILED, message), repo);
+
+        assertAll("starting supplementary name " + message,
+                () -> assertEquals(Outcome.FAILED, result.outcome(), "The refused name fails the commit"),
+                () -> assertEquals(Reason.COMMIT_FAILED, result.reason(), "The refusal carries commit_failed"),
+                () -> assertEquals(message,
+                        result.updatedFacts().get(GitStageAndCommitPrimitive.DETAIL_FACT),
+                        "A name ending in a path character is kept"));
+    }
+
     // a segment that ends in a character that is no path-name character: its separator is read as absolute (ADR 011)
     @ParameterizedTest(name = "segment end \"{0}\"")
     @ValueSource(strings = {
