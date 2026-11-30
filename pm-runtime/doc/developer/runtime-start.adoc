@@ -194,9 +194,10 @@ module's properties resource when the detector loads; an absent resource, an abs
 number fails the load, never defaults.
 `SleepSpanObserver`:: The observer of the sleep spans, over the two monotonic clocks the Clock Gap names: the awake
 `Ticker` (`System.nanoTime()`, the clock that does not count while the machine sleeps) and the sleep-counting
-`BootTimeTicker`. One `observe()` reads both clocks and the wall instant, keeps a span when the divergence of the
-interval passes the clock gap threshold of `clock-gap.properties` (30 seconds), and returns the ledger of the newest
-64 spans, oldest first, in memory only. The wall clock places a span; it never decides that the machine slept.
+`BootTimeTicker`. One `observe()` reads both clocks, reads the wall instant when it keeps a span, keeps a span when the
+divergence of the interval passes the clock gap threshold of `clock-gap.properties` (30 seconds), and returns the ledger
+of the newest 64 spans, oldest first, in memory only. The wall clock places a span; it never decides that the machine
+slept.
 `BootTimeTicker`:: The sleep-counting clock, one foreign downcall to `clock_gettime(2)`: `CLOCK_BOOTTIME` on Linux and
 `CLOCK_MONOTONIC` on macOS, `struct timespec` as two 64-bit members. The method handle is loaded once in a static
 holder; `create()` answers empty for a platform or a C library without the clock, and the observer then keeps no span.

@@ -276,9 +276,10 @@ public final class StalledScopeDetector {
      * The idle span of the scope on awake time: the wall-clock idle at the scope's first sighting, less the observed
      * sleep spans overlapping {@code [updatedAt, sighting]}, plus the awake time since the sighting
      * (doc/specification/runtime-lifecycle/02-plan-pause-and-stalled-plans.adoc, Clock Gap). The anchor is kept per
-     * scope and replaced when the scope moved on; the wall clock only locates the first sighting and the persisted
-     * instant, it never decides that the machine slept. The overlap is fixed at the sighting, so a span that drops out
-     * of the observer's bounded ledger never un-subtracts itself.
+     * scope and replaced when the scope moved on, and it is dropped when the scope becomes non-stallable (paused, in an
+     * operator wait, ended), so a later episode re-derives its baseline; the wall clock only locates the first sighting
+     * and the persisted instant, it never decides that the machine slept. The overlap is fixed at the sighting, so a
+     * span that drops out of the observer's bounded ledger never un-subtracts itself while the anchor lives.
      */
     private long idleSeconds(String key, WorkflowStatus status, Instant now, List<SleepSpan> spans) {
         var awakeNow = observer.awakeNanos();

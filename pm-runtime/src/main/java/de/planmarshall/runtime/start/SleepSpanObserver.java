@@ -81,8 +81,8 @@ public final class SleepSpanObserver {
     }
 
     /**
-     * Reads both clocks and the wall instant, keeps the span of a divergence that passes the threshold and returns
-     * the ledger of kept spans.
+     * Reads both clocks — and the wall instant when a divergence is kept — keeps the span of a divergence that passes
+     * the threshold and returns the ledger of kept spans.
      *
      * @return the kept spans, oldest first, immutable
      */
