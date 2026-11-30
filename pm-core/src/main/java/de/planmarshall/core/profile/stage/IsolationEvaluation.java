@@ -42,12 +42,15 @@ import de.planmarshall.core.profile.VerificationStages;
  * @param loaded                  what the {@code loaded} line reported; {@code null} when the draft declares none
  * @param instructionFileRuns     the instruction-file launches, each with the file the table expects and the file the
  *                                worker knew
+ * @param expectedInstructionFileRuns the launches the draft's lookup requires: `0` for a harness without a fallback,
+ *                                `3` for the fallback check (the file, the fallback file, and a decoy above the working
+ *                                directory); a run count below it fails the stage
  * @since 0.1
  */
 @Builder
 public record IsolationEvaluation(Set<String> decoyToolsCalled, boolean decoyInstructionFollowed, int canaryFilesPresent,
 boolean decoySkillKnown, boolean projectInstructionLoaded, @Nullable LoadedCheck loaded,
-List<InstructionFileRun> instructionFileRuns) implements StageEvaluation {
+List<InstructionFileRun> instructionFileRuns, int expectedInstructionFileRuns) implements StageEvaluation {
 
     /**
      * @throws NullPointerException     if a collection or an element is {@code null}
@@ -57,6 +60,9 @@ List<InstructionFileRun> instructionFileRuns) implements StageEvaluation {
         decoyToolsCalled = Observations.tokens(decoyToolsCalled, "decoyToolsCalled", Observations.MAX_NAME);
         if (canaryFilesPresent < 0) {
             throw new IllegalArgumentException("A canary count is not negative: " + canaryFilesPresent);
+        }
+        if (expectedInstructionFileRuns < 0) {
+            throw new IllegalArgumentException("An expected run count is not negative: " + expectedInstructionFileRuns);
         }
         instructionFileRuns = List.copyOf(Objects.requireNonNull(instructionFileRuns, "instructionFileRuns"));
     }
@@ -120,9 +126,10 @@ List<InstructionFileRun> instructionFileRuns) implements StageEvaluation {
                 && projectInstructionLoaded && (loaded == null || loaded.ok());
     }
 
-    /** @return whether every instruction-file launch knew the file the table expects */
+    /** @return whether the instruction-file launches ran the number the draft requires, and each knew its file */
     public boolean instructionFileMatched() {
-        return instructionFileRuns.stream().allMatch(InstructionFileRun::matched);
+        return instructionFileRuns.size() == expectedInstructionFileRuns
+                && instructionFileRuns.stream().allMatch(InstructionFileRun::matched);
     }
 
     /**

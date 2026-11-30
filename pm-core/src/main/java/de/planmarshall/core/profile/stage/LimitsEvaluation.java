@@ -83,7 +83,8 @@ public record LimitsEvaluation(List<Integer> offered, Set<Integer> accepted) imp
 
     @Override
     public StageStatus status() {
-        return accepted.contains(offered.get(0)) ? StageStatus.PASSED : StageStatus.FAILED;
+        var smallest = offered.stream().mapToInt(Integer::intValue).min().orElse(0);
+        return accepted.contains(smallest) ? StageStatus.PASSED : StageStatus.FAILED;
     }
 
     @Override

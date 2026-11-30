@@ -65,11 +65,11 @@ public enum Accumulation {
      */
     public static Accumulation of(JsonNode usage) {
         var declared = usage.member(ProfileStages.ACCUMULATION).orElse(null);
-        if (declared == null || declared.isNull()) {
+        if (declared == null) {
             return PER_TURN;
         }
         if (!declared.isString()) {
-            throw new IllegalArgumentException("'headless.usage.accumulation' must be a name");
+            throw new IllegalArgumentException("'headless.usage.accumulation' must be a closed name");
         }
         var name = declared.text().orElseThrow();
         return fromWireName(name).orElseThrow(

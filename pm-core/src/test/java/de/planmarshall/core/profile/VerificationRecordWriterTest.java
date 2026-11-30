@@ -133,4 +133,37 @@ class VerificationRecordWriterTest {
 
         assertEquals('{', new String(bytes, UTF_8).charAt(0), "the document is a JSON object");
     }
+
+    @Test
+    @DisplayName("a provider-qualified model id is written, not refused as a path")
+    void aQualifiedModelIdIsWritten() {
+        var bytes = writer().toBuilder().harness(new VerificationRecord.HarnessBuild(EXECUTABLE, VERSION, DIGEST,
+                List.of("a-model", "openai/gpt-5"))).build().write();
+
+        var record = VerificationRecord.read(bytes, "record");
+
+        assertEquals(List.of("a-model", "openai/gpt-5"), record.harness().models(), "the model id round-trips");
+    }
+
+    @Test
+    @DisplayName("a start context on another stage than usage is refused")
+    void aForeignStartContextIsRefused() {
+        var stages = Map.of("faults", new VerificationRecord.Stage("passed", Map.of(), 10,
+                List.of(new ProfileStages.StartContext("writer", "a-model", 1L))));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> writer().toBuilder().stages(stages).build().write(),
+                "a foreign start context is refused");
+    }
+
+    @Test
+    @DisplayName("a start-context model absent from harness.models is refused")
+    void anUnlistedStartContextModelIsRefused() {
+        var stages = Map.of("usage", new VerificationRecord.Stage("passed", Map.of(), null,
+                List.of(new ProfileStages.StartContext("writer", "another-model", 1L))));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> writer().toBuilder().stages(stages).build().write(),
+                "an unlisted start-context model is refused");
+    }
 }

@@ -46,17 +46,26 @@ public record SessionLog(List<JsonNode> lines) {
         lines = List.copyOf(Objects.requireNonNull(lines, "lines"));
     }
 
+    /** The largest session log the reader accepts, in bytes. */
+    public static final int MAX_BYTES = 8 * 1024 * 1024;
+
     /**
      * @param document the session log, UTF-8 encoded
      * @param name     the log, as a refusal names it
      * @return the parsed log
-     * @throws ProfileRefusal if a line is not JSON, a line breaks a bound of {@link JsonDocument}, or the log holds more
-     *                        than {@value #MAX_LINES} lines
+     * @throws ProfileRefusal if the log is over its byte bound, a line is not JSON, a line breaks a bound of
+     *                        {@link JsonDocument}, or the log holds more than {@value #MAX_LINES} lines
      */
     public static SessionLog parse(byte[] document, String name) {
+        if (document.length > MAX_BYTES) {
+            throw ProfileRefusal.invalid(name, "",
+                    "the session log has more than the %d bytes of a log".formatted(MAX_BYTES));
+        }
         var parsed = new ArrayList<JsonNode>();
         var text = new String(document, StandardCharsets.UTF_8);
-        for (var line : text.split("\n", -1)) {
+        var lines = text.split("\n", -1);
+        for (var index = 0; index < lines.length; index++) {
+            var line = lines[index];
             var trimmed = line.endsWith("\r") ? line.substring(0, line.length() - 1) : line;
             if (trimmed.isBlank()) {
                 continue;
@@ -66,7 +75,7 @@ public record SessionLog(List<JsonNode> lines) {
                         "the session log has more than the %d lines of a log".formatted(MAX_LINES));
             }
             parsed.add(JsonDocument.parse(trimmed.getBytes(StandardCharsets.UTF_8),
-                    "%s:%d".formatted(name, parsed.size() + 1)));
+                    "%s:%d".formatted(name, index + 1)));
         }
         return new SessionLog(parsed);
     }

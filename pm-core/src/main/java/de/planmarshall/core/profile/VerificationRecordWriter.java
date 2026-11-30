@@ -23,11 +23,13 @@ import lombok.Builder;
  * Writes the verification record of a profile (PM-CLIENT-5, Harness Profiles § Profile Verification): the closed document
  * the {@link VerificationRecord#read} reader accepts, assembled from the stage results and the candidate.
  * <p>
- * The writer holds the record to the same bounds as the reader, and to the one rule the reader cannot check: the record
- * it writes holds no path, no host name, no user name, no environment value and no model output. Every string is a
- * bounded token of the model-readable character set — an executable is a bare name, an id matches its pattern, a pointer
- * is a JSON Pointer — and a value that carries a path, a control character or a long free text is refused rather than
- * shortened into the record.
+ * The writer holds the record to the same bounds as the reader, and to the rule the reader cannot check: the record it
+ * writes holds no path and no free text. Every string is a bounded token of the model-readable character set — an
+ * executable is a bare name, an id matches its pattern, a pointer is a JSON Pointer — and a value that carries a path
+ * separator, a control character, an environment assignment or a length over the bound is refused rather than shortened
+ * into the record. A host name or a user name that happens to be a bounded token is indistinguishable from a legitimate
+ * value by shape; the record's members bound it, and {@link VerificationRecord.Tool} and {@link VerificationRecord.Platform}
+ * are built by the runner from the verification's own observation, never from the draft.
  * <p>
  * The record it produces is the format version {@value VerificationRecord#FORMAT_VERSION} and the profile schema version
  * {@link ProfileValidator#SCHEMA_VERSION}; it never raises either, because nothing is released yet (R13).
@@ -68,16 +70,17 @@ Map<String, VerificationRecord.Stage> stages, List<CandidateValue> values) {
         if (!harness.executableSha256().matches("sha256:[0-9a-f]{64}")) {
             throw new IllegalArgumentException("Not a sha256: executable digest");
         }
-        harness.models().forEach(model -> RecordTexts.token(model, "harness.models"));
+        harness.models().forEach(model -> RecordTexts.model(model));
         Objects.requireNonNull(platform, "platform");
         RecordTexts.token(platform.os(), "platform.os");
         RecordTexts.token(platform.arch(), "platform.arch");
         RecordTexts.token(platform.confinement(), "platform.confinement");
-        stages = validateStages(stages);
+        stages = validateStages(stages, harness.models());
         values = List.copyOf(Objects.requireNonNull(values, "values"));
     }
 
-    private static Map<String, VerificationRecord.Stage> validateStages(Map<String, VerificationRecord.Stage> stages) {
+    private static Map<String, VerificationRecord.Stage> validateStages(Map<String, VerificationRecord.Stage> stages,
+            List<String> models) {
         var copy = new LinkedHashMap<>(Objects.requireNonNull(stages, "stages"));
         for (var entry : copy.entrySet()) {
             if (!VerificationRecord.STAGE_NAMES.contains(entry.getKey())) {
@@ -93,6 +96,18 @@ Map<String, VerificationRecord.Stage> stages, List<CandidateValue> values) {
             }
             if (stage.trials() != null && !VerificationStages.FAULTS.equals(entry.getKey())) {
                 throw new IllegalArgumentException("Only the stage 'faults' carries trials");
+            }
+            if (!stage.startContext().isEmpty() && !VerificationStages.USAGE.equals(entry.getKey())) {
+                throw new IllegalArgumentException("Only the stage 'usage' carries a start context");
+            }
+            for (var context : stage.startContext()) {
+                if (!models.contains(context.model())) {
+                    throw new IllegalArgumentException(
+                            "The start-context model is not listed in harness.models: " + context.model());
+                }
+                if (context.tokens() != null && context.tokens() < 0) {
+                    throw new IllegalArgumentException("A start-context token count is not negative");
+                }
             }
         }
         return Collections.unmodifiableMap(copy);
@@ -151,7 +166,7 @@ Map<String, VerificationRecord.Stage> stages, List<CandidateValue> values) {
         for (var context : startContext) {
             var entry = new LinkedHashMap<String, JsonNode>();
             entry.put("class", JsonNode.string(context.workerClass()));
-            entry.put("model", JsonNode.string(RecordTexts.token(context.model(), "start_context.model")));
+            entry.put("model", JsonNode.string(RecordTexts.model(context.model())));
             entry.put("tokens", context.tokens() == null ? JsonNode.string("unmeasured")
                     : JsonNode.integer(context.tokens()));
             entries.add(JsonNode.object(entry));

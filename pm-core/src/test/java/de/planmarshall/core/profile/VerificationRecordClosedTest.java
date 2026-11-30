@@ -165,4 +165,13 @@ class VerificationRecordClosedTest {
                 () -> assertEquals(3, VerificationRecord.Stage.STATUSES.size(), "three statuses are closed"),
                 () -> assertEquals(13, VerificationRecord.STAGE_NAMES.size(), "thirteen stage names are closed"));
     }
+
+    @Test
+    @DisplayName("a code of another stage is accepted, because the record carries no stage per value")
+    void aForeignStageCodeIsAccepted() {
+        var bytes = RECORD.replace("no_tool_call_observed", "stall_detected").getBytes(UTF_8);
+
+        assertDoesNotThrow(() -> VerificationRecord.read(bytes, "record"),
+                "the record closes the code against the whole vocabulary");
+    }
 }

@@ -19,6 +19,8 @@ import de.planmarshall.core.profile.Accumulation;
 import de.planmarshall.core.profile.JsonDocument;
 import de.planmarshall.core.profile.JsonNode;
 import de.planmarshall.core.profile.ProfileRefusal;
+import de.planmarshall.core.profile.VerificationRecord;
+import de.planmarshall.core.profile.VerificationStages;
 
 /**
  * One recorded output of a harness version and stage, read from the fixtures below {@code recorded/} (PM-CLIENT-5, Harness
@@ -92,8 +94,18 @@ String resultPointer, boolean synthetic, List<JsonNode> lines) {
         }
         var synthetic = required(root, name, "synthetic").booleanValue()
                 .orElseThrow(() -> ProfileRefusal.invalid(name, "/synthetic", "the label is a boolean"));
-        var accumulation = Accumulation.fromWireName(text(root, name, "accumulation"))
-                .orElseThrow(() -> ProfileRefusal.invalid(name, "/accumulation", "not an accumulation"));
+        var stage = text(root, name, "stage");
+        if (!VerificationRecord.STAGE_NAMES.contains(stage)) {
+            throw ProfileRefusal.invalid(name, "/stage", "not a stage of the verification");
+        }
+        var accumulation = required(root, name, "accumulation");
+        var declared = accumulation.isNull() ? Accumulation.PER_TURN : Accumulation.fromWireName(
+                accumulation.text().orElseThrow(() -> ProfileRefusal.invalid(name, "/accumulation",
+                        "not an accumulation"))).orElseThrow(
+                () -> ProfileRefusal.invalid(name, "/accumulation", "not an accumulation"));
+        if (VerificationStages.USAGE.equals(stage) && accumulation.isNull()) {
+            throw ProfileRefusal.invalid(name, "/accumulation", "the stage 'usage' declares its accumulation");
+        }
         var resultPointer = required(root, name, "result_pointer").isNull() ? ""
                 : required(root, name, "result_pointer").text().orElse("");
         var lines = new ArrayList<JsonNode>();
@@ -103,7 +115,7 @@ String resultPointer, boolean synthetic, List<JsonNode> lines) {
         }
         lines.addAll(recorded.elements());
         return new RecordedOutput(text(root, name, "harness"), text(root, name, "harness_version"),
-                text(root, name, "stage"), accumulation, resultPointer, synthetic, lines);
+                stage, declared, resultPointer, synthetic, lines);
     }
 
     private static JsonNode required(JsonNode root, String name, String member) {

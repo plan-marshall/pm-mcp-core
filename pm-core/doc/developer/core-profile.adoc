@@ -307,11 +307,12 @@ member beside the closed numeric figures, with its own stricter shape.
 _Requirements: link:{docs}/Requirements.adoc#PM-CLIENT-5[PM-CLIENT-5]_
 
 `VerificationStages` is the stage model of the profile verification
-(link:../../../../doc/specification/harness-profiles/01-profile-schema.adoc#profile-verification[Harness Profiles § Profile Verification]):
+(link:../../../doc/specification/harness-profiles/01-profile-schema.adoc#profile-verification[Harness Profiles § Profile Verification]):
 the specification's order of the thirteen stages, the prerequisites (`identity` first, `launch` after it, every other
 stage after `launch`), the endpoint subset `identity`, `launch`, `classes` and `limits` (`ProfileStages.ENDPOINT_STAGES`),
 the selection of a run and the closed outcome-code vocabulary of every stage. A stage whose prerequisite did not pass is
-`not_run`; `VerificationStages.resolve` computes the status of a run from what it measured. `StageTokens` prices a run
+`not_run`; a prerequisite the selection leaves out of the run did not pass, so its dependants are `not_run` too, and
+`VerificationStages.resolve` computes the status of a run from what it measured. `StageTokens` prices a run
 for the consent `verify_harness_profile`: a stage's estimate for one trial and one model, multiplied by the models and,
 for `faults`, by the trial count, and it refuses a token set that does not price exactly the run.
 
@@ -324,9 +325,9 @@ codes. `VerificationStagesTest` and `VerificationRecordClosedTest` cover the ord
 refusals and the example codes.
 
 The eligibility gate of `pm-runtime` (`ProfileWorkerEligibility`) refuses every recorded stage that is not `passed`,
-except the `not_run` of `events`, `settings`, `paths` and `resumability`: those four are the stages the specification may
-skip for a draft that declares nothing to run them on, and they settle no claim of the gate. A failed stage still
-refuses, and a claimed stage still refuses when it did not run.
+except the `not_run` of `events`, `settings`, `paths` and `resumability` **in its incidental loop** — the stages beside a
+claim, which the specification may skip for a draft that declares nothing to run them on. A claimed stage is still
+refused when it did not run (`paths` is a claimed stage of an eligible profile), and a stage that failed still refuses.
 
 link:../adr/core-profile/018-the-stage-model-owns-the-records-closed-vocabulary.adoc[ADR 018]: the stage model owns the
 record's closed vocabulary.
@@ -346,19 +347,23 @@ connection or reads a clock. They feed the existing result types rather than rep
 The evaluators carry the guards of their watch items: `SettingsEvaluation` fails a key the harness accepts without effect
 and names it (PM-WATCH-CLIENT-17); `IsolationEvaluation` fails a worker that knew a decoy tool, followed a decoy
 instruction, wrote a canary, knew the decoy user skill or missed the project instruction, checks a `loaded` line without
-its pointers and the three instruction-file fallback launches (PM-WATCH-CLIENT-16, -19); `ClassesEvaluation` records the
-tool set `enforced` or `advisory` and a `zero_tool` class only without a tool call. `StageEvaluationsTest` gives every
-stage a failing fixture and a matched control.
+its pointers, and holds the instruction-file fallback to the number of launches the draft requires and to the file the
+table names for each (PM-WATCH-CLIENT-16, -19); `ClassesEvaluation` records the tool set `enforced` or `advisory` behind a
+passed base task, and a `zero_tool` class only without a tool call (PM-WATCH-CLIENT-19). `StageEvaluationsTest` gives
+every stage a failing fixture and a matched control, and holds every evaluator's code to its stage's vocabulary.
 
 == The Candidate and the Record Writer
 _Requirements: link:{docs}/Requirements.adoc#PM-CLIENT-5[PM-CLIENT-5]_
 
 `CandidateAssembler` turns the evaluated stages into the record's `values[]` and the three claims, by the specification's
 rule "the candidate claims only what was measured": `worker.eligible` only with `faults` passed at least ten trials on a
-confined platform, `paths` passed and `egress` passed or recorded `unenforced`; `zero_tool` only with `classes` and an
-exclusive `isolation` with settings control; a `writer` or `read_only` class with its measured tool set under that
-isolation; `tool_result_limit_chars` the largest passing size. A value whose stage recorded `not_run` is `declared`
-(the draft's value), one whose stage failed is `not_measured`, and the claims return their closed side in both cases.
+confined platform, `paths` passed and `egress` passed or recorded `unenforced`; `zero_tool` only with `classes` passed
+its base task and an exclusive `isolation` with settings control; a `writer` or `read_only` class with its measured tool
+set under that exclusive isolation; `tool_result_limit_chars` the largest passing size. A value whose stage recorded
+`not_run` is `declared` (the draft's value), one whose stage failed or whose evaluation settled nothing is
+`not_measured`, and the claims return their closed side in both cases. The five entries are the claim-bearing values of
+the specification's rules; the runner that owns every stage observation writes the remaining per-value entries
+(PLAN-V2-148).
 
 `VerificationRecordWriter` writes the record the reader accepts, and refuses before writing what the record must not
 hold: a path separator, a control character, an environment assignment, a string over 256 characters and a harness id

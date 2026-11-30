@@ -127,9 +127,17 @@ public final class UsageTurns {
                         difference(current.cacheCreationInputTokens(), previous.cacheCreationInputTokens()))
                 .reasoningTokens(difference(current.reasoningTokens(), previous.reasoningTokens()))
                 .toolUses(difference(current.toolUses(), previous.toolUses()))
-                .costUsd(current.costUsd())
+                .costUsd(cost(current.costUsd(), previous.costUsd()))
                 .unmeasuredReason(current.unmeasuredReason())
                 .build();
+    }
+
+    private static @Nullable BigDecimal cost(@Nullable BigDecimal current, @Nullable BigDecimal previous) {
+        if (current == null || previous == null) {
+            return current;
+        }
+        var difference = current.subtract(previous);
+        return difference.signum() < 0 ? BigDecimal.ZERO : difference;
     }
 
     private static Measurement difference(Measurement current, Measurement previous) {

@@ -41,7 +41,9 @@ import de.planmarshall.core.role.RoleClass;
  * an {@code enforced} tool set on {@code writer} or {@code read_only} only when the record measured the {@code classes}
  * and {@code isolation} stages that establish it. The record must be the one written for
  * this document: its {@code profile_digest} is compared with the canonical-JSON digest of the loaded profile. Beyond the
- * claim's own stages, every stage the record carries must be {@code passed}: a record that measured a failure anywhere
+ * claim's own stages, every stage the record carries must be {@code passed}, except the {@code not_run} of the four
+ * stages the specification may skip for a draft that declares nothing to run them on ({@code events}, {@code settings},
+ * {@code paths} and {@code resumability}): those settle no claim of the gate. A record that measured a failure anywhere
  * does not establish the profile's claims. A record written on another operating system or architecture refuses,
  * leaving the profile usable for detection and rendering but its harness ineligible for workers. A profile that makes
  * no claim ({@code eligible: false}, {@code zero_tool: null}, every tool set {@code advisory}) passes untouched.
@@ -98,9 +100,10 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
      * The stages the specification may record as {@code not_run} for a draft that declares nothing to run them on: the
      * stage {@code events} only for a draft whose {@code headless.events} is null, {@code settings} only for a draft
      * without inline settings or a harness switch, {@code resumability} only for a draft that declares no form, and
-     * {@code paths} only where the platform confines jobs. A stage that settles no claim of this gate is therefore not
-     * part of the "every recorded stage is passed" clause when it did not run (ADR core-profile/018); a stage that
-     * FAILED is refused as before, and a claimed stage is refused as before even when it did not run.
+     * {@code paths} only where the platform confines jobs. In the incidental loop — a stage the record carries beside the
+     * claim — a {@code not_run} of one of them is not a refusal, because the specification itself skipped the stage
+     * (ADR core-profile/018). A claimed stage is still refused when it did not run ({@code paths} is a claimed stage of an
+     * eligible profile), and a stage that FAILED is refused as before.
      */
     private static final Set<String> OPTIONAL_STAGES = Set.of("events", "settings", "paths", "resumability");
 
@@ -181,9 +184,9 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
      * refused when it has no record, when the record was written on another platform, when the record's digest is not
      * the digest of the profile, when an eligible claim rests on a platform without its operating system's confinement,
      * when a stage its claim rests on is absent from the record, when the {@code faults} stage ran fewer than ten trials,
-     * when the {@code egress} stage records unenforced egress the machine has not accepted, or when any recorded stage is
-     * not {@code passed}. The stages the claim itself rests on are examined first, so the refusal names the stage that
-     * decided the claim where one exists.
+     * when the {@code egress} stage records unenforced egress the machine has not accepted, or when a recorded stage is
+     * not {@code passed} and is not one of the four the specification may skip. The stages the claim itself rests on are
+     * examined first, so the refusal names the stage that decided the claim where one exists.
      *
      * @param profile  the profile whose claims are examined
      * @param platform the platform the runtime runs on

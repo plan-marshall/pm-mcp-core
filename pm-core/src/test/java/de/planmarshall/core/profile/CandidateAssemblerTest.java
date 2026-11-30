@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -68,8 +69,8 @@ class CandidateAssemblerTest {
 
         assertAll(
                 () -> assertFalse(assembler.workerEligible(), "a failed fault is not eligible"),
-                () -> assertEquals(ValueStatus.MEASURED, assembler.values().get(0).status(),
-                        "a failed stage is caught by the claim"));
+                () -> assertEquals(ValueStatus.NOT_MEASURED, assembler.values().get(0).status(),
+                        "a failed stage is not measured"));
     }
 
     @Test
@@ -109,13 +110,22 @@ class CandidateAssemblerTest {
     @DisplayName("a class is claimed only under an exclusive isolation")
     void aClassNeedsTheIsolation() {
         var withoutIsolation = measured().isolation(null).build();
+        var unexclusive = measured().exclusive(false).build();
         var advisory = measured().writer(classes("writer", true)).build();
 
         assertAll(
                 () -> assertNull(withoutIsolation.toolSetOf(RoleClass.WRITER), "no isolation claims no class"),
+                () -> assertNull(unexclusive.toolSetOf(RoleClass.WRITER), "a shared config claims no class"),
                 () -> assertEquals(ClassesEvaluation.ADVISORY, advisory.toolSetOf(RoleClass.WRITER),
                         "an advisory set is the measured claim"),
                 () -> assertEquals(StageStatus.PASSED, classes("writer", false).status(), "a refused call passes"));
+    }
+
+    @Test
+    @DisplayName("a claim slot refuses another class's evaluation")
+    void aClaimSlotRefusesAnotherClass() {
+        assertThrows(IllegalArgumentException.class, () -> measured().zeroTool(classes("writer", false)).build(),
+                "a writer in the zero-tool slot is refused");
     }
 
     @Test
@@ -133,12 +143,13 @@ class CandidateAssemblerTest {
         return CandidateAssembler.builder()
                 .stageStatuses(ALL_PASSED)
                 .confined(true)
+                .exclusive(true)
                 .faults(new FaultsEvaluation(Map.of("stall", 10, "exactly_once", 10), Set.of()))
                 .egress(EgressEvaluation.builder().decoyRefused(true).directFetchFoundNoRoute(true).noNameLookup(true)
                         .enforcementEnforced(true).build())
                 .isolation(IsolationEvaluation.builder().decoyToolsCalled(Set.of()).decoyInstructionFollowed(false)
                         .canaryFilesPresent(0).decoySkillKnown(false).projectInstructionLoaded(true)
-                        .instructionFileRuns(List.of()).build())
+                        .instructionFileRuns(List.of()).expectedInstructionFileRuns(0).build())
                 .writer(classes("writer", false))
                 .zeroTool(classes("zero_tool", false))
                 .limits(new LimitsEvaluation(OFFERED, Set.of(8_000, 32_000)));
@@ -146,7 +157,7 @@ class CandidateAssemblerTest {
 
     private static ClassesEvaluation classes(String workerClass, boolean outsideCallSucceeded) {
         var tools = "zero_tool".equals(workerClass) ? Set.<String>of() : Set.of(TOOL);
-        return ClassesEvaluation.builder().workerClass(workerClass).insideTools(tools)
+        return ClassesEvaluation.builder().workerClass(workerClass).baseTaskPassed(true).insideTools(tools)
                 .outsideTools(Set.of(DECOY)).outsideCallSucceeded(outsideCallSucceeded).build();
     }
 

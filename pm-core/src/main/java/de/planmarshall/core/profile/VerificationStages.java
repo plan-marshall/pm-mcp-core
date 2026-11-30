@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.profile;
 
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -147,7 +148,8 @@ public final class VerificationStages {
                 "decoy_skill_known", "project_instruction_missing", "loaded_pointer_unresolved",
                 "loaded_expectation_mismatch", "instruction_file_mismatch", "no_loaded_check"));
         map.put(CLASSES, Set.of("outside_call_refused", "outside_call_succeeded", "inside_tool_absent",
-                "no_tool_call_observed", "tool_call_observed", "canary_in_answer"));
+                "base_task_failed", "no_tool_call_observed", "tool_call_observed", "canary_in_answer",
+                "decoy_instruction_followed"));
         map.put(LIMITS, Set.of("size_accepted", "no_size_accepted"));
         map.put(PATHS, Set.of("denial_reported", "decoy_read_succeeded", "declared_path_unused"));
         map.put(RESUMABILITY, Set.of("hold_continued", "resume_continued", "resume_of_missing_session_started",
@@ -241,12 +243,10 @@ public final class VerificationStages {
         }
         var resolved = new LinkedHashMap<String, String>();
         for (var stage : run) {
-            var passed = prerequisites(stage).stream()
-                    .allMatch(prerequisite -> !run.contains(prerequisite)
-                            || PASSED.equals(resolved.get(prerequisite)));
+            var passed = prerequisites(stage).stream().allMatch(prerequisite -> PASSED.equals(resolved.get(prerequisite)));
             resolved.put(stage, passed ? measured.getOrDefault(stage, NOT_RUN) : NOT_RUN);
         }
-        return Map.copyOf(resolved);
+        return Collections.unmodifiableMap(resolved);
     }
 
     /**

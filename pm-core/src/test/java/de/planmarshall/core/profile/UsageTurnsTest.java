@@ -113,6 +113,32 @@ class UsageTurnsTest {
                 "the measured figure carries its name");
     }
 
+    @Test
+    @DisplayName("a running_total run differences the cost with the same clamp")
+    void runningTotalDifferencesTheCost() {
+        var withCost = UsagePointers.builder().inputTokens(INPUT).costUsd("/usage/cost_usd").build();
+        var first = lineWithCost(FIRST, "0.50");
+        var second = lineWithCost(FIRST + SECOND, "1.10");
+        var restarted = lineWithCost(FIRST / 2, "0.20");
+
+        var own = UsageTurns.ownFigures(withCost, Accumulation.RUNNING_TOTAL,
+                List.of(first, second, restarted), null);
+
+        assertAll(
+                () -> assertEquals(0, own.get(0).costUsd().compareTo(new BigDecimal("0.50")),
+                        "the first turn carries its own cost"),
+                () -> assertEquals(0, own.get(1).costUsd().compareTo(new BigDecimal("0.60")),
+                        "the second turn is the difference"),
+                () -> assertEquals(0, own.get(2).costUsd().signum(), "a restarted cost counts zero"));
+    }
+
+    private static JsonNode lineWithCost(long inputTokens, String cost) {
+        var usage = JsonNode.object(new LinkedHashMap<>(Map.of(
+                "input_tokens", JsonNode.integer(inputTokens),
+                "cost_usd", JsonNode.decimal(new BigDecimal(cost)))));
+        return JsonNode.object(Map.of("usage", usage));
+    }
+
     private static JsonNode line(long inputTokens) {
         var line = new LinkedHashMap<String, Object>();
         line.put("usage", Map.of("input_tokens", inputTokens));

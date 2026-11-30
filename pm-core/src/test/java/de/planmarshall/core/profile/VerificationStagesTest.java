@@ -102,12 +102,12 @@ class VerificationStagesTest {
     }
 
     @Test
-    @DisplayName("a prerequisite outside the run does not constrain a selected stage")
-    void prerequisiteOutsideTheRunDoesNotConstrain() {
+    @DisplayName("a selected stage whose prerequisite is outside the run is not_run")
+    void aPrerequisiteOutsideTheRunLeavesTheStageNotRun() {
         var resolved = VerificationStages.resolve(List.of("classes"),
                 Map.of("classes", VerificationStages.PASSED));
 
-        assertEquals(VerificationStages.PASSED, resolved.get("classes"), "a chosen subset is not refused");
+        assertEquals(VerificationStages.NOT_RUN, resolved.get("classes"), "the dependant did not run");
     }
 
     @Test

@@ -34,11 +34,15 @@ each returns its closed side — `false`, `null`, empty — when its stage did n
 `unenforced` recording is written to the record, and whether it admits a worker stays the eligibility gate's decision.
 
 `VerificationRecordWriter` writes the record the reader accepts, with the format version and the profile schema version
-unchanged (R13), and it refuses what the record must not hold before a byte is written: a string with a path separator, a
-control character, an environment assignment (`=`), a length over 256 characters, or a harness id outside its pattern is
-refused, never shortened or escaped into the record. The rule is a bound on every string, because the record's shape — a
-bare executable name, a closed id, a JSON Pointer, closed codes and figures — leaves no member a path, a host, a user, an
-environment value or model output can occupy without breaking one of the bounds.
+unchanged (R13), and it refuses what the record must not hold before a byte is written. What is enforced is a bound on
+every string: a path separator, a control character, an environment assignment (`=`), a length over 256 characters, a
+harness id outside its pattern, a start context on a stage other than `usage`, a start-context model outside
+`harness.models`, and a negative token count are refused, never shortened or escaped into the record. The rule is a bound
+on every string, because the record's shape — a bare executable name, a closed id, a JSON Pointer, closed codes and
+figures — leaves no member a path, a host, a user, an environment value or model output can occupy without breaking one
+of the bounds. A host name or a user name that happens to be a bounded token is indistinguishable from a legitimate value
+by shape alone; the record's shape is what bounds it, and `Tool` and `Platform` are built by the runner from the
+verification's own observation, never from the draft.
 
 == Alternatives Considered
 

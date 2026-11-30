@@ -16,9 +16,9 @@ import lombok.experimental.UtilityClass;
  * Verification: "the record holds no path, no host name, no user name, no environment value, and no model output").
  * <p>
  * The values come from a draft and from a harness output, both untrusted. A record string is therefore a bounded token of
- * the model-readable character set: no path separator, no control character, at most
+ * the model-readable character set: no path separator, no environment assignment, no control character, at most
  * {@value #MAX_TEXT} characters. Whatever breaks the bounds is refused, never shortened or escaped into the record, so a
- * path or a piece of model output never becomes a record member.
+ * path or a free text never becomes a record member.
  *
  * @since 0.1
  */
@@ -29,6 +29,9 @@ final class RecordTexts {
     static final int MAX_TEXT = 256;
 
     private static final int MAX_ID = 32;
+
+    /** The longest model id a record carries, the bound the metrics row applies. */
+    static final int MAX_MODEL = 128;
 
     /**
      * @param value the value
@@ -65,6 +68,24 @@ final class RecordTexts {
         if (value == null || value.isBlank() || value.length() > MAX_ID
                 || !value.matches("^[a-z][a-z0-9-]*$")) {
             throw new IllegalArgumentException("Not a harness id: " + value);
+        }
+        return value;
+    }
+
+    /**
+     * @param value the model id
+     * @return the value
+     * @throws IllegalArgumentException if the id is blank, over its bound, or carries a control character
+     */
+    static String model(String value) {
+        if (value == null) {
+            throw new NullPointerException("model");
+        }
+        if (value.isBlank() || value.length() > MAX_MODEL) {
+            throw new IllegalArgumentException("'model' must be 1 to %d characters".formatted(MAX_MODEL));
+        }
+        if (value.chars().anyMatch(character -> Character.isISOControl((char) character))) {
+            throw new IllegalArgumentException("'model' must carry no control character");
         }
         return value;
     }

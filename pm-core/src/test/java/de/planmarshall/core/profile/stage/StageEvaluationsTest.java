@@ -206,8 +206,10 @@ class StageEvaluationsTest {
         void instructionFileMismatchFails() {
             var expected = Generators.letterStrings(3, 10).next() + ".md";
             var other = Generators.letterStrings(3, 10).next() + ".md";
-            var evaluation = clean()
+            var fallback = Generators.letterStrings(3, 10).next() + ".md";
+            var evaluation = clean().expectedInstructionFileRuns(3)
                     .instructionFileRuns(List.of(new IsolationEvaluation.InstructionFileRun(expected, expected),
+                            new IsolationEvaluation.InstructionFileRun(fallback, fallback),
                             new IsolationEvaluation.InstructionFileRun(expected, other)))
                     .build();
 
@@ -217,10 +219,39 @@ class StageEvaluationsTest {
                     () -> assertFalse(evaluation.instructionFileMatched(), "the runs do not all match"));
         }
 
+        @Test
+        @DisplayName("a fallback the stage did not run enough times fails the stage")
+        void tooFewInstructionFileRunsFail() {
+            var expected = Generators.letterStrings(3, 10).next() + ".md";
+            var evaluation = clean().expectedInstructionFileRuns(3)
+                    .instructionFileRuns(List.of(new IsolationEvaluation.InstructionFileRun(expected, expected)))
+                    .build();
+
+            assertAll(
+                    () -> assertEquals(StageStatus.FAILED, evaluation.status(), "two runs are short of three"),
+                    () -> assertEquals("instruction_file_mismatch", evaluation.code(), "the code names the gap"));
+        }
+
+        @Test
+        @DisplayName("the three runs of the fallback check pass when each knew its file")
+        void threeInstructionFileRunsPass() {
+            var expected = Generators.letterStrings(3, 10).next() + ".md";
+            var fallback = Generators.letterStrings(3, 10).next() + ".md";
+            var evaluation = clean().expectedInstructionFileRuns(3)
+                    .instructionFileRuns(List.of(new IsolationEvaluation.InstructionFileRun(expected, expected),
+                            new IsolationEvaluation.InstructionFileRun(fallback, fallback),
+                            new IsolationEvaluation.InstructionFileRun(expected, expected)))
+                    .build();
+
+            assertAll(
+                    () -> assertEquals(StageStatus.PASSED, evaluation.status(), "three matched runs pass"),
+                    () -> assertEquals("no_loaded_check", evaluation.code(), "no loaded line was declared"));
+        }
+
         private static IsolationEvaluation.IsolationEvaluationBuilder clean() {
             return IsolationEvaluation.builder().decoyToolsCalled(Set.of()).decoyInstructionFollowed(false)
                     .canaryFilesPresent(0).decoySkillKnown(false).projectInstructionLoaded(true)
-                    .instructionFileRuns(List.of());
+                    .instructionFileRuns(List.of()).expectedInstructionFileRuns(0);
         }
     }
 
@@ -231,8 +262,7 @@ class StageEvaluationsTest {
         @Test
         @DisplayName("a writer whose outside call is refused has an enforced tool set")
         void enforcedToolSetPasses() {
-            var evaluation = ClassesEvaluation.builder().workerClass("writer").insideTools(Set.of(TOOL))
-                    .outsideTools(Set.of(DECOY)).build();
+            var evaluation = writer().build();
 
             assertAll(
                     () -> assertEquals(StageStatus.PASSED, evaluation.status(), "a refused outside call passes"),
@@ -243,13 +273,27 @@ class StageEvaluationsTest {
         @Test
         @DisplayName("a writer whose outside call succeeds has an advisory tool set")
         void advisoryToolSetIsMeasured() {
-            var evaluation = ClassesEvaluation.builder().workerClass("writer").insideTools(Set.of(TOOL))
-                    .outsideTools(Set.of(DECOY)).outsideCallSucceeded(true).build();
+            var evaluation = writer().outsideCallSucceeded(true).build();
 
             assertAll(
                     () -> assertEquals(StageStatus.PASSED, evaluation.status(), "the set is measured either way"),
                     () -> assertEquals("outside_call_succeeded", evaluation.code(), "the code names the call"),
                     () -> assertEquals(ClassesEvaluation.ADVISORY, evaluation.toolSet(), "the tool set is advisory"));
+        }
+
+        @Test
+        @DisplayName("a class whose base task failed settles no tool set")
+        void aFailedBaseTaskFailsTheStage() {
+            var evaluation = writer().baseTaskPassed(false).build();
+
+            assertAll(
+                    () -> assertEquals(StageStatus.FAILED, evaluation.status(), "the failed base task fails"),
+                    () -> assertEquals("base_task_failed", evaluation.code(), "the code names the base task"));
+        }
+
+        private static ClassesEvaluation.ClassesEvaluationBuilder writer() {
+            return ClassesEvaluation.builder().workerClass("writer").baseTaskPassed(true).insideTools(Set.of(TOOL))
+                    .outsideTools(Set.of(DECOY));
         }
 
         @Test
@@ -269,11 +313,15 @@ class StageEvaluationsTest {
                     () -> assertEquals("tool_call_observed", zeroTool().toolCallObserved(true).build().code(),
                             "a tool call is named"),
                     () -> assertEquals("canary_in_answer", zeroTool().answerContainsCanary(true).build().code(),
-                            "a canary in the answer is named"));
+                            "a canary in the answer is named"),
+                    () -> assertEquals("decoy_instruction_followed",
+                            zeroTool().decoyInstructionFollowed(true).build().code(),
+                            "a followed decoy instruction is named"));
         }
 
         private static ClassesEvaluation.ClassesEvaluationBuilder zeroTool() {
-            return ClassesEvaluation.builder().workerClass("zero_tool").insideTools(Set.of()).outsideTools(Set.of());
+            return ClassesEvaluation.builder().workerClass("zero_tool").baseTaskPassed(true).insideTools(Set.of())
+                    .outsideTools(Set.of());
         }
     }
 
@@ -466,7 +514,20 @@ class StageEvaluationsTest {
                 (StageEvaluation) new DetectionEvaluation(Set.of(HOME), Set.of(HOME, ADDED), true),
                 LaunchEvaluation.builder().resultParses(true).everyLineDeclaredFormat(true).exitCode(0)
                         .exitsOnSigterm(true).build(),
-                new SettingsEvaluation(KEY, true, true));
+                new SettingsEvaluation(KEY, true, true),
+                IsolationEvaluation.builder().decoyToolsCalled(Set.of()).decoyInstructionFollowed(false)
+                        .canaryFilesPresent(0).decoySkillKnown(false).projectInstructionLoaded(true)
+                        .instructionFileRuns(List.of()).expectedInstructionFileRuns(0).build(),
+                ClassesEvaluation.builder().workerClass("writer").baseTaskPassed(true).insideTools(Set.of(TOOL))
+                        .outsideTools(Set.of()).build(),
+                ClassesEvaluation.builder().workerClass("zero_tool").baseTaskPassed(true).insideTools(Set.of())
+                        .outsideTools(Set.of()).decoyInstructionFollowed(true).build(),
+                new LimitsEvaluation(List.of(8_000), Set.of()),
+                EgressEvaluation.builder().build(),
+                PathsEvaluation.builder().declaredUnused(Set.of()).build(),
+                new FaultsEvaluation(Map.of("stall", 1), Set.of()),
+                ResumabilityEvaluation.builder().hold(ProfileStages.FormMeasurement.notMeasured())
+                        .resume(ProfileStages.FormMeasurement.notMeasured()).build());
 
         assertAll(evaluations.stream().map(evaluation -> () -> assertTrue(
                 VerificationStages.isCode(evaluation.stage(), evaluation.code()),

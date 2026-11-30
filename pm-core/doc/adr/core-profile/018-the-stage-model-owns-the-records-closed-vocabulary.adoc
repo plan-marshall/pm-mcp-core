@@ -43,11 +43,11 @@ The vocabulary is the stage model's because the plan's evaluators write exactly 
 specification are members of their stages, and a specification that later enumerates its own list is corrected against
 this one, not the other way round.
 
-The stage `settings` settles no claim of the eligibility gate. A stage that settles no claim of the gate is not part of
-the "every recorded stage is passed" clause when it did **not run**: `ProfileWorkerEligibility` exempts a `not_run`
-`events`, `settings`, `paths` or `resumability` — the four stages the specification itself may skip for a draft that
-declares nothing to run them on — in its incidental loop only. A stage that **failed** is refused as before, and a
-**claimed** stage is refused as before even when it did not run.
+The stage `settings` settles no claim of the eligibility gate. In the gate's incidental loop — the stages a record
+carries beside the claim — a stage that did **not run** is exempt when the specification itself may skip it for a draft
+that declares nothing to run it on: `events`, `settings`, `paths` or `resumability`. A stage that **failed** is refused
+as before, and a **claimed** stage is refused as before even when it did not run (`paths` is a claimed stage of an
+eligible profile).
 
 == Alternatives Considered
 

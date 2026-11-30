@@ -99,11 +99,13 @@ class StageTokensTest {
     }
 
     @Test
-    @DisplayName("the priced set is the run's own")
+    @DisplayName("the priced set is the run's own stages and figures")
     void thePricedSetIsTheRunsOwn() {
         var tokens = StageTokens.of(List.of("identity", "launch"), 1, MODEL);
+        var expected = Map.of("identity", StageTokens.estimateOf("identity"),
+                "launch", StageTokens.estimateOf("launch"));
 
-        assertTrue(tokens.prices(tokens.stageTokens()), "the run prices itself");
+        assertTrue(tokens.prices(expected), "the run prices its own stages");
     }
 
     @Test

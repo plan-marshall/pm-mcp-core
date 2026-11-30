@@ -11,14 +11,17 @@ package de.planmarshall.core.profile.recorded;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import de.planmarshall.core.profile.ProfileRefusal;
 import de.planmarshall.core.profile.UsageTurns;
 import de.planmarshall.core.store.UsagePointers;
 
@@ -40,10 +43,29 @@ class RecordedOutputsTest {
             "usage-acme-running-total.json");
 
     @Test
-    @DisplayName("every fixture is labelled synthetic")
+    @DisplayName("every fixture that is present is labelled synthetic")
     void everyFixtureIsSynthetic() {
         assertAll(FIXTURES.stream().map(name -> () -> assertTrue(RecordedOutput.read(name).synthetic(),
                 "the fixture says it is synthetic: " + name)));
+    }
+
+    @Test
+    @DisplayName("a fixture without the label is refused")
+    void aFixtureWithoutTheLabelIsRefused() {
+        var document = """
+                {
+                  "format_version": 1,
+                  "harness": "acme-cli",
+                  "harness_version": "1.0.0",
+                  "stage": "usage",
+                  "accumulation": "per_turn",
+                  "result_pointer": null,
+                  "lines": []
+                }
+                """.getBytes(StandardCharsets.UTF_8);
+
+        assertThrows(ProfileRefusal.class, () -> RecordedOutput.parse(document, "unlabelled.json"),
+                "a fixture without the label is refused");
     }
 
     @Test
@@ -77,15 +99,12 @@ class RecordedOutputsTest {
     }
 
     @Test
-    @DisplayName("the repeated evaluation over a fixture agrees with itself")
-    void theRepeatedEvaluationAgrees() {
+    @DisplayName("the recorded window of a fixture is the parser's own figures")
+    void theRecordedWindowIsTheParsersFigures() {
         var fixture = RecordedOutput.read("usage-acme-per-turn.json");
 
-        var first = UsageTurns.figures(UsageTurns.row(POINTERS, fixture.accumulation(), fixture.lines(),
-                fixture.resultPointer()));
-        var second = UsageTurns.figures(UsageTurns.row(POINTERS, fixture.accumulation(), fixture.lines(),
-                fixture.resultPointer()));
+        var own = UsageTurns.ownFigures(POINTERS, fixture.accumulation(), fixture.lines(), fixture.resultPointer());
 
-        assertEquals(first, second, "two evaluations of one fixture agree");
+        assertEquals(3, own.size(), "the result line is excluded from the window");
     }
 }

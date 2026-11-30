@@ -56,13 +56,14 @@ import de.planmarshall.core.role.RoleClass;
  * @param readOnly      the evaluated stage {@code classes} of the {@code read_only} class; {@code null}
  * @param zeroTool      the evaluated stage {@code classes} of the {@code zero_tool} class; {@code null}
  * @param limits        the evaluated stage {@code limits}; {@code null} when it did not run
+ * @param exclusive     {@code mcp_config.exclusive} of the profile, which every class claim of the specification rests on
  * @since 0.1
  */
 @Builder
 public record CandidateAssembler(Map<String, String> stageStatuses, boolean confined, @Nullable FaultsEvaluation faults,
 @Nullable EgressEvaluation egress, @Nullable IsolationEvaluation isolation,
 @Nullable ClassesEvaluation writer, @Nullable ClassesEvaluation readOnly, @Nullable ClassesEvaluation zeroTool,
-@Nullable LimitsEvaluation limits) {
+@Nullable LimitsEvaluation limits, boolean exclusive) {
 
     /** The trials the stage {@code faults} needs before an eligible claim may rest on it. */
     public static final int MINIMUM_FAULTS_TRIALS = 10;
@@ -86,6 +87,16 @@ public record CandidateAssembler(Map<String, String> stageStatuses, boolean conf
                 throw new IllegalArgumentException("Not a stage status: " + entry.getValue());
             }
         }
+        requireClass(writer, RoleClass.WRITER);
+        requireClass(readOnly, RoleClass.READ_ONLY);
+        requireClass(zeroTool, RoleClass.ZERO_TOOL);
+    }
+
+    private static void requireClass(@Nullable ClassesEvaluation evaluation, RoleClass roleClass) {
+        if (evaluation != null && !roleClass.wireName().equals(evaluation.workerClass())) {
+            throw new IllegalArgumentException(
+                    "A '%s' claim carries the '%s' class".formatted(roleClass.wireName(), evaluation.workerClass()));
+        }
     }
 
     /**
@@ -99,7 +110,7 @@ public record CandidateAssembler(Map<String, String> stageStatuses, boolean conf
 
     /** @return whether the candidate may claim a runnable {@code zero_tool} class */
     public boolean zeroToolRunnable() {
-        return zeroToolMeasureable() && classesPassed(zeroTool);
+        return exclusive && zeroToolMeasureable() && classesPassed(zeroTool);
     }
 
     /**
@@ -109,7 +120,7 @@ public record CandidateAssembler(Map<String, String> stageStatuses, boolean conf
      */
     public @Nullable String toolSetOf(RoleClass roleClass) {
         var evaluation = roleClass == RoleClass.WRITER ? writer : roleClass == RoleClass.READ_ONLY ? readOnly : null;
-        if (evaluation == null || !classesPassed(evaluation) || !isolationMeasured()) {
+        if (!exclusive || evaluation == null || !classesPassed(evaluation) || !isolationMeasured()) {
             return null;
         }
         return evaluation.toolSet();
@@ -132,11 +143,14 @@ public record CandidateAssembler(Map<String, String> stageStatuses, boolean conf
      */
     public List<CandidateValue> values() {
         var values = new ArrayList<CandidateValue>();
-        values.add(value(ELIGIBLE, VerificationStages.FAULTS, faults == null ? null : faults.code(),
+        values.add(value(ELIGIBLE, VerificationStages.FAULTS, eligibleSettled(),
+                faults == null ? null : faults.code(),
                 faults == null ? Map.of() : Map.of("trials", (long) faults.minimumTrials())));
-        values.add(value(ZERO_TOOL, VerificationStages.CLASSES, codeOf(zeroTool), Map.of()));
-        values.add(value("/headless/classes/writer/tool_set", VerificationStages.CLASSES, codeOf(writer), Map.of()));
-        values.add(value("/headless/classes/read_only/tool_set", VerificationStages.CLASSES, codeOf(readOnly), Map.of()));
+        values.add(value(ZERO_TOOL, VerificationStages.CLASSES, classesPassed(zeroTool), codeOf(zeroTool), Map.of()));
+        values.add(value("/headless/classes/writer/tool_set", VerificationStages.CLASSES, classesPassed(writer),
+                codeOf(writer), Map.of()));
+        values.add(value("/headless/classes/read_only/tool_set", VerificationStages.CLASSES, classesPassed(readOnly),
+                codeOf(readOnly), Map.of()));
         values.add(limit());
         return List.copyOf(values);
     }
@@ -153,6 +167,12 @@ public record CandidateAssembler(Map<String, String> stageStatuses, boolean conf
         return zeroTool != null && zeroTool.zeroTool() && isolationMeasured();
     }
 
+    /** @return whether the stages that settle {@code worker.eligible} all passed, whatever the claim's own conditions */
+    private boolean eligibleSettled() {
+        return faults != null && faults.passed() && stagePassed(VerificationStages.PATHS)
+                && stagePassed(VerificationStages.EGRESS) && egress != null && egress.passed();
+    }
+
     private boolean classesPassed(@Nullable ClassesEvaluation evaluation) {
         return evaluation != null && stagePassed(VerificationStages.CLASSES) && evaluation.passed();
     }
@@ -166,12 +186,13 @@ public record CandidateAssembler(Map<String, String> stageStatuses, boolean conf
         return evaluation == null ? null : evaluation.code();
     }
 
-    private CandidateValue value(String pointer, String stage, @Nullable String code, Map<String, Long> figures) {
+    private CandidateValue value(String pointer, String stage, boolean settled, @Nullable String code,
+            Map<String, Long> figures) {
         var status = stageStatuses.getOrDefault(stage, VerificationStages.NOT_RUN);
         if (VerificationStages.NOT_RUN.equals(status)) {
             return CandidateValue.builder().pointer(pointer).status(ValueStatus.DECLARED).figures(Map.of()).build();
         }
-        if (!VerificationStages.PASSED.equals(status)) {
+        if (!VerificationStages.PASSED.equals(status) || !settled) {
             return CandidateValue.builder().pointer(pointer).status(ValueStatus.NOT_MEASURED).code(code)
                     .figures(Map.of()).build();
         }

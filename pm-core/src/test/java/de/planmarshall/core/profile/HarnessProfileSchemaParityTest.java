@@ -36,7 +36,9 @@ import de.planmarshall.core.SchemaResource;
  * {@code headless.inline_settings} and {@code headless.loaded} (owned by the {@code client-profile-measured-values}
  * package) and {@code headless.readable_paths} (owned by the
  * {@code job-confinement-and-environment} package).
- * {@code headless.usage.accumulation} is implemented (PLAN-V2-147), so the usage block is the file's whole member set. The
+ * {@code headless.usage.accumulation} is implemented (PLAN-V2-147), and the deviation that remains in the usage block is a
+ * requiredness one: the file requires {@code accumulation} and the validator accepts a document without it, because the
+ * five shipped documents of {@code pm-api} omit it (ADR core-profile/020). The
  * usage member {@code model} is implemented beside the
  * seven figures. The id member is no longer a deviation: the validator's
  * canonical member is the file's {@code harness_id}, and the {@code client_id} of a document written before the rename
@@ -163,12 +165,16 @@ class HarnessProfileSchemaParityTest {
     }
 
     @Test
-    @DisplayName("the accumulation is optional because the shipped documents omit it")
+    @DisplayName("the accumulation is required by the file and optional for the shipped documents")
     void accumulationIsOptional() {
         var withoutAccumulation = ProfileFixtures.valid().remove("/headless/usage/accumulation").bytes();
         var wrongAccumulation = ProfileFixtures.valid().set("/headless/usage/accumulation", "per_request").bytes();
+        var usage = SchemaResource.object(SchemaResource.object(SchemaResource.object(
+                SchemaResource.load(SCHEMA).get("properties")).get("headless")).get("properties")).get("usage");
+        var required = new TreeSet<>(names(SchemaResource.array(SchemaResource.object(usage).get("required"))));
 
         assertAll(
+                () -> assertTrue(required.contains("accumulation"), "the file requires the accumulation"),
                 () -> assertDoesNotThrow(() -> ProfileValidator.validate(withoutAccumulation,
                                 "profiles/acme-cli.json", ProfileRules.none()),
                         "a document without the member is accepted"),

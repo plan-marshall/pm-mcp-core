@@ -416,7 +416,8 @@ public final class ProfileStages {
      * <p>
      * The window is computed by {@link UsageTurns}: the final result line is excluded, a {@code running_total} profile is
      * turned into each turn's own figures, and a total that restarts counts {@code 0}. The comparison is field by field
-     * against the harness's own record, so a figure that differs fails the stage.
+     * against the harness's own record, so a figure that differs fails the stage; a declared pointer that resolves on no
+     * line of the window fails it too.
      *
      * @param profile       the effective profile
      * @param turns         the parsed turn lines of the harness output, in their order
@@ -454,8 +455,12 @@ public final class ProfileStages {
             }
             var number = figureValue(row, figure);
             if (number.isEmpty()) {
-                figures.put(figure, UsageStatus.MISSING);
-                continue;
+                if (COST_USD.equals(figure)) {
+                    figures.put(figure, UsageStatus.MISSING);
+                    continue;
+                }
+                throw ProfileRefusal.invalid(profile.harnessId() + PROFILE_SUFFIX, "/headless/usage/" + figure,
+                        "the declared pointer of '%s' does not resolve on the window".formatted(figure));
             }
             var recorded = harnessRecord.get(figure);
             if (recorded != null && recorded.compareTo(number.get()) != 0) {

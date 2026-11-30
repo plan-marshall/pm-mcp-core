@@ -89,14 +89,11 @@ public record StageTokens(Map<String, Long> perStage, int trials, List<String> m
      * @param trials the trials per fault the run repeats a trial stage
      * @param models the models the run uses
      * @return the expected tokens of the run
-     * @throws IllegalArgumentException if the stage list is empty, a stage is unknown or named twice, the trial count is
-     *                                  below {@value #MINIMUM_TRIALS}, or the run names no model
+     * @throws IllegalArgumentException if a stage is unknown or named twice, the trial count is below
+     *                                  {@value #MINIMUM_TRIALS}, or the run names no model
      */
     public static StageTokens of(List<String> stages, int trials, List<String> models) {
         var run = VerificationStages.select(stages);
-        if (run.isEmpty()) {
-            throw new IllegalArgumentException("A verification prices at least one stage");
-        }
         var priced = new LinkedHashMap<String, Long>();
         for (var stage : run) {
             var perTrial = STAGE_ESTIMATE.get(stage);

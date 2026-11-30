@@ -80,6 +80,16 @@ class ProfileStagesUsageTest {
                         "an undeclared figure is missing"));
     }
 
+    @Test
+    @DisplayName("a declared pointer that resolves on no line fails the stage")
+    void anUnresolvedPointerFailsTheStage() {
+        var turns = List.of(ProfileFixtures.node(Map.of("usage", Map.of("input_tokens", FIRST))));
+
+        assertThrows(ProfileRefusal.class,
+                () -> ProfileStages.usage(profile(), turns, Map.of(), List.of()),
+                "the undeclared output pointer fails the stage");
+    }
+
     private static LoadedProfile profile() {
         var bytes = ProfileFixtures.validBytes();
         var tree = ProfileValidator.validate(bytes, "profiles/acme-cli.json", ProfileRules.none());
