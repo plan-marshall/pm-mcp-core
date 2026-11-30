@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalInt;
@@ -444,7 +445,7 @@ class StageEvaluationsTest {
 
         /** The whole matrix at ten trials, derived from the stage's own list. */
         private static Map<String, Integer> matrix() {
-            var faults = new java.util.LinkedHashMap<String, Integer>();
+            var faults = new LinkedHashMap<String, Integer>();
             for (var fault : FaultsEvaluation.MATRIX) {
                 faults.put(fault, 10);
             }
