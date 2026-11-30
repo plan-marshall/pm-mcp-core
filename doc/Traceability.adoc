@@ -460,21 +460,34 @@ that emits a frame at every interval after the start that falls before the answe
 the selection from the calling connection's `connection.progress_resets_timeout` and the request's progress token, where
 a qualifying `pm_build` takes the progress upper bound and a `pm_wait` keeps its bounded window. Not implemented yet:
 the binding of `pm_wait` and `pm_build`, the relay's `notifications/progress` sender, cancellation, and the
-representations of a job; the liveness guarantee's bounds of the awaiting primitives with their registry test
-(link:plans/awaiting-bounds.adoc[`awaiting-bounds`]); the stall-watched CI and analysis waits of the finalize pipeline
+representations of a job; the stall-watched CI and analysis waits of the finalize pipeline
 with the hold `overdue` they reach (link:plans/stall-clocks-and-overdue-waits.adoc[`stall-clocks-and-overdue-waits`],
 link:plans/finalize-pipeline-and-merge.adoc[`finalize-pipeline-and-merge`]); the open verifier gaps of the guarantee,
 link:implementation-watch/workflow-dsl.adoc#PM-WATCH-DSL-1[PM-WATCH-DSL-1],
 link:implementation-watch/workflow-dsl.adoc#PM-WATCH-DSL-4[PM-WATCH-DSL-4] and
-link:implementation-watch/workflow-dsl.adoc#PM-WATCH-DSL-5[PM-WATCH-DSL-5], which no package owns yet): link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/ModelWait.java[ModelWait],
+link:implementation-watch/workflow-dsl.adoc#PM-WATCH-DSL-5[PM-WATCH-DSL-5], which no package owns yet;
+the bounds of the registered primitives of the product, which the assembly `plan-marshall-mcp` declares and checks with
+`AwaitingBoundsCheck` over its own registry
+(link:implementation-watch/workflow-dsl.adoc#PM-WATCH-DSL-49[PM-WATCH-DSL-49])):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/ModelWait.java[ModelWait],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/WaitSelection.java[WaitSelection],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/ConnectionSettings.java[ConnectionSettings],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/WaitSettings.java[WaitSettings],
-link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/ModelCall.java[ModelCall]
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/ModelCall.java[ModelCall],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/BoundSource.java[BoundSource],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/AwaitingBound.java[AwaitingBound],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/AwaitingBounds.java[AwaitingBounds],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/AwaitingBoundsTable.java[AwaitingBoundsTable],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/AwaitingBoundsCheck.java[AwaitingBoundsCheck],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/BoundViolation.java[BoundViolation]
 
-Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/ModelWaitTest.java[ModelWaitTest]
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/ModelWaitTest.java[ModelWaitTest],
+link:../pm-core/src/test/java/de/planmarshall/core/spi/AwaitingBoundsCheckTest.java[AwaitingBoundsCheckTest],
+link:../pm-core/src/test/java/de/planmarshall/core/spi/SpiVocabularyTest.java[SpiVocabularyTest]
 
 Documentation: link:../pm-workflow/doc/developer/workflow-engine.adoc#_waits_held_by_a_model[Workflow Engine Developer Guide § Waits Held by a Model],
+link:../pm-core/doc/developer/core-spi.adoc#bounds-of-awaiting-primitives[`core.spi` Developer Guide § The Bounds of the Awaiting Primitives],
+link:../pm-core/doc/adr/core-spi/019-the-bound-of-an-awaiting-primitive-is-a-row-of-one-table.adoc[ADR core-spi/019],
 link:../pm-workflow/doc/adr/workflow-engine/012-model-waits-selected-from-the-connection-profile-and-token.adoc[ADR workflow-engine/012]
 
 [#PM-WF-10]

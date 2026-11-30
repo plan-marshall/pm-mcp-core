@@ -1,0 +1,150 @@
+= ADR 019: The Bound of an Awaiting Primitive Is a Row of One Table
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-11-29
+
+== Context
+
+The specification gives every awaiting primitive a listed bound: _Timeouts & Budgets § Bounds of Awaiting
+Primitives_ names a closed list of bound sources, a table whose rows are primitive groups — primitives that wait
+alike share one — and a registry test that pins that every registered primitive with an awaited event other than
+`NONE` has a row and that no row is unbounded. The starting state of the code is half of that contract: `AwaitedEvent`
+with its constants, `Primitive.awaitedEvent()`, and `PrimitiveRegistry`, which refuses a primitive that declares no
+awaited event with `MISSING_AWAITED_EVENT`. Nothing declared a bound.
+
+The package text carried the open question of where the bound lives: a method of `Primitive`, or a table keyed by
+primitive group. The rows of the specification's table are grouped, and a bound declared on one primitive could not be
+checked against a row the specification states for a group.
+
+The operator decided on 2026-11-28 (epic `pm-mcp-core-m2-m4-v2`, L1): "the bound of an awaiting primitive is declared in
+one table keyed by primitive group". The open question is answered and is not reopened here.
+
+A second question was open and is answered here: do the rows of the product — the fourteen rows of the specification's
+table — live in `pm-core`, or does `pm-core` hold the type and the check while the assembly declares the rows beside its
+primitives? The operator answered on 2026-11-29 in this plan: the type and the check only.
+
+== Decision
+
+`pm-core` holds the type of the declaration and the check; the rows are the assembly's.
+
+* `BoundSource` is the closed list of where the bound of a wait comes from, one constant per source of the
+  specification's list, in its order, each stating in its Javadoc what the bound comes from and whether it is a bound at
+  all. `COUNTER` and `DEADLINE` name the counter or the key they read (`requiresName()`); every other source is a source
+  without a name.
+* `AwaitingBound` is one reference to a `BoundSource` with the name it may take; the name is `@Nullable`, never an
+  `Optional`.
+* `AwaitingBounds` is one row: the primitive group, the events the group waits for, one or more bound references, the
+  hold a `STALL_WATCHED` row names, and the text of what happens at the bound. It has five components, so it carries
+  `@Builder`; `group`, the events, the bounds and the text are required, the hold may be absent.
+* `AwaitingBoundsTable` is the immutable table of one assembly keyed by group: `find(group)` answers an `Optional`, and
+  a second row for one group is refused with an `IllegalArgumentException`, so a group's primitives never disagree about
+  where the bound of their wait comes from.
+* `AwaitingBoundsCheck.check(registry, table, groupByPrimitiveId)` returns the violations as `BoundViolation` values,
+  the precedent of the content validators (ADR `core-spi/002`), never as an exception; the one thing it throws for is an
+  internal invariant of the registry it reads (an id `ids()` lists and `find` cannot resolve), which no declaration of a
+  primitive can produce and which is therefore no bound violation. It reads the primitives through
+  `PrimitiveRegistry.find` and `ids` and the event through `Primitive.awaitedEvent()`, so neither `Primitive` nor
+  `PrimitiveRegistry` is changed. It returns an empty list for a registry whose awaiting primitives are all bounded, and
+  a primitive whose awaited event is `NONE` needs no group and no row.
+* `BoundViolation.Reason` is the closed list of what a row or an assignment can violate: an awaiting primitive without a
+  group, a group without a row, a row without a source, a `STALL_WATCHED` row without a hold, a named source without its
+  name, and an awaited event that is not one of the events of the row. A violation names the primitive id where it is
+  about a primitive and the group where it is about a row.
+
+Two questions the specification leaves open are decided with this shape:
+
+* *The check requires the primitive's awaited event to be one of the row's events.* The table has the column "Awaited
+  event", and a row is for primitives that wait alike; a primitive whose event the row does not list sits in a group it
+  does not wait alike with, which is what `EVENT_OUTSIDE_ROW` names. "The registered primitives are the authority on
+  which rows are needed" is the guard's statement, and this check is that guard's per-primitive reading.
+* *A row that is not `STALL_WATCHED` may name a hold, and the check accepts it.* Only a `STALL_WATCHED` row is required
+  to name one; a hold on another row is redundant, not contradictory, and the specification says nothing that forbids
+  it. `AwaitingBoundsCheckTest` pins the acceptance.
+
+*How the fourteen rows of the specification's table are expressible with this row.* The row carries several events, and
+several sources, of which a counter or a deadline names its key and the other sources are unnamed. Every one of the
+fourteen rows is expressible:
+
+[cols="1,3,3",options="header"]
+|===
+|Row |What the row needs |How the record carries it
+
+|1 |`JOB_SETTLED`, `job budget` |one event, one unnamed `JOB_BUDGET` bound
+|2 |`JOB_SETTLED`, `holder lease` |one event, one unnamed `HOLDER_LEASE` bound
+|3 |`TASK_SETTLED` and `MODEL_SUBMIT`, `job budget` and `counter re_offers` |two events, an unnamed `JOB_BUDGET` and
+`COUNTER` named `re_offers`
+|4 |`TASK_SETTLED`, `deadline vote_wait_seconds` |one event, `DEADLINE` named `vote_wait_seconds`
+|5 |`QUESTION_ANSWER` and `TIME`, two named deadlines |two events, `DEADLINE` named `questions.hold_seconds` and
+`DEADLINE` named `questions.resume_within_seconds`
+|6 |`JOB_SETTLED`, `stall-watched`, the hold `overdue` |one event, one unnamed `STALL_WATCHED` bound, the hold `overdue`
+|7 |`JOB_SETTLED` and `TIME`, a deadline of the rate window and of the re-review timeout, `counter attempt_ceiling` |two
+events, two `DEADLINE` bounds both named by the anchor `review-bot-windows`, `COUNTER` named `attempt_ceiling`
+|8 |`JOB_SETTLED`, a deadline of the queue's stall clock and `counter watch_restarts` |one event, `DEADLINE` named by the
+anchor `merge-queue-wait`, `COUNTER` named `watch_restarts`
+|9 |`JOB_SETTLED`, `holder lease` |one event, one unnamed `HOLDER_LEASE` bound
+|10 |`TIME` and `EXTERNAL_STATE`, a deadline of the backoff, a counter of the rule, and `operator` |two events,
+`DEADLINE` named by the anchor `server-retry-backoff`, three `COUNTER` bounds named by the anchors `server-rule-retry`,
+`condition-budget` and `retry-budget`, and an unnamed `OPERATOR` bound
+|11 |`EXTERNAL_STATE`, `job budget` and a counter of the retry wait |one event, an unnamed `JOB_BUDGET` and a `COUNTER`
+named by the anchor `server-rule-retry`
+|12 |`JOB_SETTLED`, `deadline prerequisite_wait_seconds` |one event, `DEADLINE` named `prerequisite_wait_seconds`
+|13 |`OPERATOR_ACT`, `QUESTION_ANSWER` and `OPERATOR_WAIVER`, `operator` |three events, one unnamed `OPERATOR` bound
+|14 |`JOB_SETTLED` and `OPERATOR_ACT`, `resident` |two events, one unnamed `RESIDENT` bound
+|===
+
+Where a cell of the specification names a deadline or a counter by a link rather than by the key itself, the row names
+the anchor the cell links: the name field carries the specification's key where the cell gives one ("`deadline <key>`: an
+instant or span of this specification, named by its key"), and the section anchor the cell links where it gives none —
+row 7 names the one anchor `review-bot-windows` for its two deadlines. The field therefore carries the specification's
+own name for the value, or the name of the section that states it, never an invented one.
+
+== Alternatives Considered
+
+*A method of `Primitive` (`awaitedBound()` or a bound component in its declarations).* Not taken: the rows are grouped,
+not one per primitive, and a primitive would then carry a declaration the registry cannot check against the rows the
+specification states for a group. It would also change `Primitive` for every implementer of the SPI, the assembly's
+primitives included, for one declaration that is not the primitive's own.
+
+*The rows of the product in `pm-core`.* Not taken: the groups are the assembly's grouping of its own primitives, so the
+rows belong where the primitives are registered; the operator's words name the table, the closed list and the test as
+what this repository holds. `pm-core` therefore holds no rows class, no resource and no parity test against the
+specification's table; the assembly owes them.
+
+*A refusal as an exception instead of violations as values.* Not taken: the content validators of the same package report
+each violation as a value (ADR `core-spi/002`), so a caller names its cause instead of catching an exception, and the
+check can report all violations of one registry rather than the first.
+
+*A table that reports a duplicate group as a violation instead of refusing it.* Not taken: two rows for one group make
+the table itself ambiguous, which is a defect of the declaration, not a property of a primitive's bound; the constructor
+refuses it, and `AwaitingBoundsCheckTest` pins the refusal.
+
+== Consequences
+
+* `Primitive` and `PrimitiveRegistry` are unchanged; the awaited event stays the only bound-related declaration of a
+  primitive, and the check reads what they already expose.
+* The assembly `plan-marshall-mcp` owes three things, none of them built here: a group for each registered primitive
+  with an awaited event other than `NONE`, the rows of its table, and a run of `AwaitingBoundsCheck` over its own
+  registry in its tests. Until it does, PM-WATCH-DSL-49's guard has no registry to run over, and the item keeps that
+  remainder.
+* A row no primitive is assigned to is not a violation. The registered primitives decide which rows are needed; a spare
+  row is a declaration ahead of its primitive, not an unbounded wait.
+* `cui-test-generator` supplies the group names, the counter and deadline names and the at-bound text of the tests; the
+  source names, the events and the violation reasons are contracts and stay literals in the tests.
+* A later plan that makes a `stall-watched` row's hold a typed value (`stall-clocks-and-overdue-waits`) reads the
+  `hold` component of `AwaitingBounds` and does not change this decision.
+
+== Source
+
+* The operator's decision of 2026-11-28 (L1) and the answer of 2026-11-29, both in the epic
+  `pm-mcp-core-m2-m4-v2`
+* Pull request of the plan `PLAN-V2-218` (`feature/v2-218-awaiting-bounds-table`)
+* The work package link:https://github.com/plan-marshall/pm-mcp-core/blob/0a47c6ca/doc/plans/awaiting-bounds.adoc[`awaiting-bounds`],
+  which this change folds into this ADR, the developer guide and PM-WATCH-DSL-49
+* link:../../../../doc/specification/timeouts/01-job-budgets-and-waits.adoc#awaiting-bounds[Timeouts & Budgets § Bounds of Awaiting Primitives]
+* link:../../../../doc/specification/workflow-dsl/04-ast-node-model.adoc#liveness-guarantee[Workflow DSL § Liveness Guarantee]
