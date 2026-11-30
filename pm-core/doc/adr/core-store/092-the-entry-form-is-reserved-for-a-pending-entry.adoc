@@ -1,0 +1,59 @@
+= ADR 092: The Entry Form Is Reserved for a Pending Entry, Not a Plan, Epic or Mailbox
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-11-30
+
+== Context
+
+The question reader `QuestionLogRecordReader` resolves a `ReadRequest` scope id to one store. The id grammar of a
+project, plan and epic (`LockKey.IDENTIFIER`, `[a-z0-9][a-z0-9-]{1,62}[a-z0-9]`) also admits an entry id
+(`ent-` and 8 to 32 lower-case hexadecimal digits, `EntryId.FORM`), because the shared `identifier` check is applied to
+a plan, an epic, a mailbox and an onboarding entry alike. At the head the reader tried the plan and epic directories
+before the entry id, so a plan directory named like an entry id shadowed the pending entry of the same id: a read of
+`ReadRequest.ofEntry` answered `Unreadable` with "the question ... is not in the log" instead of the entry's record.
+ADR `runtime-question/001` stated the entry is tried first "because its grammar is disjoint from theirs", a premise the
+shared grammar refuted.
+
+== Decision
+
+The entry form is reserved for a pending entry, and the reader tries the entry first:
+
+* `LockKey.plan`, `LockKey.epic` and `LockKey.mailbox` refuse an id that parses as an `EntryId` with
+  `IllegalArgumentException`, as they refuse an id outside the grammar. The shared `identifier` check keeps the entry
+  form for `LockKey.onboardingEntry`, so the two id spaces are disjoint without a second grammar.
+* `JournalScope.plan` and `JournalScope.epic` call those factories first, so they refuse the entry form too.
+* `QuestionLogRecordReader.resolve` parses the entry id before it builds the plan and epic scopes, so an entry address
+  reads the pending entry's `questions.jsonl` (`QuestionLog.ofEntry`).
+
+== Alternatives Considered
+
+1. *Resolve the entry first, change no grammar.*
+_Not taken_: a plan whose id has the entry form stays creatable and is then unreachable through the reader, so the
+collision is hidden instead of removed and ADR `runtime-question/001` keeps a "disjoint" justification the grammar does
+not have.
+
+2. *Reserve every id beginning with `ent-`, as `baseline-` is reserved.*
+_Not taken_: it refuses slugs that collide with nothing (a plan slug `ent-anything` that is no entry id), a wider
+refusal than the shape that collides.
+
+== Consequences
+
+* A plan, epic or mailbox id of the entry form is refused where the identifier grammar is applied; no plan can be
+  created that the question reader cannot reach.
+* The assembly `plan-marshall-mcp` owes the same refusal in its plan-id derivation, as it already refuses `baseline-`;
+  this repository names it in the landing message and does not change the assembly.
+* The order and the disjointness now agree with ADR `runtime-question/001`, which is amended with a stamp.
+
+== Source
+
+* `.plan/orchestrator/pm-mcp-core-m2-m4-v2/plans/PLAN-V2-216-job-package-closeout.md` (deliverable 2, answer A)
+* `pm-core/src/main/java/de/planmarshall/core/store/LockKey.java`
+* `pm-runtime/src/main/java/de/planmarshall/runtime/question/QuestionLogRecordReader.java`
+* `doc/specification/identifiers/01-general-rules-and-registry.adoc` (`plan_id`, `epic_id`)
+* `doc/specification/phase-workflows/01-planning-phases-1-2.adoc` (Plan ID Derivation & Phantom-ID Refusal Guard)

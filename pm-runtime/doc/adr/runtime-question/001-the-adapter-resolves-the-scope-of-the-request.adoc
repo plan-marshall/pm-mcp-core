@@ -3,11 +3,14 @@
 
 == Status
 
-Accepted
+Accepted; amended by PLAN-V2-216 (2026-11-30): the entry-first order the Decision states is now true of the code,
+because `LockKey.plan`, `LockKey.epic` and `LockKey.mailbox` refuse the entry form (ADR `core-store/092`). At the head
+the reader tried the plan and epic directories first and the shared grammar admitted the entry form, so the premise
+"its grammar is disjoint from theirs" was false; the amendment makes it true.
 
 == Date
 
-2026-10-20
+2026-10-20 (amended 2026-11-30)
 
 == Context
 
