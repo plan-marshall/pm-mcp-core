@@ -310,17 +310,35 @@ public class SvgSanitiser {
         private static String withoutComments(String value) {
             var out = new StringBuilder(value.length());
             var index = 0;
-            var open = value.indexOf("/*", index);
-            while (open >= 0) {
-                out.append(value, index, open);
-                var close = value.indexOf("*/", open + 2);
-                if (close < 0) {
-                    return out.toString();
+            var quote = 0;
+            while (index < value.length()) {
+                var character = value.charAt(index);
+                if (quote != 0) {
+                    out.append(character);
+                    if (character == '\\' && index + 1 < value.length()) {
+                        out.append(value.charAt(index + 1));
+                        index += 2;
+                    } else {
+                        if (character == quote) {
+                            quote = 0;
+                        }
+                        index++;
+                    }
+                } else if (character == '\'' || character == '"') {
+                    quote = character;
+                    out.append(character);
+                    index++;
+                } else if (character == '/' && index + 1 < value.length() && value.charAt(index + 1) == '*') {
+                    var close = value.indexOf("*/", index + 2);
+                    if (close < 0) {
+                        return out.toString();
+                    }
+                    index = close + 2;
+                } else {
+                    out.append(character);
+                    index++;
                 }
-                index = close + 2;
-                open = value.indexOf("/*", index);
             }
-            out.append(value, index, value.length());
             return out.toString();
         }
 

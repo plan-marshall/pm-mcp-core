@@ -426,8 +426,10 @@ class IconStoreTest {
     void quarantinesAnUnreadableIndex() throws Exception {
         Files.createDirectories(base.resolve("icons"));
         var index = base.resolve("icons").resolve("index.json");
-        Files.writeString(index, "{}", StandardCharsets.UTF_8);
+        Files.writeString(index, "{\"format_version\":1,\"entries\":{}}", StandardCharsets.UTF_8);
         Files.setPosixFilePermissions(index, Set.of());
+        org.junit.jupiter.api.Assumptions.assumeFalse(Files.isReadable(index),
+                "the process cannot read the index");
 
         store.recover();
 

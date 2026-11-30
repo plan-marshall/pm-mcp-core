@@ -287,7 +287,10 @@ class IconSanitiserTest {
                             "a tab before fixed is refused"),
                     () -> assertRefused(IconRefusal.SVG_EXTERNAL_REFERENCE,
                             svg("<rect width=\"4\" height=\"4\" style=\"position:/**/fixed\"/>"),
-                            "a comment before fixed is refused"));
+                            "a comment before fixed is refused"),
+                    () -> assertRefused(IconRefusal.SVG_EXTERNAL_REFERENCE,
+                            svg("<rect width=\"4\" height=\"4\" style=\"font-family:'/*';position:fixed\"/>"),
+                            "a quoted comment marker does not hide fixed"));
         }
 
         @Test
