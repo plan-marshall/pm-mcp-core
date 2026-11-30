@@ -21,6 +21,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
+import de.cuioss.tools.concurrent.Ticker;
 import de.planmarshall.core.config.LimitProperties;
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
@@ -65,16 +66,28 @@ public final class StalledScopeDetector {
 
     private final AuditSink auditSink;
     private final OperatorPort operator;
+    private final SleepSpanObserver observer;
     private final Map<String, Episode> stalled = new ConcurrentHashMap<>();
     private final Map<String, Queue<StalledHold>> pendingReleases = new ConcurrentHashMap<>();
+    private final Map<String, AwakeAnchor> anchors = new ConcurrentHashMap<>();
 
     /**
      * @param auditSink where the one {@code plan_stalled} record of an episode is handed over
      * @param operator  the port that announces the hold to the operator's clients
      */
     public StalledScopeDetector(AuditSink auditSink, OperatorPort operator) {
+        this(auditSink, operator, new SleepSpanObserver(new Ticker(), BootTimeTicker.create().orElse(null)));
+    }
+
+    /**
+     * @param auditSink where the one {@code plan_stalled} record of an episode is handed over
+     * @param operator  the port that announces the hold to the operator's clients
+     * @param observer  the observer of the sleep spans the idle span excludes
+     */
+    public StalledScopeDetector(AuditSink auditSink, OperatorPort operator, SleepSpanObserver observer) {
         this.auditSink = Objects.requireNonNull(auditSink, "auditSink");
         this.operator = Objects.requireNonNull(operator, "operator");
+        this.observer = Objects.requireNonNull(observer, "observer");
     }
 
     /**
@@ -212,13 +225,14 @@ public final class StalledScopeDetector {
         Objects.requireNonNull(now, "now");
         var status = view.status();
         var key = key(view.projectId(), status);
+        var spans = observer.observe();
         announcePending(key);
         if (!stallable(status) || view.paused() || view.operatorWait() || view.otherHold()
                 || view.awaitsExternalEvent() || !awaitsNoEvent(status)) {
             release(key);
             return new Activity(null);
         }
-        var idleSeconds = Duration.between(status.updatedAt(), now).toSeconds();
+        var idleSeconds = idleSeconds(key, status, now, spans);
         if (idleSeconds < THRESHOLD.toSeconds()) {
             release(key);
             return new Activity(null);
@@ -258,6 +272,39 @@ public final class StalledScopeDetector {
     }
 
     /**
+     * The idle span of the scope on awake time: the wall-clock idle at the scope's first sighting, less the observed
+     * sleep spans overlapping {@code [updatedAt, sighting]}, plus the awake time since the sighting
+     * (doc/specification/runtime-lifecycle/02-plan-pause-and-stalled-plans.adoc, Clock Gap). The anchor is kept per
+     * scope and replaced when the scope moved on; the wall clock only locates the first sighting and the persisted
+     * instant, it never decides that the machine slept.
+     */
+    private long idleSeconds(String key, WorkflowStatus status, Instant now, List<SleepSpan> spans) {
+        var awakeNow = observer.awakeNanos();
+        var anchor = anchors.compute(key, (ignored, previous) ->
+                previous != null && previous.updatedAt().equals(status.updatedAt())
+                        ? previous
+                        : new AwakeAnchor(status.updatedAt(), now, awakeNow,
+                                Duration.between(status.updatedAt(), now).toNanos()));
+        var awakeSince = Math.max(0L, awakeNow - anchor.awakeNanos());
+        var idleNanos = anchor.wallIdleNanos() - overlapNanos(spans, anchor.updatedAt(), anchor.firstSighting())
+                + awakeSince;
+        return Duration.ofNanos(Math.max(0L, idleNanos)).toSeconds();
+    }
+
+    /** @return the part of the kept spans that lies inside {@code [from, to]}, in nanoseconds */
+    private static long overlapNanos(List<SleepSpan> spans, Instant from, Instant to) {
+        long total = 0;
+        for (var span : spans) {
+            var start = span.start().isBefore(from) ? from : span.start();
+            var end = span.end().isAfter(to) ? to : span.end();
+            if (end.isAfter(start)) {
+                total += Duration.between(start, end).toNanos();
+            }
+        }
+        return total;
+    }
+
+    /**
      * Announces what is still pending for the scope: the release of every ended episode first, then the hold of an
      * episode whose opening announcement has not returned yet. The release of the ended episode and the opening of the
      * new one are independent: an announcement that throws is kept pending and retried by the next read, and the
@@ -292,6 +339,18 @@ public final class StalledScopeDetector {
         stalled.computeIfPresent(key, (ignored, current) -> current == episode
                 ? new Episode(current.hold(), true)
                 : current);
+    }
+
+    /**
+     * The anchor of a scope's idle span: the persisted instant it counts from, the first sighting that fixed the
+     * wall-clock baseline, and the awake-clock reading of that sighting.
+     *
+     * @param updatedAt     the persisted instant of the last transition or task progress
+     * @param firstSighting the read that fixed the wall-clock baseline
+     * @param awakeNanos    the awake clock at that sighting
+     * @param wallIdleNanos the wall-clock idle at that sighting
+     */
+    private record AwakeAnchor(Instant updatedAt, Instant firstSighting, long awakeNanos, long wallIdleNanos) {
     }
 
     /**
