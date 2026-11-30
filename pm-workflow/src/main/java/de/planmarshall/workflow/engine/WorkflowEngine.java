@@ -429,6 +429,7 @@ public final class WorkflowEngine {
         var run = new Run(status, history, transaction, null);
         var result = run.composeOperator(event);
         var composed = run.flush();
+        progress.progressed(project.get(), composed.scopeType(), composed.scopeId(), System.nanoTime());
         store.write(transaction, composed);
         return new OperatorComposition(composed, result);
     }
