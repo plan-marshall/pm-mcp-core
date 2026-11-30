@@ -3482,7 +3482,9 @@ opening, closing and delivered-answer entries and its end at the token budget, t
 offer of a resumed suspension, the fallback and the question bound, and the form of that usage in the metrics row —
 whereas the supervisor that starts the resumed generation from the stored session and the launch of a resumable role
 are not wired here; the runtime that serves a task to a
-harness worker, the worker launch, the `worker-task` unit of the assembly and the MCP tools are not wired here): link:../pm-core/src/main/java/de/planmarshall/core/queue/QueueTaskRecord.java[QueueTaskRecord],
+harness worker, the worker launch, the `worker-task` unit of the assembly and the MCP tools are not wired here; the
+check of a submit's arguments against the link's closed schema is not implemented here, `TaskCall` carrying none
+(link:implementation-watch/model-work.adoc#PM-WATCH-DISP-78[PM-WATCH-DISP-78])): link:../pm-core/src/main/java/de/planmarshall/core/queue/QueueTaskRecord.java[QueueTaskRecord],
 link:../pm-core/src/main/java/de/planmarshall/core/queue/QueueTaskRecordCodec.java[QueueTaskRecordCodec],
 link:../pm-core/src/main/java/de/planmarshall/core/queue/QueueStore.java[QueueStore],
 link:../pm-core/src/main/java/de/planmarshall/core/queue/FencedGenerations.java[FencedGenerations],
