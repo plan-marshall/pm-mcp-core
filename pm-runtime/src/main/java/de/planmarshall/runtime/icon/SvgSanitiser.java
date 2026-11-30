@@ -51,7 +51,6 @@ public class SvgSanitiser {
 
     private static final String SVG_NAMESPACE = "http://www.w3.org/2000/svg";
     private static final String XLINK_NAMESPACE = "http://www.w3.org/1999/xlink";
-    private static final byte[] BOM = {(byte) 0xEF, (byte) 0xBB, (byte) 0xBF};
 
     private static final Map<String, String> REFUSED_ELEMENTS = Map.of(
             "script", IconRefusal.SVG_SCRIPT,
@@ -111,15 +110,12 @@ public class SvgSanitiser {
      * @return whether the bytes start as an XML document, ignoring a byte order mark and leading whitespace
      */
     static boolean looksLikeXml(byte[] candidate) {
-        var position = 0;
-        if (candidate.length >= BOM.length && candidate[0] == BOM[0] && candidate[1] == BOM[1]
-                && candidate[2] == BOM[2]) {
-            position = BOM.length;
-        }
-        while (position < candidate.length && candidate[position] <= ' ') {
+        var text = decoded(candidate);
+        var position = text.startsWith("\uFEFF") ? 1 : 0;
+        while (position < text.length() && text.charAt(position) <= ' ') {
             position++;
         }
-        return position < candidate.length && candidate[position] == '<';
+        return position < text.length() && text.charAt(position) == '<';
     }
 
     private static XMLInputFactory factory() {
@@ -147,8 +143,37 @@ public class SvgSanitiser {
     }
 
     private static boolean declaresDoctype(byte[] document) {
-        var text = new String(document, StandardCharsets.ISO_8859_1).toLowerCase(Locale.ROOT);
-        return text.contains("<!doctype");
+        return decoded(document).toLowerCase(Locale.ROOT).contains("<!doctype");
+    }
+
+    /**
+     * @param document the bytes to decode
+     * @return the document's text, decoded by the byte order mark it carries so a UTF-16 DOCTYPE is not hidden by the
+     *         interleaved null bytes; a document without a mark is read as ISO-8859-1, which is the ASCII superset
+     */
+    private static String decoded(byte[] document) {
+        if (startsWith(document, 0xFF, 0xFE)) {
+            return new String(document, StandardCharsets.UTF_16LE);
+        }
+        if (startsWith(document, 0xFE, 0xFF)) {
+            return new String(document, StandardCharsets.UTF_16BE);
+        }
+        if (startsWith(document, 0xEF, 0xBB, 0xBF)) {
+            return new String(document, StandardCharsets.UTF_8);
+        }
+        return new String(document, StandardCharsets.ISO_8859_1);
+    }
+
+    private static boolean startsWith(byte[] bytes, int... prefix) {
+        if (bytes.length < prefix.length) {
+            return false;
+        }
+        for (var index = 0; index < prefix.length; index++) {
+            if ((bytes[index] & 0xFF) != prefix[index]) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** The rendered document's state: its depth, its element count and whether its root was seen. */
@@ -274,7 +299,8 @@ public class SvgSanitiser {
         private static void requireSafeStyle(String value) {
             var lower = value.toLowerCase(Locale.ROOT);
             if (lower.contains("url(") || lower.contains("@import") || lower.contains("image-set(")
-                    || lower.contains("image(") || value.indexOf('\\') >= 0) {
+                    || lower.contains("image(") || lower.contains("src(") || lower.contains("position:fixed")
+                    || value.indexOf('\\') >= 0) {
                 throw new IconRefusal(IconRefusal.SVG_EXTERNAL_REFERENCE,
                         "An SVG style that reaches a URL, imports a sheet or escapes a name is refused");
             }
@@ -285,8 +311,7 @@ public class SvgSanitiser {
                 throw new IconRefusal(IconRefusal.SVG_EXTERNAL_REFERENCE,
                         "An SVG attribute that escapes a function name is refused");
             }
-            var lower = value.toLowerCase(Locale.ROOT);
-            var index = lower.indexOf("url(");
+            var index = indexOfIgnoreCase(value, "url(");
             while (index >= 0) {
                 var end = value.indexOf(')', index);
                 if (end < 0) {
@@ -294,8 +319,37 @@ public class SvgSanitiser {
                             "An SVG reference that is not closed cannot be placed");
                 }
                 requireFragment(trimQuotes(value.substring(index + 4, end)));
-                index = lower.indexOf("url(", end);
+                index = indexOfIgnoreCase(value, "url(", end);
             }
+        }
+
+        /**
+         * @param value  the text to search
+         * @param needle the lower-case ASCII token to find
+         * @return the index of the token in {@code value} itself, or {@code -1}; the search never lower-cases the whole
+         *         text, because a character such as U+0130 lower-cases to two code units and shifts every later index
+         */
+        private static int indexOfIgnoreCase(String value, String needle) {
+            return indexOfIgnoreCase(value, needle, 0);
+        }
+
+        private static int indexOfIgnoreCase(String value, String needle, int from) {
+            var limit = value.length() - needle.length();
+            for (var index = Math.max(from, 0); index <= limit; index++) {
+                if (matchesIgnoreCase(value, needle, index)) {
+                    return index;
+                }
+            }
+            return -1;
+        }
+
+        private static boolean matchesIgnoreCase(String value, String needle, int from) {
+            for (var offset = 0; offset < needle.length(); offset++) {
+                if (Character.toLowerCase(value.charAt(from + offset)) != needle.charAt(offset)) {
+                    return false;
+                }
+            }
+            return true;
         }
 
         private static String trimQuotes(String target) {

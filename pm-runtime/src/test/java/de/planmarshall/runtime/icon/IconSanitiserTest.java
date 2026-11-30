@@ -9,6 +9,7 @@
  */
 package de.planmarshall.runtime.icon;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -16,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import org.junit.jupiter.api.DisplayName;
@@ -96,6 +98,47 @@ class IconSanitiserTest {
                     .getBytes(StandardCharsets.UTF_8);
 
             assertRefused(IconRefusal.SVG_DOCTYPE, candidate, "a document with a DOCTYPE is refused");
+        }
+
+        @Test
+        @DisplayName("refuses a DOCTYPE in a UTF-16 little-endian document")
+        void refusesUtf16LittleEndianDoctype() {
+            var candidate = utf16(StandardCharsets.UTF_16LE, "<!DOCTYPE svg>" + SVG_OPEN + SAFE_PATH + SVG_CLOSE);
+
+            assertRefused(IconRefusal.SVG_DOCTYPE, candidate,
+                    "a UTF-16LE DOCTYPE is not hidden by the interleaved nulls");
+        }
+
+        @Test
+        @DisplayName("refuses a DOCTYPE in a UTF-16 big-endian document")
+        void refusesUtf16BigEndianDoctype() {
+            var candidate = utf16(StandardCharsets.UTF_16BE, "<!DOCTYPE svg>" + SVG_OPEN + SAFE_PATH + SVG_CLOSE);
+
+            assertRefused(IconRefusal.SVG_DOCTYPE, candidate,
+                    "a UTF-16BE DOCTYPE is not hidden by the interleaved nulls");
+        }
+
+        @Test
+        @DisplayName("keeps a UTF-16 document that declares no DOCTYPE")
+        void keepsUtf16WithoutDoctype() {
+            var candidate = utf16(StandardCharsets.UTF_16LE, SVG_OPEN + SAFE_PATH + SVG_CLOSE);
+
+            var sanitised = IconSanitiser.accept(candidate);
+
+            assertEquals(IconMediaType.SVG, sanitised.mediaType(),
+                    "a UTF-16 document without a DOCTYPE is kept");
+        }
+
+        @Test
+        @DisplayName("refuses a candidate that starts with a byte at or above 0x80")
+        void refusesHighByteLead() {
+            var svg = SVG_OPEN.getBytes(StandardCharsets.UTF_8);
+            var candidate = new byte[svg.length + 1];
+            candidate[0] = (byte) 0x80;
+            System.arraycopy(svg, 0, candidate, 1, svg.length);
+
+            assertRefused(IconRefusal.NOT_SVG_OR_PNG, candidate,
+                    "a high leading byte is not skipped as whitespace");
         }
 
         @Test
@@ -215,6 +258,26 @@ class IconSanitiserTest {
             assertRefused(IconRefusal.SVG_EXTERNAL_REFERENCE,
                     svg("<path d=\"M0 0\" fill=\"u\\72l(https://example.invalid/x)\"/>"),
                     "an escaped function in an attribute is refused");
+        }
+
+        @Test
+        @DisplayName("refuses a local-URL check that a lower-case expansion would shift")
+        void refusesIndexShiftedUrl() {
+            assertRefused(IconRefusal.SVG_EXTERNAL_REFERENCE,
+                    svg("<path d=\"M0 0\" fill=\"\u0130 url(x#a)\"/>"),
+                    "a U+0130 before url( does not shift the slice");
+        }
+
+        @Test
+        @DisplayName("refuses a style that reaches a source or pins a fixed overlay")
+        void refusesStyleSourceAndFixed() {
+            assertAll(
+                    () -> assertRefused(IconRefusal.SVG_EXTERNAL_REFERENCE,
+                            svg("<rect width=\"4\" height=\"4\" style=\"src(x)\"/>"),
+                            "a style with src( is refused"),
+                    () -> assertRefused(IconRefusal.SVG_EXTERNAL_REFERENCE,
+                            svg("<rect width=\"4\" height=\"4\" style=\"position:fixed\"/>"),
+                            "a style with position:fixed is refused"));
         }
 
         @Test
@@ -368,6 +431,30 @@ class IconSanitiserTest {
         }
 
         @Test
+        @DisplayName("strips the ICC profile and suggested palette chunks")
+        void stripsIccpAndSplt() {
+            var candidate = PngFixtures.png(
+                    PngFixtures.chunk("iCCP", "profile\u0000text".getBytes(StandardCharsets.UTF_8)),
+                    PngFixtures.chunk("sPLT", "palette\u0000text".getBytes(StandardCharsets.UTF_8)));
+
+            var sanitised = IconSanitiser.accept(candidate);
+
+            assertAll(
+                    () -> assertFalse(contains(sanitised.content(), "iCCP".getBytes(StandardCharsets.US_ASCII)),
+                            "the ICC profile chunk is stripped"),
+                    () -> assertFalse(contains(sanitised.content(), "sPLT".getBytes(StandardCharsets.US_ASCII)),
+                            "the suggested palette chunk is stripped"));
+        }
+
+        @Test
+        @DisplayName("refuses a PNG whose header claims dimensions above the pixel bound")
+        void refusesHugeDimensions() {
+            assertRefused(IconRefusal.PNG_MALFORMED,
+                    PngFixtures.pngWithDimensions(Integer.MAX_VALUE, Integer.MAX_VALUE),
+                    "an image above 4096 by 4096 pixels is refused");
+        }
+
+        @Test
         @DisplayName("keeps a private ancillary chunk, which it does not claim to clean")
         void keepsPrivateAncillaryChunk() {
             var candidate = PngFixtures.png(PngFixtures.chunk("noTe", "free text".getBytes(StandardCharsets.UTF_8)));
@@ -414,6 +501,20 @@ class IconSanitiserTest {
 
     private static byte[] svg(String body) {
         return (SVG_OPEN + body + SVG_CLOSE).getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static byte[] utf16(Charset charset, String text) {
+        var body = text.getBytes(charset);
+        var marked = new byte[body.length + 2];
+        if (StandardCharsets.UTF_16BE.equals(charset)) {
+            marked[0] = (byte) 0xFE;
+            marked[1] = (byte) 0xFF;
+        } else {
+            marked[0] = (byte) 0xFF;
+            marked[1] = (byte) 0xFE;
+        }
+        System.arraycopy(body, 0, marked, 2, body.length);
+        return marked;
     }
 
     private static int count(String haystack, String needle) {
