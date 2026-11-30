@@ -90,6 +90,21 @@ class ProfileStagesUsageTest {
                 "the undeclared output pointer fails the stage");
     }
 
+    @Test
+    @DisplayName("a declared cost pointer that resolves on no line fails the stage")
+    void anUnresolvedCostPointerFailsTheStage() {
+        var bytes = ProfileFixtures.valid().set("/headless/usage/cost_usd", "/usage/cost_usd").bytes();
+        var tree = ProfileValidator.validate(bytes, "profiles/acme-cli.json", ProfileRules.none());
+        var withCost = new LoadedProfile("acme-cli", ProfileSetKind.SHIPPED, tree, bytes,
+                LoadedProfile.State.VERIFIED, null);
+        var turns = List.of(turn(FIRST, OUTPUT_FIRST));
+
+        assertThrows(ProfileRefusal.class,
+                () -> ProfileStages.usage(withCost, turns, Map.of("input_tokens", BigDecimal.valueOf(FIRST),
+                        "output_tokens", BigDecimal.valueOf(OUTPUT_FIRST)), List.of()),
+                "the declared cost pointer fails the stage");
+    }
+
     private static LoadedProfile profile() {
         var bytes = ProfileFixtures.validBytes();
         var tree = ProfileValidator.validate(bytes, "profiles/acme-cli.json", ProfileRules.none());

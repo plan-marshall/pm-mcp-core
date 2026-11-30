@@ -11,6 +11,7 @@ package de.planmarshall.core.profile;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -130,6 +131,19 @@ class UsageTurnsTest {
                 () -> assertEquals(0, own.get(1).costUsd().compareTo(new BigDecimal("0.60")),
                         "the second turn is the difference"),
                 () -> assertEquals(0, own.get(2).costUsd().signum(), "a restarted cost counts zero"));
+    }
+
+    @Test
+    @DisplayName("a running_total turn whose predecessor reported no cost is unmeasured")
+    void aMissingPredecessorCostStaysUnmeasured() {
+        var withCost = UsagePointers.builder().inputTokens(INPUT).costUsd("/usage/cost_usd").build();
+        var first = line(FIRST);
+        var second = line(FIRST + SECOND);
+        var third = lineWithCost(FIRST + SECOND + THIRD, "1.10");
+
+        var own = UsageTurns.ownFigures(withCost, Accumulation.RUNNING_TOTAL, List.of(first, second, third), null);
+
+        assertNull(own.get(2).costUsd(), "a cost without a predecessor is unmeasured");
     }
 
     private static JsonNode lineWithCost(long inputTokens, String cost) {

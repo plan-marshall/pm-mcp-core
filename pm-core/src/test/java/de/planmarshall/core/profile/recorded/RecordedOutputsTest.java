@@ -42,7 +42,7 @@ class RecordedOutputsTest {
             .build();
 
     private static final List<String> FIXTURES = List.of("usage-acme-per-turn.json",
-            "usage-acme-running-total.json");
+            "usage-acme-running-total.json", "events-acme-null-accumulation.json");
 
     @Test
     @DisplayName("every fixture that is present is labelled synthetic")

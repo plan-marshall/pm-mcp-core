@@ -57,8 +57,8 @@ stage declares `null`, because only a usage turn carries figures to accumulate.
 `RecordedOutputsTest` reads each fixture through `RecordedOutput`, asserts that it is labelled synthetic, and parses it
 with the same reader and the same window the stage `usage` uses (`UsageTurns`): the final result line is excluded, a
 `running_total` fixture is turned into each turn's own figures, a restarted total counts `0`, and a document whose label
-is absent is refused. A real recording replaces a fixture by flipping `synthetic` to `false`; the test's list names the
-fixtures of the run, so the replacement changes both the document and the list in one commit.
+is absent is refused. A real recording replaces a fixture by flipping `synthetic` to `false`; the list the test reads names
+the fixtures of the run, so the replacement changes both the document and the list in one commit.
 
 The repeated evaluation a new harness version's figures are trusted after (`VerifiedUsage`) is exercised in `pm-runtime`:
 `RecordedUsageEvaluationTest` reads ITS OWN copy of the same format below
