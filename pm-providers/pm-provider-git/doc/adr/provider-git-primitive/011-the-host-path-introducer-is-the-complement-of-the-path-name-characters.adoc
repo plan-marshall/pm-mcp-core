@@ -71,7 +71,8 @@ script, `.`, `_`, `-` and the closing brackets `]`, `}`, `)` — and `HOST_PREFI
   character (a multi-segment host path, a drive path or a UNC path among them), a single-segment fragment after a stray
   closing bracket, and a name whose segment ends in `+`, `@` or `~`. `relativeNameWithASupplementaryLetterIsACode` pins
   the leak the one-unit lookbehind leaves for a segment that is the letter alone,
-  `relativeNameEndingInASupplementaryLetterIsACode` that any segment ending in a supplementary letter leaks, and
+  `relativeNameEndingInASupplementaryLetterIsACode` that any segment ending in a supplementary letter or digit leaks,
+  and
   `longerNameStartingWithASupplementaryLetterIsKept` that a longer segment starting with one and ending in a BMP name
   character keeps its name.
 

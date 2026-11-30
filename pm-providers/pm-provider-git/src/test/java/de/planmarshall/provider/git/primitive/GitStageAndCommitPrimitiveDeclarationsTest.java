@@ -242,10 +242,10 @@ class GitStageAndCommitPrimitiveDeclarationsTest extends GitStageAndCommitPrimit
                         "A supplementary letter before the separator leaks a code"));
     }
 
-    // a segment ending in a supplementary letter leaks: the lookbehind sees only the low surrogate (ADR 011)
+    // a segment ending in a supplementary letter or digit leaks: the lookbehind sees only the low surrogate (ADR 011)
     @ParameterizedTest(name = "ending supplementary name \"{0}\"")
     @ValueSource(strings = {"refused dir\uD801\uDC00/x", "file src\uD801\uDC01/main.java is refused",
-            "refused a\uD801\uDC02/y"})
+            "refused a\uD801\uDC02/y", "refused num\uD801\uDCA0/x"})
     @DisplayName("a segment that ends in a supplementary letter leaks as the outcome's code")
     void relativeNameEndingInASupplementaryLetterIsACode(String message) {
         var result = GitStageAndCommitPrimitive.map(GitResult.of(GitOutcome.FAILED, message), repo);
