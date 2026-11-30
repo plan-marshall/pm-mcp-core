@@ -28,6 +28,10 @@
  * item. The enrolment writes and refusals are recorded through the audit seam as well, each by the factory of its
  * event.
  * <p>
+ * {@link de.planmarshall.core.service.ProgressAwakeClock} is the in-memory awake-clock stamp of a scope's progress: the
+ * workflow engine writes it when it writes a progress and the runtime's stalled-scope detection reads it, so the stall
+ * clock counts awake time from the progress without persisting a process-local monotonic reading.
+ * <p>
  * Specification:
  * <ul>
  * <li>{@code plan-marshall-documentation/doc/specification/module-structure.adoc} (Modules, {@code pm-core})</li>

@@ -178,9 +178,11 @@ taken for a sleep.
 Guard:: The clock gap of the stalled hold is covered: `SleepSpanObserverTest` and `StalledScopeDetectorTest` keep the
 sleep span of a divergence above the threshold, the awake-time hold, a hold open before the gap, and the wall-clock jump
 that changes no stall clock, and they assert that a sleep writes no `plan_stalled` record
-(ADR `pm-runtime/doc/adr/runtime-start/019`). Remaining, with the code that does not exist yet: the hold `overdue` and
-its one `plan_overdue` record, and the self-watch and its thread dump, on their own non-gap paths — the gap must write
-neither when they exist (the overdue hold and the runtime self-watch), the wiring of a kept span into the wait slices
-(the metrics registry; `PauseSlices` is the derivation only), and a prerequisite deadline that passed in the gap
+(ADR `pm-runtime/doc/adr/runtime-start/019`). The progress-time awake baseline is `ProgressAwakeClock` (the runtime's
+`ProgressAwakeStamps`), which the workflow engine writes at every progress and the detector reads; the assembly wires
+one instance into both, owed outside this repository. Remaining, with the code that does not exist yet: the hold
+`overdue` and its one `plan_overdue` record, and the self-watch and its thread dump, on their own non-gap paths — the gap
+must write neither when they exist (the overdue hold and the runtime self-watch), the wiring of a kept span into the wait
+slices (the metrics registry; `PauseSlices` is the derivation only), and a prerequisite deadline that passed in the gap
 processed by its own rule (no deadline code exists: `RecoveryStep` names step 8 as a constant only).
 Source:: design review (liveness guarantee).

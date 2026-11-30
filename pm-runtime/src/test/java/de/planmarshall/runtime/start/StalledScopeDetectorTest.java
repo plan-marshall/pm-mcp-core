@@ -50,6 +50,7 @@ import de.planmarshall.core.id.CommandId;
 import de.planmarshall.core.id.CorrelationId;
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.service.ProgressAwakeClock;
 import de.planmarshall.core.store.AuditRecord;
 import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.RetryCounters;
@@ -167,7 +168,11 @@ class StalledScopeDetectorTest {
         private final StalledScopeDetector delegate;
 
         Detector(AuditSink sink, OperatorPort port) {
-            delegate = new StalledScopeDetector(sink, port, observer());
+            this(sink, port, observer(), new ProgressAwakeStamps());
+        }
+
+        Detector(AuditSink sink, OperatorPort port, SleepSpanObserver observer, ProgressAwakeClock progress) {
+            delegate = new StalledScopeDetector(sink, port, observer, progress);
         }
 
         Activity detect(View view, Instant now) {
@@ -968,5 +973,35 @@ class StalledScopeDetectorTest {
         assertAll(
                 () -> assertNull(activity.hold(), "a wall jump must not hold the scope"),
                 () -> assertEquals(List.of(), records, "a wall jump must write no record"));
+    }
+
+    @Test
+    @DisplayName("a recorded progress stamp counts awake time from the progress, not the wall instant")
+    void shouldCountFromTheProgressStamp() {
+        var stamps = new ProgressAwakeStamps();
+        var detector = new Detector(records::add, port(), observer(), stamps);
+        var status = plan().updatedAt(LAST_PROGRESS).build();
+        stamps.progressed(JournalScopeType.PLAN, PLAN_ID, nanos(LAST_PROGRESS));
+
+        var activity = detector.detect(View.of(PROJECT, status), LAST_PROGRESS.plusSeconds(3_600),
+                nanos(LAST_PROGRESS.plusSeconds(300)));
+
+        assertAll(
+                () -> assertNull(activity.hold(), "the awake idle must be below the threshold"),
+                () -> assertEquals(List.of(), records, "no record must be written"));
+    }
+
+    @Test
+    @DisplayName("a stamp outside the observer's lifetime falls back to the wall instant")
+    void shouldIgnoreAStaleStamp() {
+        var stamps = new ProgressAwakeStamps();
+        var detector = new Detector(records::add, port(), observer(), stamps);
+        stamps.progressed(JournalScopeType.PLAN, PLAN_ID, Long.MAX_VALUE - 1);
+
+        var activity = detector.detect(View.of(PROJECT, plan().build()), LAST_PROGRESS.plusSeconds(overThreshold()));
+
+        assertAll(
+                () -> assertNotNull(activity.hold(), "the wall fallback must hold the scope"),
+                () -> assertEquals(1, records.size(), "the wall fallback must write one record"));
     }
 }

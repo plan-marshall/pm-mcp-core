@@ -25,6 +25,7 @@ import org.jspecify.annotations.Nullable;
 import de.planmarshall.core.config.LimitProperties;
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.service.ProgressAwakeClock;
 import de.planmarshall.core.store.AuditRecord;
 import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.WorkflowStatus;
@@ -67,6 +68,7 @@ public final class StalledScopeDetector {
     private final AuditSink auditSink;
     private final OperatorPort operator;
     private final SleepSpanObserver observer;
+    private final ProgressAwakeClock progress;
     private final Map<String, Episode> stalled = new ConcurrentHashMap<>();
     private final Map<String, Queue<StalledHold>> pendingReleases = new ConcurrentHashMap<>();
     private final Map<String, AwakeAnchor> anchors = new ConcurrentHashMap<>();
@@ -85,9 +87,21 @@ public final class StalledScopeDetector {
      * @param observer  the observer of the sleep spans the idle span excludes
      */
     public StalledScopeDetector(AuditSink auditSink, OperatorPort operator, SleepSpanObserver observer) {
+        this(auditSink, operator, observer, new ProgressAwakeStamps());
+    }
+
+    /**
+     * @param auditSink where the one {@code plan_stalled} record of an episode is handed over
+     * @param operator  the port that announces the hold to the operator's clients
+     * @param observer  the observer of the sleep spans the idle span excludes
+     * @param progress  the awake-clock stamps the workflow engine records at each progress
+     */
+    public StalledScopeDetector(AuditSink auditSink, OperatorPort operator, SleepSpanObserver observer,
+            ProgressAwakeClock progress) {
         this.auditSink = Objects.requireNonNull(auditSink, "auditSink");
         this.operator = Objects.requireNonNull(operator, "operator");
         this.observer = Objects.requireNonNull(observer, "observer");
+        this.progress = Objects.requireNonNull(progress, "progress");
     }
 
     /**
@@ -283,6 +297,13 @@ public final class StalledScopeDetector {
      */
     private long idleSeconds(String key, WorkflowStatus status, Instant now, List<SleepSpan> spans) {
         var awakeNow = observer.awakeNanos();
+        var stamp = progress.lastAwake(status.scopeType(), status.scopeId());
+        if (stamp.isPresent()) {
+            var awakeStamp = stamp.getAsLong();
+            if (awakeNow >= awakeStamp && awakeNow - awakeStamp <= observer.awakeLifetimeNanos()) {
+                return Duration.ofNanos(awakeNow - awakeStamp).toSeconds();
+            }
+        }
         var anchor = anchors.compute(key, (ignored, previous) ->
                 previous != null && previous.updatedAt().equals(status.updatedAt())
                         ? previous

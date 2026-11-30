@@ -206,10 +206,13 @@ holder; `create()` answers empty for a platform or a C library without the clock
 `paused` and `deliberate: true`, the rest keeps the wait's own reason, and the slices are contiguous and sum to the
 interval. It is the derivation and its contract only; the wiring into the wait recorder is the metrics registry's.
 
-The detector calls the observer at each read and computes the idle span on awake time: the wall-clock idle at the
-scope's first sighting, less the observed spans overlapping `[updatedAt, sighting]`, plus the awake time since the
-sighting, with a per-scope anchor on the awake clock. A wall-clock jump alone therefore changes no stall clock, and a
-sleep opens no hold while a hold already open stays open. The native build of `pm-mcpd` in `plan-marshall-mcp` against
+The detector calls the observer at each read. Its idle span is the awake time since the progress stamp the workflow
+engine writes through `ProgressAwakeClock` (the runtime's `ProgressAwakeStamps`), so a sleep is excluded and a wall-clock
+step changes nothing; without a stamp it falls back to the wall-clock idle at the scope's first sighting, less the
+observed spans overlapping `[updatedAt, sighting]`, plus the awake time since the sighting, with a per-scope anchor on
+the awake clock. A wall-clock jump alone therefore changes no stall clock, and a sleep opens no hold while a hold already
+open stays open. The assembly wires one `ProgressAwakeStamps` into the engine and the detector; a runtime that does not
+wire it keeps the fallback. The native build of `pm-mcpd` in `plan-marshall-mcp` against
 the deployed `SNAPSHOT` is owed outside this repository: it is what shows that a native `pm-mcpd` links
 `clock_gettime` with the descriptor registered in `reachability-metadata.json`
 (link:../adr/runtime-start/019-the-stall-clocks-count-awake-time.adoc[ADR 019]).

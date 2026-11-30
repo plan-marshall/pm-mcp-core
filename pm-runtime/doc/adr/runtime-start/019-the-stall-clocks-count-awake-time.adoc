@@ -48,11 +48,13 @@ library, the `de.cuioss.tools.concurrent` classes of the existing dependency car
    `[previous observation, previous observation + divergence]`. This keeps awake time after a scope's progress out of
    the sleep overlap when the progress falls inside the observation interval. The ledger holds the newest 64 spans,
    oldest first, in memory only; the bound is a compiled constant of `SleepSpanObserver`.
-6. *The stalled hold counts awake time through a per-scope anchor.* The idle span is the wall-clock idle at the scope's
-   first sighting, less the kept spans overlapping `[updatedAt, sighting]`, plus the awake time since the sighting
-   (a per-scope anchor on the awake clock). "Wall idle minus overlap" alone moves when the wall clock jumps; the anchor
-   is what makes the matched control "a wall-clock jump alone changes no stall clock" hold. The anchor is replaced when
-   the scope's `updatedAt` changes, and the persisted instant is still what the hold reports as `idle_since`.
+6. *The stalled hold counts awake time from the scope's progress through the `ProgressAwakeClock` seam.* The workflow
+   engine stamps the running runtime's awake clock into the seam at every progress
+   (`WorkflowEngine.initialStatus`, `Run.flush`, `Run.finish`), and the detector's idle span is the awake time since that
+   stamp: a sleep is excluded by the awake clock and a wall-clock step changes nothing. A runtime without a stamp, or a
+   stamp outside the detector's own awake lifetime (a previous runtime instance), falls back to the persisted wall-clock
+   idle at the first sighting, less the kept spans overlapping `[updatedAt, sighting]`, plus the awake time since the
+   sighting (a per-scope anchor on the awake clock). The fallback is the residual the exact stamp closes.
 7. *The attribution is a pure derivation.* `PauseSlices.derive` turns a wait interval and the kept spans into
    contiguous slices that sum to the interval: a span becomes a slice with the wait reason `paused` and
    `deliberate: true`, the rest keeps the wait's own reason and deliberate flag. It writes no `wait` row, adds no codec
@@ -86,12 +88,11 @@ library, the `de.cuioss.tools.concurrent` classes of the existing dependency car
 
 * A sleep opens no `plan_stalled` record and no thread dump, and a hold already open stays open across the sleep.
 * A wall-clock adjustment alone changes no stall clock.
-* *Residual, stated rather than hidden.* A wall-clock step that occurs before a scope's first sighting cannot be told
-  from awake time: the persisted instant and the first sighting are wall instants, and the observer keeps only sleep
-  spans, so the prescribed `wall idle at the first sighting, less the overlapping spans, plus the awake time since`
-  carries that edge. Likewise, awake time between a scope's progress and the first read after a wake is counted at the
-  read, because the detector sees the progress only then. A progress-time awake stamp on the status would close both;
-  it is a follow-up outside this plan, whose status writer is not in this repository's slice.
+* *Residual, stated rather than hidden.* The exact awake baseline needs the stamp the engine writes at progress. When
+  the assembly does not wire one shared `ProgressAwakeStamps` into the engine and the detector, the detector falls back
+  to the persisted wall instant: a wall-clock step before a scope's first sighting, and awake time between a progress
+  and the first read after a wake, are then counted as the wall interval allows. A runtime that wires the seam closes
+  both; the fallback remains only for a runtime that does not.
 * The ledger of sleep spans is bounded and in memory only; a restart forgets it, which is acceptable because the hold
   is derived on read and no span is persisted.
 * The JVM build and every test exercise the binding without a native image. Whether a native `pm-mcpd` links

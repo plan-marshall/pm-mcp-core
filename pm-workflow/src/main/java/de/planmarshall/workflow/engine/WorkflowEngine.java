@@ -32,6 +32,7 @@ import de.planmarshall.core.id.CommandId;
 import de.planmarshall.core.id.CorrelationId;
 import de.planmarshall.core.service.InternalFaultException;
 import de.planmarshall.core.service.InternalFaultException.Reason;
+import de.planmarshall.core.service.ProgressAwakeClock;
 import de.planmarshall.core.spi.AwaitedEvent;
 import de.planmarshall.core.spi.Command;
 import de.planmarshall.core.spi.CommandSettlement;
@@ -198,6 +199,7 @@ public final class WorkflowEngine {
     private final QueueTaskCreator tasks;
     private final QuestionRecordReader questions;
     private final WorkflowClock clock;
+    private final ProgressAwakeClock progress;
     private final RandomGenerator ids;
     private final @Nullable InputBindingContext bindingContext;
     private final @Nullable InstanceComposition composition;
@@ -210,6 +212,8 @@ public final class WorkflowEngine {
      * @param tasks       creates the queue task of a task state
      * @param questions   reads the question record a question state waits on
      * @param clock       the clock of {@code updated_at}, {@code pushed_at}, {@code raised_at} and a job's start
+     * @param progress    the in-memory awake-clock stamp of a scope's progress, read by the stall detector; {@code null}
+     *                    when the runtime records none
      * @param composition composes and records the plan instance versions; {@code null} for a scope that composes none
      * @param units       reads the units of the version in force; {@code null} runs the verified unit the engine was
      *                    built with
@@ -220,7 +224,8 @@ public final class WorkflowEngine {
     RandomGenerator ids,
     @Nullable InputBindingContext bindingContext,
     @Nullable InstanceComposition composition,
-    @Nullable InstanceUnits units) {
+    @Nullable InstanceUnits units,
+    @Nullable ProgressAwakeClock progress) {
 
         /** @throws NullPointerException if a port other than the two instance ports is {@code null} */
         public Ports {
@@ -293,6 +298,7 @@ public final class WorkflowEngine {
         this.tasks = ports.tasks();
         this.questions = ports.questions();
         this.clock = ports.clock();
+        this.progress = Objects.requireNonNullElse(ports.progress(), ProgressAwakeClock.NONE);
         this.ids = ports.ids();
         this.bindingContext = ports.bindingContext();
         this.composition = ports.composition();
@@ -352,7 +358,7 @@ public final class WorkflowEngine {
     private WorkflowStatus initialStatus(JournalScopeType scopeType, @Nullable String scopeId) {
         var startState = startStateOf(unit);
         var now = clock.now();
-        return WorkflowStatus.builder()
+        var status = WorkflowStatus.builder()
                 .scopeType(scopeType)
                 .scopeId(scopeId)
                 .phase(initialPhase(scopeType))
@@ -366,6 +372,8 @@ public final class WorkflowEngine {
                 .updatedAt(now)
                 .retained(Map.of())
                 .build();
+        progress.progressed(scopeType, scopeId, System.nanoTime());
+        return status;
     }
 
     private static StateNode startStateOf(WorkflowDefinition definition) {
@@ -1514,6 +1522,7 @@ public final class WorkflowEngine {
         /** Writes the status and the pending history lines of an operator composition. */
         WorkflowStatus flush() {
             status = status.toBuilder().updatedAt(clock.now()).build();
+            progress.progressed(status.scopeType(), status.scopeId(), System.nanoTime());
             recordHistory();
             return status;
         }
@@ -1953,6 +1962,7 @@ public final class WorkflowEngine {
 
         private WorkflowStatus finish() {
             status = status.toBuilder().callStack(stack.toStore()).updatedAt(clock.now()).build();
+            progress.progressed(status.scopeType(), status.scopeId(), System.nanoTime());
             recordHistory();
             return status;
         }

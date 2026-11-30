@@ -62,6 +62,7 @@ public final class SleepSpanObserver {
     private final @Nullable Ticker sleepClock;
     private final Duration gap;
     private final Supplier<Instant> wall;
+    private final long originNanos;
     private final Deque<SleepSpan> spans = new ArrayDeque<>();
     private @Nullable Reading previous;
 
@@ -78,6 +79,7 @@ public final class SleepSpanObserver {
         this.sleepClock = sleepClock;
         this.gap = Objects.requireNonNull(gap, "gap");
         this.wall = Objects.requireNonNull(wall, "wall");
+        this.originNanos = awake.read();
         if (sleepClock != null) {
             previous = new Reading(awake.read(), sleepClock.read(), wall.get());
         }
@@ -112,6 +114,14 @@ public final class SleepSpanObserver {
      */
     public long awakeNanos() {
         return awake.read();
+    }
+
+    /**
+     * @return the awake time this observer has itself witnessed since its construction, in nanoseconds; the bound of a
+     *         progress stamp that is still comparable to its clock
+     */
+    public long awakeLifetimeNanos() {
+        return Math.max(0L, awake.read() - originNanos);
     }
 
     private void keep(SleepSpan span) {
