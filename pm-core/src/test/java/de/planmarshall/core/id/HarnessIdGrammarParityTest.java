@@ -72,16 +72,20 @@ class HarnessIdGrammarParityTest {
     @DisplayName("the graded configuration refuses a one-character harness")
     void gradedConfigurationRefusesOneCharacter() {
         var refusal = assertThrows(IllegalArgumentException.class,
-                () -> GradedConfiguration.builder()
-                        .harness("a")
-                        .harnessVersion("1.0")
-                        .model("model")
-                        .tools(List.of())
-                        .roleClass(RoleClass.WRITER)
-                        .skillDigests(Map.of())
-                        .build(),
+                HarnessIdGrammarParityTest::invalidGradedConfiguration,
                 "a one-character harness is refused");
 
         assertTrue(refusal.getMessage().contains("harness"), "the refusal names the harness");
+    }
+
+    private static GradedConfiguration invalidGradedConfiguration() {
+        return GradedConfiguration.builder()
+                .harness("a")
+                .harnessVersion("1.0")
+                .model("model")
+                .tools(List.of())
+                .roleClass(RoleClass.WRITER)
+                .skillDigests(Map.of())
+                .build();
     }
 }

@@ -66,8 +66,9 @@ class RoleArtifactValidatorTest {
     @Test
     @DisplayName("a one-character harness id is refused by the registry's grammar")
     void oneCharacterHarnessRefused() {
-        var refusal = assertThrows(RoleRefusal.class,
-                () -> RoleFixtures.valid().set("/harness", "a").artifact(),
+        var fixture = RoleFixtures.valid().set("/harness", "a");
+
+        var refusal = assertThrows(RoleRefusal.class, fixture::artifact,
                 "a one-character harness id is refused");
 
         assertEquals("/harness", refusal.pointer(), "the refusal names the harness member");

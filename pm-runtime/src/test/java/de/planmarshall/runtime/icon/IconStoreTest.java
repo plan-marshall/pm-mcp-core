@@ -98,7 +98,7 @@ class IconStoreTest {
 
     @Test
     @DisplayName("writes the index and the directory owner-only")
-    void writesIndexAndDirectoryOwnerOnly() throws Exception {
+    void writesIndexAndDirectoryOwnerOnly() {
         store.accept(harnessId(), "https://example.invalid/a.svg", fetchedAt, SVG);
 
         assertAll(
@@ -277,8 +277,9 @@ class IconStoreTest {
     @Test
     @DisplayName("refuses a source URL that carries userinfo")
     void refusesSourceWithUserinfo() {
+        var harnessId = harnessId();
         var refusal = assertThrows(IconRefusal.class,
-                () -> store.accept(harnessId(), "https://user:secret@example.invalid/a.svg", fetchedAt, SVG),
+                () -> store.accept(harnessId, "https://user:secret@example.invalid/a.svg", fetchedAt, SVG),
                 "a source URL with userinfo is refused");
 
         assertEquals(IconRefusal.SOURCE_URL_INVALID, refusal.code(),

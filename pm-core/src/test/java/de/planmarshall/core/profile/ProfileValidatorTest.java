@@ -70,9 +70,10 @@ class ProfileValidatorTest {
     @DisplayName("a one-character harness id is refused by the registry's grammar")
     void oneCharacterHarnessIdRefused() {
         var document = ProfileFixtures.valid().set("/harness_id", "a").bytes();
+        var rules = ProfileRules.none();
 
         var refusal = assertThrows(ProfileRefusal.class,
-                () -> ProfileValidator.validate(document, DOCUMENT, ProfileRules.none()),
+                () -> ProfileValidator.validate(document, DOCUMENT, rules),
                 "a one-character harness id is refused");
 
         assertEquals("/harness_id", refusal.pointer(), "the refusal names the harness id");
