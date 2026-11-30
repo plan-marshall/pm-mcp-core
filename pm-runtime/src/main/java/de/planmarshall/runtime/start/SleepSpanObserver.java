@@ -1,0 +1,136 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.runtime.start;
+
+import de.cuioss.tools.concurrent.Ticker;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.List;
+import java.util.Objects;
+import java.util.function.Supplier;
+import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.core.config.LimitProperties;
+
+/**
+ * The observer of the sleep spans of the machine, over the two monotonic clocks the specification names
+ * (doc/specification/runtime-lifecycle/02-plan-pause-and-stalled-plans.adoc, Clock Gap).
+ * <p>
+ * One {@link #observe()} reads both clocks and the wall instant. The divergence of one observation interval — the
+ * sleep-counting clock's advance less the awake clock's advance — is the sleep span of that interval when it passes
+ * {@link #THRESHOLD}; the span is kept as exactly that divergence, placed at the start of the interval (the previous
+ * observation was an awake instant), and the ledger is bounded to the newest {@value #MAX_SPANS} spans and held in
+ * memory only. The wall clock places a span, it never decides that the machine slept: an adjustment of the wall clock
+ * changes no divergence and keeps no span.
+ * <p>
+ * The awake clock is a {@link Ticker} ({@code System.nanoTime()} by default). The sleep-counting clock is a
+ * {@link Ticker} too — {@link BootTimeTicker} — so a test replaces either with a double; a caller that has no
+ * sleep-counting clock (another platform, a C library without the symbol) passes {@code null}, and the observer then
+ * keeps no span, never an error.
+ * <p>
+ * The observer runs when it is called: it owns no thread and no scheduled executor.
+ *
+ * @since 0.1
+ */
+public final class SleepSpanObserver {
+
+    /** The classpath location of the clock gap threshold. */
+    static final String LIMITS = "/de/planmarshall/runtime/start/clock-gap.properties";
+
+    /** The key of the clock gap threshold in seconds. */
+    static final String THRESHOLD_KEY = "pm.runtime.clock-gap-threshold-seconds";
+
+    /**
+     * The clock gap threshold, read from {@link #LIMITS} when the class loads
+     * (doc/specification/timeouts/02-runtime-leases-operator-web.adoc, Clock Gap Threshold).
+     */
+    public static final Duration THRESHOLD = Duration.ofSeconds(LimitProperties.read(LIMITS, THRESHOLD_KEY));
+
+    /** The bound of the in-memory ledger of kept spans. */
+    static final int MAX_SPANS = 64;
+
+    private final Ticker awake;
+    private final @Nullable Ticker sleepClock;
+    private final Duration gap;
+    private final Supplier<Instant> wall;
+    private final long originNanos;
+    private final Deque<SleepSpan> spans = new ArrayDeque<>();
+    private @Nullable Reading previous;
+
+    /**
+     * @param awake      the awake clock, the one that does not count while the machine sleeps
+     * @param sleepClock the sleep-counting clock, or {@code null} when the platform offers none
+     */
+    public SleepSpanObserver(Ticker awake, @Nullable Ticker sleepClock) {
+        this(awake, sleepClock, THRESHOLD, Instant::now);
+    }
+
+    SleepSpanObserver(Ticker awake, @Nullable Ticker sleepClock, Duration gap, Supplier<Instant> wall) {
+        this.awake = Objects.requireNonNull(awake, "awake");
+        this.sleepClock = sleepClock;
+        this.gap = Objects.requireNonNull(gap, "gap");
+        this.wall = Objects.requireNonNull(wall, "wall");
+        this.originNanos = awake.read();
+        if (sleepClock != null) {
+            previous = new Reading(awake.read(), sleepClock.read(), wall.get());
+        }
+    }
+
+    /**
+     * Reads both clocks and the wall instant, keeps the span of a divergence that passes the threshold and returns the
+     * ledger of kept spans.
+     *
+     * @return the kept spans, oldest first, immutable
+     */
+    public synchronized List<SleepSpan> observe() {
+        var nowWall = wall.get();
+        var awakeNow = awake.read();
+        var sleep = sleepClock;
+        if (sleep != null) {
+            var sleepNow = sleep.read();
+            var last = previous;
+            if (last != null) {
+                var divergence = Duration.ofNanos((sleepNow - last.sleepNanos()) - (awakeNow - last.awakeNanos()));
+                if (divergence.compareTo(gap) > 0) {
+                    keep(new SleepSpan(last.wall(), divergence));
+                }
+            }
+            previous = new Reading(awakeNow, sleepNow, nowWall);
+        }
+        return List.copyOf(spans);
+    }
+
+    /**
+     * @return the awake clock in nanoseconds, monotonic; the anchor of the stalled hold's idle span
+     */
+    public long awakeNanos() {
+        return awake.read();
+    }
+
+    /**
+     * @return the awake time this observer has itself witnessed since its construction, in nanoseconds; the bound of a
+     *         progress stamp that is still comparable to its clock
+     */
+    public long awakeLifetimeNanos() {
+        return Math.max(0L, awake.read() - originNanos);
+    }
+
+    private void keep(SleepSpan span) {
+        spans.addLast(span);
+        while (spans.size() > MAX_SPANS) {
+            spans.removeFirst();
+        }
+    }
+
+    private record Reading(long awakeNanos, long sleepNanos, Instant wall) {
+    }
+}

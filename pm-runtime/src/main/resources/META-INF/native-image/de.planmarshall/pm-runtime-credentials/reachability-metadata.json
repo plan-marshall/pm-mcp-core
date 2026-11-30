@@ -1,5 +1,5 @@
 {
-  "comment": "FFM downcalls of pm-runtime, one entry per descriptor: de.planmarshall.runtime.credentials (MacSecurity, Posix), de.planmarshall.runtime.job (KillBinding: kill, errno captured) and de.planmarshall.runtime.worker (SystemProcessExecutables: libproc proc_pidpath)",
+  "comment": "FFM downcalls of pm-runtime, one entry per descriptor: de.planmarshall.runtime.credentials (MacSecurity, Posix), de.planmarshall.runtime.job (KillBinding: kill, errno captured), de.planmarshall.runtime.worker (SystemProcessExecutables: libproc proc_pidpath) and de.planmarshall.runtime.start (BootTimeTicker: clock_gettime)",
   "foreign": {
     "downcalls": [
       { "returnType": "void*", "parameterTypes": ["void*", "void*", "jint"] },
@@ -16,6 +16,7 @@
       { "returnType": "jint", "parameterTypes": ["void*"] },
       { "returnType": "jint", "parameterTypes": [] },
       { "returnType": "jint", "parameterTypes": ["jint", "jint"], "options": { "captureCallState": true } },
+      { "returnType": "jint", "parameterTypes": ["jint", "void*"] },
       { "returnType": "jint", "parameterTypes": ["jint", "void*", "jint"] }
     ]
   }
