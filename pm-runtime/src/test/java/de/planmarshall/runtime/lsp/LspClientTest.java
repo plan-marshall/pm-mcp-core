@@ -51,10 +51,12 @@ class LspClientTest {
     /**
      * The bound of the tests that wait it out: a request that never answers, a server that ignores {@code exit} and a
      * server that dies before {@code initialize}. It also bounds {@code initialize}, which the fixture JVM answers in
-     * 0.3 s to 0.5 s on an idle host and in up to about 1.3 s under load, so it stays above both; a lower bound would
-     * fail the start, not the assertion.
+     * 0.3 s to 0.5 s on an idle host and in up to about 1.3 s under load; on a host that runs the module's whole suite
+     * beside the build daemon a fixture JVM has been observed taking 2.0 s to 2.7 s, which a 2 s bound failed at the
+     * start rather than at the assertion. The bound is therefore 5 s: wide enough for that start, and still a bound the
+     * assertions below it demonstrate.
      */
-    private static final Duration WAITED_BOUND = Duration.ofSeconds(2);
+    private static final Duration WAITED_BOUND = Duration.ofSeconds(5);
 
     @TempDir
     Path workspace;

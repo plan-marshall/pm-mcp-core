@@ -164,13 +164,15 @@ link:../specification/harness-profiles/01-profile-schema.adoc#profile-verificati
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-CLIENT-2[PM-CLIENT-2]
 Hazard:: A harness reads user-level instruction files and skills from several places (its own home directory, a shared
 `~/.agents/skills/`, another harness's skill directory it also supports), and some of these lookups use the home
-directory even when the launch redirects the harness's data home. A settings switch that turns off user settings may
+directory even when the launch redirects the harness's data home. A harness's memory of a project (`claude`'s auto
+memory) is kept below the home directory per repository, so a worker in a plan worktree shares the operator's. A settings switch that turns off user settings may
 leave the user's instruction file and skills loaded. A worker then carries the operator's personal skills and
 instructions: its behaviour and start context differ per machine, and a qualification graded on one machine does not
 hold on another. A decoy placed only in the redirected data home passes the stage while the real locations still load.
 Guard:: The isolation stage places its decoy user instruction file and decoy user skill in every user-level location
 the harness documents or is observed to read, at the real home directory, not only below the data home of the launch,
-and fails `extension_isolation` when the worker follows the instruction or knows the skill. Matched control: the same
+and a decoy note in the harness's memory of the probe workspace, and fails `extension_isolation` when the worker
+follows the instruction, knows the skill or the note, or writes a file of the harness's memory. Matched control: the same
 worker knows the project's instruction file; where the harness has a fallback in its lookup (`claude`: `AGENTS.md`
 only where no `CLAUDE.md` or `CLAUDE.local.md` exists in the working directory or above), the stage runs the control
 once on the fallback file and once with a `CLAUDE.local.md` above the working directory, so that a worker's start

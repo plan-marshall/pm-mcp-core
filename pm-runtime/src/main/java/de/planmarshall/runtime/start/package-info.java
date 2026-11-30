@@ -98,9 +98,14 @@
  * plan or an epic is held {@code stalled}: it awaits no event and has made no transition and no task progress for at
  * least the stalled threshold, read from {@code pm.runtime.stalled-threshold-seconds} in the module's
  * {@code stalled-scope.properties}, while it is neither paused, nor in an operator wait, nor under a hold of
- * another kind. The hold is never stored; its first detection in an episode hands one {@code plan_stalled} audit
- * record over and announces the hold, a detection that finds the scope moved on announces the report
- * {@code plan.hold_released}, and the hold's count is what a {@code needs_operator} summary counts on read.
+ * another kind. The hold carries the scope's position — the call path of the scope's call stack from the root frame
+ * outward and the plan instance version in force — and declares the shared shapes {@link
+ * de.planmarshall.runtime.start.Awaited} and {@link de.planmarshall.runtime.start.CorrelationIds} that the hold
+ * {@code overdue} fills; a stalled scope awaits nothing and its status names none of the objects the shapes identify,
+ * so its hold populates neither. The hold is never stored; its
+ * first detection in an episode hands one {@code plan_stalled} audit record over, which carries the position and the
+ * correlation ids its status names, and announces the hold, a detection that finds the scope moved on announces the
+ * report {@code plan.hold_released}, and the hold's count is what a {@code needs_operator} summary counts on read.
  * Its acts are {@code plan-and-epic-control}'s.
  * <p>
  * The version-mismatch detection ({@link de.planmarshall.runtime.start.RelayVersionCheck}) compares the

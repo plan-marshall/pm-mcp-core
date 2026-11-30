@@ -207,12 +207,6 @@ The status of a package is `open`, `blocked`, `done` or `dropped`; a `dropped` r
 |nothing for tasks 2 and 4; `ci-contract-finalize-operations` (the CI-wait record, for the `awaited` of a CI wait in task 1 and for task 3)
 |Milestone 2; Milestone 6 (the CI wait the hold watches)
 
-|link:awaiting-bounds.adoc[`awaiting-bounds`]
-|A listed bound for every primitive that awaits an event, and the registry test that pins it
-|`open`
-|nothing
-|Milestone 3
-
 |link:model-slot-release.adoc[`model-slot-release`]
 |The model slot of a job whose record already carries an end fate released in recovery, with its audit record
 |`open`

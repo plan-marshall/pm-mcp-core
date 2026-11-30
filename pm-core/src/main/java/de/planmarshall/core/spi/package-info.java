@@ -33,6 +33,13 @@
  * The registry: {@link de.planmarshall.core.spi.PrimitiveRegistry} holds the primitives the assembly passes to its
  * constructor and refuses a primitive whose declarations are malformed or contradict each other.
  * <p>
+ * The bounds of the awaiting primitives: {@link de.planmarshall.core.spi.BoundSource} is the closed list of where the
+ * bound of a wait comes from, {@link de.planmarshall.core.spi.AwaitingBounds} is one row for a primitive group,
+ * {@link de.planmarshall.core.spi.AwaitingBoundsTable} holds the rows of an assembly keyed by group, and
+ * {@link de.planmarshall.core.spi.AwaitingBoundsCheck} returns the {@link de.planmarshall.core.spi.BoundViolation
+ * violations} of a registry whose awaiting primitives are not bounded. The rows are the assembly's declaration; this
+ * package holds the type and the check.
+ * <p>
  * The engine ports: the workflow engine starts the job of a {@code job} state through
  * {@link de.planmarshall.core.spi.JobStarter}, creates the queue tasks of a {@code job llm} state through
  * {@link de.planmarshall.core.spi.QueueTaskCreator}, reads the question record a {@code question} state rests on
