@@ -120,11 +120,18 @@ public record CandidateAssembler(Map<String, String> stageStatuses, boolean conf
      *         class may not be claimed
      */
     public @Nullable String toolSetOf(RoleClass roleClass) {
-        var evaluation = roleClass == RoleClass.WRITER ? writer : roleClass == RoleClass.READ_ONLY ? readOnly : null;
+        var evaluation = evaluationOf(roleClass);
         if (!exclusive || evaluation == null || !classesPassed(evaluation) || !isolationMeasured()) {
             return null;
         }
         return evaluation.toolSet();
+    }
+
+    private @Nullable ClassesEvaluation evaluationOf(RoleClass roleClass) {
+        if (roleClass == RoleClass.WRITER) {
+            return writer;
+        }
+        return roleClass == RoleClass.READ_ONLY ? readOnly : null;
     }
 
     /**

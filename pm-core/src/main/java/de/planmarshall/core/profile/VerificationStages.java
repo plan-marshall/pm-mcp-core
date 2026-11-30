@@ -83,7 +83,7 @@ public final class VerificationStages {
             EGRESS, ISOLATION, CLASSES, LIMITS, PATHS, RESUMABILITY, FAULTS);
 
     /** The stages of an endpoint harness, in the order they run. */
-    public static final List<String> ENDPOINT_STAGES = ProfileStages.ENDPOINT_STAGES;
+    public static final List<String> ENDPOINT_STAGES = List.copyOf(ProfileStages.ENDPOINT_STAGES);
 
     /** The stages that run {@code --trials} trials; the expected tokens of the consent multiply by their trial count. */
     public static final Set<String> TRIAL_STAGES = Set.of(FAULTS);

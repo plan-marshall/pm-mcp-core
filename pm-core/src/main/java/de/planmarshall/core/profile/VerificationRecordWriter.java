@@ -70,7 +70,7 @@ Map<String, VerificationRecord.Stage> stages, List<CandidateValue> values) {
         if (!harness.executableSha256().matches("sha256:[0-9a-f]{64}")) {
             throw new IllegalArgumentException("Not a sha256: executable digest");
         }
-        harness.models().forEach(model -> RecordTexts.model(model));
+        harness.models().forEach(RecordTexts::model);
         Objects.requireNonNull(platform, "platform");
         RecordTexts.token(platform.os(), "platform.os");
         RecordTexts.token(platform.arch(), "platform.arch");
@@ -83,34 +83,42 @@ Map<String, VerificationRecord.Stage> stages, List<CandidateValue> values) {
             List<String> models) {
         var copy = new LinkedHashMap<>(Objects.requireNonNull(stages, "stages"));
         for (var entry : copy.entrySet()) {
-            if (!VerificationRecord.STAGE_NAMES.contains(entry.getKey())) {
-                throw new IllegalArgumentException("Not a stage: " + entry.getKey());
-            }
-            var stage = Objects.requireNonNull(entry.getValue(), entry.getKey());
-            for (var result : stage.results().entrySet()) {
-                if (!VerificationStages.isResult(entry.getKey(), result.getKey(), result.getValue())) {
-                    throw new IllegalArgumentException(
-                            "The stage '%s' records no result '%s' of '%s'"
-                                    .formatted(entry.getKey(), result.getKey(), result.getValue()));
-                }
-            }
-            if (stage.trials() != null && !VerificationStages.FAULTS.equals(entry.getKey())) {
-                throw new IllegalArgumentException("Only the stage 'faults' carries trials");
-            }
-            if (!stage.startContext().isEmpty() && !VerificationStages.USAGE.equals(entry.getKey())) {
-                throw new IllegalArgumentException("Only the stage 'usage' carries a start context");
-            }
-            for (var context : stage.startContext()) {
-                if (!models.contains(context.model())) {
-                    throw new IllegalArgumentException(
-                            "The start-context model is not listed in harness.models: " + context.model());
-                }
-                if (context.tokens() != null && context.tokens() < 0) {
-                    throw new IllegalArgumentException("A start-context token count is not negative");
-                }
-            }
+            validateStage(entry.getKey(), entry.getValue(), models);
         }
         return Collections.unmodifiableMap(copy);
+    }
+
+    private static void validateStage(String name, VerificationRecord.Stage stage, List<String> models) {
+        if (!VerificationRecord.STAGE_NAMES.contains(name)) {
+            throw new IllegalArgumentException("Not a stage: " + name);
+        }
+        Objects.requireNonNull(stage, name);
+        for (var result : stage.results().entrySet()) {
+            if (!VerificationStages.isResult(name, result.getKey(), result.getValue())) {
+                throw new IllegalArgumentException(
+                        "The stage '%s' records no result '%s' of '%s'"
+                                .formatted(name, result.getKey(), result.getValue()));
+            }
+        }
+        if (stage.trials() != null && !VerificationStages.FAULTS.equals(name)) {
+            throw new IllegalArgumentException("Only the stage 'faults' carries trials");
+        }
+        validateStartContext(name, stage, models);
+    }
+
+    private static void validateStartContext(String name, VerificationRecord.Stage stage, List<String> models) {
+        if (!stage.startContext().isEmpty() && !VerificationStages.USAGE.equals(name)) {
+            throw new IllegalArgumentException("Only the stage 'usage' carries a start context");
+        }
+        for (var context : stage.startContext()) {
+            if (!models.contains(context.model())) {
+                throw new IllegalArgumentException(
+                        "The start-context model is not listed in harness.models: " + context.model());
+            }
+            if (context.tokens() != null && context.tokens() < 0) {
+                throw new IllegalArgumentException("A start-context token count is not negative");
+            }
+        }
     }
 
     /**

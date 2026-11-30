@@ -40,6 +40,8 @@ import de.planmarshall.core.role.RoleClass;
  * its stage did not settle it. The pointers, the stage names and the offer sizes are the specification's wire contract.
  */
 @EnableGeneratorController
+// The refusal is the assembler's constructor's, so the asserting lambda invokes the builder and the build.
+@SuppressWarnings("java:S5778")
 @DisplayName("Candidate assembler")
 class CandidateAssemblerTest {
 

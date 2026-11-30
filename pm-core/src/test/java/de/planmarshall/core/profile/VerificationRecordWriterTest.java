@@ -29,6 +29,8 @@ import org.junit.jupiter.api.Test;
  * assignment, a control character, a long free text and an id outside its pattern.
  */
 @EnableGeneratorController
+// The refusals are the writer's constructor's, so a lambda that provokes one necessarily invokes more than one method.
+@SuppressWarnings("java:S5778")
 @DisplayName("Verification record writer")
 class VerificationRecordWriterTest {
 
@@ -44,16 +46,16 @@ class VerificationRecordWriterTest {
     void theRecordRoundTrips() {
         var bytes = writer().write();
 
-        var record = VerificationRecord.read(bytes, "record");
+        var parsedRecord = VerificationRecord.read(bytes, "record");
 
         assertAll(
-                () -> assertEquals(HARNESS_ID, record.harnessId(), "the harness id round-trips"),
-                () -> assertEquals(DIGEST, record.profileDigest(), "the digest round-trips"),
-                () -> assertEquals(VerificationRecord.FORMAT_VERSION, record.formatVersion(),
+                () -> assertEquals(HARNESS_ID, parsedRecord.harnessId(), "the harness id round-trips"),
+                () -> assertEquals(DIGEST, parsedRecord.profileDigest(), "the digest round-trips"),
+                () -> assertEquals(VerificationRecord.FORMAT_VERSION, parsedRecord.formatVersion(),
                         "the format version stays 1"),
-                () -> assertEquals("not_run", record.stages().get("settings").status(), "the settings status round-trips"),
+                () -> assertEquals("not_run", parsedRecord.stages().get("settings").status(), "the settings status round-trips"),
                 () -> assertEquals(Long.valueOf(TOKENS),
-                        record.stages().get("usage").startContext().get(0).tokens(),
+                        parsedRecord.stages().get("usage").startContext().get(0).tokens(),
                         "the start context round-trips"));
     }
 
@@ -140,9 +142,9 @@ class VerificationRecordWriterTest {
         var bytes = writer().toBuilder().harness(new VerificationRecord.HarnessBuild(EXECUTABLE, VERSION, DIGEST,
                 List.of("a-model", "openai/gpt-5"))).build().write();
 
-        var record = VerificationRecord.read(bytes, "record");
+        var parsedRecord = VerificationRecord.read(bytes, "record");
 
-        assertEquals(List.of("a-model", "openai/gpt-5"), record.harness().models(), "the model id round-trips");
+        assertEquals(List.of("a-model", "openai/gpt-5"), parsedRecord.harness().models(), "the model id round-trips");
     }
 
     @Test

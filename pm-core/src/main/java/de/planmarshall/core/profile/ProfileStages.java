@@ -103,6 +103,8 @@ public final class ProfileStages {
 
     /** The suffix of a profile document, as a refusal names it. */
     private static final String PROFILE_SUFFIX = ".json";
+    /** The pointer prefix of a usage figure, as a refusal names it. */
+    private static final String PTR_USAGE = "/headless/usage/";
     private static final String MEASURED = "measured";
     private static final String NOT_MEASURED = "not_measured";
 
@@ -439,36 +441,43 @@ public final class ProfileStages {
         var figures = new LinkedHashMap<String, UsageStatus>();
         var parsed = new LinkedHashMap<String, BigDecimal>();
         for (var figure : USAGE_FIGURES) {
-            var declaration = usage.member(figure).orElse(JsonNode.nullValue());
-            if (declaration.isNull()) {
-                figures.put(figure, UsageStatus.MISSING);
-                continue;
-            }
-            if (Wire.NOT_APPLICABLE.equals(declaration.text().orElseThrow())) {
-                if (NEVER_NOT_APPLICABLE.contains(figure)) {
-                    throw ProfileRefusal.invalid(profile.harnessId() + PROFILE_SUFFIX,
-                            "/headless/usage/" + figure,
-                            "'%s' is never not_applicable".formatted(figure));
-                }
-                figures.put(figure, UsageStatus.NOT_APPLICABLE);
-                continue;
-            }
-            var number = figureValue(row, figure);
-            if (number.isEmpty()) {
-                throw ProfileRefusal.invalid(profile.harnessId() + PROFILE_SUFFIX, "/headless/usage/" + figure,
-                        "the declared pointer of '%s' does not resolve on the window".formatted(figure));
-            }
-            var recorded = harnessRecord.get(figure);
-            if (recorded != null && recorded.compareTo(number.get()) != 0) {
-                throw ProfileRefusal.invalid(profile.harnessId() + PROFILE_SUFFIX,
-                        "/headless/usage/" + figure,
-                        "the parsed figure of '%s' is %s, the harness records %s".formatted(figure, number.get(),
-                                recorded));
-            }
-            figures.put(figure, UsageStatus.REPORTED);
-            parsed.put(figure, number.get());
+            readFigure(figure, usage, row, harnessRecord, profile, figures, parsed);
         }
         return new UsageResult(figures, parsed, startContext(profile, usage, startContexts));
+    }
+
+    /**
+     * Reads one figure of the window, recording its status or refusing the stage: a declared pointer that resolves on no
+     * line, and a figure that differs from the harness's own record, both fail it.
+     */
+    private static void readFigure(String figure, JsonNode usage, HarnessUsage row, Map<String, BigDecimal> harnessRecord,
+            LoadedProfile profile, Map<String, UsageStatus> figures, Map<String, BigDecimal> parsed) {
+        var declaration = usage.member(figure).orElse(JsonNode.nullValue());
+        if (declaration.isNull()) {
+            figures.put(figure, UsageStatus.MISSING);
+            return;
+        }
+        if (Wire.NOT_APPLICABLE.equals(declaration.text().orElseThrow())) {
+            if (NEVER_NOT_APPLICABLE.contains(figure)) {
+                throw ProfileRefusal.invalid(profile.harnessId() + PROFILE_SUFFIX, PTR_USAGE + figure,
+                        "'%s' is never not_applicable".formatted(figure));
+            }
+            figures.put(figure, UsageStatus.NOT_APPLICABLE);
+            return;
+        }
+        var number = figureValue(row, figure);
+        if (number.isEmpty()) {
+            throw ProfileRefusal.invalid(profile.harnessId() + PROFILE_SUFFIX, PTR_USAGE + figure,
+                    "the declared pointer of '%s' does not resolve on the window".formatted(figure));
+        }
+        var recorded = harnessRecord.get(figure);
+        if (recorded != null && recorded.compareTo(number.get()) != 0) {
+            throw ProfileRefusal.invalid(profile.harnessId() + PROFILE_SUFFIX, PTR_USAGE + figure,
+                    "the parsed figure of '%s' is %s, the harness records %s".formatted(figure, number.get(),
+                            recorded));
+        }
+        figures.put(figure, UsageStatus.REPORTED);
+        parsed.put(figure, number.get());
     }
 
     private static @Nullable String resultPointer(LoadedProfile profile) {

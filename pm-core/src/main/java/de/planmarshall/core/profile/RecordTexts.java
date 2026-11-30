@@ -42,9 +42,6 @@ final class RecordTexts {
      * @throws IllegalArgumentException if the value is blank, too long, carries a control character or a path separator
      */
     static String token(String value, String name) {
-        if (value == null) {
-            throw new NullPointerException(name);
-        }
         if (value.isBlank() || value.length() > MAX_TEXT) {
             throw new IllegalArgumentException("'%s' must be 1 to %d characters".formatted(name, MAX_TEXT));
         }
@@ -66,7 +63,7 @@ final class RecordTexts {
      * @throws IllegalArgumentException if the value is not a bounded identifier
      */
     static String identifier(String value) {
-        if (value == null || value.isBlank() || value.length() > MAX_ID
+        if (value.isBlank() || value.length() > MAX_ID
                 || !value.matches("^[a-z][a-z0-9-]*$")) {
             throw new IllegalArgumentException("Not a harness id: " + value);
         }
@@ -79,9 +76,6 @@ final class RecordTexts {
      * @throws IllegalArgumentException if the id is blank, over its bound, or carries a control character
      */
     static String model(String value) {
-        if (value == null) {
-            throw new NullPointerException("model");
-        }
         if (value.isBlank() || value.length() > MAX_MODEL) {
             throw new IllegalArgumentException("'model' must be 1 to %d characters".formatted(MAX_MODEL));
         }
@@ -97,7 +91,7 @@ final class RecordTexts {
      * @throws IllegalArgumentException if it is not a bounded JSON Pointer
      */
     static String pointer(String pointer) {
-        if (pointer == null || pointer.isEmpty() || pointer.length() > CandidateValue.MAX_POINTER
+        if (pointer.isEmpty() || pointer.length() > CandidateValue.MAX_POINTER
                 || !pointer.startsWith("/")) {
             throw new IllegalArgumentException("Not a bounded JSON Pointer: " + pointer);
         }

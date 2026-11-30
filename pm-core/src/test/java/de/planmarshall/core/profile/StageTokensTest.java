@@ -28,6 +28,8 @@ import org.junit.jupiter.api.Test;
  * per stage, and the refusal of a token set that does not price exactly the run the consent covers.
  */
 @EnableGeneratorController
+// A refusal is provoked through the builder and the write, so the asserting lambda always invokes more than one method.
+@SuppressWarnings("java:S5778")
 @DisplayName("Stage tokens")
 class StageTokensTest {
 

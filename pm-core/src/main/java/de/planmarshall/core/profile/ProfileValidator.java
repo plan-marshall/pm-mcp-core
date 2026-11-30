@@ -961,20 +961,25 @@ public class ProfileValidator {
             required.remove(ProfileStages.ACCUMULATION);
             object(usage, pointer, NAME_USAGE, required, members);
             for (var member : members) {
-                var value = usage.member(member).orElse(null);
-                if (ProfileStages.ACCUMULATION.equals(member)) {
-                    if (value != null) {
-                        enumValue(value, pointer + "/" + member, member, Accumulation.wireNames());
-                    }
-                    continue;
+                usageMember(usage, pointer, member);
+            }
+        }
+
+        /** One member of the usage block: the accumulation is a closed name, a figure a pointer or {@code null}. */
+        private void usageMember(JsonNode usage, String pointer, String member) {
+            var value = usage.member(member).orElse(null);
+            if (ProfileStages.ACCUMULATION.equals(member)) {
+                if (value != null) {
+                    enumValue(value, pointer + "/" + member, member, Accumulation.wireNames());
                 }
-                if (value == null || value.isNull()) {
-                    continue;
-                }
-                var pointerValue = text(value, pointer + "/" + member, member, 256);
-                if (ProfileStages.MODEL.equals(member)) {
-                    requirePointer(pointerValue, pointer + "/" + member);
-                }
+                return;
+            }
+            if (value == null || value.isNull()) {
+                return;
+            }
+            var pointerValue = text(value, pointer + "/" + member, member, 256);
+            if (ProfileStages.MODEL.equals(member)) {
+                requirePointer(pointerValue, pointer + "/" + member);
             }
         }
 

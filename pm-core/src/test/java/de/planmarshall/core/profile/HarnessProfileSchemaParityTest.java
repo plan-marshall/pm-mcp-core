@@ -49,6 +49,8 @@ import de.planmarshall.core.SchemaResource;
  * the validator's own document cannot be validated against the file; the rejecting control therefore runs through the
  * validator. The member names are the wire format; they are literals here for that reason.
  */
+// The refusal is the validator's own call, which the asserting lambda cannot express as one invocation.
+@SuppressWarnings("java:S5778")
 @DisplayName("Harness profile schema parity")
 class HarnessProfileSchemaParityTest {
 

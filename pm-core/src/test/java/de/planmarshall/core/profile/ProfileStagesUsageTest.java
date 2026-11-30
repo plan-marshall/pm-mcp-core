@@ -28,6 +28,8 @@ import org.junit.jupiter.api.Test;
  * stage. The profile's pointers are its wire contract; the fixture profile supplies them.
  */
 @EnableGeneratorController
+// A refusal is provoked through the stage call, so the asserting lambda always invokes more than one method.
+@SuppressWarnings("java:S5778")
 @DisplayName("Usage stage over a window")
 class ProfileStagesUsageTest {
 
@@ -57,10 +59,10 @@ class ProfileStagesUsageTest {
     @DisplayName("a figure that differs from the harness's record fails the stage")
     void aDifferentFigureIsRefused() {
         var turns = List.of(turn(FIRST, OUTPUT_FIRST));
-        var record = Map.of("input_tokens", BigDecimal.valueOf(FIRST + 1),
+        var harnessRecord = Map.of("input_tokens", BigDecimal.valueOf(FIRST + 1),
                 "output_tokens", BigDecimal.valueOf(OUTPUT_FIRST));
 
-        assertThrows(ProfileRefusal.class, () -> ProfileStages.usage(profile(), turns, record, List.of()),
+        assertThrows(ProfileRefusal.class, () -> ProfileStages.usage(profile(), turns, harnessRecord, List.of()),
                 "a differing figure is refused");
     }
 

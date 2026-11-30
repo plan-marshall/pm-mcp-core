@@ -77,6 +77,9 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
     private static final String EGRESS_STAGE = "egress";
     private static final String ISOLATION_STAGE = "isolation";
     private static final String CLASSES_STAGE = "classes";
+    private static final String EVENTS_STAGE = "events";
+    private static final String SETTINGS_STAGE = "settings";
+    private static final String RESUMABILITY_STAGE = "resumability";
 
     /** The trials the stage {@code faults} needs before an eligible claim may rest on it. */
     private static final int MINIMUM_FAULTS_TRIALS = 10;
@@ -105,7 +108,8 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
      * (ADR core-profile/018). A claimed stage is still refused when it did not run ({@code paths} is a claimed stage of an
      * eligible profile), and a stage that FAILED is refused as before.
      */
-    private static final Set<String> OPTIONAL_STAGES = Set.of("events", "settings", "paths", "resumability");
+    private static final Set<String> OPTIONAL_STAGES = Set.of(EVENTS_STAGE, SETTINGS_STAGE, PATHS_STAGE,
+            RESUMABILITY_STAGE);
 
     private final LoadedProfile profile;
     private final RuntimePlatform platform;
