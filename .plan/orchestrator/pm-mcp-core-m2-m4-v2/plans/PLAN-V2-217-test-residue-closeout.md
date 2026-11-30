@@ -141,7 +141,7 @@ All lines read at `origin/main` `0a47c6ca`.
 
 Every carried item this plan does not adopt, with its reason (re-read at `0a47c6ca`).
 
-- Wa73 C1, C2, `RuntimeDrainTest:124` order; Wa75 C6, C7; Wa77 C1, C2: shipped by #612 D1(a) to (c) (`1ae69d3f`, `landings/PLAN-V2-126.md`).
+- Wa73 C1, C2, `RuntimeDrainTest:124` order; Wa75 C6, C7; Wa77 C1, C2: shipped by #612 D1(a) to (c) (`1ae69d3f`, `history.md#PLAN-V2-126`).
 - Wa73 C8, Wa75 C2, Wa77 C3 (lost failure details): 32 sites restored by #612 D1(d); the sites it missed are PLAN-V2-205 D5.
 - Wa73 I3, Wa75 C1, Wa77 C4 and C7, Wa83 (2) (helper copies, `Fixture`, commit ids, versions, generator tests): PLAN-V2-203 D1 to D3.
 - Wa73 I4, I2/S3/I8, Wa75 C3, C4, C5 and the classes with a controller and no draw, Wa77 I6/I7, Wa83 (4), (5): PLAN-V2-205 D1, D3, D4. Wa83 (1), (3), (6) and the Wa75 C4 statements: PLAN-V2-205 D2 (`SupervisorEnvironmentTest:36` is in its Claim Labels); Wa83 (7): its D1 table.

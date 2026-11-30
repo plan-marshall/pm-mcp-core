@@ -6,6 +6,6 @@
   "lane": "runbook",
   "plan_marshall_plan_id": "v2-108-builders-for-records-workflow-runtime-providers",
   "pr": "#359",
-  "landing": "landings/PLAN-V2-108.md",
+  "landing": "history.md#PLAN-V2-108",
   "seq": -7
 }

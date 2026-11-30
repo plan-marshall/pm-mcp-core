@@ -11,7 +11,7 @@
  * The consultation of one role by another (Model Work § Consultation; Timeouts &amp; Budgets § Consultation Bound).
  * <p>
  * {@link ConsultationService} derives the {@code consult:<role>} links a task's entity offers, opens the consultation
- * task of the consulted role, records its answer or its loss, and validates the {@code consultation_ids} of a submit.
+ * task of the consulted role, and records its answer or its loss.
  * The rules of the link — one open consultation, the compiled bound of three over all attempts, and depth one — are
  * derived from the asking task's queue task record.
  * <p>

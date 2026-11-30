@@ -67,10 +67,6 @@ import org.jspecify.annotations.Nullable;
  * {@code consult} link for that role. A consultation that closes {@code lost} is delivered the same way with the status
  * {@code unavailable} and no answer.
  * <p>
- * The submit of a task that declares consultations lists their {@code consultation_ids} ({@link #validateSubmit}): once
- * an answer was delivered, the submit lists every delivered id and no other, else it is refused
- * {@code invalid_link_args} with a reason that names the missing or unknown reference.
- * <p>
  * The asking task records the consultation before the consultation task is created (ADR 003), so no task is ever
  * offered that no asking task lists. A consultation the server closed outside {@link #answer} or {@link #lost} — for
  * example one whose attempts were spent — is repaired by {@link #reconcile(Instant, java.time.Duration)}, which the
@@ -396,40 +392,6 @@ public final class ConsultationService {
     public List<ConsultationFact> facts(String askingTaskId) {
         Objects.requireNonNull(askingTaskId, "askingTaskId");
         return queue.read(askingTaskId).map(ConsultationService::factsOf).orElse(List.of());
-    }
-
-    /**
-     * Validates the {@code consultation_ids} of a submit against the consultations delivered to the task: every
-     * delivered id must be listed, and no other.
-     *
-     * @param askingTaskId    the submitting task
-     * @param consultationIds the ids the submit lists
-     * @return the accepted validation, or the refusal naming the missing or unknown reference
-     */
-    public SubmitValidation validateSubmit(String askingTaskId, List<String> consultationIds) {
-        Objects.requireNonNull(askingTaskId, "askingTaskId");
-        Objects.requireNonNull(consultationIds, "consultationIds");
-        var task = queue.read(askingTaskId).orElse(null);
-        if (task == null) {
-            return new SubmitValidation.Refused(noTask(askingTaskId));
-        }
-        var delivered = task.consultations().stream()
-                .filter(consultation -> consultation.deliveredAt() != null)
-                .map(Consultation::consultationId)
-                .toList();
-        var submitted = new LinkedHashSet<>(consultationIds);
-        var missing = delivered.stream().filter(id -> !submitted.contains(id)).findFirst();
-        if (missing.isPresent()) {
-            return new SubmitValidation.Refused(
-                    "the submit omits the delivered consultation_id '%s'".formatted(missing.get()));
-        }
-        var unknown = submitted.stream().filter(id -> !delivered.contains(id)).findFirst();
-        if (unknown.isPresent()) {
-            return new SubmitValidation.Refused(
-                    "the submit names the consultation_id '%s', which was not delivered to the task"
-                            .formatted(unknown.get()));
-        }
-        return new SubmitValidation.Accepted();
     }
 
     private ConsultationOutcome close(String consultationId, @Nullable String generationId, ConsultationStatus status,

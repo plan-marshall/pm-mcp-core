@@ -38,6 +38,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -744,6 +745,27 @@ class PlanInstanceHeaderTest {
                     () -> assertEquals(Optional.of(CompositionCause.FallbackCause.OPERATOR_PATH),
                             CompositionCause.FallbackCause.fromWireName("operator_path"),
                             "the type should accept the new fallback cause"));
+        }
+
+        @Test
+        @DisplayName("the type and the file accept the fallback causes of the merge path")
+        void newMergePathFallbackCausesValidate() {
+            var wireNames = List.of("baseline_red", "pr_closed", "pr_merged");
+
+            assertAll(
+                    () -> assertTrue(fileFallbackCauses().containsAll(wireNames),
+                            "the file should list the three merge-path causes"),
+                    () -> assertAll(wireNames.stream().map(wireName -> (Executable) () -> {
+                        var cause = CompositionCause.FallbackCause.fromWireName(wireName).orElseThrow();
+                        var line = new CompositionRecord(CompositionEvent.FALLBACK, CompositionRecord.Result.REFUSED,
+                                null, CompositionEvent.Trigger.SERVER,
+                                new CompositionCause(null, cause, null, null, null, null, null, null),
+                                new TreeMap<>(), null, COMPOSED_AT);
+                        var writtenCause = SchemaResource.object(SchemaResource.object(
+                                SchemaResource.parse(line.toJson())).get("cause"));
+                        assertEquals(wireName, writtenCause.get("fallback_cause"),
+                                "the line should carry its fallback cause");
+                    })));
         }
 
         @ParameterizedTest(name = "{0}")
