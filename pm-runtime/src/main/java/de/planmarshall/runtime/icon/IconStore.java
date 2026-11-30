@@ -123,6 +123,10 @@ public final class IconStore {
      *         the entry: its size is the recorded one, it is within the bound, and its SHA-256 is the recorded digest. A
      *         file that differs from its entry is not served, so a crash between the icon's write and the index's, or a
      *         tampered file, yields nothing here rather than a mismatched icon.
+     *         <p>
+     *         The verification and the caller's read are two steps: the file is checked here and returned as a
+     *         {@link Path}, and the caller opens it later. A process running as the same user can replace the file in
+     *         between, so the store's guarantee covers the bytes it verified, not a later read of the same name.
      */
     public Optional<StoredIcon> find(String harnessId) {
         var entry = index().find(harnessId);
@@ -159,6 +163,12 @@ public final class IconStore {
      * Accepts one candidate icon: sanitises it, writes it under its harness id and records it in the index, all under
      * the store's lock.
      *
+     * <p>
+     * The icon file is written before the index and the replaced media type's file is deleted after it, so a crash
+     * between the two writes leaves an icon that its entry does not describe — not served, and shown by its monogram —
+     * and, at worst, an orphan file of the other media type that {@link #recover()} sweeps. The old entry is never
+     * served against the new bytes.
+     *
      * @param harnessId the harness the icon belongs to
      * @param sourceUrl the URL the icon was fetched from
      * @param fetchedAt when the icon was fetched
@@ -173,11 +183,12 @@ public final class IconStore {
         Objects.requireNonNull(fetchedAt, "fetchedAt");
         Objects.requireNonNull(candidate, "candidate");
         if (!HarnessId.matches(harnessId)) {
-            throw new IconRefusal(IconRefusal.HARNESS_ID_INVALID, "Not a harness id: " + harnessId);
+            throw new IconRefusal(IconRefusal.HARNESS_ID_INVALID, "The value is not a harness id");
         }
         if (!isHttpsUrl(sourceUrl)) {
             throw new IconRefusal(IconRefusal.SOURCE_URL_INVALID,
-                    "A source URL is an https URL with a host and at most %d characters".formatted(MAX_SOURCE_URL));
+                    "A source URL is an https URL with a host, no userinfo and at most %d characters"
+                            .formatted(MAX_SOURCE_URL));
         }
         var sanitised = IconSanitiser.accept(candidate);
         var file = fileFor(harnessId, sanitised.mediaType());
@@ -196,10 +207,125 @@ public final class IconStore {
             var entries = new TreeMap<>(index().entries());
             entries.put(harnessId, entry);
             writeAtomically(file, content);
-            deleteOtherMedia(harnessId, sanitised.mediaType());
             writeAtomically(indexFile, CanonicalJson.write(document(entries)).getBytes(StandardCharsets.UTF_8));
+            deleteOtherMedia(harnessId, sanitised.mediaType());
         }
         return new StoredIcon(file, entry);
+    }
+
+    /**
+     * Repairs the store after a crash or a hand-edited index: an index that does not read as the store's index is moved
+     * aside to {@code index.json.corrupt}, every icon file the index does not name (or names under the other media
+     * type) is removed, and a {@code .staged} leftover is removed. An icon removed here is shown by its monogram until
+     * the next accept.
+     *
+     * @throws IconRefusal if the index or the directory is a symbolic link
+     */
+    public void recover() {
+        try (var transaction = lockManager.openTransaction()) {
+            transaction.acquire(LockKey.icons(base));
+            ensureDirectory();
+            quarantineUnreadableIndex();
+            sweep();
+        }
+    }
+
+    /**
+     * Removes one harness's icon and its index entry under the store's lock. An unreadable index is repaired first, so
+     * a remove is always possible.
+     *
+     * @param harnessId the harness whose icon is removed
+     * @return whether an icon file or an index entry was removed
+     * @throws IconRefusal if the harness id is not a {@link HarnessId} or the index is a symbolic link
+     */
+    public boolean remove(String harnessId) {
+        Objects.requireNonNull(harnessId, "harnessId");
+        if (!HarnessId.matches(harnessId)) {
+            throw new IconRefusal(IconRefusal.HARNESS_ID_INVALID, "The value is not a harness id");
+        }
+        try (var transaction = lockManager.openTransaction()) {
+            transaction.acquire(LockKey.icons(base));
+            ensureDirectory();
+            quarantineUnreadableIndex();
+            var entries = new TreeMap<>(index().entries());
+            var removed = entries.remove(harnessId) != null;
+            var fileRemoved = deleteFilesOf(harnessId);
+            if (removed) {
+                writeAtomically(indexFile, CanonicalJson.write(document(entries)).getBytes(StandardCharsets.UTF_8));
+            }
+            return removed || fileRemoved;
+        }
+    }
+
+    private void quarantineUnreadableIndex() {
+        if (!Files.exists(indexFile, LinkOption.NOFOLLOW_LINKS)) {
+            return;
+        }
+        if (Files.isSymbolicLink(indexFile)) {
+            throw new IconRefusal(IconRefusal.TARGET_IS_LINK, "The icon index is a symbolic link: " + indexFile);
+        }
+        try {
+            index();
+        } catch (IconRefusal unreadable) {
+            if (!IconRefusal.INDEX_UNREADABLE.equals(unreadable.code())) {
+                throw unreadable;
+            }
+            quarantine();
+        }
+    }
+
+    private void quarantine() {
+        try {
+            Files.move(indexFile, indexFile.resolveSibling(INDEX + ".corrupt"),
+                    StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException e) {
+            throw new UncheckedIOException("The unreadable icon index cannot be moved aside: " + indexFile, e);
+        }
+    }
+
+    private void sweep() {
+        var entries = index().entries();
+        try (var files = Files.list(directory)) {
+            for (var path : files.toList()) {
+                sweep(path, entries);
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException("The icon store directory cannot be read: " + directory, e);
+        }
+    }
+
+    private static void sweep(Path path, Map<String, IconIndexEntry> entries) throws IOException {
+        var name = path.getFileName().toString();
+        if (name.endsWith(STAGED)) {
+            Files.deleteIfExists(path);
+            return;
+        }
+        if (INDEX.equals(name) || name.equals(INDEX + ".corrupt")
+                || !Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
+            return;
+        }
+        var dot = name.lastIndexOf('.');
+        if (dot <= 0) {
+            return;
+        }
+        var harnessId = name.substring(0, dot);
+        var extension = name.substring(dot + 1);
+        var entry = entries.get(harnessId);
+        if (entry == null || !entry.media().extension().equals(extension)) {
+            Files.deleteIfExists(path);
+        }
+    }
+
+    private boolean deleteFilesOf(String harnessId) {
+        var removed = false;
+        for (var mediaType : IconMediaType.values()) {
+            try {
+                removed |= Files.deleteIfExists(fileFor(harnessId, mediaType));
+            } catch (IOException e) {
+                throw new UncheckedIOException("The icon store cannot remove the icon: " + harnessId, e);
+            }
+        }
+        return removed;
     }
 
     private void deleteOtherMedia(String harnessId, IconMediaType kept) {
@@ -218,7 +344,7 @@ public final class IconStore {
 
     /**
      * @param sourceUrl the URL the icon was fetched from
-     * @return whether the value is an absolute https URL with a host and no whitespace
+     * @return whether the value is an absolute https URL with a host, no userinfo and no whitespace
      */
     private static boolean isHttpsUrl(String sourceUrl) {
         if (sourceUrl.length() > MAX_SOURCE_URL || sourceUrl.chars().anyMatch(Character::isWhitespace)) {
@@ -226,7 +352,8 @@ public final class IconStore {
         }
         try {
             var uri = URI.create(sourceUrl);
-            return HTTPS.equals(uri.getScheme()) && uri.getHost() != null && !uri.getHost().isEmpty();
+            return HTTPS.equals(uri.getScheme()) && uri.getHost() != null && !uri.getHost().isEmpty()
+                    && uri.getUserInfo() == null;
         } catch (IllegalArgumentException _) {
             return false;
         }

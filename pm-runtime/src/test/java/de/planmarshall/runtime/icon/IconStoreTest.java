@@ -18,13 +18,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Instant;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.Executors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -46,8 +50,11 @@ import de.planmarshall.runtime.lock.FileLockManager;
 @DisplayName("Icon store")
 class IconStoreTest {
 
-    private static final byte[] SVG = ("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 16 16\">"
-            + "<path d=\"M0 0h16v16H0z\" fill=\"#336699\"/></svg>").getBytes(StandardCharsets.UTF_8);
+    private static final String SVG_TEXT = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 16 16\">"
+            + "<path d=\"M0 0h16v16H0z\" fill=\"#336699\"/></svg>";
+    private static final byte[] SVG = SVG_TEXT.getBytes(StandardCharsets.UTF_8);
+    private static final String SVG_LATIN1_TEXT = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 16 16\">"
+            + "<text>é</text></svg>";
 
     @TempDir
     Path base;
@@ -87,6 +94,44 @@ class IconStoreTest {
 
         assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(stored.file())),
                 "the icon file is readable by its owner alone");
+    }
+
+    @Test
+    @DisplayName("writes the index and the directory owner-only")
+    void writesIndexAndDirectoryOwnerOnly() throws Exception {
+        store.accept(harnessId(), "https://example.invalid/a.svg", fetchedAt, SVG);
+
+        assertAll(
+                () -> assertEquals("rw-------",
+                        PosixFilePermissions.toString(Files.getPosixFilePermissions(store.indexFile())),
+                        "the index file is readable by its owner alone"),
+                () -> assertEquals("rwx------",
+                        PosixFilePermissions.toString(Files.getPosixFilePermissions(store.directory())),
+                        "the icons directory is readable by its owner alone"));
+    }
+
+    @Test
+    @DisplayName("excludes two accepts so neither index entry is lost")
+    void excludesTwoAccepts() throws Exception {
+        var ids = new LinkedHashSet<String>();
+        while (ids.size() < 4) {
+            ids.add(harnessId());
+        }
+        var list = List.copyOf(ids);
+        try (var executor = Executors.newFixedThreadPool(list.size())) {
+            var tasks = list.stream()
+                    .map(id -> (Callable<Void>) () -> {
+                        store.accept(id, "https://example.invalid/" + id + ".svg", fetchedAt, SVG);
+                        return null;
+                    })
+                    .toList();
+            for (var future : executor.invokeAll(tasks)) {
+                future.get();
+            }
+        }
+
+        assertTrue(store.index().entries().keySet().containsAll(list),
+                "every concurrent accept is recorded in the index");
     }
 
     @Test
@@ -230,6 +275,17 @@ class IconStoreTest {
     }
 
     @Test
+    @DisplayName("refuses a source URL that carries userinfo")
+    void refusesSourceWithUserinfo() {
+        var refusal = assertThrows(IconRefusal.class,
+                () -> store.accept(harnessId(), "https://user:secret@example.invalid/a.svg", fetchedAt, SVG),
+                "a source URL with userinfo is refused");
+
+        assertEquals(IconRefusal.SOURCE_URL_INVALID, refusal.code(),
+                "the refusal names the source URL");
+    }
+
+    @Test
     @DisplayName("refuses a source URL above the bound")
     void refusesASourceUrlAboveTheBound() {
         var harnessId = harnessId();
@@ -321,6 +377,106 @@ class IconStoreTest {
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> new IconIndexEntry("https://example.invalid/a", digest, 0, "image/png",
                                 Instant.EPOCH), "an empty icon is refused"));
+    }
+
+    @Test
+    @DisplayName("repairs an unreadable index so a later accept proceeds")
+    void recoversAnUnreadableIndex() throws Exception {
+        Files.createDirectories(base.resolve("icons"));
+        Files.writeString(base.resolve("icons").resolve("index.json"), "{not an index", StandardCharsets.UTF_8);
+        var id = harnessId();
+        var wedged = assertThrows(IconRefusal.class,
+                () -> store.accept(id, "https://example.invalid/a.svg", fetchedAt, SVG),
+                "an unreadable index wedges the store");
+
+        store.recover();
+        var stored = store.accept(id, "https://example.invalid/a.svg", fetchedAt, SVG);
+
+        assertAll(
+                () -> assertEquals(IconRefusal.INDEX_UNREADABLE, wedged.code(), "the wedge names the index"),
+                () -> assertTrue(Files.exists(stored.file()), "an accept succeeds after the recovery"),
+                () -> assertTrue(Files.exists(base.resolve("icons").resolve("index.json.corrupt")),
+                        "the unreadable index is moved aside"));
+    }
+
+    @Test
+    @DisplayName("sweeps an orphan icon and a staged leftover")
+    void sweepsOrphansAndStaged() throws Exception {
+        var kept = store.accept(harnessId(), "https://example.invalid/a.svg", fetchedAt, SVG);
+        var orphan = base.resolve("icons").resolve("orphan.svg");
+        var staged = base.resolve("icons").resolve("a.svg.123.staged");
+        Files.writeString(orphan, "orphan", StandardCharsets.UTF_8);
+        Files.writeString(staged, "staged", StandardCharsets.UTF_8);
+
+        store.recover();
+
+        assertAll(
+                () -> assertTrue(Files.exists(kept.file()), "a named icon is kept"),
+                () -> assertTrue(Files.notExists(orphan), "an orphan icon is swept"),
+                () -> assertTrue(Files.notExists(staged), "a staged leftover is swept"));
+    }
+
+    @Test
+    @DisplayName("removes one harness's icon and entry and leaves the others")
+    void removesOneHarness() {
+        var first = harnessId();
+        var second = harnessId();
+        var firstStored = store.accept(first, "https://example.invalid/a.svg", fetchedAt, SVG);
+        store.accept(second, "https://example.invalid/b.svg", fetchedAt, SVG);
+
+        var removed = store.remove(first);
+
+        assertAll(
+                () -> assertTrue(removed, "the removal reports the icon it removed"),
+                () -> assertTrue(Files.notExists(firstStored.file()), "the removed icon file is gone"),
+                () -> assertTrue(store.index().find(first).isEmpty(), "the removed entry is gone"),
+                () -> assertTrue(store.index().find(second).isPresent(), "the other entry is kept"));
+    }
+
+    @Test
+    @DisplayName("deletes the replaced media type in a directory that holds another icon")
+    void deletesTheOtherMediaInANonEmptyDirectory() {
+        var kept = harnessId();
+        var replaced = harnessId();
+        var keptStored = store.accept(kept, "https://example.invalid/a.svg", fetchedAt, SVG);
+        var png = store.accept(replaced, "https://example.invalid/b.png", fetchedAt, PngFixtures.png());
+
+        var svg = store.accept(replaced, "https://example.invalid/c.svg", fetchedAt, SVG);
+
+        assertAll(
+                () -> assertTrue(Files.notExists(png.file()), "the replaced PNG is removed"),
+                () -> assertTrue(Files.exists(svg.file()), "the new SVG is written"),
+                () -> assertTrue(Files.exists(keptStored.file()), "the other harness's icon is kept"));
+    }
+
+    @Test
+    @DisplayName("accepts a UTF-16 and a non-UTF-8 SVG document")
+    void acceptsUtf16AndNonUtf8Documents() {
+        var utf16 = store.accept(harnessId(), "https://example.invalid/a.svg", fetchedAt,
+                utf16(StandardCharsets.UTF_16LE, SVG_TEXT));
+        var latin1 = store.accept(harnessId(), "https://example.invalid/b.svg", fetchedAt,
+                ("<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?>" + SVG_LATIN1_TEXT)
+                        .getBytes(StandardCharsets.ISO_8859_1));
+
+        assertAll(
+                () -> assertEquals("image/svg+xml", utf16.entry().mediaType(),
+                        "a UTF-16 document is stored as an SVG"),
+                () -> assertEquals("image/svg+xml", latin1.entry().mediaType(),
+                        "an ISO-8859-1 document is stored as an SVG"));
+    }
+
+    private static byte[] utf16(Charset charset, String text) {
+        var body = text.getBytes(charset);
+        var marked = new byte[body.length + 2];
+        if (StandardCharsets.UTF_16BE.equals(charset)) {
+            marked[0] = (byte) 0xFE;
+            marked[1] = (byte) 0xFF;
+        } else {
+            marked[0] = (byte) 0xFF;
+            marked[1] = (byte) 0xFE;
+        }
+        System.arraycopy(body, 0, marked, 2, body.length);
+        return marked;
     }
 
     private static String harnessId() {
