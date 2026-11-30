@@ -222,9 +222,11 @@ A log that cannot serve a read is a value, `Unavailable(state, detail)`, never a
 |State |When
 
 |`MISSING` |the file does not exist
-|`TRUNCATED` |the file is shorter than what the runtime already read from it: shorter than the offset of `readLines`, or than the length `readWhole` is given, which the runner takes from the read that found the launch report
+|`TRUNCATED` |the file is shorter than what the runtime already read from it: shorter than the offset of `readLines`, or than the length `readWhole` is given, which the runner takes from the read that found the launch report; `readWhole` also answers it when a read returned fewer bytes than it asked for, or when the second `size()` after the reads is below the first
 |`UNREADABLE` |the file exists and cannot be read
 |===
+
+A log that shrank and then grew back to at least the first length before the read passes every guard and is answered as the content read with the first length: the whole read compares sizes and never the identity of the file, which is the named limit.
 
 [#_termination]
 == Termination
