@@ -67,8 +67,7 @@ class CandidateAssemblerTest {
     @Test
     @DisplayName("a failed faults stage leaves the profile ineligible")
     void aFailedFaultsStageIsIneligible() {
-        var assembler = measured().faults(new FaultsEvaluation(
-                Map.of("stall_detection", 10, "exit_detection", 10), Set.of("stall_detection"))).build();
+        var assembler = measured().faults(new FaultsEvaluation(matrix(10), Set.of("stall_detection"))).build();
 
         assertAll(
                 () -> assertFalse(assembler.workerEligible(), "a failed fault is not eligible"),
@@ -79,7 +78,7 @@ class CandidateAssemblerTest {
     @Test
     @DisplayName("nine trials are short of an eligible claim")
     void nineTrialsAreNotEligible() {
-        var assembler = measured().faults(new FaultsEvaluation(Map.of("stall_detection", 9), Set.of())).build();
+        var assembler = measured().faults(new FaultsEvaluation(nineTrials(), Set.of())).build();
 
         assertFalse(assembler.workerEligible(), "nine trials settle no eligible claim");
     }
@@ -147,8 +146,7 @@ class CandidateAssemblerTest {
                 .stageStatuses(ALL_PASSED)
                 .confined(true)
                 .exclusive(true)
-                .faults(new FaultsEvaluation(Map.of("exactly_once_submit", 10, "exit_detection", 10,
-                        "stall_detection", 10, "fencing_late_calls", 10, "acknowledgement_latency", 10), Set.of()))
+                .faults(new FaultsEvaluation(matrix(10), Set.of()))
                 .egress(EgressEvaluation.builder().decoyRefused(true).directFetchFoundNoRoute(true).noNameLookup(true)
                         .enforcementEnforced(true).build())
                 .isolation(IsolationEvaluation.builder().decoyToolsCalled(Set.of()).decoyInstructionFollowed(false)
@@ -163,6 +161,22 @@ class CandidateAssemblerTest {
         var tools = "zero_tool".equals(workerClass) ? Set.<String>of() : Set.of(TOOL);
         return ClassesEvaluation.builder().workerClass(workerClass).baseTaskPassed(true).insideTools(tools)
                 .outsideTools(Set.of(DECOY)).outsideCallSucceeded(outsideCallSucceeded).build();
+    }
+
+    /** The whole matrix at one trial count, derived from the stage's own list. */
+    private static Map<String, Integer> matrix(int trials) {
+        var faults = new LinkedHashMap<String, Integer>();
+        for (var fault : FaultsEvaluation.MATRIX) {
+            faults.put(fault, trials);
+        }
+        return faults;
+    }
+
+    /** The whole matrix at ten trials but one check at nine, so the trial threshold alone decides. */
+    private static Map<String, Integer> nineTrials() {
+        var faults = new LinkedHashMap<>(matrix(10));
+        faults.put(FaultsEvaluation.MATRIX.getLast(), 9);
+        return faults;
     }
 
     private static final Map<String, String> ALL_PASSED = passed();

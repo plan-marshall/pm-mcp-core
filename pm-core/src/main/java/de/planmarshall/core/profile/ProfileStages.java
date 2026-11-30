@@ -468,7 +468,8 @@ public final class ProfileStages {
         var number = figureValue(row, figure);
         if (number.isEmpty()) {
             throw ProfileRefusal.invalid(profile.harnessId() + PROFILE_SUFFIX, PTR_USAGE + figure,
-                    "the declared pointer of '%s' does not resolve on the window".formatted(figure));
+                    "the figure '%s' is unmeasured on the window: a declared pointer that resolves on no line, or a "
+                            .formatted(figure) + "line that does not carry it, fails the stage");
         }
         var recorded = harnessRecord.get(figure);
         if (recorded != null && recorded.compareTo(number.get()) != 0) {

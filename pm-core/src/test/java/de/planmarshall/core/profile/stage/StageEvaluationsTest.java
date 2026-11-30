@@ -440,8 +440,16 @@ class StageEvaluationsTest {
     @DisplayName("the stage faults")
     class Faults {
 
-        private static final Map<String, Integer> MATRIX = Map.of("exactly_once_submit", 10, "exit_detection", 10,
-                "stall_detection", 10, "fencing_late_calls", 10, "acknowledgement_latency", 10);
+        private static final Map<String, Integer> MATRIX = matrix();
+
+        /** The whole matrix at ten trials, derived from the stage's own list. */
+        private static Map<String, Integer> matrix() {
+            var faults = new java.util.LinkedHashMap<String, Integer>();
+            for (var fault : FaultsEvaluation.MATRIX) {
+                faults.put(fault, 10);
+            }
+            return faults;
+        }
 
         @Test
         @DisplayName("a matched control settles the matrix with ten trials")

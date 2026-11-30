@@ -313,11 +313,24 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
     private static boolean declaresInput(String name, LoadedProfile profile, boolean pathsExpected) {
         return switch (name) {
             case EVENTS_STAGE -> declared(profile, "/events");
-            case SETTINGS_STAGE -> declared(profile, "/inline_settings");
+            case SETTINGS_STAGE -> declared(profile, "/inline_settings") || envDeclared(profile);
             case RESUMABILITY_STAGE -> declared(profile, "/resumability");
             case PATHS_STAGE -> pathsExpected;
             default -> true;
         };
+    }
+
+    /**
+     * @param profile the profile under test
+     * @return whether {@code headless.env} names a switch at all. The switch vocabulary that sets an inline-settings
+     *         mechanism is not defined yet, so the fail-closed reading holds: an environment the launch sets makes the
+     *         stage {@code settings} required.
+     */
+    private static boolean envDeclared(LoadedProfile profile) {
+        return profile.document().member("headless")
+                .flatMap(headless -> headless.member("env"))
+                .filter(env -> env.isObject() && !env.members().isEmpty())
+                .isPresent();
     }
 
     private static boolean declared(LoadedProfile profile, String pointer) {
