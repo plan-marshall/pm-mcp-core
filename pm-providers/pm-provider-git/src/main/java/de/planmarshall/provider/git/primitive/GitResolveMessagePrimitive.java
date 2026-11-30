@@ -28,9 +28,10 @@ import de.planmarshall.core.spi.WorkflowExecutionContext;
  * <ul>
  * <li>{@code auto_deliverable}: {@code feat(<module>): complete deliverable <N> - <title>} from the active
  * deliverable;</li>
- * <li>{@code step_or_fallback}: the call's bound {@code message}, else the fixed message of the call site the
- * assembly binds ({@link CallSite}), else, with no call site bound, {@code chore(finalize): apply <step_id> changes}
- * or {@code chore(finalize): settle changes} for a caller that is no step;</li>
+ * <li>{@code step_or_fallback}: the call's bound {@code message}, which a call site may complete, else the fixed
+ * message of the call site the assembly binds ({@link CallSite}), else, with no call site bound,
+ * {@code chore(finalize): apply <step_id> changes} or {@code chore(finalize): settle changes} for a caller that is no
+ * step;</li>
  * <li>{@code interactive}: always {@code needs_interactive};</li>
  * <li>{@code none_assert_clean}: {@code needs_interactive} when the checkout holds dirty files, else {@code ready}
  * with no message, since there is nothing to commit.</li>
@@ -38,8 +39,8 @@ import de.planmarshall.core.spi.WorkflowExecutionContext;
  * A bound {@code message} and the call site are read only under {@code step_or_fallback}; the inputs a call site's
  * message names are bound by the assembly, never read from a store here. A call site may complete the bound message
  * ({@link CallSite#FINALIZE_LAND_MAIN} appends the server sections as the body). A call site whose message lacks an
- * input it names goes to {@code needs_interactive}. The message of {@code ready} is the fact {@value #MESSAGE_FACT}; a message
- * that {@link CommitMessages#validate(String)} refuses is never returned as {@code ready} but goes to
+ * input it names goes to {@code needs_interactive}. The message of {@code ready} is the fact {@value #MESSAGE_FACT};
+ * a message that {@link CommitMessages#validate(String)} refuses is never returned as {@code ready} but goes to
  * {@code needs_interactive}.
  * <p>
  * Specification: {@code doc/specification/workflow-dsl/06-reusable-sub-workflows.adoc} (Bound Parameter Contract,
@@ -207,9 +208,9 @@ public final class GitResolveMessagePrimitive
             }
 
             @Override
-            Optional<String> withBoundMessage(Params parameters, String subject) {
+            Optional<String> withBoundMessage(Params parameters, String message) {
                 var body = parameters.body();
-                return Optional.of(body == null ? subject : subject + "\n\n" + body);
+                return Optional.of(body == null ? message : message + "\n\n" + body);
             }
         },
         /**
@@ -304,11 +305,11 @@ public final class GitResolveMessagePrimitive
          * the server sections as the body).
          *
          * @param parameters the bound inputs of the call
-         * @param subject    the bound message
-         * @return the message of the call site; empty when a further input it names is not bound
+         * @param message    the bound message
+         * @return the message of the call site
          */
-        Optional<String> withBoundMessage(Params parameters, String subject) {
-            return Optional.of(subject);
+        Optional<String> withBoundMessage(Params parameters, String message) {
+            return Optional.of(message);
         }
     }
 

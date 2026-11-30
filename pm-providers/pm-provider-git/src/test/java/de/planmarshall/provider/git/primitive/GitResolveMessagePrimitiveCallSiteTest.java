@@ -14,6 +14,7 @@ import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.lang.reflect.RecordComponent;
@@ -105,8 +106,9 @@ class GitResolveMessagePrimitiveCallSiteTest extends GitResolveMessagePrimitiveF
     @Test
     @DisplayName("finalize.land-main without a bound subject goes to the composing task")
     void landMainWithoutSubject() {
+        // A valid commit message as the body, so a fallback onto the body would resolve as ready.
         var parameters = Params.builder().messageMode(MessageMode.STEP_OR_FALLBACK)
-                .callSite(CallSite.FINALIZE_LAND_MAIN).body(titles.next()).build();
+                .callSite(CallSite.FINALIZE_LAND_MAIN).body(messages.next()).build();
 
         assertNeedsInteractive(run(parameters));
     }
@@ -114,8 +116,9 @@ class GitResolveMessagePrimitiveCallSiteTest extends GitResolveMessagePrimitiveF
     @Test
     @DisplayName("a bound subject the validator refuses goes to the composing task")
     void refusedBoundSubject() {
+        // No type before the colon is the header form the validator refuses.
         var parameters = Params.builder().messageMode(MessageMode.STEP_OR_FALLBACK)
-                .callSite(CallSite.FINALIZE_LAND_MAIN).message(": " + titles.next()).body(titles.next()).build();
+                .callSite(CallSite.FINALIZE_LAND_MAIN).message(": " + titles.next()).body(messages.next()).build();
 
         assertNeedsInteractive(run(parameters));
     }
@@ -123,6 +126,7 @@ class GitResolveMessagePrimitiveCallSiteTest extends GitResolveMessagePrimitiveF
     @Test
     @DisplayName("Params carries no pull-request title input")
     void noPullRequestTitle() {
+        assertTrue(Params.class.isRecord(), "Params stays a record with its components");
         var components = Arrays.stream(Params.class.getRecordComponents()).map(RecordComponent::getName).toList();
 
         assertFalse(components.contains("prTitle"), "The landing subject is bound, not the title");
@@ -164,7 +168,7 @@ class GitResolveMessagePrimitiveCallSiteTest extends GitResolveMessagePrimitiveF
     void boundMessageWins() {
         var bound = messages.next();
         var parameters = Params.builder().messageMode(MessageMode.STEP_OR_FALLBACK).message(bound)
-                .callSite(CallSite.LAND_SETUP).build();
+                .callSite(CallSite.LAND_SETUP).body(messages.next()).build();
 
         assertEquals(bound, readyMessage(run(parameters)), "The bound message replaces the fixed one");
     }
