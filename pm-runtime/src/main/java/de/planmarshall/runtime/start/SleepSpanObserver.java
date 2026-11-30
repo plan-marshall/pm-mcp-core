@@ -59,7 +59,7 @@ public final class SleepSpanObserver {
 
     private final Ticker awake;
     private final @Nullable Ticker sleepClock;
-    private final Duration threshold;
+    private final Duration gap;
     private final Supplier<Instant> wall;
     private final Deque<SleepSpan> spans = new ArrayDeque<>();
     private @Nullable Reading previous;
@@ -72,10 +72,10 @@ public final class SleepSpanObserver {
         this(awake, sleepClock, THRESHOLD, Instant::now);
     }
 
-    SleepSpanObserver(Ticker awake, @Nullable Ticker sleepClock, Duration threshold, Supplier<Instant> wall) {
+    SleepSpanObserver(Ticker awake, @Nullable Ticker sleepClock, Duration gap, Supplier<Instant> wall) {
         this.awake = Objects.requireNonNull(awake, "awake");
         this.sleepClock = sleepClock;
-        this.threshold = Objects.requireNonNull(threshold, "threshold");
+        this.gap = Objects.requireNonNull(gap, "gap");
         this.wall = Objects.requireNonNull(wall, "wall");
     }
 
@@ -93,7 +93,7 @@ public final class SleepSpanObserver {
             var last = previous;
             if (last != null) {
                 var divergence = Duration.ofNanos((sleepNow - last.sleepNanos()) - (awakeNow - last.awakeNanos()));
-                if (divergence.compareTo(threshold) > 0) {
+                if (divergence.compareTo(gap) > 0) {
                     var now = wall.get();
                     keep(new SleepSpan(now.minus(divergence), divergence));
                 }

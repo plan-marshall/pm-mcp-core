@@ -175,16 +175,23 @@ class SleepSpanObserverTest {
     }
 
     @Test
-    @DisplayName("a sleep span is positive and never null")
-    void refusesAnEmptySpan() {
-        var start = Instant.EPOCH;
+    @DisplayName("a zero sleep span is refused")
+    void refusesAZeroSpan() {
+        assertThrows(IllegalArgumentException.class, () -> new SleepSpan(Instant.EPOCH, Duration.ZERO),
+                "a zero span must be refused");
+    }
 
-        assertAll(
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> new SleepSpan(start, Duration.ZERO), "a zero span must be refused"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> new SleepSpan(start, Duration.ofSeconds(-1)), "a negative span must be refused"),
-                () -> assertThrows(NullPointerException.class,
-                        () -> new SleepSpan(null, Duration.ofSeconds(1)), "a span without a start must be refused"));
+    @Test
+    @DisplayName("a negative sleep span is refused")
+    void refusesANegativeSpan() {
+        assertThrows(IllegalArgumentException.class, () -> new SleepSpan(Instant.EPOCH, Duration.ofSeconds(-1)),
+                "a negative span must be refused");
+    }
+
+    @Test
+    @DisplayName("a sleep span without a start is refused")
+    void refusesASpanWithoutAStart() {
+        assertThrows(NullPointerException.class, () -> new SleepSpan(null, Duration.ofSeconds(1)),
+                "a span without a start must be refused");
     }
 }
