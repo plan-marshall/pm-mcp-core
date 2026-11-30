@@ -27,6 +27,7 @@ import java.time.Instant;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 import org.junit.jupiter.api.BeforeEach;
@@ -406,15 +407,34 @@ class IconStoreTest {
         var kept = store.accept(harnessId(), "https://example.invalid/a.svg", fetchedAt, SVG);
         var orphan = base.resolve("icons").resolve("orphan.svg");
         var staged = base.resolve("icons").resolve("a.svg.123.staged");
+        var backup = base.resolve("icons").resolve("index.json.backup");
         Files.writeString(orphan, "orphan", StandardCharsets.UTF_8);
         Files.writeString(staged, "staged", StandardCharsets.UTF_8);
+        Files.writeString(backup, "backup", StandardCharsets.UTF_8);
 
         store.recover();
 
         assertAll(
                 () -> assertTrue(Files.exists(kept.file()), "a named icon is kept"),
                 () -> assertTrue(Files.notExists(orphan), "an orphan icon is swept"),
-                () -> assertTrue(Files.notExists(staged), "a staged leftover is swept"));
+                () -> assertTrue(Files.notExists(staged), "a staged leftover is swept"),
+                () -> assertTrue(Files.exists(backup), "an unrelated dotted file is kept"));
+    }
+
+    @Test
+    @DisplayName("quarantines an index whose bytes cannot be read")
+    void quarantinesAnUnreadableIndex() throws Exception {
+        Files.createDirectories(base.resolve("icons"));
+        var index = base.resolve("icons").resolve("index.json");
+        Files.writeString(index, "{}", StandardCharsets.UTF_8);
+        Files.setPosixFilePermissions(index, Set.of());
+
+        store.recover();
+
+        assertAll(
+                () -> assertTrue(Files.exists(base.resolve("icons").resolve("index.json.corrupt")),
+                        "the unreadable index is moved aside"),
+                () -> assertTrue(Files.notExists(index), "the unreadable index is gone from its name"));
     }
 
     @Test

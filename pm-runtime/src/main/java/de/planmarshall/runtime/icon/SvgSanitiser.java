@@ -298,13 +298,44 @@ public class SvgSanitiser {
 
         private static void requireSafeStyle(String value) {
             var lower = value.toLowerCase(Locale.ROOT);
-            var compact = lower.replace(" ", "");
+            var compact = withoutCssWhitespace(withoutComments(lower));
             if (lower.contains("url(") || lower.contains("@import") || lower.contains("image-set(")
                     || lower.contains("image(") || lower.contains("src(") || compact.contains("position:fixed")
                     || value.indexOf('\\') >= 0) {
                 throw new IconRefusal(IconRefusal.SVG_EXTERNAL_REFERENCE,
                         "An SVG style that reaches a URL, imports a sheet or escapes a name is refused");
             }
+        }
+
+        private static String withoutComments(String value) {
+            var out = new StringBuilder(value.length());
+            var index = 0;
+            while (index < value.length()) {
+                var open = value.indexOf("/*", index);
+                if (open < 0) {
+                    out.append(value, index, value.length());
+                    break;
+                }
+                out.append(value, index, open);
+                var close = value.indexOf("*/", open + 2);
+                if (close < 0) {
+                    break;
+                }
+                index = close + 2;
+            }
+            return out.toString();
+        }
+
+        private static String withoutCssWhitespace(String value) {
+            var out = new StringBuilder(value.length());
+            for (var index = 0; index < value.length(); index++) {
+                var character = value.charAt(index);
+                if (character != ' ' && character != '\t' && character != '\n' && character != '\r'
+                        && character != '\f') {
+                    out.append(character);
+                }
+            }
+            return out.toString();
         }
 
         private static void requireLocalUrls(String value) {

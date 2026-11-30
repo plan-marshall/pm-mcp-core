@@ -281,7 +281,13 @@ class IconSanitiserTest {
                             "a style with position:fixed is refused"),
                     () -> assertRefused(IconRefusal.SVG_EXTERNAL_REFERENCE,
                             svg("<rect width=\"4\" height=\"4\" style=\"position: fixed\"/>"),
-                            "a style with position: fixed is refused"));
+                            "a style with position: fixed is refused"),
+                    () -> assertRefused(IconRefusal.SVG_EXTERNAL_REFERENCE,
+                            svg("<rect width=\"4\" height=\"4\" style=\"position:&#9;fixed\"/>"),
+                            "a tab before fixed is refused"),
+                    () -> assertRefused(IconRefusal.SVG_EXTERNAL_REFERENCE,
+                            svg("<rect width=\"4\" height=\"4\" style=\"position:/**/fixed\"/>"),
+                            "a comment before fixed is refused"));
         }
 
         @Test

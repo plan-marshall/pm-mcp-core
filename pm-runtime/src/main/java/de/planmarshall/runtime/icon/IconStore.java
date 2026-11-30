@@ -272,6 +272,8 @@ public final class IconStore {
                 throw unreadable;
             }
             quarantine();
+        } catch (UncheckedIOException _) {
+            quarantine();
         }
     }
 
@@ -311,10 +313,22 @@ public final class IconStore {
         }
         var harnessId = name.substring(0, dot);
         var extension = name.substring(dot + 1);
+        if (!isIconExtension(extension)) {
+            return;
+        }
         var entry = entries.get(harnessId);
         if (entry == null || !entry.media().extension().equals(extension)) {
             Files.deleteIfExists(path);
         }
+    }
+
+    private static boolean isIconExtension(String extension) {
+        for (var mediaType : IconMediaType.values()) {
+            if (mediaType.extension().equals(extension)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean deleteFilesOf(String harnessId) {
