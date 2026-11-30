@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.easymock.EasyMock;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -52,15 +53,21 @@ class AwaitingBoundsCheckTest {
                 .build();
     }
 
+    /**
+     * A well-formed primitive whose awaited event is scripted, so no hand-written double is added (ADR 026).
+     */
+    @SuppressWarnings({"unchecked", "rawtypes"})
     private static Primitive<?, ?> awaiting(AwaitedEvent event, String id) {
-        return new TestPrimitives.Fixed<>(id, TestPrimitives.FailParams.class, TestPrimitives.FailOutcome.class,
-                TestPrimitives.FailOutcome.FAILED) {
-
-            @Override
-            public AwaitedEvent awaitedEvent() {
-                return event;
-            }
-        };
+        Primitive primitive = EasyMock.createMock(Primitive.class);
+        EasyMock.expect(primitive.id()).andReturn(id).anyTimes();
+        EasyMock.expect(primitive.parameterType()).andReturn(TestPrimitives.FailParams.class).anyTimes();
+        EasyMock.expect(primitive.outcomeType()).andReturn(TestPrimitives.FailOutcome.class).anyTimes();
+        EasyMock.expect(primitive.cycleMeasure()).andReturn(CycleMeasure.NONE).anyTimes();
+        EasyMock.expect(primitive.exhaustionOutcome()).andReturn(Optional.empty()).anyTimes();
+        EasyMock.expect(primitive.enqueuesJob()).andReturn(false).anyTimes();
+        EasyMock.expect(primitive.awaitedEvent()).andReturn(event).anyTimes();
+        EasyMock.replay(primitive);
+        return primitive;
     }
 
     @Nested
@@ -219,12 +226,18 @@ class AwaitingBoundsCheckTest {
                     new AwaitingBoundsTable(List.of(row(group, Set.of(AwaitedEvent.TIME),
                             List.of(new AwaitingBound(BoundSource.DEADLINE))))),
                     groupByPrimitiveId);
+            var blankNameRow = AwaitingBoundsCheck.check(registry,
+                    new AwaitingBoundsTable(List.of(row(group, Set.of(AwaitedEvent.TIME),
+                            List.of(new AwaitingBound(BoundSource.COUNTER, " "))))),
+                    groupByPrimitiveId);
 
             assertAll("named sources",
                     () -> assertEquals(List.of(new BoundViolation(group, Reason.NAMED_SOURCE_WITHOUT_NAME)), counterRow,
                             "a counter reference without a name is reported"),
                     () -> assertEquals(List.of(new BoundViolation(group, Reason.NAMED_SOURCE_WITHOUT_NAME)),
-                            deadlineRow, "a deadline reference without a name is reported"));
+                            deadlineRow, "a deadline reference without a name is reported"),
+                    () -> assertEquals(List.of(new BoundViolation(group, Reason.NAMED_SOURCE_WITHOUT_NAME)),
+                            blankNameRow, "a blank counter name is reported as no name"));
         }
     }
 

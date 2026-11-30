@@ -17,7 +17,7 @@ import org.jspecify.annotations.Nullable;
  *
  * @param source the source the bound of the wait comes from
  * @param name the counter or deadline key the specification gives the source, or the anchor of the specification
- *        section that states it; {@code null} for a source that takes none
+ *        section that states it; {@code null} or blank for a source that takes none
  * @since 0.1
  */
 public record AwaitingBound(BoundSource source, @Nullable String name) {

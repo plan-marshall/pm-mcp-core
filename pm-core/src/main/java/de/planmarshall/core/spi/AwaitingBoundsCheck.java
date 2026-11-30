@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.spi.BoundViolation.Reason;
 
@@ -94,9 +95,16 @@ public class AwaitingBoundsCheck {
             violations.add(new BoundViolation(group, Reason.STALL_WATCHED_WITHOUT_HOLD));
         }
         var unnamed = bounds.bounds().stream()
-                .anyMatch(bound -> bound.source().requiresName() && bound.name() == null);
+                .anyMatch(bound -> bound.source().requiresName() && hasNoName(bound.name()));
         if (unnamed) {
             violations.add(new BoundViolation(group, Reason.NAMED_SOURCE_WITHOUT_NAME));
         }
+    }
+
+    /**
+     * A blank text names no counter or deadline key, so it is as absent as a {@code null}.
+     */
+    private static boolean hasNoName(@Nullable String name) {
+        return name == null || name.isBlank();
     }
 }
