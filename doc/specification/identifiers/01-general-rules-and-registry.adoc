@@ -51,7 +51,7 @@ The following rules apply to every identifier in the registry; a table row state
 |link:../domain-extensions/05-recipes-and-extension-points.adoc#recipe-plan-id[Domain Extensions, Recipe Plan ID]
 
 |[[id-plan-slug]]`plan_slug`
-|`^[a-z0-9]+(-[a-z0-9]+){0,7}$`, 3–64. A valid slug is a valid `plan_id`; the same phantom shapes are refused.
+|`^[a-z0-9]+(-[a-z0-9]+){0,7}$`, 3–64. A valid slug is a valid `plan_id`; the same phantom shapes and the same entry-form reservation are refused.
 |operator (proposed by the server from the entry's sources at `start.ready`, confirmed or changed there)
 |None of its own; becomes the `plan_id` verbatim
 |Not stored as an identifier (kept in the pending entry record until creation)

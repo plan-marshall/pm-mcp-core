@@ -409,17 +409,18 @@ public record LockKey(LockLevel level, Path lockFile, String id) implements Comp
      * reader. The entry lock keeps the shared {@link #identifier} and accepts the entry form.
      */
     private static String scopeIdentifier(String value, String name) {
-        var identifier = identifier(value, name);
-        if (EntryId.parse(identifier).isPresent()) {
+        var checked = identifier(value, name);
+        if (EntryId.parse(checked).isPresent()) {
             throw new IllegalArgumentException(
                     "The entry form is reserved for a pending entry, not a " + name + ": " + value);
         }
-        return identifier;
+        return checked;
     }
 
     /**
-     * Whether a value is an identifier of a project, a plan or an epic in its one grammar, without building a lock key
-     * for it.
+     * Whether a value is an identifier in the one grammar of a project and an entry, without building a lock key for
+     * it. The grammar alone does not tell a plan, an epic or a mailbox from an entry: those three refuse the entry form
+     * in their factories (ADR {@code core-store/092}), so this predicate answers {@code true} for an id they refuse.
      *
      * @param value a candidate; may be {@code null}
      * @return whether the value is an identifier of the closed grammar
