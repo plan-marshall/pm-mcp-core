@@ -41,7 +41,8 @@ profile package (`JsonDocument`, at most 64 KiB), and it carries:
 |The stage that took the output, one of the closed stage names of the verification record.
 
 |`accumulation`
-|For the stage `usage`: `per_turn` or `running_total`, the accumulation the profile declares for the harness.
+|For the stage `usage`: `per_turn` or `running_total`, the accumulation the profile declares for the harness. Another
+stage declares `null`, because only a usage turn carries figures to accumulate.
 
 |`result_pointer`
 |The profile's `headless.output.result_pointer`, or `null` when the format keeps no final result line. The stage
@@ -55,11 +56,12 @@ profile package (`JsonDocument`, at most 64 KiB), and it carries:
 
 `RecordedOutputsTest` reads each fixture through `RecordedOutput`, asserts that it is labelled synthetic, and parses it
 with the same reader and the same window the stage `usage` uses (`UsageTurns`): the final result line is excluded, a
-`running_total` fixture is turned into each turn's own figures, a restarted total counts `0`, and two evaluations of one
-fixture agree — the repeated evaluation a new harness version's figures are trusted after (`VerifiedUsage`).
+`running_total` fixture is turned into each turn's own figures, a restarted total counts `0`, and a document whose label
+is absent is refused. A real recording replaces a fixture by flipping `synthetic` to `false`; the test's list names the
+fixtures of the run, so the replacement changes both the document and the list in one commit.
 
-The harness event mappings (`HarnessEventVerification`) and the enrolment seam (`VerifiedUsage`) live in `pm-runtime`,
-which reads this module's test scope only as `pm-core:tests` (the generator package, the assertion scanner and the schema
-loader), so the fixtures of this directory do not reach them. Their tests exercise the same shape with values built for
-the test; wiring a recorded output into them is part of the runner's work (PLAN-V2-148), when a fixture becomes a
-recording.
+The repeated evaluation a new harness version's figures are trusted after (`VerifiedUsage`) is exercised in `pm-runtime`:
+`RecordedUsageEvaluationTest` reads ITS OWN copy of the same format below
+`pm-runtime/src/test/resources/.../recorded/` — a test resource does not travel with the `pm-core:tests` artifact — and
+hands two evaluations of the same window to `VerifiedUsage.install`. The event mappings (`HarnessEventVerification`) are
+exercised by that module's own tests and take a recorded fixture when the runner lands (PLAN-V2-148).

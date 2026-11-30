@@ -400,7 +400,9 @@ claims that a real harness was recorded. A real recording replaces a fixture on 
 paths and session ids; the run that takes it is the runner's (PLAN-V2-148).
 
 `RecordedOutputsTest` parses each fixture through `RecordedOutput` with the same window the stage `usage` uses, and
-evaluates it twice — the repeated evaluation a new harness version's figures are trusted after (`VerifiedUsage`).
+refuses a document without the synthetic label; the repeated evaluation a new harness version's figures are trusted after
+(`VerifiedUsage`) is `pm-runtime`'s `RecordedUsageEvaluationTest`, which reads its own copy of the format below
+`pm-runtime/src/test/resources/.../recorded/` and hands two evaluations of one window to `VerifiedUsage.install`.
 
 == The Harness Scan, the Harness List and the Verification Gate
 _Requirements: link:{docs}/Requirements.adoc#PM-CLIENT-5[PM-CLIENT-5], link:{docs}/Requirements.adoc#PM-SEC-8[PM-SEC-8]_

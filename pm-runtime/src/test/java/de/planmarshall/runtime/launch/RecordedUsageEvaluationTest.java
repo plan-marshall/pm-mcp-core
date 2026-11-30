@@ -33,13 +33,10 @@ import de.planmarshall.core.store.UsagePointers;
 
 /**
  * The repeated evaluation a harness version's figures are trusted after (PM-CLIENT-5, Harness Profiles § Profile
- * Verification; § Tokens, Not Money): one recorded output of the stage {@code usage}, parsed twice through the same
- * window and handed to {@link VerifiedUsage}. The fixture is synthetic — it is written for the test — and the two figures
- * it declares are its contract, so they are literals here.
- * <p>
- * The fixture follows the format of {@code pm-core}'s {@code recorded/} directory (its {@code README.adoc} states it); it
- * lives in this module's own test resources because a test resource does not travel with the {@code pm-core:tests}
- * artifact.
+ * Verification; § Tokens, Not Money): one recorded output of the stage {@code usage}, read twice through the same window
+ * and handed to {@link VerifiedUsage}. The fixture follows the format of {@code pm-core}'s {@code recorded/} directory
+ * (see the {@code README.adoc} beside it) and is synthetic; the figures it declares are its contract, so they are
+ * literals here.
  */
 @EnableGeneratorController
 @DisplayName("A recorded usage evaluation trusted after repetition")
@@ -67,43 +64,61 @@ class RecordedUsageEvaluationTest {
                         "the recorded input figure is reported"));
     }
 
+    @Test
+    @DisplayName("the recorded window and its accumulation are read from the document")
+    void theRecordedWindowIsReadFromTheDocument() {
+        var recorded = read();
+
+        var row = UsageTurns.row(POINTERS, recorded.accumulation(), recorded.lines(), recorded.resultPointer());
+
+        assertAll(
+                () -> assertTrue(recorded.synthetic(), "the fixture says it is synthetic"),
+                () -> assertEquals(Accumulation.PER_TURN, recorded.accumulation(), "the accumulation is the file's"),
+                () -> assertEquals(new BigDecimal("770"), UsageTurns.figures(row).get("input_tokens"),
+                        "the input figure sums the three turns"),
+                () -> assertEquals(new BigDecimal("120"), UsageTurns.figures(row).get("output_tokens"),
+                        "the output figure sums the three turns"));
+    }
+
     private static UsageResult evaluation() {
-        var lines = lines();
-        var row = UsageTurns.row(POINTERS, Accumulation.PER_TURN, lines, "/result");
+        var recorded = read();
+        var row = UsageTurns.row(POINTERS, recorded.accumulation(), recorded.lines(), recorded.resultPointer());
         var figures = new LinkedHashMap<String, UsageStatus>();
         figures.put("input_tokens", UsageStatus.REPORTED);
         figures.put("output_tokens", UsageStatus.REPORTED);
         for (var figure : ProfileStages.REPORT_FIGURES) {
             figures.putIfAbsent(figure, UsageStatus.MISSING);
         }
-        var parsed = new LinkedHashMap<>(UsageTurns.figures(row));
-        return new UsageResult(figures, parsed,
+        return new UsageResult(figures, new LinkedHashMap<>(UsageTurns.figures(row)),
                 List.of(new ProfileStages.StartContext("writer", MODEL, 120L)));
     }
 
-    private static List<JsonNode> lines() {
+    private static Recorded read() {
         try (InputStream in = RecordedUsageEvaluationTest.class.getResourceAsStream(FIXTURE)) {
             if (in == null) {
                 throw new IllegalStateException("recorded output is absent: " + FIXTURE);
             }
             var root = JsonDocument.parse(in.readAllBytes(), "recorded/usage-acme-per-turn.json");
-            return root.member("lines")
-                    .orElseThrow(() -> new IllegalStateException("the fixture carries no lines"))
-                    .elements();
+            var accumulation = Accumulation.fromWireName(
+                    member(root, "accumulation").text().orElseThrow(() -> new IllegalStateException("no name")))
+                    .orElseThrow(() -> new IllegalStateException("not an accumulation"));
+            var resultPointer = member(root, "result_pointer");
+            var synthetic = member(root, "synthetic").booleanValue()
+                    .orElseThrow(() -> new IllegalStateException("no synthetic label"));
+            var lines = member(root, "lines").elements();
+            return new Recorded(accumulation, resultPointer.isNull() ? "" : resultPointer.text().orElse(""),
+                    synthetic, lines);
         } catch (IOException e) {
             throw new IllegalStateException("recorded output could not be read: " + FIXTURE, e);
         }
     }
 
-    @Test
-    @DisplayName("the recorded window is the sum of the turns' own figures")
-    void theRecordedWindowIsTheTurnsSum() {
-        var row = UsageTurns.row(POINTERS, Accumulation.PER_TURN, lines(), "/result");
+    private static JsonNode member(JsonNode root, String name) {
+        var value = root.member(name);
+        return value.orElseThrow(() -> new IllegalStateException("the fixture carries no '" + name + "'"));
+    }
 
-        assertAll(
-                () -> assertEquals(new BigDecimal("370"), UsageTurns.figures(row).get("input_tokens"),
-                        "the input figure sums the two turns"),
-                () -> assertEquals(new BigDecimal("70"), UsageTurns.figures(row).get("output_tokens"),
-                        "the output figure sums the two turns"));
+    /** The fixture's own format fields, so a change to the document is detected. */
+    private record Recorded(Accumulation accumulation, String resultPointer, boolean synthetic, List<JsonNode> lines) {
     }
 }

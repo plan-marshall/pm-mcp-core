@@ -15,10 +15,11 @@ import lombok.experimental.UtilityClass;
  * The bounds every string of a verification record keeps before it is written (PM-CLIENT-5, Harness Profiles § Profile
  * Verification: "the record holds no path, no host name, no user name, no environment value, and no model output").
  * <p>
- * The values come from a draft and from a harness output, both untrusted. A record string is therefore a bounded token of
- * the model-readable character set: no path separator, no environment assignment, no control character, at most
- * {@value #MAX_TEXT} characters. Whatever breaks the bounds is refused, never shortened or escaped into the record, so a
- * path or a free text never becomes a record member.
+ * The values come from a draft and from a harness output, both untrusted. A token of the record is therefore a bounded
+ * string of the model-readable character set: no path separator, no environment assignment, no control character, at most
+ * {@value #MAX_TEXT} characters. A model id and a JSON Pointer are bounded on their own terms (a model id may be
+ * provider-qualified with a `/`, and a pointer is path-shaped by definition), and a value that breaks its bound is
+ * refused, never shortened or escaped into the record.
  *
  * @since 0.1
  */

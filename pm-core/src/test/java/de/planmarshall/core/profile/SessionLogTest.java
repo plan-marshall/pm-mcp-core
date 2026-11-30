@@ -75,6 +75,26 @@ class SessionLogTest {
     }
 
     @Test
+    @DisplayName("a broken line after a blank one names the file's line number")
+    void aBrokenLineAfterABlankLineNamesItsLine() {
+        var bytes = "{\"usage\":{\"input_tokens\":1}}\n\nnot json\n".getBytes(UTF_8);
+
+        var refusal = assertThrows(ProfileRefusal.class, () -> SessionLog.parse(bytes, "session.log"),
+                "a broken line names its own line");
+
+        assertEquals("session.log:3", refusal.document(), "the blank line is counted");
+    }
+
+    @Test
+    @DisplayName("a log over the byte bound is refused before it is read")
+    void anOversizedLogIsRefused() {
+        var bytes = new byte[SessionLog.MAX_BYTES + 1];
+
+        assertThrows(ProfileRefusal.class, () -> SessionLog.parse(bytes, "session.log"),
+                "an oversized log is refused");
+    }
+
+    @Test
     @DisplayName("a log with more lines than the reader accepts is refused")
     void aLongLogIsRefused() {
         var line = "{\"usage\":{\"input_tokens\":1}}\n";

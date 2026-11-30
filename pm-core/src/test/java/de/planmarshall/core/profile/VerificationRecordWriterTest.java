@@ -166,4 +166,15 @@ class VerificationRecordWriterTest {
                 () -> writer().toBuilder().stages(stages).build().write(),
                 "an unlisted start-context model is refused");
     }
+
+    @Test
+    @DisplayName("a negative start-context token count is refused")
+    void aNegativeTokenCountIsRefused() {
+        var stages = Map.of("usage", new VerificationRecord.Stage("passed", Map.of(), null,
+                List.of(new ProfileStages.StartContext("writer", "a-model", -1L))));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> writer().toBuilder().stages(stages).build().write(),
+                "a negative token count is refused");
+    }
 }

@@ -2495,6 +2495,10 @@ link:../pm-core/src/main/java/de/planmarshall/core/profile/CandidateAssembler.ja
 link:../pm-core/src/main/java/de/planmarshall/core/profile/VerificationRecordWriter.java[VerificationRecordWriter],
 link:../pm-core/src/main/java/de/planmarshall/core/profile/CandidateValue.java[CandidateValue],
 link:../pm-core/src/main/java/de/planmarshall/core/profile/ValueStatus.java[ValueStatus],
+link:../pm-core/src/main/java/de/planmarshall/core/profile/RecordTexts.java[RecordTexts],
+link:../pm-core/src/main/java/de/planmarshall/core/profile/Accumulation.java[Accumulation],
+link:../pm-core/src/main/java/de/planmarshall/core/profile/UsageTurns.java[UsageTurns],
+link:../pm-core/src/main/java/de/planmarshall/core/profile/SessionLog.java[SessionLog],
 link:../pm-core/src/main/java/de/planmarshall/core/profile/VerificationRecord.java[VerificationRecord],
 link:../pm-core/src/main/java/de/planmarshall/core/profile/stage/[`core.profile.stage`],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/worker/ProfileWorkerEligibility.java[ProfileWorkerEligibility]
@@ -2507,6 +2511,7 @@ link:../pm-core/src/test/java/de/planmarshall/core/profile/stage/StageEvaluation
 link:../pm-core/src/test/java/de/planmarshall/core/profile/CandidateAssemblerTest.java[CandidateAssemblerTest],
 link:../pm-core/src/test/java/de/planmarshall/core/profile/VerificationRecordWriterTest.java[VerificationRecordWriterTest],
 link:../pm-core/src/test/java/de/planmarshall/core/profile/recorded/RecordedOutputsTest.java[RecordedOutputsTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/launch/RecordedUsageEvaluationTest.java[RecordedUsageEvaluationTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/ProfileWorkerEligibilityTest.java[ProfileWorkerEligibilityTest]
 
 Documentation (the stage model, the evaluators, the candidate and the writer):

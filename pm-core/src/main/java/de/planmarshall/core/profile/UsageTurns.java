@@ -134,7 +134,7 @@ public final class UsageTurns {
 
     private static @Nullable BigDecimal cost(@Nullable BigDecimal current, @Nullable BigDecimal previous) {
         if (current == null || previous == null) {
-            return current;
+            return null;
         }
         var difference = current.subtract(previous);
         return difference.signum() < 0 ? BigDecimal.ZERO : difference;

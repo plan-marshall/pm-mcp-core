@@ -28,8 +28,9 @@ import de.planmarshall.core.role.RoleClass;
 
 /**
  * The candidate a verification assembles from its stage results (PM-CLIENT-5, Harness Profiles § Profile Verification,
- * "the candidate claims only what was measured"): the record's {@code values[]} and the three claims, each derived by the
- * specification's rules and never from what the draft says.
+ * "the candidate claims only what was measured"): the claim-bearing `values[]` entries and the three claims, each derived
+ * by the specification's rules and never from what the draft says. The runner that owns every stage observation writes
+ * the remaining per-value entries of the record (PLAN-V2-148).
  * <p>
  * The four rules, as the specification states them:
  * <ul>

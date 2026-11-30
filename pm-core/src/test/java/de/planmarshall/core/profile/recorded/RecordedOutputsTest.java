@@ -11,6 +11,7 @@ package de.planmarshall.core.profile.recorded;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -21,6 +22,7 @@ import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import de.planmarshall.core.profile.Accumulation;
 import de.planmarshall.core.profile.ProfileRefusal;
 import de.planmarshall.core.profile.UsageTurns;
 import de.planmarshall.core.store.UsagePointers;
@@ -66,6 +68,38 @@ class RecordedOutputsTest {
 
         assertThrows(ProfileRefusal.class, () -> RecordedOutput.parse(document, "unlabelled.json"),
                 "a fixture without the label is refused");
+    }
+
+    @Test
+    @DisplayName("a fixture of another stage declares no accumulation")
+    void aForeignStageFixtureIsRepresentable() {
+        var fixture = RecordedOutput.read("events-acme-null-accumulation.json");
+
+        assertAll(
+                () -> assertEquals("events", fixture.stage(), "the fixture's stage is read"),
+                () -> assertEquals(Accumulation.PER_TURN, fixture.accumulation(),
+                        "a foreign stage reads the default"),
+                () -> assertTrue(fixture.synthetic(), "the fixture is labelled synthetic"));
+    }
+
+    @Test
+    @DisplayName("a recorded fixture may state that it is not synthetic")
+    void aRecordedFixtureMayBeReal() {
+        var document = """
+                {
+                  "format_version": 1,
+                  "synthetic": false,
+                  "harness": "acme-cli",
+                  "harness_version": "1.0.0",
+                  "stage": "usage",
+                  "accumulation": "per_turn",
+                  "result_pointer": null,
+                  "lines": []
+                }
+                """.getBytes(StandardCharsets.UTF_8);
+
+        assertFalse(RecordedOutput.parse(document, "recorded.json").synthetic(),
+                "a real recording is not labelled synthetic");
     }
 
     @Test

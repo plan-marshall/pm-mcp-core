@@ -455,10 +455,6 @@ public final class ProfileStages {
             }
             var number = figureValue(row, figure);
             if (number.isEmpty()) {
-                if (COST_USD.equals(figure)) {
-                    figures.put(figure, UsageStatus.MISSING);
-                    continue;
-                }
                 throw ProfileRefusal.invalid(profile.harnessId() + PROFILE_SUFFIX, "/headless/usage/" + figure,
                         "the declared pointer of '%s' does not resolve on the window".formatted(figure));
             }
