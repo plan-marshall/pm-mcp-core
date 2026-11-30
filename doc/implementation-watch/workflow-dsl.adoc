@@ -437,10 +437,11 @@ Hazard:: A primitive that declares an awaited event but has no bound of its own,
 enforces, holds its scope in a bounded-wait position for ever: the scope is neither `stalled` (it awaits an event) nor
 in `needs_operator`, so the plan waits without a signal. Rule 11b accepts the cycle, because it asks only that an event
 is awaited, not that it ever arrives.
-Guard:: A registry test over every registered primitive: each one whose `awaitedEvent()` is not `NONE` has a row in the
-bounds of the awaiting primitives, the row's bound source is one of the closed list, and no row is unbounded; a
-`stall-watched` row names its hold. Matched control: a fixture primitive that awaits `EXTERNAL_STATE` without a row
-fails the test, and one that awaits `NONE` needs none.
+Guard:: Owed to the assembly `plan-marshall-mcp`: run `AwaitingBoundsCheck` over the registry it builds the server from,
+with the group of every registered primitive and the rows of its table, so that every registered primitive whose
+`awaitedEvent()` is not `NONE` has a row and no row is unbounded. The type, the table and the check are `pm-core`'s and
+are tested there (link:../../pm-core/doc/developer/core-spi.adoc#bounds-of-awaiting-primitives[`core.spi` developer guide]);
+the population the guard sweeps is the assembly's.
 Source:: design review (liveness guarantee).
 
 == Reusable Compound Sub-Workflows & Call-Stack Execution

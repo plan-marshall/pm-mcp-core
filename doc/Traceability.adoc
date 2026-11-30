@@ -203,15 +203,17 @@ link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-ARCH-8[PM-ARCH-8
 Implementation (of the third bullet, with the hold of a stalled scope as far as the library module `pm-runtime` carries
 it, and not yet wired into the runtime `pm-mcpd`: the detection of a plan or an epic that awaits no event and has made
 no transition and no task progress for at least the stalled threshold, with the cause `no_progress` and the idle
-span, the one `plan_stalled` audit record of an episode and the release of a hold that clears by itself; the acts of
-the hold and the pause the same bullet names are not traced here. Not implemented yet: the hold record's `awaited`,
-position and correlation ids, and the hold `overdue` with its causes and its `plan_overdue` record
+span, the scope's position (the call path of its call stack and its plan instance version) and the one `plan_stalled`
+audit record of an episode, which carries the position and the correlation ids its status names, together with the
+shared shapes `Awaited` and `CorrelationIds` the hold `overdue` fills, and the release of a hold that clears by itself;
+the acts of the hold and the pause the same bullet names are not traced here. Not implemented yet: the hold `overdue`
+with its causes and its `plan_overdue` record
 (link:plans/stall-clocks-and-overdue-waits.adoc[`stall-clocks-and-overdue-waits`]), with its acts
 (link:plans/plan-and-epic-control.adoc[`plan-and-epic-control`])): link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/StalledScopeDetector.java[StalledScopeDetector]
 
-Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/StalledScopeDetectorTest.java[StalledScopeDetectorTest] (the threshold from one second below to past it, every awaited event, a pause, an operator wait and another hold, one record per episode, the release by itself, and the threshold read from the module's limits resource)
+Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/StalledScopeDetectorTest.java[StalledScopeDetectorTest] (the threshold from one second below to past it, every awaited event, a pause, an operator wait and another hold, one record per episode, the release by itself, the call path at zero, one and the deepest call stack, the instance version where the status has one, the absent `awaited` and correlation ids, and the threshold read from the module's limits resource), link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/StalledScopeDetectorRecordsTest.java[StalledScopeDetectorRecordsTest] (the builders of the four shapes and their null refusals), link:../pm-core/src/test/java/de/planmarshall/core/service/AuditEventTest.java[AuditEventTest] (the stall record with and without the position and the ids)
 
-Documentation: link:../pm-runtime/doc/developer/runtime-start.adoc#_the_stalled_scope_detection[Runtime Start Developer Guide § The Stalled-Scope Detection], link:../pm-runtime/doc/adr/runtime-start/015-stall-derived-on-read-one-record-per-episode.adoc[ADR runtime-start/015]
+Documentation: link:../pm-runtime/doc/developer/runtime-start.adoc#_the_stalled_scope_detection[Runtime Start Developer Guide § The Stalled-Scope Detection], link:../pm-runtime/doc/adr/runtime-start/015-stall-derived-on-read-one-record-per-episode.adoc[ADR runtime-start/015], link:../pm-runtime/doc/adr/runtime-start/018-the-hold-record-carries-position-awaited-and-correlation-ids.adoc[ADR runtime-start/018]
 
 Implementation (the connection independence of the two calls a model holds, as far as the library module
 `pm-workflow` carries it: the server selects a bounded long-poll or a progress-reset wait from the harness profile and
@@ -458,21 +460,34 @@ that emits a frame at every interval after the start that falls before the answe
 the selection from the calling connection's `connection.progress_resets_timeout` and the request's progress token, where
 a qualifying `pm_build` takes the progress upper bound and a `pm_wait` keeps its bounded window. Not implemented yet:
 the binding of `pm_wait` and `pm_build`, the relay's `notifications/progress` sender, cancellation, and the
-representations of a job; the liveness guarantee's bounds of the awaiting primitives with their registry test
-(link:plans/awaiting-bounds.adoc[`awaiting-bounds`]); the stall-watched CI and analysis waits of the finalize pipeline
+representations of a job; the stall-watched CI and analysis waits of the finalize pipeline
 with the hold `overdue` they reach (link:plans/stall-clocks-and-overdue-waits.adoc[`stall-clocks-and-overdue-waits`],
 link:plans/finalize-pipeline-and-merge.adoc[`finalize-pipeline-and-merge`]); the open verifier gaps of the guarantee,
 link:implementation-watch/workflow-dsl.adoc#PM-WATCH-DSL-1[PM-WATCH-DSL-1],
 link:implementation-watch/workflow-dsl.adoc#PM-WATCH-DSL-4[PM-WATCH-DSL-4] and
-link:implementation-watch/workflow-dsl.adoc#PM-WATCH-DSL-5[PM-WATCH-DSL-5], which no package owns yet): link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/ModelWait.java[ModelWait],
+link:implementation-watch/workflow-dsl.adoc#PM-WATCH-DSL-5[PM-WATCH-DSL-5], which no package owns yet;
+the bounds of the registered primitives of the product, which the assembly `plan-marshall-mcp` declares and checks with
+`AwaitingBoundsCheck` over its own registry
+(link:implementation-watch/workflow-dsl.adoc#PM-WATCH-DSL-49[PM-WATCH-DSL-49])):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/ModelWait.java[ModelWait],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/WaitSelection.java[WaitSelection],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/ConnectionSettings.java[ConnectionSettings],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/WaitSettings.java[WaitSettings],
-link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/ModelCall.java[ModelCall]
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/ModelCall.java[ModelCall],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/BoundSource.java[BoundSource],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/AwaitingBound.java[AwaitingBound],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/AwaitingBounds.java[AwaitingBounds],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/AwaitingBoundsTable.java[AwaitingBoundsTable],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/AwaitingBoundsCheck.java[AwaitingBoundsCheck],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/BoundViolation.java[BoundViolation]
 
-Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/ModelWaitTest.java[ModelWaitTest]
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/ModelWaitTest.java[ModelWaitTest],
+link:../pm-core/src/test/java/de/planmarshall/core/spi/AwaitingBoundsCheckTest.java[AwaitingBoundsCheckTest],
+link:../pm-core/src/test/java/de/planmarshall/core/spi/SpiVocabularyTest.java[SpiVocabularyTest]
 
 Documentation: link:../pm-workflow/doc/developer/workflow-engine.adoc#_waits_held_by_a_model[Workflow Engine Developer Guide § Waits Held by a Model],
+link:../pm-core/doc/developer/core-spi.adoc#bounds-of-awaiting-primitives[`core.spi` Developer Guide § The Bounds of the Awaiting Primitives],
+link:../pm-core/doc/adr/core-spi/019-the-bound-of-an-awaiting-primitive-is-a-row-of-one-table.adoc[ADR core-spi/019],
 link:../pm-workflow/doc/adr/workflow-engine/012-model-waits-selected-from-the-connection-profile-and-token.adoc[ADR workflow-engine/012]
 
 [#PM-WF-10]

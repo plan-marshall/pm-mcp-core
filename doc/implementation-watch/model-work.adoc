@@ -1140,10 +1140,12 @@ Anchor:: link:../specification/model-work/07-untrusted-text-screening.adoc#pr-in
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SEC-1[PM-SEC-1]
 Hazard:: The check compares the changed paths with the root-level file names only, so a `CLAUDE.md` in a subdirectory,
 an `Agents.md` on a case-insensitive file system, or the instruction file of a harness other than the one the workers
-run on passes; or a clean screener verdict on the title and body overrides the flag, and the plan's workers load the
+run on passes; or it matches the instruction file names only, so a rule file under `.claude/rules/` or a file that an
+instruction file imports passes; or a clean screener verdict on the title and body overrides the flag, and the plan's workers load the
 third party's instructions as the project's own.
 Guard:: Scenario tests over recorded pull requests: a pull request by another author that changes `CLAUDE.md`,
-`src/module/CLAUDE.md`, `Agents.md`, or the instruction file of another harness in the table enters
+`src/module/CLAUDE.md`, `Agents.md`, `.claude/rules/build.md`, a file `CLAUDE.md` imports in the base (edited) or in
+the head (newly imported), or the instruction file of another harness in the table enters
 `source-pr.flagged` with the files named although the screener judged its text `clean`, and no worker is launched on its
 head before `accept` with a reason; `remove` drops it. Matched controls: the same change in a pull request the operator
 authored, and a pull request by another author that changes only `src/` files, proceed on a clean verdict.

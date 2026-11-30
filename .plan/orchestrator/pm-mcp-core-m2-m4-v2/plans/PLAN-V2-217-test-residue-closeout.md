@@ -155,7 +155,7 @@ Every carried item this plan does not adopt, with its reason (re-read at `0a47c6
 
 ## Remaining after this plan
 
-- The 7 unread `runtime` schema files of PLAN-V2-123's bullet (d): no codec or reader exists in `pm-runtime`, so no parity test can be added and no staged plan owns them; the orchestrator decides which plan implements those stores (and then owns the parity tests) or whether the schema files are retired.
+- The 7 unread `runtime` schema files of PLAN-V2-123's bullet (d): no codec or reader exists in `pm-runtime`, so no parity test can be added and no staged plan owns them; the orchestrator decides which plan implements those stores (and then owns the parity tests) or whether the schema files are retired. **[Corrected 2026-11-30 (handle-open): the set is eight files without a reader (`host-tools`, `install-records`, `runtime`, `upgrade`, `login-environment`, `web-devices`, `project-script-output-v1`, `log-parser-facts-v1`), and `credential-file` HAS a reader (`FileSecretStore`) whose format disagrees with its schema, so "a content search finds no reader of them" in D5 is false for it. They are owned by the staged PLAN-V2-231 (one structural test, the credential deviation pinned, the decision on record); this plan touches none of its files.]**
 - The 68 baseline entries of `hand-written-doubles.txt` this plan leaves (the credential `Keyrings` and `MemoryStore` doubles, `FakeTime`, `RecordingLocks`, `LockedKeyring` and others): conversion debt once PLAN-V2-141 classifies the baselines; the CLAUDE.md sentence "until PLAN-V2-125 and PLAN-V2-126 convert it" still names 126, which shipped only D1 (PLAN-V2-141 (e) aligns it).
 
 ## Dependencies and Sequencing
