@@ -165,9 +165,10 @@ public final class IconStore {
      *
      * <p>
      * The icon file is written before the index and the replaced media type's file is deleted after it, so a crash
-     * between the two writes leaves an icon that its entry does not describe — not served, and shown by its monogram —
-     * and, at worst, an orphan file of the other media type that {@link #recover()} sweeps. The old entry is never
-     * served against the new bytes.
+     * between the two writes leaves the store on the old entry — its old icon still served — or, for a same-media
+     * replace, a file its entry does not describe, which is not served and is shown by its monogram. At worst an orphan
+     * file of the other media type remains, which {@link #recover()} sweeps. The old entry is never served against the
+     * new bytes.
      *
      * @param harnessId the harness the icon belongs to
      * @param sourceUrl the URL the icon was fetched from
@@ -215,9 +216,9 @@ public final class IconStore {
 
     /**
      * Repairs the store after a crash or a hand-edited index: an index that does not read as the store's index is moved
-     * aside to {@code index.json.corrupt}, every icon file the index does not name (or names under the other media
-     * type) is removed, and a {@code .staged} leftover is removed. An icon removed here is shown by its monogram until
-     * the next accept.
+     * aside to {@code index.json.corrupt}, every {@code .svg}/{@code .png} file the index does not name (or names under
+     * the other media type) is removed, and a {@code .staged} leftover is removed. An icon removed here is shown by its
+     * monogram until the next accept.
      *
      * @throws IconRefusal if the index or the directory is a symbolic link
      */

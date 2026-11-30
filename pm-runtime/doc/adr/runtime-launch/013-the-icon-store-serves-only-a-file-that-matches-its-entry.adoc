@@ -35,8 +35,9 @@ change its media type between fetches.
   `accept` refuse. `recover()` moves it aside to `index.json.corrupt`, sweeps every icon file the index does not name
   (and a `.staged` leftover), and `remove(harnessId)` removes one entry and its file, so an operator can repair the store
   without deleting it by hand. The icon write precedes the index write and the other media's deletion follows it, so a
-  crash between the writes leaves a file its entry does not describe — not served, and shown by its monogram — and at
-  worst an orphan the sweep removes; the old entry is never served against the new bytes.
+  crash between the writes leaves the store on the old entry (its old icon still served) or, for a same-media replace, a
+  file its entry does not describe (not served, and shown by its monogram), and at worst an orphan the sweep removes; the
+  old entry is never served against the new bytes.
 - **The staged file is forced** to its medium before the move, and the move is an `ATOMIC_MOVE` where the provider
   supports one. A provider that refuses it falls back to a replacing move, which the match check above covers: an icon
   left incomplete by such a move does not match its entry and is not served. The directory is not forced, so the
@@ -59,10 +60,10 @@ scheme it would never fetch states a value the rest of the system cannot use.
 
 == Consequences
 
-A crash between the two writes leaves an entry whose file is missing or different; `find` answers empty until the next
-accepted fetch, and no client is served a mismatched icon. A tampered file is likewise not served. A store whose index
-was hand-edited or corrupted is wedged until `recover()` is run; without it every later `accept` refuses, which is why the
-repair path is part of the decision rather than an operator's manual deletion.
+A crash between the two writes leaves the store on the old entry, which still serves its old icon, or, for a same-media
+replace, a file that does not match its entry and is not served; no client is served a mismatched icon. A tampered file
+is likewise not served. A store whose index was hand-edited or corrupted is wedged until `recover()` is run; without it
+every later `accept` refuses, which is why the repair path is part of the decision rather than a manual deletion.
 
 An icon whose source is not `https` is refused before anything is written. A harness that changes media type keeps one
 file.

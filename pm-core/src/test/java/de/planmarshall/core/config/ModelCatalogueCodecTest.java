@@ -78,9 +78,9 @@ class ModelCatalogueCodecTest {
     }
 
     @Test
-    @DisplayName("an unknown member, a negative revision and a harness outside the client-id grammar are refused")
+    @DisplayName("an unknown member, a negative revision and a harness outside the harness-id grammar are refused")
     void refusedDocuments() {
-        // Contract literals: the member names and the client-id grammar's upper case
+        // Contract literals: the member names and the harness-id grammar's upper case
         var unknownBytes = "{\"format_version\":1,\"revision\":1,\"harnesses\":{},\"unknown\":1}".getBytes(UTF_8);
         var negativeBytes = "{\"format_version\":1,\"revision\":-1,\"harnesses\":{}}".getBytes(UTF_8);
         var notAHarnessIdBytes = "{\"format_version\":1,\"revision\":1,\"harnesses\":{\"Harness\":{\"models\":[]}}}"
@@ -92,7 +92,7 @@ class ModelCatalogueCodecTest {
                 "a negative revision must be refused");
         var notAHarnessId = assertThrows(StoreRefusal.class,
                 () -> ModelCatalogueCodec.read(file, notAHarnessIdBytes),
-                "a harness outside the client-id grammar must be refused");
+                "a harness outside the harness-id grammar must be refused");
 
         assertAll(
                 () -> assertEquals(file, unknown.file(), "the refusal names the file"),

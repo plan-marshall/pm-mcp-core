@@ -140,7 +140,11 @@ class VerificationRecordTest {
         var refusal = assertThrows(ProfileRefusal.class, () -> VerificationRecord.read(bytes, "record"),
                 "a record without an id member is refused");
 
-        assertEquals("/harness_id", refusal.pointer(), "the refusal points at the canonical member");
+        assertAll(
+                () -> assertEquals("/harness_id", refusal.pointer(),
+                        "the refusal points at the canonical member"),
+                () -> assertTrue(refusal.getMessage().contains("client_id"),
+                        "the message names the former spelling"));
     }
 
     @Test

@@ -20,6 +20,7 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -277,7 +278,23 @@ class IconSanitiserTest {
                             "a style with src( is refused"),
                     () -> assertRefused(IconRefusal.SVG_EXTERNAL_REFERENCE,
                             svg("<rect width=\"4\" height=\"4\" style=\"position:fixed\"/>"),
-                            "a style with position:fixed is refused"));
+                            "a style with position:fixed is refused"),
+                    () -> assertRefused(IconRefusal.SVG_EXTERNAL_REFERENCE,
+                            svg("<rect width=\"4\" height=\"4\" style=\"position: fixed\"/>"),
+                            "a style with position: fixed is refused"));
+        }
+
+        @Test
+        @DisplayName("refuses a BOM-less UTF-16 DOCTYPE")
+        void refusesBomlessUtf16Doctype() {
+            var candidate = ("<!DOCTYPE svg>" + SVG_OPEN + SAFE_PATH + SVG_CLOSE)
+                    .getBytes(StandardCharsets.UTF_16LE);
+
+            var refusal = assertThrows(IconRefusal.class, () -> IconSanitiser.accept(candidate),
+                    "a BOM-less UTF-16 DOCTYPE is refused");
+
+            assertTrue(Set.of(IconRefusal.SVG_DOCTYPE, IconRefusal.SVG_MALFORMED).contains(refusal.code()),
+                    "the refusal names a DOCTYPE or a parse failure");
         }
 
         @Test
@@ -452,6 +469,19 @@ class IconSanitiserTest {
             assertRefused(IconRefusal.PNG_MALFORMED,
                     PngFixtures.pngWithDimensions(Integer.MAX_VALUE, Integer.MAX_VALUE),
                     "an image above 4096 by 4096 pixels is refused");
+        }
+
+        @Test
+        @DisplayName("accepts the pixel bound and refuses one pixel more")
+        void boundsPixelsAtTheBoundary() {
+            var atBound = IconSanitiser.accept(PngFixtures.pngWithDimensions(4096, 4096));
+
+            assertAll(
+                    () -> assertEquals(IconMediaType.PNG, atBound.mediaType(),
+                            "the bound itself is accepted"),
+                    () -> assertRefused(IconRefusal.PNG_MALFORMED,
+                            PngFixtures.pngWithDimensions(4096, 4097),
+                            "one pixel above the bound is refused"));
         }
 
         @Test

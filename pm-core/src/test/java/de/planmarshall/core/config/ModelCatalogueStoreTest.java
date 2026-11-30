@@ -149,7 +149,7 @@ class ModelCatalogueStoreTest {
     }
 
     @Test
-    @DisplayName("a harness key outside the client-id grammar is refused by a write and by a read")
+    @DisplayName("a harness key outside the harness-id grammar is refused by a write and by a read")
     void invalidHarnessId() throws Exception {
         var file = base.resolve(ModelCatalogueStore.FILE_NAME);
         Files.writeString(file, "{\"format_version\":1,\"revision\":1,\"harnesses\":{\"Upper\":{\"models\":[]}}}",

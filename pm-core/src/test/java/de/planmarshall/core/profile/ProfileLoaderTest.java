@@ -254,7 +254,7 @@ class ProfileLoaderTest {
     }
 
     @Test
-    @DisplayName("a record that names another client is refused")
+    @DisplayName("a record that names another harness is refused")
     void recordHarnessIdMismatchFallsBack(@TempDir Path machine) throws Exception {
         var document = ProfileFixtures.validBytes();
         write(machine, CLIENT, document, verificationRecord(document, "1.5.0", OTHER_SHA, OTHER_CLIENT, EXECUTABLE),

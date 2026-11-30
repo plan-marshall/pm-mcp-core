@@ -298,8 +298,9 @@ public class SvgSanitiser {
 
         private static void requireSafeStyle(String value) {
             var lower = value.toLowerCase(Locale.ROOT);
+            var compact = lower.replace(" ", "");
             if (lower.contains("url(") || lower.contains("@import") || lower.contains("image-set(")
-                    || lower.contains("image(") || lower.contains("src(") || lower.contains("position:fixed")
+                    || lower.contains("image(") || lower.contains("src(") || compact.contains("position:fixed")
                     || value.indexOf('\\') >= 0) {
                 throw new IconRefusal(IconRefusal.SVG_EXTERNAL_REFERENCE,
                         "An SVG style that reaches a URL, imports a sheet or escapes a name is refused");
