@@ -358,6 +358,16 @@ final class GraderFixtures {
         private final Set<String> lost = new HashSet<>();
         private final Set<String> lostInForm = new HashSet<>();
         private long tokens = 1_000;
+        private int closes;
+
+        @Override
+        public void close() {
+            closes++;
+        }
+
+        int closeCount() {
+            return closes;
+        }
 
         Harness answers(String itemId, String answer) {
             answers.put(itemId, answer);

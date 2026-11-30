@@ -31,6 +31,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import de.cuioss.test.generator.Generators;
 import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.role.qualification.ClosingReason;
@@ -43,6 +44,7 @@ import de.planmarshall.core.role.qualification.TokenTotal;
  * run.
  */
 @DisplayName("Worker judge scorer")
+@de.cuioss.test.generator.junit.EnableGeneratorController
 class WorkerJudgeScorerTest {
 
     @TempDir
@@ -86,7 +88,7 @@ class WorkerJudgeScorerTest {
     @DisplayName("an answer that is not the judge-score object leaves the item unscored")
     void proseLeavesTheAnswerUnscored() {
         outcome = Optional.of(new ItemTaskOffers.Outcome.Answered(new ItemTaskOffers.Submitted(
-                "the answer is right, I think", TokenTotal.measured(90), 30)));
+                Generators.letterStrings(10, 30).next(), TokenTotal.measured(90), 30)));
 
         var score = scorer().score(prompt("right"));
 
@@ -112,6 +114,19 @@ class WorkerJudgeScorerTest {
         var score = scorer().score(prompt("right"));
 
         assertTrue(score.isEmpty(), "a closed judge task leaves the answer unscored");
+    }
+
+    @Test
+    @DisplayName("an item id at the bound still offers a judge task")
+    void aLongItemIdStillOffersItsTask() {
+        var prompt = new JudgeScorer.JudgePrompt("review/" + "a".repeat(250), "Is it right?", "the facts", "right",
+                "the answer");
+
+        var score = scorer().score(prompt);
+
+        assertAll(
+                () -> assertTrue(score.isPresent(), "the long item id still offers a judge task"),
+                () -> assertEquals(1, tasks.size(), "the judge task is offered once"));
     }
 
     @Test

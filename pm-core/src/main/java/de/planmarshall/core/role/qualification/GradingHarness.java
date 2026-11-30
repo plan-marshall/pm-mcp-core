@@ -39,6 +39,17 @@ public interface GradingHarness {
     Optional<Result> answer(Offered offered);
 
     /**
+     * Ends the workers the run still holds and releases what they run in, so no worker and no checkout of the run
+     * outlives it. The engine calls this once its forms are graded; a harness that holds no worker answers without
+     * effect.
+     *
+     * @since 0.1
+     */
+    default void close() {
+        // A harness that holds no worker of its own has nothing to end.
+    }
+
+    /**
      * What one offered task did: it submitted an answer, or it closed without one for a reason the grading weighs
      * (Model Work § Grading, An Item without an Answer).
      *

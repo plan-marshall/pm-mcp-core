@@ -533,6 +533,17 @@ class RoleGraderTest {
                     "the rubric item keeps its tokens despite the loss");
         }
 
+        @Test
+        @DisplayName("the run closes its harness once, whether it graded or refused")
+        void closesTheHarness() {
+            var fixtures = new Fixtures();
+            var plan = plan(fixtures, GraderFixtures.complete());
+
+            fixtures.grader.grade(plan, GradingConsent.GRANTED);
+
+            assertEquals(1, fixtures.harness.closeCount(), "the run closes the harness once");
+        }
+
         @ParameterizedTest
         @EnumSource(value = ClosingReason.class, names = {"ASKED", "INFEASIBLE", "ATTEMPTS_SPENT", "INPUT_TOO_LARGE"})
         @DisplayName("an item task closed for a reason of the model is scored 0 and not offered again")

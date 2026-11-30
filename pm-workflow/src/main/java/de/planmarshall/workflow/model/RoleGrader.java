@@ -141,16 +141,21 @@ public final class RoleGrader {
                 && recorded.corpusRevision().equals(plan.corpusRevision()) ? recorded : null;
         var results = new ArrayList<QualificationRecord.ItemResult>();
         var forms = new EnumMap<RoleForm, QualificationRecord.FormResult>(RoleForm.class);
-        for (var form : forms(plan)) {
-            var formResults = gradeForm(plan, topics, form, previous, runs);
-            var formResult = formResult(plan, topics, formResults);
-            if (formResult.isEmpty()) {
-                return refused(GradingOutcome.Refused.NO_GRADED_ITEMS,
-                        "no counted item of the role's topics could be graded in the %s form"
-                                .formatted(form.wireName()));
+        try {
+            for (var form : forms(plan)) {
+                var formResults = gradeForm(plan, topics, form, previous, runs);
+                var formResult = formResult(plan, topics, formResults);
+                if (formResult.isEmpty()) {
+                    return refused(GradingOutcome.Refused.NO_GRADED_ITEMS,
+                            "no counted item of the role's topics could be graded in the %s form"
+                                    .formatted(form.wireName()));
+                }
+                forms.put(form, formResult.get());
+                results.addAll(formResults);
             }
-            forms.put(form, formResult.get());
-            results.addAll(formResults);
+        } finally {
+            // The warm worker the run still holds is ended with the run, so no worker of it outlives the grading.
+            harness.close();
         }
         var entry = QualificationRecord.builder().role(name).qualificationDigest(role.qualificationDigest())
                 .configuration(GradedConfiguration.of(role)).corpusRevision(plan.corpusRevision())

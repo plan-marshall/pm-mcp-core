@@ -136,11 +136,16 @@ public final class WorkerJudgeScorer implements JudgeScorer {
 
     /**
      * @param itemId the corpus item the judge prompt names
-     * @return the slug of the judge task, aligned with the item id pattern
+     * @return the slug of the judge task, aligned with the item id pattern and cut so the judge task id stays within the
+     *         item id's bound
      */
     private static String slug(String itemId) {
         var slug = itemId.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9-]", "-").replaceAll("-+", "-");
         slug = slug.replaceAll("^-", "");
+        var bound = ImportedItem.ID_MAX_LENGTH - JUDGE_ROLE.length() - 1;
+        if (slug.length() > bound) {
+            slug = slug.substring(0, bound).replaceAll("-+$", "");
+        }
         return slug.matches("[a-z0-9].*") ? slug : "item-" + slug;
     }
 

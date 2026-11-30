@@ -10,6 +10,7 @@
 package de.planmarshall.runtime.worker;
 
 import de.cuioss.tools.logging.CuiLogger;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -20,6 +21,7 @@ import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.profile.JsonDocument;
 import de.planmarshall.core.profile.JsonNode;
 import de.planmarshall.core.role.EffectiveRole;
 import de.planmarshall.core.role.RoleClass;
@@ -95,14 +97,14 @@ public final class WorkerGradingHarness implements GradingHarness {
             return Optional.empty();
         }
         var worktree = worktree(offered.checkout()) ? directory.get() : null;
-        var generation = offered.form() == RoleForm.FRESH
+        var started = offered.form() == RoleForm.FRESH
                 ? startFresh(offered.item(), directory.get(), offered.checkout())
                 : startWarm(offered.item(), directory.get(), offered.checkout(), worktree);
-        if (generation == null) {
+        if (started.isEmpty()) {
             release(worktree);
             return Optional.empty();
         }
-        var outcome = offers.offer(new ItemTaskOffers.Task(role.artifact().name(), generation, offered.item(),
+        var outcome = offers.offer(new ItemTaskOffers.Task(role.artifact().name(), started.get(), offered.item(),
                 offered.form(), offered.checkout(), role.zeroTool() ? null : directory.get()));
         if (!(outcome.isPresent() && outcome.get() instanceof ItemTaskOffers.Outcome.Answered)
                 && offered.form() == RoleForm.WARM) {
@@ -114,6 +116,15 @@ public final class WorkerGradingHarness implements GradingHarness {
             release(worktree);
         }
         return outcome.map(WorkerGradingHarness::resultOf);
+    }
+
+    /**
+     * Ends the warm worker a run still holds and releases the worktree it runs in, so no worker and no checkout of the
+     * run outlives it. The grading engine calls this once its forms are graded (Model Work § Grading).
+     */
+    @Override
+    public void close() {
+        rotate();
     }
 
     private static Result resultOf(ItemTaskOffers.Outcome outcome) {
@@ -139,8 +150,9 @@ public final class WorkerGradingHarness implements GradingHarness {
      */
     private Optional<Path> directory(Checkout checkout, ImportedItem item) {
         if (checkout != Checkout.ITEM_COMMIT || role.zeroTool()) {
-            // a zero-tool role runs in a job-private directory the runtime makes: no worktree of the item is needed,
-            // and one created here would never be removed
+            // A current item and one whose context files run in-band both use the project checkout, and a zero-tool
+            // role runs in a job-private directory the runtime makes: no worktree of the item is needed, and one
+            // created here would never be removed.
             return Optional.of(projectCheckout);
         }
         return worktrees.checkout(item.provenance().origin().repository(), item.provenance().origin().commit());
@@ -164,37 +176,37 @@ public final class WorkerGradingHarness implements GradingHarness {
         }
     }
 
-    private @Nullable String startFresh(ImportedItem item, Path directory, Checkout checkout) {
+    private Optional<String> startFresh(ImportedItem item, Path directory, Checkout checkout) {
         return started(List.of(request(item, directory, RoleForm.FRESH, checkout)));
     }
 
-    private @Nullable String startWarm(ImportedItem item, Path directory, Checkout checkout, @Nullable Path worktree) {
+    private Optional<String> startWarm(ImportedItem item, Path directory, Checkout checkout, @Nullable Path worktree) {
         if (warm != null && warm.generationId() != null && running(warm.generationId())
                 && warm.directory().equals(directory)
                 && WarmServing.mayShare(item.contamination(), ids(warmServed))
                 && !WarmServing.names(warmServed, item)) {
             warmServed.add(item);
-            return warm.generationId();
+            return Optional.of(warm.generationId());
         }
         if (room() < 1) {
             // The role's count holds the workers this run already started: the next item cannot have one, so the item is
             // left ungraded and the worker this run no longer needs is asked to end.
             rotate();
-            return null;
+            return Optional.empty();
         }
         // The run no longer needs the worker it tracked: it is asked to end before its replacement starts, so no worker
         // of this run outlives the harness's reference to it, and the ended generation holds no place of the count.
         rotate();
-        var generation = started(List.of(request(item, directory, RoleForm.WARM, checkout)));
-        if (generation == null) {
+        var started = started(List.of(request(item, directory, RoleForm.WARM, checkout)));
+        if (started.isEmpty()) {
             // The supervisor declined the start: the warm worker still serving the directory stays the one this run
             // knows, and the item is left ungraded rather than offered to it.
-            return null;
+            return Optional.empty();
         }
-        warm = new WarmWorker(generation, directory, worktree != null);
+        warm = new WarmWorker(started.get(), directory, worktree != null);
         warmServed.clear();
         warmServed.add(item);
-        return generation;
+        return started;
     }
 
     /**
@@ -288,16 +300,36 @@ public final class WorkerGradingHarness implements GradingHarness {
 
     /**
      * @param requests the starts of one role
-     * @return the generation of the started worker; {@code null} when the supervisor declined the start
+     * @return the generation of the started worker; empty when the supervisor declined the start
      */
-    private @Nullable String started(List<WorkerStartRequest> requests) {
-        return workers.start(requests.getFirst(), ended).orElse(null);
+    private Optional<String> started(List<WorkerStartRequest> requests) {
+        return workers.start(requests.getFirst(), ended);
     }
 
     private static ContractEnvelope envelope(ImportedItem item) {
         return ContractEnvelope.of("no_plan", null, item.id(),
-                List.of(new LinkSchema("submit", List.of(new LinkParameter("answer", "text", null)))),
+                List.of(new LinkSchema("submit", List.of(answerParameter(item)))),
                 JsonNode.object(Map.of()));
+    }
+
+    /**
+     * The submit parameter of an item's envelope: the item's choices as an enum, its answer schema as a named schema, and
+     * free text when the item declares neither, so the worker is offered the answer the item's grading reads.
+     *
+     * @param item the item
+     * @return the answer parameter of the item's submit link
+     */
+    private static LinkParameter answerParameter(ImportedItem item) {
+        var choices = item.input().choices();
+        if (choices != null && !choices.isEmpty()) {
+            return new LinkParameter("answer", "enum[" + String.join("|", choices) + "]", null);
+        }
+        var schema = item.input().answerSchema();
+        if (schema != null) {
+            return new LinkParameter("answer", "schema[answer]",
+                    JsonDocument.parse(schema.toJson().getBytes(StandardCharsets.UTF_8), "answer-schema"));
+        }
+        return new LinkParameter("answer", "text", null);
     }
 
     private List<String> domainSkills() {
