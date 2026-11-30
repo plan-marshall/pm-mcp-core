@@ -6,6 +6,6 @@
   "lane": "runbook",
   "plan_marshall_plan_id": "rb-v2-204-http-tests-one-routing-shape-and-the-sonar-boundaries",
   "pr": "#665",
-  "landing": "landings/PLAN-V2-204.md",
+  "landing": "history.md#PLAN-V2-204",
   "seq": 192
 }

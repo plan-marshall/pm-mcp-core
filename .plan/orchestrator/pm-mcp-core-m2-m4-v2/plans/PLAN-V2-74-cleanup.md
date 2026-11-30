@@ -61,13 +61,13 @@ None beyond the standing rules named in the First Instruction above.
 ## Claim Labels
 
 - OBSERVED: the Objective, Deliverables, Done when and Trace above are the package file's own — read at `doc/plans/cleanup.adoc` § What, Trace, Done When on `origin/main` at `4617865` (10 bullets; the spec is regenerated from it by cleanup on 2026-10-22)
-  - verdict: contradicted | checked_at: d506e8187ce63e70cf324879222fa7eec6235508 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: doc/plans/cleanup.adoc now has Tasks (9 numbered tasks), Trace, Done When; no What section and no ten bullets
+  - verdict: contradicted | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: doc/plans/cleanup.adoc now has Tasks (9 numbered, :15-23), Trace :27, Done When :36 (Watch, Tests); no What section and no ten bullets.
 - OBSERVED: the package file and its index row (`blocked`; depends on PLAN-42 (`operator-wait-and-machine-scope`); PLAN-V2-41 (`operator-reports`); PLAN-V2-21 (`plan-and-epic-control`) (the archives of plans); PLAN-V2-27 (`epic-resource-and-release`) (the archives of epics, the release; the unenrolment); PLAN-V2-29 (`chat`) (ended work, read-only); PLAN-V2-42 (`runtime-metrics`) (the token figures kept); PLAN-46 (`machine-onboarding-unit`) (the machine's settings); PLAN-V2-17 (`project-onboarding-unit`) (the project's values)) — read at `doc/plans/cleanup.adoc` and `doc/plans/README.adoc` on `origin/main` at `4617865`
-  - verdict: contradicted | checked_at: d506e8187ce63e70cf324879222fa7eec6235508 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: README.adoc row cleanup is blocked and depends on operator-reports, plan-and-epic-control, epic-resource-and-release, chat, runtime-metrics and project-onboarding-unit; operator-wait-and-machine-scope (PLAN-42) and machine-onboarding-unit (PLAN-46) are not listed
+  - verdict: contradicted | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: README.adoc:222-226 cleanup is blocked and depends on operator-reports, plan-and-epic-control, epic-resource-and-release, chat, runtime-metrics, project-onboarding-unit; PLAN-42 and PLAN-46 machine-onboarding-unit are no longer listed.
 - HYPOTHESIS: the Expected Surface below is inferred from the `Where` line only — confirm/refute at the trace matrix (verify-at-outline)
-  - verdict: unverifiable | checked_at: d506e8187ce63e70cf324879222fa7eec6235508 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Provenance of the plan's own Expected Surface; settled only at the trace matrix
+  - verdict: unverifiable | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Provenance of the plan's own Expected Surface; the package file has no such section, settled only at the trace matrix.
 - Verify-first clause: before scoping, check that the index no longer says `blocked`, that the use cases are agreed, and which of the packages this one restructures have shipped since; a refutation loops back to re-scope.
-  - verdict: unverifiable | checked_at: d506e8187ce63e70cf324879222fa7eec6235508 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Procedural clause: use cases agreed and which restructured packages shipped are run-time checks
+  - verdict: unverifiable | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Procedural clause: use cases agreed and which restructured packages shipped are run-time checks; README.adoc:224 still says blocked.
 
 ## Expected Surface
 
@@ -179,3 +179,9 @@ and edits NO file under `.plan/orchestrator/` other than its own
 its outcome through its PR and its inbox message. The inbox exception's qualifiers and the
 sole sanctioned write mechanism are stated in
 `persona-plan-orchestrator/standards/orchestration-model.md` § Ledger Write-Boundary.
+
+## Re-Ground Record of 2026-11-30 (cleanup, fifty-fifth run, at `3fbf2389`, BINDING over any contradicting older text of this spec)
+
+Read by a read-only leaf (R21) from the head; each contradicted claim above is absorbed here (`rescoped: yes`); the claim bullets are not rewritten. Where a claim above and this record disagree, the record is what is true at the head.
+
+- idx0: doc/plans/cleanup.adoc now holds 9 numbered Tasks (:15-23), Trace (:27) and a two-bullet Done When (:36, Watch and Tests); no What section, no ten bullets. idx1: README.adoc:222-226 row cleanup is blocked and depends on operator-reports; plan-and-epic-control; epic-resource-and-release; chat; runtime-metrics; project-onboarding-unit; the edges PLAN-42 (operator-wait-and-machine-scope) and PLAN-46 (machine-onboarding-unit) are gone; Milestone 10.

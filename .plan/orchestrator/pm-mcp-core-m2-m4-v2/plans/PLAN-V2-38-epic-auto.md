@@ -57,13 +57,13 @@ None beyond the standing rules named in the First Instruction above.
 ## Claim Labels
 
 - OBSERVED: the Objective, Deliverables, Done when and Trace above are the package file's own — read at `doc/plans/epic-auto.adoc` § What, Trace, Done When on `origin/main` at `4617865` (9 bullets; the spec is regenerated from it by cleanup on 2026-10-22)
-  - verdict: contradicted | checked_at: d506e8187ce63e70cf324879222fa7eec6235508 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: doc/plans/epic-auto.adoc now has 7 numbered Tasks, Trace, 2-bullet Done When; no What section and not 9 bullets
+  - verdict: contradicted | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: doc/plans/epic-auto.adoc now has 7 numbered Tasks (:15-21), Trace :25, Done When :33 (Watch, Tests); no What section and not 9 bullets.
 - OBSERVED: the package file and its index row (`open`; depends on PLAN-V2-21 (`plan-and-epic-control`) (the operator's acts on a plan); PLAN-V2-27 (`epic-resource-and-release`) (next plan, the toggle among the epic's actions, archive, the release); PLAN-V2-32 (`epic-decomposition`)) — read at `doc/plans/epic-auto.adoc` and `doc/plans/README.adoc` on `origin/main` at `4617865`
-  - verdict: corroborated | checked_at: d506e8187ce63e70cf324879222fa7eec6235508 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: README.adoc:192-195 epic-auto is open and depends on plan-and-epic-control; epic-resource-and-release (next plan, toggle, archive, release); epic-decomposition
+  - verdict: corroborated | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: README.adoc:174-178 epic-auto is open and depends on plan-and-epic-control, epic-resource-and-release (next plan, toggle, archive, release) and epic-decomposition (plus ci-contract-finalize-operations).
 - HYPOTHESIS: the Expected Surface below is inferred from the `Where` line only — confirm/refute at the trace matrix (verify-at-outline)
-  - verdict: unverifiable | checked_at: d506e8187ce63e70cf324879222fa7eec6235508 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Hypothesis about an Expected Surface inferred from the Where line; package file has no such section
+  - verdict: unverifiable | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Hypothesis about an Expected Surface inferred from the Where line; the package file has no such section (Tasks, Trace, Done When).
 - Verify-first clause: before scoping, check that the index no longer says `blocked`, that the use cases are agreed, and which of the packages this one restructures have shipped since; a refutation loops back to re-scope.
-  - verdict: corroborated | checked_at: d506e8187ce63e70cf324879222fa7eec6235508 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: README.adoc:192-194 index row says open, not blocked; the rest of the clause (use cases agreed, shipped packages) is a to-do of the executing plan
+  - verdict: corroborated | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: README.adoc:176 index row says open, not blocked; the remaining clause (use cases agreed, shipped packages) is a to-do of the executing plan, not a premise.
 
 ## Expected Surface
 
@@ -165,3 +165,9 @@ sole sanctioned write mechanism are stated in
 ## Fourth Doc-Review Round Note (2026-11-27, orchestrator)
 
 Binding for the revival of this spec: The fourth doc-review round (`inbox/doc-review-2026-11-25-004.md`) gives the epic queue the observation of every `handed_back` row with a pull request (`epic.next-work` through `ci.pr-observe`, outcome `reconciled`, event `pull_request_settled`): item 7 ("a plan that ended without landing holds the dependants") and `doc/plans/epic-auto.adoc` tasks 5 and 9 gain it; PLAN-V2-210 deliverable 6(b) edits the package text, PLAN-V2-212 the lesson claim's guard. Re-read at revival.
+
+## Re-Ground Record of 2026-11-30 (cleanup, fifty-fifth run, at `3fbf2389`, BINDING over any contradicting older text of this spec)
+
+Read by a read-only leaf (R21) from the head; each contradicted claim above is absorbed here (`rescoped: yes`); the claim bullets are not rewritten. Where a claim above and this record disagree, the record is what is true at the head.
+
+- idx0: doc/plans/epic-auto.adoc now holds 7 numbered Tasks (:15-21), a Trace (:25) and a two-bullet Done When (:33, Watch and Tests); there is no What section and no nine bullets. Lanes reading the old claim must use the Tasks list as the single statement of what is built.

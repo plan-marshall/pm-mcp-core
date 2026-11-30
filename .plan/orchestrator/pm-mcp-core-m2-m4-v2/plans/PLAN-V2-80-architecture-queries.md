@@ -54,17 +54,17 @@ Plan-specific constraints (the epic-wide rules are in `standing-rules.md`, named
 ## Claim Labels
 
 - OBSERVED: the package file and its index row (`open`, depends on nothing) — `doc/plans/domain-extensions-and-architecture.adoc` (What: seven bullets, Done When: six paragraphs) and `doc/plans/README.adoc` at `origin/main` `a8da4104`; the package is cut into seven plans because the seven bullets hold about thirty testable parts
-  - verdict: contradicted | checked_at: d506e8187ce63e70cf324879222fa7eec6235508 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: domain-extensions-and-architecture.adoc has Tasks (seven) and Done When (two bullets), no What section or six paragraphs; README.adoc:253 row is open, nothing
+  - verdict: contradicted | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: domain-extensions-and-architecture.adoc has == Tasks (seven) and == Done When (two bullets), no What section or six paragraphs; README.adoc:240-244 row is open, depends on nothing (holds)
 - OBSERVED: the packages `core.domain`, `core.architecture` and `core.discovery` of `pm-core` hold only their `package-info.java` (15 lines each, Javadoc naming the specification part) at `a8da4104` — every class named in the plans of this package is new
-  - verdict: corroborated | checked_at: d506e8187ce63e70cf324879222fa7eec6235508 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: core.domain, core.architecture, core.discovery each hold only package-info.java at origin/main (18 lines now, 15 at a8da4104)
+  - verdict: contradicted | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: core.domain and core.discovery hold only package-info.java, but core.architecture also holds EnrichmentOffer.java (record, added by #496 9695e3f4, not an ancestor of d506e818)
 - OBSERVED: `doc/specification/domain-extensions/03-module-discovery.adoc` lines 81-122 specify the nine resources, the resource contracts, "Empty Graph Is Not Clean" and the two capability vocabularies
-  - verdict: corroborated | checked_at: d506e8187ce63e70cf324879222fa7eec6235508 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: domain-extensions/03-module-discovery.adoc:88-122 holds the nine pm://architecture resources, Resource Contracts, Empty Graph Is Not Clean and Two Capability Vocabularies; #484 changed only line 68
+  - verdict: corroborated | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: 03-module-discovery.adoc:82 heading, :87-117 nine pm://architecture resources, :121 Resource Contracts, :122 Empty Graph Is Not Clean, :123 Two Capability Vocabularies (range now 82-123)
 - OBSERVED: no `pm://architecture` string exists in `pm-*/src/main` (`grep` finds none): the resource layer is not in this repository
-  - verdict: corroborated | checked_at: d506e8187ce63e70cf324879222fa7eec6235508 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: git grep pm://architecture over pm-*/src/main at origin/main finds no hit
+  - verdict: corroborated | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: git grep "pm://architecture" over pm-*/src/main at origin/main finds no hit
 - HYPOTHESIS: the enrichment status (`responsibility`, `purpose`, `key_packages`, "persisted semantic enrichment") is model judgment stored under `.marshall/project-architecture/` and is read as an opaque input; its writer is outside this package — confirm at `04-setup-state-machine.adoc` (verify-at-outline)
-  - verdict: unverifiable | checked_at: d506e8187ce63e70cf324879222fa7eec6235508 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Hypothesis on the enrichment writer to be confirmed at 04-setup-state-machine.adoc at outline time
+  - verdict: unverifiable | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Hypothesis on the enrichment writer to be confirmed at 04-setup-state-machine.adoc at outline time; not settled by reading here
 - Verify-first clause: before editing, confirm that the plans PLAN-V2-30 (`architecture-merges`), PLAN-V2-79 (`architecture-resolvers`), PLAN-V2-14 (`module-discovery`) and PLAN-V2-35 (`build-map-and-derive-verification`) are merged, list the open pull requests touching `core/discovery/`, and re-read the resource table at the head; a refutation loops back to re-scope.
-  - verdict: unverifiable | checked_at: d506e8187ce63e70cf324879222fa7eec6235508 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Procedural verify-first clause: merge state of four packages and open pull requests; not settleable by reading
+  - verdict: unverifiable | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Procedural verify-first clause: merge state of four packages and open pull requests; not settleable by reading
 
 ## Expected Surface
 
@@ -103,3 +103,9 @@ and edits NO file under `.plan/orchestrator/` other than its own
 its outcome through its PR and its inbox message. The inbox exception's qualifiers and the
 sole sanctioned write mechanism are stated in
 `persona-plan-orchestrator/standards/orchestration-model.md` § Ledger Write-Boundary.
+
+## Re-Ground Record of 2026-11-30 (cleanup, fifty-fifth run, at `3fbf2389`, BINDING over any contradicting older text of this spec)
+
+Read by a read-only leaf (R21) from the head; each contradicted claim above is absorbed here (`rescoped: yes`); the claim bullets are not rewritten. Where a claim above and this record disagree, the record is what is true at the head.
+
+- At head doc/plans/domain-extensions-and-architecture.adoc has == Tasks (seven numbered tasks, the sixth the pm://architecture/* resources) and == Done When (two bullets, Watch and Tests); no What section, no six paragraphs. README.adoc:240-244 row is open, depends on nothing, Milestone 6. Package state: core.domain and core.discovery hold only package-info.java, but core.architecture also holds EnrichmentOffer.java (record of modules and expectedTokens, added by #496, 9695e3f4, PLAN-V2-17), so not every class of this package is new. The resource table of 03-module-discovery.adoc is :87-123 (heading :82).

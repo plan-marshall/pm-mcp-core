@@ -28,7 +28,7 @@ This plan puts the choice to the operator, records it in an ADR first, and then 
    - **(3) Refuse `git` jobs after a restart until the first record.** Closes the window by refusing. It adds a state and a refusal reason.
    - Evidence: options 1 and 3 address the restart window, and option 2 addresses the false refusal, so they are not alternatives for the same problem. The question must allow a combination (restart window: 1 or 3; legitimate change: 2 or keep the operator's `rebaseline`).
    - Recommendation: option 1 for the restart window (about 60 % sure) and keep `rebaseline` for the legitimate change unless the operator wants option 2.
-   - Skills: plan-marshall:manage-adr is not needed; use pm-documents:ref-asciidoc
+   - Skills: pm-documents:ref-asciidoc
    - Persona: documenter
 2. **The implementation of the answer, test first.** Controls per option (the chosen ones only):
    - (1): a second guard over the same store reads the tampered tree as `Changed`. The first spawn of a never-recorded project takes the baseline. A torn file, a foreign file or a version mismatch is refused fail-closed. `rebaseline` replaces the stored baseline. Also test two projects, and a store that cannot be written.
@@ -64,17 +64,17 @@ This plan puts the choice to the operator, records it in an ADR first, and then 
 ## Claim Labels
 
 - OBSERVED: `GitMetadataGuard` stores baselines in `ConcurrentHashMap<Path, SortedMap<String, String>>`. `record` uses `putIfAbsent`, `rebaseline` uses `put`, and `verify` answers `Unchanged` when no baseline exists. Read at 3ba79c4f.
-  - verdict: corroborated | checked_at: e3a625549f13e8aa691dffce5712749a76eb8fb4 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: GitMetadataGuard.java:41 baselines = new ConcurrentHashMap<>() typed Map<Path,SortedMap<String,String>>; record putIfAbsent :73, rebaseline put :105, verify answers Unchanged when baseline absent :89-91 (unreadable key answers Changed first :85-87).
+  - verdict: corroborated | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: GitMetadataGuard.java:41 baselines ConcurrentHashMap<Path,SortedMap<String,String>>; record uses putIfAbsent :73; rebaseline put :105; verify answers Unchanged without baseline :91
 - OBSERVED: callers in `SubprocessJobRunner` at `:560` (verify before a git job), `:1047` (record at spawn), `:1674` (verify after the fate).
-  - verdict: corroborated | checked_at: e3a625549f13e8aa691dffce5712749a76eb8fb4 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Three callers hold but lines drifted: SubprocessJobRunner.java:563 verify before a git job (not :560), :1058 record at spawn of an LLM job (not :1047), :1702 verify after the fate, reportChange WORKER_END (not :1674).
+  - verdict: corroborated | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Same three callers, lines drifted: SubprocessJobRunner.java:563 verify before a git job, :1058 record at spawn of an LLM job, :1702 verify after the fate (WORKER_END report)
 - OBSERVED: ADR `runtime-job/019` at main names option C (a file below the project's store) and says "the guard's interface is the seam: a later plan changes only its storage". It also says "accepted because the recovery ends such a worker".
-  - verdict: contradicted | checked_at: e3a625549f13e8aa691dffce5712749a76eb8fb4 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: pm-runtime/doc/adr/runtime-job/019-git-metadata-digest-and-baseline.adoc:54-56 names option C (file below the project's store) and 'the guard's interface is the seam'; the quote 'accepted because the recovery ends such a worker' is gone, reworded (:52-53) to 'does not revert'.
+  - verdict: contradicted | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: ADR 019:54-56 still names option C and the seam; but the phrase accepted because the recovery ends such a worker is gone (no match in pm-runtime/doc), reworded to ending the worker does not revert its writes (#567 90505ad2)
 - HYPOTHESIS: on the 162 branch the same ADR and the guard Javadoc are reworded to say that ending the worker does not revert its writes. Confirm at `GitMetadataGuard.java` and the ADR once #567 merged.
-  - verdict: corroborated | checked_at: e3a625549f13e8aa691dffce5712749a76eb8fb4 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: GitMetadataGuard.java:28-31 Javadoc 'ending the running worker does not revert what that worker wrote'; ADR runtime-job/019 :52-53 and :67 same wording (#567 merged, ADR amended by #653 with a PLAN-V2-193 note on the write set).
+  - verdict: corroborated | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: GitMetadataGuard.java:28-31 Javadoc says ending the running worker does not revert what that worker wrote; ADR 019:52-53 and :67 say the same; #567 (90505ad2) is merged
 - HYPOTHESIS: option 1 needs a project-store entry (`ProjectStore`), a schema and codec in `pm-core`, and a parity test. Confirm at `pm-core/src/main/java/de/planmarshall/core/store/ProjectStore.java`.
-  - verdict: corroborated | checked_at: e3a625549f13e8aa691dffce5712749a76eb8fb4 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: pm-core/src/main/java/de/planmarshall/core/store/ProjectStore.java exists; sibling stores use codec + schema + parity test (JobRecordCodec.java, JobRecordSchemaParityTest.java; 32 *SchemaParityTest classes), so a new baseline entry needs those pieces.
+  - verdict: corroborated | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: pm-core store/ProjectStore.java exists; sibling stores follow codec, schema and parity test: JobRecordCodec.java, job-record.schema.json, JobRecordSchemaParityTest.java
 - Verify-first clause: the outline reads `SubprocessJobRunner` callers at the head. A caller added since may change which option is cheap.
-  - verdict: unverifiable | checked_at: e3a625549f13e8aa691dffce5712749a76eb8fb4 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Process instruction (verify-first, future tense). Current callers of the guard in SubprocessJobRunner are :563, :1058, :1702 (constructor :384/:403 wires it); no further caller in pm-runtime main.
+  - verdict: unverifiable | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Process instruction (future tense); current callers are SubprocessJobRunner.java:563, :1058, :1702, constructor :403 defaults the guard
 
 ## Expected Surface
 
@@ -117,3 +117,9 @@ Binding, like every earlier record: where a claim above and this record disagree
 Read by read-only leaves (R21) from the head; each contradicted claim is absorbed here (`rescoped: yes`); the claim bullets are not rewritten. Where a claim above and this record disagree, the record is what is true at the head.
 
 - Claim 2: pm-runtime/doc/adr/runtime-job/019-git-metadata-digest-and-baseline.adoc:54-56 names option C (file below the project's store) and 'the guard's interface is the seam'; the quote 'accepted because the recovery ends such a worker' is gone, reworded (:52-53) to 'does not revert'.
+
+## Re-Ground Record of 2026-11-30 (cleanup, fifty-fifth run, at `3fbf2389`, BINDING over any contradicting older text of this spec)
+
+Read by a read-only leaf (R21) from the head; each contradicted claim above is absorbed here (`rescoped: yes`); the claim bullets are not rewritten. Where a claim above and this record disagree, the record is what is true at the head.
+
+- Claim 2: ADR runtime-job/019 at the head still names option C (a file below the project's store) and says the guard's interface is the seam where a later plan changes only its storage (:54-56), but it no longer says accepted because the recovery ends such a worker; #567 (90505ad2) reworded it to: ending the worker does not revert what that worker wrote, so the next spawn baselines whatever the tree then holds (:52-53, :67; Javadoc GitMetadataGuard.java:28-31). The claim 3 hypothesis is therefore already true at main; callers are :563, :1058, :1702.
