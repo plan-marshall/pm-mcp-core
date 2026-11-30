@@ -90,10 +90,12 @@ public record LockKey(LockLevel level, Path lockFile, String id) implements Comp
      * @param projectId the project
      * @param planId    the plan
      * @return the key of the lock of the plan
+     * @throws IllegalArgumentException if the project or plan id is not an identifier, or the plan id is the entry form
      */
     public static LockKey plan(Path base, String projectId, String planId) {
         return new LockKey(LockLevel.PLAN,
-                projectLocks(base, projectId).resolve("plan-" + identifier(planId, "planId") + LOCK_SUFFIX), planId);
+                projectLocks(base, projectId).resolve("plan-" + scopeIdentifier(planId, "planId") + LOCK_SUFFIX),
+                planId);
     }
 
     /**
@@ -101,10 +103,12 @@ public record LockKey(LockLevel level, Path lockFile, String id) implements Comp
      * @param projectId the project
      * @param epicId    the epic
      * @return the key of the lock of the epic
+     * @throws IllegalArgumentException if the project or epic id is not an identifier, or the epic id is the entry form
      */
     public static LockKey epic(Path base, String projectId, String epicId) {
         return new LockKey(LockLevel.EPIC,
-                projectLocks(base, projectId).resolve("epic-" + identifier(epicId, "epicId") + LOCK_SUFFIX), epicId);
+                projectLocks(base, projectId).resolve("epic-" + scopeIdentifier(epicId, "epicId") + LOCK_SUFFIX),
+                epicId);
     }
 
     /**
@@ -338,9 +342,10 @@ public record LockKey(LockLevel level, Path lockFile, String id) implements Comp
      * @param planId    the plan
      * @return the leaf key of the plan's mailbox; its OS lock is taken on the sidecar beside the append-only mailbox,
      *         so a write of the mailbox does not release it
+     * @throws IllegalArgumentException if the project or plan id is not an identifier, or the plan id is the entry form
      */
     public static LockKey mailbox(Path base, String projectId, String planId) {
-        var mailbox = projectStore(base, projectId).resolve("plans").resolve(identifier(planId, "planId"))
+        var mailbox = projectStore(base, projectId).resolve("plans").resolve(scopeIdentifier(planId, "planId"))
                 .resolve("mcp").resolve("mailbox.jsonl");
         return new LockKey(LockLevel.LEAF, mailbox, planId);
     }
@@ -399,8 +404,23 @@ public record LockKey(LockLevel level, Path lockFile, String id) implements Comp
     }
 
     /**
-     * Whether a value is an identifier of a project, a plan or an epic in its one grammar, without building a lock key
-     * for it.
+     * The identifier of a plan, an epic or a plan's mailbox. The entry form is refused: a pending entry owns that id
+     * (ADR {@code core-store/092}), so a plan, an epic or a mailbox carrying it would shadow the entry in the question
+     * reader. The entry lock keeps the shared {@link #identifier} and accepts the entry form.
+     */
+    private static String scopeIdentifier(String value, String name) {
+        var checked = identifier(value, name);
+        if (EntryId.parse(checked).isPresent()) {
+            throw new IllegalArgumentException(
+                    "The entry form is reserved for a pending entry, not a " + name + ": " + value);
+        }
+        return checked;
+    }
+
+    /**
+     * Whether a value is an identifier in the one grammar of a project and an entry, without building a lock key for
+     * it. The grammar alone does not tell a plan, an epic or a mailbox from an entry: those three refuse the entry form
+     * in their factories (ADR {@code core-store/092}), so this predicate answers {@code true} for an id they refuse.
      *
      * @param value a candidate; may be {@code null}
      * @return whether the value is an identifier of the closed grammar
