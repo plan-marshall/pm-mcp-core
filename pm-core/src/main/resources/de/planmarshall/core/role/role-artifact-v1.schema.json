@@ -15,7 +15,7 @@
       "items": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$" },
       "description": "The exact tool set: PM-MCP tools and harness tools by their per-harness names, within the set of the class; never a pattern. Empty for zero_tool."
     },
-    "harness": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$", "description": "harness_id of the harness's harness profile." },
+    "harness": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$", "description": "harness_id of the harness's harness profile." },
     "model": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Model identifier as the harness takes it." },
     "effort": { "type": ["string", "null"], "description": "Effort value as the harness takes it; null: no effort flag." },
     "form": { "type": "string", "enum": ["warm", "fresh"] },

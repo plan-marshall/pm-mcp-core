@@ -107,15 +107,14 @@ uses that shape and the scan does not honour it. `ArchUnit` was rejected because
 the class-file constant-pool scan of `ProfileNeutralityArchTest` reaches one module only. The guard reads the repository
 root the way `NullMarkedPackagesTest` does, from the working directory or `pm.root`.
 
-== The Grammars That Stay Local
+== The Grammars and Their Sources
 
-The grammars that keep their own constant, grouped by the text they
-carry:
+The identifier grammars and where each is written:
 
-* the one-to-32 character form `^[a-z][a-z0-9-]{0,31}$` — `RoleArtifactValidator.CLIENT_ID`,
-  `ProfileValidator.CLIENT_ID` and `ShippedProfiles.CLIENT_ID`, and `GradedConfiguration.HARNESS_NAME`, which is
-  unanchored there: the harness profile and role artifact schemas state 1 to 32, which is not the registry's 2 to 32;
-  `ProfileValidator.BUNDLED_ICON` carries the same text for an icon file name, which the registry does not name;
+* the harness-id form `^[a-z][a-z0-9-]{1,31}$` is the registry's, read once as `HarnessId.PATTERN`:
+  `ProfileValidator.HARNESS_ID` and `BUNDLED_ICON`, `ShippedProfiles.HARNESS_ID`,
+  `RoleArtifactValidator.HARNESS_ID` and `GradedConfiguration.HARNESS_NAME` all reference it, and the harness-profile
+  and role-artifact schemas state the same text;
 * `QualificationRecord.SOURCE` (`[a-z][a-z0-9-]{1,63}`), the corpus source name;
 * `QuestionRecord.BRANCH_KEY` and `AnswerFact.BRANCH` (`[a-z][a-z0-9_]{1,31}`), which carry `_` and not `-`.
 
