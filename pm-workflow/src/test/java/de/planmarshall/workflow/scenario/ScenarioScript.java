@@ -545,7 +545,7 @@ record ScenarioScript(String name, List<ScenarioDirective.Worker> workers, List<
                         throw refused("the JSON member '%s' is no scalar".formatted(key));
                     }
                     if (RETIRED_MEMBERS.containsKey(key)) {
-                        throw refused("the JSON member '%s' is unknown: %s".formatted(key, RETIRED_MEMBERS.get(key)));
+                        throw refused("the JSON member '%s' is retired: %s".formatted(key, RETIRED_MEMBERS.get(key)));
                     }
                     members.put(key, parser.getText());
                 }
