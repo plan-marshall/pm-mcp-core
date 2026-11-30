@@ -1,0 +1,12 @@
+{
+  "format_version": 1,
+  "synthetic": true,
+  "harness": "acme-cli",
+  "harness_version": "1.0.0",
+  "stage": "events",
+  "accumulation": null,
+  "result_pointer": null,
+  "lines": [
+    { "type": "assistant", "text": "hello" }
+  ]
+}

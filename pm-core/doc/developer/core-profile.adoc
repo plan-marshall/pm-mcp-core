@@ -282,25 +282,128 @@ context and derives the usage coverage.
 _Requirements: link:{docs}/Requirements.adoc#PM-CLIENT-2[PM-CLIENT-2], link:{docs}/Requirements.adoc#PM-WF-14[PM-WF-14]_
 
 `headless.usage` has nine members in the schema file: the seven numeric figures, `ProfileStages.MODEL` — the JSON Pointer
-to the model a line reports, or `null` where the harness reports none — and `accumulation`, which is still unimplemented
-(PLAN-V2-147). This package implements eight of them: the seven figures and `model`. The figures and the model are kept
-apart on purpose: `USAGE_FIGURES` stays the closed numeric list the stage `usage`, the turn's usage object
-(`ActivityEventMapper`) and the parsing fixtures read, so none of them can read a non-numeric value.
+to the model a line reports, or `null` where the harness reports none — and `accumulation`, the closed
+`per_turn`/`running_total` name (see *The Usage Accumulation and the Multi-Turn Window*). This package implements all
+nine. The figures and the model are kept apart on purpose: `USAGE_FIGURES` stays the closed numeric list the stage
+`usage`, the turn's usage object (`ActivityEventMapper`) and the parsing fixtures read, so none of them can read a
+non-numeric value.
 
-`ProfileStages.USAGE_MEMBERS` is the whole block in schema order, and `ProfileValidator.usage` passes it as both the
-required and the allowed member set: a profile without `model` is refused with `the member 'model' of 'usage' is
-missing`, an unknown member is still refused, and the value is `null` or a JSON Pointer that starts with `/` and is at
+`ProfileStages.USAGE_MEMBERS` is the whole block in schema order. `ProfileValidator.usage` passes it as the allowed member
+set and requires all of it but `accumulation`: a profile without `model` is refused with `the member 'model' of 'usage'
+is missing`, an unknown member is still refused, and the value is `null` or a JSON Pointer that starts with `/` and is at
 most 256 characters long — the same check as `output.result_pointer`. `not_applicable` is not a value of the member: a
 harness that does not report a model declares `null`. The stage `usage` keeps its closed result set of token figures and
 does not check `model`.
 
-`HarnessProfileSchemaParityTest` pins the remaining deviation, `headless.usage.accumulation` (PLAN-V2-147), and the
-profile fixture declares `model: null`. `ShippedUsageFixturesTest` asserts that every shipped profile declares the
-member; that assertion holds once the pm-mcp-clients profile change is deployed, because the profiles of the current
-`SNAPSHOT` predate it.
+`HarnessProfileSchemaParityTest` pins the one remaining deviation of the usage block: the schema requires
+`accumulation`, and the five shipped documents of `pm-api` omit it, so the validator accepts a document without the member
+and reads it as `per_turn` until `pm-api` adds it (ADR 020). The profile fixture declares `model: null` and
+`accumulation: per_turn`.
 
 link:../adr/core-profile/017-the-usage-model-pointer-sits-beside-the-figures.adoc[ADR 017]: the model pointer is a
 member beside the closed numeric figures, with its own stricter shape.
+
+== The Stage Model and the Closed Record
+_Requirements: link:{docs}/Requirements.adoc#PM-CLIENT-5[PM-CLIENT-5]_
+
+`VerificationStages` is the stage model of the profile verification
+(link:../../../doc/specification/harness-profiles/01-profile-schema.adoc#profile-verification[Harness Profiles § Profile Verification]):
+the specification's order of the thirteen stages, the prerequisites (`identity` first, `launch` after it, every other
+stage after `launch`), the endpoint subset `identity`, `launch`, `classes` and `limits` (`ProfileStages.ENDPOINT_STAGES`),
+the selection of a run and the closed outcome-code vocabulary of every stage. A stage whose prerequisite did not pass is
+`not_run`; a prerequisite the selection leaves out of the run did not pass, so its dependants are `not_run` too, and
+`VerificationStages.resolve` computes the status of a run from what it measured. `StageTokens` prices a run
+for the consent `verify_harness_profile`: a stage's estimate for one trial and one model, multiplied by the models and,
+for `faults`, by the trial count, and it refuses a token set that does not price exactly the run.
+
+`VerificationRecord.STAGE_NAMES` is the model's set, so `settings` is a stage of the record, and the reader is closed
+data: `values[].code` is a code of the vocabulary, a `figures` key is one of `min_ms`, `max_ms`, `trials`, `chars` and
+`count`, and a stage's `results` are the closed keys and values of that stage — the five activity kinds of `events`, the
+six token figures of `usage`, and the `egress` stage's `enforcement` with `enforced` and `unenforced`. The specification
+enumerates no per-stage code list; the stage model's is the closed list, and each evaluator writes one of its stage's
+codes. `VerificationStagesTest` and `VerificationRecordClosedTest` cover the order, the selection, the prerequisites, the
+refusals and the example codes.
+
+The eligibility gate of `pm-runtime` (`ProfileWorkerEligibility`) refuses every recorded stage that is not `passed`,
+except the `not_run` of `events`, `settings`, `paths` and `resumability` **in its incidental loop** — the stages beside a
+claim, which the specification may skip for a draft that declares nothing to run them on. A claimed stage is still
+refused when it did not run (`paths` is a claimed stage of an eligible profile), and a stage that failed still refuses.
+
+link:../adr/core-profile/018-the-stage-model-owns-the-records-closed-vocabulary.adoc[ADR 018]: the stage model owns the
+record's closed vocabulary.
+
+== The Stage Evaluators
+_Requirements: link:{docs}/Requirements.adoc#PM-CLIENT-2[PM-CLIENT-2], link:{docs}/Requirements.adoc#PM-CLIENT-5[PM-CLIENT-5]_
+
+`de.planmarshall.core.profile.stage` holds one `*Evaluation` per stage that settles a claim — `detection`, `launch`,
+`settings`, `isolation`, `classes`, `limits`, `egress`, `paths`, `faults` and `resumability`. Each is a pure record over
+closed observation values the caller builds, each implements `StageEvaluation` with its stage, its status
+(`passed`, `failed`, `not_run`) and one code of that stage's vocabulary, and none starts a process, reads a file, opens a
+connection or reads a clock. They feed the existing result types rather than replacing them:
+`IsolationEvaluation.result(exclusive)` builds the `IsolationResult`, `EgressEvaluation.result(endpoints)` the
+`EgressResult`, `LimitsEvaluation.endpointLimits()` the `EndpointLimits`, and `ResumabilityEvaluation.result()` the
+`ResumabilityResult`.
+
+The evaluators carry the guards of their watch items: `SettingsEvaluation` fails a key the harness accepts without effect
+and names it (PM-WATCH-CLIENT-17); `IsolationEvaluation` fails a worker that knew a decoy tool, followed a decoy
+instruction, wrote a canary, knew the decoy user skill or missed the project instruction, checks a `loaded` line without
+its pointers, and holds the instruction-file fallback to the number of launches the draft requires and to the file the
+table names for each (PM-WATCH-CLIENT-16, -19); `ClassesEvaluation` records the tool set `enforced` or `advisory` behind a
+passed base task, and a `zero_tool` class only without a tool call (PM-WATCH-CLIENT-19). `StageEvaluationsTest` gives
+every stage a failing fixture and a matched control, and holds every evaluator's code to its stage's vocabulary.
+
+== The Candidate and the Record Writer
+_Requirements: link:{docs}/Requirements.adoc#PM-CLIENT-5[PM-CLIENT-5]_
+
+`CandidateAssembler` turns the evaluated stages into the record's `values[]` and the three claims, by the specification's
+rule "the candidate claims only what was measured": `worker.eligible` only with `faults` passed at least ten trials on a
+confined platform, `paths` passed and `egress` passed or recorded `unenforced`; `zero_tool` only with `classes` passed
+its base task and an exclusive `isolation` with settings control; a `writer` or `read_only` class with its measured tool
+set under that exclusive isolation; `tool_result_limit_chars` the largest passing size. A value whose stage recorded
+`not_run` is `declared` (the draft's value), one whose stage failed or whose evaluation settled nothing is
+`not_measured`, and the claims return their closed side in both cases. The five entries are the claim-bearing values of
+the specification's rules; the runner that owns every stage observation writes the remaining per-value entries
+(PLAN-V2-148).
+
+`VerificationRecordWriter` writes the record the reader accepts, and refuses before writing what the record must not
+hold: a path separator, a control character, an environment assignment, a string over 256 characters and a harness id
+outside its pattern. `VerificationRecordWriterTest` proves the round trip and each refusal; `CandidateAssemblerTest`
+covers the four claim rules and the declared/not-measured fallback.
+
+link:../adr/core-profile/019-the-candidate-and-the-record-writer.adoc[ADR 019]: the candidate claims only what was
+measured, and the writer refuses what the record must not hold.
+
+== The Usage Accumulation and the Multi-Turn Window
+_Requirements: link:{docs}/Requirements.adoc#PM-CLIENT-2[PM-CLIENT-2], link:{docs}/Requirements.adoc#PM-WF-14[PM-WF-14]_
+
+`Accumulation` is the profile's closed `headless.usage.accumulation`: `per_turn` or `running_total`. `UsageTurns` is the
+multi-turn window of the stage `usage`: it excludes the line at which `headless.output.result_pointer` resolves, reads
+each remaining line through the profile's usage pointers, and turns a `running_total` line into its own figures by
+differencing it against the line before it — a negative difference, a restarted total, counts `0`. `SessionLog` reads
+the harness's own JSONL record of the same run through the same pointers and the same window, and
+`ProfileStages.usage(profile, turns, harnessRecord, startContexts)` compares the window's figures with it field by field.
+
+The member is optional for the shipped documents of `pm-api`, which omit it: `Accumulation.of` reads `per_turn` where it
+is absent (ADR 020). `UsageTurnsTest`, `SessionLogTest` and `ProfileStagesUsageTest` cover the `per_turn` and
+`running_total` stubs, the restarted total, the excluded result line and the one-turn control.
+
+link:../adr/core-profile/020-the-usage-accumulation-is-the-profiles.adoc[ADR 020]: the accumulation is the profile's, and
+optional until the shipped documents declare it.
+
+== The Recorded Outputs
+_Requirements: link:{docs}/Requirements.adoc#PM-CLIENT-5[PM-CLIENT-5]_
+
+`pm-core/src/test/resources/de/planmarshall/core/profile/recorded/` holds the parsing fixtures of the verification: one
+JSON document per harness version and stage, documented in the `README.adoc` beside them. Every fixture is
+**synthetic** — it states so in its own `synthetic` member, `RecordedOutputsTest` refuses one that does not, and no test
+claims that a real harness was recorded. A real recording replaces a fixture on an operator's host, redacted of secrets,
+paths and session ids; the run that takes it is the runner's (PLAN-V2-148).
+
+`RecordedOutputsTest` parses each fixture through `RecordedOutput` with the same window the stage `usage` uses, and
+refuses a document without the synthetic label; the repeated evaluation a new harness version's figures are trusted after
+(`VerifiedUsage`) is `pm-runtime`'s `RecordedUsageEvaluationTest`, which reads the same three-turn document's
+`accumulation`, result pointer, label and lines from its own copy below `pm-runtime/src/test/resources/.../recorded/` and
+hands two evaluations of one window to `VerifiedUsage.install`.
 
 == The Harness Scan, the Harness List and the Verification Gate
 _Requirements: link:{docs}/Requirements.adoc#PM-CLIENT-5[PM-CLIENT-5], link:{docs}/Requirements.adoc#PM-SEC-8[PM-SEC-8]_
