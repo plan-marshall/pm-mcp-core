@@ -114,3 +114,7 @@ Not surface (R19): the work package index and the traceability file. Read only, 
 ## Write-Boundary
 
 The plan implementing this spec touches only its own repository source, tests and documents. It creates and edits NO file under `.plan/orchestrator/` other than its own `inbox/{sender}-{seq}` message — the orchestrator owns every other ledger write — and reports its outcome through its PR and its inbox message. See `persona-plan-orchestrator/standards/orchestration-model.md` § Ledger Write-Boundary.
+
+## Carried Items of 2026-11-30 (the landing of PLAN-V2-224; read at `origin/main` `a69261f8`)
+
+- **Deliverable 3(a) resolves to "drop".** PLAN-V2-224 shipped (#676): `doc/specification/store-schemas/14-plan-instance-waivers-questions.adoc:57` now states that the `updated_by.channel` of a server write is `server`, so the three texts (`PlanOverrides.java:28-30` and `:255-259`, `core-store.adoc:2889-2891`, ADR `core-store/069:59-61`) attribute the value to a sentence that exists and are true; `plan-overrides.schema.json:51` lists `["cli","web","server"]`. The plan's own conditional ("if 224 has not worded the value, soften") does not fire; read the sentence at the head at the outline and remove the softening from the deliverable. The Overlaps bullet that calls 224 running is stale.

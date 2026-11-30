@@ -117,3 +117,7 @@ Not surface (R19): the work package index and the traceability file. Read only: 
 ## Write-Boundary
 
 The plan implementing this spec touches only its own repository source, tests and documents. It creates and edits NO file under `.plan/orchestrator/` other than its own `inbox/{sender}-{seq}` message - the orchestrator owns every other ledger write - and reports its outcome through its PR and its inbox message. See `persona-plan-orchestrator/standards/orchestration-model.md` § Ledger Write-Boundary.
+
+## Note of 2026-11-30 (the landing of PLAN-V2-224; read at `origin/main` `a69261f8`)
+
+- The condition "follows 224" on `doc/plans/stall-clocks-and-overdue-waits.adoc` is met (#676 merged). The sentences cited as `:15, :17, :20` and the "Open: which store" sentence at `:23` moved: the CI-wait sentences are now at `:15, :17, :23`, task 2 at `:16`, task 4 at `:18`, the "Left out" text of #675 at `:20-22`, the Tests at `:36`, and no "Open:" sentence remains. The task 1 text this plan edits (the hold `stalled` "carries `awaited`...") is unchanged: read the file at the head.
