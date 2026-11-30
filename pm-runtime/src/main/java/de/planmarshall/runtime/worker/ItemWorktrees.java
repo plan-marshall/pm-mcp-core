@@ -34,6 +34,17 @@ public interface ItemWorktrees {
      */
     Optional<Path> checkout(URI repository, String commit);
 
+    /**
+     * Releases the checkout a run took for one item, so its directory does not outlive the run that measured it. The
+     * default answers that the source holds no worktree of its own: {@link #none()} and a source that only reads the
+     * project checkout release nothing.
+     *
+     * @param worktree the worktree the same source returned from {@link #checkout(URI, String)}
+     */
+    default void release(Path worktree) {
+        // A source that created no worktree has nothing to release.
+    }
+
     /** @return a source of worktrees that holds no commit, so every origin-commit item is left ungraded */
     static ItemWorktrees none() {
         return (repository, commit) -> Optional.empty();

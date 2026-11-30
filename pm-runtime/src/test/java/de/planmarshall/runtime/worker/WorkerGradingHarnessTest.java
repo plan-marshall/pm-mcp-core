@@ -13,6 +13,7 @@ import static org.easymock.EasyMock.anyObject;
 import static org.easymock.EasyMock.anyString;
 import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.expectLastCall;
 import static org.easymock.EasyMock.getCurrentArguments;
 import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.verify;
@@ -35,6 +36,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import de.cuioss.test.juli.LogAsserts;
+import de.cuioss.test.juli.TestLogLevel;
+import de.cuioss.test.juli.junit5.EnableTestLogger;
 import de.planmarshall.core.role.EffectiveRole;
 import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.RoleForm;
@@ -43,6 +47,8 @@ import de.planmarshall.core.role.corpus.JsonValue;
 import de.planmarshall.core.role.qualification.Checkout;
 import de.planmarshall.core.role.qualification.GradingHarness;
 import de.planmarshall.core.role.qualification.TokenTotal;
+import de.planmarshall.runtime.launch.LaunchRequest;
+import de.planmarshall.runtime.log.RuntimeLogMessages;
 
 /**
  * The grading adapter offers a corpus item as a task of the task protocol and runs it through the supervisor: one worker
@@ -54,6 +60,7 @@ import de.planmarshall.core.role.qualification.TokenTotal;
  * answers a scripted submission; the workers are the landed supervisor over the existing worker fixtures.
  */
 @DisplayName("Worker grading harness")
+@EnableTestLogger
 class WorkerGradingHarnessTest {
 
     private static final String FIRST = "review-code/first";
@@ -67,6 +74,7 @@ class WorkerGradingHarnessTest {
     private SupervisorTestFixture fixture;
     private ItemTaskOffers offers;
     private Optional<ItemTaskOffers.Submitted> submission;
+    private WorkerSupervisor supervisor;
 
     @BeforeEach
     void setUp() throws IOException {
@@ -196,6 +204,8 @@ class WorkerGradingHarnessTest {
                 .andReturn(Optional.of(first))
                 .andReturn(Optional.of(second))
                 .anyTimes();
+        worktrees.release(anyObject(Path.class));
+        expectLastCall().anyTimes();
         replay(worktrees);
         var harness = harness(role, worktrees);
 
@@ -239,6 +249,8 @@ class WorkerGradingHarnessTest {
                 .andReturn(Optional.of(second))
                 .andReturn(Optional.of(third))
                 .anyTimes();
+        worktrees.release(anyObject(Path.class));
+        expectLastCall().anyTimes();
         replay(worktrees);
         var harness = harness(role, worktrees);
 
@@ -276,6 +288,8 @@ class WorkerGradingHarnessTest {
         var worktree = base.resolve("item-commit");
         ItemWorktrees worktrees = createMock(ItemWorktrees.class);
         expect(worktrees.checkout(anyObject(URI.class), anyString())).andReturn(Optional.of(worktree)).anyTimes();
+        worktrees.release(anyObject(Path.class));
+        expectLastCall().anyTimes();
         replay(worktrees);
         var harness = harness(role, worktrees);
 
@@ -335,15 +349,123 @@ class WorkerGradingHarnessTest {
                         "a zero-tool worker runs in its job-private directory"));
     }
 
+    @Test
+    @DisplayName("a fresh item's worktree is released when the item is done")
+    void freshItemReleasesItsWorktree() {
+        var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 1);
+        var worktree = base.resolve("item-commit");
+        ItemWorktrees worktrees = createMock(ItemWorktrees.class);
+        expect(worktrees.checkout(anyObject(URI.class), anyString())).andReturn(Optional.of(worktree));
+        worktrees.release(worktree);
+        replay(worktrees);
+        var harness = harness(role, worktrees);
+
+        var answer = harness.answer(offered(item(FIRST, null), RoleForm.FRESH, Checkout.ITEM_COMMIT));
+
+        assertAll(
+                () -> assertTrue(answer.isPresent(), "the item still answers before the release"),
+                () -> assertEquals(1, tasks.size(), "the item is offered as one task"));
+        verify(worktrees);
+    }
+
+    @Test
+    @DisplayName("a refused checkout releases no worktree")
+    void refusedCheckoutReleasesNothing() {
+        var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 1);
+        ItemWorktrees worktrees = createMock(ItemWorktrees.class);
+        expect(worktrees.checkout(anyObject(URI.class), anyString())).andReturn(Optional.empty());
+        replay(worktrees);
+        var harness = harness(role, worktrees);
+
+        var answer = harness.answer(offered(item(FIRST, null), RoleForm.FRESH, Checkout.ITEM_COMMIT));
+
+        assertAll(
+                () -> assertTrue(answer.isEmpty(), "a refused checkout leaves the item ungraded"),
+                () -> assertTrue(tasks.isEmpty(), "no task is offered without a worktree"));
+        verify(worktrees);
+    }
+
+    @Test
+    @DisplayName("a throwing release does not lose the answer")
+    void throwingReleaseKeepsTheAnswer() {
+        var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 1);
+        var worktree = base.resolve("item-commit");
+        ItemWorktrees worktrees = createMock(ItemWorktrees.class);
+        expect(worktrees.checkout(anyObject(URI.class), anyString())).andReturn(Optional.of(worktree));
+        worktrees.release(worktree);
+        expectLastCall().andThrow(new IllegalStateException("the worktree cannot be removed"));
+        replay(worktrees);
+        var harness = harness(role, worktrees);
+
+        var answer = harness.answer(offered(item(FIRST, null), RoleForm.FRESH, Checkout.ITEM_COMMIT));
+
+        assertAll(
+                () -> assertTrue(answer.isPresent(), "the answer survives a failed release"),
+                () -> assertEquals("the answer", answer.orElseThrow().answer(), "the submitted answer stands"));
+        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                RuntimeLogMessages.WARN.WORKTREE_RELEASE_FAILED.resolveIdentifierString());
+        verify(worktrees);
+    }
+
+    @Test
+    @DisplayName("a writer's graded worker runs in the item worktree as its write root")
+    void gradedWriterWritesInTheItemWorktree() {
+        var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 1);
+        var worktree = base.resolve("item-commit");
+        ItemWorktrees worktrees = createMock(ItemWorktrees.class);
+        expect(worktrees.checkout(anyObject(URI.class), anyString())).andReturn(Optional.of(worktree));
+        worktrees.release(worktree);
+        replay(worktrees);
+        var harness = harness(role, worktrees);
+
+        harness.answer(offered(item(FIRST, null), RoleForm.FRESH, Checkout.ITEM_COMMIT));
+
+        assertAll(
+                () -> assertEquals(worktree, fixture.starts.getFirst().launch().workingDirectory(),
+                        "the worker is fixed to the item worktree"),
+                () -> assertEquals(worktree, fixture.starts.getFirst().planWorktree(),
+                        "the item worktree is the writer's write root"),
+                () -> assertEquals(LaunchRequest.WorkdirKind.PLAN_WORKTREE,
+                        supervisor.generations().getFirst().workdirKind(),
+                        "the writer starts in the plan-worktree form"));
+        verify(worktrees);
+    }
+
+    @Test
+    @DisplayName("a reader's graded worker carries no plan worktree")
+    void readerCarriesNoPlanWorktree() {
+        var role = fixture.role(RoleClass.READ_ONLY, RoleForm.FRESH, 1);
+        var worktree = base.resolve("item-commit");
+        ItemWorktrees worktrees = createMock(ItemWorktrees.class);
+        expect(worktrees.checkout(anyObject(URI.class), anyString())).andReturn(Optional.of(worktree));
+        worktrees.release(worktree);
+        replay(worktrees);
+        var harness = harness(role, worktrees);
+
+        harness.answer(offered(item(FIRST, null), RoleForm.FRESH, Checkout.ITEM_COMMIT));
+
+        assertAll(
+                () -> assertEquals(worktree, fixture.starts.getFirst().launch().workingDirectory(),
+                        "the worker still runs in the item worktree"),
+                () -> assertNull(fixture.starts.getFirst().planWorktree(),
+                        "a reader writes no project path as its root"),
+                () -> assertEquals(LaunchRequest.WorkdirKind.PROJECT_CHECKOUT,
+                        supervisor.generations().getFirst().workdirKind(),
+                        "a reader keeps the project-checkout form"));
+        verify(worktrees);
+    }
+
     private ItemWorktrees worktrees(Path worktree) {
         ItemWorktrees worktrees = createMock(ItemWorktrees.class);
         expect(worktrees.checkout(anyObject(URI.class), anyString())).andReturn(Optional.of(worktree)).anyTimes();
+        worktrees.release(anyObject(Path.class));
+        expectLastCall().anyTimes();
         replay(worktrees);
         return worktrees;
     }
 
     private WorkerGradingHarness harness(EffectiveRole role, ItemWorktrees worktrees) {
-        var supervisor = fixture.supervisor();
+        supervisor = fixture.supervisor();
         return new WorkerGradingHarness(role, supervisor,
                 new WorkerEnding(supervisor.environment(), () -> false, () -> {
                 }), offers, worktrees, fixture.workdir);
