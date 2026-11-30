@@ -23,8 +23,8 @@ import de.planmarshall.core.store.JournalScopeType;
 
 /**
  * The in-memory awake-clock stamps of the scopes a runtime watches (Runtime Lifecycle Specification, Clock Gap): the
- * workflow engine records a stamp at each progress and the stalled-scope detection reads it, keyed by scope type and
- * scope id.
+ * workflow engine records a stamp at each progress and the stalled-scope detection reads it, keyed by project, scope
+ * type and scope id.
  */
 @EnableGeneratorController
 @DisplayName("Progress awake stamps")
@@ -32,55 +32,64 @@ class ProgressAwakeStampsTest {
 
     private final ProgressAwakeStamps stamps = new ProgressAwakeStamps();
 
+    private static String project() {
+        return "project-" + Generators.letterStrings(3, 12).next();
+    }
+
     private static String scope() {
         return "plan-" + Generators.letterStrings(3, 12).next();
     }
 
     @Test
-    @DisplayName("a recorded stamp is read back for its scope")
+    @DisplayName("a recorded stamp is read back for its project and scope")
     void recordsAndReads() {
+        var project = project();
         var id = scope();
         var awake = Generators.longs(1, 1_000_000).next();
 
-        stamps.progressed(JournalScopeType.PLAN, id, awake);
+        stamps.progressed(project, JournalScopeType.PLAN, id, awake);
 
-        assertEquals(OptionalLong.of(awake), stamps.lastAwake(JournalScopeType.PLAN, id),
+        assertEquals(OptionalLong.of(awake), stamps.lastAwake(project, JournalScopeType.PLAN, id),
                 "the recorded stamp must be read back");
     }
 
     @Test
     @DisplayName("a scope without a stamp answers an empty reading")
     void absentScopeHasNoStamp() {
-        assertTrue(stamps.lastAwake(JournalScopeType.PLAN, scope()).isEmpty(),
+        assertTrue(stamps.lastAwake(project(), JournalScopeType.PLAN, scope()).isEmpty(),
                 "an unrecorded scope must have no stamp");
     }
 
     @Test
     @DisplayName("a second progress replaces the stamp of its scope")
     void secondProgressReplacesTheStamp() {
+        var project = project();
         var id = scope();
         var first = Generators.longs(1, 1_000).next();
         var second = first + Generators.longs(1, 1_000).next();
 
-        stamps.progressed(JournalScopeType.PLAN, id, first);
-        stamps.progressed(JournalScopeType.PLAN, id, second);
+        stamps.progressed(project, JournalScopeType.PLAN, id, first);
+        stamps.progressed(project, JournalScopeType.PLAN, id, second);
 
-        assertEquals(OptionalLong.of(second), stamps.lastAwake(JournalScopeType.PLAN, id),
+        assertEquals(OptionalLong.of(second), stamps.lastAwake(project, JournalScopeType.PLAN, id),
                 "the newest progress must win");
     }
 
     @Test
-    @DisplayName("the scope type is part of the key")
-    void scopeTypeIsPartOfTheKey() {
+    @DisplayName("the project and the scope type are part of the key")
+    void projectAndScopeTypeArePartOfTheKey() {
+        var project = project();
         var id = scope();
         var awake = Generators.longs(1, 1_000).next();
 
-        stamps.progressed(JournalScopeType.PLAN, id, awake);
+        stamps.progressed(project, JournalScopeType.PLAN, id, awake);
 
         assertAll(
-                () -> assertEquals(OptionalLong.of(awake), stamps.lastAwake(JournalScopeType.PLAN, id),
+                () -> assertEquals(OptionalLong.of(awake), stamps.lastAwake(project, JournalScopeType.PLAN, id),
                         "the plan scope must carry the stamp"),
-                () -> assertTrue(stamps.lastAwake(JournalScopeType.EPIC, id).isEmpty(),
-                        "the epic scope must have no stamp"));
+                () -> assertTrue(stamps.lastAwake(project, JournalScopeType.EPIC, id).isEmpty(),
+                        "the epic scope must have no stamp"),
+                () -> assertTrue(stamps.lastAwake(project(), JournalScopeType.PLAN, id).isEmpty(),
+                        "another project with the same id must have no stamp"));
     }
 }

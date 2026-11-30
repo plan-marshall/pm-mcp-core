@@ -46,7 +46,7 @@ class WorkflowEngineRecordsTest {
         replay(jobs, tasks, questions);
         var clock = new EngineFixtures.ManualClock(Instant.EPOCH);
         var ids = new SplittableRandom(0L);
-        var constructed = new WorkflowEngine.Ports(jobs, tasks, questions, clock, ids, null, null, null, null);
+        var constructed = new WorkflowEngine.Ports(jobs, tasks, questions, clock, ids, null, null, null, null, null);
         var built = WorkflowEngine.Ports.builder()
                 .jobs(jobs)
                 .tasks(tasks)

@@ -247,7 +247,7 @@ public final class StalledScopeDetector {
             release(key);
             return new Activity(null);
         }
-        var idleSeconds = idleSeconds(key, status, now, spans);
+        var idleSeconds = idleSeconds(key, view.projectId(), status, now, spans);
         if (idleSeconds < THRESHOLD.toSeconds()) {
             release(key);
             return new Activity(null);
@@ -295,9 +295,9 @@ public final class StalledScopeDetector {
      * and the persisted instant, it never decides that the machine slept. The overlap is fixed at the sighting, so a
      * span that drops out of the observer's bounded ledger never un-subtracts itself while the anchor lives.
      */
-    private long idleSeconds(String key, WorkflowStatus status, Instant now, List<SleepSpan> spans) {
+    private long idleSeconds(String key, String projectId, WorkflowStatus status, Instant now, List<SleepSpan> spans) {
         var awakeNow = observer.awakeNanos();
-        var stamp = progress.lastAwake(status.scopeType(), status.scopeId());
+        var stamp = progress.lastAwake(projectId, status.scopeType(), status.scopeId());
         if (stamp.isPresent()) {
             var awakeStamp = stamp.getAsLong();
             if (awakeNow >= awakeStamp && awakeNow - awakeStamp <= observer.awakeLifetimeNanos()) {

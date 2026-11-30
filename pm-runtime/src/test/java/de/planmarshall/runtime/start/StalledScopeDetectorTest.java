@@ -981,7 +981,7 @@ class StalledScopeDetectorTest {
         var stamps = new ProgressAwakeStamps();
         var detector = new Detector(records::add, port(), observer(), stamps);
         var status = plan().updatedAt(LAST_PROGRESS).build();
-        stamps.progressed(JournalScopeType.PLAN, PLAN_ID, nanos(LAST_PROGRESS));
+        stamps.progressed(PROJECT, JournalScopeType.PLAN, PLAN_ID, nanos(LAST_PROGRESS));
 
         var activity = detector.detect(View.of(PROJECT, status), LAST_PROGRESS.plusSeconds(3_600),
                 nanos(LAST_PROGRESS.plusSeconds(300)));
@@ -996,7 +996,7 @@ class StalledScopeDetectorTest {
     void shouldIgnoreAStaleStamp() {
         var stamps = new ProgressAwakeStamps();
         var detector = new Detector(records::add, port(), observer(), stamps);
-        stamps.progressed(JournalScopeType.PLAN, PLAN_ID, Long.MAX_VALUE - 1);
+        stamps.progressed(PROJECT, JournalScopeType.PLAN, PLAN_ID, Long.MAX_VALUE - 1);
 
         var activity = detector.detect(View.of(PROJECT, plan().build()), LAST_PROGRESS.plusSeconds(overThreshold()));
 

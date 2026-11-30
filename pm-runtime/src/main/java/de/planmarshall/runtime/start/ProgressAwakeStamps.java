@@ -32,17 +32,17 @@ public final class ProgressAwakeStamps implements ProgressAwakeClock {
     private final Map<String, Long> stamps = new ConcurrentHashMap<>();
 
     @Override
-    public void progressed(JournalScopeType scopeType, @Nullable String scopeId, long awakeNanos) {
-        stamps.put(key(scopeType, scopeId), awakeNanos);
+    public void progressed(String projectId, JournalScopeType scopeType, @Nullable String scopeId, long awakeNanos) {
+        stamps.put(key(projectId, scopeType, scopeId), awakeNanos);
     }
 
     @Override
-    public OptionalLong lastAwake(JournalScopeType scopeType, @Nullable String scopeId) {
-        var stamp = stamps.get(key(scopeType, scopeId));
+    public OptionalLong lastAwake(String projectId, JournalScopeType scopeType, @Nullable String scopeId) {
+        var stamp = stamps.get(key(projectId, scopeType, scopeId));
         return stamp == null ? OptionalLong.empty() : OptionalLong.of(stamp);
     }
 
-    private static String key(JournalScopeType scopeType, @Nullable String scopeId) {
-        return scopeType.wireName() + "/" + (scopeId == null ? "" : scopeId);
+    private static String key(String projectId, JournalScopeType scopeType, @Nullable String scopeId) {
+        return projectId + "/" + scopeType.wireName() + "/" + (scopeId == null ? "" : scopeId);
     }
 }

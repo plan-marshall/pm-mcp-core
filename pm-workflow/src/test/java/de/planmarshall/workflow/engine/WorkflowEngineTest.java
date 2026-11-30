@@ -19,6 +19,7 @@ import static de.planmarshall.workflow.engine.EngineFixtures.parse;
 import static de.planmarshall.workflow.engine.EngineFixtures.plan;
 import static de.planmarshall.workflow.engine.EngineFixtures.planStatus;
 import static org.easymock.EasyMock.anyLong;
+import static org.easymock.EasyMock.anyString;
 import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.eq;
 import static org.easymock.EasyMock.expectLastCall;
@@ -124,7 +125,7 @@ class WorkflowEngineTest {
     @DisplayName("the engine records the awake stamp of a start progress")
     void recordsTheProgressAwakeStamp() {
         ProgressAwakeClock stamps = createMock(ProgressAwakeClock.class);
-        stamps.progressed(eq(JournalScopeType.PLAN), eq(PLAN_ID), anyLong());
+        stamps.progressed(anyString(), eq(JournalScopeType.PLAN), eq(PLAN_ID), anyLong());
         expectLastCall().atLeastOnce();
         replay(stamps);
 

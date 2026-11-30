@@ -34,12 +34,13 @@ public interface ProgressAwakeClock {
     ProgressAwakeClock NONE = new ProgressAwakeClock() {
 
         @Override
-        public void progressed(JournalScopeType scopeType, @Nullable String scopeId, long awakeNanos) {
+        public void progressed(String projectId, JournalScopeType scopeType, @Nullable String scopeId,
+                long awakeNanos) {
             // the runtime keeps no stamp
         }
 
         @Override
-        public OptionalLong lastAwake(JournalScopeType scopeType, @Nullable String scopeId) {
+        public OptionalLong lastAwake(String projectId, JournalScopeType scopeType, @Nullable String scopeId) {
             return OptionalLong.empty();
         }
     };
@@ -47,16 +48,18 @@ public interface ProgressAwakeClock {
     /**
      * Records the awake-clock reading of a scope's progress.
      *
+     * @param projectId  the project the scope belongs to; plan and epic ids are unique per project only
      * @param scopeType  the type of the scope
      * @param scopeId    the plan or epic id; {@code null} for the workspace and the machine scope
      * @param awakeNanos the awake clock of the running runtime at the progress
      */
-    void progressed(JournalScopeType scopeType, @Nullable String scopeId, long awakeNanos);
+    void progressed(String projectId, JournalScopeType scopeType, @Nullable String scopeId, long awakeNanos);
 
     /**
+     * @param projectId the project the scope belongs to
      * @param scopeType the type of the scope
      * @param scopeId   the plan or epic id; {@code null} for the workspace and the machine scope
      * @return the awake clock of the scope's last progress, or empty when none was recorded
      */
-    OptionalLong lastAwake(JournalScopeType scopeType, @Nullable String scopeId);
+    OptionalLong lastAwake(String projectId, JournalScopeType scopeType, @Nullable String scopeId);
 }
