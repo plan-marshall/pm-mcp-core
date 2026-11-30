@@ -1,0 +1,184 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.runtime.start;
+
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.fasterxml.jackson.core.JsonFactory;
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.core.JsonToken;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.IOException;
+import java.io.InputStream;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import de.planmarshall.runtime.start.PauseSlices.WaitSlice;
+
+/**
+ * The attribution of a wait interval to its slices (Runtime Lifecycle Specification, Clock Gap; Job Runtime
+ * Specification, Wait Attribution): every kept sleep span becomes a {@code paused} slice with {@code deliberate: true},
+ * the rest keeps the wait's own reason, and the slices are contiguous and sum to the interval.
+ * <p>
+ * The interval and the span offsets are the arithmetic contract of the derivation; the {@code paused} reason is pinned
+ * to the {@code wait_reason} enum of {@code metrics.schema.json} by a contract test.
+ */
+@EnableGeneratorController
+@DisplayName("Pause slices")
+class PauseSlicesTest {
+
+    private static final String SCHEMA = "/de/planmarshall/core/store/metrics.schema.json";
+    private static final Instant START = Instant.parse("2026-11-30T10:00:00Z");
+    /** Fixture: the wait's own reason, a value of the closed enum. */
+    private static final String CI = "ci";
+
+    private static SleepSpan span(long fromSeconds, long toSeconds) {
+        return new SleepSpan(START.plusSeconds(fromSeconds), Duration.ofSeconds(toSeconds - fromSeconds));
+    }
+
+    private static long sum(List<WaitSlice> slices) {
+        return slices.stream().mapToLong(WaitSlice::durationMs).sum();
+    }
+
+    @Test
+    @DisplayName("a span inside the interval splits it into the wait's reason, paused, and the wait's reason")
+    void splitsAroundAnInsideSpan() {
+        var slices = PauseSlices.derive(START, START.plusSeconds(100), CI, false, List.of(span(20, 50)));
+
+        assertAll(
+                () -> assertEquals(3, slices.size(), "the span must split the interval in three"),
+                () -> assertEquals(new WaitSlice(CI, false, 20_000, START), slices.get(0),
+                        "the leading rest must keep the wait's reason"),
+                () -> assertEquals(new WaitSlice(PauseSlices.PAUSED, true, 30_000, START.plusSeconds(20)),
+                        slices.get(1), "the span must be a deliberate paused slice"),
+                () -> assertEquals(new WaitSlice(CI, false, 50_000, START.plusSeconds(50)), slices.get(2),
+                        "the trailing rest must keep the wait's reason"),
+                () -> assertEquals(100_000, sum(slices), "the slices must sum to the interval"));
+    }
+
+    @Test
+    @DisplayName("a span outside the interval changes nothing")
+    void ignoresASpanOutsideTheInterval() {
+        var slices = PauseSlices.derive(START, START.plusSeconds(100), CI, false, List.of(span(-20, -5)));
+
+        assertAll(
+                () -> assertEquals(List.of(new WaitSlice(CI, false, 100_000, START)), slices,
+                        "an outside span must change nothing"),
+                () -> assertEquals(100_000, sum(slices), "the slices must sum to the interval"));
+    }
+
+    @Test
+    @DisplayName("a span that only overlaps the edge is clipped to the interval")
+    void clipsAnOverlappingSpan() {
+        var slices = PauseSlices.derive(START, START.plusSeconds(100), CI, true, List.of(span(-20, 20)));
+
+        assertAll(
+                () -> assertEquals(2, slices.size(), "a clipped span splits the interval in two"),
+                () -> assertEquals(new WaitSlice(PauseSlices.PAUSED, true, 20_000, START), slices.get(0),
+                        "the clipped span must be the first slice"),
+                () -> assertEquals(new WaitSlice(CI, true, 80_000, START.plusSeconds(20)), slices.get(1),
+                        "the rest must keep the wait's own deliberate flag"),
+                () -> assertEquals(100_000, sum(slices), "the slices must sum to the interval"));
+    }
+
+    @Test
+    @DisplayName("overlapping spans are merged into one paused slice")
+    void mergesOverlappingSpans() {
+        var slices = PauseSlices.derive(START, START.plusSeconds(100), CI, false,
+                List.of(span(10, 30), span(20, 40)));
+
+        assertAll(
+                () -> assertEquals(3, slices.size(), "the merged span splits the interval in three"),
+                () -> assertEquals(new WaitSlice(PauseSlices.PAUSED, true, 30_000, START.plusSeconds(10)),
+                        slices.get(1), "the merged span must be one slice"),
+                () -> assertEquals(100_000, sum(slices), "the slices must sum to the interval"));
+    }
+
+    @Test
+    @DisplayName("a span that covers the whole interval is one paused slice")
+    void coversTheWholeInterval() {
+        var slices = PauseSlices.derive(START, START.plusSeconds(100), CI, false, List.of(span(0, 100)));
+
+        assertAll(
+                () -> assertEquals(List.of(new WaitSlice(PauseSlices.PAUSED, true, 100_000, START)), slices,
+                        "the whole interval must be one paused slice"),
+                () -> assertEquals(100_000, sum(slices), "the slices must sum to the interval"));
+    }
+
+    @Test
+    @DisplayName("an empty interval has no slice")
+    void emptyIntervalHasNoSlice() {
+        assertAll(
+                () -> assertEquals(List.of(), PauseSlices.derive(START, START, CI, false, List.of()),
+                        "an empty interval must have no slice"),
+                () -> assertEquals(List.of(), PauseSlices.derive(START.plusSeconds(1), START, CI, false, List.of()),
+                        "a reversed interval must have no slice"));
+    }
+
+    @Test
+    @DisplayName("the paused reason is a value of the wait_reason enum of metrics.schema.json")
+    void pausedReasonIsInTheSchemaEnum() throws IOException {
+        var reasons = waitReasons();
+
+        assertAll(
+                () -> assertTrue(reasons.contains(PauseSlices.PAUSED),
+                        "paused must be a wait_reason value"),
+                () -> assertEquals(13, reasons.size(), "the enum must keep its thirteen values"));
+    }
+
+    private static Set<String> waitReasons() throws IOException {
+        try (InputStream in = PauseSlicesTest.class.getResourceAsStream(SCHEMA);
+                JsonParser parser = new JsonFactory().createParser(in)) {
+            while (parser.nextToken() != null) {
+                if (parser.currentToken() == JsonToken.FIELD_NAME && "wait_reason".equals(parser.currentName())) {
+                    parser.nextToken();
+                    return readEnum(parser);
+                }
+            }
+        }
+        throw new IllegalStateException("the schema declares no wait_reason");
+    }
+
+    private static Set<String> readEnum(JsonParser parser) throws IOException {
+        var reasons = new HashSet<String>();
+        while (parser.nextToken() == JsonToken.FIELD_NAME) {
+            var field = parser.currentName();
+            parser.nextToken();
+            if ("enum".equals(field)) {
+                while (parser.nextToken() != JsonToken.END_ARRAY) {
+                    reasons.add(parser.getText());
+                }
+            } else {
+                parser.skipChildren();
+            }
+        }
+        return reasons;
+    }
+
+    @Test
+    @DisplayName("a slice without a reason or a start, and a negative duration, are refused")
+    void refusesMissingValues() {
+        assertAll(
+                () -> assertThrows(NullPointerException.class,
+                        () -> new WaitSlice(null, false, 1, START), "a slice without a reason is refused"),
+                () -> assertThrows(NullPointerException.class,
+                        () -> new WaitSlice(CI, false, 1, null), "a slice without a start is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new WaitSlice(CI, false, -1, START), "a negative duration is refused"));
+    }
+}

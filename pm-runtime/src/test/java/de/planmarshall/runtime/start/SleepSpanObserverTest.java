@@ -1,0 +1,181 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.runtime.start;
+
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.replay;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.time.Duration;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.locks.LockSupport;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import de.cuioss.tools.concurrent.Ticker;
+import de.planmarshall.core.config.LimitProperties;
+
+/**
+ * The observer of the sleep spans (Runtime Lifecycle Specification, Clock Gap; Timeouts Specification, Clock Gap
+ * Threshold): the divergence of the sleep-counting clock over the awake clock of one observation interval is the sleep
+ * span when it passes the 30-second threshold, and the wall clock never decides that the machine slept.
+ * <p>
+ * The two clocks are EasyMock doubles over controllable readings, so every divergence is exact; the 30-second threshold
+ * and the reason {@code paused} are the specified contract, and the display names say so.
+ */
+@EnableGeneratorController
+@DisplayName("Sleep span observer")
+class SleepSpanObserverTest {
+
+    private static final long SECOND = 1_000_000_000L;
+
+    /** The specified clock gap threshold in seconds. */
+    private static final long THRESHOLD_SECONDS = 30L;
+
+    private final AtomicLong awake = new AtomicLong();
+    private final AtomicLong sleep = new AtomicLong();
+
+    private Ticker awakeTicker() {
+        Ticker ticker = createMock(Ticker.class);
+        expect(ticker.read()).andAnswer(awake::get).anyTimes();
+        replay(ticker);
+        return ticker;
+    }
+
+    private Ticker sleepTicker() {
+        Ticker ticker = createMock(Ticker.class);
+        expect(ticker.read()).andAnswer(sleep::get).anyTimes();
+        replay(ticker);
+        return ticker;
+    }
+
+    private SleepSpanObserver observer(@Nullable Ticker sleepClock) {
+        return new SleepSpanObserver(awakeTicker(), sleepClock, Duration.ofSeconds(THRESHOLD_SECONDS));
+    }
+
+    @Test
+    @DisplayName("a divergence of more than the 30-second threshold keeps one span of exactly the divergence")
+    void keepsASpanAboveTheThreshold() {
+        var observer = observer(sleepTicker());
+        observer.observe();
+        sleep.addAndGet(31 * SECOND);
+
+        var spans = observer.observe();
+
+        assertAll(
+                () -> assertEquals(1, spans.size(), "one span must be kept above the threshold"),
+                () -> assertEquals(Duration.ofSeconds(31), spans.getFirst().duration(),
+                        "the span must be the divergence"),
+                () -> assertEquals(spans.getFirst().start().plusSeconds(31), spans.getFirst().end(),
+                        "the span must end where the observation found it"));
+    }
+
+    @Test
+    @DisplayName("a divergence of less than the threshold keeps no span")
+    void keepsNoSpanBelowTheThreshold() {
+        var observer = observer(sleepTicker());
+        observer.observe();
+        sleep.addAndGet(29 * SECOND);
+
+        assertEquals(List.of(), observer.observe(), "no span must be kept below the threshold");
+    }
+
+    @Test
+    @DisplayName("a divergence of exactly the threshold keeps no span (the specification says more than)")
+    void keepsNoSpanAtTheThreshold() {
+        var observer = observer(sleepTicker());
+        observer.observe();
+        sleep.addAndGet(THRESHOLD_SECONDS * SECOND);
+
+        assertEquals(List.of(), observer.observe(), "the boundary is not a kept span");
+    }
+
+    @Test
+    @DisplayName("two clocks advancing equally keep no span, however long the interval")
+    void keepsNoSpanWhenBothClocksAdvanceEqually() {
+        var observer = observer(sleepTicker());
+        observer.observe();
+        awake.addAndGet(3_600 * SECOND);
+        sleep.addAndGet(3_600 * SECOND);
+
+        assertEquals(List.of(), observer.observe(), "equal advances are no divergence");
+    }
+
+    @Test
+    @DisplayName("unchanged monotonic clocks keep no span whatever the wall clock does")
+    void keepsNoSpanOnAWallClockJump() {
+        var observer = observer(sleepTicker());
+        observer.observe();
+        LockSupport.parkNanos(20 * 1_000_000L);
+
+        assertEquals(List.of(), observer.observe(), "the wall clock is never the signal");
+    }
+
+    @Test
+    @DisplayName("an observer without a sleep-counting clock keeps no span and throws nothing")
+    void keepsNoSpanWithoutASleepClock() {
+        var observer = observer(null);
+        observer.observe();
+        awake.addAndGet(3_600 * SECOND);
+
+        assertAll(
+                () -> assertEquals(List.of(), observer.observe(), "no clock keeps no span"),
+                () -> assertEquals(awake.get(), observer.awakeNanos(), "the awake clock is still read"));
+    }
+
+    @Test
+    @DisplayName("the ledger keeps the newest 64 spans, oldest first")
+    void keepsABoundedLedger() {
+        var observer = observer(sleepTicker());
+        observer.observe();
+        for (int index = 0; index < SleepSpanObserver.MAX_SPANS + 6; index++) {
+            sleep.addAndGet(31 * SECOND);
+            observer.observe();
+        }
+
+        var spans = observer.observe();
+        assertAll(
+                () -> assertEquals(SleepSpanObserver.MAX_SPANS, spans.size(), "the ledger must be bounded"),
+                () -> assertTrue(spans.getFirst().end().isBefore(spans.getLast().end()),
+                        "the spans must be time-ordered"));
+    }
+
+    @Test
+    @DisplayName("the 30-second threshold is read from the module's clock-gap properties resource")
+    void thresholdIsReadFromTheResource() {
+        assertAll(
+                () -> assertEquals(THRESHOLD_SECONDS, SleepSpanObserver.THRESHOLD.toSeconds(),
+                        "the threshold must be 30 seconds"),
+                () -> assertEquals(THRESHOLD_SECONDS,
+                        LimitProperties.read(SleepSpanObserver.LIMITS, SleepSpanObserver.THRESHOLD_KEY),
+                        "the threshold must come from the resource"));
+    }
+
+    @Test
+    @DisplayName("a sleep span is positive and never null")
+    void refusesAnEmptySpan() {
+        var start = java.time.Instant.EPOCH;
+
+        assertAll(
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new SleepSpan(start, Duration.ZERO), "a zero span must be refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new SleepSpan(start, Duration.ofSeconds(-1)), "a negative span must be refused"),
+                () -> assertThrows(NullPointerException.class,
+                        () -> new SleepSpan(null, Duration.ofSeconds(1)), "a span without a start must be refused"));
+    }
+}

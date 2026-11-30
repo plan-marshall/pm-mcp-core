@@ -9,6 +9,9 @@
  */
 package de.planmarshall.runtime.start;
 
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -31,6 +34,7 @@ import java.util.Properties;
 import java.util.concurrent.BrokenBarrierException;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
@@ -39,10 +43,12 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import de.cuioss.tools.concurrent.Ticker;
 import de.planmarshall.core.config.LimitProperties;
 import de.planmarshall.core.id.CommandId;
 import de.planmarshall.core.id.CorrelationId;
 import de.planmarshall.core.service.AuditEvent;
+import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.store.AuditRecord;
 import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.RetryCounters;
@@ -92,6 +98,8 @@ class StalledScopeDetectorTest {
     private final List<StalledHold> released = new ArrayList<>();
     private final List<String> reports = new ArrayList<>();
     private final String failure = Generators.letterStrings(3, 40).next();
+    private final AtomicLong awake = new AtomicLong();
+    private final AtomicLong sleep = new AtomicLong();
 
     private static String name() {
         return Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
@@ -112,8 +120,12 @@ class StalledScopeDetectorTest {
         return Generators.longs(1, 3_600).next();
     }
 
-    private StalledScopeDetector detector() {
-        return new StalledScopeDetector(records::add, new OperatorPort() {
+    private Detector detector() {
+        return new Detector(records::add, port());
+    }
+
+    private OperatorPort port() {
+        return new OperatorPort() {
 
             @Override
             public void holdOpened(StalledHold hold) {
@@ -125,7 +137,45 @@ class StalledScopeDetectorTest {
                 released.add(hold);
                 reports.add(report);
             }
-        });
+        };
+    }
+
+    private SleepSpanObserver observer() {
+        Ticker awakeTicker = createMock(Ticker.class);
+        expect(awakeTicker.read()).andAnswer(awake::get).anyTimes();
+        replay(awakeTicker);
+        Ticker sleepTicker = createMock(Ticker.class);
+        expect(sleepTicker.read()).andAnswer(sleep::get).anyTimes();
+        replay(sleepTicker);
+        return new SleepSpanObserver(awakeTicker, sleepTicker);
+    }
+
+    /** @return the reading of an instant on the awake clock */
+    private static long nanos(Instant instant) {
+        return instant.getEpochSecond() * 1_000_000_000L + instant.getNano();
+    }
+
+    /**
+     * The detector of a test. Its {@code detect} advances the awake clock to the read's instant, so the test's
+     * synthetic wall clock and the awake clock advance together; a test that simulates a sleep or a wall-clock jump
+     * passes the awake reading itself.
+     */
+    private final class Detector {
+
+        private final StalledScopeDetector delegate;
+
+        Detector(AuditSink sink, OperatorPort port) {
+            delegate = new StalledScopeDetector(sink, port, observer());
+        }
+
+        Activity detect(View view, Instant now) {
+            return detect(view, now, now == null ? 0L : nanos(now));
+        }
+
+        Activity detect(View view, Instant now, long awakeNanos) {
+            awake.set(awakeNanos);
+            return delegate.detect(view, now);
+        }
     }
 
     /** @return the status of a plan that rests in a state and made no progress since {@link #LAST_PROGRESS} */
@@ -552,7 +602,7 @@ class StalledScopeDetectorTest {
                 () -> assertEquals(1, opened.size(), "the race must announce one hold"));
     }
 
-    private static void await(CyclicBarrier start, StalledScopeDetector detector, View view, Instant now) {
+    private static void await(CyclicBarrier start, Detector detector, View view, Instant now) {
         try {
             start.await();
         } catch (InterruptedException _) {
@@ -576,7 +626,7 @@ class StalledScopeDetectorTest {
     @DisplayName("a refused audit record leaves the episode open, and the next detection records it once")
     void shouldRetryARefusedRecord() {
         var fail = new AtomicBoolean(true);
-        var detector = new StalledScopeDetector(event -> {
+        var detector = new Detector(event -> {
             if (fail.getAndSet(false)) {
                 throw new UncheckedIOException(new IOException(failure));
             }
@@ -611,7 +661,7 @@ class StalledScopeDetectorTest {
     @DisplayName("a release announcement that fails still announces the hold of the new episode")
     void shouldAnnounceTheNewHoldWhenTheReleaseFails() {
         var fail = new AtomicBoolean(true);
-        var detector = new StalledScopeDetector(records::add, new OperatorPort() {
+        var detector = new Detector(records::add, new OperatorPort() {
 
             @Override
             public void holdOpened(StalledHold hold) {
@@ -650,7 +700,7 @@ class StalledScopeDetectorTest {
     @DisplayName("an opening announcement that fails is retried by the next read, without a second record")
     void shouldRetryAFailedOpeningAnnouncement() {
         var fail = new AtomicBoolean(true);
-        var detector = new StalledScopeDetector(records::add, new OperatorPort() {
+        var detector = new Detector(records::add, new OperatorPort() {
 
             @Override
             public void holdOpened(StalledHold hold) {
@@ -683,7 +733,7 @@ class StalledScopeDetectorTest {
     @DisplayName("a refused replacement record queues no release until the append succeeds")
     void shouldNotQueueAReleaseForARefusedReplacementRecord() {
         var fail = new AtomicBoolean(false);
-        var detector = new StalledScopeDetector(event -> {
+        var detector = new Detector(event -> {
             if (fail.getAndSet(false)) {
                 throw new UncheckedIOException(new IOException(failure));
             }
@@ -846,5 +896,72 @@ class StalledScopeDetectorTest {
         assertThrows(IllegalStateException.class,
                 () -> LimitProperties.value(properties, StalledScopeDetector.THRESHOLD_KEY, "limits"),
                 "a non-numeric limit must fail the load");
+    }
+
+    @Test
+    @DisplayName("an idle span that is a sleep opens no hold and writes no plan_stalled record")
+    void shouldNotHoldASleep() {
+        var detector = detector();
+        var status = plan().updatedAt(LAST_PROGRESS).build();
+        detector.detect(View.of(PROJECT, status), LAST_PROGRESS, nanos(LAST_PROGRESS));
+        sleep.addAndGet(3_600L * 1_000_000_000L);
+
+        var activity = detector.detect(View.of(PROJECT, status), LAST_PROGRESS.plusSeconds(3_600),
+                nanos(LAST_PROGRESS));
+
+        assertAll(
+                () -> assertNull(activity.hold(), "a sleep must not hold the scope"),
+                () -> assertEquals(0, activity.needsOperator(), "a sleep must need no operator"),
+                () -> assertEquals(List.of(), records, "a sleep must write no record"));
+    }
+
+    @Test
+    @DisplayName("the same idle span awake is held stalled and writes one record")
+    void shouldHoldTheSameIdleSpanAwake() {
+        var detector = detector();
+        var status = plan().updatedAt(LAST_PROGRESS).build();
+        detector.detect(View.of(PROJECT, status), LAST_PROGRESS, nanos(LAST_PROGRESS));
+
+        var activity = detector.detect(View.of(PROJECT, status), LAST_PROGRESS.plusSeconds(3_600),
+                nanos(LAST_PROGRESS.plusSeconds(3_600)));
+
+        assertAll(
+                () -> assertNotNull(activity.hold(), "an awake idle must hold the scope"),
+                () -> assertEquals(3_600L, activity.hold().idleSeconds(), "the hold must carry the awake span"),
+                () -> assertEquals(1, records.size(), "the awake idle must write one record"));
+    }
+
+    @Test
+    @DisplayName("a hold open before a sleep stays open and appends no second record")
+    void shouldKeepAHoldOpenAcrossASleep() {
+        var detector = detector();
+        var updatedAt = LAST_PROGRESS.minusSeconds(3_600);
+        var status = plan().updatedAt(updatedAt).build();
+        detector.detect(View.of(PROJECT, status), LAST_PROGRESS, nanos(LAST_PROGRESS));
+        assertEquals(1, records.size(), "the first read must open the hold");
+        sleep.addAndGet(3_600L * 1_000_000_000L);
+
+        var activity = detector.detect(View.of(PROJECT, status), LAST_PROGRESS.plusSeconds(3_600),
+                nanos(LAST_PROGRESS));
+
+        assertAll(
+                () -> assertNotNull(activity.hold(), "the hold must stay open across the sleep"),
+                () -> assertEquals(1, records.size(), "the sleep must append no second record"),
+                () -> assertEquals(List.of(), released, "the sleep must not release the hold"));
+    }
+
+    @Test
+    @DisplayName("a wall-clock jump alone keeps no span and changes no stall clock")
+    void shouldNotHoldOnAWallClockJump() {
+        var detector = detector();
+        var status = plan().updatedAt(LAST_PROGRESS.minusSeconds(500)).build();
+        detector.detect(View.of(PROJECT, status), LAST_PROGRESS, nanos(LAST_PROGRESS));
+
+        var activity = detector.detect(View.of(PROJECT, status), LAST_PROGRESS.plusSeconds(3_600),
+                nanos(LAST_PROGRESS));
+
+        assertAll(
+                () -> assertNull(activity.hold(), "a wall jump must not hold the scope"),
+                () -> assertEquals(List.of(), records, "a wall jump must write no record"));
     }
 }
