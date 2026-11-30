@@ -530,6 +530,21 @@ class ScenarioScriptTest {
                     () -> assertTrue(refused.getMessage().contains("'consultation_ids' is retired"),
                             "the refusal calls the member retired"));
         }
+
+        @Test
+        @DisplayName("Should refuse a retired member by its name before its value shape")
+        void shouldRefuseRetiredMemberBeforeValueShape() {
+            var refused = assertThrows(IllegalArgumentException.class,
+                    () -> ScenarioScript.read(thirdLine(
+                            "operator_do choose cli {\"consultation_ids\":{\"a\":\"b\"}}")),
+                    "a structured retired member is refused");
+
+            assertAll(
+                    () -> assertTrue(refused.getMessage().contains("'consultation_ids' is retired"),
+                            "the refusal calls the member retired"),
+                    () -> assertFalse(refused.getMessage().contains("no scalar"),
+                            "the refusal does not report the value shape"));
+        }
     }
 
     @Nested
