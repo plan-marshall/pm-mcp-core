@@ -1,0 +1,80 @@
+= ADR 018: The Stage Model Owns the Record's Closed Vocabulary
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-11-29
+
+== Context
+
+The Harness Profiles specification states that the verification record "is closed data": its schema admits no free text,
+`code` is "a value of the closed list of outcome codes of its stage", `figures` holds integers under the closed keys
+`min_ms`, `max_ms`, `trials`, `chars` and `count`, the `results` of the stage `events` hold the closed activity kinds with
+one of `reported` and `missing`, and those of the stage `usage` hold the closed token figures with one of `reported`,
+`not_applicable` and `missing`
+(link:../../../../doc/specification/harness-profiles/01-profile-schema.adoc#profile-verification[Harness Profiles § Profile Verification]).
+
+The specification enumerates the figure keys, the activity kinds and the token figures, but it enumerates **no per-stage
+outcome code**: it gives four example codes in its example record (`no_tool_call_observed`, `outside_call_refused`,
+`added_for_commands_only`, `stall_detected`) and says the list exists. The record reader of PLAN-V2-39 checked only a
+string `pointer` and a closed `status`, so an unknown code was accepted.
+
+The stage `settings` is in the specification's stage table and was absent from `VerificationRecord.STAGE_NAMES`, and the
+eligibility gate of `pm-runtime` refused every recorded stage that was not `passed`, so a record that carries the
+specification's own `"settings": { "status": "not_run" }` example refused the profile.
+
+== Decision
+
+`VerificationStages` is the stage model: the specification's order (`identity`, `detection`, `launch`, `events`, `usage`,
+`settings`, `egress`, `isolation`, `classes`, `limits`, `paths`, `resumability`, `faults`), the prerequisites (`identity`
+first, `launch` after it, every other stage after `launch`), the endpoint subset `identity`, `launch`, `classes` and
+`limits` (the existing `ProfileStages.ENDPOINT_STAGES`), the selection of a run, and **the closed outcome-code vocabulary
+of every stage**. `VerificationRecord.STAGE_NAMES` is the stage model's set, so `settings` is a stage of the record; the
+reader closes `code` against the vocabulary, a `figures` key against the five, and a stage's `results` against the closed
+keys and values of that stage, the `egress` stage's `enforcement` (`enforced`, `unenforced`) included, which is the
+carrier the eligibility gate already reads (ADR `runtime-worker/015`).
+
+The vocabulary is the stage model's because the plan's evaluators write exactly those codes into the record's
+`values[].code`; a list invented beside the evaluators would be a second list. The four example codes of the
+specification are members of their stages, and a specification that later enumerates its own list is corrected against
+this one, not the other way round.
+
+The stage `settings` settles no claim of the eligibility gate. In the gate's incidental loop — the stages a record
+carries beside the claim — a stage that did **not run** is exempt when the specification itself may skip it for a draft
+that declares nothing to run it on: `events`, `settings`, `paths` or `resumability`. A stage that **failed** is refused
+as before, and a **claimed** stage is refused as before even when it did not run (`paths` is a claimed stage of an
+eligible profile).
+
+== Alternatives Considered
+
+Leaving `code` free until the specification enumerates its list was rejected: it is the record's one unclosed member, and
+the writer of the candidate has to emit codes today. The gap is reported to the orchestrator, so the specification can
+name the list this model uses.
+
+Closing `code` per stage against the pointer of the value was rejected: the record's `values[]` entry carries no stage, so
+the reader can hold a code to the whole vocabulary but not to the stage that wrote it.
+
+Exempting every recorded stage from the "passed" clause was rejected: it would let a failed `launch` or a failed
+`isolation` pass the gate. Exempting only `settings` was rejected as too narrow: `events`, `paths` and `resumability`
+are the other stages the specification may record `not_run`, and the rule that names them is the same rule.
+
+== Consequences
+
+A record with an unknown code, an unknown figure key or a result outside its stage's closed set is refused with
+`ProfileRefusal.recordInvalid`. A profile verified by a draft without inline settings no longer refuses for its
+`not_run` settings stage. The stage model is the single place a new code is added, and the evaluators of
+`de.planmarshall.core.profile.stage` are held to it by `StageEvaluationsTest`.
+
+A stage the specification later adds is added in `VerificationStages` and follows into `VerificationRecord.STAGE_NAMES`
+without a second edit.
+
+== Source
+
+PLAN-V2-147 deliverables 1 and 2;
+`doc/specification/harness-profiles/01-profile-schema.adoc#profile-verification`;
+`pm-core/src/main/resources/de/planmarshall/core/profile/harness-profile-v1.schema.json`;
+`pm-runtime/src/main/java/de/planmarshall/runtime/worker/ProfileWorkerEligibility.java`.

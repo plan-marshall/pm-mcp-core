@@ -59,13 +59,13 @@ None beyond the standing rules named in the First Instruction above.
 ## Claim Labels
 
 - OBSERVED: the Objective, Deliverables, Done when and Trace above are the package file's own — read at `doc/plans/chat.adoc` § What, Trace, Done When on `origin/main` at `4617865` (11 bullets; the spec is regenerated from it by cleanup on 2026-10-22)
-  - verdict: contradicted | checked_at: d506e8187ce63e70cf324879222fa7eec6235508 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: Package file now has sections Tasks, Trace, Done When (no What); 9 numbered tasks, 3 trace bullets, 2 done bullets.
+  - verdict: contradicted | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: doc/plans/chat.adoc has Tasks :11 (9 numbered), Trace :27 (3 bullets), Done When :35 (2 bullets); no What section and not 11 bullets
 - OBSERVED: the package file and its index row (`open`; depends on PLAN-42 (`operator-wait-and-machine-scope`); PLAN-43 (`phase-sub-workflows`); PLAN-28 (`task-queue-and-protocol`); PLAN-26 (`role-sets-and-model-caller`); PLAN-34 (`role-qualification`); PLAN-V2-23 (`decision-engine`); PLAN-V2-24 (`start-from-clients`) (chat while starting); PLAN-V2-22 (`start-source-intake`) (the entry's `chat/` and its move); PLAN-V2-26 (`process-and-overview`) (ended work)) — read at `doc/plans/chat.adoc` and `doc/plans/README.adoc` on `origin/main` at `4617865`
-  - verdict: contradicted | checked_at: d506e8187ce63e70cf324879222fa7eec6235508 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: doc/plans/README.adoc index row of chat: `open`; depends on `phase-sub-workflows`, `decision-engine`, `start-from-clients`, `start-source-intake`, `process-and-overview` (PLAN-42, PLAN-28, PLAN-26, PLAN-34 no longer listed).
+  - verdict: contradicted | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: README.adoc:114-118 row chat is open but depends on phase-sub-workflows, decision-engine, start-from-clients, start-source-intake, process-and-overview; operator-wait-and-machine-scope, task-queue-and-protocol, role-sets, role-qualification are gone
 - HYPOTHESIS: the Expected Surface below is inferred from the `Where` line only — confirm/refute at the trace matrix (verify-at-outline)
-  - verdict: unverifiable | checked_at: d506e8187ce63e70cf324879222fa7eec6235508 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Expected Surface is a statement of the spec itself, not of the repository; the package file Where line exists but how the surface was inferred is not reachable by reading.
+  - verdict: unverifiable | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: A statement of the spec itself, not of the repository; settled only at the trace matrix
 - Verify-first clause: before scoping, check that the index no longer says `blocked`, that the use cases are agreed, and which of the packages this one restructures have shipped since; a refutation loops back to re-scope.
-  - verdict: corroborated | checked_at: d506e8187ce63e70cf324879222fa7eec6235508 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: doc/plans/README.adoc: chat is `open`, not blocked.
+  - verdict: corroborated | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: README.adoc:116 chat is open, not blocked (the readable part of the clause); use-case agreement and shipped packages are procedural
 
 ## Expected Surface
 
@@ -173,3 +173,9 @@ and edits NO file under `.plan/orchestrator/` other than its own
 its outcome through its PR and its inbox message. The inbox exception's qualifiers and the
 sole sanctioned write mechanism are stated in
 `persona-plan-orchestrator/standards/orchestration-model.md` § Ledger Write-Boundary.
+
+## Re-Ground Record of 2026-11-30 (cleanup, fifty-fifth run, at `3fbf2389`, BINDING over any contradicting older text of this spec)
+
+Read by a read-only leaf (R21) from the head; each contradicted claim above is absorbed here (`rescoped: yes`); the claim bullets are not rewritten. Where a claim above and this record disagree, the record is what is true at the head.
+
+- Claim 0: doc/plans/chat.adoc has Tasks :11 (9 numbered), Trace :27 (3 bullets), Done When :35 (2 bullets); no What section and not 11 bullets. Claim 1: README.adoc:114-118 row chat is open and depends on phase-sub-workflows, decision-engine, start-from-clients (chat while starting), start-source-intake (the entry chat/ and its move), process-and-overview (ended work); Milestone 8; the old edges to operator-wait-and-machine-scope, task-queue-and-protocol, role-sets-and-model-caller and role-qualification are no longer listed.

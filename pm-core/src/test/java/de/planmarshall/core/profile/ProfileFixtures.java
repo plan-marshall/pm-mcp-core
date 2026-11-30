@@ -176,6 +176,7 @@ final class ProfileFixtures {
         usage.put("cost_usd", null);
         usage.put("tool_uses", null);
         usage.put("model", null);
+        usage.put("accumulation", "per_turn");
         return usage;
     }
 

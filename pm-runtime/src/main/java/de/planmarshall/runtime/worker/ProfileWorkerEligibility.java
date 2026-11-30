@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -40,7 +41,9 @@ import de.planmarshall.core.role.RoleClass;
  * an {@code enforced} tool set on {@code writer} or {@code read_only} only when the record measured the {@code classes}
  * and {@code isolation} stages that establish it. The record must be the one written for
  * this document: its {@code profile_digest} is compared with the canonical-JSON digest of the loaded profile. Beyond the
- * claim's own stages, every stage the record carries must be {@code passed}: a record that measured a failure anywhere
+ * claim's own stages, every stage the record carries must be {@code passed}, except the {@code not_run} of the four
+ * stages the specification may skip for a draft that declares nothing to run them on ({@code events}, {@code settings},
+ * {@code paths} and {@code resumability}): those settle no claim of the gate. A record that measured a failure anywhere
  * does not establish the profile's claims. A record written on another operating system or architecture refuses,
  * leaving the profile usable for detection and rendering but its harness ineligible for workers. A profile that makes
  * no claim ({@code eligible: false}, {@code zero_tool: null}, every tool set {@code advisory}) passes untouched.
@@ -74,6 +77,9 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
     private static final String EGRESS_STAGE = "egress";
     private static final String ISOLATION_STAGE = "isolation";
     private static final String CLASSES_STAGE = "classes";
+    private static final String EVENTS_STAGE = "events";
+    private static final String SETTINGS_STAGE = "settings";
+    private static final String RESUMABILITY_STAGE = "resumability";
 
     /** The trials the stage {@code faults} needs before an eligible claim may rest on it. */
     private static final int MINIMUM_FAULTS_TRIALS = 10;
@@ -92,6 +98,18 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
 
     /** The stages an endpoint harness's verification records: its profile carries no worker, tool or session claim. */
     private static final List<String> ENDPOINT_STAGES = ProfileStages.ENDPOINT_STAGES;
+
+    /**
+     * The stages the specification may record as {@code not_run} for a draft that declares nothing to run them on: the
+     * stage {@code events} only for a draft whose {@code headless.events} is null, {@code settings} only for a draft
+     * without inline settings or a harness switch, {@code resumability} only for a draft that declares no form, and
+     * {@code paths} only where the platform confines jobs. In the incidental loop — a stage the record carries beside the
+     * claim — a {@code not_run} of one of them is not a refusal, because the specification itself skipped the stage
+     * (ADR core-profile/018). A claimed stage is still refused when it did not run ({@code paths} is a claimed stage of an
+     * eligible profile), and a stage that FAILED is refused as before.
+     */
+    private static final Set<String> OPTIONAL_STAGES = Set.of(EVENTS_STAGE, SETTINGS_STAGE, PATHS_STAGE,
+            RESUMABILITY_STAGE);
 
     private final LoadedProfile profile;
     private final RuntimePlatform platform;
@@ -170,9 +188,9 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
      * refused when it has no record, when the record was written on another platform, when the record's digest is not
      * the digest of the profile, when an eligible claim rests on a platform without its operating system's confinement,
      * when a stage its claim rests on is absent from the record, when the {@code faults} stage ran fewer than ten trials,
-     * when the {@code egress} stage records unenforced egress the machine has not accepted, or when any recorded stage is
-     * not {@code passed}. The stages the claim itself rests on are examined first, so the refusal names the stage that
-     * decided the claim where one exists.
+     * when the {@code egress} stage records unenforced egress the machine has not accepted, or when a recorded stage is
+     * not {@code passed} and is not one of the four the specification may skip. The stages the claim itself rests on are
+     * examined first, so the refusal names the stage that decided the claim where one exists.
      *
      * @param profile  the profile whose claims are examined
      * @param platform the platform the runtime runs on
@@ -211,6 +229,7 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
         if (verificationRecord == null) {
             return refuse(EligibilityRefusal.Reason.RECORD_ABSENT, null, profile);
         }
+        var pathsExpected = confined(verificationRecord.platform());
         if (!platform.matches(verificationRecord.platform())) {
             return refuse(EligibilityRefusal.Reason.OTHER_PLATFORM, null, profile);
         }
@@ -225,7 +244,7 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
             if (recorded == null) {
                 return refuse(EligibilityRefusal.Reason.CLAIM_STAGE_ABSENT, stage, profile);
             }
-            var refusal = refusalOf(recorded, stage, profile, unenforcedEgressAccepted);
+            var refusal = refusalOf(recorded, stage, profile, unenforcedEgressAccepted, false, pathsExpected);
             if (refusal.isPresent()) {
                 return EligibilityVerdict.refused(refusal.get());
             }
@@ -233,7 +252,8 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
         var incidentalStages = new TreeSet<>(verificationRecord.stages().keySet());
         incidentalStages.removeAll(claimedStages);
         for (var stage : incidentalStages) {
-            var refusal = refusalOf(verificationRecord.stages().get(stage), stage, profile, unenforcedEgressAccepted);
+            var refusal = refusalOf(verificationRecord.stages().get(stage), stage, profile, unenforcedEgressAccepted,
+                    true, pathsExpected);
             if (refusal.isPresent()) {
                 return EligibilityVerdict.refused(refusal.get());
             }
@@ -270,15 +290,55 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
     }
 
     private static Optional<EligibilityRefusal> refusalOf(VerificationRecord.Stage stage, String name,
-            LoadedProfile profile, boolean unenforcedEgressAccepted) {
+            LoadedProfile profile, boolean unenforcedEgressAccepted, boolean incidental, boolean pathsExpected) {
         return switch (stage.status()) {
             case PASSED -> stageFactRefusal(stage, name, profile, unenforcedEgressAccepted);
             case FAILED -> Optional.of(
                     new EligibilityRefusal(EligibilityRefusal.Reason.STAGE_FAILED, name, profile.harnessId()));
-            case NOT_RUN -> Optional.of(
-                    new EligibilityRefusal(EligibilityRefusal.Reason.STAGE_NOT_RUN, name, profile.harnessId()));
+            case NOT_RUN -> incidental && OPTIONAL_STAGES.contains(name)
+                    && !declaresInput(name, profile, pathsExpected) ? Optional.empty()
+                    : Optional.of(new EligibilityRefusal(EligibilityRefusal.Reason.STAGE_NOT_RUN, name,
+                    profile.harnessId()));
             default -> throw new IllegalStateException("Not a stage status: " + stage.status());
         };
+    }
+
+    /**
+     * @param name          an optional stage
+     * @param profile       the profile under test
+     * @param pathsExpected whether the platform the record names confines jobs, which is when {@code paths} runs
+     * @return whether the profile declares the input the stage would run on, so that its {@code not_run} is a refusal
+     *         rather than the specification's skip
+     */
+    private static boolean declaresInput(String name, LoadedProfile profile, boolean pathsExpected) {
+        return switch (name) {
+            case EVENTS_STAGE -> declared(profile, "/events");
+            case SETTINGS_STAGE -> declared(profile, "/inline_settings") || envDeclared(profile);
+            case RESUMABILITY_STAGE -> declared(profile, "/resumability");
+            case PATHS_STAGE -> pathsExpected;
+            default -> true;
+        };
+    }
+
+    /**
+     * @param profile the profile under test
+     * @return whether {@code headless.env} names a switch at all. The switch vocabulary that sets an inline-settings
+     *         mechanism is not defined yet, so the fail-closed reading holds: an environment the launch sets makes the
+     *         stage {@code settings} required.
+     */
+    private static boolean envDeclared(LoadedProfile profile) {
+        return profile.document().member("headless")
+                .flatMap(headless -> headless.member("env"))
+                .filter(env -> env.isObject() && !env.members().isEmpty())
+                .isPresent();
+    }
+
+    private static boolean declared(LoadedProfile profile, String pointer) {
+        var name = pointer.startsWith("/") ? pointer.substring(1) : pointer;
+        return profile.document().member("headless")
+                .flatMap(headless -> headless.member(name))
+                .filter(value -> !value.isNull())
+                .isPresent();
     }
 
     /**

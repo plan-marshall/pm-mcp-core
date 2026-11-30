@@ -78,7 +78,7 @@ The status of a package is `open`, `blocked`, `done` or `dropped`; a `dropped` r
 |link:process-and-overview.adoc[`process-and-overview`]
 |The plan's process, what needs the operator, running work and the overview, the events per scope, the plan's timeline, and ended work as resources
 |`open`
-|`phase-sub-workflows` (the plan's history); `plan-and-epic-control` (the activity, the holds)
+|`phase-sub-workflows` (the plan's history); `plan-and-epic-control` (the activity, the holds); `ci-contract-finalize-operations` (the CI-wait record)
 |Milestones 7 and 10; the client work of `pm-mcp-clients`
 
 |link:project-onboarding-unit.adoc[`project-onboarding-unit`]
@@ -150,7 +150,7 @@ The status of a package is `open`, `blocked`, `done` or `dropped`; a `dropped` r
 |link:plan-and-epic-control.adoc[`plan-and-epic-control`]
 |Controlling plans: a plan's acts (pause, start, cancel, abandon), a plan's settings, the epic told, holds and their acts
 |`open`
-|`project-onboarding-unit`; `stall-clocks-and-overdue-waits` (the engine side of the hold record and of the hold `overdue` whose acts are built here)
+|`project-onboarding-unit`; `stall-clocks-and-overdue-waits` (the engine side of the hold record and of the hold `overdue` whose acts are built here); `ci-contract-finalize-operations` (the CI-wait record)
 |Milestones 10 and 12; the client work of `pm-mcp-clients`
 
 |link:epic-resource-and-release.adoc[`epic-resource-and-release`]
@@ -204,7 +204,7 @@ The status of a package is `open`, `blocked`, `done` or `dropped`; a `dropped` r
 |link:stall-clocks-and-overdue-waits.adoc[`stall-clocks-and-overdue-waits`]
 |The run-time side of the liveness guarantee: the hold record's `awaited`, position and correlation ids, the stall clocks on awake time with the clock gap, the hold `overdue` with its `plan_overdue` record, and the runtime's self-watch with its heartbeats and thread dump
 |`open`
-|nothing for tasks 1, 2 and 4; task 3 (the hold `overdue`) starts after the open decision which store records a CI wait's expected duration and last observed change, and the `Retry-After` deferral, since no store member defines them
+|nothing for tasks 2 and 4; `ci-contract-finalize-operations` (the CI-wait record, for the `awaited` of a CI wait in task 1 and for task 3)
 |Milestone 2; Milestone 6 (the CI wait the hold watches)
 
 |link:model-slot-release.adoc[`model-slot-release`]
@@ -262,7 +262,7 @@ The status of a package is `open`, `blocked`, `done` or `dropped`; a `dropped` r
 |Milestone 8
 
 |link:remediation-units.adoc[`remediation-units`]
-|The six remediation policy units with their evidence, their closed action set, the shared template and the call-site budgets, and the compiled invariants
+|The six remediation policy units with their evidence, their closed action set, the shared template and the call-site budgets, the compiled invariants, and the findings write seam
 |`open`
 |`decision-engine`; `phase-sub-workflows` (the Q-Gate and execute parts)
 |Milestones 8 and 10
@@ -280,13 +280,13 @@ The status of a package is `open`, `blocked`, `done` or `dropped`; a `dropped` r
 |Milestone 9
 
 |link:finalize-pipeline-and-merge.adoc[`finalize-pipeline-and-merge`]
-|The finalize pipeline from re-entry to merge: verdict currency and the step records of a firing, the merge path's states with the gate entry's observation of the pull request and the adoption of a pull request (`finalize.adopt-pr`), the Pre-Merge Review Barrier and its waivable gates, the composite wait, the pull-request author's title, the compiled-in review-bot records, and the phase `sanity-check`
+|The finalize pipeline from re-entry to merge: verdict currency and the step records of a firing, the merge path's states with the gate entry's observation of the pull request and the adoption of a pull request (`finalize.adopt-pr`), the branch-sync-state probes of that path, the landing message, the surfacer and retrospective-aspect selection, the Pre-Merge Review Barrier and its waivable gates, the composite wait, the pull-request author's title, the compiled-in review-bot records, and the phase `sanity-check`
 |`open`
-|`phase-sub-workflows` (the default units as phase sub-workflows, the simplify step); `domain-extensions-and-architecture`; `re-planning` (the `finalize.replan` call and the triggers it consumes); `ci-contract-finalize-operations` (the pull-request observation, `ci.merge`, `ci.enqueue` and the refusal class); `build-parsers-and-gate-honesty` (the build-neutral freshness derivation); `stall-clocks-and-overdue-waits` (the hold `overdue` of the stall-watched CI and analysis waits)
+|`phase-sub-workflows` (the default units as phase sub-workflows, the simplify step); `domain-extensions-and-architecture`; `re-planning` (the `finalize.replan` call and the triggers it consumes); `ci-contract-finalize-operations` (the pull-request observation, `ci.merge`, `ci.enqueue`, the refusal class, `ci.checks` and the CI-wait record); `build-parsers-and-gate-honesty` (the build-neutral freshness derivation); `stall-clocks-and-overdue-waits` (the hold `overdue` of the stall-watched CI and analysis waits)
 |Milestone 10
 
 |link:ci-contract-finalize-operations.adoc[`ci-contract-finalize-operations`]
-|The CI contract of the finalize operations: `ci.pr-observe` with its `base_branch` and `behind` mapping, `ci.merge`, `ci.enqueue`, and the provider refusal mapped into its closed class
+|The CI contract of the finalize operations: `ci.pr-observe` with its `base_branch` and `behind` mapping, `ci.merge`, `ci.enqueue`, the provider refusal mapped into its closed class, the CI operations a finalize state names at the act (`ci.checks` among them), and the CI-wait record
 |`open`
 |nothing
 |Milestone 10
@@ -304,7 +304,7 @@ The status of a package is `open`, `blocked`, `done` or `dropped`; a `dropped` r
 |Milestone 10
 
 |link:initial-lane-router.adoc[`initial-lane-router`]
-|The initial planning-lane router with its `lane_route` record, the light gate `outline.light-gate`, the tie rule of `init.classify`, the bound of the clarification batch, the builder check's overflow, and the outline review's revisions of a light plan; outside the window: starts when its milestone is planned
+|The initial planning-lane router with its `lane_route` record, the light gate `outline.light-gate`, the tie rule of `init.classify`, the bound of the clarification batch, the builder check's overflow, the outline review's revisions of a light plan, and the evidence class of the refine score; outside the window: starts when its milestone is planned
 |`open`
 |`z3-deferred-code-removal`; `phase-sub-workflows` (the default units as phase sub-workflows, the outline record); `domain-extensions-and-architecture` (the module graph of the light gate)
 |Milestone 8

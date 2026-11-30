@@ -1,0 +1,65 @@
+= ADR 020: The Usage Accumulation Is the Profile's, Optional Until the Shipped Documents Declare It
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-11-29
+
+== Context
+
+The specification states that a turn's usage is counted once (link:../../../../doc/specification/harness-profiles/01-profile-schema.adoc#usage-accumulation[Harness Profiles § One Turn Counted Once],
+PM-WATCH-CLIENT-21): a `per_turn` profile reports each turn's own figures, a `running_total` profile reports the totals of
+the worker's run so far, a final result line that carries the whole run's usage is not a turn, and a total that restarts
+(a new thread inside the same worker) counts `0`, never a negative amount. The schema declares
+`headless.usage.accumulation` as one of the two names and lists it among the required members.
+
+`ProfileStages.usage` reads one turn and compares it with the harness's record; it has no window, no accumulation and no
+reader of the harness's own session log. `HarnessProfileSchemaParityTest` pinned `accumulation` as unimplemented with this
+plan as its owner.
+
+== Decision
+
+`Accumulation` is the profile's closed member: `per_turn` and `running_total`. `UsageTurns` is the multi-turn window: it
+excludes the line at which the profile's `headless.output.result_pointer` resolves, reads each remaining line through the
+profile's usage pointers, and turns a `running_total` line into its own figures by differencing it against the line
+before it — a negative difference counts `0`. `SessionLog` reads the harness's own JSONL record of the same run and
+produces its figures through the same pointers and the same window, so the stage compares one harness's two reports of the
+same turns and never two parsers. `ProfileStages.usage` gains the window overload that compares field by field with the
+harness's record and fails the stage on a difference.
+
+`ProfileValidator` declares the member and validates it as a closed name **where it is present**, and treats it as
+optional: the five shipped documents of `pm-api` predate the member and omit it. Where it is absent, `Accumulation.of`
+applies `per_turn`, the reading the specification gives a harness that reports each turn's own figures.
+
+== Alternatives Considered
+
+Requiring the member, as the schema does, was rejected: it refused every shipped profile of `pm-api` at the head
+(`profile_invalid at '/headless/usage/accumulation': the member 'accumulation' of 'usage' is missing`), and a validator
+change of this repository cannot make another repository's documents carry a member. ADR 017 shows the other direction —
+`model` was required because `pm-api` carried it — so the two members are handled by their two facts, not by one rule.
+
+Defaulting an absent member to `running_total` was rejected: it would double a `per_turn` harness's figures, and the
+reading that cannot corrupt a figure is the one the specification gives a line that is a turn.
+
+Deriving the accumulation from the output format was rejected: the format says how a line is written, not what its
+figures mean, and the specification makes it a profile member.
+
+== Consequences
+
+A draft of `pm-api` that declares `accumulation` is validated and honoured; one that omits it reads as `per_turn`, and a
+`running_total` harness must declare it to be measured correctly. The schema's `required` list and the shipped documents
+disagree until `pm-api` adds the member — a follow-up outside this repository, named in the landing of PLAN-V2-147 and
+pinned by `HarnessProfileSchemaParityTest.accumulationIsOptional`.
+
+`ProfileValidator` is edited by this plan, although the plan's Done-when says it is not: the parity pin it owned could not
+be closed otherwise. The clause is reported as not met, with this ADR as the reason.
+
+== Source
+
+PLAN-V2-147 deliverable 3;
+`doc/specification/harness-profiles/01-profile-schema.adoc#usage-accumulation`;
+`doc/implementation-watch/harness-profiles.adoc#PM-WATCH-CLIENT-21`.

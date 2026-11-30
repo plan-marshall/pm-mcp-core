@@ -59,13 +59,13 @@ None beyond the standing rules named in the First Instruction above.
 ## Claim Labels
 
 - OBSERVED: the Objective, Deliverables, Done when and Trace above are the package file's own — read at `doc/plans/runtime-control.adoc` § What, Trace, Done When on `origin/main` at `4617865` (8 bullets; the spec is regenerated from it by cleanup on 2026-10-22)
-  - verdict: contradicted | checked_at: e3a625549f13e8aa691dffce5712749a76eb8fb4 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: doc/plans/runtime-control.adoc at dd9fc0ab has == Tasks (:11, 8 numbered :15-22), == Trace (:26), == Done When (:35); no What section; the update check and upgrade tasks stay while README splits the blocked row runtime-update.
+  - verdict: contradicted | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: runtime-control.adoc has == Tasks :11 (8 numbered :15-22), == Trace :26, == Done When :35 (2 bullets :37-38); there is no What section.
 - OBSERVED: the package file and its index row (`blocked`; depends on PLAN-30 (`supervisor`); PLAN-28 (`task-queue-and-protocol`); PLAN-46 (`machine-onboarding-unit`) (the consent store); the operator's answer to the open question of the registry credential, for the update check and the fetch (no work package)) — read at `doc/plans/runtime-control.adoc` and `doc/plans/README.adoc` on `origin/main` at `4617865`
-  - verdict: contradicted | checked_at: e3a625549f13e8aa691dffce5712749a76eb8fb4 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: README.adoc:186-190 runtime-control is open and depends on stall-clocks-and-overdue-waits (the heartbeats the 'not responding' report reads), not blocked/PLAN-30/28/46; blocked row runtime-update :193-195 depends on the registry-credential answer and runtime-control.
+  - verdict: contradicted | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: README.adoc:186-190 runtime-control is open (not blocked) and depends on stall-clocks-and-overdue-waits only (the heartbeats the not-responding report reads), Milestone 2.
 - HYPOTHESIS: the Expected Surface below is inferred from the `Where` line only — confirm/refute at the trace matrix (verify-at-outline)
-  - verdict: unverifiable | checked_at: e3a625549f13e8aa691dffce5712749a76eb8fb4 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Provenance of the plan's own Expected Surface; settled only at the trace matrix, not by reading.
+  - verdict: unverifiable | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Provenance of the Expected Surface (Where line runtime-control.adoc:8) is a design statement settled only at the trace matrix; not decidable by reading.
 - Verify-first clause: before scoping, check that the index no longer says `blocked`, that the use cases are agreed, and which of the packages this one restructures have shipped since; a refutation loops back to re-scope.
-  - verdict: unverifiable | checked_at: e3a625549f13e8aa691dffce5712749a76eb8fb4 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Procedural verify-first clause: use cases agreed and which restructured packages shipped are run-time checks (index row is open, not blocked).
+  - verdict: unverifiable | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Procedural clause: use cases agreed and which restructured packages shipped are run-time checks; not settleable by reading.
 
 ## Expected Surface
 
@@ -185,3 +185,9 @@ Read by read-only leaves (R21) from the head; each contradicted claim is absorbe
 
 - Claim 0: doc/plans/runtime-control.adoc at dd9fc0ab has == Tasks (:11, 8 numbered :15-22), == Trace (:26), == Done When (:35); no What section; the update check and upgrade tasks stay while README splits the blocked row runtime-update.
 - Claim 1: README.adoc:186-190 runtime-control is open and depends on stall-clocks-and-overdue-waits (the heartbeats the 'not responding' report reads), not blocked/PLAN-30/28/46; blocked row runtime-update :193-195 depends on the registry-credential answer and runtime-control.
+
+## Re-Ground Record of 2026-11-30 (cleanup, fifty-fifth run, at `3fbf2389`, BINDING over any contradicting older text of this spec)
+
+Read by a read-only leaf (R21) from the head; each contradicted claim above is absorbed here (`rescoped: yes`); the claim bullets are not rewritten. Where a claim above and this record disagree, the record is what is true at the head.
+
+- Claim 0: runtime-control.adoc holds == Tasks (8 numbered :15-22), == Trace :26, == Done When :35 (2 bullets: Watch, Tests), no What section. Claim 1: README.adoc:186-190 row is open (not blocked), depends on stall-clocks-and-overdue-waits (the heartbeats the not-responding report reads), Milestone 2; it no longer names supervisor, machine-onboarding-unit or the registry-credential question as dependencies.
