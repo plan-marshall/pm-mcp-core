@@ -44,8 +44,8 @@ refusal than the shape that collides.
 
 == Consequences
 
-* A plan, epic or mailbox id of the entry form is refused where the identifier grammar is applied; no plan can be
-  created in this repository that the question reader cannot reach.
+* A plan, epic or mailbox id of the entry form is refused by `LockKey.plan`, `LockKey.epic` and `LockKey.mailbox`; no
+  plan can be created in this repository that the question reader cannot reach.
 * The assembly `plan-marshall-mcp` owes the same refusal in its plan-id derivation, as it already refuses `baseline-`;
   this repository names it in the landing message and does not change the assembly.
 * The order and the disjointness now agree with ADR `runtime-question/001`, which is amended with a stamp.

@@ -57,8 +57,8 @@ id is refused as a value — the adapter never guesses which scope the engine me
 identifier. The entry form is reserved for a pending entry: `LockKey.plan`, `LockKey.epic` and `LockKey.mailbox`
 refuse a plan, epic or mailbox id of that form
 (link:../../../pm-core/doc/adr/core-store/092-the-entry-form-is-reserved-for-a-pending-entry.adoc[ADR `core-store/092`]),
-so the two id spaces are disjoint and the entry is tried first. An id whose store directory does not exist answers
-`no question log for the scope`.
+so the two id spaces are disjoint and the entry is tried first. An id that is no entry form and whose store directory
+does not exist answers `no question log for the scope`.
 The choice and its alternatives are recorded in
 link:../adr/runtime-question/001-the-adapter-resolves-the-scope-of-the-request.adoc[ADR 001]; the entry address is
 plan `PLAN-V2-22`'s deliverable 13.
