@@ -192,6 +192,30 @@ itself, with the report `plan.hold_released`.
 `LimitProperties`:: The shared reader `de.planmarshall.core.config.LimitProperties` reads the threshold from the
 module's properties resource when the detector loads; an absent resource, an absent key or a value that is not a
 number fails the load, never defaults.
+`SleepSpanObserver`:: The observer of the sleep spans, over the two monotonic clocks the Clock Gap names: the awake
+`Ticker` (`System.nanoTime()`, the clock that does not count while the machine sleeps) and the sleep-counting
+`BootTimeTicker`. One `observe()` reads both clocks and the wall instant, keeps a span when the divergence of the
+interval passes the clock gap threshold of `clock-gap.properties` (30 seconds), places the span at the previous
+observation and returns the ledger of the newest 64 spans, oldest first, in memory only. The wall clock places a span;
+it never decides that the machine slept. The first reading is taken at construction, so a sleep between construction and
+the first read is kept.
+`BootTimeTicker`:: The sleep-counting clock, one foreign downcall to `clock_gettime(2)`: `CLOCK_BOOTTIME` on Linux and
+`CLOCK_MONOTONIC` on macOS, `struct timespec` as two 64-bit members. The method handle is loaded once in a static
+holder; `create()` answers empty for a platform or a C library without the clock, and the observer then keeps no span.
+`PauseSlices`:: The attribution of a wait interval to its slices: a kept span becomes a slice with the wait reason
+`paused` and `deliberate: true`, the rest keeps the wait's own reason, and the slices are contiguous and sum to the
+interval. It is the derivation and its contract only; the wiring into the wait recorder is the metrics registry's.
+
+The detector calls the observer at each read. Its idle span is the awake time since the progress stamp the workflow
+engine writes through `ProgressAwakeClock` (the runtime's `ProgressAwakeStamps`), so a sleep is excluded and a wall-clock
+step changes nothing; without a stamp it falls back to the wall-clock idle at the scope's first sighting, less the
+observed spans overlapping `[updatedAt, sighting]`, plus the awake time since the sighting, with a per-scope anchor on
+the awake clock. A wall-clock jump alone therefore changes no stall clock, and a sleep opens no hold while a hold already
+open stays open. The assembly wires one `ProgressAwakeStamps` into the engine and the detector; a runtime that does not
+wire it keeps the fallback. The native build of `pm-mcpd` in `plan-marshall-mcp` against
+the deployed `SNAPSHOT` is owed outside this repository: it is what shows that a native `pm-mcpd` links
+`clock_gettime` with the descriptor registered in `reachability-metadata.json`
+(link:../adr/runtime-start/019-the-stall-clocks-count-awake-time.adoc[ADR 019]).
 
 A scope is stalled when it has no pending condition, no active job, no active task, and has been idle at least the
 threshold. The detector keeps the open episodes in memory, keyed by project, scope type and scope id: the first

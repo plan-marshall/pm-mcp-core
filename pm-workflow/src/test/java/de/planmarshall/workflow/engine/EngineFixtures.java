@@ -40,6 +40,7 @@ import org.easymock.CaptureType;
 import de.planmarshall.core.id.CommandId;
 import de.planmarshall.core.id.CorrelationId;
 import de.planmarshall.core.service.LockTransaction;
+import de.planmarshall.core.service.ProgressAwakeClock;
 import de.planmarshall.core.spi.AwaitedEvent;
 import de.planmarshall.core.spi.CycleMeasure;
 import de.planmarshall.core.spi.FreeParam;
@@ -383,6 +384,15 @@ final class EngineFixtures {
     WorkflowEngine.Ports ports() {
         return WorkflowEngine.Ports.builder().jobs(jobStarter).tasks(taskCreator).questions(questionReader)
                 .clock(clock).ids(ids).build();
+    }
+
+    /**
+     * @param progress the awake-clock stamp seam the engine records a progress into
+     * @return the ports of the engine with the stamp seam mounted
+     */
+    WorkflowEngine.Ports ports(ProgressAwakeClock progress) {
+        return WorkflowEngine.Ports.builder().jobs(jobStarter).tasks(taskCreator).questions(questionReader)
+                .clock(clock).ids(ids).progress(progress).build();
     }
 
     /**

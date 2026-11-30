@@ -18,6 +18,13 @@ import static de.planmarshall.workflow.engine.EngineFixtures.frame;
 import static de.planmarshall.workflow.engine.EngineFixtures.parse;
 import static de.planmarshall.workflow.engine.EngineFixtures.plan;
 import static de.planmarshall.workflow.engine.EngineFixtures.planStatus;
+import static org.easymock.EasyMock.anyLong;
+import static org.easymock.EasyMock.anyString;
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.eq;
+import static org.easymock.EasyMock.expectLastCall;
+import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -48,6 +55,7 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.service.InternalFaultException;
 import de.planmarshall.core.service.InternalFaultException.Reason;
+import de.planmarshall.core.service.ProgressAwakeClock;
 import de.planmarshall.core.spi.AwaitedEvent;
 import de.planmarshall.core.spi.CommandSettlement;
 import de.planmarshall.core.spi.OutcomeClass;
@@ -112,6 +120,20 @@ class WorkflowEngineTest {
             """;
 
     private final EngineFixtures fixtures = new EngineFixtures();
+
+    @Test
+    @DisplayName("the engine records the awake stamp of a start progress")
+    void recordsTheProgressAwakeStamp() {
+        ProgressAwakeClock stamps = createMock(ProgressAwakeClock.class);
+        stamps.progressed(anyString(), eq(JournalScopeType.PLAN), eq(PLAN_ID), anyLong());
+        expectLastCall().atLeastOnce();
+        replay(stamps);
+
+        var engine = fixtures.engine(plan("execute.first", CHAIN), fixtures.ports(stamps));
+        engine.start(JournalScopeType.PLAN, PLAN_ID);
+
+        verify(stamps);
+    }
 
     @Nested
     @DisplayName("Ends")

@@ -82,11 +82,13 @@ since the last transition or task progress of a non-terminal scope that is neith
 |link:../runtime-lifecycle/01-startup-recovery-drain.adoc#runtime-self-watch[Runtime Lifecycle, Runtime Self-Watch]
 
 |[[clock-gap-threshold]]Clock gap threshold
-|`30` of divergence over one observation interval between the monotonic clock that counts while the machine sleeps and the one that does not (the machine slept); the wall clock is never the signal.
+|
+include::../../../pm-runtime/src/main/resources/de/planmarshall/runtime/start/clock-gap.properties[tag=clock-gap-threshold]
+of divergence over one observation interval between the monotonic clock that counts while the machine sleeps and the one that does not (the machine slept); the wall clock is never the signal.
 |fixed (a property of `pm-runtime`)
 |—
 |the stall clocks of `stalled`, `overdue`, and the heartbeat
-|The span is excluded from the stall clocks, a hold already open stays open, and the span is attributed as a pause in the wait slices; deadlines and budgets keep their own rules.
+|The span is excluded from the stall clocks, a hold already open stays open, and the span is attributed as the reason `paused` in the wait slices; deadlines and budgets keep their own rules.
 |link:../runtime-lifecycle/02-plan-pause-and-stalled-plans.adoc#clock-gap[Runtime Lifecycle, Clock Gap]
 
 |[[pending-entry-max-age]]Pending entry
