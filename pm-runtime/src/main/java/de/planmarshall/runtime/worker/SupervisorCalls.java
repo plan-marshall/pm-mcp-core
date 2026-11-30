@@ -236,10 +236,12 @@ public final class SupervisorCalls implements WorkerCalls {
     }
 
     @Override
-    public synchronized void answerDelivered(String generationId, Instant at) {
+    public synchronized void answerDelivered(String generationId, String queueTaskId, Instant at) {
+        Objects.requireNonNull(queueTaskId, QUEUE_TASK_ARGUMENT);
         Objects.requireNonNull(at, "at");
         var generation = known(generationId).orElse(null);
-        if (generation == null || !awaitsAnswer(generation.lifecycle())) {
+        if (generation == null || generation.lifecycle() != WorkerLifecycle.HOLDING
+                || !namesTheHeldTask(generation, queueTaskId)) {
             return;
         }
         var detection = detection(generation);
@@ -247,21 +249,8 @@ public final class SupervisorCalls implements WorkerCalls {
         // host's acknowledgement is configured (ADR runtime-worker/012).
         detection.waitClosed(at);
         detection.answerDelivered(at);
-        if (generation.lifecycle() == WorkerLifecycle.HOLDING) {
-            // The answer ends the hold: the continued worker executes, so a later turn at the budget is no hold's end.
-            supervisor.replaced(generation.advanceTo(WorkerLifecycle.EXECUTING));
-        }
-    }
-
-    /**
-     * @param lifecycle a generation's lifecycle state
-     * @return whether a generation in that state owes an answer, so a delivered answer arms its deadlines: the worker
-     *         holds its task for the answer, or the continued worker already reports the next turn. Any other state
-     *         owes nothing, and an answer delivered to it is a stray or a late one.
-     */
-    private static boolean awaitsAnswer(WorkerLifecycle lifecycle) {
-        return lifecycle == WorkerLifecycle.HOLDING || lifecycle == WorkerLifecycle.EXECUTING
-                || lifecycle == WorkerLifecycle.CONSULTING;
+        // The answer ends the hold: the continued worker executes, so a later turn at the budget is no hold's end.
+        supervisor.replaced(generation.advanceTo(WorkerLifecycle.EXECUTING));
     }
 
     @Override
