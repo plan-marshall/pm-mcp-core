@@ -518,8 +518,9 @@ class ScenarioScriptTest {
         @MethodSource("de.planmarshall.workflow.scenario.ScenarioScriptTest#retiredMemberLines")
         @DisplayName("Should refuse the retired consultation_ids member of every JSON-reading directive")
         void shouldRefuseRetiredMemberForEveryJsonDirective(String line) {
-            var refused = assertThrows(IllegalArgumentException.class,
-                    () -> ScenarioScript.read(thirdLine(line)),
+            var text = thirdLine(line);
+
+            var refused = assertThrows(IllegalArgumentException.class, () -> ScenarioScript.read(text),
                     "a script naming the retired member is refused");
 
             assertAll(
@@ -534,9 +535,9 @@ class ScenarioScriptTest {
         @Test
         @DisplayName("Should refuse a retired member by its name before its value shape")
         void shouldRefuseRetiredMemberBeforeValueShape() {
-            var refused = assertThrows(IllegalArgumentException.class,
-                    () -> ScenarioScript.read(thirdLine(
-                            "operator_do choose cli {\"consultation_ids\":{\"a\":\"b\"}}")),
+            var text = thirdLine("operator_do choose cli {\"consultation_ids\":{\"a\":\"b\"}}");
+
+            var refused = assertThrows(IllegalArgumentException.class, () -> ScenarioScript.read(text),
                     "a structured retired member is refused");
 
             assertAll(
