@@ -561,7 +561,7 @@ public final class ProfileStages {
                 if (Wire.NOT_APPLICABLE.equals(pointer)) {
                     if (NEVER_NOT_APPLICABLE.contains(figure)) {
                         throw ProfileRefusal.invalid(profile.harnessId() + PROFILE_SUFFIX,
-                                "/headless/usage/" + figure,
+                                PTR_USAGE + figure,
                                 "'%s' is never not_applicable".formatted(figure));
                     }
                     figures.put(figure, UsageStatus.NOT_APPLICABLE);
