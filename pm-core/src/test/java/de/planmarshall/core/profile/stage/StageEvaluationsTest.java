@@ -36,6 +36,8 @@ import de.planmarshall.core.profile.VerificationStages;
  * they are literals here; the names an observation carries are generated.
  */
 @EnableGeneratorController
+// A refusal is provoked through the evaluator's constructor or builder, so the asserting lambda invokes more than one.
+@SuppressWarnings("java:S5778")
 @DisplayName("Stage evaluations")
 class StageEvaluationsTest {
 
