@@ -310,36 +310,45 @@ public class SvgSanitiser {
         private static String withoutComments(String value) {
             var out = new StringBuilder(value.length());
             var index = 0;
-            var quote = 0;
             while (index < value.length()) {
                 var character = value.charAt(index);
-                if (quote != 0) {
-                    out.append(character);
-                    if (character == '\\' && index + 1 < value.length()) {
-                        out.append(value.charAt(index + 1));
-                        index += 2;
-                    } else {
-                        if (character == quote) {
-                            quote = 0;
-                        }
-                        index++;
-                    }
-                } else if (character == '\'' || character == '"') {
-                    quote = character;
-                    out.append(character);
-                    index++;
-                } else if (character == '/' && index + 1 < value.length() && value.charAt(index + 1) == '*') {
-                    var close = value.indexOf("*/", index + 2);
-                    if (close < 0) {
-                        return out.toString();
-                    }
-                    index = close + 2;
+                if (character == '\'' || character == '"') {
+                    index = copyQuoted(value, index, out);
+                } else if (character == '/' && startsComment(value, index)) {
+                    index = skipComment(value, index);
                 } else {
                     out.append(character);
                     index++;
                 }
             }
             return out.toString();
+        }
+
+        private static boolean startsComment(String value, int index) {
+            return index + 1 < value.length() && value.charAt(index + 1) == '*';
+        }
+
+        private static int copyQuoted(String value, int index, StringBuilder out) {
+            var quote = value.charAt(index);
+            out.append(quote);
+            var next = index + 1;
+            while (next < value.length()) {
+                var character = value.charAt(next);
+                out.append(character);
+                next++;
+                if (character == '\\' && next < value.length()) {
+                    out.append(value.charAt(next));
+                    next++;
+                } else if (character == quote) {
+                    return next;
+                }
+            }
+            return next;
+        }
+
+        private static int skipComment(String value, int index) {
+            var close = value.indexOf("*/", index + 2);
+            return close < 0 ? value.length() : close + 2;
         }
 
         private static String withoutCssWhitespace(String value) {
