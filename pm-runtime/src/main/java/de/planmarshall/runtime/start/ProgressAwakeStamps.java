@@ -12,7 +12,6 @@ package de.planmarshall.runtime.start;
 import java.util.Map;
 import java.util.OptionalLong;
 import java.util.concurrent.ConcurrentHashMap;
-
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.service.ProgressAwakeClock;

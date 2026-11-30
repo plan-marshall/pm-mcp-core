@@ -10,7 +10,6 @@
 package de.planmarshall.core.service;
 
 import java.util.OptionalLong;
-
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.store.JournalScopeType;
