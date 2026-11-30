@@ -40,6 +40,15 @@ class SpiVocabularyTest {
     }
 
     @Test
+    @DisplayName("the bound sources are the seven of the contract, in its order")
+    void boundSources() {
+        var names = Arrays.stream(BoundSource.values()).map(Enum::name).toList();
+
+        assertEquals(List.of("JOB_BUDGET", "COUNTER", "DEADLINE", "HOLDER_LEASE", "OPERATOR", "RESIDENT",
+                "STALL_WATCHED"), names, "the seven bound sources in contract order");
+    }
+
+    @Test
     @DisplayName("the cycle measures are the four of the contract, in its order")
     void cycleMeasures() {
         var names = Arrays.stream(CycleMeasure.values()).map(Enum::name).toList();

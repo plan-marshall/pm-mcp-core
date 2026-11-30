@@ -200,6 +200,74 @@ reads `@FreeParam` to check the declaration and for nothing else: `core.spi` bin
 that lies outside the bounds. The workflow verifier compares a link's free parameters with the annotated components
 (link:../../../pm-workflow/doc/developer/workflow-verify.adoc[Workflow Verification]).
 
+[#bounds-of-awaiting-primitives]
+== The Bounds of the Awaiting Primitives
+_Requirements: link:{docs}/Requirements.adoc#PM-WF-8[PM-WF-8]_
+_Specification: link:{spec}/timeouts/01-job-budgets-and-waits.adoc#awaiting-bounds[Timeouts & Budgets § Bounds of Awaiting Primitives]_
+
+A primitive that awaits an event is not bounded by its event: `awaitedEvent()` states what it waits for, never how long
+the wait may last. The bound is declared beside the primitives, in one table keyed by primitive group, so that
+primitives which wait alike share one row
+(link:../adr/core-spi/019-the-bound-of-an-awaiting-primitive-is-a-row-of-one-table.adoc[ADR 019]). The table and the
+check are the only part of it this package holds; the rows are the declaration of the assembly that registers the
+primitives.
+
+The types:
+
+link:{src}/BoundSource.java[`BoundSource`]:: the closed list of where the bound of a wait comes from, and whether it is a
+bound at all. The specification's section is the authority on what each source means; this guide does not copy the
+list. A reference to a `COUNTER` or a `DEADLINE` names the counter, the key of the specification, or the anchor of the
+section that states it — rows 7, 8, 10 and 11 of the specification's table link the value rather than spelling its key —
+and `requiresName()` says which sources do; the other sources are a source without a name.
+link:{src}/AwaitingBound.java[`AwaitingBound`]:: one reference to a `BoundSource`, with the name the source may take.
+link:{src}/AwaitingBounds.java[`AwaitingBounds`]:: one row: the primitive group, the events the group waits for, one or
+more bound references, the hold a `STALL_WATCHED` row names, and the text of what happens at the bound. It is a record
+of five components with a builder; `group`, the events, the bounds and the text are never absent, the hold is.
+link:{src}/AwaitingBoundsTable.java[`AwaitingBoundsTable`]:: the rows of one assembly, keyed by group. `find(group)`
+returns the row of a group, or an empty `Optional`; `groups()` returns the groups it holds a row for. A second row for
+one group is refused with an `IllegalArgumentException`.
+link:{src}/AwaitingBoundsCheck.java[`AwaitingBoundsCheck`]:: the check. `check(registry, table, groupByPrimitiveId)`
+returns the `BoundViolation`s of a registry as values, in the order of the registry, and an empty list for a registry
+whose awaiting primitives are all bounded.
+
+The check reads the primitives through `PrimitiveRegistry.find` and `ids` and the event through `awaitedEvent()`; it
+changes neither the primitive nor the registry, so it needs no change to `Primitive` or `PrimitiveRegistry`. A primitive
+whose awaited event is `NONE` needs no group and no row. A row's own shape is checked once per group, however many
+primitives share it.
+
+[cols="2,3",options="header"]
+|===
+|Reason |What is violated
+
+|`AWAITING_PRIMITIVE_WITHOUT_GROUP` |A primitive whose awaited event is not `NONE` has no group in the assembly's
+assignment. The violation names the primitive id.
+|`GROUP_WITHOUT_ROW` |The group of an awaiting primitive has no row in the table. The violation names the primitive id.
+|`ROW_WITHOUT_SOURCE` |A row names no bound source, so it is unbounded. The violation names the group.
+|`STALL_WATCHED_WITHOUT_HOLD` |A row with a `STALL_WATCHED` source names no hold; blank text is as absent as
+none. The violation names the group.
+|`NAMED_SOURCE_WITHOUT_NAME` |A `COUNTER` or `DEADLINE` reference names no name; blank text is as absent as none. The
+violation names the group.
+|`EVENT_OUTSIDE_ROW` |The awaited event of a primitive is not one of the events of its row. The violation names the
+primitive id.
+|===
+
+`BoundViolation.Reason` is the source of that table; nothing compares the two, so a change of the enum is carried into
+it by hand.
+
+The assembly declares the rows beside its primitives and runs the check over the registry it passes to the server, with
+the group of each registered primitive:
+
+[source,java]
+----
+var registry = new PrimitiveRegistry(primitives);
+var table = new AwaitingBoundsTable(rows);
+var groupByPrimitiveId = Map.of("git.stage-and-commit", "git-commit");
+var violations = AwaitingBoundsCheck.check(registry, table, groupByPrimitiveId);
+if (!violations.isEmpty()) {
+    throw new IllegalStateException("unbounded awaiting primitives: " + violations);
+}
+----
+
 [#outcomes-and-reasons]
 == Outcomes and Reasons
 
@@ -366,6 +434,10 @@ A new primitive:
   `INDETERMINATE` and `SKIP` admit one.
 . Implement `Primitive<P, R>` in the module the operation belongs to, and override a declaration only where the default
   "nothing" is not true.
+. If it awaits an event other than `NONE`, give it a group in the assembly's assignment and a row of the assembly's
+  bounds table, then let the check over the assembly's registry prove it
+  (link:#bounds-of-awaiting-primitives[The Bounds of the Awaiting Primitives]); a primitive declares neither on
+  `Primitive` itself.
 . Pass the instance to the constructor of the `PrimitiveRegistry` of the assembly.
 . Test it without a framework: construct a `PrimitiveRegistry` with it, which proves that it is well formed, and call
   `execute` with a `WorkflowExecutionContext` the test writes itself.
@@ -394,6 +466,9 @@ status store persists.
 link:{test}/PrimitiveResultTest.java[`PrimitiveResultTest`]:: the pairing of a result with the reason its outcome
 declares, and the builder's defaults.
 link:{test}/SpiVocabularyTest.java[`SpiVocabularyTest`]:: the constants of the closed enums.
+link:{test}/AwaitingBoundsCheckTest.java[`AwaitingBoundsCheckTest`]:: the check's violations by reason, the matched
+controls of an awaiting primitive without a group and of a `NONE` primitive that needs none, and the table's refusal of
+two rows for one group.
 link:{test}/CommandTest.java[`CommandTest`], link:{test}/ProvenanceTest.java[`ProvenanceTest`],
 link:{test}/CommandSettlementTest.java[`CommandSettlementTest`]:: the refusal of each missing component, the two wire
 name grammars, the rules of a raised condition, the ordered copy of the facts, the nine trigger wire names, and the
@@ -410,6 +485,10 @@ that breaks exactly that rule, with the key and the line.
   wire name.
 * *Declare the awaited event that is true.* `NONE` is right only for a primitive whose outcome cannot change without a
   new call. A primitive that looks at a provider, a remote or the checkout again waits for an event.
+* *A primitive's bound is declared in the assembly's table, never on `Primitive`.* The rows are grouped and the group is
+  the assembly's grouping of its own primitives, so a declaration on `Primitive` would be one the registry cannot check
+  against the specification's rows. A primitive that awaits an event and is given no group fails the check with
+  `AWAITING_PRIMITIVE_WITHOUT_GROUP`, not with a compile error.
 * *An attempt cap ends in a failure.* The exhaustion outcome of a primitive with `ATTEMPT_CAP` has the class `FAILURE`.
 * *Do not treat the workspace scope as a plan.* An empty `scopeId()` is the workspace scope; do not replace it by a
   placeholder identifier.
