@@ -105,6 +105,30 @@ class ProfileStagesUsageTest {
                 "the declared cost pointer fails the stage");
     }
 
+    @Test
+    @DisplayName("a declared cost pointer that resolves is recorded as the stage's figure")
+    void aResolvedCostPointerIsRecorded() {
+        var bytes = ProfileFixtures.valid().set("/headless/usage/cost_usd", "/usage/cost_usd").bytes();
+        var tree = ProfileValidator.validate(bytes, "profiles/acme-cli.json", ProfileRules.none());
+        var withCost = new LoadedProfile("acme-cli", ProfileSetKind.SHIPPED, tree, bytes,
+                LoadedProfile.State.VERIFIED, null);
+        var usage = JsonNode.object(new LinkedHashMap<>(Map.of(
+                "input_tokens", JsonNode.integer(FIRST),
+                "output_tokens", JsonNode.integer(OUTPUT_FIRST),
+                "cost_usd", JsonNode.decimal(new BigDecimal("0.25")))));
+        var line = JsonNode.object(Map.of("usage", usage));
+
+        var result = ProfileStages.usage(withCost, List.of(line),
+                Map.of("input_tokens", BigDecimal.valueOf(FIRST),
+                        "output_tokens", BigDecimal.valueOf(OUTPUT_FIRST)), List.of());
+
+        assertAll(
+                () -> assertEquals(ProfileStages.UsageStatus.REPORTED, result.figures().get("cost_usd"),
+                        "the cost figure is reported"),
+                () -> assertEquals(0, result.parsed().get("cost_usd").compareTo(new BigDecimal("0.25")),
+                        "the cost figure is the parsed value"));
+    }
+
     private static LoadedProfile profile() {
         var bytes = ProfileFixtures.validBytes();
         var tree = ProfileValidator.validate(bytes, "profiles/acme-cli.json", ProfileRules.none());

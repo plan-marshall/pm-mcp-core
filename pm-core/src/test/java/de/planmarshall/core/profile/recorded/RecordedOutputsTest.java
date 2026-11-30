@@ -48,7 +48,7 @@ class RecordedOutputsTest {
     @DisplayName("every fixture that is present is labelled synthetic")
     void everyFixtureIsSynthetic() {
         assertAll(FIXTURES.stream().map(name -> () -> assertTrue(RecordedOutput.read(name).synthetic(),
-                "the fixture says it is synthetic: " + name)));
+                "the listed fixture is labelled synthetic")));
     }
 
     @Test
