@@ -133,6 +133,12 @@ declared limit with more lines than the default line limit arrives whole; a stub
 the worker by its exit before the silence limit, retries included, while a stub reasoning model that streams after a
 pause shorter than the chunk timeout completes. Matched control per key: the same check without the setting reproduces
 the default. A changed configuration format of a new harness version fails the stage, not a worker.
+Fixtures: the evaluator is `SettingsEvaluation` in
+link:../../pm-core/src/main/java/de/planmarshall/core/profile/stage/SettingsEvaluation.java[`stage/SettingsEvaluation`],
+with its failing key and its matched control in
+link:../../pm-core/src/test/java/de/planmarshall/core/profile/stage/StageEvaluationsTest.java[`StageEvaluationsTest`];
+the recorded outputs a real run would add live beside
+link:../../pm-core/src/test/resources/de/planmarshall/core/profile/recorded/README.adoc[`recorded/`, synthetic until then].
 Source:: Article analysis `opencode-2-1` of plan-marshall-documentation (OpenCode 2.x defaults read from its source at
 `7b1e54a`: code mode on, compaction keeping the last 15,000 tokens, 50 KiB and 2,000 lines, 300 s and 900 s with three
 retries after a timeout).
@@ -153,6 +159,12 @@ before the line each end the worker as a start failure with the extra names in `
 line with exactly `expected_plugins`, the job relay, and the role's tool set passes. The stage `isolation` takes
 `expected_plugins` from a launch without decoys and fails unless a control launch that loads the decoy plugin and
 MCP server reports both in the line.
+Fixtures: the check is `IsolationEvaluation.LoadedCheck` in
+link:../../pm-core/src/main/java/de/planmarshall/core/profile/stage/IsolationEvaluation.java[`stage/IsolationEvaluation`],
+and the pointer-less line, the extra plugin and the captured expectation are its failing fixtures in
+link:../../pm-core/src/test/java/de/planmarshall/core/profile/stage/StageEvaluationsTest.java[`StageEvaluationsTest`];
+a recorded `loaded` line joins
+link:../../pm-core/src/test/resources/de/planmarshall/core/profile/recorded/README.adoc[`recorded/`] when it is recorded.
 Source:: Article analysis `claude-mods` of plan-marshall-documentation (Claude Code's `system` `init` line names the
 loaded plugins, MCP servers, and tools; managed settings add plugins and hooks no launch argument removes).
 
@@ -179,6 +191,11 @@ once on the fallback file and once with a `CLAUDE.local.md` above the working di
 context is the same on every machine, and fails when the file the worker knew is not the file the table says. Fixtures:
 a harness stub that reads skills from the home directory whatever its data-home variable says (the stage fails), and
 one that reads them only below the data home (the stage passes).
+The evaluators are `IsolationEvaluation` and
+`IsolationEvaluation.InstructionFileRun` in
+link:../../pm-core/src/main/java/de/planmarshall/core/profile/stage/IsolationEvaluation.java[`stage/IsolationEvaluation`];
+the home-reading stub, the data-home-reading stub and the three-run fallback are the fixtures of
+link:../../pm-core/src/test/java/de/planmarshall/core/profile/stage/StageEvaluationsTest.java[`StageEvaluationsTest`].
 Source:: Article analysis `claude-code-killer-six-months-goose` of plan-marshall-documentation (goose resolves its global
 skill directories from the home directory, not from its data-home root); article analysis
 `cursor-openai-exit-audit` of plan-marshall-documentation (Claude Code reads `AGENTS.md` only where no `CLAUDE.md` is
@@ -240,6 +257,12 @@ row equals the sum of the turns' own figures, for a profile with `accumulation: 
 writes running totals with `accumulation: running_total`; the same run with its final result line added gives the
 same warm-worker rows; a stub whose total restarts records that turn as `0`, never negative. Matched control: a
 one-turn run gives the same row under either accumulation.
+Fixtures: `UsageTurns` (the window and the difference) and `SessionLog` (the harness's own record) in `pm-core`, with
+`UsageTurnsTest`, `SessionLogTest` and `ProfileStagesUsageTest`; the `per_turn` and `running_total` stubs are the
+synthetic documents of
+link:../../pm-core/src/test/resources/de/planmarshall/core/profile/recorded/README.adoc[`recorded/usage-acme-per-turn.json`
+and `recorded/usage-acme-running-total.json`], read by `RecordedOutputsTest`, and the one-turn control is
+`UsageTurnsTest.oneTurnIsTheSameUnderEitherAccumulation`. A real run's recorded output replaces the synthetic document.
 Source:: Article analysis `symphony` of plan-marshall-documentation: Codex reports the thread's running totals beside
 the increment of the last turn, and Symphony's own accounting notes warn against adding the totals.
 

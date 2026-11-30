@@ -1,0 +1,9 @@
+= Recorded outputs of the profile verification (pm-runtime)
+
+One fixture in the format of `pm-core`'s `src/test/resources/de/planmarshall/core/profile/recorded/README.adoc`, which is
+the single statement of the format. It lives here as well because a test resource does not travel with the
+`pm-core:tests` artifact, and it is the same harness version and stage document as
+`usage-acme-per-turn.json` of that directory: a change to either is a change to both.
+
+**Every fixture here is synthetic**, and its own `synthetic` member says so. A real recording replaces it, redacted of
+secrets, paths and session ids, when the runner of PLAN-V2-148 takes one on an operator's host.

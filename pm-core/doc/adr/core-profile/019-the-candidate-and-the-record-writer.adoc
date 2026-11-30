@@ -1,0 +1,72 @@
+= ADR 019: The Candidate Claims Only What Was Measured, and the Writer Refuses What the Record Must Not Hold
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-11-29
+
+== Context
+
+The specification states the rule that turns stage results into a profile's claims — "the candidate claims only what was
+measured" — in four bullets: `worker.eligible` is `true` only with `faults` passed every fault with at least ten trials on
+a platform with a confinement, `paths` passed, and `egress` passed or recorded `unenforced`; `headless.classes.zero_tool`
+is non-null only with `classes` and an exclusive `isolation` with settings control; a `writer` or `read_only` class is
+non-null with its base task and `isolation`'s extension isolation, with the measured `tool_set`;
+`tool_result_limit_chars` is the largest passing size when a larger one failed. "A value whose stage did not run keeps the
+draft's value with `status: declared` where the schema requires one, and the three claims above fall back to their closed
+side"
+(link:../../../../doc/specification/harness-profiles/01-profile-schema.adoc#profile-verification[Harness Profiles § Profile Verification]).
+
+At the head there is no writer: `VerificationRecord` reads the record and no class produces one, and the record's own
+rule that it "holds no path, no host name, no user name, no environment value, and no model output" had no enforcing
+code.
+
+== Decision
+
+`CandidateAssembler` derives the claims from the evaluated stages and builds the record's `values[]`; it never reads a
+claim from the draft. A value whose stage recorded `not_run` is `declared`; one whose stage failed is `not_measured`; one
+whose stage passed is `measured` with the stage's code and figures. The three claims are methods of the assembler, and
+each returns its closed side — `false`, `null`, empty — when its stage did not settle it; the `egress` stage's
+`unenforced` recording is written to the record, and whether it admits a worker stays the eligibility gate's decision.
+
+`VerificationRecordWriter` writes the record the reader accepts, with the format version and the profile schema version
+unchanged (R13), and it refuses what the record must not hold before a byte is written. What is enforced is a bound on
+every string: a path separator, a control character, an environment assignment (`=`), a length over 256 characters, a
+harness id outside its pattern, a start context on a stage other than `usage`, a start-context model outside
+`harness.models`, and a negative token count are refused, never shortened or escaped into the record. The rule is a bound
+on every string, because the record's shape — a bare executable name, a closed id, a JSON Pointer, closed codes and
+figures — leaves no member a path, a host, a user, an environment value or model output can occupy without breaking one
+of the bounds. A host name or a user name that happens to be a bounded token is indistinguishable from a legitimate value
+by shape alone; the record's shape is what bounds it, and `Tool` and `Platform` are built by the runner from the
+verification's own observation, never from the draft.
+
+== Alternatives Considered
+
+Dropping an offending string silently was rejected: a record that silently loses the value of a member is a record that
+states something else than what ran, and the reader would accept it. Refusing names the value and stops the write.
+
+Trusting the draft for a claim whose stage did not run was rejected by the specification's own rule: it keeps the draft's
+value as `declared` and falls the claim back to its closed side, so an unverified profile never claims a capability.
+
+Closing `platform.os` and `platform.arch` to a list of values was rejected: the specification names neither a closed list
+nor a pattern for them, and inventing one would refuse a platform the runtime supports without a sentence to point at.
+
+== Consequences
+
+A verified profile's claims are exactly what its stages measured, and a record written by the writer round-trips through
+`VerificationRecord.read`. A string the writer refuses is a fact about the observation, not about the profile: the runner
+reports the stage, and the value is not in the record.
+
+The residual is stated rather than hidden: a host name or a user name that happens to be a bounded token in an allowed
+member is indistinguishable from a legitimate value by shape alone. What bounds it is the record's shape — the members
+that could carry a name are the executable name, the version, the commit, the operating system and the architecture — and
+`Platform` and `Tool` are built by the runner from the verification's own observation, not from the draft.
+
+== Source
+
+PLAN-V2-147 deliverable 4;
+`doc/specification/harness-profiles/01-profile-schema.adoc#profile-verification`.

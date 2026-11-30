@@ -29,3 +29,14 @@ The starting set of the trace matrix of the project skill `traced-implementation
 
 * Watch: link:../implementation-watch/harness-profiles.adoc#PM-WATCH-CLIENT-16[PM-WATCH-CLIENT-16], link:../implementation-watch/harness-profiles.adoc#PM-WATCH-CLIENT-17[PM-WATCH-CLIENT-17].
 * Tests: a verification record with the stage `settings` read and one with an unknown stage refused; per stage, against a fixture harness, the values it settles recorded and a declared pointer or key without effect reported as failed; `settings` `not_run` for a draft whose `headless.inline_settings` is `null`.
+
+== After PLAN-V2-147
+
+PLAN-V2-147 delivered the pure part of this package: the stage model (`VerificationStages`, `StageTokens`), the closed
+record and its writer, the evaluators of the stages that settle claims (`core.profile.stage`), the candidate of the
+verification, the stage `usage` with its accumulation and multi-turn window, and the recorded-fixture format of the
+synthetic outputs. The tasks this package still owes are the runner that produces the observations, the probe tasks and
+the live stages — PLAN-V2-148 — and the real recordings, which are an operator task on a host with the harnesses. The
+`settings` evaluator and the isolation `loaded` check stand on `headless.inline_settings` and `headless.loaded`, which
+`ProfileValidator` does not implement yet (pinned unimplemented by `HarnessProfileSchemaParityTest`, owned by the
+`client-profile-measured-values` package).

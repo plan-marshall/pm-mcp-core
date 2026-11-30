@@ -1,0 +1,15 @@
+{
+  "format_version": 1,
+  "synthetic": true,
+  "harness": "acme-cli",
+  "harness_version": "1.0.0",
+  "stage": "usage",
+  "accumulation": "running_total",
+  "result_pointer": null,
+  "lines": [
+    { "usage": { "input_tokens": 100, "output_tokens": 20 } },
+    { "usage": { "input_tokens": 260, "output_tokens": 50 } },
+    { "usage": { "input_tokens": 480, "output_tokens": 90 } },
+    { "usage": { "input_tokens": 40, "output_tokens": 10 } }
+  ]
+}

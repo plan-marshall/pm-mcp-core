@@ -29,6 +29,8 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.profile.CanonicalJson;
 import de.planmarshall.core.profile.JsonDocument;
@@ -404,6 +406,60 @@ class ProfileWorkerEligibilityTest {
                 () -> assertTrue(eligible.admits("implementer", CLIENT), "an eligible verdict admits the start"),
                 () -> assertFalse(refused.admits("implementer", CLIENT), "a refused verdict blocks the start"),
                 () -> assertEquals(CLIENT, eligible.profile().harnessId(), "the gate keeps the profile it guards"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"events", "settings", "resumability"})
+    @DisplayName("a not_run stage that settles no claim of the gate is eligible")
+    void aNotRunOptionalStageIsEligible(String stage) {
+        var profile = machine(recordFor("").conforming().stage(stage, "not_run"));
+
+        var verdict = ProfileWorkerEligibility.of(profile, THIS_PLATFORM).verdict();
+
+        assertTrue(verdict.isEligible(), "an optional stage did not run");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"events", "settings", "resumability"})
+    @DisplayName("a failed optional stage still refuses the profile")
+    void aFailedOptionalStageRefuses(String stage) {
+        var profile = machine(recordFor("").conforming().stage(stage, "failed"));
+
+        var refusal = refusalOf(profile);
+
+        assertAll(
+                () -> assertEquals(EligibilityRefusal.Reason.STAGE_FAILED, refusal.reason(),
+                        "the failed stage refuses the profile"),
+                () -> assertEquals(stage, refusal.stage(), "the refusal names the failed stage"));
+    }
+
+    @Test
+    @DisplayName("a not_run claimed paths stage still refuses the eligible claim")
+    void aNotRunClaimedPathsStageRefuses() {
+        var profile = machine(recordFor("").faults(10).stage("paths", "not_run").stage("egress", "passed"));
+
+        var refusal = refusalOf(profile);
+
+        assertAll(
+                () -> assertEquals(EligibilityRefusal.Reason.STAGE_NOT_RUN, refusal.reason(),
+                        "a claim is refused even when not_run"),
+                () -> assertEquals("paths", refusal.stage(), "the refusal names the claimed stage"));
+    }
+
+    @Test
+    @DisplayName("a not_run events stage refuses a profile that declares its events")
+    void aNotRunEventsStageWithDeclaredEventsRefuses() {
+        var bytes = new String(document(true, ""), StandardCharsets.UTF_8)
+                .replace("\"headless\": {\"classes\": {}}",
+                        "\"headless\": {\"classes\": {}, \"events\": {\"text\": \"/text\"}}")
+                .getBytes(StandardCharsets.UTF_8);
+        var builder = new RecordBuilder(bytes);
+        builder.conforming().stage("events", "not_run");
+
+        var refusal = refusalOf(loaded(ProfileSetKind.MACHINE, bytes, builder.build()));
+
+        assertEquals(EligibilityRefusal.Reason.STAGE_NOT_RUN, refusal.reason(),
+                "a declared events stage must have run");
     }
 
     private static EligibilityRefusal refusalOf(LoadedProfile profile) {

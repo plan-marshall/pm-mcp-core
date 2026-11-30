@@ -1,0 +1,67 @@
+= Recorded outputs of the profile verification
+
+The parsing fixtures of the stages of the profile verification (PM-CLIENT-5,
+link:../../../../../../../../../doc/specification/harness-profiles/01-profile-schema.adoc#profile-verification[Harness Profiles § Profile Verification]):
+"recorded outputs of each harness and version, taken by these stages, are parsing fixtures of the build, so that a
+changed output format fails a test."
+
+== Every fixture here is synthetic
+
+**No file of this directory is a real recording.** Each one is written for the test, from the shape the harness
+documentation describes, and every document says so in its own `synthetic` member. A real recording replaces a fixture
+only when an operator takes it on a host with the harness (the run that produces the observations is the runner of
+PLAN-V2-148); the replacement sets `synthetic` to `false` and the test refuses a fixture that omits the member, so a
+fixture never passes for a measurement it is not.
+
+Redaction is part of taking a recording, never of reading one: a real fixture is redacted of secrets, paths and session
+ids before it is committed. The synthetic fixtures hold no path, no credential and no session id at all.
+
+== The format
+
+One JSON document per harness version and stage. It is a test document, so it is read with the bounded reader of the
+profile package (`JsonDocument`, at most 64 KiB), and it carries:
+
+[cols="1,3"]
+|===
+|Member |What it is
+
+|`format_version`
+|`1`. The one version of a recorded output (R13: nothing is released yet, so the version never rises).
+
+|`synthetic`
+|`true` while the fixture is written for the test, `false` only for a real recording.
+
+|`harness`
+|The harness id the output was taken from.
+
+|`harness_version`
+|The exact version the version probe printed.
+
+|`stage`
+|The stage that took the output, one of the closed stage names of the verification record.
+
+|`accumulation`
+|For the stage `usage`: `per_turn` or `running_total`, the accumulation the profile declares for the harness. Another
+stage declares `null`, because only a usage turn carries figures to accumulate.
+
+|`result_pointer`
+|The profile's `headless.output.result_pointer`, or `null` when the format keeps no final result line. The stage
+`usage` excludes the line at which it resolves.
+
+|`lines`
+|The output lines, in their order, each one JSON object of the format the harness writes.
+|===
+
+== What reads it
+
+`RecordedOutputsTest` reads each fixture through `RecordedOutput`, asserts that it is labelled synthetic, and parses it
+with the same reader and the same window the stage `usage` uses (`UsageTurns`): the final result line is excluded, a
+`running_total` fixture is turned into each turn's own figures, a restarted total counts `0`, and a document whose label
+is absent is refused. A real recording replaces a fixture by flipping `synthetic` to `false`; the list the test reads names
+the fixtures of the run, so the replacement changes both the document and the list in one commit.
+
+The repeated evaluation a new harness version's figures are trusted after (`VerifiedUsage`) is exercised in `pm-runtime`:
+`RecordedUsageEvaluationTest` reads ITS OWN copy of the same format below
+`pm-runtime/src/test/resources/.../recorded/` — a test resource does not travel with the `pm-core:tests` artifact — and
+hands two evaluations of the same window to `VerifiedUsage.install`. The event mappings (`HarnessEventVerification`) are
+exercised by that module's own tests and take a recorded fixture when the runner lands (PLAN-V2-148).
