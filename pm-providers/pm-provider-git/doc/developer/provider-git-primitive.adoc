@@ -202,7 +202,8 @@ for the server sections, appended after one blank line; it has no fixed message,
 goes to `needs_interactive`),
 `epic.commit-ledger` (`epicId`, `archiving`), `decomposition.commit` (`epicId`), `git.land-removal`, `git.land-unit`
 (`unitId`, `removing`), `git.land-setup`, `finalize.hand-back` and `adr-renumbering` (`baseBranch`), the ADR renumbering
-of the landing.
+of the landing. The landing's subject is the bound message, never a recorded pull-request title
+(link:{adr}/013-the-landing-subject-is-the-bound-message.adoc[ADR 013]).
 
 |`git.template-message`
 |`ready` (fact `message`)
