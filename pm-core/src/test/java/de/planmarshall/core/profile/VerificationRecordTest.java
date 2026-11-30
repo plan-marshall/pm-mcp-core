@@ -43,7 +43,7 @@ class VerificationRecordTest {
     private static final String RECORD = """
             {
               "format_version": 1,
-              "client_id": "acme-cli",
+              "harness_id": "acme-cli",
               "profile_schema_version": 1,
               "profile_digest": "%1$s",
               "verified_at": "%2$s",
@@ -117,7 +117,9 @@ class VerificationRecordTest {
     @Test
     @DisplayName("a record with the old client_id member is read as before")
     void legacyClientIdIsRead() {
-        var parsed = VerificationRecord.read(RECORD.getBytes(UTF_8), "record");
+        var bytes = RECORD.replace("\"harness_id\"", "\"client_id\"").getBytes(UTF_8);
+
+        var parsed = VerificationRecord.read(bytes, "record");
 
         assertEquals("acme-cli", parsed.harnessId(), "The old member is read as the harness id");
     }
@@ -125,9 +127,7 @@ class VerificationRecordTest {
     @Test
     @DisplayName("a record with the new harness_id member is read")
     void harnessIdIsRead() {
-        var bytes = RECORD.replace("\"client_id\"", "\"harness_id\"").getBytes(UTF_8);
-
-        var parsed = VerificationRecord.read(bytes, "record");
+        var parsed = VerificationRecord.read(RECORD.getBytes(UTF_8), "record");
 
         assertEquals("acme-cli", parsed.harnessId(), "The new member is read as the harness id");
     }
@@ -135,7 +135,7 @@ class VerificationRecordTest {
     @Test
     @DisplayName("a record that carries both id members is refused")
     void bothIdMembersRefused() {
-        var bytes = RECORD.replace("\"client_id\": \"acme-cli\",",
+        var bytes = RECORD.replace("\"harness_id\": \"acme-cli\",",
                 "\"harness_id\": \"acme-cli\", \"client_id\": \"acme-cli\",").getBytes(UTF_8);
 
         var refusal = assertThrows(ProfileRefusal.class, () -> VerificationRecord.read(bytes, "record"),

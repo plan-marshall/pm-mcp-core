@@ -231,6 +231,10 @@ Tool tool, HarnessBuild harness, Platform platform, Map<String, Stage> stages) {
                 throw ProfileRefusal.recordInvalid(document, "/harness_id",
                         "'harness_id' and its former name 'client_id' are never both declared");
             }
+            if (!declared && !former) {
+                throw ProfileRefusal.recordInvalid(document, "/harness_id",
+                        "the member 'harness_id' (formerly 'client_id') is missing");
+            }
             return declared ? string(root, "/harness_id", NAME_HARNESS_ID)
                     : string(root, "/client_id", NAME_CLIENT_ID);
         }

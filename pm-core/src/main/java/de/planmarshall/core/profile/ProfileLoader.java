@@ -33,7 +33,7 @@ import de.planmarshall.core.store.StoreRefusal;
 /**
  * Loads the effective harness profile set of a machine and a project (PM-CLIENT-5, Profile Sets).
  * <p>
- * The loader reads the whole documents of the three sets and validates each against the schema of its kind — the client
+ * The loader reads the whole documents of the three sets and validates each against the schema of its kind — the harness
  * profile schema, or the endpoint profile schema of a document whose {@code profile_kind} is {@code endpoint} — and the
  * hardening rules. The nearest set wins as a whole document and is never merged with another: a project profile of a
  * harness id the machine or the shipped set defines replaces that document, a machine profile replaces the shipped one,
@@ -160,7 +160,7 @@ public final class ProfileLoader {
         requireHarnessId(profile, harnessId, name);
         var verification = verificationRecord(directory, harnessId, name);
         if (!harnessId.equals(verification.harnessId())) {
-            throw ProfileRefusal.unverified(name, "the record names the client '%s'".formatted(verification.harnessId()));
+            throw ProfileRefusal.unverified(name, "the record names the harness '%s'".formatted(verification.harnessId()));
         }
         if (!CanonicalJson.digest(profile).equals(verification.profileDigest())) {
             throw ProfileRefusal.unverified(name,

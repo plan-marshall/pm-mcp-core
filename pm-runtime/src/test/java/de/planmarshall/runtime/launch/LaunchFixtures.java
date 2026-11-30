@@ -64,7 +64,7 @@ final class LaunchFixtures {
     }
 
     static LoadedProfile profileForClient(String harnessId) {
-        return profile(document().replace("\"client_id\": \"claude\"", "\"client_id\": \"" + harnessId + "\""));
+        return profile(document().replace("\"harness_id\": \"claude\"", "\"harness_id\": \"" + harnessId + "\""));
     }
 
     static LoadedProfile profile(String document) {
@@ -77,7 +77,7 @@ final class LaunchFixtures {
         return """
                 {
                   "schema_version": 1,
-                  "client_id": "claude",
+                  "harness_id": "claude",
                   "identity": { "version_probe": ["--version"], "version_pattern": "(\\\\d+\\\\.\\\\d+\\\\.\\\\d+)" },
                   "headless": {
                     "executable": "claude",

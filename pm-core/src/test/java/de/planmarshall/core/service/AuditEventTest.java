@@ -62,6 +62,22 @@ class AuditEventTest {
     }
 
     @Test
+    @DisplayName("a harness update and a weights update name the harness id under the renamed key")
+    void harnessEventsNameTheHarnessId() {
+        var harnessId = "acme-" + Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);
+        var updated = AuditEvent.harnessUpdated(harnessId, "1.0.0", "a".repeat(64), "2.0.0", "b".repeat(64));
+        var weights = AuditEvent.harnessWeightsUpdated(harnessId, "model", "c".repeat(64), "d".repeat(64));
+
+        assertAll(
+                () -> assertEquals(harnessId, updated.details().get(AuditEvent.DETAIL_HARNESS_ID),
+                        "the update names the harness id"),
+                () -> assertEquals(harnessId, weights.details().get(AuditEvent.DETAIL_HARNESS_ID),
+                        "the weights update names the harness id"),
+                () -> assertFalse(updated.details().containsKey("client_id"),
+                        "the update carries no former id key"));
+    }
+
+    @Test
     @DisplayName("a cross-scope reconciliation names the rule, the store it wrote and the id of the record")
     void crossScopeReconciled() {
         var event = AuditEvent.crossScopeReconciled("plan_end", "lessons/2026-10-10-01.md", TRANSACTION_ID);

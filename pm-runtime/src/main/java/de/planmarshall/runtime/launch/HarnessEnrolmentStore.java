@@ -111,7 +111,7 @@ public final class HarnessEnrolmentStore {
     }
 
     /**
-     * @return every enrolment, in client-id order
+     * @return every enrolment, in harness-id order
      * @throws StoreException if the file fails its integrity check or does not read as the store
      */
     public List<HarnessEnrolment> all() {
@@ -122,7 +122,7 @@ public final class HarnessEnrolmentStore {
 
     /**
      * Writes the enrolment of one harness. A file that failed its integrity check is re-baselined: only the named
-     * client is written, and every other client must be enrolled again.
+     * harness is written, and every other harness must be enrolled again.
      *
      * @param enrolment the enrolment to write
      * @return the enrolment as written

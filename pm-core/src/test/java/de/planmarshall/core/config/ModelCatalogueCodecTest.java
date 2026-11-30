@@ -83,22 +83,22 @@ class ModelCatalogueCodecTest {
         // Contract literals: the member names and the client-id grammar's upper case
         var unknownBytes = "{\"format_version\":1,\"revision\":1,\"harnesses\":{},\"unknown\":1}".getBytes(UTF_8);
         var negativeBytes = "{\"format_version\":1,\"revision\":-1,\"harnesses\":{}}".getBytes(UTF_8);
-        var notAClientIdBytes = "{\"format_version\":1,\"revision\":1,\"harnesses\":{\"Harness\":{\"models\":[]}}}"
+        var notAHarnessIdBytes = "{\"format_version\":1,\"revision\":1,\"harnesses\":{\"Harness\":{\"models\":[]}}}"
                 .getBytes(UTF_8);
 
         var unknown = assertThrows(StoreRefusal.class, () -> ModelCatalogueCodec.read(file, unknownBytes),
                 "an unknown member must be refused");
         var negative = assertThrows(StoreRefusal.class, () -> ModelCatalogueCodec.read(file, negativeBytes),
                 "a negative revision must be refused");
-        var notAClientId = assertThrows(StoreRefusal.class,
-                () -> ModelCatalogueCodec.read(file, notAClientIdBytes),
+        var notAHarnessId = assertThrows(StoreRefusal.class,
+                () -> ModelCatalogueCodec.read(file, notAHarnessIdBytes),
                 "a harness outside the client-id grammar must be refused");
 
         assertAll(
                 () -> assertEquals(file, unknown.file(), "the refusal names the file"),
                 () -> assertEquals(StoreRefusal.Outcome.UNREADABLE, negative.outcome(),
                         "a negative revision makes the document unreadable"),
-                () -> assertEquals(StoreRefusal.Outcome.UNREADABLE, notAClientId.outcome(),
+                () -> assertEquals(StoreRefusal.Outcome.UNREADABLE, notAHarnessId.outcome(),
                         "a bad harness key makes the document unreadable"));
     }
 

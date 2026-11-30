@@ -182,6 +182,17 @@ class EndpointProfileSchemaParityTest {
     }
 
     @Test
+    @DisplayName("a document that carries both id members is refused by the file and the reader")
+    void bothIdMembersRefused() {
+        var both = both(EndpointProfileFixtures.VALID);
+
+        assertAll(
+                () -> assertFalse(schemaValid(both), "The file refuses both id members"),
+                () -> assertThrows(ProfileRefusal.class, () -> EndpointProfileFixtures.validate(both),
+                        "The reader refuses both id members"));
+    }
+
+    @Test
     @DisplayName("an undeclared member is refused by the file and the reader")
     void unknownMember() {
         var harnessDocument = undeclared(EndpointProfileFixtures.VALID);
@@ -242,6 +253,10 @@ class EndpointProfileSchemaParityTest {
 
     private static String legacy(String document) {
         return document.replace("\"" + ID_MEMBER + "\":", "\"" + LEGACY_ID_MEMBER + "\":");
+    }
+
+    private static String both(String document) {
+        return document.replaceFirst("\\{", "{\"" + LEGACY_ID_MEMBER + "\": \"local-runner\",");
     }
 
     private static String undeclared(String document) {

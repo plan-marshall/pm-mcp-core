@@ -97,7 +97,7 @@ class ProfileLoaderTest {
     }
 
     @Test
-    @DisplayName("a machine profile of a client id the release does not ship adds a harness")
+    @DisplayName("a machine profile of a harness id the release does not ship adds a harness")
     void machineProfileAddsHarness(@TempDir Path machine) throws Exception {
         var document = ProfileFixtures.validBytes();
         write(machine, CLIENT, document, verificationRecord(document, "1.5.0", OTHER_SHA), sidecar(key, document));
@@ -255,7 +255,7 @@ class ProfileLoaderTest {
 
     @Test
     @DisplayName("a record that names another client is refused")
-    void recordClientIdMismatchFallsBack(@TempDir Path machine) throws Exception {
+    void recordHarnessIdMismatchFallsBack(@TempDir Path machine) throws Exception {
         var document = ProfileFixtures.validBytes();
         write(machine, CLIENT, document, verificationRecord(document, "1.5.0", OTHER_SHA, OTHER_CLIENT, EXECUTABLE),
                 sidecar(key, document));
@@ -265,9 +265,9 @@ class ProfileLoaderTest {
 
         assertAll(
                 () -> assertEquals(ProfileSetKind.SHIPPED, loaded.effective(CLIENT).orElseThrow().kind(),
-                        "record client mismatch keeps shipped set"),
+                        "record harness mismatch keeps shipped set"),
                 () -> assertEquals(ProfileRefusal.Outcome.PROFILE_UNVERIFIED, refusal(loaded).outcome(),
-                        "client mismatch refusal outcome"));
+                        "harness mismatch refusal outcome"));
     }
 
     @Test
@@ -288,7 +288,7 @@ class ProfileLoaderTest {
     }
 
     @Test
-    @DisplayName("a profile whose client id is not its file name is refused")
+    @DisplayName("a profile whose harness id is not its file name is refused")
     void harnessIdMustEqualFileName(@TempDir Path machine) throws Exception {
         var document = ProfileFixtures.valid().set("/harness_id", OTHER_CLIENT).bytes();
         write(machine, CLIENT, document, verificationRecord(document, "1.5.0", OTHER_SHA), sidecar(key, document));
@@ -298,7 +298,7 @@ class ProfileLoaderTest {
 
         assertAll(
                 () -> assertEquals(ProfileSetKind.SHIPPED, loaded.effective(CLIENT).orElseThrow().kind(),
-                        "client id mismatch keeps shipped set"),
+                        "harness id mismatch keeps shipped set"),
                 () -> assertEquals("/harness_id", refusal(loaded).pointer(), "refusal points at harness_id"));
     }
 
@@ -342,7 +342,7 @@ class ProfileLoaderTest {
         var profile = JsonDocument.parse(document, harnessId);
         var recordBytes = new LinkedHashMap<String, Object>();
         recordBytes.put("format_version", 1);
-        recordBytes.put("client_id", harnessId);
+        recordBytes.put("harness_id", harnessId);
         recordBytes.put("profile_schema_version", 1);
         recordBytes.put("profile_digest", CanonicalJson.digest(profile));
         recordBytes.put("verified_at", VERIFIED_AT);

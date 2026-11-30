@@ -40,7 +40,7 @@ class EndpointProfileValidatorTest {
         var profile = EndpointProfile.of(EndpointProfileFixtures.valid());
 
         assertAll(
-                () -> assertEquals("local-runner", profile.harnessId(), "The client id is projected"),
+                () -> assertEquals("local-runner", profile.harnessId(), "The harness id is projected"),
                 () -> assertEquals("ollama", profile.executable(), "The serving program is projected"),
                 () -> assertEquals(List.of("--version"), profile.identity().versionProbe(),
                         "The version probe is projected"),
