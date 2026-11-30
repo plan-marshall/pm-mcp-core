@@ -175,9 +175,11 @@ Hazard:: The stall clocks compare wall-clock instants, so after the machine wake
 threshold at once and every CI wait the overdue span: the operator sees a wall of false holds and records, and the
 watchdog dumps for a hang that never happened; or a sleep resets a hold already open, or a wall-clock adjustment is
 taken for a sleep.
-Guard:: Test on clock fixtures whose sleep-counting monotonic clock runs ahead of the other by more than the clock gap
-threshold: no `plan_stalled` or `plan_overdue` record and no thread dump is written for the gap, a hold `overdue`
-open before the gap stays open, the span is attributed as a pause in the wait slices, and a prerequisite deadline that
-passed in the gap is processed by its own rule. Matched controls: the same idle span awake reports `stalled`, and a
-wall-clock jump alone changes no stall clock.
+Guard:: The clock gap of the stalled hold is covered: `SleepSpanObserverTest` and `StalledScopeDetectorTest` keep the
+sleep span of a divergence above the threshold, the awake-time hold, a hold open before the gap, and the wall-clock jump
+that changes no stall clock (ADR `pm-runtime/doc/adr/runtime-start/019`). Remaining, with the code that does not exist
+yet: a `plan_overdue` record and a thread dump for the gap (the overdue hold and the runtime self-watch), the wiring of
+a kept span into the wait slices (the metrics registry; `PauseSlices` is the derivation only), and a prerequisite
+deadline that passed in the gap processed by its own rule (no deadline code exists: `RecoveryStep` names step 8 as a
+constant only).
 Source:: design review (liveness guarantee).
