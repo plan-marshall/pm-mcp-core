@@ -133,6 +133,17 @@ class VerificationRecordTest {
     }
 
     @Test
+    @DisplayName("a record with neither id member points at the canonical member")
+    void neitherIdMemberPointsAtTheCanonicalMember() {
+        var bytes = RECORD.replace("\"harness_id\": \"acme-cli\",", "").getBytes(UTF_8);
+
+        var refusal = assertThrows(ProfileRefusal.class, () -> VerificationRecord.read(bytes, "record"),
+                "a record without an id member is refused");
+
+        assertEquals("/harness_id", refusal.pointer(), "the refusal points at the canonical member");
+    }
+
+    @Test
     @DisplayName("a record that carries both id members is refused")
     void bothIdMembersRefused() {
         var bytes = RECORD.replace("\"harness_id\": \"acme-cli\",",
