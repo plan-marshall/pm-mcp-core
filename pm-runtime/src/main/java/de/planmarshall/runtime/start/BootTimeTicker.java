@@ -24,6 +24,8 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.OptionalInt;
 
+import org.jspecify.annotations.Nullable;
+
 import de.cuioss.tools.concurrent.Ticker;
 
 /**
@@ -64,7 +66,7 @@ public final class BootTimeTicker extends Ticker {
      * @return the ticker, or empty when the platform or its C library offers no sleep-counting clock
      */
     public static Optional<BootTimeTicker> create() {
-        var clockId = clockId();
+        var clockId = clockIdFor(OS_NAME);
         if (clockId.isEmpty() || !ClockBinding.available()) {
             return Optional.empty();
         }
@@ -90,11 +92,13 @@ public final class BootTimeTicker extends Ticker {
         }
     }
 
-    private static OptionalInt clockId() {
-        if (OS_NAME.contains("linux")) {
+    /** @return the sleep-counting clock id of the platform, or empty when the platform has none */
+    static OptionalInt clockIdFor(String osName) {
+        var name = osName.toLowerCase(Locale.ROOT);
+        if (name.contains("linux")) {
             return OptionalInt.of(LINUX_CLOCK_BOOTTIME);
         }
-        if (OS_NAME.contains("mac") || OS_NAME.contains("darwin")) {
+        if (name.contains("mac") || name.contains("darwin")) {
             return OptionalInt.of(MACOS_CLOCK_MONOTONIC);
         }
         return OptionalInt.empty();
@@ -109,14 +113,14 @@ public final class BootTimeTicker extends Ticker {
         private static final StructLayout TIMESPEC = MemoryLayout.structLayout(
                 JAVA_LONG.withName("tv_sec"),
                 JAVA_LONG.withName("tv_nsec"));
-        private static final MethodHandle CLOCK_GETTIME = lookup();
+        private static final @Nullable MethodHandle CLOCK_GETTIME = lookup();
         private static final VarHandle SECONDS = TIMESPEC.varHandle(MemoryLayout.PathElement.groupElement("tv_sec"));
         private static final VarHandle NANOS = TIMESPEC.varHandle(MemoryLayout.PathElement.groupElement("tv_nsec"));
 
         private ClockBinding() {
         }
 
-        private static MethodHandle lookup() {
+        private static @Nullable MethodHandle lookup() {
             var linker = Linker.nativeLinker();
             return linker.defaultLookup().find("clock_gettime")
                     .map(symbol -> linker.downcallHandle(symbol,

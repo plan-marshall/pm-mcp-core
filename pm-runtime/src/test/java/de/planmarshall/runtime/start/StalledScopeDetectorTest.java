@@ -35,6 +35,7 @@ import java.util.concurrent.BrokenBarrierException;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
@@ -100,6 +101,7 @@ class StalledScopeDetectorTest {
     private final String failure = Generators.letterStrings(3, 40).next();
     private final AtomicLong awake = new AtomicLong();
     private final AtomicLong sleep = new AtomicLong();
+    private final AtomicReference<Instant> wall = new AtomicReference<>(LAST_PROGRESS);
 
     private static String name() {
         return Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
@@ -147,7 +149,7 @@ class StalledScopeDetectorTest {
         Ticker sleepTicker = createMock(Ticker.class);
         expect(sleepTicker.read()).andAnswer(sleep::get).anyTimes();
         replay(sleepTicker);
-        return new SleepSpanObserver(awakeTicker, sleepTicker);
+        return new SleepSpanObserver(awakeTicker, sleepTicker, SleepSpanObserver.THRESHOLD, wall::get);
     }
 
     /** @return the reading of an instant on the awake clock */
@@ -174,6 +176,9 @@ class StalledScopeDetectorTest {
 
         Activity detect(View view, Instant now, long awakeNanos) {
             awake.set(awakeNanos);
+            if (now != null) {
+                wall.set(now);
+            }
             return delegate.detect(view, now);
         }
     }

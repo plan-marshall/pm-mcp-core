@@ -152,7 +152,7 @@ public final class StalledScopeDetector {
      * @param state           the state the scope rests in
      * @param cause           why the scope is stalled
      * @param idleSince       the instant of the last transition or task progress
-     * @param idleSeconds     the seconds since that instant
+     * @param idleSeconds     the awake seconds since that instant, net of the observed sleep spans
      * @param callPath        the call-site state ids of the scope's call stack, from the root frame outward; empty at
      *                        the root frame
      * @param instanceVersion the plan instance version in force; {@code null} for an epic and for a plan that composed
@@ -229,6 +229,7 @@ public final class StalledScopeDetector {
         announcePending(key);
         if (!stallable(status) || view.paused() || view.operatorWait() || view.otherHold()
                 || view.awaitsExternalEvent() || !awaitsNoEvent(status)) {
+            anchors.remove(key);
             release(key);
             return new Activity(null);
         }
@@ -276,18 +277,19 @@ public final class StalledScopeDetector {
      * sleep spans overlapping {@code [updatedAt, sighting]}, plus the awake time since the sighting
      * (doc/specification/runtime-lifecycle/02-plan-pause-and-stalled-plans.adoc, Clock Gap). The anchor is kept per
      * scope and replaced when the scope moved on; the wall clock only locates the first sighting and the persisted
-     * instant, it never decides that the machine slept.
+     * instant, it never decides that the machine slept. The overlap is fixed at the sighting, so a span that drops out
+     * of the observer's bounded ledger never un-subtracts itself.
      */
     private long idleSeconds(String key, WorkflowStatus status, Instant now, List<SleepSpan> spans) {
         var awakeNow = observer.awakeNanos();
         var anchor = anchors.compute(key, (ignored, previous) ->
                 previous != null && previous.updatedAt().equals(status.updatedAt())
                         ? previous
-                        : new AwakeAnchor(status.updatedAt(), now, awakeNow,
-                                Duration.between(status.updatedAt(), now).toNanos()));
+                        : new AwakeAnchor(status.updatedAt(), awakeNow,
+                                Duration.between(status.updatedAt(), now).toNanos(),
+                                overlapNanos(spans, status.updatedAt(), now)));
         var awakeSince = Math.max(0L, awakeNow - anchor.awakeNanos());
-        var idleNanos = anchor.wallIdleNanos() - overlapNanos(spans, anchor.updatedAt(), anchor.firstSighting())
-                + awakeSince;
+        var idleNanos = anchor.wallIdleNanos() - anchor.sleepNanos() + awakeSince;
         return Duration.ofNanos(Math.max(0L, idleNanos)).toSeconds();
     }
 
@@ -342,15 +344,16 @@ public final class StalledScopeDetector {
     }
 
     /**
-     * The anchor of a scope's idle span: the persisted instant it counts from, the first sighting that fixed the
-     * wall-clock baseline, and the awake-clock reading of that sighting.
+     * The anchor of a scope's idle span: the persisted instant it counts from, the awake-clock reading of its first
+     * sighting, the wall-clock idle of that sighting and the part of it the sleep spans covered.
      *
      * @param updatedAt     the persisted instant of the last transition or task progress
-     * @param firstSighting the read that fixed the wall-clock baseline
-     * @param awakeNanos    the awake clock at that sighting
-     * @param wallIdleNanos the wall-clock idle at that sighting
+     * @param awakeNanos    the awake clock at the first sighting
+     * @param wallIdleNanos the wall-clock idle at the first sighting
+     * @param sleepNanos    the part of that idle the observed sleep spans covered
      */
-    private record AwakeAnchor(Instant updatedAt, Instant firstSighting, long awakeNanos, long wallIdleNanos) {
+    @Builder
+    private record AwakeAnchor(Instant updatedAt, long awakeNanos, long wallIdleNanos, long sleepNanos) {
     }
 
     /**

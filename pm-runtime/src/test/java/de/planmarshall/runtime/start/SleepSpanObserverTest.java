@@ -19,8 +19,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.LockSupport;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
@@ -48,6 +50,7 @@ class SleepSpanObserverTest {
 
     private final AtomicLong awake = new AtomicLong();
     private final AtomicLong sleep = new AtomicLong();
+    private final AtomicReference<Instant> wall = new AtomicReference<>(Instant.EPOCH);
 
     private Ticker awakeTicker() {
         Ticker ticker = createMock(Ticker.class);
@@ -64,7 +67,8 @@ class SleepSpanObserverTest {
     }
 
     private SleepSpanObserver observer(@Nullable Ticker sleepClock) {
-        return new SleepSpanObserver(awakeTicker(), sleepClock, Duration.ofSeconds(THRESHOLD_SECONDS));
+        return new SleepSpanObserver(awakeTicker(), sleepClock, Duration.ofSeconds(THRESHOLD_SECONDS),
+                wall::get);
     }
 
     @Test
@@ -73,6 +77,8 @@ class SleepSpanObserverTest {
         var observer = observer(sleepTicker());
         observer.observe();
         sleep.addAndGet(31 * SECOND);
+        var observedAt = Instant.parse("2026-11-30T10:00:00Z");
+        wall.set(observedAt);
 
         var spans = observer.observe();
 
@@ -80,8 +86,10 @@ class SleepSpanObserverTest {
                 () -> assertEquals(1, spans.size(), "one span must be kept above the threshold"),
                 () -> assertEquals(Duration.ofSeconds(31), spans.getFirst().duration(),
                         "the span must be the divergence"),
-                () -> assertEquals(spans.getFirst().start().plusSeconds(31), spans.getFirst().end(),
-                        "the span must end where the observation found it"));
+                () -> assertEquals(observedAt.minusSeconds(31), spans.getFirst().start(),
+                        "the span must start the divergence before the observation"),
+                () -> assertEquals(observedAt, spans.getFirst().end(),
+                        "the span must end at the observation"));
     }
 
     @Test
@@ -144,6 +152,7 @@ class SleepSpanObserverTest {
         observer.observe();
         for (int index = 0; index < SleepSpanObserver.MAX_SPANS + 6; index++) {
             sleep.addAndGet(31 * SECOND);
+            wall.set(Instant.EPOCH.plusSeconds((index + 1) * 31L));
             observer.observe();
         }
 

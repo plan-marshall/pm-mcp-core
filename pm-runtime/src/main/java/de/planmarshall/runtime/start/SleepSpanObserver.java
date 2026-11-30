@@ -15,6 +15,7 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Supplier;
 
 import org.jspecify.annotations.Nullable;
 
@@ -60,6 +61,7 @@ public final class SleepSpanObserver {
     private final Ticker awake;
     private final @Nullable Ticker sleepClock;
     private final Duration threshold;
+    private final Supplier<Instant> wall;
     private final Deque<SleepSpan> spans = new ArrayDeque<>();
     private @Nullable Reading previous;
 
@@ -68,13 +70,14 @@ public final class SleepSpanObserver {
      * @param sleepClock the sleep-counting clock, or {@code null} when the platform offers none
      */
     public SleepSpanObserver(Ticker awake, @Nullable Ticker sleepClock) {
-        this(awake, sleepClock, THRESHOLD);
+        this(awake, sleepClock, THRESHOLD, Instant::now);
     }
 
-    SleepSpanObserver(Ticker awake, @Nullable Ticker sleepClock, Duration threshold) {
+    SleepSpanObserver(Ticker awake, @Nullable Ticker sleepClock, Duration threshold, Supplier<Instant> wall) {
         this.awake = Objects.requireNonNull(awake, "awake");
         this.sleepClock = sleepClock;
         this.threshold = Objects.requireNonNull(threshold, "threshold");
+        this.wall = Objects.requireNonNull(wall, "wall");
     }
 
     /**
@@ -84,7 +87,6 @@ public final class SleepSpanObserver {
      * @return the kept spans, oldest first, immutable
      */
     public synchronized List<SleepSpan> observe() {
-        var wall = Instant.now();
         var awakeNow = awake.read();
         var sleep = sleepClock;
         if (sleep != null) {
@@ -93,7 +95,8 @@ public final class SleepSpanObserver {
             if (last != null) {
                 var divergence = Duration.ofNanos((sleepNow - last.sleepNanos()) - (awakeNow - last.awakeNanos()));
                 if (divergence.compareTo(threshold) > 0) {
-                    keep(new SleepSpan(wall.minus(divergence), divergence));
+                    var now = wall.get();
+                    keep(new SleepSpan(now.minus(divergence), divergence));
                 }
             }
             previous = new Reading(awakeNow, sleepNow);

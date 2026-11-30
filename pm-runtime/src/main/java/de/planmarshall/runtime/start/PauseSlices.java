@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import lombok.Builder;
 import lombok.experimental.UtilityClass;
 
 /**
@@ -50,6 +51,7 @@ public class PauseSlices {
      * @param startedAt  the instant the slice starts at
      * @since 0.1
      */
+    @Builder
     public record WaitSlice(String waitReason, boolean deliberate, long durationMs, Instant startedAt) {
 
         /** @throws NullPointerException if a component is {@code null}; a negative duration is refused */

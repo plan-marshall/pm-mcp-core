@@ -10,9 +10,11 @@
 package de.planmarshall.runtime.start;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.util.OptionalInt;
 import java.util.concurrent.locks.LockSupport;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -67,6 +69,20 @@ class BootTimeTickerTest {
                 () -> assertTrue(Math.abs((bootAfter - bootBefore) - (awakeAfter - awakeBefore))
                                 < SleepSpanObserver.THRESHOLD.toNanos(),
                         "the divergence must stay far below the threshold"));
+    }
+
+    @Test
+    @DisplayName("the clock id is Linux CLOCK_BOOTTIME, macOS CLOCK_MONOTONIC, and none elsewhere")
+    void mapsThePlatformClockId() {
+        assertAll(
+                () -> assertEquals(OptionalInt.of(7), BootTimeTicker.clockIdFor("Linux"),
+                        "Linux must use CLOCK_BOOTTIME"),
+                () -> assertEquals(OptionalInt.of(6), BootTimeTicker.clockIdFor("Mac OS X"),
+                        "macOS must use CLOCK_MONOTONIC"),
+                () -> assertEquals(OptionalInt.of(6), BootTimeTicker.clockIdFor("Darwin"),
+                        "Darwin must use CLOCK_MONOTONIC"),
+                () -> assertEquals(OptionalInt.empty(), BootTimeTicker.clockIdFor("Windows 11"),
+                        "an unknown platform must have no clock"));
     }
 
     @Test
