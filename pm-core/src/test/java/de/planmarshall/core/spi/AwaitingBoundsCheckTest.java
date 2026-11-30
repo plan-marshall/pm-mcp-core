@@ -187,14 +187,23 @@ class AwaitingBoundsCheckTest {
         @DisplayName("a stall-watched row without a hold is reported")
         void stallWatchedWithoutHoldIsReported() {
             var group = name();
+            var blankGroup = name();
             var registry = new PrimitiveRegistry(List.of(awaiting(AwaitedEvent.JOB_SETTLED, "test.ci-wait")));
             var table = new AwaitingBoundsTable(List.of(row(group, Set.of(AwaitedEvent.JOB_SETTLED),
                     List.of(new AwaitingBound(BoundSource.STALL_WATCHED)))));
+            var blankHoldTable = new AwaitingBoundsTable(List.of(AwaitingBounds.builder().group(blankGroup)
+                    .awaitedEvents(Set.of(AwaitedEvent.JOB_SETTLED))
+                    .bounds(List.of(new AwaitingBound(BoundSource.STALL_WATCHED))).hold(" ").atBound(atBound()).build()));
 
             var violations = AwaitingBoundsCheck.check(registry, table, Map.of("test.ci-wait", group));
+            var blankHoldViolations = AwaitingBoundsCheck.check(registry, blankHoldTable,
+                    Map.of("test.ci-wait", blankGroup));
 
-            assertEquals(List.of(new BoundViolation(group, Reason.STALL_WATCHED_WITHOUT_HOLD)), violations,
-                    "a stall-watched row without a hold is reported");
+            assertAll("stall-watched holds",
+                    () -> assertEquals(List.of(new BoundViolation(group, Reason.STALL_WATCHED_WITHOUT_HOLD)), violations,
+                            "a stall-watched row without a hold is reported"),
+                    () -> assertEquals(List.of(new BoundViolation(blankGroup, Reason.STALL_WATCHED_WITHOUT_HOLD)),
+                            blankHoldViolations, "a blank stall-watched hold is reported"));
         }
 
         @Test

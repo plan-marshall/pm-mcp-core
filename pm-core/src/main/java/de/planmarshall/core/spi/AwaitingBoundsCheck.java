@@ -91,20 +91,20 @@ public class AwaitingBoundsCheck {
         }
         var stallWatched = bounds.bounds().stream()
                 .anyMatch(bound -> bound.source() == BoundSource.STALL_WATCHED);
-        if (stallWatched && bounds.hold() == null) {
+        if (stallWatched && isAbsent(bounds.hold())) {
             violations.add(new BoundViolation(group, Reason.STALL_WATCHED_WITHOUT_HOLD));
         }
         var unnamed = bounds.bounds().stream()
-                .anyMatch(bound -> bound.source().requiresName() && hasNoName(bound.name()));
+                .anyMatch(bound -> bound.source().requiresName() && isAbsent(bound.name()));
         if (unnamed) {
             violations.add(new BoundViolation(group, Reason.NAMED_SOURCE_WITHOUT_NAME));
         }
     }
 
     /**
-     * A blank text names no counter or deadline key, so it is as absent as a {@code null}.
+     * A blank text names nothing, so it is as absent as a {@code null}.
      */
-    private static boolean hasNoName(@Nullable String name) {
-        return name == null || name.isBlank();
+    private static boolean isAbsent(@Nullable String text) {
+        return text == null || text.isBlank();
     }
 }
