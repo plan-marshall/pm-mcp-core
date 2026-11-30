@@ -90,3 +90,7 @@ The plan touches only its own repository source and tests. It creates and edits 
 
 - Path correction: the entry `doc/specification/phase-workflows/06-finalize-and-merge.adoc` in the Not-surface list does not exist; the file is `doc/specification/phase-workflows/06-finalize-re-entry-and-merge.adoc`. Deliverable 2: `doc/Traceability.adoc` has no row that names `finalize.land-main`, `prTitle` or the call-site inputs (it lists `GitResolveMessagePrimitive` at `:879` and the test at `:895`); the row to edit is `doc/plans/provider-git-primitive.adoc:193`, which still lists `prTitle`. `workflow-dsl/06-reusable-sub-workflows.adoc` now carries the binding sentence at `:271`.
 - `finalize.land-message` is owned by the work package `finalize-pipeline-and-merge` (operator answer of 2026-11-28, "1").
+
+## Note of 2026-11-30 (the landing of PLAN-V2-224; read at `origin/main` `a69261f8`)
+
+- The claim at `:75` that `finalize.land-message` "has NO package yet" (owner open) is stale: PLAN-V2-224 (#676) gave it one: `doc/plans/finalize-pipeline-and-merge.adoc` task 9 (`:23`) owns `land-message` and task 10 (`:24`) `domain-detect`, with the README cell at `doc/plans/README.adoc:283`. Read the package at the head at the outline; this plan's subject is unchanged.
