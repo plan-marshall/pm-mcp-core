@@ -242,8 +242,7 @@ class GitStageAndCommitPrimitiveDeclarationsTest extends GitStageAndCommitPrimit
                         "A supplementary letter before the separator leaks a code"));
     }
 
-    // a segment that ends in a supplementary letter: the one-unit lookbehind sees only the low surrogate of the pair,
-    // so the separator after it is read as absolute and the name becomes the code (ADR provider-git-primitive 011)
+    // a segment ending in a supplementary letter leaks: the lookbehind sees only the low surrogate (ADR 011)
     @ParameterizedTest(name = "ending supplementary name \"{0}\"")
     @ValueSource(strings = {"refused dir\uD801\uDC00/x", "file src\uD801\uDC01/main.java is refused",
             "refused a\uD801\uDC02/y"})
@@ -259,8 +258,7 @@ class GitStageAndCommitPrimitiveDeclarationsTest extends GitStageAndCommitPrimit
                         "A supplementary letter before the separator leaks a code"));
     }
 
-    // a longer segment that starts with a supplementary letter and ends in a BMP name character: the lookbehind sees
-    // that last character, so the separator is no introducer and the name is kept (ADR provider-git-primitive 011)
+    // a longer segment starting with a supplementary letter but ending in a BMP name character is kept (ADR 011)
     @ParameterizedTest(name = "starting supplementary name \"{0}\"")
     @ValueSource(strings = {"file \uD801\uDC00src/main.java is refused", "refused \uD801\uDC01dir/x.txt",
             "file \uD801\uDC02abc/def is refused"})
