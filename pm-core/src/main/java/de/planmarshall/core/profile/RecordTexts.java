@@ -73,7 +73,9 @@ final class RecordTexts {
     /**
      * @param value the model id
      * @return the value
-     * @throws IllegalArgumentException if the id is blank, over its bound, or carries a control character
+     * @throws IllegalArgumentException if the id is blank, over its bound, carries a control character, or is shaped like
+     *                                  a path or an environment assignment; a provider-qualified {@code provider/model}
+     *                                  stays valid
      */
     static String model(String value) {
         if (value.isBlank() || value.length() > MAX_MODEL) {
@@ -81,6 +83,10 @@ final class RecordTexts {
         }
         if (value.chars().anyMatch(character -> Character.isISOControl((char) character))) {
             throw new IllegalArgumentException("'model' must carry no control character");
+        }
+        if (value.startsWith("/") || value.indexOf('\\') >= 0 || value.indexOf('=') >= 0
+                || (value.length() > 1 && value.charAt(1) == ':')) {
+            throw new IllegalArgumentException("'model' must be no path and no environment value");
         }
         return value;
     }

@@ -141,8 +141,11 @@ public final class UsageTurns {
     }
 
     private static Measurement difference(Measurement current, Measurement previous) {
-        if (!current.isMeasured() || !previous.isMeasured()) {
+        if (!current.isMeasured()) {
             return current;
+        }
+        if (!previous.isMeasured()) {
+            return Measurement.unmeasured();
         }
         return Measurement.measured(Math.max(0, current.value() - previous.value()));
     }

@@ -1,7 +1,7 @@
 = Recorded outputs of the profile verification
 
 The parsing fixtures of the stages of the profile verification (PM-CLIENT-5,
-link:../../../../../../../doc/specification/harness-profiles/01-profile-schema.adoc#profile-verification[Harness Profiles § Profile Verification]):
+link:../../../../../../../../../doc/specification/harness-profiles/01-profile-schema.adoc#profile-verification[Harness Profiles § Profile Verification]):
 "recorded outputs of each harness and version, taken by these stages, are parsing fixtures of the build, so that a
 changed output format fails a test."
 

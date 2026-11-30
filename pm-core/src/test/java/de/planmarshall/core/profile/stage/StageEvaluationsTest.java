@@ -12,6 +12,7 @@ package de.planmarshall.core.profile.stage;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -38,9 +39,9 @@ import de.planmarshall.core.profile.VerificationStages;
 @DisplayName("Stage evaluations")
 class StageEvaluationsTest {
 
-    private static final String HOME = Generators.letterStrings(3, 12).next();
-    private static final String PATH = Generators.letterStrings(3, 12).next();
-    private static final String ADDED = Generators.letterStrings(3, 12).next();
+    private static final String HOME = "home-" + Generators.letterStrings(3, 12).next();
+    private static final String PATH = "path-" + Generators.letterStrings(3, 12).next();
+    private static final String ADDED = "added-" + Generators.letterStrings(3, 12).next();
     private static final String KEY = Generators.letterStrings(3, 12).next();
     private static final String TOOL = Generators.letterStrings(3, 12).next();
     private static final String DECOY = Generators.letterStrings(3, 12).next();
@@ -204,9 +205,9 @@ class StageEvaluationsTest {
         @Test
         @DisplayName("an instruction-file launch that knew another file fails the stage")
         void instructionFileMismatchFails() {
-            var expected = Generators.letterStrings(3, 10).next() + ".md";
-            var other = Generators.letterStrings(3, 10).next() + ".md";
-            var fallback = Generators.letterStrings(3, 10).next() + ".md";
+            var expected = "expected-" + Generators.letterStrings(3, 10).next() + ".md";
+            var other = "other-" + Generators.letterStrings(3, 10).next() + ".md";
+            var fallback = "fallback-" + Generators.letterStrings(3, 10).next() + ".md";
             var evaluation = clean().expectedInstructionFileRuns(3)
                     .instructionFileRuns(List.of(new IsolationEvaluation.InstructionFileRun(expected, expected),
                             new IsolationEvaluation.InstructionFileRun(fallback, fallback),
@@ -437,7 +438,8 @@ class StageEvaluationsTest {
     @DisplayName("the stage faults")
     class Faults {
 
-        private static final Map<String, Integer> MATRIX = Map.of("exactly_once", 10, "stall", 10, "fencing", 10);
+        private static final Map<String, Integer> MATRIX = Map.of("exactly_once_submit", 10, "exit_detection", 10,
+                "stall_detection", 10, "fencing_late_calls", 10, "acknowledgement_latency", 10);
 
         @Test
         @DisplayName("a matched control settles the matrix with ten trials")
@@ -453,11 +455,24 @@ class StageEvaluationsTest {
         @Test
         @DisplayName("a fault that did not settle fails the stage")
         void failedFaultFails() {
-            var evaluation = new FaultsEvaluation(MATRIX, Set.of("stall"));
+            var evaluation = new FaultsEvaluation(MATRIX, Set.of("stall_detection"));
 
             assertAll(
                     () -> assertEquals(StageStatus.FAILED, evaluation.status(), "the failed fault fails"),
                     () -> assertEquals("fault_failed", evaluation.code(), "the code names the fault"));
+        }
+
+        @Test
+        @DisplayName("an incomplete matrix fails the stage")
+        void anIncompleteMatrixFails() {
+            var evaluation = new FaultsEvaluation(Map.of("stall_detection", 10), Set.of());
+
+            assertAll(
+                    () -> assertEquals(StageStatus.FAILED, evaluation.status(), "one check is no matrix"),
+                    () -> assertFalse(evaluation.complete(), "the matrix is not complete"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> new FaultsEvaluation(Map.of("made_up_fault", 10), Set.of()),
+                            "an unknown fault is refused"));
         }
     }
 
@@ -525,7 +540,7 @@ class StageEvaluationsTest {
                 new LimitsEvaluation(List.of(8_000), Set.of()),
                 EgressEvaluation.builder().build(),
                 PathsEvaluation.builder().declaredUnused(Set.of()).build(),
-                new FaultsEvaluation(Map.of("stall", 1), Set.of()),
+                new FaultsEvaluation(Map.of("stall_detection", 1), Set.of()),
                 ResumabilityEvaluation.builder().hold(ProfileStages.FormMeasurement.notMeasured())
                         .resume(ProfileStages.FormMeasurement.notMeasured()).build());
 

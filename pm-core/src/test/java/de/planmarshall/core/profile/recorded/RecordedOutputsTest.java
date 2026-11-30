@@ -41,8 +41,25 @@ class RecordedOutputsTest {
             .outputTokens("/usage/output_tokens")
             .build();
 
-    private static final List<String> FIXTURES = List.of("usage-acme-per-turn.json",
-            "usage-acme-running-total.json", "events-acme-null-accumulation.json");
+    private static final List<String> FIXTURES = fixtures();
+
+    /** The fixtures are the directory's own set, so a new document is guarded without editing this test. */
+    private static List<String> fixtures() {
+        var resource = RecordedOutputsTest.class.getResource("/" + RecordedOutput.DIRECTORY);
+        if (resource == null) {
+            throw new IllegalStateException("the recorded-output directory is absent");
+        }
+        try (var files = java.nio.file.Files.list(java.nio.file.Path.of(resource.toURI()))) {
+            return files.map(file -> file.getFileName().toString())
+                    .filter(name -> name.endsWith(".json"))
+                    .sorted()
+                    .toList();
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException("the recorded-output directory cannot be listed", e);
+        } catch (java.net.URISyntaxException e) {
+            throw new IllegalStateException("the recorded-output directory is not a file", e);
+        }
+    }
 
     @Test
     @DisplayName("every fixture that is present is labelled synthetic")

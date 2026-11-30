@@ -106,16 +106,24 @@ String resultPointer, boolean synthetic, List<JsonNode> lines) {
         if (VerificationStages.USAGE.equals(stage) && accumulation.isNull()) {
             throw ProfileRefusal.invalid(name, "/accumulation", "the stage 'usage' declares its accumulation");
         }
-        var resultPointer = required(root, name, "result_pointer").isNull() ? ""
-                : required(root, name, "result_pointer").text().orElse("");
+        var resultPointer = required(root, name, "result_pointer");
+        if (!resultPointer.isNull() && !resultPointer.isString()) {
+            throw ProfileRefusal.invalid(name, "/result_pointer", "the result pointer is a string or null");
+        }
         var lines = new ArrayList<JsonNode>();
         var recorded = required(root, name, "lines");
         if (!recorded.isArray()) {
             throw ProfileRefusal.invalid(name, "/lines", "the lines are an array");
         }
-        lines.addAll(recorded.elements());
+        for (var index = 0; index < recorded.elements().size(); index++) {
+            var line = recorded.elements().get(index);
+            if (!line.isObject()) {
+                throw ProfileRefusal.invalid(name, "/lines/" + index, "a recorded line is an object");
+            }
+            lines.add(line);
+        }
         return new RecordedOutput(text(root, name, "harness"), text(root, name, "harness_version"),
-                stage, declared, resultPointer, synthetic, lines);
+                stage, declared, resultPointer.isNull() ? "" : resultPointer.text().orElseThrow(), synthetic, lines);
     }
 
     private static JsonNode required(JsonNode root, String name, String member) {

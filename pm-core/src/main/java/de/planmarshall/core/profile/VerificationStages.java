@@ -243,10 +243,27 @@ public final class VerificationStages {
         }
         var resolved = new LinkedHashMap<String, String>();
         for (var stage : run) {
-            var passed = prerequisites(stage).stream().allMatch(prerequisite -> PASSED.equals(resolved.get(prerequisite)));
-            resolved.put(stage, passed ? measured.getOrDefault(stage, NOT_RUN) : NOT_RUN);
+            resolveInto(stage, run, measured, resolved);
         }
         return Collections.unmodifiableMap(resolved);
+    }
+
+    /**
+     * Resolves one stage after its prerequisites, so a prerequisite the table lists after its dependant is resolved
+     * first: a dependant is {@code not_run} unless every prerequisite of the run passed.
+     */
+    private static void resolveInto(String stage, List<String> run, Map<String, String> measured,
+            Map<String, String> resolved) {
+        if (resolved.containsKey(stage)) {
+            return;
+        }
+        for (var prerequisite : prerequisites(stage)) {
+            if (run.contains(prerequisite)) {
+                resolveInto(prerequisite, run, measured, resolved);
+            }
+        }
+        var passed = prerequisites(stage).stream().allMatch(prerequisite -> PASSED.equals(resolved.get(prerequisite)));
+        resolved.put(stage, passed ? measured.getOrDefault(stage, NOT_RUN) : NOT_RUN);
     }
 
     /**

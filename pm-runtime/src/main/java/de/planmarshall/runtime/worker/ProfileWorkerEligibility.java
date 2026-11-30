@@ -229,6 +229,7 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
         if (verificationRecord == null) {
             return refuse(EligibilityRefusal.Reason.RECORD_ABSENT, null, profile);
         }
+        var pathsExpected = confined(verificationRecord.platform());
         if (!platform.matches(verificationRecord.platform())) {
             return refuse(EligibilityRefusal.Reason.OTHER_PLATFORM, null, profile);
         }
@@ -243,7 +244,7 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
             if (recorded == null) {
                 return refuse(EligibilityRefusal.Reason.CLAIM_STAGE_ABSENT, stage, profile);
             }
-            var refusal = refusalOf(recorded, stage, profile, unenforcedEgressAccepted, false);
+            var refusal = refusalOf(recorded, stage, profile, unenforcedEgressAccepted, false, pathsExpected);
             if (refusal.isPresent()) {
                 return EligibilityVerdict.refused(refusal.get());
             }
@@ -252,7 +253,7 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
         incidentalStages.removeAll(claimedStages);
         for (var stage : incidentalStages) {
             var refusal = refusalOf(verificationRecord.stages().get(stage), stage, profile, unenforcedEgressAccepted,
-                    true);
+                    true, pathsExpected);
             if (refusal.isPresent()) {
                 return EligibilityVerdict.refused(refusal.get());
             }
@@ -289,16 +290,42 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
     }
 
     private static Optional<EligibilityRefusal> refusalOf(VerificationRecord.Stage stage, String name,
-            LoadedProfile profile, boolean unenforcedEgressAccepted, boolean incidental) {
+            LoadedProfile profile, boolean unenforcedEgressAccepted, boolean incidental, boolean pathsExpected) {
         return switch (stage.status()) {
             case PASSED -> stageFactRefusal(stage, name, profile, unenforcedEgressAccepted);
             case FAILED -> Optional.of(
                     new EligibilityRefusal(EligibilityRefusal.Reason.STAGE_FAILED, name, profile.harnessId()));
-            case NOT_RUN -> incidental && OPTIONAL_STAGES.contains(name) ? Optional.empty()
-                    : Optional.of(new EligibilityRefusal(EligibilityRefusal.Reason.STAGE_NOT_RUN, name,
-                    profile.harnessId()));
+            case NOT_RUN -> incidental && OPTIONAL_STAGES.contains(name)
+                    && !declaresInput(name, profile, pathsExpected) ? Optional.empty()
+                            : Optional.of(new EligibilityRefusal(EligibilityRefusal.Reason.STAGE_NOT_RUN, name,
+                                    profile.harnessId()));
             default -> throw new IllegalStateException("Not a stage status: " + stage.status());
         };
+    }
+
+    /**
+     * @param name          an optional stage
+     * @param profile       the profile under test
+     * @param pathsExpected whether the platform the record names confines jobs, which is when {@code paths} runs
+     * @return whether the profile declares the input the stage would run on, so that its {@code not_run} is a refusal
+     *         rather than the specification's skip
+     */
+    private static boolean declaresInput(String name, LoadedProfile profile, boolean pathsExpected) {
+        return switch (name) {
+            case EVENTS_STAGE -> declared(profile, "/events");
+            case SETTINGS_STAGE -> declared(profile, "/inline_settings");
+            case RESUMABILITY_STAGE -> declared(profile, "/resumability");
+            case PATHS_STAGE -> pathsExpected;
+            default -> true;
+        };
+    }
+
+    private static boolean declared(LoadedProfile profile, String pointer) {
+        var name = pointer.startsWith("/") ? pointer.substring(1) : pointer;
+        return profile.document().member("headless")
+                .flatMap(headless -> headless.member(name))
+                .filter(value -> !value.isNull())
+                .isPresent();
     }
 
     /**

@@ -446,6 +446,22 @@ class ProfileWorkerEligibilityTest {
                 () -> assertEquals("paths", refusal.stage(), "the refusal names the claimed stage"));
     }
 
+    @Test
+    @DisplayName("a not_run events stage refuses a profile that declares its events")
+    void aNotRunEventsStageWithDeclaredEventsRefuses() {
+        var bytes = new String(document(true, ""), StandardCharsets.UTF_8)
+                .replace("\"headless\": {\"classes\": {}}",
+                        "\"headless\": {\"classes\": {}, \"events\": {\"text\": \"/text\"}}")
+                .getBytes(StandardCharsets.UTF_8);
+        var builder = new RecordBuilder(bytes);
+        builder.conforming().stage("events", "not_run");
+
+        var refusal = refusalOf(loaded(ProfileSetKind.MACHINE, bytes, builder.build()));
+
+        assertEquals(EligibilityRefusal.Reason.STAGE_NOT_RUN, refusal.reason(),
+                "a declared events stage must have run");
+    }
+
     private static EligibilityRefusal refusalOf(LoadedProfile profile) {
         var verdict = ProfileWorkerEligibility.of(profile, THIS_PLATFORM).verdict();
 

@@ -396,7 +396,7 @@ Tool tool, HarnessBuild harness, Platform platform, Map<String, Stage> stages) {
                         Set.of(NAME_POINTER, NAME_STATUS, "code", "figures"));
                 string(value, pointer + "/pointer", NAME_POINTER);
                 var status = string(value, pointer + PTR_STATUS, NAME_STATUS);
-                if (!Set.of("measured", "confirmed", "declared", "not_measured").contains(status)) {
+                if (ValueStatus.fromWireName(status).isEmpty()) {
                     throw ProfileRefusal.recordInvalid(document, pointer + PTR_STATUS,
                             "not a value status: '%s'".formatted(status));
                 }

@@ -11,6 +11,7 @@ package de.planmarshall.core.profile.stage;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -35,15 +36,24 @@ public record FaultsEvaluation(Map<String, Integer> trialsPerFault, Set<String> 
         implements StageEvaluation {
 
     /**
+     * The five checks of the fault matrix the stage runs, from the specification's {@code faults} row: exactly-once
+     * submit, exit detection, stall detection by silence, fencing of late calls, and the acknowledgement latency.
+     */
+    public static final List<String> MATRIX = List.of("exactly_once_submit", "exit_detection", "stall_detection",
+            "fencing_late_calls", "acknowledgement_latency");
+
+    /**
      * @throws NullPointerException     if a component or an element is {@code null}
-     * @throws IllegalArgumentException if a trial count is below one or a fault is unknown
+     * @throws IllegalArgumentException if a trial count is below one or a fault is not one of the five
      */
     public FaultsEvaluation {
         trialsPerFault = Collections.unmodifiableMap(new LinkedHashMap<>(
                 Objects.requireNonNull(trialsPerFault, "trialsPerFault")));
         failedFaults = Collections.unmodifiableSet(new TreeSet<>(Objects.requireNonNull(failedFaults, "failedFaults")));
         for (var entry : trialsPerFault.entrySet()) {
-            Observations.token(entry.getKey(), "fault", Observations.MAX_NAME);
+            if (!MATRIX.contains(entry.getKey())) {
+                throw new IllegalArgumentException("Not a fault of the matrix: " + entry.getKey());
+            }
             if (entry.getValue() == null || entry.getValue() < 1) {
                 throw new IllegalArgumentException("A fault runs at least one trial: " + entry.getKey());
             }
@@ -58,6 +68,11 @@ public record FaultsEvaluation(Map<String, Integer> trialsPerFault, Set<String> 
         return trialsPerFault.values().stream().mapToInt(Integer::intValue).min().orElse(0);
     }
 
+    /** @return whether every one of the five checks ran */
+    public boolean complete() {
+        return trialsPerFault.keySet().containsAll(MATRIX);
+    }
+
     @Override
     public String stage() {
         return VerificationStages.FAULTS;
@@ -65,7 +80,7 @@ public record FaultsEvaluation(Map<String, Integer> trialsPerFault, Set<String> 
 
     @Override
     public StageStatus status() {
-        return failedFaults.isEmpty() && !trialsPerFault.isEmpty() ? StageStatus.PASSED : StageStatus.FAILED;
+        return complete() && failedFaults.isEmpty() ? StageStatus.PASSED : StageStatus.FAILED;
     }
 
     @Override

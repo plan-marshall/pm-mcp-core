@@ -139,7 +139,7 @@ public record CandidateAssembler(Map<String, String> stageStatuses, boolean conf
      *         empty when every size passed or the stage did not settle a limit
      */
     public OptionalInt toolResultLimitChars() {
-        if (limits == null || !stagePassed(VerificationStages.LIMITS)) {
+        if (limits == null || !limits.passed() || !stagePassed(VerificationStages.LIMITS)) {
             return OptionalInt.empty();
         }
         return limits.limitChars();
@@ -213,7 +213,7 @@ public record CandidateAssembler(Map<String, String> stageStatuses, boolean conf
         if (VerificationStages.NOT_RUN.equals(status)) {
             return CandidateValue.builder().pointer(LIMIT).status(ValueStatus.DECLARED).figures(Map.of()).build();
         }
-        if (!VerificationStages.PASSED.equals(status) || limits == null) {
+        if (!VerificationStages.PASSED.equals(status) || limits == null || !limits.passed()) {
             return CandidateValue.builder().pointer(LIMIT).status(ValueStatus.NOT_MEASURED).code("no_size_accepted")
                     .figures(Map.of()).build();
         }
