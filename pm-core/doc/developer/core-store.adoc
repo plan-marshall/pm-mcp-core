@@ -3076,11 +3076,11 @@ instead of the raw `source`, `hint` required, `from_epic` added) with no bump an
 flat `pending/<entry_id>.json` is no entry: never listed, read, migrated, swept or deleted. There is no shim for the
 pre-directory shape (link:../adr/core-store/085-the-pending-entry-record-keeps-format-version-1.adoc[ADR 085]).
 
-*A known shadowing*: the identifier grammar of a project, a plan and an epic does not reserve the `ent-` prefix, so a
-plan whose id is `ent-<hex>` and an entry of that id can both exist; `QuestionLogRecordReader` resolves the plan or epic
-first, so the entry's question log is not the one read then. The plan id has to be chosen as an entry id for that to
-happen, and the fix — reserving the prefix or resolving entries first — is a change of the identifier grammar the
-entry's specification does not ask for (`PLAN-V2-167` reports it).
+*The entry form is reserved*: the identifier grammar of a project, a plan and an epic admits the `ent-` form, but a
+plan, epic or mailbox id of that form is refused by `LockKey.plan`, `LockKey.epic` and `LockKey.mailbox`, and
+`QuestionLogRecordReader` resolves the entry id before the plan and epic directories. A plan whose id is `ent-<hex>`
+can therefore no longer shadow the pending entry of that id
+(link:../adr/core-store/092-the-entry-form-is-reserved-for-a-pending-entry.adoc[ADR 092]).
 
 *Failure modes*: a record of another `format_version`, an unreadable record, or a record that states another
 `entry_id` than its directory is a `StoreRefusal` naming the file; a stored file whose size or digest differs from its
