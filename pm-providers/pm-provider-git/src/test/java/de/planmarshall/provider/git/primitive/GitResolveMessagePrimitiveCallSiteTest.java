@@ -13,12 +13,12 @@ import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.lang.reflect.RecordComponent;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -124,12 +124,15 @@ class GitResolveMessagePrimitiveCallSiteTest extends GitResolveMessagePrimitiveF
     }
 
     @Test
-    @DisplayName("Params carries no pull-request title input")
+    @DisplayName("Params carries its bound inputs and no pull-request title")
     void noPullRequestTitle() {
         assertTrue(Params.class.isRecord(), "Params stays a record with its components");
         var components = Arrays.stream(Params.class.getRecordComponents()).map(RecordComponent::getName).toList();
 
-        assertFalse(components.contains("prTitle"), "The landing subject is bound, not the title");
+        // The closed input list of Stage 3; a title input under any name fails here.
+        assertEquals(List.of("messageMode", "message", "callSite", "deliverable", "module", "title", "stepId",
+                "epicId", "archiving", "unitId", "removing", "body", "baseBranch"), components,
+                "The landing subject is bound, not the title");
     }
 
     @ParameterizedTest(name = "{0}")
