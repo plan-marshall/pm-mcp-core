@@ -58,13 +58,13 @@ None beyond the standing rules named in the First Instruction above.
 ## Claim Labels
 
 - OBSERVED: the Objective, Deliverables, Done when and Trace above are the package file's own — read at `doc/plans/operator-reports.adoc` § What, Trace, Done When on `origin/main` at `4617865` (10 bullets; the spec is regenerated from it by cleanup on 2026-10-22)
-  - verdict: contradicted | checked_at: e3a625549f13e8aa691dffce5712749a76eb8fb4 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: doc/plans/operator-reports.adoc at dd9fc0ab has == Tasks (8 numbered tasks :15-22), == Trace (:26), == Done When (:34, 2 bullets :36-37); no What section and not 10 bullets.
+  - verdict: contradicted | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: operator-reports.adoc has == Tasks (8 numbered tasks :15-22), == Trace (:26), == Done When (:34, bullets :36-37); no What section and not 10 bullets
 - OBSERVED: the package file and its index row (`open`; depends on PLAN-42 (`operator-wait-and-machine-scope`); PLAN-V2-21 (`plan-and-epic-control`) (the plan's outcomes, its end, and its holds); PLAN-V2-27 (`epic-resource-and-release`) (the end of an epic, the release of a project); PLAN-V2-38 (`epic-auto`); PLAN-V2-23 (`decision-engine`); PLAN-V2-22 (`start-source-intake`) (a screened source flagged); PLAN-61 (`token-usage`); PLAN-66 (`worker-activity`) (`task.off_track`)) — read at `doc/plans/operator-reports.adoc` and `doc/plans/README.adoc` on `origin/main` at `4617865`
-  - verdict: contradicted | checked_at: e3a625549f13e8aa691dffce5712749a76eb8fb4 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: doc/plans/README.adoc:180-183 operator-reports is `open`, depends on plan-and-epic-control, epic-resource-and-release, epic-auto, decision-engine, start-source-intake, worker-activity; no operator-wait-and-machine-scope and no token-usage dependency.
+  - verdict: contradicted | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: README.adoc:180-184 operator-reports is open; depends on plan-and-epic-control, epic-resource-and-release, epic-auto, decision-engine, start-source-intake, worker-activity; no PLAN-42 and no token-usage
 - HYPOTHESIS: the Expected Surface below is inferred from the `Where` line only — confirm/refute at the trace matrix (verify-at-outline)
-  - verdict: unverifiable | checked_at: e3a625549f13e8aa691dffce5712749a76eb8fb4 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Statement about how the spec's Expected Surface was inferred from the Where line; the package file has the Where line (:8) but no such section, so the inference is not decidable by reading.
+  - verdict: unverifiable | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Statement about how the Expected Surface was inferred from the Where line (:8); not decidable by reading
 - Verify-first clause: before scoping, check that the index no longer says `blocked`, that the use cases are agreed, and which of the packages this one restructures have shipped since; a refutation loops back to re-scope.
-  - verdict: corroborated | checked_at: e3a625549f13e8aa691dffce5712749a76eb8fb4 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: README.adoc:180-182 index row of operator-reports says `open`, not blocked; the other checks (use cases agreed, shipped restructured packages) are to-dos of the executing plan.
+  - verdict: corroborated | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: README.adoc:180-182 index row of operator-reports says open, not blocked; the remaining checks are to-dos of the executing plan
 
 ## Expected Surface
 
@@ -171,3 +171,9 @@ Read by read-only leaves (R21) from the head; each contradicted claim is absorbe
 
 - Claim 0: doc/plans/operator-reports.adoc at dd9fc0ab has == Tasks (8 numbered tasks :15-22), == Trace (:26), == Done When (:34, 2 bullets :36-37); no What section and not 10 bullets.
 - Claim 1: doc/plans/README.adoc:180-183 operator-reports is `open`, depends on plan-and-epic-control, epic-resource-and-release, epic-auto, decision-engine, start-source-intake, worker-activity; no operator-wait-and-machine-scope and no token-usage dependency.
+
+## Re-Ground Record of 2026-11-30 (cleanup, fifty-fifth run, at `3fbf2389`, BINDING over any contradicting older text of this spec)
+
+Read by a read-only leaf (R21) from the head; each contradicted claim above is absorbed here (`rescoped: yes`); the claim bullets are not rewritten. Where a claim above and this record disagree, the record is what is true at the head.
+
+- At head doc/plans/operator-reports.adoc has == Tasks (8 numbered tasks :15-22), == Trace (:26) and == Done When (:34, bullets :36-37); no What section, not 10 bullets. README.adoc:180-184 row is open and depends on plan-and-epic-control, epic-resource-and-release, epic-auto, decision-engine, start-source-intake and worker-activity; operator-wait-and-machine-scope (PLAN-42) and token-usage are not dependencies.
