@@ -43,10 +43,11 @@ library, the `de.cuioss.tools.concurrent` classes of the existing dependency car
    and the stalled hold anchors on a persisted instant.
 4. *`/proc/uptime` and `kern.boottime` are rejected.* `/proc/uptime` has no macOS form, and `kern.boottime` is a wall
    instant, which the specification forbids as the signal.
-5. *A kept span is placed at the end of its observation interval.* The specification gives the divergence, not the
-   instant. The observer reads the wall instant after the divergence is found and places the span as
-   `[now - divergence, now]`, because the divergence is known only once the machine is awake again. The ledger holds the
-   newest 64 spans, oldest first, in memory only; the bound is a compiled constant of `SleepSpanObserver`.
+5. *A kept span is placed at the start of its observation interval.* The previous observation is an awake instant, so
+   the specification's divergence is placed as
+   `[previous observation, previous observation + divergence]`. This keeps awake time after a scope's progress out of
+   the sleep overlap when the progress falls inside the observation interval. The ledger holds the newest 64 spans,
+   oldest first, in memory only; the bound is a compiled constant of `SleepSpanObserver`.
 6. *The stalled hold counts awake time through a per-scope anchor.* The idle span is the wall-clock idle at the scope's
    first sighting, less the kept spans overlapping `[updatedAt, sighting]`, plus the awake time since the sighting
    (a per-scope anchor on the awake clock). "Wall idle minus overlap" alone moves when the wall clock jumps; the anchor
@@ -85,6 +86,12 @@ library, the `de.cuioss.tools.concurrent` classes of the existing dependency car
 
 * A sleep opens no `plan_stalled` record and no thread dump, and a hold already open stays open across the sleep.
 * A wall-clock adjustment alone changes no stall clock.
+* *Residual, stated rather than hidden.* A wall-clock step that occurs before a scope's first sighting cannot be told
+  from awake time: the persisted instant and the first sighting are wall instants, and the observer keeps only sleep
+  spans, so the prescribed `wall idle at the first sighting, less the overlapping spans, plus the awake time since`
+  carries that edge. Likewise, awake time between a scope's progress and the first read after a wake is counted at the
+  read, because the detector sees the progress only then. A progress-time awake stamp on the status would close both;
+  it is a follow-up outside this plan, whose status writer is not in this repository's slice.
 * The ledger of sleep spans is bounded and in memory only; a restart forgets it, which is acceptable because the hold
   is derived on read and no span is persisted.
 * The JVM build and every test exercise the binding without a native image. Whether a native `pm-mcpd` links

@@ -27,9 +27,10 @@ import de.planmarshall.core.config.LimitProperties;
  * <p>
  * One {@link #observe()} reads both clocks and the wall instant. The divergence of one observation interval — the
  * sleep-counting clock's advance less the awake clock's advance — is the sleep span of that interval when it passes
- * {@link #THRESHOLD}; the span is kept as exactly that divergence, placed at the end of the interval, and the ledger is
- * bounded to the newest {@value #MAX_SPANS} spans and held in memory only. The wall clock places a span, it never
- * decides that the machine slept: an adjustment of the wall clock changes no divergence and keeps no span.
+ * {@link #THRESHOLD}; the span is kept as exactly that divergence, placed at the start of the interval (the previous
+ * observation was an awake instant), and the ledger is bounded to the newest {@value #MAX_SPANS} spans and held in
+ * memory only. The wall clock places a span, it never decides that the machine slept: an adjustment of the wall clock
+ * changes no divergence and keeps no span.
  * <p>
  * The awake clock is a {@link Ticker} ({@code System.nanoTime()} by default). The sleep-counting clock is a
  * {@link Ticker} too — {@link BootTimeTicker} — so a test replaces either with a double; a caller that has no
@@ -77,15 +78,19 @@ public final class SleepSpanObserver {
         this.sleepClock = sleepClock;
         this.gap = Objects.requireNonNull(gap, "gap");
         this.wall = Objects.requireNonNull(wall, "wall");
+        if (sleepClock != null) {
+            previous = new Reading(awake.read(), sleepClock.read(), wall.get());
+        }
     }
 
     /**
-     * Reads both clocks — and the wall instant when a divergence is kept — keeps the span of a divergence that passes
-     * the threshold and returns the ledger of kept spans.
+     * Reads both clocks and the wall instant, keeps the span of a divergence that passes the threshold and returns the
+     * ledger of kept spans.
      *
      * @return the kept spans, oldest first, immutable
      */
     public synchronized List<SleepSpan> observe() {
+        var nowWall = wall.get();
         var awakeNow = awake.read();
         var sleep = sleepClock;
         if (sleep != null) {
@@ -94,11 +99,10 @@ public final class SleepSpanObserver {
             if (last != null) {
                 var divergence = Duration.ofNanos((sleepNow - last.sleepNanos()) - (awakeNow - last.awakeNanos()));
                 if (divergence.compareTo(gap) > 0) {
-                    var now = wall.get();
-                    keep(new SleepSpan(now.minus(divergence), divergence));
+                    keep(new SleepSpan(last.wall(), divergence));
                 }
             }
-            previous = new Reading(awakeNow, sleepNow);
+            previous = new Reading(awakeNow, sleepNow, nowWall);
         }
         return List.copyOf(spans);
     }
@@ -117,6 +121,6 @@ public final class SleepSpanObserver {
         }
     }
 
-    private record Reading(long awakeNanos, long sleepNanos) {
+    private record Reading(long awakeNanos, long sleepNanos, Instant wall) {
     }
 }

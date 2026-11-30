@@ -24,7 +24,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.concurrent.locks.LockSupport;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -77,8 +76,6 @@ class SleepSpanObserverTest {
         var observer = observer(sleepTicker());
         observer.observe();
         sleep.addAndGet(31 * SECOND);
-        var observedAt = Instant.parse("2026-11-30T10:00:00Z");
-        wall.set(observedAt);
 
         var spans = observer.observe();
 
@@ -86,10 +83,10 @@ class SleepSpanObserverTest {
                 () -> assertEquals(1, spans.size(), "one span must be kept above the threshold"),
                 () -> assertEquals(Duration.ofSeconds(31), spans.getFirst().duration(),
                         "the span must be the divergence"),
-                () -> assertEquals(observedAt.minusSeconds(31), spans.getFirst().start(),
-                        "the span must start the divergence before the observation"),
-                () -> assertEquals(observedAt, spans.getFirst().end(),
-                        "the span must end at the observation"));
+                () -> assertEquals(Instant.EPOCH, spans.getFirst().start(),
+                        "the span must start at the previous observation"),
+                () -> assertEquals(Instant.EPOCH.plusSeconds(31), spans.getFirst().end(),
+                        "the span must end the divergence after it"));
     }
 
     @Test
@@ -124,13 +121,19 @@ class SleepSpanObserverTest {
     }
 
     @Test
-    @DisplayName("unchanged monotonic clocks keep no span whatever the wall clock does")
+    @DisplayName("a wall-clock step alone keeps no span, forward or backward")
     void keepsNoSpanOnAWallClockJump() {
         var observer = observer(sleepTicker());
         observer.observe();
-        LockSupport.parkNanos(20 * 1_000_000L);
+        wall.set(wall.get().plusSeconds(3_600));
 
-        assertEquals(List.of(), observer.observe(), "the wall clock is never the signal");
+        var forward = observer.observe();
+        wall.set(wall.get().minusSeconds(7_200));
+
+        var backward = observer.observe();
+        assertAll(
+                () -> assertEquals(List.of(), forward, "a forward wall step keeps no span"),
+                () -> assertEquals(List.of(), backward, "a backward wall step keeps no span"));
     }
 
     @Test
