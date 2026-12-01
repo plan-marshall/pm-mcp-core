@@ -201,6 +201,6 @@ public final class LeaseRecoveryStep implements RecoveryStep {
     private static String unreadable(List<String> unreadable) {
         return unreadable.isEmpty() ? ""
                 : ", %d unreadable job record%s (%s)".formatted(unreadable.size(),
-                        unreadable.size() == 1 ? "" : "s", String.join(", ", new LinkedHashSet<>(unreadable)));
+                unreadable.size() == 1 ? "" : "s", String.join(", ", new LinkedHashSet<>(unreadable)));
     }
 }

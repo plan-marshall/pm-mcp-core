@@ -47,7 +47,8 @@ specification nor the work package named the audit event of the release.
 * The audit record is written before the slot goes: `slot_released`, category `store`, outcome `succeeded`, with
   `details{project_id, slot_kind, job_id, fate, transaction_id}`. `transaction_id` is derived from the slot kind and the
   job id alone, so a stop between the record and the release is repaired by the next recovery, which hands the same
-  record over again and the reader drops the duplicate. A slot released with no record is a defect.
+  record over again and the reader drops the duplicate. A release of this step with no record is a defect; a slot the
+  admission's reaping removes first is not recorded at all.
 * The append runs inside the store transaction. The lock order permits it: a machine store lock (the model slots, the
   build slots) precedes the audit log's leaf lock, and nothing is acquired after a leaf, so no transaction can hold the
   audit lock and wait for a store lock. The alternative, appending before the transaction and releasing after it, was

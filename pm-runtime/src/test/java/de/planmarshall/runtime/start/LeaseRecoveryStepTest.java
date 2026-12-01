@@ -20,6 +20,7 @@ import static org.easymock.EasyMock.newCapture;
 import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -517,7 +518,9 @@ class LeaseRecoveryStepTest {
                     () -> assertTrue(failed.reason().contains("audit log is full"),
                             "the failure must name the refused record"),
                     () -> assertEquals(1, store.snapshot().size(),
-                            "the lease must stay when its record is not durable"));
+                            "the lease must stay when its record is not durable"),
+                    () -> assertFalse(store.snapshot().getFirst().owner().isOrphaned(),
+                            "the store is untouched by the refused run"));
         }
 
         @Test
@@ -677,7 +680,8 @@ class LeaseRecoveryStepTest {
 
         @Test
         @DisplayName("is reported when the record of its job cannot be read")
-        void reportsAnUnreadableRecord() {            var jobId = JobId.random(JobId.Kind.BUILD);
+        void reportsAnUnreadableRecord() {
+            var jobId = JobId.random(JobId.Kind.BUILD);
             claim(store, jobId.value(), PROJECT_A, RecoveryStepFixtures.dead());
             tornRecord(jobId);
 
