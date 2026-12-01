@@ -24,7 +24,8 @@ import java.lang.invoke.VarHandle;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.OptionalInt;
-import org.jspecify.annotations.Nullable;
+import java.util.function.Supplier;
+import lombok.experimental.UtilityClass;
 
 /**
  * The sleep-counting monotonic clock of the stall clocks: the clock that counts while the machine sleeps, the
@@ -106,36 +107,44 @@ public final class BootTimeTicker extends Ticker {
      * The foreign binding of {@code clock_gettime}, loaded once. The downcall descriptor
      * {@code clock_gettime(jint, void*) -> jint} is the one registered in the reachability metadata of this module.
      */
-    private static final class ClockBinding {
+    @UtilityClass
+    static class ClockBinding {
 
         private static final StructLayout TIMESPEC = MemoryLayout.structLayout(
                 JAVA_LONG.withName("tv_sec"),
                 JAVA_LONG.withName("tv_nsec"));
-        private static final @Nullable MethodHandle CLOCK_GETTIME = lookup();
+        private static final Optional<MethodHandle> CLOCK_GETTIME = guardedLookup(Linker::nativeLinker);
         private static final VarHandle SECONDS = TIMESPEC.varHandle(MemoryLayout.PathElement.groupElement("tv_sec"));
         private static final VarHandle NANOS = TIMESPEC.varHandle(MemoryLayout.PathElement.groupElement("tv_nsec"));
 
-        private ClockBinding() {
-        }
-
-        private static @Nullable MethodHandle lookup() {
-            var linker = Linker.nativeLinker();
-            return linker.defaultLookup().find("clock_gettime")
-                    .map(symbol -> linker.downcallHandle(symbol,
-                            FunctionDescriptor.of(JAVA_INT, JAVA_INT, ADDRESS)))
-                    .orElse(null);
+        /**
+         * Binds {@code clock_gettime} through the given linker, or answers empty when the linker refuses the binding.
+         * A linker that cannot serve the downcall (another platform, a C library without the symbol, a refused native
+         * access) is an absent clock, never a failed class initialisation.
+         *
+         * @param linkers the source of the native linker
+         * @return the method handle of {@code clock_gettime}, or empty when the linker refuses it
+         */
+        @SuppressWarnings("java:S1181") // the specification names the guard: a linker refusal is an absent clock
+        static Optional<MethodHandle> guardedLookup(Supplier<Linker> linkers) {
+            try {
+                var linker = linkers.get();
+                return linker.defaultLookup().find("clock_gettime")
+                        .map(symbol -> linker.downcallHandle(symbol,
+                                FunctionDescriptor.of(JAVA_INT, JAVA_INT, ADDRESS)));
+            } catch (RuntimeException | LinkageError _) {
+                return Optional.empty();
+            }
         }
 
         private static boolean available() {
-            return CLOCK_GETTIME != null;
+            return CLOCK_GETTIME.isPresent();
         }
 
         @SuppressWarnings("java:S1181") // MethodHandle.invokeExact declares Throwable; Errors are rethrown
         private static long read(int clockId) {
-            var handle = CLOCK_GETTIME;
-            if (handle == null) {
-                throw new IllegalStateException("The C library offers no clock_gettime");
-            }
+            var handle = CLOCK_GETTIME.orElseThrow(
+                    () -> new IllegalStateException("The C library offers no clock_gettime"));
             try (var arena = Arena.ofConfined()) {
                 var timespec = arena.allocate(TIMESPEC);
                 int result;

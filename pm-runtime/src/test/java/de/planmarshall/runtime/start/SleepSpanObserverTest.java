@@ -149,6 +149,33 @@ class SleepSpanObserverTest {
     }
 
     @Test
+    @DisplayName("a clock read that fails after the probe keeps no span and throws nothing")
+    void treatsAFailedClockReadAsNoSpan() {
+        Ticker awakeTicker = createMock(Ticker.class);
+        expect(awakeTicker.read()).andAnswer(awake::get).anyTimes();
+        replay(awakeTicker);
+        Ticker sleepTicker = createMock(Ticker.class);
+        expect(sleepTicker.read()).andReturn(0L);
+        expect(sleepTicker.read()).andThrow(new IllegalStateException("clock_gettime refused"));
+        replay(sleepTicker);
+        var observer = new SleepSpanObserver(awakeTicker, sleepTicker, Duration.ofSeconds(THRESHOLD_SECONDS),
+                wall::get);
+
+        var spans = observer.observe();
+
+        assertEquals(List.of(), spans, "a failed clock read must keep no span");
+    }
+
+    @Test
+    @DisplayName("the awake lifetime is the awake time the observer witnessed since construction")
+    void reportsTheAwakeLifetime() {
+        var observer = observer(sleepTicker());
+        awake.addAndGet(5 * SECOND);
+
+        assertEquals(5 * SECOND, observer.awakeLifetimeNanos(), "the lifetime must be the witnessed awake time");
+    }
+
+    @Test
     @DisplayName("the ledger keeps the newest 64 spans, oldest first")
     void keepsABoundedLedger() {
         var observer = observer(sleepTicker());
@@ -164,6 +191,24 @@ class SleepSpanObserverTest {
                 () -> assertEquals(SleepSpanObserver.MAX_SPANS, spans.size(), "the ledger must be bounded"),
                 () -> assertTrue(spans.getFirst().end().isBefore(spans.getLast().end()),
                         "the spans must be time-ordered"));
+    }
+
+    @Test
+    @DisplayName("the bounded ledger drops the oldest span")
+    void dropsTheOldestSpan() {
+        var observer = observer(sleepTicker());
+        observer.observe();
+        for (int index = 0; index < SleepSpanObserver.MAX_SPANS + 1; index++) {
+            sleep.addAndGet(31 * SECOND);
+            wall.set(Instant.EPOCH.plusSeconds((index + 1) * 31L));
+            observer.observe();
+        }
+
+        var spans = observer.observe();
+        assertAll(
+                () -> assertEquals(SleepSpanObserver.MAX_SPANS, spans.size(), "the ledger must be bounded"),
+                () -> assertEquals(Instant.EPOCH.plusSeconds(31), spans.getFirst().start(),
+                        "the oldest span must be dropped"));
     }
 
     @Test

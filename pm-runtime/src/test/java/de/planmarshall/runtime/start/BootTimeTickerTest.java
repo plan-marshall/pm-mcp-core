@@ -15,8 +15,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.cuioss.tools.concurrent.Ticker;
+import java.lang.foreign.Linker;
+import java.lang.invoke.MethodHandle;
+import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.concurrent.locks.LockSupport;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
@@ -93,5 +97,20 @@ class BootTimeTickerTest {
         var second = boot.read();
 
         assertTrue(second >= first, "the reading must be monotonic");
+    }
+
+    @Test
+    @DisplayName("a linker refusal is an absent clock, not a failed class initialisation")
+    void treatsALinkerRefusalAsAnAbsentClock() throws ReflectiveOperationException {
+        var lookup = BootTimeTicker.ClockBinding.class.getDeclaredMethod("guardedLookup", Supplier.class);
+        lookup.setAccessible(true);
+        Supplier<Linker> refusing = () -> {
+            throw new UnsupportedOperationException("no native linker");
+        };
+
+        @SuppressWarnings("unchecked")
+        var handle = (Optional<MethodHandle>) lookup.invoke(null, refusing);
+
+        assertTrue(handle.isEmpty(), "a refusing linker must yield no clock handle");
     }
 }

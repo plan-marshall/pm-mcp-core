@@ -11,6 +11,7 @@ package de.planmarshall.workflow.engine;
 
 import static de.planmarshall.workflow.engine.EngineFixtures.PLAN_ID;
 import static org.easymock.EasyMock.anyInt;
+import static org.easymock.EasyMock.anyLong;
 import static org.easymock.EasyMock.anyObject;
 import static org.easymock.EasyMock.anyString;
 import static org.easymock.EasyMock.capture;
@@ -21,6 +22,7 @@ import static org.easymock.EasyMock.expectLastCall;
 import static org.easymock.EasyMock.getCurrentArguments;
 import static org.easymock.EasyMock.newCapture;
 import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -52,7 +54,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.service.ProgressAwakeClock;
 import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.PlanHistory;
 import de.planmarshall.core.store.PlanHistoryLine;
 import de.planmarshall.core.store.RetryCounters;
@@ -586,5 +590,36 @@ class InstanceVersionEngineTest {
                     () -> assertInstanceOf(CompositionResult.Composed.class, next.result(),
                             "the operator event composed the next version"));
         }
+    }
+
+    @Test
+    @DisplayName("the engine records the awake stamp of an operator composition under the project")
+    void recordsTheAwakeStampOfAnOperatorComposition() {
+        ProgressAwakeClock stamps = createMock(ProgressAwakeClock.class);
+        stamps.progressed(eq("pm-mcp-core"), eq(JournalScopeType.PLAN), eq(PLAN_ID), anyLong());
+        expectLastCall().once();
+        replay(stamps);
+        var composition = composition(Map.of(), composed(2, CompositionEvent.OVERRIDE));
+        var engine = fixtures.engine(builtUnit(),
+                fixtures.instancePorts(composition, noFiles(), stamps, () -> "pm-mcp-core"));
+
+        committedOperator(engine, EngineFixtures.planStatus(EXECUTE, "s.one"), CompositionEvent.OVERRIDE);
+
+        verify(stamps);
+    }
+
+    @Test
+    @DisplayName("the engine records the awake stamp of an advance that persists")
+    void recordsTheAwakeStampOfAPersistedAdvance() {
+        ProgressAwakeClock stamps = createMock(ProgressAwakeClock.class);
+        stamps.progressed(eq("pm-mcp-core"), eq(JournalScopeType.PLAN), eq(PLAN_ID), anyLong());
+        expectLastCall().once();
+        replay(stamps);
+        var engine = fixtures.engine(builtUnit(), fixtures.ports(stamps, () -> "pm-mcp-core"));
+
+        committedStep(transaction ->
+                engine.advance(EngineFixtures.planStatus(EXECUTE, "s.one"), store, transaction));
+
+        verify(stamps);
     }
 }

@@ -378,7 +378,7 @@ public final class WorkflowEngine {
                 .updatedAt(now)
                 .retained(Map.of())
                 .build();
-        progress.progressed(project.get(), scopeType, scopeId, System.nanoTime());
+        progress.progressed(projectId(), scopeType, scopeId, System.nanoTime());
         return status;
     }
 
@@ -429,7 +429,7 @@ public final class WorkflowEngine {
         var run = new Run(status, history, transaction, null);
         var result = run.composeOperator(event);
         var composed = run.flush();
-        progress.progressed(project.get(), composed.scopeType(), composed.scopeId(), System.nanoTime());
+        progress.progressed(projectId(), composed.scopeType(), composed.scopeId(), System.nanoTime());
         store.write(transaction, composed);
         return new OperatorComposition(composed, result);
     }
@@ -701,12 +701,20 @@ public final class WorkflowEngine {
         };
     }
 
+    /**
+     * @return the project the engine writes for; a port that names no project is refused, so a stamp is never keyed
+     *         under a value the detector cannot match
+     */
+    private String projectId() {
+        return Objects.requireNonNull(project.get(), "project");
+    }
+
     private EngineStep persisted(WorkflowStatus before, EngineStep step, WorkflowStatusStore store,
             ScopeTransaction transaction) {
         Objects.requireNonNull(store, "store");
         Objects.requireNonNull(transaction, "transaction");
         if (step.status() != before) {
-            progress.progressed(project.get(), step.status().scopeType(), step.status().scopeId(),
+            progress.progressed(projectId(), step.status().scopeType(), step.status().scopeId(),
                     System.nanoTime());
             store.write(transaction, step.status());
         }

@@ -14,12 +14,13 @@ import java.time.Instant;
 import java.util.Objects;
 
 /**
- * A sleep span the runtime observed: the machine slept for {@link #duration()} ending at {@link #end()}, placed at the
- * end of the observation interval that found the divergence
+ * A sleep span the runtime observed: the machine slept for {@link #duration()} starting at {@link #start()}, placed at
+ * the start of the observation interval that found the divergence
  * (doc/specification/runtime-lifecycle/02-plan-pause-and-stalled-plans.adoc, Clock Gap).
  * <p>
  * The specification gives the divergence, not the instant, so the placement is a decision of this package and is
- * recorded in ADR 019: the span ends where the observation found it, because the divergence is known only once the
+ * recorded in ADR 019: the previous observation is an awake instant, so the span is placed at
+ * {@code [previous observation, previous observation + divergence]}, even though the divergence is known only once the
  * machine is awake again.
  *
  * @param start    the instant the span is placed at, {@code end - duration}

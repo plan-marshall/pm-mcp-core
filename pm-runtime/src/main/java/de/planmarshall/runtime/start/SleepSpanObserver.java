@@ -96,7 +96,13 @@ public final class SleepSpanObserver {
         var awakeNow = awake.read();
         var sleep = sleepClock;
         if (sleep != null) {
-            var sleepNow = sleep.read();
+            long sleepNow;
+            try {
+                sleepNow = sleep.read();
+            } catch (IllegalStateException _) {
+                // a clock_gettime that fails after the probe is no span of this interval, never a thrown error
+                return List.copyOf(spans);
+            }
             var last = previous;
             if (last != null) {
                 var divergence = Duration.ofNanos((sleepNow - last.sleepNanos()) - (awakeNow - last.awakeNanos()));

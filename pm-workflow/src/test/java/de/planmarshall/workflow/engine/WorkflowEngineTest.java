@@ -29,6 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -121,18 +122,41 @@ class WorkflowEngineTest {
 
     private final EngineFixtures fixtures = new EngineFixtures();
 
+    private static final String PROJECT = "project-" + Generators.letterStrings(3, 12).next();
+
     @Test
-    @DisplayName("the engine records the awake stamp of a start progress")
+    @DisplayName("the engine records the awake stamp of every start progress under the project")
     void recordsTheProgressAwakeStamp() {
         ProgressAwakeClock stamps = createMock(ProgressAwakeClock.class);
-        stamps.progressed(anyString(), eq(JournalScopeType.PLAN), eq(PLAN_ID), anyLong());
-        expectLastCall().atLeastOnce();
+        stamps.progressed(eq(PROJECT), eq(JournalScopeType.PLAN), eq(PLAN_ID), anyLong());
+        expectLastCall().once();
         replay(stamps);
 
-        var engine = fixtures.engine(plan("execute.first", CHAIN), fixtures.ports(stamps));
+        var engine = fixtures.engine(plan("execute.first", CHAIN), fixtures.ports(stamps, () -> PROJECT));
         engine.start(JournalScopeType.PLAN, PLAN_ID);
 
         verify(stamps);
+    }
+
+    @Test
+    @DisplayName("an engine without a progress port uses the NONE seam and still runs")
+    void keepsNoStampWithoutAProgressPort() {
+        var engine = fixtures.engine(plan("execute.first", CHAIN));
+
+        var ended = engine.start(JournalScopeType.PLAN, PLAN_ID);
+
+        assertNotNull(ended, "the engine must run without a progress port");
+    }
+
+    @Test
+    @DisplayName("a null project from the port is refused at the stamp")
+    void refusesANullProject() {
+        ProgressAwakeClock stamps = createMock(ProgressAwakeClock.class);
+        replay(stamps);
+        var engine = fixtures.engine(plan("execute.first", CHAIN), fixtures.ports(stamps, () -> null));
+
+        assertThrows(NullPointerException.class, () -> engine.start(JournalScopeType.PLAN, PLAN_ID),
+                "a null project must be refused");
     }
 
     @Nested
