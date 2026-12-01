@@ -12,6 +12,7 @@ package de.planmarshall.runtime.lock;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -224,17 +225,14 @@ class FileLockManagerTwoProcessIT {
         var key = LockKey.auditLog(base);
         startHolder(LockHolderProcess.LEAF);
 
-        var sidecarLockedWhileHeld = Files.exists(sidecar(key)) && lockedByAnotherProcess(sidecar(key));
-        var storeLockedWhileHeld = lockedByAnotherProcess(key.lockFile());
-        var exitCode = releaseHolder();
-        var sidecarLockedAfterRelease = Files.exists(sidecar(key)) && lockedByAnotherProcess(sidecar(key));
+        var probes = probe(key);
 
         assertAll(
-                () -> assertTrue(sidecarLockedWhileHeld,
+                () -> assertTrue(probes.sidecarLockedWhileHeld(),
                         "the sidecar is locked while the other process holds the key"),
-                () -> assertFalse(storeLockedWhileHeld, "the guarded store itself is not locked"),
-                () -> assertEquals(0, exitCode, "exit code of the other process"),
-                () -> assertFalse(sidecarLockedAfterRelease,
+                () -> assertFalse(probes.storeLockedWhileHeld(), "the guarded store itself is not locked"),
+                () -> assertEquals(0, probes.exitCode(), "exit code of the other process"),
+                () -> assertFalse(probes.sidecarLockedAfterRelease(),
                         "the sidecar is free after the other process released the key"),
                 () -> assertEquals(COMPLETE_LINE.length, Files.size(key.lockFile()),
                         "the child appended one line to the audit log"));
@@ -255,17 +253,14 @@ class FileLockManagerTwoProcessIT {
         Files.createDirectories(key.lockFile().getParent());
         startHolder(LockHolderProcess.MAILBOX);
 
-        var sidecarLockedWhileHeld = Files.exists(sidecar(key)) && lockedByAnotherProcess(sidecar(key));
-        var storeLockedWhileHeld = lockedByAnotherProcess(key.lockFile());
-        var exitCode = releaseHolder();
-        var sidecarLockedAfterRelease = Files.exists(sidecar(key)) && lockedByAnotherProcess(sidecar(key));
+        var probes = probe(key);
 
         assertAll(
-                () -> assertTrue(sidecarLockedWhileHeld,
+                () -> assertTrue(probes.sidecarLockedWhileHeld(),
                         "the mailbox sidecar is locked while the child holds the key"),
-                () -> assertFalse(storeLockedWhileHeld, "the mailbox itself is not locked by the OS"),
-                () -> assertEquals(0, exitCode, "the child ends with exit code 0"),
-                () -> assertFalse(sidecarLockedAfterRelease,
+                () -> assertFalse(probes.storeLockedWhileHeld(), "the mailbox itself is not locked by the OS"),
+                () -> assertEquals(0, probes.exitCode(), "the child ends with exit code 0"),
+                () -> assertFalse(probes.sidecarLockedAfterRelease(),
                         "the mailbox sidecar is free after the child released it"),
                 () -> assertEquals(COMPLETE_LINE.length, Files.size(key.lockFile()),
                         "the child appended one line to the mailbox"));
@@ -286,17 +281,14 @@ class FileLockManagerTwoProcessIT {
         Files.write(key.lockFile(), concatenated(COMPLETE_LINE, TORN_LINE));
         startHolder(LockHolderProcess.REPAIR);
 
-        var sidecarLockedWhileHeld = Files.exists(sidecar(key)) && lockedByAnotherProcess(sidecar(key));
-        var storeLockedWhileHeld = lockedByAnotherProcess(key.lockFile());
-        var exitCode = releaseHolder();
-        var sidecarLockedAfterRelease = Files.exists(sidecar(key)) && lockedByAnotherProcess(sidecar(key));
+        var probes = probe(key);
 
         assertAll(
-                () -> assertTrue(sidecarLockedWhileHeld,
+                () -> assertTrue(probes.sidecarLockedWhileHeld(),
                         "the audit sidecar is locked while the child holds the key"),
-                () -> assertFalse(storeLockedWhileHeld, "the audit log itself is not locked by the OS"),
-                () -> assertEquals(0, exitCode, "the child ends with exit code 0"),
-                () -> assertFalse(sidecarLockedAfterRelease,
+                () -> assertFalse(probes.storeLockedWhileHeld(), "the audit log itself is not locked by the OS"),
+                () -> assertEquals(0, probes.exitCode(), "the child ends with exit code 0"),
+                () -> assertFalse(probes.sidecarLockedAfterRelease(),
                         "the audit sidecar is free after the child released it"),
                 () -> assertEquals(COMPLETE_LINE.length, Files.size(key.lockFile()),
                         "the child cut the torn tail from the audit log"));
@@ -318,17 +310,14 @@ class FileLockManagerTwoProcessIT {
         Files.write(key.lockFile(), COMPLETE_LINE);
         startHolder(LockHolderProcess.SNAPSHOT);
 
-        var sidecarLockedWhileHeld = Files.exists(sidecar(key)) && lockedByAnotherProcess(sidecar(key));
-        var storeLockedWhileHeld = lockedByAnotherProcess(key.lockFile());
-        var exitCode = releaseHolder();
-        var sidecarLockedAfterRelease = Files.exists(sidecar(key)) && lockedByAnotherProcess(sidecar(key));
+        var probes = probe(key);
 
         assertAll(
-                () -> assertTrue(sidecarLockedWhileHeld,
+                () -> assertTrue(probes.sidecarLockedWhileHeld(),
                         "the audit sidecar is locked while the child holds the key"),
-                () -> assertFalse(storeLockedWhileHeld, "the audit log itself is not locked by the OS"),
-                () -> assertEquals(0, exitCode, "the child ends with exit code 0"),
-                () -> assertFalse(sidecarLockedAfterRelease,
+                () -> assertFalse(probes.storeLockedWhileHeld(), "the audit log itself is not locked by the OS"),
+                () -> assertEquals(0, probes.exitCode(), "the child ends with exit code 0"),
+                () -> assertFalse(probes.sidecarLockedAfterRelease(),
                         "the audit sidecar is free after the child released it"),
                 () -> assertEquals(List.of(LockHolderProcess.LINES_PREFIX + 1), protocolLines,
                         "the child's snapshot held the one complete line"));
@@ -345,26 +334,54 @@ class FileLockManagerTwoProcessIT {
     @EnabledOnOs({OS.LINUX, OS.MAC})
     @DisplayName("an append on a journal-shaped leaf key in another process keeps its OS lock against this process")
     void leafJournalAppendKeepsTheOsLock() throws Exception {
+        // Contract literal: the task-id prefix of the activity journal's lock key
         var taskId = "qt-" + "%016x".formatted(Generators.longs().next());
         var journal = journalPath(taskId);
         Files.createDirectories(journal.getParent());
         var key = new LockKey(LockLevel.LEAF, journal, taskId);
         startHolder(LockHolderProcess.JOURNAL, taskId);
 
+        var probes = probe(key);
+
+        assertAll(
+                () -> assertTrue(probes.sidecarLockedWhileHeld(),
+                        "the journal sidecar is locked while the child holds the key"),
+                () -> assertFalse(probes.storeLockedWhileHeld(), "the journal itself is not locked by the OS"),
+                () -> assertEquals(0, probes.exitCode(), "the child ends with exit code 0"),
+                () -> assertFalse(probes.sidecarLockedAfterRelease(),
+                        "the journal sidecar is free after the child released it"),
+                () -> assertEquals(COMPLETE_LINE.length, Files.size(key.lockFile()),
+                        "the child appended one line to the journal"));
+    }
+
+    /**
+     * The four probes around the holder's release, in the order they must be taken: the sidecar's and the store's lock
+     * while the other process holds the key, its exit code, and the sidecar's lock after the release.
+     */
+    private record Probes(boolean sidecarLockedWhileHeld, boolean storeLockedWhileHeld, int exitCode,
+            boolean sidecarLockedAfterRelease) {
+    }
+
+    /** @return the four probes around the release of the holder, taken in their order */
+    private Probes probe(LockKey key) throws IOException, InterruptedException {
         var sidecarLockedWhileHeld = Files.exists(sidecar(key)) && lockedByAnotherProcess(sidecar(key));
         var storeLockedWhileHeld = lockedByAnotherProcess(key.lockFile());
         var exitCode = releaseHolder();
         var sidecarLockedAfterRelease = Files.exists(sidecar(key)) && lockedByAnotherProcess(sidecar(key));
+        return new Probes(sidecarLockedWhileHeld, storeLockedWhileHeld, exitCode, sidecarLockedAfterRelease);
+    }
 
+    @Test
+    @DisplayName("the mode argument names a mode, and an unknown one is refused instead of read as the plan key")
+    void unknownModeIsRefused() {
         assertAll(
-                () -> assertTrue(sidecarLockedWhileHeld,
-                        "the journal sidecar is locked while the child holds the key"),
-                () -> assertFalse(storeLockedWhileHeld, "the journal itself is not locked by the OS"),
-                () -> assertEquals(0, exitCode, "the child ends with exit code 0"),
-                () -> assertFalse(sidecarLockedAfterRelease,
-                        "the journal sidecar is free after the child released it"),
-                () -> assertEquals(COMPLETE_LINE.length, Files.size(key.lockFile()),
-                        "the child appended one line to the journal"));
+                () -> assertEquals(LockHolderProcess.Mode.PLAN,
+                        LockHolderProcess.modeOf(new String[] {"base", "project", "plan"})),
+                () -> assertEquals(LockHolderProcess.Mode.JOURNAL,
+                        LockHolderProcess.modeOf(new String[] {"base", "project", "plan", "journal", "task"})),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> LockHolderProcess.modeOf(new String[] {"base", "project", "plan", "typo"}),
+                        "an unknown mode is refused, not read as the plan key"));
     }
 
     @Test
