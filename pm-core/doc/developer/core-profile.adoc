@@ -185,7 +185,7 @@ document: a project profile changes how a harness works, not which harness it is
 [source,java]
 ----
 var sets = ProfileSets.withProject(shipped, machineDirectory, projectDirectory);
-var loader = new ProfileLoader(enrolmentKey, enrolledByClientId, rules);
+var loader = new ProfileLoader(enrolmentKey, enrolledByHarnessId, rules);
 var effective = loader.load(sets, projectId);
 
 effective.effective("acme-cli").ifPresent(profile -> {

@@ -73,7 +73,7 @@ class RoleValidationTableTest {
         return Stream.of(
                 Arguments.of(RoleFixtures.valid().artifact(), Optional.empty(), Optional.of(RoleFixtures.enrolled()),
                         Optional.of(RoleFixtures.catalogue()), environment, false,
-                        RoleValidationReason.HARNESS_UNKNOWN, "no profile has the client id"),
+                        RoleValidationReason.HARNESS_UNKNOWN, "no profile has the harness id"),
                 Arguments.of(RoleFixtures.valid().artifact(), Optional.of(ineligible()),
                         Optional.of(RoleFixtures.enrolled()), Optional.of(RoleFixtures.catalogue()), environment, false,
                         RoleValidationReason.HARNESS_NOT_ELIGIBLE, "the profile is not worker-eligible"),

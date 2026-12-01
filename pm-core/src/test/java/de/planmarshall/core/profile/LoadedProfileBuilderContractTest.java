@@ -28,7 +28,7 @@ class LoadedProfileBuilderContractTest {
     @Test
     @DisplayName("the builder builds the constructor's value")
     void shouldBuildLikeTheConstructor() {
-        var document = JsonNode.object(Map.of("client_id", JsonNode.string(Generators.letterStrings(3, 12).next())));
+        var document = JsonNode.object(Map.of("harness_id", JsonNode.string(Generators.letterStrings(3, 12).next())));
 
         var canonical = new LoadedProfile(Generators.letterStrings(3, 12).next(), ProfileSetKind.MACHINE, document,
                 new byte[]{1, 2, 3}, LoadedProfile.State.VERIFIED, null);

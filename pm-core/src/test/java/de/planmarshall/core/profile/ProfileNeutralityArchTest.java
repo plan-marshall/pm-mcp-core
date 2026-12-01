@@ -45,7 +45,7 @@ import de.planmarshall.core.profile.fixtures.ClientNamedFixture;
 class ProfileNeutralityArchTest {
 
     /**
-     * The client ids of harnesses that ship outside the profile set; the shipped profile ids are added from the
+     * The harness ids of harnesses that ship outside the profile set; the shipped profile ids are added from the
      * resources, so a new shipped harness is guarded without a change here.
      */
     private static final List<String> FIXED_CLIENT_NAMES = List.of("claude", "opencode", "antigravity", "codex");

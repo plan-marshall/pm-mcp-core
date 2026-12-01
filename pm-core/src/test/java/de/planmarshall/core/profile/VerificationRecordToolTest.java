@@ -40,7 +40,7 @@ class VerificationRecordToolTest {
         return """
                 {
                   "format_version": 1,
-                  "client_id": "acme-cli",
+                  "harness_id": "acme-cli",
                   "profile_schema_version": 1,
                   "profile_digest": "%1$s",
                   "verified_at": "2026-10-25T12:00:00Z",
