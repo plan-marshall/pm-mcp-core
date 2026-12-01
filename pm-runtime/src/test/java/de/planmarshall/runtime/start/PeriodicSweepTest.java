@@ -296,6 +296,7 @@ class PeriodicSweepTest {
             advanceOnePeriod();
 
             assertDoesNotThrow(executor.command::run, "a failing scheduled run must not throw");
+            advanceOnePeriod();
             executor.command.run();
 
             assertAll(
@@ -323,6 +324,7 @@ class PeriodicSweepTest {
             advanceOnePeriod();
 
             assertDoesNotThrow(executor.command::run, "a failing scheduled run must not throw");
+            advanceOnePeriod();
             executor.command.run();
 
             assertAll(
