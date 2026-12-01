@@ -1,0 +1,88 @@
+= ADR 020: The Sweep Period Is Derived with a Tick Between Runs
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-01
+
+== Context
+
+The Runtime Self-Watch of the Runtime Lifecycle Specification stamps the periodic sweep's heartbeat "on every pass" and
+judges each heartbeat by its own stamps against the heartbeat threshold of 60 seconds
+(link:../../../../doc/specification/runtime-lifecycle/01-startup-recovery-drain.adoc#runtime-self-watch[Runtime Lifecycle
+Specification, Runtime Self-Watch]; link:../../../../doc/specification/timeouts/02-runtime-leases-operator-web.adoc#heartbeat-threshold[Timeouts
+Specification, Heartbeat Threshold]). At the head `PeriodicSweep.INTERVAL` was a compiled `3600` seconds and
+`start(executor)` scheduled `scheduledRun` at that interval, so a heartbeat stamped once per pass would have been late
+for 59 minutes of every 60 — the SPECIFICATION DRIFT the work package reported.
+
+The operator settled the reconciliation on 2026-11-28 (L6): keep the 60 second heartbeat and derive the sweep period from
+it as a multiple, so one number controls both. The multiple itself was the plan's one ask-at-refine question; the answer
+is 60, which leaves the period at the specification's own 3600 seconds. Nothing in the schedule of the residue removal,
+the disk-use record or the cleanup's check changes, and the user guide's "once an hour" stays true.
+
+Two further decisions were left to this record: whether the schedule fires the run directly or a tick between runs, and
+whether a scheduled run stamps its heartbeat at each project boundary or at the tick alone.
+
+== Decision
+
+1. *The period is a value, not a constant.* `RuntimeSelfWatch.SWEEP_PERIOD` is `THRESHOLD` times `SWEEP_MULTIPLE`, both
+   read from `self-watch.properties` through `LimitProperties` when `RuntimeSelfWatch` initializes; an absent resource,
+   absent key or invalid value is a fault of the build and is never defaulted.
+2. *`PeriodicSweep.INTERVAL` is removed.* Pre-1.0 there is no shim; the four-argument constructor stays for a caller
+   without a registry and builds its own awake `Ticker`, and the five-argument constructor takes the registry and reads
+   the awake clock and the heartbeat from it.
+3. *The schedule ticks, the tick runs.* `start(executor)` schedules a tick every `RuntimeSelfWatch.TICK`, half the
+   threshold, with the first tick one tick from now. Every tick stamps the sweep's heartbeat on the scheduled thread and
+   runs `scheduledRun` only when the awake time since the last run's start has reached the period, so the first run is
+   one period after the start. The run's start is recorded before the run begins, so a run that outlasts a tick is not
+   followed by a second run on the next tick.
+4. *`runOnce(now)` stamps nothing.* An operator-driven `pm-operator sweep --apply` calls it on its own thread; if it
+   stamped, it would keep a hung scheduled run's heartbeat alive.
+5. *A scheduled run stamps at the tick alone, not at each project boundary.* One project's steps are the evidence-based
+   removal of a bounded set of residue directories: `PendingEntryRecordsSweep` lists the project's `pending/` entries,
+   reads one record per entry, and opens one workspace transaction plus one directory delete per residue entry — a
+   bounded, small set, and no step waits on a network or a model. A run that outlasts the 60 second threshold is
+   therefore itself blocked — on the workspace lock, on a store or on the filesystem — or overloaded, which is exactly a
+   late heartbeat to dump. An extra stamp per project would suppress that signal.
+6. *The heartbeat is unregistered on stop.* `stop()` cancels the schedule and removes the sweep's heartbeat from the
+   registry, so the drain reports nothing late for a schedule that ended.
+
+== Alternatives Considered
+
+1. *Keep `INTERVAL` as a compiled constant and stamp once per pass.* _Rejected_: the heartbeat would be late 59 minutes
+   of every 60 and the watchdog would dump at every pass.
+2. *Schedule the run at the period and let the run stamp its own heartbeat.* _Rejected_: a run that hangs would silence
+   the heartbeat, which is the case the specification's episode rule exists for; the tick must stamp independently of the
+   run's progress.
+3. *A second configurable tick value.* _Rejected_ by the operator's L6 framing and by the specification's "a tick being
+   half the threshold": one number controls both, and the tick is a compiled fraction of it, not a second knob.
+4. *Stamp at each project boundary during a scheduled run.* _Rejected_ for the reason in decision 5: the boundary stamp
+   would hide a run blocked on the workspace lock for longer than the threshold.
+5. *A `ScheduledThreadPoolExecutor` of the sweep's own for the period check.* _Rejected_: the schedule is the caller's
+   executor, and a second executor would be a second lifecycle to stop.
+
+== Consequences
+
+* One number — the heartbeat threshold — controls the watchdog's tick and the sweep's period; a change of the multiple
+  moves the period, and the specification rows read the values from the same properties file
+  (link:../../../../doc/specification/timeouts/02-runtime-leases-operator-web.adoc#periodic-sweep-interval[Timeouts
+  Specification, Periodic Runtime Sweep Interval]).
+* A tick that finds the period not yet passed does nothing but stamp, so the schedule costs one heartbeat write per tick.
+* A scheduled run that outlasts the threshold writes one thread dump per episode. That is intended: the run is then
+  blocked or overloaded.
+* The heartbeat of the sweep is registered at `start()` and unregistered at `stop()`, so a registry that drops the sweep
+  from its late read is the drain's own act and not a state a caller sets.
+
+== Source
+
+* Plan spec `PLAN-V2-222` of the epic `pm-mcp-core-m2-m4-v2`
+* link:../../../../doc/specification/runtime-lifecycle/01-startup-recovery-drain.adoc#runtime-self-watch[Runtime Lifecycle
+  Specification, Runtime Self-Watch]
+* link:../../../../doc/specification/timeouts/02-runtime-leases-operator-web.adoc#heartbeat-threshold[Timeouts
+  Specification, Heartbeat Threshold]
+* Operator decision L6, 2026-11-28 ("keep the 60 s heartbeat and derive the sweep period from it as a multiple")
+* Work package link:../../../../doc/plans/stall-clocks-and-overdue-waits.adoc[`stall-clocks-and-overdue-waits`], task 4
