@@ -132,7 +132,7 @@ public final class BootTimeTicker extends Ticker {
                 return linker.defaultLookup().find("clock_gettime")
                         .map(symbol -> linker.downcallHandle(symbol,
                                 FunctionDescriptor.of(JAVA_INT, JAVA_INT, ADDRESS)));
-            // cui-rewrite:disable InvalidExceptionUsageRecipe
+                // cui-rewrite:disable InvalidExceptionUsageRecipe
             } catch (RuntimeException | LinkageError _) {
                 return Optional.empty();
             }
