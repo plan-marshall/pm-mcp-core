@@ -498,15 +498,22 @@ read through `LimitProperties` when `RuntimeSelfWatch` initializes; a tick is ha
 not a second value. `SWEEP_PERIOD` is the product of the two, and the periodic sweep's period is that value.
 * *The watchdog.* `start()` runs one daemon thread of its own, named `pm-runtime-self-watch` and never the sweep's
 executor, so a hung sweep cannot silence it: the thread waits one tick and checks every heartbeat. `stop()` clears the
-running flag, interrupts and joins the thread, so a stopped watchdog writes nothing and ends its thread, and the drain
-reports nothing late. `PeriodicSweep.stop()` also unregisters the sweep's heartbeat.
+running flag, interrupts the thread and joins it with a bound of five seconds; a normal stop ends the thread at once,
+while a join whose bound expires leaves the thread to finish its check and exit, so a report already in progress can
+still be written after `stop()` returns. The thread ends the watch only while it is still the registered watchdog, so it
+can never silence a replacement. The drain reports no late heartbeat because `PeriodicSweep.stop()` unregisters the
+sweep's heartbeat and the assembly stops the registry; `late()` itself is a plain read of the heartbeats that are still
+registered.
 * *The episode rule.* An episode is bounded by two stamps: the episode counter rises with every stamp, and a heartbeat
 is dumped when its age passes the threshold and its current episode has no dump yet. A further check in the same
-episode writes nothing, and the next stamp ends the episode, so a second late interval writes a second dump.
+episode writes nothing, and the next stamp ends the episode, so a second late interval writes a second dump. The episode
+is acknowledged only after the record was written: a report that throws is logged as `PM_RUNTIME-157` and the next tick
+reports the same episode again, so a hung heartbeat is never left unreported.
 * *The dump.* The WARN record `PM_RUNTIME-156` (`SELF_WATCH_HEARTBEAT_LATE`) carries the heartbeat, the age of its last
-stamp, the thread that stamped last, the gap percentiles and the stacks of every thread
+stamp, the thread that stamped last, the gap percentiles and the stacks of every platform thread
 (link:../adr/runtime-start/022-the-thread-dump-comes-from-getallstacktraces.adoc[ADR 022]), so the dump names the blocked
-thread. Nothing is stopped or restarted, and nothing reaches a model-facing representation.
+thread. A virtual thread is not in `Thread.getAllStackTraces()` and the JDK offers no enumeration of them; ADR 022
+records that limit. Nothing is stopped or restarted, and nothing reaches a model-facing representation.
 * *The read for the status report.* `late()` is the list of the late heartbeats with the age of each last stamp; the
 status report "not responding" consumes it (`runtime-control`, not built yet).
 * *The age is awake time.* The registry reads the age through the `Ticker` it is constructed with, the awake clock

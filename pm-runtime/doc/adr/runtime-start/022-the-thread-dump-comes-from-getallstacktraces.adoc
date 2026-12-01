@@ -44,9 +44,13 @@ image of `pm-mcpd`.
 
 == Consequences
 
-* A dump names every thread the JVM knows, including the watchdog's, so its own stack shows who wrote it.
-* The dump is large. One per episode of one heartbeat bounds it, and the episode rule (one dump per episode) is what
-  keeps a permanently late heartbeat from flooding the log.
+* A dump names every platform thread the JVM knows, including the watchdog's, so its own stack shows who wrote it.
+* *Virtual threads are not in the dump.* `Thread.getAllStackTraces()` returns platform threads only (the JDK documents
+  the exclusion), and no supported API enumerates every virtual thread, so a virtual thread the runtime parks is absent
+  from the dump. The runtime's own long-lived threads are platform threads; a job's waiting virtual thread, where the
+  job runner uses one, is the known gap, and closing it needs a registry the runtime does not have.
+* The dump is large. One per episode of one heartbeat bounds it, and the episode rule is what keeps a permanently late
+  heartbeat from flooding the log.
 * Whether a native `pm-mcpd` yields the stacks without added reachability metadata is shown only by the native build of
   `pm-mcpd` in `plan-marshall-mcp` against the deployed `SNAPSHOT` — **owed outside this repository**. The JVM tests do
   not depend on it; a refutation moves the dump to alternative 1.

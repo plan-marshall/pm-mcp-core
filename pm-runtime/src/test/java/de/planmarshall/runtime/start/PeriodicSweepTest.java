@@ -99,12 +99,16 @@ class PeriodicSweepTest {
     }
 
     /**
-     * An executor that keeps what was scheduled at a fixed rate, so a test can run a tick by hand. A hand-run tick first
-     * advances the awake clock by one sweep period: the ticks between two runs only stamp, so a driven tick that is to
-     * run the sweep stands for the tick at which the period has passed. {@link #tick} is the raw tick, for a test that
-     * advances the clock itself.
+     * An executor that keeps what was scheduled at a fixed rate, so a test can run a tick by hand. The real schedule
+     * never fires in a test: it is submitted with an unreachable delay, so a stalled test thread cannot receive a
+     * background tick and change the counts. A hand-run tick first advances the awake clock by one sweep period: the
+     * ticks between two runs only stamp, so a driven tick that is to run the sweep stands for the tick at which the
+     * period has passed. {@link #tick} is the raw tick, for a test that advances the clock itself.
      */
     private final class CapturingExecutor extends ScheduledThreadPoolExecutor {
+
+        /** The delay the real schedule is submitted with, so it never fires inside a test. */
+        private static final long NEVER = Long.MAX_VALUE;
 
         private Runnable command;
         private Runnable tick;
@@ -128,7 +132,7 @@ class PeriodicSweepTest {
             this.initialDelay = initialDelay;
             this.period = period;
             this.unit = unit;
-            future = super.scheduleAtFixedRate(scheduled, initialDelay, period, unit);
+            future = super.scheduleAtFixedRate(scheduled, NEVER, NEVER, TimeUnit.MILLISECONDS);
             return future;
         }
     }

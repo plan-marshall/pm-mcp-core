@@ -27,9 +27,12 @@ concurrently with itself, and it would then be unable to dump the very hang it e
    pool the runtime shares with other work. `RuntimeSelfWatch.start()` creates it, `stop()` ends it.
 2. *The thread waits one tick, then checks.* It sleeps `RuntimeSelfWatch.TICK` (half the heartbeat threshold), calls
    `check()`, and repeats while the running flag is set.
-3. *The thread ends on `stop()`.* `stop()` clears the running flag, interrupts the thread and joins it with a bounded
-   wait; the interrupted sleep makes the thread return at once. `check()` after a stop tests the flag and writes nothing,
-   so a stopped watchdog is silent as well as ended.
+3. *The thread ends on `stop()`.* `stop()` clears the running flag, interrupts the thread and joins it with a bound of
+   five seconds; the interrupted sleep makes a normal stop end the thread at once. A join whose bound expires leaves the
+   thread to finish its check and exit, so a report already in progress can be written after `stop()` returns, and
+   `check()` after a stop tests the flag and writes nothing. The exiting thread clears the shared state only while it is
+   still the registered watchdog (`compareAndSet` on the watchdog reference before the flag), so a thread whose join
+   timed out can never silence a replacement started meanwhile.
 4. *`ConcurrentTools.sleepUninterruptedly` is not used.* It sleeps on through an interrupt, so `stop()` could not end the
    thread; `Thread.sleep` with the interrupt is what makes the "ends its thread" contract hold.
 

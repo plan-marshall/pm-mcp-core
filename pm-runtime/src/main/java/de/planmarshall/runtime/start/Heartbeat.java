@@ -100,12 +100,14 @@ public final class Heartbeat {
     }
 
     /**
-     * A heartbeat that is late and whose episode has not been dumped yet, with the thread that stamped it last.
+     * A heartbeat that is late and whose episode has not been dumped yet, with the thread that stamped it last and the
+     * episode the report belongs to.
      *
      * @param snapshot   the read of the heartbeat
      * @param lastThread the name of the thread that stamped last, or {@code null} while it was never stamped
+     * @param episode    the episode counter the report was raised for
      */
-    record Late(Snapshot snapshot, @Nullable String lastThread) {
+    record Late(Snapshot snapshot, @Nullable String lastThread, long episode) {
     }
 
     /**
@@ -119,7 +121,8 @@ public final class Heartbeat {
 
     /**
      * @return the late heartbeat to dump, once per episode, or empty while the age is within the threshold or the
-     *         episode has been dumped
+     *         episode has been dumped. The episode is not marked here: {@link #reported(Late)} acknowledges it once the
+     *         record was written, so a report that fails is retried at the next check.
      */
     Optional<Late> check() {
         synchronized (this) {
@@ -127,8 +130,19 @@ public final class Heartbeat {
             if (age.compareTo(threshold) <= 0 || dumpedEpisodes == episodes) {
                 return Optional.empty();
             }
-            dumpedEpisodes = episodes;
-            return Optional.of(new Late(new Snapshot(name, age, gaps.getStatistics()), lastThread));
+            return Optional.of(new Late(new Snapshot(name, age, gaps.getStatistics()), lastThread, episodes));
+        }
+    }
+
+    /**
+     * Acknowledges the episode of a report that was written. A stamp taken between the report and this call ends a new
+     * episode, so only the captured episode is marked.
+     *
+     * @param late the report that was written
+     */
+    void reported(Late late) {
+        synchronized (this) {
+            dumpedEpisodes = late.episode();
         }
     }
 

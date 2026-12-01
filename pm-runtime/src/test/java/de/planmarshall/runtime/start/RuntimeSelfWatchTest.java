@@ -91,7 +91,8 @@ class RuntimeSelfWatchTest {
         return warnings(WARN.SELF_WATCH_HEARTBEAT_LATE.resolveIdentifierString());
     }
 
-    private static void holdUntil(CountDownLatch held) {
+    private static void holdUntil(CountDownLatch held, CountDownLatch stamped) {
+        stamped.countDown();
         try {
             held.await();
         } catch (InterruptedException _) {
@@ -107,23 +108,25 @@ class RuntimeSelfWatchTest {
         var stamped = new CountDownLatch(1);
         var thread = Thread.ofPlatform().name("held-drive-loop").start(() -> {
             heartbeat.stamp();
-            stamped.countDown();
-            holdUntil(held);
+            holdUntil(held, stamped);
         });
-        assertTrue(stamped.await(5, TimeUnit.SECONDS), "the held thread must have stamped");
-        advance(RuntimeSelfWatch.THRESHOLD.plus(Duration.ofSeconds(1)));
+        try {
+            assertTrue(stamped.await(5, TimeUnit.SECONDS), "the held thread must have stamped");
+            advance(RuntimeSelfWatch.THRESHOLD.plus(Duration.ofSeconds(1)));
 
-        watch.check();
+            watch.check();
 
-        assertAll(
-                () -> assertEquals(1, lateWarnings(), "one WARN must be written for the episode"),
-                () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
-                        "The heartbeat 'DRIVE_LOOP' is late by"),
-                () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
-                        "last stamped by thread 'held-drive-loop'"),
-                () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN, "holdUntil("));
-        held.countDown();
-        thread.join(TimeUnit.SECONDS.toMillis(5));
+            assertAll(
+                    () -> assertEquals(1, lateWarnings(), "one WARN must be written for the episode"),
+                    () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                            "The heartbeat 'DRIVE_LOOP' is late by"),
+                    () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                            "last stamped by thread 'held-drive-loop'"),
+                    () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN, "holdUntil("));
+        } finally {
+            held.countDown();
+            thread.join(TimeUnit.SECONDS.toMillis(5));
+        }
     }
 
     @Test

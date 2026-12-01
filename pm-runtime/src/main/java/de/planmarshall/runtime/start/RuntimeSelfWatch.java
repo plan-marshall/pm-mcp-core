@@ -186,21 +186,28 @@ public final class RuntimeSelfWatch {
 
     /**
      * Runs one watchdog check by hand, for a test that drives the awake clock itself. A stopped watchdog checks nothing.
-     * A heartbeat whose check throws is logged and the other heartbeats are still checked: the failure is received by
-     * the future's handler without a catch clause, as in {@link PeriodicSweep#scheduledRun()}.
+     * A heartbeat whose report throws is logged and the other heartbeats are still checked, and its episode stays
+     * unacknowledged, so the next tick reports it again: the failure is received by the future's handler without a
+     * catch clause, as in {@link PeriodicSweep#scheduledRun()}.
      */
     void check() {
         if (!running.get()) {
             return;
         }
         for (var heartbeat : active()) {
-            CompletableFuture.runAsync(() -> heartbeat.check().ifPresent(this::dump), Runnable::run)
-                    .exceptionally(thrown -> {
-                        var cause = cause(thrown);
-                        LOGGER.warn(cause, WARN.SELF_WATCH_CHECK_FAILED, cause);
-                        return null;
-                    });
+            CompletableFuture.runAsync(() -> report(heartbeat), Runnable::run).exceptionally(thrown -> {
+                var cause = cause(thrown);
+                LOGGER.warn(cause, WARN.SELF_WATCH_CHECK_FAILED, cause);
+                return null;
+            });
         }
+    }
+
+    private void report(Heartbeat heartbeat) {
+        heartbeat.check().ifPresent(late -> {
+            dump(late);
+            heartbeat.reported(late);
+        });
     }
 
     /**
@@ -259,8 +266,11 @@ public final class RuntimeSelfWatch {
             }
             check();
         }
-        running.set(false);
-        watchdog.set(null);
+        // Only the thread that is still registered as the watchdog may end the watch: a stop whose join bound expired
+        // leaves its thread to finish here, and a replacement started meanwhile must not be silenced by it.
+        if (watchdog.compareAndSet(Thread.currentThread(), null)) {
+            running.set(false);
+        }
     }
 
     private void dump(Heartbeat.Late late) {
