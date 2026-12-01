@@ -307,7 +307,8 @@ class AssertionMessagesTest {
     }
 
     @Test
-    @DisplayName("an assertAll heading is not measured while the assertions inside the group are")    void anAssertAllHeadingIsNotMeasured(@TempDir Path temp) throws Exception {
+    @DisplayName("an assertAll heading is not measured while the assertions inside the group are")
+    void anAssertAllHeadingIsNotMeasured(@TempDir Path temp) throws Exception {
         assertNotReported(temp.resolve("short-heading"),
                 "assertAll(\"short\", () -> assertTrue(value, \"the value is present here\"));");
         assertNotReported(temp.resolve("long-heading"), "assertAll(\""

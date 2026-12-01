@@ -145,7 +145,7 @@ class WorkerTerminationTest {
     private static boolean reasonNamesTheCause(String reason, EndCause cause) {
         return cause.wireName().equals(reason) || cause.endReason().wireName().equals(reason)
                 || Arrays.stream(LossReason.values())
-                        .anyMatch(loss -> cause == EndCause.LOST && loss.wireName().equals(reason));
+                .anyMatch(loss -> cause == EndCause.LOST && loss.wireName().equals(reason));
     }
 
     private static WorkerState.EndReason expected(JobRecord.Fate fate) {

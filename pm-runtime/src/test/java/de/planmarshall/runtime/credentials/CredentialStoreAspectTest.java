@@ -27,7 +27,6 @@ import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -42,16 +41,15 @@ import de.planmarshall.core.config.Consent;
 import de.planmarshall.core.config.ConsentGate;
 import de.planmarshall.core.config.ConsentKind;
 import de.planmarshall.core.config.ConsentStore;
-import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.runtime.config.MachineConfigurationStore;
 import de.planmarshall.runtime.credentials.CredentialStoreAspect.State;
 import de.planmarshall.runtime.credentials.CredentialStoreAspect.Transition;
 import de.planmarshall.runtime.credentials.CredentialStoreChoice.Store;
 import de.planmarshall.runtime.lock.FileLockManager;
-import de.planmarshall.runtime.test.AuditSinkDoubles;
 import de.planmarshall.runtime.log.RuntimeLogMessages.INFO;
 import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
+import de.planmarshall.runtime.test.AuditSinkDoubles;
 
 /**
  * The engine half of the credential-store aspect (State Catalogue § Credential Store): the states and their order, the

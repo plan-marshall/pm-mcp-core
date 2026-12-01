@@ -359,7 +359,7 @@ class FileLockManagerTwoProcessIT {
      * while the other process holds the key, its exit code, and the sidecar's lock after the release.
      */
     private record Probes(boolean sidecarLockedWhileHeld, boolean storeLockedWhileHeld, int exitCode,
-            boolean sidecarLockedAfterRelease) {
+    boolean sidecarLockedAfterRelease) {
     }
 
     /** @return the four probes around the release of the holder, taken in their order */
@@ -376,11 +376,13 @@ class FileLockManagerTwoProcessIT {
     void unknownModeIsRefused() {
         assertAll(
                 () -> assertEquals(LockHolderProcess.Mode.PLAN,
-                        LockHolderProcess.modeOf(new String[] {"base", "project", "plan"})),
+                        LockHolderProcess.modeOf(new String[]{"base", "project", "plan"}),
+                        "no mode argument is the plan key"),
                 () -> assertEquals(LockHolderProcess.Mode.JOURNAL,
-                        LockHolderProcess.modeOf(new String[] {"base", "project", "plan", "journal", "task"})),
+                        LockHolderProcess.modeOf(new String[]{"base", "project", "plan", "journal", "task"}),
+                        "the journal mode is named by its argument"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> LockHolderProcess.modeOf(new String[] {"base", "project", "plan", "typo"}),
+                        () -> LockHolderProcess.modeOf(new String[]{"base", "project", "plan", "typo"}),
                         "an unknown mode is refused, not read as the plan key"));
     }
 

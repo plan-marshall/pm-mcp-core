@@ -53,7 +53,6 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.api.MachinePaths;
-import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.store.EnrolmentSidecar;
@@ -72,10 +71,10 @@ import de.planmarshall.runtime.enrolment.EnrolmentKey;
 import de.planmarshall.runtime.enrolment.EnrolmentSidecars;
 import de.planmarshall.runtime.enrolment.HarnessesSidecarCheck;
 import de.planmarshall.runtime.lock.FileLockManager;
-import de.planmarshall.runtime.test.AuditSinkDoubles;
 import de.planmarshall.runtime.log.RuntimeLogMessages.INFO;
 import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
 import de.planmarshall.runtime.start.CredentialStoreMoveResume;
+import de.planmarshall.runtime.test.AuditSinkDoubles;
 
 /**
  * The credential store as the operator's recorded choice (PM-CRED-2, PM-CRED-4): {@code credentials.store} of

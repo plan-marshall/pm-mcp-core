@@ -14,13 +14,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.Generators;
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.Locale;
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
 
 import de.planmarshall.provider.http.Json;
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 
 /**
  * The absent case of the invocation component this conversion changed, driven through the command builder that sets
@@ -54,7 +55,7 @@ class AbsenceContractsTest {
                 () -> assertEquals(description, Json.string(Json.parseOrNull(write.stdin()).orElseThrow(), "description")
                         .orElseThrow(), "a write invocation streams its description"),
                 () -> assertTrue(write.argv().contains("--input"), "a write invocation names the input flag"),
-                () -> assertTrue(read.argv().stream().noneMatch(argument -> argument.equals("--input")),
+                () -> assertTrue(read.argv().stream().noneMatch(argument -> "--input".equals(argument)),
                         "a read invocation carries no input flag"));
     }
 }

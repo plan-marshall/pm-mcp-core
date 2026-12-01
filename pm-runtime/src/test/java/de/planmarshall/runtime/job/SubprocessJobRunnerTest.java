@@ -17,7 +17,6 @@ import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.expectLastCall;
 import static org.easymock.EasyMock.getCurrentArguments;
 import static org.easymock.EasyMock.replay;
-import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -944,7 +943,7 @@ class SubprocessJobRunnerTest {
                 permissions("rwx------");
                 return refuseSignals ? new ProcessGroupSignals.Refused(EPERM)
                         : system.signalProcess((Long) getCurrentArguments()[0],
-                                (ProcessGroupSignals.Signal) getCurrentArguments()[1]);
+                        (ProcessGroupSignals.Signal) getCurrentArguments()[1]);
             }).anyTimes();
             replay(signals);
             return runner(new TerminationProtocol(signals), request -> Optional.empty(), (job, ignoredJobId) -> {
