@@ -33,8 +33,8 @@ whether a scheduled run stamps its heartbeat at each project boundary or at the 
    read from `self-watch.properties` through `LimitProperties` when `RuntimeSelfWatch` initializes; an absent resource,
    absent key or invalid value is a fault of the build and is never defaulted.
 2. *`PeriodicSweep.INTERVAL` is removed.* Pre-1.0 there is no shim; the four-argument constructor stays for a caller
-   without a registry and builds its own awake `Ticker`, and the five-argument constructor takes the registry, its awake
-   clock and its heartbeat.
+   without a registry and builds its own awake `Ticker`, and the five-argument constructor takes the registry and reads
+   the awake clock and the heartbeat from it.
 3. *The schedule ticks, the tick runs.* `start(executor)` schedules a tick every `RuntimeSelfWatch.TICK`, half the
    threshold, with the first tick one tick from now. Every tick stamps the sweep's heartbeat on the scheduled thread and
    runs `scheduledRun` only when the awake time since the last run's start has reached the period, so the first run is
@@ -43,10 +43,11 @@ whether a scheduled run stamps its heartbeat at each project boundary or at the 
 4. *`runOnce(now)` stamps nothing.* An operator-driven `pm-operator sweep --apply` calls it on its own thread; if it
    stamped, it would keep a hung scheduled run's heartbeat alive.
 5. *A scheduled run stamps at the tick alone, not at each project boundary.* One project's steps are the evidence-based
-   removal of a bounded set of residue directories: a listing, a record read per entry, one workspace transaction and one
-   directory delete per residue entry, measured in milliseconds on a healthy machine. A run that outlasts the 60 second
-   threshold is therefore itself blocked — on the workspace lock, on a store or on the filesystem — or overloaded, which
-   is exactly a late heartbeat to dump. An extra stamp per project would suppress that signal.
+   removal of a bounded set of residue directories: `PendingEntryRecordsSweep` lists the project's `pending/` entries,
+   reads one record per entry, and opens one workspace transaction plus one directory delete per residue entry — a
+   bounded, small set, and no step waits on a network or a model. A run that outlasts the 60 second threshold is
+   therefore itself blocked — on the workspace lock, on a store or on the filesystem — or overloaded, which is exactly a
+   late heartbeat to dump. An extra stamp per project would suppress that signal.
 6. *The heartbeat is unregistered on stop.* `stop()` cancels the schedule and removes the sweep's heartbeat from the
    registry, so the drain reports nothing late for a schedule that ended.
 

@@ -1321,6 +1321,19 @@ public final class RuntimeLogMessages {
                 .template("The heartbeat '%s' is late by %s ms: last stamped by thread '%s'; gaps p50 %s ms, p95 %s ms, "
                         + "p99 %s ms over %s stamp(s); thread dump:%s")
                 .build();
+
+        /**
+         * Logged when one check of the self-watch fails outside the heartbeat state (reading a heartbeat, rendering the
+         * thread dump, handing the record to the log); the failure is named and the watchdog checks again at the next
+         * tick, so a single failed check does not end the watchdog.
+         * <p>
+         * The component is {@code RuntimeSelfWatch} of the runtime start package.
+         */
+        public static final LogRecord SELF_WATCH_CHECK_FAILED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(157)
+                .template("The self-watch check failed, the next tick checks again: %s")
+                .build();
     }
 
     /** ERROR level messages. */
@@ -1395,14 +1408,15 @@ public final class RuntimeLogMessages {
         /**
          * Logged when a scheduled run of the periodic sweep fails outside its steps (reading the enrolled projects,
          * the recovery state of a project, the clock); names the failure. The schedule stays alive and the next run
-         * takes place at the interval.
+         * takes place at the next tick once the period has passed since it started.
          * <p>
          * The component is {@code PeriodicSweep}.
          */
         public static final LogRecord PERIODIC_SWEEP_RUN_FAILED = LogRecordModel.builder()
                 .prefix(PREFIX)
                 .identifier(205)
-                .template("Periodic sweep run failed, the next run takes place at the interval: %s")
+                .template("Periodic sweep run failed, the next run takes place at the next tick once the period has "
+                        + "passed: %s")
                 .build();
 
         /**

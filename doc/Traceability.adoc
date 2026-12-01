@@ -142,7 +142,8 @@ link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/PeriodicSweep.jav
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/SweepStep.java[SweepStep],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/PendingEntryRecordsSweep.java[PendingEntryRecordsSweep],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/RuntimeSelfWatch.java[RuntimeSelfWatch],
-link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/Heartbeat.java[Heartbeat]
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/Heartbeat.java[Heartbeat],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/HeartbeatName.java[HeartbeatName]
 
 Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/ServiceUnitFileTest.java[ServiceUnitFileTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/ServiceManagerTest.java[ServiceManagerTest],

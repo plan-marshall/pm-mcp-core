@@ -19,9 +19,9 @@ already declares. A heartbeat's statistics are a read for the dump header and th
 
 == Decision
 
-1. *Each heartbeat keeps a `RingBuffer`* of `RingBuffer.GAP_CAPACITY` (64) entries with `TimeUnit.MILLISECONDS`.
-2. *A stamp records the awake gap to the previous stamp*, as `TimeUnit.NANOSECONDS.toMillis(now - lastStamp)`. The first
-   stamp of a heartbeat records no gap: there is no previous stamp to measure from.
+1. *Each heartbeat keeps a `RingBuffer`* of `Heartbeat.GAP_CAPACITY` (64) entries with `TimeUnit.MILLISECONDS`.
+2. *A stamp records the awake gap to the previous stamp*, as `TimeUnit.NANOSECONDS.toMillis(now - lastStampNanos)`. The
+   first stamp of a heartbeat records no gap: there is no previous stamp to measure from.
 3. *The dump and the snapshot read `getStatistics()`*, which answers the sample count and the p50, p95 and p99 as
    `Duration`s. `Heartbeat.snapshot()` exposes them beside the name and the age; the dump renders them in milliseconds.
 4. *A stamp is serialized on the handle.* `RingBuffer` writes are lock-free and safe from several threads, and the

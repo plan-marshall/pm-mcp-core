@@ -86,12 +86,11 @@
  * runs its steps over the enrolled projects whose recovery has finished once the period has passed since the last run
  * ({@link de.planmarshall.runtime.start.RuntimeSelfWatch#SWEEP_PERIOD}, the heartbeat threshold times the sweep
  * multiple of the module's {@code self-watch.properties}); a project still recovering is taken up by the next run. Its
- * steps
- * ({@link de.planmarshall.runtime.start.SweepStep}) remove the technical residue; today that is
+ * steps ({@link de.planmarshall.runtime.start.SweepStep}) remove the technical residue; today that is
  * {@link de.planmarshall.runtime.start.PendingEntryRecordsSweep}, which removes the directory of a pending entry whose
  * removal a stop cut off, by the evidence of its four stores absent from the sidecar and the filesystem and never by its
- * age (an open entry never expires), in
- * one transaction of the workspace scope with one owed {@code pending_entry_removed} audit record per directory, each
+ * age (an open entry never expires), in one transaction of the workspace scope with one owed
+ * {@code pending_entry_removed} audit record per directory, each
  * under a {@code transaction_id} of its own; the directories are deleted after the commit. The assembly registers the
  * steps. The period is derived from the heartbeat threshold and is not a constant of its own. A failing step is logged
  * and does not stop the run; the drain stops the schedule and unregisters the sweep's heartbeat.

@@ -98,10 +98,16 @@ class PeriodicSweepTest {
         return Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
     }
 
-    /** An executor that keeps what was scheduled at a fixed rate, so a test can run it by hand. */
-    private static final class CapturingExecutor extends ScheduledThreadPoolExecutor {
+    /**
+     * An executor that keeps what was scheduled at a fixed rate, so a test can run a tick by hand. A hand-run tick first
+     * advances the awake clock by one sweep period: the ticks between two runs only stamp, so a driven tick that is to
+     * run the sweep stands for the tick at which the period has passed. {@link #tick} is the raw tick, for a test that
+     * advances the clock itself.
+     */
+    private final class CapturingExecutor extends ScheduledThreadPoolExecutor {
 
         private Runnable command;
+        private Runnable tick;
         private long initialDelay;
         private long period;
         private TimeUnit unit;
@@ -112,13 +118,17 @@ class PeriodicSweepTest {
         }
 
         @Override
-        public ScheduledFuture<?> scheduleAtFixedRate(Runnable command, long initialDelay, long period,
+        public ScheduledFuture<?> scheduleAtFixedRate(Runnable scheduled, long initialDelay, long period,
                 TimeUnit unit) {
-            this.command = command;
+            tick = scheduled;
+            command = () -> {
+                awake.addAndGet(RuntimeSelfWatch.SWEEP_PERIOD.toNanos());
+                scheduled.run();
+            };
             this.initialDelay = initialDelay;
             this.period = period;
             this.unit = unit;
-            future = super.scheduleAtFixedRate(command, initialDelay, period, unit);
+            future = super.scheduleAtFixedRate(scheduled, initialDelay, period, unit);
             return future;
         }
     }
@@ -296,7 +306,6 @@ class PeriodicSweepTest {
             advanceOnePeriod();
 
             assertDoesNotThrow(executor.command::run, "a failing scheduled run must not throw");
-            advanceOnePeriod();
             executor.command.run();
 
             assertAll(
@@ -305,7 +314,8 @@ class PeriodicSweepTest {
                     () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.ERROR,
                             ERROR.PERIODIC_SWEEP_RUN_FAILED.resolveIdentifierString()),
                     () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.ERROR,
-                            "Periodic sweep run failed, the next run takes place at the interval: "
+                            "Periodic sweep run failed, the next run takes place at the next tick once the period has "
+                                    + "passed: "
                                     + "java.lang.IllegalStateException: " + reason));
         }
 
@@ -324,7 +334,6 @@ class PeriodicSweepTest {
             advanceOnePeriod();
 
             assertDoesNotThrow(executor.command::run, "a failing scheduled run must not throw");
-            advanceOnePeriod();
             executor.command.run();
 
             assertAll(
@@ -345,11 +354,15 @@ class PeriodicSweepTest {
             sweep.start(executor);
             var firstDelay = executor.initialDelay;
             var tick = executor.period;
-            executor.command.run();
+            executor.tick.run();
             var callsAfterTheFirstTick = calls.size();
             var stampsAfterTheFirstTick = heartbeat.stamps();
             advanceOnePeriod();
-            executor.command.run();
+            executor.tick.run();
+            advanceOnePeriod();
+            var lateBeforeTheStop = selfWatch.late();
+            sweep.stop();
+            var lateAfterTheStop = selfWatch.late();
 
             assertAll(
                     () -> assertEquals(RuntimeSelfWatch.TICK.toMillis(), firstDelay,
@@ -366,6 +379,10 @@ class PeriodicSweepTest {
                             "every tick must stamp the sweep heartbeat"),
                     () -> assertEquals(List.of(call("step", p1)), calls,
                             "the tick after the period must run the steps"),
+                    () -> assertEquals(1, lateBeforeTheStop.size(),
+                            "the untended sweep heartbeat must be reported late"),
+                    () -> assertEquals(List.of(), lateAfterTheStop,
+                            "a stopped sweep must report no late heartbeat"),
                     () -> assertFinishedLogged(1, 0, 0));
         }
 

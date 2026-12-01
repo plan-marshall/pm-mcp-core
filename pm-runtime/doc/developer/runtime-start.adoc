@@ -472,6 +472,8 @@ them to the sweep in the order they run:
 var selfWatch = new RuntimeSelfWatch();
 selfWatch.start();          // the watchdog thread; stop() in the drain
 var driveLoop = selfWatch.heartbeat(HeartbeatName.DRIVE_LOOP);
+// on every pass of the drive loop:
+driveLoop.stamp();
 List<SweepStep> steps = List.of(
         new PendingEntryRecordsSweep(base, lockManager, auditSink, clock));
 var sweep = new PeriodicSweep(enrolledProjects, projectRecovery::isRecovered, steps, clock, selfWatch);
@@ -615,7 +617,8 @@ alone (link:{docs}/user/operator.adoc#relay-version-mismatch[User Guide § Relay
 
 Every log message of the package is a `LogRecord` of `RuntimeLogMessages` (prefix `PM_RUNTIME`): `PM_RUNTIME-12` to
 `PM_RUNTIME-18`, `PM_RUNTIME-29`, `PM_RUNTIME-32` to `PM_RUNTIME-34`, `PM_RUNTIME-108` to
-`PM_RUNTIME-115`, `PM_RUNTIME-121`, `PM_RUNTIME-135`, `PM_RUNTIME-136`, `PM_RUNTIME-156` and `PM_RUNTIME-203` to `PM_RUNTIME-205`
+`PM_RUNTIME-115`, `PM_RUNTIME-121`, `PM_RUNTIME-135`, `PM_RUNTIME-136`, `PM_RUNTIME-156`, `PM_RUNTIME-157` and
+`PM_RUNTIME-203` to `PM_RUNTIME-205`
 (link:../../../doc/LogMessages.adoc[Log Messages]). The one exception is the DEBUG line of `PeriodicSweep` for a
 skipped project.
 

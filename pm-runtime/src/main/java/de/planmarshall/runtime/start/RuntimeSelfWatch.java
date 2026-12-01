@@ -42,7 +42,9 @@ import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
  * sweep derives its period from are values of the module's {@code self-watch.properties}; a tick is half the threshold.
  * <p>
  * {@link #start()} and {@link #stop()} are what the assembly calls at the start and in the drain; a stopped watchdog
- * writes nothing and ends its thread.
+ * writes nothing and ends its thread. A check that throws outside the heartbeat state — while rendering the dump or
+ * handing the record to the log — is logged and the next tick checks again, so one failed check does not end the
+ * watchdog.
  *
  * @since 0.1
  */
@@ -63,10 +65,10 @@ public final class RuntimeSelfWatch {
      * The heartbeat threshold, read from {@link #LIMITS} when the class loads
      * (doc/specification/timeouts/02-runtime-leases-operator-web.adoc, Heartbeat Threshold).
      */
-    public static final Duration THRESHOLD = Duration.ofSeconds(LimitProperties.read(LIMITS, THRESHOLD_KEY));
+    public static final Duration THRESHOLD = threshold(LimitProperties.read(LIMITS, THRESHOLD_KEY));
 
     /** The multiple of the threshold that the periodic sweep period is. */
-    public static final int SWEEP_MULTIPLE = LimitProperties.readInt(LIMITS, MULTIPLE_KEY);
+    public static final int SWEEP_MULTIPLE = sweepMultiple(LimitProperties.readInt(LIMITS, MULTIPLE_KEY));
 
     /**
      * The period of the periodic sweep, the heartbeat threshold times the sweep multiple
@@ -82,6 +84,32 @@ public final class RuntimeSelfWatch {
 
     /** The bound of the join of the watchdog thread in {@link #stop()}. */
     private static final long STOP_JOIN_MILLIS = 5_000L;
+
+    /**
+     * @param seconds the threshold in seconds
+     * @return the threshold
+     * @throws IllegalStateException if the value is below one second, which would make the tick a busy loop
+     */
+    private static Duration threshold(long seconds) {
+        if (seconds < 1L) {
+            throw new IllegalStateException(
+                    "the limit '" + THRESHOLD_KEY + "' of '" + LIMITS + "' must be at least 1: " + seconds);
+        }
+        return Duration.ofSeconds(seconds);
+    }
+
+    /**
+     * @param multiple the multiple of the threshold
+     * @return the multiple
+     * @throws IllegalStateException if the value is below one, which would leave the sweep no period at all
+     */
+    private static int sweepMultiple(int multiple) {
+        if (multiple < 1) {
+            throw new IllegalStateException(
+                    "the limit '" + MULTIPLE_KEY + "' of '" + LIMITS + "' must be at least 1: " + multiple);
+        }
+        return multiple;
+    }
 
     private final Ticker ticker;
     private final Map<HeartbeatName, Heartbeat> heartbeats = new ConcurrentHashMap<>();
@@ -115,10 +143,12 @@ public final class RuntimeSelfWatch {
     }
 
     /**
-     * Starts the watchdog: one daemon thread of its own, checking every tick. Starting a started registry does nothing.
+     * Starts the watchdog: one daemon thread of its own, checking every tick. A registry that runs keeps its thread; a
+     * registry that was stopped, or whose thread ended, starts a new one.
      */
-    public void start() {
-        if (!running.compareAndSet(false, true)) {
+    public synchronized void start() {
+        running.set(true);
+        if (watchdog.get() != null) {
             return;
         }
         var thread = Thread.ofPlatform().daemon(true).name(WATCHDOG_THREAD).unstarted(this::watch);
@@ -127,10 +157,18 @@ public final class RuntimeSelfWatch {
     }
 
     /**
+     * Arms the registry without its watchdog thread, for a test that drives the awake clock and calls {@link #check()}
+     * itself. A stopped registry checks nothing, armed or not.
+     */
+    void arm() {
+        running.set(true);
+    }
+
+    /**
      * Stops the watchdog and ends its thread: the thread is interrupted out of its wait of one tick and joined. A
      * stopped watchdog writes nothing. Stopping a stopped registry does nothing.
      */
-    public void stop() {
+    public synchronized void stop() {
         running.set(false);
         var thread = watchdog.getAndSet(null);
         if (thread == null) {
@@ -146,13 +184,18 @@ public final class RuntimeSelfWatch {
 
     /**
      * Runs one watchdog check by hand, for a test that drives the awake clock itself. A stopped watchdog checks nothing.
+     * A heartbeat whose check throws is logged and the other heartbeats are still checked.
      */
     void check() {
         if (!running.get()) {
             return;
         }
         for (var heartbeat : active()) {
-            heartbeat.check().ifPresent(this::dump);
+            try {
+                heartbeat.check().ifPresent(this::dump);
+            } catch (RuntimeException e) {
+                LOGGER.warn(e, WARN.SELF_WATCH_CHECK_FAILED, e);
+            }
         }
     }
 
@@ -208,10 +251,12 @@ public final class RuntimeSelfWatch {
                 Thread.sleep(TICK.toMillis());
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
-                return;
+                break;
             }
             check();
         }
+        running.set(false);
+        watchdog.set(null);
     }
 
     private void dump(Heartbeat.Late late) {

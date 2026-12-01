@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.cuioss.test.juli.LogAsserts;
 import de.cuioss.test.juli.TestLogLevel;
@@ -28,6 +29,7 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -51,11 +53,14 @@ class RuntimeSelfWatchTest {
     /** The awake clock, advanced by the test. */
     private final AtomicLong awake = new AtomicLong();
 
+    /** A failure the ticker raises on its next read, for the containment of a failed check. */
+    private final AtomicReference<RuntimeException> failure = new AtomicReference<>();
+
     private final RuntimeSelfWatch watch = new RuntimeSelfWatch(ticker());
 
     @BeforeEach
-    void startWatchdog() {
-        watch.start();
+    void armWatchdog() {
+        watch.arm();
     }
 
     @AfterEach
@@ -65,7 +70,13 @@ class RuntimeSelfWatchTest {
 
     private Ticker ticker() {
         Ticker ticker = createMock(Ticker.class);
-        expect(ticker.read()).andAnswer(awake::get).anyTimes();
+        expect(ticker.read()).andAnswer(() -> {
+            var thrown = failure.get();
+            if (thrown != null) {
+                throw thrown;
+            }
+            return awake.get();
+        }).anyTimes();
         replay(ticker);
         return ticker;
     }
@@ -74,11 +85,12 @@ class RuntimeSelfWatchTest {
         awake.addAndGet(span.toNanos());
     }
 
+    private static int warnings(String identifier) {
+        return TestLoggerFactory.getTestHandler().resolveLogMessagesContaining(TestLogLevel.WARN, identifier).size();
+    }
+
     private static int lateWarnings() {
-        return TestLoggerFactory.getTestHandler()
-                .resolveLogMessagesContaining(TestLogLevel.WARN,
-                        WARN.SELF_WATCH_HEARTBEAT_LATE.resolveIdentifierString())
-                .size();
+        return warnings(WARN.SELF_WATCH_HEARTBEAT_LATE.resolveIdentifierString());
     }
 
     private static void holdUntil(CountDownLatch held) {
@@ -174,7 +186,7 @@ class RuntimeSelfWatchTest {
         var heartbeat = watch.heartbeat(HeartbeatName.PERIODIC_SWEEP);
         heartbeat.stamp();
         var span = Duration.ofHours(1);
-        // The machine slept: the wall clock advances, the awake ticker the registry reads does not.
+        // The injected clock is the awake clock: it does not advance, so the age stays under the threshold.
         watch.check();
         var afterTheSleep = lateWarnings();
 
@@ -194,14 +206,60 @@ class RuntimeSelfWatchTest {
         watch.check();
         var beforeTheStop = lateWarnings();
 
+        watch.start();
+        var aliveBeforeTheStop = watch.watchdogAlive();
         watch.stop();
         advance(RuntimeSelfWatch.THRESHOLD.multipliedBy(2));
         watch.check();
 
         assertAll(
                 () -> assertEquals(1, beforeTheStop, "an unstamped heartbeat is judged from its registration"),
+                () -> assertTrue(aliveBeforeTheStop, "the started watchdog must have its thread"),
                 () -> assertEquals(1, lateWarnings(), "a stopped watchdog must write nothing"),
                 () -> assertFalse(watch.watchdogAlive(), "the stopped watchdog must have ended its thread"));
+    }
+
+    @Test
+    @DisplayName("late() reports a heartbeat past the threshold, dumped or not, with its age")
+    void reportsTheLateHeartbeats() {
+        var heartbeat = watch.heartbeat(HeartbeatName.DRIVE_LOOP);
+        heartbeat.stamp();
+        advance(RuntimeSelfWatch.THRESHOLD.minus(Duration.ofSeconds(1)));
+        var withinTheThreshold = watch.late();
+
+        advance(RuntimeSelfWatch.THRESHOLD.plus(Duration.ofSeconds(1)));
+        watch.check();
+        var afterTheDump = watch.late();
+
+        assertAll(
+                () -> assertEquals(List.of(), withinTheThreshold, "no heartbeat is late within the threshold"),
+                () -> assertEquals(1, afterTheDump.size(), "the late heartbeat must be reported"),
+                () -> assertEquals(HeartbeatName.DRIVE_LOOP, afterTheDump.getFirst().name(),
+                        "the report must name the heartbeat"),
+                () -> assertTrue(afterTheDump.getFirst().age().compareTo(RuntimeSelfWatch.THRESHOLD) > 0,
+                        "the report must carry an age past the threshold"));
+    }
+
+    @Test
+    @DisplayName("a failed check is logged with its record and the next check runs again")
+    void survivesAFailedCheck() {
+        var heartbeat = watch.heartbeat(HeartbeatName.DRIVE_LOOP);
+        var reason = Generators.letterStrings(3, 30).next();
+        failure.set(new IllegalStateException(reason));
+
+        watch.check();
+
+        var failedChecks = warnings(WARN.SELF_WATCH_CHECK_FAILED.resolveIdentifierString());
+        failure.set(null);
+        heartbeat.stamp();
+        advance(RuntimeSelfWatch.THRESHOLD.plus(Duration.ofSeconds(1)));
+        watch.check();
+
+        assertAll(
+                () -> assertEquals(1, failedChecks, "one WARN must name the failed check"),
+                () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                        "The self-watch check failed, the next tick checks again"),
+                () -> assertEquals(1, lateWarnings(), "the check after the failure must dump as usual"));
     }
 
     @Test
