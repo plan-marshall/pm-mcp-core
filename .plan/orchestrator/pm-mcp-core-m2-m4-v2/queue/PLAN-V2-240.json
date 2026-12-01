@@ -1,11 +1,11 @@
 {
-  "id": "PLAN-V2-197",
-  "slug": "assembly-visible-worker-port-changes",
+  "id": "PLAN-V2-240",
+  "slug": "closeout-of-197-worker-port-changes",
   "workstream": "WS-06",
-  "status": "running",
+  "status": "staged",
   "lane": "runbook",
   "plan_marshall_plan_id": "",
   "pr": "",
   "landing": "",
-  "seq": 185
+  "seq": 228
 }
