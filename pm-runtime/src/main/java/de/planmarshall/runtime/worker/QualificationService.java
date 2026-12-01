@@ -48,7 +48,7 @@ public final class QualificationService {
 
     /**
      * @param role            the role to grade
-     * @param workers         the narrow generation view that starts the workers of the role and its judge
+     * @param workers         the narrow generation view that starts the graded role's workers
      * @param ending          the supervisor's own end path, which a rotated warm worker leaves through
      * @param offers          the task protocol's offer port
      * @param worktrees       the item worktrees of the project's repository

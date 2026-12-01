@@ -38,7 +38,8 @@ import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
 
 /**
  * The grading adapter: it offers a corpus item to the configuration under test as a task of the task protocol, runs it in
- * the granted checkout through the supervisor, and hands the submitted answer back to the grading engine (Model Work
+ * the granted checkout through the generations the run starts, and hands the task's result back to the grading engine: the
+ * submitted answer, or the closing reason of a task that ended without one (Model Work
  * § Grading; § Launch Contract; ADR {@code core-role/004}).
  * <p>
  * A fresh form starts one supervisor worker per item. A warm form keeps one supervised worker for the items it serves in

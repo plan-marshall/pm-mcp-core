@@ -81,8 +81,9 @@ removed.
   as it was, and a checkout outside the project root leaves the item ungraded instead of aborting the run.
 * The assembly's `ItemWorktrees` implementation returns a checkout inside the project root and removes it in `release`;
   the port's two operations are both mandatory.
-* A warm run owns one checkout at a time for a writer role; the rotation releases the ended worker's checkout before the
-  replacement's start.
+* A warm run holds the next item's checkout beside the ended worker's for a moment and hands a shared checkout over
+  instead of removing it; a warm run of a reader-class role owns no checkout of its own, because it runs none. The
+  rotation releases the ended worker's checkout unless the replacement keeps it.
 * The `WorkerCalls.answerDelivered` of ADR `runtime-worker/012` now names the task the hold keeps; a stray, late or
   wrong-task answer arms nothing.
 
