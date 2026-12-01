@@ -30,6 +30,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -428,7 +429,7 @@ class IconStoreTest {
         var index = base.resolve("icons").resolve("index.json");
         Files.writeString(index, "{\"format_version\":1,\"entries\":{}}", StandardCharsets.UTF_8);
         Files.setPosixFilePermissions(index, Set.of());
-        org.junit.jupiter.api.Assumptions.assumeFalse(Files.isReadable(index),
+        Assumptions.assumeFalse(Files.isReadable(index),
                 "the process cannot read the index");
 
         store.recover();
