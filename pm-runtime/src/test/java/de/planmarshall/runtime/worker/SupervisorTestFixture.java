@@ -33,6 +33,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.function.Consumer;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import org.easymock.Capture;
@@ -124,6 +125,15 @@ final class SupervisorTestFixture {
 
     /** The failure the starter raises instead of answering; a test drives a start path that throws. */
     RuntimeException startFailure;
+
+    /** The failure the starter's refusal write raises; a test drives a refusal the runner cannot record. */
+    RuntimeException refusalFailure;
+
+    /** The failure the harness verifier raises while it reads the executable; a test drives a verification that throws. */
+    RuntimeException verifyFailure;
+
+    /** Called when the starter answers a started job, before the supervisor registers it; a test drains mid-batch. */
+    Consumer<WorkerStart> startHook;
 
     /** The failure the starter's cancel raises; a test drives an end path that throws. */
     RuntimeException cancelFailure;
@@ -258,8 +268,12 @@ final class SupervisorTestFixture {
                     new HarnessEnrolment.UsageReport(HarnessEnrolment.UsageSource.DECLARED, Map.of()), Map.of(),
                     Map.of()));
         }
-        var verifier = new HarnessVerifier(store, file -> executableDigest,
-                (file, argv, pattern) -> Optional.of(probedVersion), (evidence, file) -> evidencePasses, eventSink, clock);
+        var verifier = new HarnessVerifier(store, file -> {
+            if (verifyFailure != null) {
+                throw verifyFailure;
+            }
+            return executableDigest;
+        }, (file, argv, pattern) -> Optional.of(probedVersion), (evidence, file) -> evidencePasses, eventSink, clock);
         return new SupervisorEnvironment(project, enrolment, base, base.resolve("home"), base.resolve("runtime"),
                 base.resolve("run").resolve("pm.sock"), SHIM, skillSource, profile, verifier, new LaunchComposer(),
                 starter, stateWriter, jobTokens, slots, protocol, eventSink, clock, timers,
@@ -371,11 +385,17 @@ final class SupervisorTestFixture {
             if (refuseStart) {
                 return new JobRunner.StartResult.Refused(refusalReason);
             }
+            if (startHook != null) {
+                startHook.accept(request);
+            }
             return new JobRunner.StartResult.Started(JobId.parse(request.launch().generationId()).orElseThrow());
         }).anyTimes();
         expect(mock.refuseWorker(anyObject(WorkerStart.Refusal.class))).andAnswer(() -> {
             var refusal = (WorkerStart.Refusal) getCurrentArguments()[0];
             refusals.add(refusal);
+            if (refusalFailure != null) {
+                throw refusalFailure;
+            }
             return JobId.parse(refusal.generationId()).orElseThrow();
         }).anyTimes();
         expect(mock.cancel(anyObject(JobId.class), anyObject(JobRunner.CancelCause.class))).andAnswer(() -> {
