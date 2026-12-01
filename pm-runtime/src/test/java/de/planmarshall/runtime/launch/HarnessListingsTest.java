@@ -98,6 +98,14 @@ class HarnessListingsTest {
     }
 
     @Test
+    @DisplayName("a missing row keeps the scan's harness-id order")
+    void missingRowKeepsTheOrder() {
+        var list = HarnessListings.of(scanMissing(AAA_ID), Map.of(AAA_ID, enrolment(VERSION, complete())), false);
+
+        assertEquals(List.of(AAA_ID, BBB_ID), list.harnessIds(), "the rows stay in harness-id order");
+    }
+
+    @Test
     @DisplayName("an unreadable store shows the refusal at every row")
     void unreadableStoreShowsTheRefusalAtEveryRow() {
         var list = HarnessListings.of(scan(), Map.of(AAA_ID, enrolment(VERSION, complete())), true);

@@ -13,6 +13,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -43,7 +44,7 @@ class VerificationRecordTest {
     private static final String RECORD = """
             {
               "format_version": 1,
-              "client_id": "acme-cli",
+              "harness_id": "acme-cli",
               "profile_schema_version": 1,
               "profile_digest": "%1$s",
               "verified_at": "%2$s",
@@ -117,7 +118,9 @@ class VerificationRecordTest {
     @Test
     @DisplayName("a record with the old client_id member is read as before")
     void legacyClientIdIsRead() {
-        var parsed = VerificationRecord.read(RECORD.getBytes(UTF_8), "record");
+        var bytes = RECORD.replace("\"harness_id\"", "\"client_id\"").getBytes(UTF_8);
+
+        var parsed = VerificationRecord.read(bytes, "record");
 
         assertEquals("acme-cli", parsed.harnessId(), "The old member is read as the harness id");
     }
@@ -125,17 +128,30 @@ class VerificationRecordTest {
     @Test
     @DisplayName("a record with the new harness_id member is read")
     void harnessIdIsRead() {
-        var bytes = RECORD.replace("\"client_id\"", "\"harness_id\"").getBytes(UTF_8);
-
-        var parsed = VerificationRecord.read(bytes, "record");
+        var parsed = VerificationRecord.read(RECORD.getBytes(UTF_8), "record");
 
         assertEquals("acme-cli", parsed.harnessId(), "The new member is read as the harness id");
     }
 
     @Test
+    @DisplayName("a record with neither id member points at the canonical member")
+    void neitherIdMemberPointsAtTheCanonicalMember() {
+        var bytes = RECORD.replace("\"harness_id\": \"acme-cli\",", "").getBytes(UTF_8);
+
+        var refusal = assertThrows(ProfileRefusal.class, () -> VerificationRecord.read(bytes, "record"),
+                "a record without an id member is refused");
+
+        assertAll(
+                () -> assertEquals("/harness_id", refusal.pointer(),
+                        "the refusal points at the canonical member"),
+                () -> assertTrue(refusal.getMessage().contains("client_id"),
+                        "the message names the former spelling"));
+    }
+
+    @Test
     @DisplayName("a record that carries both id members is refused")
     void bothIdMembersRefused() {
-        var bytes = RECORD.replace("\"client_id\": \"acme-cli\",",
+        var bytes = RECORD.replace("\"harness_id\": \"acme-cli\",",
                 "\"harness_id\": \"acme-cli\", \"client_id\": \"acme-cli\",").getBytes(UTF_8);
 
         var refusal = assertThrows(ProfileRefusal.class, () -> VerificationRecord.read(bytes, "record"),

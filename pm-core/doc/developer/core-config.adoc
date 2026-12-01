@@ -32,7 +32,7 @@ writes and that everything else only reads:
 The package never reads a file for a fact another package owns: the role package reads the assignments through
 `RoleEnvironment`, the model catalogue through the same port; no production implementation of the port exists in this
 repository. The package names no provider
-and no harness beyond the client-id grammar; the machine's provider defaults live in the runtime
+and no harness beyond the harness-id grammar; the machine's provider defaults live in the runtime
 (link:../../../pm-runtime/doc/developer/runtime-config.adoc[`runtime.config`]), because `pm-core` stays
 provider-neutral (its architecture guard).
 
@@ -112,7 +112,7 @@ advisory beside it.
 `RoleAssignmentValidation` is what `roles.write` runs first: the harness is enrolled and worker-eligible, the profile runs
 the role's class, the model is allowed by the effective catalogue and the effort is one the harness accepts — for the
 role's own values and for its escalation, with the reason of the validation table. Its lookups are
-`RoleAssignmentValidation.Facts`: the profile and the enrolment of a harness by client id, and the effective model
+`RoleAssignmentValidation.Facts`: the profile and the enrolment of a harness by harness id, and the effective model
 catalogue, `@Nullable` because a machine may have none yet; a value written while no catalogue exists is refused
 `model_not_allowed`, as a model the catalogue does not allow is. The steward never appears in the
 proposal, and `model_not_allowed` never applies to it: its configuration comes from the machine's default harness and
