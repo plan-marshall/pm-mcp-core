@@ -33,7 +33,7 @@ _Not taken_ at refine; the reason is not recorded.
 == Consequences
 
 * *Breaking for the assembly in `plan-marshall-mcp`*: the canonical constructor of `PlanFacts` loses `recipeId` and gains `axes`, `overrides` and `declarations`; `PlanFacts.RECIPE_ID_FACT` is removed; a rule file over `merge.auto_merge` or `recipe_id` is refused; `CompositionEvent` has the member `OVERRIDE`, which an exhaustive switch over the events must handle. Pre-1.0, no compatibility form is kept.
-* The caller reads the three levels and `overrides.json` and builds the facts; writing the machine's and the project's values and the plan's overrides is the work of `machine-onboarding-unit` and `plan-and-epic-control`.
+* The caller reads the three levels and `overrides.json` and builds the facts; writing the machine's and the project's values and the plan's overrides is the work of the `plan-marshall-mcp` assembly and `plan-and-epic-control`.
 * A rule over a new declaration needs only the declaration in the variant's compiled schema (ADR link:../workflow-verify/028-axis-variant-declarations-as-enum-values.adoc[workflow-verify 028]); `PlanFacts.Axis.declarationNames()` registers it.
 
 == Source

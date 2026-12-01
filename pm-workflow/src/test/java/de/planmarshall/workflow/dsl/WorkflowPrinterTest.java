@@ -283,6 +283,18 @@ class WorkflowPrinterTest {
                 () -> assertEquals(printed, WorkflowPrinter.print(reparsed), "the printer must be canonical"));
     }
 
+    @Test
+    @DisplayName("prints a non-empty enum-list default that reads back")
+    void printsANonEmptyEnumListDefault() {
+        var source = WITH_INPUTS.replace("input_default: []", "input_default: [a,b]");
+        var definition = parse("demo.inputs.pmwf", source);
+        var printed = WorkflowPrinter.print(definition);
+        var reparsed = parse("demo.inputs.pmwf", printed);
+
+        assertEquals(parse("demo.inputs.pmwf", source), reparsed,
+                "the printed list default reads back");
+    }
+
     private static WorkflowDefinition parse(String resource, String source) {
         return parse(resource, source, UnitOrigin.DEFAULT);
     }

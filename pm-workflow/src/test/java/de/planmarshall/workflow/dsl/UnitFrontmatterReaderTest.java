@@ -676,6 +676,17 @@ class UnitFrontmatterReaderTest {
         }
 
         @Test
+        @DisplayName("reads a non-empty list default of an enum list input")
+        void readsANonEmptyListDefault() {
+            var result = read(unit(appended("input: notes", "input_type: list<enum[a|B]>",
+                    "input_default: [a,B]")));
+
+            assertEquals(new CallValue.EnumList(List.of("a", "B")),
+                    result.frontmatter().inputs().getFirst().defaultValue(),
+                    "the non-empty list default is read");
+        }
+
+        @Test
         @DisplayName("reads the CRLF twin of a frontmatter with every input key as the same frontmatter")
         void readsTheCrlfTwin() {
             var lf = read(unit(WITH_INPUTS)).frontmatter();
@@ -742,6 +753,8 @@ class UnitFrontmatterReaderTest {
                             List.of("reads_config: project..mode"), 10, 15),
                     Arguments.of("a configuration key with a reserved segment",
                             List.of("reads_config: project.state"), 10, 15),
+                    Arguments.of("a configuration key with a reserved first segment",
+                            List.of("reads_config: do.mode"), 10, 15),
                     Arguments.of("a configuration key in upper case",
                             List.of("reads_config: Project.mode"), 10, 15),
                     Arguments.of("a fact kind in upper case",

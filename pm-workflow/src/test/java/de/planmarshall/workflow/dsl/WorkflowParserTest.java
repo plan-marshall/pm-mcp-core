@@ -351,7 +351,7 @@ class WorkflowParserTest {
         }
 
         @Test
-        @DisplayName("sub-workflow: param types, result schema, phase inherit, task states and consult roles")
+        @DisplayName("sub-workflow: input types, result schema, phase inherit, task states and consult roles")
         void subWorkflowUnit() {
             var inputs = List.of(
                     input("push", new InputType.Enumeration(List.of("enabled", "disabled"))),

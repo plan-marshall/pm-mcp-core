@@ -42,9 +42,12 @@ same content produces the same bytes.
 
 == Consequences
 
-* The document never holds an unenrolled project or a day outside the window after any write, so a read needs no pruning.
+* The document never holds an unenrolled project or a day outside the window after any write. A read after the window
+  and before any write still holds the expired days, so the read does not rely on the prune: `Activity.actsInWindow(today)`
+  and `Snapshot.mostUsed(limit, today)` take the UTC day they are read at and count only the days inside the window, so a
+  stale document ranks no project by an expired act.
 * `Snapshot.mostUsed` and `Snapshot.recent` are pure over the window, with a total order (more acts, then the later act,
-  then the id), so two clients agree on a list.
+  then the id), so two clients agree on a list for the same day.
 * A new write surface must pass the `enrolled` set and the revision, or it cannot write.
 
 == Source

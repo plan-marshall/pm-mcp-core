@@ -46,9 +46,9 @@ link with one free text parameter (`choose`, primitive `scenario.note`).
 * A scenario can replay an operator wait deterministically; `ScenarioReplayRunnerTest` (nested class `Operator acts`)
   proves the act, the free parameter the primitive receives, the refusal of an unoffered link, and the byte-identical
   replay of the script twice.
-* The directives `operator_cli` and the worker faults stay refused with their work packages; a script that names them
-  still fails before it runs. `worker_wait` and `worker_do` still name `task-queue-and-protocol` in `REFUSED`; the
-  package that shipped did not implement them, and this package does not take them.
+* The directive `operator_cli` stays refused with its work package; a script that names it still fails before it runs.
+  `worker_wait` and `worker_do` run the protocol worker since ADR 009; the worker faults are the scenarios of
+  link:010-worker-faults-apply-the-supervisors-facts.adoc[ADR 010].
 
 == Source
 

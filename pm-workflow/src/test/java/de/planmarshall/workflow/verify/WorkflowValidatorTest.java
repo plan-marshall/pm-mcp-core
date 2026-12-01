@@ -142,6 +142,8 @@ class WorkflowValidatorTest {
                     VerificationRule.ABORT_TERMINAL_TARGETING, "abort-epic-wrong-source.pmwf"),
             new Check("Rule 3: epic.aborted is targeted by at most one transition",
                     VerificationRule.ABORT_TERMINAL_TARGETING, "abort-epic-twice.pmwf"),
+            new Check("Rule 3: every abort terminal declares the outcome id aborted",
+                    VerificationRule.ABORT_TERMINAL_TARGETING, "abort-terminal-outcome.pmwf"),
             new Check("Rule 3: no transition targets a condition kind or a reserved state id",
                     VerificationRule.TARGET_NOT_RESERVED, "reserved-target.pmwf"),
             new Check("Rule 3: every state has a path to a terminal state",

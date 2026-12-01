@@ -2966,7 +2966,7 @@ a write with the same content produces the same bytes.
 
 A favourite is set, moved or removed by writing the whole ordered list (`setFavourites`), so the operator's order is the
 document's order and never a derived one. `recordActivity` counts one act on the UTC day of the store's clock, and a
-`Snapshot` answers `mostUsed(limit)` and `recent(limit)` from the window: a tie in `mostUsed` goes to the more recent act,
+`Snapshot` answers `mostUsed(limit, today)` and `recent(limit)` from the window: a tie in `mostUsed` goes to the more recent act,
 and then to the project id, so the order is total and repeatable.
 
 *Invariants*: the window is the compiled `ACTIVITY_WINDOW_DAYS` (30), so a day older than `today - 29` is dropped by the

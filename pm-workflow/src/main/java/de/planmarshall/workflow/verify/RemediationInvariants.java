@@ -204,6 +204,10 @@ final class RemediationInvariants {
         } else if (!type.equals(param.type())) {
             context.report(id, unitId, param.location(), "the input '%s' is not declared as %s"
                     .formatted(param.name(), describe(type)));
+        } else if ((RETRY_BUDGET.equals(param.name()) || FIX_BUDGET.equals(param.name()))
+                && (!param.required() || param.defaultValue() != null)) {
+            context.report(id, unitId, param.location(),
+                    "the input '%s' is a budget and must be a required, call-bound value".formatted(param.name()));
         }
     }
 

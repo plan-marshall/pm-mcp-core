@@ -293,6 +293,11 @@ public final class UnitFrontmatterReader {
                     : text;
         }
 
+        /** @return whether the value is a bracketed list, the form an {@code input_default} of a list may take */
+        private static boolean isBracketedList(String raw) {
+            return raw.length() >= 2 && raw.charAt(0) == '[' && raw.charAt(raw.length() - 1) == ']';
+        }
+
         private static void requireOpening(String text) {
             if (!DELIMITER.equals(text)) {
                 throw new Refusal(1, 1, "the unit does not open with its frontmatter, a line '---'");
@@ -332,7 +337,7 @@ public final class UnitFrontmatterReader {
                 throw new Refusal(number, colon + 2, "the key '%s' is not followed by ': '".formatted(echo(key)));
             } else {
                 column = colon + 3;
-                value = KEY_INPUT_DEFAULT.equals(key) && "[]".equals(rest.substring(1)) ? "[]"
+                value = KEY_INPUT_DEFAULT.equals(key) && isBracketedList(rest.substring(1)) ? rest.substring(1)
                         : value(rest.substring(1), number, column);
             }
             field(key, value, number, column);
@@ -585,7 +590,8 @@ public final class UnitFrontmatterReader {
                     throw new Refusal(number, column,
                             "the configuration key '%s' is no dotted key of identifier segments".formatted(echo(value)));
                 }
-                if (index > 0 && WorkflowParser.RESERVED_KEYWORDS.contains(segment)) {
+                if ((index > 0 || !WorkflowParser.CONFIG_KEY_STEMS.contains(segment))
+                        && WorkflowParser.RESERVED_KEYWORDS.contains(segment)) {
                     throw new Refusal(number, column,
                             "the configuration key '%s' names the reserved keyword '%s'".formatted(echo(value),
                                     segment));
@@ -786,8 +792,8 @@ public final class UnitFrontmatterReader {
         /** Reads an {@code input_default} and refuses one outside the input's type. */
         private static CallValue inputDefault(Input input, String value, int number, int column) {
             CallValue parsed;
-            if ("[]".equals(value)) {
-                parsed = new CallValue.EnumList(List.of());
+            if (value.startsWith("[") && value.endsWith("]")) {
+                parsed = new CallValue.EnumList(enumListDefault(value, number, column));
             } else if (INTEGER.matcher(value).matches()) {
                 try {
                     parsed = new CallValue.IntValue(Integer.parseInt(value));
@@ -799,13 +805,39 @@ public final class UnitFrontmatterReader {
                 parsed = new CallValue.EnumValue(value);
             } else {
                 throw new Refusal(number, column,
-                        "the input_default '%s' is no enum value, no integer and no '[]'".formatted(echo(value)));
+                        "the input_default '%s' is no enum value, no integer and no '[...]' list"
+                                .formatted(echo(value)));
             }
             if (!fits(input.type, parsed)) {
                 throw new Refusal(number, column, "the input_default '%s' is outside the type %s of the input '%s'"
-                        .formatted(echo(value), input.type.sourceText(), input.name));
+                        .formatted(echo(value), echo(input.type.sourceText()), input.name));
             }
             return parsed;
+        }
+
+        /**
+         * @param value  the bracketed list, {@code []} or a comma-separated list of enum values
+         * @return the values, none twice
+         */
+        private static List<String> enumListDefault(String value, int number, int column) {
+            var inner = value.substring(1, value.length() - 1);
+            if (inner.isEmpty()) {
+                return List.of();
+            }
+            var values = new ArrayList<String>();
+            for (var element : inner.split(",", -1)) {
+                var trimmed = element.trim();
+                if (!ENUM_VALUE.matcher(trimmed).matches()) {
+                    throw new Refusal(number, column,
+                            "the input_default '%s' is no list of enum values".formatted(echo(value)));
+                }
+                if (values.contains(trimmed)) {
+                    throw new Refusal(number, column,
+                            "the input_default '%s' repeats the value '%s'".formatted(echo(value), echo(trimmed)));
+                }
+                values.add(trimmed);
+            }
+            return values;
         }
 
         /** @return whether a literal value is compatible with the input type */

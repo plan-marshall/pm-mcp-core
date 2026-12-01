@@ -778,7 +778,7 @@ class PlanInstanceHeaderTest {
 
         /**
          * The pinned drifts: {@code BoundArgument.Source} carries no {@code override} and {@code UnitOrigin} no
-         * {@code machine}; {@code machine-onboarding-unit} builds them (tasks 12 and 1).
+         * {@code machine}; the {@code plan-marshall-mcp} assembly builds them (tasks 12 and 1).
          */
         @Test
         @DisplayName("the other wire names equal their files, with two named drifts pinned")
@@ -796,11 +796,11 @@ class PlanInstanceHeaderTest {
                     () -> assertEquals(Optional.of(PrunedElement.Kind.CALL),
                             PrunedElement.Kind.fromWireName("call"), "a call kind should read back"),
                     () -> assertEquals(List.of("file-only:override"), closedSetDiffs(fileArgumentSources(), sources),
-                            "the source drift is pinned to machine-onboarding-unit"),
+                            "the source drift is pinned to the assembly"),
                     () -> assertEquals(fileLanes(), lanes, "the lanes should equal the file's"),
                     () -> assertEquals(filePostures(), postures, "the postures should equal the file's"),
                     () -> assertEquals(List.of("file-only:machine"), closedSetDiffs(fileUnitOrigins(), origins),
-                            "the origin drift is pinned to machine-onboarding-unit"),
+                            "the origin drift is pinned to the assembly"),
                     () -> assertEquals(Optional.of(PrunedElement.Kind.POLICY_ACTION),
                             PrunedElement.Kind.fromWireName("policy_action"), "a policy action kind should read back"),
                     () -> assertEquals(Optional.empty(), BoundArgument.Source.fromWireName("operator"),

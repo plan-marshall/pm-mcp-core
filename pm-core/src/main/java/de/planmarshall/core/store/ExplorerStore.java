@@ -86,9 +86,16 @@ public final class ExplorerStore {
             }
         }
 
-        /** @return the number of acts the window holds */
-        public long actsInWindow() {
-            return days.values().stream().mapToLong(Long::longValue).sum();
+        /**
+         * @param today the UTC day the window is counted back from
+         * @return the number of acts the window holds; the days before the window and after {@code today} are excluded
+         */
+        public long actsInWindow(LocalDate today) {
+            var oldest = today.minusDays(ACTIVITY_WINDOW_DAYS - 1L).toString();
+            var newest = today.toString();
+            return days.entrySet().stream()
+                    .filter(entry -> entry.getKey().compareTo(oldest) >= 0 && entry.getKey().compareTo(newest) <= 0)
+                    .mapToLong(Map.Entry::getValue).sum();
         }
 
         private static void requireDay(String day, long count) {
@@ -124,12 +131,13 @@ public final class ExplorerStore {
 
         /**
          * @param limit how many projects to name
+         * @param today the UTC day the activity window is counted back from
          * @return the projects the operator used most within the window, the most used first; a tie goes to the more
          *         recent act, then to the project id
          */
-        public List<String> mostUsed(int limit) {
+        public List<String> mostUsed(int limit, LocalDate today) {
             Comparator<Map.Entry<String, Activity>> order = Comparator
-                    .comparingLong((Map.Entry<String, Activity> entry) -> entry.getValue().actsInWindow())
+                    .comparingLong((Map.Entry<String, Activity> entry) -> entry.getValue().actsInWindow(today))
                     .reversed()
                     .thenComparing((Map.Entry<String, Activity> entry) -> entry.getValue().lastAt(),
                             Comparator.reverseOrder())
@@ -215,6 +223,10 @@ public final class ExplorerStore {
     public void setFavourites(List<String> favourites, Set<String> enrolled, long revision) {
         Objects.requireNonNull(favourites, "favourites");
         Objects.requireNonNull(enrolled, "enrolled");
+        if (enrolled.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "An empty enrolled set is refused: it would wipe every favourite and act");
+        }
         var unique = new LinkedHashSet<String>();
         for (var projectId : favourites) {
             requireProjectId(projectId);

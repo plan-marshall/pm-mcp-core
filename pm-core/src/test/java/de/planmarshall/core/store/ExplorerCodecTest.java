@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.nio.file.Path;
+import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -46,7 +47,8 @@ class ExplorerCodecTest {
                 () -> assertEquals(1L, snapshot.revision(), "The document's revision is read"),
                 () -> assertEquals(List.of("pm-core"), snapshot.favourites(),
                         "The favourites are read in order"),
-                () -> assertEquals(1L, snapshot.activity().get("pm-core").actsInWindow(),
+                () -> assertEquals(1L,
+                        snapshot.activity().get("pm-core").actsInWindow(LocalDate.parse("2026-11-18")),
                         "The activity's day is read"));
     }
 

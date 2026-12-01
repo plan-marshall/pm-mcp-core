@@ -41,8 +41,15 @@ public record ConfigKeyRegistry(Map<String, ConfigKey> keys) {
     public ConfigKeyRegistry {
         Objects.requireNonNull(keys, "keys");
         var copy = new LinkedHashMap<String, ConfigKey>();
-        keys.forEach((key, value) -> copy.put(Objects.requireNonNull(key, "key"),
-                Objects.requireNonNull(value, "value")));
+        keys.forEach((key, value) -> {
+            Objects.requireNonNull(key, "key");
+            Objects.requireNonNull(value, "value");
+            if (!key.equals(value.key())) {
+                throw new IllegalArgumentException("the registry key '%s' differs from the key '%s' of its value"
+                        .formatted(key, value.key()));
+            }
+            copy.put(key, value);
+        });
         keys = Collections.unmodifiableMap(copy);
     }
 

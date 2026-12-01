@@ -16,6 +16,7 @@ import static org.easymock.EasyMock.replay;
 
 import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.store.LockKey;
+import lombok.experimental.UtilityClass;
 
 /**
  * The EasyMock doubles of the lock seam (ADR 026: a factory that returns an EasyMock mock is not a hand-written double).
@@ -25,10 +26,8 @@ import de.planmarshall.core.store.LockKey;
  *
  * @since 0.1
  */
+@UtilityClass
 public final class LockDoubles {
-
-    private LockDoubles() {
-    }
 
     /**
      * @return a lock transaction that holds every key

@@ -23,9 +23,9 @@ The package owns four things:
   project profile;
 * the *record* of the profile values the stages `isolation`, `egress` and `usage` of the profile verification settle.
 
-The stages themselves, the scan, the login probe, the enrolment and the writing of the sets are other packages'
-(`machine-onboarding-unit`, `worker-launch`, `job-confinement-and-environment`). This package reads the sets and reports
-the state it found.
+The stages themselves, the scan, the login probe, the enrolment and the writing of the sets belong to the assembly
+(`plan-marshall-mcp`) and to the packages `worker-launch` and `job-confinement-and-environment`; see the `PM-CFG`
+requirements in `doc/Traceability.adoc`. This package reads the sets and reports the state it found.
 
 Specification:
 link:{spec}/harness-profiles/01-profile-schema.adoc[Harness Profiles § Normative Harness Profile JSON Schema],

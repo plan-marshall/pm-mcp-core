@@ -18,9 +18,9 @@ import de.planmarshall.core.profile.EnrolledHarness;
  * profiles and the enrolment, the effective model catalogue, the assignment stores, the plan's override, the project's
  * skills, the weights identity, the machine configuration and the default assignment.
  * <p>
- * The assignment stores, the plan's {@code overrides.json} and the model catalogues are written by the onboarding
- * ({@code machine-onboarding-unit}, {@code project-onboarding-unit}) and by {@code plan-and-epic-control}; this package
- * only reads them, through this port, and its tests read them through fixture stores. Every method is called afresh at
+ * The assignment stores, the plan's {@code overrides.json} and the model catalogues are written by the assembly
+ * ({@code plan-marshall-mcp}) and by the packages {@code project-onboarding-unit} and {@code plan-and-epic-control}; this
+ * package only reads them, through this port, and its tests read them through fixture stores. Every method is called afresh at
  * every composition, task creation and offer ({@link RoleCatalog}), so a changed store applies to the next read.
  * <p>
  * The implementation belongs to the assembly or the runtime that wires the package; no class of this package reads a

@@ -75,12 +75,13 @@ import org.jspecify.annotations.Nullable;
  * prunes that read the plan's change hold from {@code realized} on only. The header's {@code plan_facts_digest} and
  * {@code realized_footprint_digest} are computed from the facts the composition read.
  * <p>
- * A caller that names what the project provides has the bound landing variant of the {@code start} composition
- * validated before anything is composed ({@link LandingVariantValidation}), and a variant that does not fit the project
- * is refused with the reason; a caller with no project known composes without that check. The check belongs to the
- * start of a plan only: every later composition of the plan, whatever its event, keeps the variant the start admitted,
- * so a project that changed since, such as a base branch protected after the plan began, refuses none of them (ADR
- * {@code workflow-plan/021}).
+ * A caller that names what the project provides has the bound landing variant validated before anything is composed
+ * ({@link LandingVariantValidation}), and a variant that does not fit the project is refused with the reason; a caller
+ * with no project known composes without that check. The check runs for every composition event that can change the
+ * landing variant — {@code start}, {@code outline}, {@code realized}, {@code override} and {@code config_adopted} —
+ * and is skipped for the events that cannot ({@code waiver}, {@code replan}, {@code plan}, {@code empty_harvest} and
+ * {@code fallback}), so an override or an adopted configuration that binds a variant onto a protected base branch is
+ * refused while a post-run form is not (ADR {@code workflow-plan/021}).
  * <p>
  * The version is kept only if it passes every check, and is otherwise refused as a {@link CompositionResult.Refused}
  * value, the version in force staying:
@@ -148,9 +149,17 @@ public final class PlanInstanceComposer {
         this.clock = Objects.requireNonNull(clock, "clock");
     }
 
+    /**
+     * The composition events that cannot change the landing variant: they carry no override of the {@code LANDING} axis
+     * and adopt no configuration that could. Every other event runs the landing check, so an {@code override} or
+     * {@code config_adopted} that binds a variant onto a protected base branch is refused.
+     */
+    private static final Set<CompositionEvent> LANDING_IMMUNE = Set.of(CompositionEvent.WAIVER,
+            CompositionEvent.REPLAN, CompositionEvent.PLAN, CompositionEvent.EMPTY_HARVEST, CompositionEvent.FALLBACK);
+
     private static @Nullable String landingViolation(PlanFacts facts, LandingVariantValidation.@Nullable Project project,
             CompositionEvent event) {
-        if (project == null || event != CompositionEvent.START) {
+        if (project == null || LANDING_IMMUNE.contains(event)) {
             return null;
         }
         var landing = facts.bound(PlanFacts.Axis.LANDING).variant();
@@ -177,13 +186,13 @@ public final class PlanInstanceComposer {
     }
 
     /**
-     * Composes and verifies the version the request asks for, validating the bound landing variant of a {@code start}
-     * composition against the project where one is known (Workflow DSL § Plan Behaviour Axes, item 3); a composition of
-     * any other event is not landing-checked.
+     * Composes and verifies the version the request asks for, validating the bound landing variant against the project
+     * where one is known (Workflow DSL § Plan Behaviour Axes, item 3); the check runs for the events that can change the
+     * variant and is skipped for the ones that cannot ({@link #LANDING_IMMUNE}).
      *
      * @param request what the composition reads
-     * @param project what the project provides for the landing check of the {@code start} composition; {@code null}
-     *                where no project is known, which composes without the check
+     * @param project what the project provides for the landing check; {@code null} where no project is known, which
+     *                composes without the check
      * @return the composed version, or its refusal
      * @throws NullPointerException if the request is {@code null}
      */
