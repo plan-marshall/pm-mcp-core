@@ -88,12 +88,13 @@ A start is one ordered decision, and each step can decline it. The order is the 
 . `StartGuard.holds(role, harness)` — a held guard declines every request of the call with `ROLE_GUARD_HELD`.
 . `EligibilityGate.admits(role, harness)` — a harness whose verification record does not establish the role's claims
   declines every request with `HARNESS_INELIGIBLE`.
-. The supervisor's drain check — a request whose turn comes after the drain began declines with `STOPPED_ADMITTING`
-  before it claims a slot, verifies, composes or counts, so a drain that begins mid-batch costs no work and no start
-  failure. The check after the spacing wait stays, and covers a drain that begins during that wait.
 . The role's form and `count` — a `fresh` role admits one worker per queued task, a `warm` role one worker per working
   directory, never more than `count` workers of that form at once. Requests beyond the role's room are not attempted and
   have no outcome.
+. The supervisor's drain check — each request of that selection tests `admitting` at its head, and a request whose turn
+  comes after the drain began declines with `STOPPED_ADMITTING` before it claims a slot, verifies, composes or counts,
+  so a drain that begins mid-batch costs no work and no start failure. The check after the spacing wait stays, and
+  covers a drain that begins during that wait.
 . `ModelSlots.claim` — an admission that grants no lease (queued or deferred, including the second writer worker of a
   plan) declines the start with `NO_MODEL_SLOT` and withdraws the place the claim queued, so a phantom request cannot be
   admitted later; the task stays queued.
