@@ -49,9 +49,10 @@ library, the `de.cuioss.tools.concurrent` classes of the existing dependency car
    the specification's divergence is placed as
    `[previous observation, previous observation + divergence]`, and the span records the observation instant as well,
    so a consumer that subtracts it can tell whether the whole observation interval reaches into a window rather than
-   only whether the divergence does. The subtraction keys on that interval, so a span whose interval reaches into the
-   window is subtracted in full and awake time the interval does not cover is untouched. The ledger holds the newest 64
-   spans, oldest first, in memory only; the bound is a compiled constant of `SleepSpanObserver`.
+   only whether the divergence does. The subtraction is a scalar over the window's wall idle — the whole divergence,
+   capped by the wall idle — so it may also mask awake time the interval does not cover, but it never adds. The ledger
+   holds the newest 64 spans, oldest first, in memory only; the bound is a compiled constant of
+   `SleepSpanObserver`.
 6. *The stalled hold counts awake time from the scope's progress through the `ProgressAwakeClock` seam.* The workflow
    engine stamps the running runtime's awake clock into the seam at every progress
    (`WorkflowEngine.initialStatus`, `composeOperatorEvent` and `persisted()`), before the caller's transaction commits;

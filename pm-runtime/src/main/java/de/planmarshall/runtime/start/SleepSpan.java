@@ -33,7 +33,8 @@ import java.util.Objects;
  */
 public record SleepSpan(Instant start, Duration duration, Instant observedAt) {
 
-    /** @throws NullPointerException if a component is {@code null}; a duration that is not positive is refused */
+    /** @throws NullPointerException if a component is {@code null}; a duration that is not positive, or an observation
+     *         instant before the start, is refused */
     public SleepSpan {
         Objects.requireNonNull(start, "start");
         Objects.requireNonNull(duration, "duration");
@@ -47,9 +48,8 @@ public record SleepSpan(Instant start, Duration duration, Instant observedAt) {
     }
 
     /**
-     * A span whose observation interval is not recorded, ending at its divergence. This is a test convenience, kept
-     * package-private so production code never narrows the interval to the divergence; the observer always records the
-     * observation instant.
+     * A span whose observation interval is not recorded, ending at its divergence. This is a test convenience; the
+     * observer always records the observation instant.
      *
      * @param start    the instant the span is placed at
      * @param duration the divergence of the two clocks
