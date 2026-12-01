@@ -17,6 +17,8 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -184,18 +186,20 @@ public final class RuntimeSelfWatch {
 
     /**
      * Runs one watchdog check by hand, for a test that drives the awake clock itself. A stopped watchdog checks nothing.
-     * A heartbeat whose check throws is logged and the other heartbeats are still checked.
+     * A heartbeat whose check throws is logged and the other heartbeats are still checked: the failure is received by
+     * the future's handler without a catch clause, as in {@link PeriodicSweep#scheduledRun()}.
      */
     void check() {
         if (!running.get()) {
             return;
         }
         for (var heartbeat : active()) {
-            try {
-                heartbeat.check().ifPresent(this::dump);
-            } catch (RuntimeException e) {
-                LOGGER.warn(e, WARN.SELF_WATCH_CHECK_FAILED, e);
-            }
+            CompletableFuture.runAsync(() -> heartbeat.check().ifPresent(this::dump), Runnable::run)
+                    .exceptionally(thrown -> {
+                        var cause = cause(thrown);
+                        LOGGER.warn(cause, WARN.SELF_WATCH_CHECK_FAILED, cause);
+                        return null;
+                    });
         }
     }
 
@@ -266,11 +270,12 @@ public final class RuntimeSelfWatch {
         LOGGER.warn(WARN.SELF_WATCH_HEARTBEAT_LATE, snapshot.name(), snapshot.age().toMillis(),
                 lastThread == null ? "<never stamped>" : lastThread,
                 gaps.p50().toMillis(), gaps.p95().toMillis(), gaps.p99().toMillis(), gaps.sampleCount(),
-                System.lineSeparator() + threadDump());
+                threadDump());
     }
 
+    /** @return the dump of every thread's stack, each entry on its own line, opened by a line separator */
     private static String threadDump() {
-        var dump = new StringBuilder();
+        var dump = new StringBuilder(System.lineSeparator());
         Thread.getAllStackTraces().entrySet().stream()
                 .sorted(Comparator.comparing(entry -> entry.getKey().getName()))
                 .forEach(entry -> {
@@ -282,6 +287,10 @@ public final class RuntimeSelfWatch {
                     }
                 });
         return dump.toString();
+    }
+
+    private static Throwable cause(Throwable thrown) {
+        return thrown instanceof CompletionException && thrown.getCause() != null ? thrown.getCause() : thrown;
     }
 
     /**

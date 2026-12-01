@@ -103,7 +103,7 @@ class RuntimeSelfWatchTest {
 
     @Test
     @DisplayName("a heartbeat past the threshold writes one WARN with the dump of the thread that stamped it")
-    void dumpsOnceWithTheThreadThatStamped() throws InterruptedException {
+    void dumpsOnceWithTheThreadThatStamped() throws Exception {
         var heartbeat = watch.heartbeat(HeartbeatName.DRIVE_LOOP);
         var held = new CountDownLatch(1);
         var stamped = new CountDownLatch(1);

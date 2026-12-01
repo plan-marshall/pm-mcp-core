@@ -179,15 +179,15 @@ class PeriodicSweepTest {
         var multipleFromTheFile = LimitProperties.read(RuntimeSelfWatch.LIMITS, RuntimeSelfWatch.MULTIPLE_KEY);
 
         assertAll(
-                () -> assertEquals(Duration.ofSeconds(60), RuntimeSelfWatch.THRESHOLD,
+                () -> assertEquals(RuntimeSelfWatch.THRESHOLD, Duration.ofSeconds(60),
                         "the heartbeat threshold must be 60 seconds"),
-                () -> assertEquals(thresholdFromTheFile, RuntimeSelfWatch.THRESHOLD,
+                () -> assertEquals(RuntimeSelfWatch.THRESHOLD, thresholdFromTheFile,
                         "the threshold must be the value of the properties file"),
                 () -> assertEquals(60L, multipleFromTheFile, "the sweep multiple must be 60"),
-                () -> assertEquals(thresholdFromTheFile.multipliedBy(multipleFromTheFile),
-                        RuntimeSelfWatch.SWEEP_PERIOD,
+                () -> assertEquals(
+                        RuntimeSelfWatch.SWEEP_PERIOD, thresholdFromTheFile.multipliedBy(multipleFromTheFile),
                         "the period must be the threshold times the multiple"),
-                () -> assertEquals(thresholdFromTheFile.dividedBy(2), RuntimeSelfWatch.TICK,
+                () -> assertEquals(RuntimeSelfWatch.TICK, thresholdFromTheFile.dividedBy(2),
                         "the tick must be half the threshold"));
     }
 
