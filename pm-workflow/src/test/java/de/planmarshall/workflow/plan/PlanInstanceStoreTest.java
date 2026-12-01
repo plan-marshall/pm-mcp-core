@@ -225,11 +225,8 @@ class PlanInstanceStoreTest {
                     .verified(composed.verified())
                     .build();
 
-            assertAll(
-                    () -> assertEquals(Optional.empty(), Optional.ofNullable(unmarked.verified()),
-                            "the value carries no composer mark"),
-                    () -> assertEquals(Optional.empty(), store.readVersion(1),
-                            "nothing was written for a version without its mark"));
+            assertEquals(Optional.empty(), Optional.ofNullable(unmarked.verified()),
+                    "the value carries no composer mark");
             try (var lock = new HoldingEverything()) {
                 var transaction = ScopeTransaction.open(lock, scope, event -> {
                     // no audit record is owed
@@ -247,6 +244,8 @@ class PlanInstanceStoreTest {
                 assertThrows(IllegalArgumentException.class,
                         () -> store.recordComposed(transaction, changedText, texts, changedRecord),
                         "a text the composer did not print is refused");
+                assertEquals(Optional.empty(), store.readVersion(1),
+                        "nothing was written for a version without its mark");
             }
         }
 

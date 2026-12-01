@@ -7,7 +7,7 @@ modification_date: 2026-10-21
 version: 0.1.0
 author: plan-marshall
 ---
-# A plan unit written for the composer tests, never copied from a unit of the product. The two lanes split at
+# A plan unit written for the composer tests, never copied from a unit of the product. The four lanes split at
 # init.ready: the deep lane enters refine.analyze, the light lane the light envelope outline.light, whose accepted
 # outline passes the light gate outline.light-gate; the gate's deep outcome, the light -> deep ratchet, enters
 # refine.analyze. Each lane calls the phases through its own call states — phases.plan and

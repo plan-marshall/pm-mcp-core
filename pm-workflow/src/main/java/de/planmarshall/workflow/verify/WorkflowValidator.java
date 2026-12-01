@@ -87,6 +87,12 @@ public final class WorkflowValidator {
      */
     private static final Set<String> ABORT_TERMINALS = Set.of("plan.aborted", "epic.aborted");
 
+    /**
+     * The outcome id every abort terminal declares. The engine's end phase keys on it
+     * ({@code WorkflowEngine.ended}), so a terminal of class failure with another id would end {@code completed}.
+     */
+    private static final String ABORTED_OUTCOME = "aborted";
+
     /*
      * The states the specification names for the firing model of Rule 9 (Workflow DSL, Static AST Verification
      * Rules, Rule 9 "Once per firing"). They are the only state ids the firing model names; every other opening is
@@ -271,6 +277,7 @@ public final class WorkflowValidator {
         }
         checkStartOrEntries(definition, violations);
         checkStopPointsOrExits(definition, violations);
+        checkAbortTerminalOutcome(definition, violations);
         checkExitsReached(definition, graph, violations);
         checkCalledUnitReturns(definition, violations);
         checkTypeFits(definition, violations);
@@ -1408,8 +1415,36 @@ public final class WorkflowValidator {
         }
     }
 
-    private static void checkReservedTargets(StateNode state, List<Violation> violations) {
-        for (var transition : UnitGraph.allTransitions(state.behavior())) {
+    /**
+     * Pins the outcome id of every abort terminal to {@code aborted}: the engine's end phase keys on it, so a terminal
+     * of class failure with another id would end {@code completed} where it ends {@code aborted}.
+     */
+    private static void checkAbortTerminalOutcome(WorkflowDefinition definition, List<Violation> violations) {
+        for (var state : definition.states().values()) {
+            if (!ABORT_TERMINALS.contains(state.id())) {
+                continue;
+            }
+            var outcome = state.terminalOutcome();
+            if (outcome == null) {
+                violations.add(Violation.builder()
+                        .rule(VerificationRule.ABORT_TERMINAL_TARGETING)
+                        .stateId(state.id())
+                        .location(state.location())
+                        .message("the abort terminal '%s' is no terminal state".formatted(state.id()))
+                        .build());
+            } else if (!ABORTED_OUTCOME.equals(outcome.id())) {
+                violations.add(Violation.builder()
+                        .rule(VerificationRule.ABORT_TERMINAL_TARGETING)
+                        .stateId(state.id())
+                        .location(state.location())
+                        .message("the abort terminal '%s' declares the outcome '%s', not '%s'"
+                                .formatted(state.id(), outcome.id(), ABORTED_OUTCOME))
+                        .build());
+            }
+        }
+    }
+
+    private static void checkReservedTargets(StateNode state, List<Violation> violations) {        for (var transition : UnitGraph.allTransitions(state.behavior())) {
             var target = transition.targetStateId();
             if (isReservedTarget(target)) {
                 violations.add(Violation.builder()
@@ -2953,7 +2988,7 @@ public final class WorkflowValidator {
     /**
      * Rule 11: every engine-chained cycle carries a cycle measure and every other cycle awaits an event. A unit with
      * more simple cycles than {@link UnitGraph#CYCLE_CAP} is refused as a whole instead of being searched to the end
-     * (ADR 041).
+     * (ADR 045).
      */
     private void checkCycleAwaitedEvent(WorkflowDefinition definition, List<Violation> violations) {
         var found = UnitGraph.findSimpleCycles(definition);

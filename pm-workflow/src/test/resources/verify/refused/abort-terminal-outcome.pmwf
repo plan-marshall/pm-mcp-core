@@ -1,0 +1,22 @@
+---
+name: verify.abort-outcome
+description: A unit written for the verifier tests.
+type: workflow
+icon: workflow.default
+modification_date: 2026-01-15
+version: 0.1.0
+author: plan-marshall
+---
+# expect: ABORT_TERMINAL_TARGETING state plan.aborted line 20
+workflow verify.abort-outcome version 1 format 1
+scope plan
+start verify.entry
+
+state verify.entry
+    auto test.prepare
+        done -> verify.done
+        skipped -> verify.done
+
+state plan.aborted terminal completed success
+
+state verify.done terminal done success

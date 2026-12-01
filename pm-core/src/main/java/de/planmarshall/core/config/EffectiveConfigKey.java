@@ -35,6 +35,14 @@ public record EffectiveConfigKey(String key, ConfigValueDomain domain, boolean h
      */
     static final Set<String> STEMS = Set.of("project", "workflow", "local-config");
 
+    /**
+     * @return the file stems a configuration key may name, the vocabulary the DSL's {@code config_key} exempts from the
+     *         reserved-keyword rule
+     */
+    public static Set<String> stems() {
+        return STEMS;
+    }
+
     private static final String DERIVED_STEM = "derived";
     private static final String WILDCARD = "*";
     private static final Pattern IDENTIFIER = Pattern.compile("[a-z][a-z0-9_-]*");

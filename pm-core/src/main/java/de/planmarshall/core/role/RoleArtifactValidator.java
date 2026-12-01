@@ -69,12 +69,15 @@ public final class RoleArtifactValidator {
     private static final String SKILL_SUFFIX = "/SKILL.md";
 
     /**
-     * The reserved keywords of the workflow language, the set the workflow verifier refuses as a role name
+     * The reserved keywords of the workflow language, the one set the specification's keyword list names
+     * ({@code workflow-dsl/01-grammar.adoc#dsl-reserved-keywords}) and the workflow verifier refuses as a role name
      * ({@code WorkflowValidator} of {@code pm-workflow}, which this module cannot read). A keyword with an underscore
-     * is listed although it never matches the role-name grammar, so the two sets read alike.
+     * is listed although it never matches the role-name grammar, so the two sets read alike. A word the grammar leaves
+     * positional ({@code decide}, {@code phase}, {@code inherit}, {@code entry}, {@code quorum}) is not reserved and
+     * stays usable as a role name.
      */
     static final Set<String> RESERVED_KEYWORDS = Set.of("workflow", "version", "format", "derived_from", "scope",
-            "param", "result", "declare", "decide", "start", "migrate", "state", "terminal", "phase", "inherit",
+            "param", "result", "declare", "start", "migrate", "state", "terminal",
             "skill", "facts", "auto", "job", "composite_job", "call", "question", "link", "guard",
             "depends_on_config", "do", "llm", "role", "each", "consult", "completes", "as", "and", "or", "not",
             "in_worktree", "has_open_findings", "all_tasks_completed", "predicate", "text", "int", "enum", "schema",
