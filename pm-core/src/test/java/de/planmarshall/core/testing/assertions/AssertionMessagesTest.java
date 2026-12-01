@@ -316,7 +316,9 @@ class AssertionMessagesTest {
         var scan = scanTree(temp);
 
         assertThrows(IllegalArgumentException.class, () -> AssertionMessages.growth(allowed, scan),
-                "an entry without a reason is refused");    }
+                "an entry without a reason is refused");
+    }
+
     @Test
     @DisplayName("an assertAll heading is not measured while the assertions inside the group are")
     void anAssertAllHeadingIsNotMeasured(@TempDir Path temp) throws Exception {
