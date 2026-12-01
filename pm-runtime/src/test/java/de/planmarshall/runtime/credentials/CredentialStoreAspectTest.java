@@ -49,6 +49,7 @@ import de.planmarshall.runtime.credentials.CredentialStoreAspect.State;
 import de.planmarshall.runtime.credentials.CredentialStoreAspect.Transition;
 import de.planmarshall.runtime.credentials.CredentialStoreChoice.Store;
 import de.planmarshall.runtime.lock.FileLockManager;
+import de.planmarshall.runtime.test.AuditSinkDoubles;
 import de.planmarshall.runtime.log.RuntimeLogMessages.INFO;
 import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
 
@@ -73,7 +74,6 @@ class CredentialStoreAspectTest {
     Path base;
 
     private final MemoryStore secretService = new MemoryStore(SecretStore.SECRET_SERVICE);
-    private final List<AuditEvent> events = new ArrayList<>();
     private FileLockManager locks;
     private ConsentStore consents;
     private CredentialStoreChoice choice;
@@ -84,9 +84,9 @@ class CredentialStoreAspectTest {
     @BeforeEach
     void openRuntime() throws Exception {
         secret = Generators.letterStrings(1, 20).next();
-        AuditSink sink = events::add;
+        AuditSink sink = AuditSinkDoubles.capturing();
         locks = new FileLockManager(sink);
-        consents = new ConsentStore(ConsentStore.file(base), locks, events::add);
+        consents = new ConsentStore(ConsentStore.file(base), locks, AuditSinkDoubles.capturing());
         choice = choice(true);
         Files.createDirectories(base.resolve("state"));
         Files.createDirectories(base.resolve("locks"));
@@ -124,7 +124,7 @@ class CredentialStoreAspectTest {
                         "detect offers the OS store and the file store"),
                 () -> assertFalse(detection.moveInterrupted(), "no earlier move is reported as interrupted"),
                 () -> assertEquals(List.of(Store.FILE),
-                        new CredentialStoreAspect(base, choice(false), locks, events::add, USER,
+                        new CredentialStoreAspect(base, choice(false), locks, AuditSinkDoubles.capturing(), USER,
                                 Clock.systemUTC(), new SecureRandom()).detect().offered(),
                         "an OS-less machine offers only the file store"));
     }
@@ -137,7 +137,8 @@ class CredentialStoreAspectTest {
                         "choosing the OS store reaches the consent state"),
                 () -> assertEquals(State.CHECK, aspect.choose(Store.FILE).next(),
                         "choosing the file store reaches its check state"),
-                () -> assertEquals(State.UNAVAILABLE, new CredentialStoreAspect(base, choice(false), locks, events::add,
+                () -> assertEquals(State.UNAVAILABLE, new CredentialStoreAspect(base, choice(false), locks,
+                                AuditSinkDoubles.capturing(),
                                 USER, Clock.systemUTC(), new SecureRandom()).choose(Store.OS).next(),
                         "choosing an OS store on an OS-less machine is unavailable"));
     }

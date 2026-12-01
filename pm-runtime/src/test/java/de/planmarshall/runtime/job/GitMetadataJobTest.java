@@ -275,7 +275,7 @@ class GitMetadataJobTest {
 
         var worker = settleWorker();
 
-        var changeEvent = fixture.events.stream().filter(event -> SubprocessJobRunner.GIT_METADATA_CHANGED.equals(event.event())).findFirst()
+        var changeEvent = fixture.events().stream().filter(event -> SubprocessJobRunner.GIT_METADATA_CHANGED.equals(event.event())).findFirst()
                 .orElseThrow(() -> new AssertionError("no git metadata audit record"));
         assertAll("The worker's change is seen",
                 () -> assertEquals(GitMetadata.UNENFORCED, worker.gitMetadata(), "the honest value is recorded"),

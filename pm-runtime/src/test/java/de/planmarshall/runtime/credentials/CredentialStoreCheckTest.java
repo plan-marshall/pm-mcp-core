@@ -507,7 +507,7 @@ class CredentialStoreCheckTest {
         start.countDown();
 
         assertAll(
-                () -> assertTrue(done.await(5, TimeUnit.SECONDS), "both runs finish"),
+                () -> assertTrue(done.await(5, TimeUnit.SECONDS), "both runs of the check finish"),
                 () -> assertEquals(1, store.maxConcurrentRuns(), "two runs never overlap in the store"),
                 () -> assertEquals(2, results.size(), "both runs report their own result"));
     }

@@ -72,6 +72,7 @@ import de.planmarshall.runtime.enrolment.EnrolmentKey;
 import de.planmarshall.runtime.enrolment.EnrolmentSidecars;
 import de.planmarshall.runtime.enrolment.HarnessesSidecarCheck;
 import de.planmarshall.runtime.lock.FileLockManager;
+import de.planmarshall.runtime.test.AuditSinkDoubles;
 import de.planmarshall.runtime.log.RuntimeLogMessages.INFO;
 import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
 import de.planmarshall.runtime.start.CredentialStoreMoveResume;
@@ -96,7 +97,6 @@ class CredentialStoreChoiceTest {
     @TempDir
     Path base;
 
-    private final List<AuditEvent> events = new ArrayList<>();
     private final List<String> probes = new ArrayList<>();
     private final MemoryStore keychain = new MemoryStore(SecretStore.KEYCHAIN);
     private final MemoryStore secretService = new MemoryStore(SecretStore.SECRET_SERVICE);
@@ -107,7 +107,7 @@ class CredentialStoreChoiceTest {
     @BeforeEach
     void openTransaction() {
         secret = Generators.letterStrings(4, 20).next();
-        AuditSink sink = events::add;
+        AuditSink sink = AuditSinkDoubles.capturing();
         locks = new FileLockManager(sink);
         transaction = locks.openTransaction();
     }
@@ -1297,7 +1297,7 @@ class CredentialStoreChoiceTest {
         }
 
         private CredentialStoreMove move(CredentialStoreChoice choice) {
-            return new CredentialStoreMove(base, choice, locks, events::add, USER,
+            return new CredentialStoreMove(base, choice, locks, AuditSinkDoubles.capturing(), USER,
                     Clock.fixed(Instant.parse("2026-10-17T15:00:00Z"), ZoneOffset.UTC));
         }
 

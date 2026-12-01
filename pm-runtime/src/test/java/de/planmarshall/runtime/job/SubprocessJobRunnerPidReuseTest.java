@@ -15,6 +15,7 @@ import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -25,10 +26,15 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.function.LongFunction;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.api.TestInstance.Lifecycle;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import de.planmarshall.core.store.JobId;
 
@@ -46,6 +52,7 @@ import de.planmarshall.core.store.JobId;
  * The class builds the runner it needs itself; it takes no helper from {@link SubprocessJobRunnerTest}.
  */
 @EnableGeneratorController
+@TestInstance(Lifecycle.PER_CLASS)
 @DisplayName("PID reuse of a started process")
 class SubprocessJobRunnerPidReuseTest {
 
@@ -83,9 +90,9 @@ class SubprocessJobRunnerPidReuseTest {
     }
 
     /** @return a process whose own start instant the test answers, behind the handle it reports */
-    private static Process process(Optional<Instant> ownStartInstant) {
+    private static Process process(@Nullable Instant ownStartInstant) {
         ProcessHandle.Info info = createMock(ProcessHandle.Info.class);
-        expect(info.startInstant()).andReturn(ownStartInstant);
+        expect(info.startInstant()).andReturn(Optional.ofNullable(ownStartInstant));
         ProcessHandle handle = createMock(ProcessHandle.class);
         expect(handle.info()).andReturn(info);
         Process process = createMock(Process.class);
@@ -95,9 +102,9 @@ class SubprocessJobRunnerPidReuseTest {
     }
 
     /** @return the handle a PID lookup answers, with the start instant the test answers for it */
-    private static ProcessHandle handle(Optional<Instant> startInstant) {
+    private static ProcessHandle handle(@Nullable Instant startInstant) {
         ProcessHandle.Info info = createMock(ProcessHandle.Info.class);
-        expect(info.startInstant()).andReturn(startInstant);
+        expect(info.startInstant()).andReturn(Optional.ofNullable(startInstant));
         ProcessHandle handle = createMock(ProcessHandle.class);
         expect(handle.info()).andReturn(info);
         replay(info, handle);
@@ -105,41 +112,37 @@ class SubprocessJobRunnerPidReuseTest {
     }
 
     /** @return the decision over the launched process and the handle the PID lookup answers */
-    private boolean reused(Process process, Optional<Instant> currentStartInstant) {
+    private boolean reused(Process process, @Nullable Instant currentStartInstant) {
         LongFunction<Optional<ProcessHandle>> handles = ignored -> Optional.of(handle(currentStartInstant));
         return SubprocessJobRunner.pidReused(new PmExecLauncher.Launched(process, pid), handles);
     }
 
-    @Test
-    @DisplayName("an unreadable instant of the launched process answers reused")
-    void ownInstantUnreadable() {
-        var reused = reused(process(Optional.empty()), Optional.of(start));
+    /** The four rows of the decision: which start instant is unreadable or differs, and the answer. */
+    private enum Row {
+        OWN_UNREADABLE(true),
+        CURRENT_UNREADABLE(true),
+        EQUAL(false),
+        DIFFERING(true);
 
-        assertTrue(reused, "an unreadable own start instant is a reused PID");
+        private final boolean reused;
+
+        Row(boolean reused) {
+            this.reused = reused;
+        }
     }
 
-    @Test
-    @DisplayName("an unreadable instant of the PID's current process answers reused")
-    void currentInstantUnreadable() {
-        var reused = reused(process(Optional.of(start)), Optional.empty());
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(Row.class)
+    @DisplayName("the PID-reuse decision answers reused for an unreadable or another start instant")
+    void pidReuse(Row row) {
+        var reused = switch (row) {
+            case OWN_UNREADABLE -> reused(process(null), start);
+            case CURRENT_UNREADABLE -> reused(process(start), null);
+            case EQUAL -> reused(process(start), start);
+            case DIFFERING -> reused(process(later), start);
+        };
 
-        assertTrue(reused, "an unreadable current start instant is a reused PID");
-    }
-
-    @Test
-    @DisplayName("both instants readable and equal answer not reused")
-    void equalInstants() {
-        var reused = reused(process(Optional.of(start)), Optional.of(start));
-
-        assertFalse(reused, "the same start instant twice is the started process");
-    }
-
-    @Test
-    @DisplayName("readable instants that differ answer reused")
-    void differingInstants() {
-        var reused = reused(process(Optional.of(later)), Optional.of(start));
-
-        assertTrue(reused, "another start instant is a reused PID");
+        assertEquals(row.reused, reused, "the decision over the own and current start instants");
     }
 
     @Test

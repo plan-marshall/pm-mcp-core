@@ -10,7 +10,11 @@
 package de.planmarshall.runtime.start;
 
 import static de.planmarshall.runtime.start.RecoveryStepFixtures.PROJECT_A;
+import static org.easymock.EasyMock.anyObject;
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expectLastCall;
 import static org.easymock.EasyMock.newCapture;
+import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -561,10 +565,12 @@ class JobRecoveryStepTest {
         @DisplayName("an orphan note the audit sink refuses fails the step and leaves the job unsettled")
         void refusedOrphanNote() {
             var job = writeAhead();
-            AuditSink refusing = _ -> {
-                // Contract literal: the error text of the simulated refusal
-                throw new UncheckedIOException(new IOException("the audit log cannot be written"));
-            };
+            AuditSink refusing = createMock(AuditSink.class);
+            // Contract literal: the error text of the simulated refusal
+            refusing.append(anyObject(AuditEvent.class));
+            expectLastCall().andThrow(
+                    new UncheckedIOException(new IOException("the audit log cannot be written"))).anyTimes();
+            replay(refusing);
 
             var outcome = step(refusing, JobRecoveryStep.Slots.NONE).run(PROJECT_A);
 

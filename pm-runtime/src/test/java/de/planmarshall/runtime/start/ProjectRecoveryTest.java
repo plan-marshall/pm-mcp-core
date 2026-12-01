@@ -9,6 +9,7 @@
  */
 package de.planmarshall.runtime.start;
 
+import static org.easymock.EasyMock.anyLong;
 import static org.easymock.EasyMock.anyObject;
 import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.expect;
@@ -582,18 +583,18 @@ class ProjectRecoveryTest {
     class EndToEnd {
 
         /** A signalling primitive the jobs step must not use for a queued job. */
-        private static final ProcessGroupSignals NO_SIGNALS = new ProcessGroupSignals() {
+        private static final ProcessGroupSignals NO_SIGNALS = refusingSignals();
 
-            @Override
-            public Answer signalGroup(long pgid, Signal signal) {
-                throw new AssertionError("no kill() for a queued job");
-            }
-
-            @Override
-            public Answer signalProcess(long pid, Signal signal) {
-                throw new AssertionError("no kill() for a queued job");
-            }
-        };
+        private static ProcessGroupSignals refusingSignals() {
+            // anyTimes: the guard is that no signal is sent at all, which a missing expectation would hide
+            ProcessGroupSignals signals = createMock(ProcessGroupSignals.class);
+            expect(signals.signalGroup(anyLong(), anyObject(ProcessGroupSignals.Signal.class)))
+                    .andThrow(new AssertionError("no kill() for a queued job")).anyTimes();
+            expect(signals.signalProcess(anyLong(), anyObject(ProcessGroupSignals.Signal.class)))
+                    .andThrow(new AssertionError("no kill() for a queued job")).anyTimes();
+            replay(signals);
+            return signals;
+        }
 
         @TempDir
         Path base;

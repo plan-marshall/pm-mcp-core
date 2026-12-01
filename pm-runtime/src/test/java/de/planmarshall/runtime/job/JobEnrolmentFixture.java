@@ -9,6 +9,8 @@
  */
 package de.planmarshall.runtime.job;
 
+import static org.easymock.EasyMock.newCapture;
+
 import de.cuioss.test.generator.Generators;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -29,6 +31,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import org.easymock.Capture;
+import org.easymock.CaptureType;
 
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
@@ -52,6 +56,7 @@ import de.planmarshall.runtime.enrolment.EnrolmentFileCheck;
 import de.planmarshall.runtime.enrolment.EnrolmentKey;
 import de.planmarshall.runtime.enrolment.Enrolments;
 import de.planmarshall.runtime.lock.FileLockManager;
+import de.planmarshall.runtime.test.AuditSinkDoubles;
 import de.planmarshall.runtime.test.TestBases;
 
 /**
@@ -98,8 +103,8 @@ final class JobEnrolmentFixture implements AutoCloseable {
     private static final int CONTENT_LENGTH = 64;
 
     final Path base;
-    final List<AuditEvent> events = new CopyOnWriteArrayList<>();
-    final AuditSink sink = events::add;
+    private final Capture<AuditEvent> events = newCapture(CaptureType.ALL);
+    final AuditSink sink = AuditSinkDoubles.capturing(events);
     final EnrolmentStore store;
     final EnrolmentKey key;
     final FileLockManager locks;
@@ -251,8 +256,13 @@ final class JobEnrolmentFixture implements AutoCloseable {
     /** Enrols the project as this enrolment. */
     ProjectEnrolment enrol(ProjectEnrolment enrolment) {
         var written = enrolments.enrol(enrolment, false);
-        events.clear();
+        events.reset();
         return written;
+    }
+
+    /** @return the audit events the fixture's sink accepted since the last enrolment, in order */
+    List<AuditEvent> events() {
+        return events.getValues();
     }
 
     /** @return the pipeline over the enrolment check of this fixture */
