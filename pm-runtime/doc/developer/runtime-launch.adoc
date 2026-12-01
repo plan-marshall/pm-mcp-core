@@ -219,14 +219,23 @@ caller ──> ModelSlotScheduler.request(request)
 * *Stale slots are reaped first*: a slot or waiting entry whose runtime died is dropped in the admission transaction,
   before the cap is applied, so a slot a killed daemon left never keeps a worker out. The recovery of the runtime
   settles the instance's jobs before an admission runs, so the worker of a reaped slot has ended.
+* *The release on the end fate comes before the reaping.* `releaseEnded(projectId, endFate)` releases, in one store
+  transaction, every slot of the project whose holder is not alive and whose job record already carries an end fate, and
+  admits the waiting workers the freed room makes room for. Its evidence is the caller's `EndFate` — the recovery's
+  `EndFateEvidence`, which reads the project's job records and owes the audit record `slot_released` before it answers —
+  and it is judged before anything else, so the slot of an ended job is reported as released instead of disappearing
+  silently at the next admission. The method does not reap: a slot of a dead holder whose job did not end stays, and the
+  reaping above remains the one path that removes it.
 * *The budget starts at the spawn*: the time a worker waits for a slot is outside its budget. The metrics row that
   records it as `queued_ms` is the settlement's; no class of this package writes it.
 
 The design is recorded in link:../adr/runtime-launch/005-model-slot-admission-in-one-store-transaction.adoc[ADR
-runtime-launch/005]. Tested by `ModelSlotSchedulerTest` (the FIFO, eight concurrent claims against a cap of two, the
-one-writer rule beside a `read_only` worker and across two projects, a stale slot reaped, a paused plan releasing its
-held slots and dropping its waiting workers, the bounds of the cap) and `ModelSlotStoreTest` (the document round trip,
-the refused duplicates and a writer without a plan).
+runtime-launch/005] and, for the release on the end fate,
+link:../adr/runtime-start/024-release-of-a-slot-on-the-end-fate.adoc[ADR runtime-start/024]. Tested by
+`ModelSlotSchedulerTest` (the FIFO, eight concurrent claims against a cap of two, the one-writer rule beside a
+`read_only` worker and across two projects, a stale slot reaped, the release on the end fate and its controls, a paused
+plan releasing its held slots and dropping its waiting workers, the bounds of the cap) and `ModelSlotStoreTest` (the
+document round trip, the refused duplicates and a writer without a plan).
 
 == Invariants
 

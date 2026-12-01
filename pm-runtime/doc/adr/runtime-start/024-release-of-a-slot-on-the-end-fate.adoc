@@ -1,0 +1,103 @@
+= ADR 024: The Slot of an Ended Job Is Released on the Evidence of Its Fate
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-01
+
+== Context
+
+The worker end writes in the fixed order job record, queue task record, model slot, and the job end writes the fate
+before the slot release (`JobSettlement`, Job Runtime § Outcome Derivation, Write order at job end). A stop between the
+two writes leaves the slot of an ended job held. Nothing released it: the jobs part of recovery step 3 skips every
+settled job by design, and the leases step, step 4, released only on a caller's `AbandonmentEvidence` whose default
+found none, so it marked the lease orphaned and kept it. The admission reaps the slot of a runtime that is no longer
+alive at its next transaction, without evidence and without an audit record, so the slot eventually disappeared with no
+trace of the release and only when another worker asked for a slot.
+
+The specification requires the opposite: "for a build or model slot, its job record already carries an end fate ...
+released at once" (Store Schemas § Machine Lease Stores; Runtime Lifecycle § Per-Project Recovery, step 4) and
+"Released and audited" (Timeouts & Budgets § Orphaned lease release); PM-WATCH-STORE-63 records the hazard. Neither the
+specification nor the work package named the audit event of the release.
+
+== Decision
+
+* The release is placed in the leases step, `RecoveryStep.Name.LEASES`, and not in the jobs step: the jobs step skips
+  every settled job by design and stays unchanged. `LeaseRecoveryStep` takes the model-slot scheduler, the project's job
+  record store and the audit sink, and releases model slots and build slots on one evidence reading.
+* The evidence is the job record, read by `EndFateEvidence`: a model slot names the job id of its worker generation, and
+  a build slot's key is the id of the job that holds it (`JobId.parse` of the name). A name that is no job id, an absent
+  record and a record whose job did not end are no evidence and release nothing; a record that cannot be read is
+  reported and releases nothing. No further evidence kind is applied: the owning scope's terminal state, its archive
+  and a passed `lease_expires_at`, the build slot's `acquired_at + t + 5` included, stay unapplied.
+* Only a holder that is not alive is judged. A holder the liveness probe cannot decide counts as alive, as it does for
+  the sweep, so such a slot is released by neither the reaping nor this evidence.
+* The scheduler gains `ModelSlotScheduler.releaseEnded(projectId, EndFate)`: in one store transaction it judges the
+  evidence before anything else, releases the slots of that project whose holder is not alive and whose job carries an
+  end fate, and admits the waiting workers the freed room makes room for, as `release` does. It does not reap: a slot of
+  a dead holder whose job did not end is kept, so the reaping stays the only path that removes it, and a release on the
+  evidence is reported as a release rather than taken silently by the reaping.
+* The audit record is written before the slot goes: `slot_released`, category `store`, outcome `succeeded`, with
+  `details{project_id, slot_kind, job_id, fate, transaction_id}`. `transaction_id` is derived from the slot kind and the
+  job id alone, so a stop between the record and the release is repaired by the next recovery, which hands the same
+  record over again and the reader drops the duplicate. A slot released with no record is a defect.
+* The append runs inside the store transaction. The lock order permits it: a machine store lock (the model slots, the
+  build slots) precedes the audit log's leaf lock, and nothing is acquired after a leaf, so no transaction can hold the
+  audit lock and wait for a store lock. The alternative, appending before the transaction and releasing after it, was
+  rejected because it re-derives the decision outside the transaction and can write a record for a slot another writer
+  changed in between.
+* A build slot's release is prepared by the leases step before the sweep: the step reads the store's snapshot, judges
+  every lease of the project whose holder is not alive, hands the record over, and passes the resulting key set to the
+  sweep as its evidence. The sweep's `reviseAll` contract says the revision takes no lock, so the record cannot be
+  written from inside it; the pre-pass keeps that contract and keeps the record ahead of the release.
+
+== Alternatives Considered
+
+1. *Release the slot in the jobs step, before it skips a settled job.*
+_Rejected_: the jobs step is documented and tested as skipping settled jobs (ADR 013), its `Slots` seam names a settlement's
+slot and `Slots.NONE` names none, and the specification puts the release in step 4. Moving it would also release a slot
+for a job the jobs step did not settle, which is the leases step's judgement.
+2. *Let the admission's reaping be the release, and audit the reaping.*
+_Rejected_: the reaping has no evidence: it removes the slot of any dead holder, so a slot whose job never ended would be
+released as if it had, and the release would still wait for the next admission.
+3. *A second step, `SLOT_RELEASE`, placed after the leases step.*
+_Rejected_: it would need its own `RecoveryStep.Name`, a change of the specified step list, and the same evidence read
+twice. The leases step already owns every slot store.
+4. *Write the record before the transaction and remove the slot after it.*
+_Rejected_: see Decision, lock order and the decision re-derived outside the transaction.
+5. *Keep the caller-supplied `AbandonmentEvidence` seam as the step's only evidence.*
+_Rejected_: nothing implemented it, so the step never released; a release without a record is a defect, and a caller's
+evidence has no audit sink.
+
+== Consequences
+
+* A slot of an ended job is released at the next recovery of its project, with one `slot_released` record naming the job
+  and the fate, and the waiting worker it makes room for is admitted in the same transaction. The periodic sweep shares
+  the step (ADR 008), so the release also runs in each sweep pass of a recovered project, where a live holder is never
+  judged.
+* `LeaseRecoveryStep`'s constructor changes: the assembly `pm-mcp-server` in `plan-marshall-mcp` builds the step with the
+  model-slot scheduler, the project's job record store and the audit sink in a named follow-up after the `SNAPSHOT`
+  deploy. No source-compatible overload keeps the old signature: it could carry neither the job records nor the audit
+  sink, so it would have to release without a record or not at all.
+* A build lease is keyed by the id of its job. No class of this repository claims a build slot, so the convention is a
+  contract of the store that the production claimant outside this repository must meet; a lease under any other key is
+  no evidence and stays orphaned, as before.
+* The interface of `ModelSlotScheduler` grows one method and one nested interface; the admission, its reaping and its
+  FIFO are unchanged.
+
+== Source
+
+* Work package link:https://github.com/plan-marshall/pm-mcp-core/blob/0a47c6ca/doc/plans/model-slot-release.adoc[`model-slot-release`]
+  (PLAN-V2-223), widened to the build slot by the operator's decision of 2026-11-28 (L7)
+* link:../../../../doc/specification/runtime-lifecycle/01-startup-recovery-drain.adoc#per-project-recovery[Runtime Lifecycle § Per-Project Recovery] (step 4)
+* link:../../../../doc/specification/store-schemas/13-leases-integrity-testing.adoc#machine-lease-stores[Store Schemas § Machine Lease Stores]
+* link:../../../../doc/specification/store-schemas/12-machine-stores.adoc#audit-log[Store Schemas § Security & Transition Audit Log]
+* link:../../../../doc/specification/timeouts/02-runtime-leases-operator-web.adoc#orphaned-lease-release[Timeouts & Budgets § Orphaned lease release]
+* link:../../implementation-watch/store-schemas.adoc#PM-WATCH-STORE-63[PM-WATCH-STORE-63]
+* link:008-recovery-per-project-shared-with-the-periodic-sweep.adoc[ADR 008], link:013-jobs-recovery-step-worker-part-a-seam.adoc[ADR 013]
+* `pm-runtime/src/main/java/de/planmarshall/runtime/start/LeaseRecoveryStep.java`, `EndFateEvidence.java`,
+  `pm-runtime/src/main/java/de/planmarshall/runtime/launch/ModelSlotScheduler.java`

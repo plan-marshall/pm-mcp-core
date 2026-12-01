@@ -375,6 +375,77 @@ var recovery = ProjectRecovery.withEnrolment(store, check, enrolments, lockManag
 
 The boot time of the system and the slots of the jobs are the caller's: this package reads neither.
 
+[#_the_release_of_a_slot_on_its_end_fate]
+== The Release of a Slot on Its End Fate
+
+_Requirements:_ link:{req}/01-architecture.adoc#PM-ARCH-7[PM-ARCH-7], link:{req}/06-execution.adoc#PM-WF-5[PM-WF-5]
+
+Step 4, `RecoveryStep.Name.LEASES`, releases the slot of a job whose record already carries an end fate. The worker end
+writes the fate before the slot, and the jobs step skips every settled job by design, so a stop between the two writes
+leaves the slot held with nothing in step 3 that would release it. The release is therefore part of the leases step, and
+it covers both slot kinds:
+
+* The *model slots*. `ModelSlotScheduler.releaseEnded(projectId, endFate)` releases, in one store transaction, the slots
+  of that project whose holder is not alive and whose job ended, and admits the waiting workers the freed room makes room
+  for, as `release` does. The evidence is judged before anything else, and the method does not reap: a slot of a dead
+  holder whose job did not end is kept, so the admission's reaping stays the only path that removes it, and a release on
+  the evidence is reported as a release instead of being taken silently by the reaping. The reaping itself is unchanged.
+* The *build slots*. `LeaseRecoveryStep` reads the store's snapshot, judges every lease of the project whose holder is
+  not alive, hands the record over, and passes the resulting key set to `StaleLeaseSweep` as its evidence. The sweep's
+  revision runs under the store lock and must take none, so the record is written in that pre-pass, not from inside it:
+  the record stays ahead of the release and the sweep's contract stays as it is.
+
+*The evidence is the fate, not the signal.* A model slot names the job id of its worker generation; a build slot's key is
+the id of the job that holds it, which `JobId.parse` turns into the job. `EndFateEvidence` reads the record and answers
+one of three things: ended (with the fate), no evidence (the name is no job id, the record is absent, or the job is still
+`queued` or `running`), or unreadable (reported by the step's counts, never released). No other evidence kind is applied:
+the owning scope's terminal state, its archive, and a passed `lease_expires_at` — the build slot's `acquired_at + t + 5`
+included — are not read.
+
+*Precondition: a live holder is never touched.* The scheduler asks the evidence only for a slot whose holder is not
+alive, and the leases step only for a lease of that kind. A holder the liveness probe cannot decide counts as alive, as
+it does for the sweep, so such a slot is released by neither path.
+
+*Order: audit first, release second.* No slot goes without its record. `slot_released` is a `store` record with the
+outcome `succeeded` and `details{project_id, slot_kind, job_id, fate, transaction_id}`; `slot_kind` is `model` or `build`
+and `fate` is the wire name the job record carries. `transaction_id` is derived from the slot kind and the job id alone,
+so a record handed over twice is the same record and the reader of the audit log drops the duplicate.
+
+*Crash windows.* Two writes are in play — the record and the store — and the step states its invariant per window:
+
+[cols="2,3,3"]
+|===
+|Window |Recorded state |Next recovery
+
+|stop after the record, before the store transaction
+|the record is durable, the slot is still in the store
+|releases the slot and hands the same record over again under the same `transaction_id`; the reader drops the duplicate
+
+|the record cannot be appended
+|neither is written; the store is unchanged
+|the step fails naming the record, the slot stays for the next recovery
+
+|the store refuses the release
+|nothing was appended, the slot stays as it was
+|the step fails; the job record is untouched
+|===
+
+*What stays outside.* The worker part of the jobs step (fencing a generation, revoking its token, releasing its task
+lease, removing its job-private directory) is its named seam (link:../adr/runtime-start/013-jobs-recovery-step-worker-part-a-seam.adoc[ADR 013]).
+Task leases are never orphaned; the restart releases them. The other evidence kinds of an orphaned lease stay unapplied,
+so any other lease of a dead holder is still orphaned and kept. The periodic sweep shares the step
+(link:../adr/runtime-start/008-recovery-per-project-shared-with-the-periodic-sweep.adoc[ADR 008]), so the release also
+runs in a sweep pass of a recovered project, where a live holder is never judged
+(link:../adr/runtime-start/024-release-of-a-slot-on-the-end-fate.adoc[ADR 024]).
+
+[source,java]
+----
+var leases = new LeaseRecoveryStep(modelSlotScheduler, JobRecordStore.ofProject(base, projectId), auditSink,
+        List.of(buildSlots, mergeQueue, reviewBotWindows), clock);
+----
+
+`modelSlotScheduler` may be `null` for a machine without a model-slot store; the step then sweeps the lease stores only.
+
 [#_job_drain_participant]
 == The Job Drain Participant
 
@@ -589,10 +660,11 @@ the no-op step that reports `not implemented in this runtime`.
 (link:runtime-enrolment.adoc#_the_enrolment_steps_of_the_recovery[`runtime.enrolment`]).
 
 |`LeaseRecoveryStep`
-|Step `LEASES`: the project-selecting stale lease sweep over every lease store it is given
-(link:runtime-lock.adoc[`runtime.lock`]), with the caller's `AbandonmentEvidence`; `AbandonmentEvidence.NONE` finds
-none, so nothing is released. A store that cannot be read or written, or is refused, fails the step, and the remaining
-stores are not swept.
+|Step `LEASES`: it releases the slot of a job whose record already carries an end fate — the model slots of the machine
+in one store transaction of `ModelSlotScheduler.releaseEnded`, the build slots through the sweep — and then sweeps the
+leases of the project in every lease store it is given (link:runtime-lock.adoc[`runtime.lock`]), orphan-marking the
+rest and releasing one only on the same evidence (<<_the_release_of_a_slot_on_its_end_fate>>). A store that cannot be
+read or written, or is refused, fails the step, and the remaining stores are not swept.
 
 |`JournalRollForwardStep`
 |Step `JOURNAL_ROLL_FORWARD`: for each scope of `ProjectScopes`, a transaction on the `LockManager` that acquires the scope
@@ -656,8 +728,7 @@ and the web listener, each a participant; the web listener is passed last, so it
 |`EnrolledProjects` |`NONE`: no project |the enrolment store, through `EnrolledProjects.of(store)`
 |`RecoveryStep` |`notImplemented(name)` for the steps that have no step of their own (steps 7 to 11) |the package that
 owns the step's store or component: one `RecoveryStep` with that `Name`
-|`LeaseRecoveryStep.AbandonmentEvidence` |`NONE`: never abandoned |the stores that know a scope is terminal, archived or
-gone, a lease expired without adoption, or a slot's job was recorded `killed`
+|`LeaseRecoveryStep.AbandonmentEvidence` |removed: the evidence is the job record |—
 |`JournalRollForwardStep.ProjectScopes` |`NONE`: no scope |the per-project machine store: the plan, epic and workspace
 scopes and the lesson store
 |`CrossScopeReconciliationStep.ProjectReconcilers` |`NONE`: no reconciler |each store that writes across scopes registers

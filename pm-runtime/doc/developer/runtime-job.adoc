@@ -329,7 +329,7 @@ The runner settles its own jobs without a slot; the slot of a job is named by th
 For the runner's own jobs, a settlement that stops is logged at ERROR as `PM_RUNTIME-207` (`JOB_SETTLEMENT_STEP_FAILED`); a recorded fate at INFO as `PM_RUNTIME-31` (`JOB_SETTLED`), a job that counts as running as `PM_RUNTIME-30` (`JOB_STARTED`).
 A settlement the recovery runs logs neither `PM_RUNTIME-31` nor `PM_RUNTIME-207`; one that stops fails the recovery step, logged as `PM_RUNTIME-204`.
 Of the steps after the fate, only the slot release is implemented: the worker queue task record with its task lease release is a seam, and the slot is the caller's (none for the runner, `Slots.NONE` in the recovery until slots exist).
-The jobs part of the recovery in this runtime skips every settled job, so it does not release the slot of a job whose fate is recorded and whose slot release did not run; that release is the part of link:../../../doc/implementation-watch/job-runtime.adoc#PM-WATCH-JOB-23[PM-WATCH-JOB-23] that stays open.
+The jobs part of the recovery in this runtime skips every settled job, so it does not release the slot of a job whose fate is recorded and whose slot release did not run: the leases step of the same recovery releases it on the evidence of the record, at the next start and with the audit record `slot_released`, which closes the slot-release part of link:../../../doc/implementation-watch/job-runtime.adoc#PM-WATCH-JOB-23[PM-WATCH-JOB-23] (`LeaseRecoveryStep`).
 
 [#_confinement_and_environment]
 == Confinement and Job Environment
