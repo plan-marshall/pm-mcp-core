@@ -1,0 +1,59 @@
+= ADR 022: The Thread Dump Comes from `Thread.getAllStackTraces()`
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-01
+
+== Context
+
+The Runtime Self-Watch writes "one thread dump of the runtime to the runtime log" per late episode, "so a hang leaves
+what is needed to analyse it" (link:../../../../doc/specification/runtime-lifecycle/01-startup-recovery-drain.adoc#runtime-self-watch[Runtime
+Lifecycle Specification, Runtime Self-Watch]). The dump has to be taken from inside the process, by a plain Java call
+of `pm-runtime`, which is the module without a framework and without a JDK tool, and it must also work in the native
+image of `pm-mcpd`.
+
+== Decision
+
+1. *The dump is `Thread.getAllStackTraces()`*, rendered by the package itself and never by a JDK tool.
+2. *The rendering is deterministic*: the threads are sorted by name, and each entry carries the thread's name, state
+   and daemon flag and then its frames, one per line, so two dumps of the same state are comparable and a test can name
+   the thread it held.
+3. *The dump is an argument of the WARN record* `PM_RUNTIME-156` (`SELF_WATCH_HEARTBEAT_LATE`), not a separate log
+   line: one record per episode carries the heartbeat, its age, the last stamping thread, the gap percentiles and the
+   dump, so a reader never has to correlate two records.
+4. *The call is made on the watchdog's thread.* It is the only thread guaranteed to run while the runtime is hung.
+
+== Alternatives Considered
+
+1. *`ThreadMXBean.dumpAllThreads(true, true)`.* Richer — it carries lock owners and blocked-on monitors — but it needs
+   the `java.management` module, which `pm-runtime` does not use elsewhere, and its native-image support would be a second
+   thing to prove. It is the named alternative should the native build refute decision 1.
+2. *`jcmd Thread.print`, `jstack` or another attach tool.* _Rejected_: a second process, a JDK-only tool, and the runtime
+   cannot depend on a JDK on the machine of an installation.
+3. *Dumping only the late heartbeat's own thread.* _Rejected_: a hang is usually a deadlock or a blocked dependency, and
+   the thread that holds the lock is the one the analysis needs.
+4. *A separate log line for the dump.* _Rejected_: two records per episode split the evidence a reader needs together,
+   and the log listing would carry a record whose only content is another record's argument.
+5. *Writing the dump to a file for later collection.* _Rejected_ for this plan: the specification says "to the runtime
+   log", and a file would add a lifecycle of its own.
+
+== Consequences
+
+* A dump names every thread the JVM knows, including the watchdog's, so its own stack shows who wrote it.
+* The dump is large. One per episode of one heartbeat bounds it, and the episode rule (one dump per episode) is what
+  keeps a permanently late heartbeat from flooding the log.
+* Whether a native `pm-mcpd` yields the stacks without added reachability metadata is shown only by the native build of
+  `pm-mcpd` in `plan-marshall-mcp` against the deployed `SNAPSHOT` — **owed outside this repository**. The JVM tests do
+  not depend on it; a refutation moves the dump to alternative 1.
+
+== Source
+
+* Plan spec `PLAN-V2-222` of the epic `pm-mcp-core-m2-m4-v2`
+* link:../../../../doc/specification/runtime-lifecycle/01-startup-recovery-drain.adoc#runtime-self-watch[Runtime Lifecycle
+  Specification, Runtime Self-Watch]
+* Work package link:../../../../doc/plans/stall-clocks-and-overdue-waits.adoc[`stall-clocks-and-overdue-waits`], task 4

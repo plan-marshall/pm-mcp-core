@@ -1,0 +1,58 @@
+= ADR 023: The Gap Statistics Are Kept on a `RingBuffer`
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-01
+
+== Context
+
+The dump's header carries the gap percentiles of a heartbeat, so a reader sees a loop that is slowing down before it
+hangs. The operator settled the infrastructure on 2026-11-28 (L5): no metrics library; the counters and timers of the
+self-watch are built on `de.cuioss.tools.concurrent` of the existing `cui-java-tools` dependency, which `pm-runtime`
+already declares. A heartbeat's statistics are a read for the dump header and the status report, never a metric of the
+`runtime-metrics` catalogue.
+
+== Decision
+
+1. *Each heartbeat keeps a `RingBuffer`* of `RingBuffer.GAP_CAPACITY` (64) entries with `TimeUnit.MILLISECONDS`.
+2. *A stamp records the awake gap to the previous stamp*, as `TimeUnit.NANOSECONDS.toMillis(now - lastStamp)`. The first
+   stamp of a heartbeat records no gap: there is no previous stamp to measure from.
+3. *The dump and the snapshot read `getStatistics()`*, which answers the sample count and the p50, p95 and p99 as
+   `Duration`s. `Heartbeat.snapshot()` exposes them beside the name and the age; the dump renders them in milliseconds.
+4. *A stamp is serialized on the handle.* `RingBuffer` writes are lock-free and safe from several threads, and the
+   episode counter and the last stamp are not, so the whole stamp is taken under the handle's lock; a heartbeat has one
+   stamp per pass, so the lock is uncontended in practice.
+
+== Alternatives Considered
+
+1. *`StripedRingBuffer`.* _Rejected_: it is built for high-frequency writers that would contend on one buffer, and a
+   heartbeat writes once per pass.
+2. *`StopWatch`.* _Rejected_: it is not thread-safe, and a stamp is written by one thread and read by the watchdog and
+   the status report.
+3. *A hand-written bounded `Deque` of gaps.* _Rejected_: `cui-java-tools` already carries the lock-free buffer and the
+   percentile computation, and a second implementation would have to be re-tested against the same contract.
+4. *No statistics, the age alone.* _Rejected_: the dump's header is what shows a degrading loop before it hangs, and the
+   status report reads the same snapshot.
+5. *Recording the gap in nanoseconds.* Would keep more precision but overflow nothing and gain nothing: the threshold is
+   in seconds and the dump prints milliseconds.
+
+== Consequences
+
+* The newest 64 gaps are kept per heartbeat; the buffer rounds its capacity up to a power of two, and 64 is one.
+* `getStatistics()` is eventually consistent under concurrent writes, which is acceptable for a dump header and a read
+  that is advisory.
+* A heartbeat that is stamped twice within the same millisecond records a gap of `0`; the statistics keep it.
+* No metric is written and no metrics registry is started: this is not the `runtime-metrics` catalogue's work.
+
+== Source
+
+* Plan spec `PLAN-V2-222` of the epic `pm-mcp-core-m2-m4-v2`
+* link:../../../../doc/specification/runtime-lifecycle/01-startup-recovery-drain.adoc#runtime-self-watch[Runtime Lifecycle
+  Specification, Runtime Self-Watch]
+* Operator decision L5, 2026-11-28 ("use infrastructure from cui-java-tools")
+* Work package link:../../../../doc/plans/stall-clocks-and-overdue-waits.adoc[`stall-clocks-and-overdue-waits`], task 4
