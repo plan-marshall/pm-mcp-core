@@ -246,4 +246,39 @@ class SleepSpanObserverTest {
         assertThrows(NullPointerException.class, () -> new SleepSpan(null, duration),
                 "a span without a start must be refused");
     }
+
+    @Test
+    @DisplayName("a sleep span without an observation instant is refused")
+    void refusesASpanWithoutAnObservation() {
+        var duration = Duration.ofSeconds(1);
+
+        assertThrows(NullPointerException.class, () -> new SleepSpan(Instant.EPOCH, duration, null),
+                "a span without an observation must be refused");
+    }
+
+    @Test
+    @DisplayName("a sleep span observed before it starts is refused")
+    void refusesASpanObservedBeforeItsStart() {
+        var duration = Duration.ofSeconds(1);
+        var observedAt = Instant.EPOCH.minusSeconds(1);
+
+        assertThrows(IllegalArgumentException.class, () -> new SleepSpan(Instant.EPOCH, duration, observedAt),
+                "a span observed before its start must be refused");
+    }
+
+    @Test
+    @DisplayName("a kept span across a backward wall step clamps its observation to the start")
+    void clampsTheObservationOfABackwardWallStep() {
+        var observer = observer(sleepTicker());
+        observer.observe();
+        sleep.addAndGet(31 * SECOND);
+        wall.set(Instant.EPOCH.minusSeconds(3_600));
+
+        var spans = observer.observe();
+
+        assertAll(
+                () -> assertEquals(1, spans.size(), "the divergence must still keep one span"),
+                () -> assertEquals(spans.getFirst().start(), spans.getFirst().observedAt(),
+                        "a backward step must clamp the observation to the start"));
+    }
 }

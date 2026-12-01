@@ -297,8 +297,8 @@ public final class StalledScopeDetector {
      * and the persisted instant, it never decides that the machine slept. The overlap is fixed at the sighting, so a
      * span that drops out of the observer's bounded ledger never un-subtracts itself while the anchor lives. Because a
      * kept span is placed at the start of its observation interval, the subtraction is conservative: the fallback may
-     * mask a real stall that overlaps a sleep, but it never opens a false one for a sleep that begins after the last
-     * progress.
+     * mask a real stall the same observation interval covers, but it never opens a false one for a sleep that begins
+     * after the last progress.
      */
     private long idleSeconds(String key, String projectId, WorkflowStatus status, Instant now, List<SleepSpan> spans) {
         var awakeNow = observer.awakeNanos();

@@ -214,8 +214,9 @@ engine writes through `ProgressAwakeClock` (the runtime's `ProgressAwakeStamps`)
 step changes nothing; without a stamp it falls back to the wall-clock idle at the scope's first sighting, less every
 kept span whose observation interval reaches into `[updatedAt, sighting]` — subtracted in full, bounded by the wall idle
 — plus the awake time since the sighting, with a per-scope anchor on the awake clock. Because a span is placed at the
-start of its observation interval, the subtraction is conservative: the fallback may mask a real stall that overlaps a
-sleep, but it never opens a false one for a sleep that begins after the last progress. The anchor closes a wall step after the first sighting; a wall step between the last progress and the first sighting is
+start of its observation interval, the subtraction is conservative: the fallback may mask a real stall the same
+observation interval covers, but it never opens a false one for a sleep that begins after the last progress. The anchor
+closes a wall step after the first sighting; a wall step between the last progress and the first sighting is
 closed only by the stamp, so a jump before the first sighting is still counted as the wall interval shows. A sleep opens
 no hold while a hold already open stays open.
 The engine stamps at `initialStatus`, `composeOperatorEvent` and `persisted()`, before the caller's transaction commits,

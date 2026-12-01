@@ -23,7 +23,8 @@ import java.util.Objects;
  * {@code [previous observation, previous observation + divergence]}, even though the divergence is known only once the
  * machine is awake again. {@link #observedAt()} is the wall instant of the observation that found it, so the whole
  * observation interval is {@code [start, observedAt]}; a consumer that subtracts the span needs that interval, because
- * the divergence alone ends before the observation does.
+ * the divergence alone ends before the observation does. A wall step that would place the observation before the span
+ * start is clamped to the start by the observer.
  *
  * @param start      the instant the span is placed at, {@code end - duration}
  * @param duration   the divergence of the two clocks, always positive
@@ -46,13 +47,14 @@ public record SleepSpan(Instant start, Duration duration, Instant observedAt) {
     }
 
     /**
-     * A span whose observation interval is not recorded, ending at its divergence. A test that only needs the placed
-     * span uses this form; the observer always records the observation instant.
+     * A span whose observation interval is not recorded, ending at its divergence. This is a test convenience, kept
+     * package-private so production code never narrows the interval to the divergence; the observer always records the
+     * observation instant.
      *
      * @param start    the instant the span is placed at
      * @param duration the divergence of the two clocks
      */
-    public SleepSpan(Instant start, Duration duration) {
+    SleepSpan(Instant start, Duration duration) {
         this(start, duration, start.plus(duration));
     }
 
