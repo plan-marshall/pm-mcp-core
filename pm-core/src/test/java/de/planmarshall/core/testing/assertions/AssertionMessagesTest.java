@@ -312,11 +312,11 @@ class AssertionMessagesTest {
     void aReasonlessAllowListEntryIsRefused(@TempDir Path temp) throws Exception {
         var allowList = temp.resolve("allow-list.txt");
         Files.writeString(allowList, "de/planmarshall/fixture/Planted.java assertTrue\n");
+        var allowed = AssertionMessages.readAllowList(allowList);
+        var scan = scanTree(temp);
 
-        assertThrows(IllegalArgumentException.class,
-                () -> AssertionMessages.growth(AssertionMessages.readAllowList(allowList), scanTree(temp)),
-                "an entry without a reason is refused");
-    }
+        assertThrows(IllegalArgumentException.class, () -> AssertionMessages.growth(allowed, scan),
+                "an entry without a reason is refused");    }
     @Test
     @DisplayName("an assertAll heading is not measured while the assertions inside the group are")
     void anAssertAllHeadingIsNotMeasured(@TempDir Path temp) throws Exception {
