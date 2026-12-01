@@ -144,8 +144,9 @@ public final class WorkerSupervisor implements GradingWorkers {
      * @throws NullPointerException     if the list or an element is {@code null}
      * @throws IllegalArgumentException if the requests name different roles
      * @throws RuntimeException         whatever a start raises — the eligibility gate, the verification, the
-     *                                  composition or the spawn; the probe the guard admitted is settled before it
-     *                                  propagates, so a throwing start never leaves the guard held with no future probe
+     *                                  composition, the refusal write or the spawn; the probe the guard admitted is
+     *                                  settled before it propagates, so a throwing start never leaves the guard held
+     *                                  with no future probe
      */
     public List<StartOutcome> start(List<WorkerStartRequest> requests) {
         return startReplacing(requests, Set.of());
@@ -196,8 +197,8 @@ public final class WorkerSupervisor implements GradingWorkers {
                     if (environment.startGuard().holds(roleName, harness)) {
                         return declineAll(requests, WorkerStartRefusal.ROLE_GUARD_HELD);
                     }
-                    // from here on the guard admitted this start — as a probe or as an unheld start — so every
-                    // exit settles the probe it consumed, the gate's decline included
+                    // from here on this start owns whatever probe the guard admitted: every exit settles it, the
+                    // gate's decline included, and an unheld guard has no probe for the settle to release
                     probeAdmitted = true;
                     if (!environment.eligibilityGate().admits(roleName, harness)) {
                         return declineAll(requests, WorkerStartRefusal.HARNESS_INELIGIBLE);
