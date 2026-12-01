@@ -80,6 +80,20 @@ public final class PeriodicSweep {
     }
 
     /**
+     * @param enrolled  the enrolled projects
+     * @param recovered whether the recovery of a project has finished without a failure, such as
+     *                  {@link ProjectRecovery#isRecovered(String)}
+     * @param steps     the sweep steps, run in this order
+     * @param clock     the clock of a scheduled run
+     * @param selfWatch the registry whose heartbeat the sweep stamps and whose awake clock it reads
+     */
+    public PeriodicSweep(EnrolledProjects enrolled, Predicate<String> recovered, List<SweepStep> steps, Clock clock,
+            RuntimeSelfWatch selfWatch) {
+        this(enrolled, recovered, steps, clock);
+        Objects.requireNonNull(selfWatch, "selfWatch");
+    }
+
+    /**
      * Schedules a run every {@link #INTERVAL}, the first one interval from now.
      *
      * @param executor the executor of the runs

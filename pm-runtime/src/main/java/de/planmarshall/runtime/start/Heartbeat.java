@@ -1,0 +1,98 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.runtime.start;
+
+import de.cuioss.tools.concurrent.RingBufferStatistics;
+import java.time.Duration;
+import java.util.Objects;
+import java.util.Optional;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * One heartbeat of the runtime's self-watch: the handle a caller stamps on every pass, and the state the watchdog judges
+ * (doc/specification/runtime-lifecycle/01-startup-recovery-drain.adoc, Runtime Self-Watch).
+ * <p>
+ * A stamp records the instant of the awake clock the registry was built with, counts an episode, remembers the name of
+ * the stamping thread and records the awake gap to the previous stamp in milliseconds. The age of the heartbeat is the
+ * awake time since its last stamp, or since its registration while it was never stamped, so the time the machine slept
+ * does not count. Each stamp ends the episode: a heartbeat that is late again after its next stamp is a new episode and
+ * is dumped again.
+ * <p>
+ * The state has several writers — the drive loop, the sweep's scheduled thread and the watchdog — so every read and
+ * write of it is serialized on the handle. The handle is obtained from {@link RuntimeSelfWatch#heartbeat(HeartbeatName)}
+ * and never constructed by a caller.
+ *
+ * @since 0.1
+ * @see RuntimeSelfWatch
+ */
+public final class Heartbeat {
+
+    private final HeartbeatName name;
+
+    Heartbeat(HeartbeatName name) {
+        this.name = Objects.requireNonNull(name, "name");
+    }
+
+    /**
+     * Stamps the heartbeat at the instant of the awake clock: the pass of the drive loop or the tick of the periodic
+     * sweep.
+     */
+    public void stamp() {
+    }
+
+    /**
+     * @return the snapshot of the heartbeat: its name, the age of its last stamp and the gap statistics of its stamps
+     */
+    public Snapshot snapshot() {
+        return new Snapshot(name, Duration.ZERO, new RingBufferStatistics(0, Duration.ZERO, Duration.ZERO,
+                Duration.ZERO));
+    }
+
+    /**
+     * The read of one heartbeat: what it is called, how old its last stamp is, and the gaps between its stamps.
+     *
+     * @param name the heartbeat
+     * @param age  the awake time since the last stamp, or since the registration while it was never stamped
+     * @param gaps the gap statistics of the stamps, in milliseconds
+     */
+    public record Snapshot(HeartbeatName name, Duration age, RingBufferStatistics gaps) {
+    }
+
+    /**
+     * A heartbeat that is late and whose episode has not been dumped yet, with the thread that stamped it last.
+     *
+     * @param snapshot   the read of the heartbeat
+     * @param lastThread the name of the thread that stamped last, or {@code null} while it was never stamped
+     */
+    record Late(Snapshot snapshot, @Nullable String lastThread) {
+    }
+
+    /**
+     * @return the number of stamps this heartbeat has taken
+     */
+    long stamps() {
+        return 0L;
+    }
+
+    /**
+     * @return the late heartbeat to dump, once per episode, or empty while the age is within the threshold or the
+     *         episode has been dumped
+     */
+    Optional<Late> check() {
+        return Optional.empty();
+    }
+
+    /**
+     * @return the heartbeat while its age passes the threshold, whatever its episode was already dumped
+     */
+    Optional<RuntimeSelfWatch.LateHeartbeat> late() {
+        return Optional.empty();
+    }
+}

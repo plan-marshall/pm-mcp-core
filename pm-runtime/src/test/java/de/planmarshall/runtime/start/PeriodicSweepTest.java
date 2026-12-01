@@ -27,6 +27,7 @@ import de.cuioss.test.juli.LogAsserts;
 import de.cuioss.test.juli.TestLogLevel;
 import de.cuioss.test.juli.TestLoggerFactory;
 import de.cuioss.test.juli.junit5.EnableTestLogger;
+import de.cuioss.tools.concurrent.Ticker;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.time.Clock;
@@ -41,6 +42,7 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiFunction;
 import java.util.function.Predicate;
 import org.junit.jupiter.api.AfterEach;
@@ -48,6 +50,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import de.planmarshall.core.config.LimitProperties;
 import de.planmarshall.runtime.log.RuntimeLogMessages.ERROR;
 import de.planmarshall.runtime.log.RuntimeLogMessages.INFO;
 import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
@@ -69,6 +72,8 @@ class PeriodicSweepTest {
     private final String p2 = "second-" + name();
     private final String p3 = "third-" + name();
     private final String reason = Generators.letterStrings(3, 30).next();
+    private final AtomicLong awake = new AtomicLong();
+    private final RuntimeSelfWatch selfWatch = new RuntimeSelfWatch(ticker());
 
     private final List<String> calls = new CopyOnWriteArrayList<>();
     private final CapturingExecutor executor = new CapturingExecutor();
@@ -76,6 +81,17 @@ class PeriodicSweepTest {
     @AfterEach
     void stopExecutor() {
         executor.shutdownNow();
+    }
+
+    private Ticker ticker() {
+        Ticker ticker = createMock(Ticker.class);
+        expect(ticker.read()).andAnswer(awake::get).anyTimes();
+        replay(ticker);
+        return ticker;
+    }
+
+    private void advanceOnePeriod() {
+        awake.addAndGet(RuntimeSelfWatch.SWEEP_PERIOD.toNanos());
     }
 
     private static String name() {
@@ -131,7 +147,7 @@ class PeriodicSweepTest {
 
     private PeriodicSweep sweep(EnrolledProjects enrolled, Predicate<String> recovered,
             SweepStep... steps) {
-        return new PeriodicSweep(enrolled, recovered, List.of(steps), clock);
+        return new PeriodicSweep(enrolled, recovered, List.of(steps), clock, selfWatch);
     }
 
     private String call(String tag, String projectId) {
@@ -146,9 +162,23 @@ class PeriodicSweepTest {
     }
 
     @Test
-    @DisplayName("the interval is 3600 seconds and no step removes anything by time (specified constants)")
-    void shouldHaveCompiledConstants() {
-        assertEquals(PeriodicSweep.INTERVAL, Duration.ofSeconds(3600), "the sweep interval must be 3600 seconds");
+    @DisplayName("the period is the heartbeat threshold times the multiple of self-watch.properties")
+    void shouldDeriveThePeriodFromTheSelfWatchProperties() {
+        var thresholdFromTheFile = Duration
+                .ofSeconds(LimitProperties.read(RuntimeSelfWatch.LIMITS, RuntimeSelfWatch.THRESHOLD_KEY));
+        var multipleFromTheFile = LimitProperties.read(RuntimeSelfWatch.LIMITS, RuntimeSelfWatch.MULTIPLE_KEY);
+
+        assertAll(
+                () -> assertEquals(Duration.ofSeconds(60), RuntimeSelfWatch.THRESHOLD,
+                        "the heartbeat threshold must be 60 seconds"),
+                () -> assertEquals(thresholdFromTheFile, RuntimeSelfWatch.THRESHOLD,
+                        "the threshold must be the value of the properties file"),
+                () -> assertEquals(60L, multipleFromTheFile, "the sweep multiple must be 60"),
+                () -> assertEquals(thresholdFromTheFile.multipliedBy(multipleFromTheFile),
+                        RuntimeSelfWatch.SWEEP_PERIOD,
+                        "the period must be the threshold times the multiple"),
+                () -> assertEquals(thresholdFromTheFile.dividedBy(2), RuntimeSelfWatch.TICK,
+                        "the tick must be half the threshold"));
     }
 
     @Test
@@ -263,6 +293,7 @@ class PeriodicSweepTest {
             };
             var sweep = sweep(flaky, _ -> true, step(SweepStep.Name.PENDING_ENTRY_RECORDS));
             sweep.start(executor);
+            advanceOnePeriod();
 
             assertDoesNotThrow(executor.command::run, "a failing scheduled run must not throw");
             executor.command.run();
@@ -289,6 +320,7 @@ class PeriodicSweepTest {
             };
             var sweep = sweep(() -> List.of(p1), flaky, step(SweepStep.Name.PENDING_ENTRY_RECORDS));
             sweep.start(executor);
+            advanceOnePeriod();
 
             assertDoesNotThrow(executor.command::run, "a failing scheduled run must not throw");
             executor.command.run();
@@ -303,18 +335,35 @@ class PeriodicSweepTest {
         }
 
         @Test
-        @DisplayName("a scheduled run fires at the interval, with the instant of the clock")
-        void shouldScheduleAtInterval() {
+        @DisplayName("the schedule fires at the tick, stamps the heartbeat, and runs the steps once per period")
+        void shouldTickAndRunOncePerPeriod() {
             var sweep = sweep(() -> List.of(p1), _ -> true, step(SweepStep.Name.PENDING_ENTRY_RECORDS));
+            var heartbeat = selfWatch.heartbeat(HeartbeatName.PERIODIC_SWEEP);
 
             sweep.start(executor);
+            var firstDelay = executor.initialDelay;
+            var tick = executor.period;
+            executor.command.run();
+            var callsAfterTheFirstTick = calls.size();
+            var stampsAfterTheFirstTick = heartbeat.stamps();
+            advanceOnePeriod();
             executor.command.run();
 
             assertAll(
-                    () -> assertEquals(3_600_000L, executor.initialDelay, "the first run must be one interval away"),
-                    () -> assertEquals(3_600_000L, executor.period, "the period must be the interval of 3600 s"),
-                    () -> assertEquals(TimeUnit.MILLISECONDS, executor.unit, "the schedule must count milliseconds"),
-                    () -> assertEquals(List.of(call("step", p1)), calls, "the run must use the instant of the clock"),
+                    () -> assertEquals(RuntimeSelfWatch.TICK.toMillis(), firstDelay,
+                            "the first tick must be one tick after the start"),
+                    () -> assertEquals(RuntimeSelfWatch.TICK.toMillis(), tick,
+                            "the schedule must tick at half the threshold"),
+                    () -> assertEquals(TimeUnit.MILLISECONDS, executor.unit,
+                            "the schedule must count milliseconds"),
+                    () -> assertEquals(0, callsAfterTheFirstTick,
+                            "the steps must not run before the period passed"),
+                    () -> assertEquals(1, stampsAfterTheFirstTick,
+                            "the first tick must stamp the sweep heartbeat"),
+                    () -> assertEquals(2, heartbeat.stamps(),
+                            "every tick must stamp the sweep heartbeat"),
+                    () -> assertEquals(List.of(call("step", p1)), calls,
+                            "the tick after the period must run the steps"),
                     () -> assertFinishedLogged(1, 0, 0));
         }
 
