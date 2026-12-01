@@ -45,7 +45,9 @@ script, `.`, `_`, `-` and the closing brackets `]`, `}`, `)` — and `HOST_PREFI
   too: the character class of the one-unit lookbehind cannot consume the surrogate pair, so the supplementary character
   is no name character there, and any segment that ENDS in one becomes the code — a segment that is the character alone
   as much as a longer segment whose last character is supplementary. A longer segment that starts with a supplementary
-  letter and ends in a BMP name character keeps its name, because the lookbehind sees that last character. Nothing
+  letter keeps its name when it ends in a BMP name character, unless that character is a closing bracket followed by at
+  least two more segments: `refused 𐐀]/a/b` becomes the code, because the closing bracket is read as an introducer
+  after the supplementary letter. Nothing
   distinguishes these shapes from a host path, so the residual is pinned by cases rather than closed:
   `gluedHostPathStaysAsStated` states the shapes that pass and the refusal cases state the names that do not.
 
@@ -72,9 +74,9 @@ script, `.`, `_`, `-` and the closing brackets `]`, `}`, `)` — and `HOST_PREFI
   closing bracket, and a name whose segment ends in `+`, `@` or `~`. `relativeNameWithASupplementaryLetterIsACode` pins
   the leak the one-unit lookbehind leaves for a segment that is the letter alone,
   `relativeNameEndingInASupplementaryLetterIsACode` that any segment ending in a supplementary letter or digit leaks,
-  and
   `longerNameStartingWithASupplementaryLetterIsKept` that a longer segment starting with one and ending in a BMP name
-  character keeps its name.
+  character keeps its name, and `closingBracketAfterASupplementaryLetterIsACode` that a closing bracket followed by two
+  more segments is read as an introducer.
 
 == Source
 

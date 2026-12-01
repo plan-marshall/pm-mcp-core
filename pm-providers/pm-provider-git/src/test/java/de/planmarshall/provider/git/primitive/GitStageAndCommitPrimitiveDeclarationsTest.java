@@ -274,6 +274,22 @@ class GitStageAndCommitPrimitiveDeclarationsTest extends GitStageAndCommitPrimit
                         "A name ending in a path character is kept"));
     }
 
+    // a closing bracket after a supplementary letter is an introducer of the bracket rule, so the name becomes the code (ADR 011)
+    @ParameterizedTest(name = "bracket after supplementary name \"{0}\"")
+    @ValueSource(strings = {"refused \uD801\uDC00]/a/b", "refused \uD801\uDC01}/a/b",
+            "refused \uD801\uDC02)/a/b"})
+    @DisplayName("a closing bracket after a supplementary letter leaks as the outcome's code")
+    void closingBracketAfterASupplementaryLetterIsACode(String message) {
+        var result = GitStageAndCommitPrimitive.map(GitResult.of(GitOutcome.FAILED, message), repo);
+
+        assertAll("bracket after supplementary name " + message,
+                () -> assertEquals(Outcome.FAILED, result.outcome(), "The refused name fails the commit"),
+                () -> assertEquals(Reason.COMMIT_FAILED, result.reason(), "The refusal carries commit_failed"),
+                () -> assertEquals("FAILED",
+                        result.updatedFacts().get(GitStageAndCommitPrimitive.DETAIL_FACT),
+                        "The bracket introducer leaks the outcome's code"));
+    }
+
     // a segment that ends in a character that is no path-name character: its separator is read as absolute (ADR 011)
     @ParameterizedTest(name = "segment end \"{0}\"")
     @ValueSource(strings = {
