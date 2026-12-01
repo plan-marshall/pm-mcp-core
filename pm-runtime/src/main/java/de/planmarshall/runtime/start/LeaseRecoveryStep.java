@@ -51,9 +51,10 @@ import de.planmarshall.runtime.start.EndFateEvidence.Look;
  * recorded — the reaping is unchanged and might reach a slot of a dead holder before this step does.
  * <p>
  * The model slots are no {@link LeaseStore}: they are the slot store of {@code runtime.launch}, whose admission reaps a
- * slot whose runtime died in its own transaction. This step releases them on the end fate before any admission reaps
- * them, so the release is reported as one rather than taken silently, and the waiting workers the freed room admits are
- * admitted in the same transaction. The reaping itself is not changed: a slot whose job did not end is left to it.
+ * slot whose runtime died in its own transaction. This step releases them on the end fate, so a release it performs is
+ * reported as one instead of being taken silently, and the waiting workers the freed room admits are admitted in the
+ * same transaction. A reaping that reaches a slot first removes it without a record: the reaping itself is not changed,
+ * and a slot whose job did not end is left to it.
  * <p>
  * The releases of task leases and of the workers' generation fences for jobs that ended with the previous runtime belong
  * to {@link RecoveryStep.Name#JOBS_AND_WORKERS} and are not done here.
@@ -115,7 +116,7 @@ public final class LeaseRecoveryStep implements RecoveryStep {
             }
         }
         for (var store : stores) {
-            Set<String> unreadable = new LinkedHashSet<>();
+            var unreadable = new ArrayList<String>();
             StaleLeaseSweep.Result result;
             try {
                 var settled = settledLeases(store, projectId, evidence, unreadable);
@@ -137,7 +138,7 @@ public final class LeaseRecoveryStep implements RecoveryStep {
     /** Releases the model slots of the project whose job ended, and reports what it did. */
     private Outcome releaseModelSlots(String projectId, EndFateEvidence evidence) {
         var kept = new int[1];
-        var unreadable = new LinkedHashSet<String>();
+        var unreadable = new ArrayList<String>();
         try {
             var release = Objects.requireNonNull(modelSlots, "modelSlots").releaseEnded(projectId,
                     lease -> switch (evidence.look(lease.jobId())) {
@@ -169,7 +170,7 @@ public final class LeaseRecoveryStep implements RecoveryStep {
      * evidence the sweep of that store judges with: the keys whose job record carries an end fate.
      */
     private Set<String> settledLeases(LeaseStore store, String projectId, EndFateEvidence evidence,
-            Set<String> unreadable) {
+            List<String> unreadable) {
         var settled = new LinkedHashSet<String>();
         for (LeaseRecord lease : store.snapshot()) {
             if (!projectId.equals(lease.owner().projectId()) || HolderLiveness.isAlive(lease.owner().holderInstance())) {
@@ -189,7 +190,7 @@ public final class LeaseRecoveryStep implements RecoveryStep {
         return settled;
     }
 
-    private static String report(LeaseStore store, StaleLeaseSweep.Result result, Set<String> unreadable) {
+    private static String report(LeaseStore store, StaleLeaseSweep.Result result, List<String> unreadable) {
         var counts = "%s kept, %s orphaned, %s removed".formatted(result.count(Action.KEPT),
                 result.count(Action.ORPHANED), result.count(Action.REMOVED));
         var empty = result.emptyPopulation() != null ? " (" + result.emptyPopulation().code() + ")" : "";
@@ -197,9 +198,9 @@ public final class LeaseRecoveryStep implements RecoveryStep {
     }
 
     /** @return the report segment of the job records the evidence could not read, empty when it read every one */
-    private static String unreadable(Set<String> unreadable) {
+    private static String unreadable(List<String> unreadable) {
         return unreadable.isEmpty() ? ""
-                : ", %d unreadable job record%s".formatted(unreadable.size(),
-                        unreadable.size() == 1 ? " (" + unreadable.iterator().next() + ")" : "s " + unreadable);
+                : ", %d unreadable job record%s (%s)".formatted(unreadable.size(),
+                        unreadable.size() == 1 ? "" : "s", String.join(", ", new LinkedHashSet<>(unreadable)));
     }
 }

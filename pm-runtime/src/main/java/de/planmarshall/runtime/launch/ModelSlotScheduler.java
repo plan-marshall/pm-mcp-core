@@ -323,8 +323,8 @@ public final class ModelSlotScheduler {
      *                  the answer
      * @return the slots the evidence released and the workers the freed room admitted
      * @throws StoreRefusal           if the store is in another format version or unreadable
-     * @throws UncheckedIOException   if the store cannot be read or written, or the caller's record cannot be handed
-     *                                over; nothing is written then
+     * @throws UncheckedIOException   if the caller's record cannot be handed over, and then before anything is written,
+     *                                or if the store cannot be read or written
      * @throws InternalFaultException if the lock of the store must not be acquired by the transaction
      */
     public EndedRelease releaseEnded(String projectId, EndFate endFate) {

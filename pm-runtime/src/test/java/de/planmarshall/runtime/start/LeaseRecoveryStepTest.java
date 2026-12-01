@@ -428,7 +428,7 @@ class LeaseRecoveryStepTest {
         }
 
         @Test
-        @DisplayName("of an ended job is released and reported as one record, never as a silent removal")
+        @DisplayName("of an ended job is released and reported as one record")
         void releasedOnTheEndFateIsReported() {
             var job = settled(JobId.Kind.LLM, Fate.KILLED);
             hold(PROJECT_A, job.jobId().value(), RecoveryStepFixtures.dead());
@@ -439,7 +439,7 @@ class LeaseRecoveryStepTest {
                     () -> assertEquals(List.of(SLOT_RELEASED), events(),
                             "the release must be reported by the evidence"),
                     () -> assertTrue(report(outcome).contains("1 released"),
-                            "the report must name the evidence and not a reap"),
+                            "the report must count the released slot"),
                     () -> assertEquals(List.of(), slotStore.snapshot().slots(), "the slot must be gone"));
         }
     }
@@ -449,7 +449,7 @@ class LeaseRecoveryStepTest {
     class CrashWindows {
 
         @Test
-        @DisplayName("a record that cannot be handed over fails the step and keeps the slot")
+        @DisplayName("a model record that cannot be handed over fails the step and keeps the slot")
         void refusedRecordKeepsTheSlot() {
             var job = settled(JobId.Kind.LLM, Fate.SUCCEEDED);
             hold(PROJECT_A, job.jobId().value(), RecoveryStepFixtures.dead());
@@ -471,7 +471,7 @@ class LeaseRecoveryStepTest {
         }
 
         @Test
-        @DisplayName("a stop after the record releases on the next run and hands the same id over again")
+        @DisplayName("a stop after the model record releases on the next run and hands the same id over again")
         void aStopBetweenRecordAndReleaseRepeatsTheId() {
             var job = settled(JobId.Kind.LLM, Fate.SUCCEEDED);
             hold(PROJECT_A, job.jobId().value(), RecoveryStepFixtures.dead());
@@ -496,6 +496,55 @@ class LeaseRecoveryStepTest {
                             singleReleaseRecord().details().get(AuditEvent.DETAIL_TRANSACTION_ID),
                             "the record is handed over again under the same id"),
                     () -> assertTrue(report(outcome).contains("1 released"),
+                            "the next run reports the release"));
+        }
+
+        @Test
+        @DisplayName("a build record that cannot be handed over fails the step and keeps the lease")
+        void refusedBuildRecordKeepsTheLease() {
+            var job = settled(JobId.Kind.BUILD, Fate.SUCCEEDED);
+            claim(store, job.jobId().value(), PROJECT_A, RecoveryStepFixtures.dead());
+            AuditSink refusing = createNiceMock(AuditSink.class);
+            refusing.append(anyObject(AuditEvent.class));
+            expectLastCall().andThrow(new UncheckedIOException("audit log is full",
+                    new IOException("audit log is full")));
+            replay(refusing);
+
+            var outcome = new LeaseRecoveryStep(base, null, refusing, List.of(store), clock).run(PROJECT_A);
+
+            var failed = assertInstanceOf(Outcome.Failed.class, outcome, "the step must fail on the refused record");
+            assertAll(
+                    () -> assertTrue(failed.reason().contains("audit log is full"),
+                            "the failure must name the refused record"),
+                    () -> assertEquals(1, store.snapshot().size(),
+                            "the lease must stay when its record is not durable"));
+        }
+
+        @Test
+        @DisplayName("a stop after the build record keeps the lease and repeats the same id on the next run")
+        void aStopAfterTheBuildRecordRepeatsTheId() {
+            var job = settled(JobId.Kind.BUILD, Fate.SUCCEEDED);
+            claim(store, job.jobId().value(), PROJECT_A, RecoveryStepFixtures.dead());
+            Capture<AuditEvent> first = newCapture(CaptureType.ALL);
+            AuditSink stopping = createNiceMock(AuditSink.class);
+            stopping.append(capture(first));
+            expectLastCall().andThrow(new UncheckedIOException("the runtime stopped",
+                    new IOException("the runtime stopped")));
+            replay(stopping);
+
+            new LeaseRecoveryStep(base, null, stopping, List.of(store), clock).run(PROJECT_A);
+            var afterStop = store.snapshot();
+            var outcome = new LeaseRecoveryStep(base, null, audit, List.of(store), clock).run(PROJECT_A);
+
+            assertAll(
+                    () -> assertEquals(1, afterStop.size(), "the stopped run leaves the lease in place"),
+                    () -> assertEquals(1, first.getValues().size(), "the stopped run wrote the record"),
+                    () -> assertEquals(List.of(), store.snapshot(), "the next run must release the lease"),
+                    () -> assertEquals(
+                            first.getValues().getFirst().details().get(AuditEvent.DETAIL_TRANSACTION_ID),
+                            singleReleaseRecord().details().get(AuditEvent.DETAIL_TRANSACTION_ID),
+                            "the record is handed over again under the same id"),
+                    () -> assertTrue(report(outcome).contains("1 removed"),
                             "the next run reports the release"));
         }
 
@@ -581,7 +630,7 @@ class LeaseRecoveryStepTest {
         }
 
         @Test
-        @DisplayName("reads the records of the project it recovers, not of the one it was built with")
+        @DisplayName("reads the records of the project it recovers")
         void readsTheRecordsOfTheRecoveredProject() {
             var job = settledIn(JobRecordStore.ofProject(base, PROJECT_B), JobId.Kind.BUILD, Fate.SUCCEEDED);
             claim(store, job.jobId().value(), PROJECT_B, RecoveryStepFixtures.dead());
@@ -628,8 +677,7 @@ class LeaseRecoveryStepTest {
 
         @Test
         @DisplayName("is reported when the record of its job cannot be read")
-        void reportsAnUnreadableRecord() {
-            var jobId = JobId.random(JobId.Kind.BUILD);
+        void reportsAnUnreadableRecord() {            var jobId = JobId.random(JobId.Kind.BUILD);
             claim(store, jobId.value(), PROJECT_A, RecoveryStepFixtures.dead());
             tornRecord(jobId);
 
@@ -637,8 +685,26 @@ class LeaseRecoveryStepTest {
 
             assertAll(
                     () -> assertEquals(1, store.snapshot().size(), "the lease stays with no evidence"),
-                    () -> assertTrue(report(outcome).contains("1 unreadable job record"),
+                    () -> assertTrue(report(outcome).contains("1 unreadable job record (unreadable)"),
                             "the report must count the unreadable record"));
+        }
+
+        @Test
+        @DisplayName("counts every unreadable job record, not the distinct refusal codes")
+        void countsEveryUnreadableRecord() {
+            var first = JobId.random(JobId.Kind.BUILD);
+            var second = JobId.random(JobId.Kind.BUILD);
+            claim(store, first.value(), PROJECT_A, RecoveryStepFixtures.dead());
+            claim(store, second.value(), PROJECT_A, RecoveryStepFixtures.dead());
+            tornRecord(first);
+            tornRecord(second);
+
+            var outcome = step().run(PROJECT_A);
+
+            assertAll(
+                    () -> assertEquals(2, store.snapshot().size(), "both leases stay with no evidence"),
+                    () -> assertTrue(report(outcome).contains("2 unreadable job records (unreadable)"),
+                            "the report counts records, not refusal codes"));
         }
     }
 

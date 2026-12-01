@@ -22,7 +22,7 @@ import de.planmarshall.core.store.StoreRefusal;
 
 /**
  * The evidence of the leases step that the job of a slot ended (PM-ARCH-7, PM-IMPL-7): it reads the job record a slot
- * names and owes the audit record of the release before it answers, so a slot never goes without its record.
+ * names and owes the audit record of the release before it answers, so a release of the step is never silent.
  * <p>
  * The record of a slot is the job's own: a model slot names the worker generation it was granted to, and a build slot's
  * key is the id of the job that holds it, so {@link JobId#parse(String)} of the name is the whole mapping. A name that
@@ -32,8 +32,8 @@ import de.planmarshall.core.store.StoreRefusal;
  * The record is the one event {@code slot_released} (Store Schemas § Security &amp; Transition Audit Log): a
  * {@code store} record with the outcome {@code succeeded} and the details the specification names, its
  * {@code transaction_id} derived from the slot kind and the job id alone, so a record handed over again after a stop is
- * the same record and a reader drops the duplicate. It is built here and not in {@link AuditEvent}, whose factory set
- * the plan's surface does not open.
+ * the same record and a reader drops the duplicate. A release of the step that hands it over is never silent. It is
+ * built here and not in {@link AuditEvent}, whose factory set the plan's surface does not open.
  *
  * @since 0.1
  */
@@ -131,7 +131,8 @@ final class EndFateEvidence {
         if (record.isEmpty()) {
             return new Look.Kept();
         }
-        return record.get().status().isSettled() ? new Look.Ended(record.get()) : new Look.Kept();
+        var job = record.get();
+        return job.status().isSettled() ? new Look.Ended(job) : new Look.Kept();
     }
 
     /**

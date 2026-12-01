@@ -27,8 +27,9 @@ specification nor the work package named the audit event of the release.
 == Decision
 
 * The release is placed in the leases step, `RecoveryStep.Name.LEASES`, and not in the jobs step: the jobs step skips
-  every settled job by design and stays unchanged. `LeaseRecoveryStep` takes the model-slot scheduler, the project's job
-  record store and the audit sink, and releases model slots and build slots on one evidence reading.
+  every settled job by design and stays unchanged. `LeaseRecoveryStep` takes the base directory of the runtime, the
+  model-slot scheduler and the audit sink, resolves the job records of each project it recovers
+  (`JobRecordStore.ofProject(base, projectId)`), and releases model slots and build slots on one evidence reading.
 * The evidence is the job record, read by `EndFateEvidence`: a model slot names the job id of its worker generation, and
   a build slot's key is the id of the job that holds it (`JobId.parse` of the name). A name that is no job id, an absent
   record and a record whose job did not end are no evidence and release nothing; a record that cannot be read is
