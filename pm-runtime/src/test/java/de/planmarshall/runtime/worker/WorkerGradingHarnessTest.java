@@ -19,10 +19,16 @@ import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.cuioss.test.juli.LogAsserts;
+import de.cuioss.test.juli.TestLogLevel;
+import de.cuioss.test.juli.junit5.EnableTestLogger;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -36,9 +42,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import de.cuioss.test.juli.LogAsserts;
-import de.cuioss.test.juli.TestLogLevel;
-import de.cuioss.test.juli.junit5.EnableTestLogger;
 import de.planmarshall.core.role.EffectiveRole;
 import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.RoleForm;
@@ -62,11 +65,11 @@ import de.planmarshall.runtime.log.RuntimeLogMessages;
  */
 @DisplayName("Worker grading harness")
 @EnableTestLogger
-@de.cuioss.test.generator.junit.EnableGeneratorController
+@EnableGeneratorController
 class WorkerGradingHarnessTest {
 
     /** The submitted answer of the scripted task; generated test data. */
-    private static final String ANSWER = de.cuioss.test.generator.Generators.letterStrings(6, 20).next();
+    private static final String ANSWER = Generators.letterStrings(6, 20).next();
 
     private static final String FIRST = "review-code/first";
     private static final String SECOND = "review-code/second";
@@ -473,8 +476,7 @@ class WorkerGradingHarnessTest {
         var result = harness.answer(offered(item(FIRST, null), RoleForm.FRESH));
 
         assertAll(
-                () -> assertTrue(result.orElseThrow() instanceof GradingHarness.Result.Closed,
-                        "a closed task is never read as an answer"),
+                () -> assertInstanceOf(GradingHarness.Result.Closed.class, result.orElseThrow(), "a closed task is never read as an answer"),
                 () -> assertEquals(ClosingReason.ATTEMPTS_SPENT,
                         ((GradingHarness.Result.Closed) result.orElseThrow()).reason(),
                         "the engine receives the closing reason"));

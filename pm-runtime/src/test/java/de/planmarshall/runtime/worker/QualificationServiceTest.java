@@ -17,6 +17,8 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Path;
@@ -43,7 +45,7 @@ import de.planmarshall.core.role.qualification.JudgeConfiguration;
  * and the run to the assembly's grading engine, and it hands the engine this module's two grading ports.
  */
 @DisplayName("Qualification service")
-@de.cuioss.test.generator.junit.EnableGeneratorController
+@EnableGeneratorController
 class QualificationServiceTest {
 
     @TempDir
@@ -101,7 +103,7 @@ class QualificationServiceTest {
                 .role(role)
                 .items(List.of())
                 .importResult(new ImportResult(List.of(), List.of()))
-                .corpusRevision("corpus-" + de.cuioss.test.generator.Generators.integers(1, 99).next())
+                .corpusRevision("corpus-" + Generators.integers(1, 99).next())
                 .projectRepository(URI.create("https://example.org/project"))
                 .profile(GradingProfile.single())
                 .judge(new JudgeConfiguration(role, Set.of(), List.of()))

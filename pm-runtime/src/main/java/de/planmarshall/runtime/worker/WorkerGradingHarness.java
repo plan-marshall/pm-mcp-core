@@ -130,7 +130,7 @@ public final class WorkerGradingHarness implements GradingHarness {
     private static Result resultOf(ItemTaskOffers.Outcome outcome) {
         return switch (outcome) {
             case ItemTaskOffers.Outcome.Answered(ItemTaskOffers.Submitted submitted) ->
-                    new Result.Submitted(answerOf(submitted));
+                new Result.Submitted(answerOf(submitted));
             case ItemTaskOffers.Outcome.Closed(ClosingReason reason) -> new Result.Closed(reason);
         };
     }
@@ -272,7 +272,7 @@ public final class WorkerGradingHarness implements GradingHarness {
                 .role(graded)
                 .workdirKind(zeroTool ? LaunchRequest.WorkdirKind.JOB_PRIVATE
                         : gradedWorktree ? LaunchRequest.WorkdirKind.PLAN_WORKTREE
-                                : LaunchRequest.WorkdirKind.PROJECT_CHECKOUT)
+                        : LaunchRequest.WorkdirKind.PROJECT_CHECKOUT)
                 .planId(gradedWorktree ? item.id() : null)
                 .workdir(zeroTool ? null : directory)
                 .envelope(form == RoleForm.FRESH && !zeroTool ? envelope(item) : null)
