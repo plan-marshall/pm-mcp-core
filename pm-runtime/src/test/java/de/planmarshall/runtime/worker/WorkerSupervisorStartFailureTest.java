@@ -195,7 +195,7 @@ class WorkerSupervisorStartFailureTest {
 
     @Test
     @DisplayName("counted refusals reaching the hold threshold stop the batch")
-    void countedRefusalsStopTheBatchAtTheHold() throws IOException {
+    void countedRefusalsStopTheBatchAtTheHold() throws Exception {
         var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 4);
         var guard = guard();
         var supervisor = new WorkerSupervisor(fixture.environment(guard, OPEN_GATE));

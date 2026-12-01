@@ -227,7 +227,7 @@ class WorkerSupervisorStartTest {
 
     @Test
     @DisplayName("a throwing composition releases the model slot it claimed")
-    void aThrowingCompositionReleasesTheSlot() throws IOException {
+    void aThrowingCompositionReleasesTheSlot() throws Exception {
         var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 1);
         Files.writeString(base.resolve("run").resolve("jobs"), otherWorktree);
         var supervisor = supervisor(OPEN_GUARD, OPEN_GATE);
