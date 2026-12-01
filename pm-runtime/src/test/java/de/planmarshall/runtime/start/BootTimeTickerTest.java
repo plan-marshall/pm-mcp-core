@@ -101,7 +101,7 @@ class BootTimeTickerTest {
 
     @Test
     @DisplayName("a linker refusal is an absent clock, not a failed class initialisation")
-    void treatsALinkerRefusalAsAnAbsentClock() throws ReflectiveOperationException {
+    void treatsALinkerRefusalAsAnAbsentClock() throws Exception {
         var lookup = BootTimeTicker.ClockBinding.class.getDeclaredMethod("guardedLookup", Supplier.class);
         lookup.setAccessible(true);
         Supplier<Linker> refusing = () -> {
