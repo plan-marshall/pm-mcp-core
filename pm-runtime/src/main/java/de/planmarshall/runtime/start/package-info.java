@@ -82,17 +82,26 @@
  * before the switch again from the first entry, finishes the deletion from the old store of a move cut after the
  * switch, and does nothing when no move is open.
  * <p>
- * The periodic sweep ({@link de.planmarshall.runtime.start.PeriodicSweep}) runs every hour
- * ({@link de.planmarshall.runtime.start.PeriodicSweep#INTERVAL}, 3600 seconds) over the enrolled projects whose
- * recovery has finished; a project still recovering is taken up by the next run. Its steps
- * ({@link de.planmarshall.runtime.start.SweepStep}) remove the technical residue; today that is
+ * The periodic sweep ({@link de.planmarshall.runtime.start.PeriodicSweep}) ticks at half the heartbeat threshold and
+ * runs its steps over the enrolled projects whose recovery has finished once the period has passed since the last run
+ * ({@link de.planmarshall.runtime.start.RuntimeSelfWatch#SWEEP_PERIOD}, the heartbeat threshold times the sweep
+ * multiple of the module's {@code self-watch.properties}); a project still recovering is taken up by the next run. Its
+ * steps ({@link de.planmarshall.runtime.start.SweepStep}) remove the technical residue; today that is
  * {@link de.planmarshall.runtime.start.PendingEntryRecordsSweep}, which removes the directory of a pending entry whose
  * removal a stop cut off, by the evidence of its four stores absent from the sidecar and the filesystem and never by its
- * age (an open entry never expires), in
- * one transaction of the workspace scope with one owed {@code pending_entry_removed} audit record per directory, each
+ * age (an open entry never expires), in one transaction of the workspace scope with one owed
+ * {@code pending_entry_removed} audit record per directory, each
  * under a {@code transaction_id} of its own; the directories are deleted after the commit. The assembly registers the
- * steps. The duration is a compiled constant, not configuration. A failing step is logged and does not stop the run;
- * the drain stops the schedule.
+ * steps. The period is derived from the heartbeat threshold and is not a constant of its own. A failing step is logged
+ * and does not stop the run; the drain stops the schedule and unregisters the sweep's heartbeat.
+ * <p>
+ * The self-watch ({@link de.planmarshall.runtime.start.RuntimeSelfWatch}) keeps the two heartbeats — the drive loop's,
+ * stamped by the assembly on every pass through {@link de.planmarshall.runtime.start.Heartbeat#stamp()}, and the
+ * periodic sweep's, stamped at every tick — and a watchdog thread of its own writes one thread dump per late episode of
+ * a heartbeat ({@link de.planmarshall.runtime.log.RuntimeLogMessages.WARN#SELF_WATCH_HEARTBEAT_LATE}). The age is awake
+ * time, so a sleep of the machine writes no dump, and nothing is stopped or restarted.
+ * {@link de.planmarshall.runtime.start.RuntimeSelfWatch#late()} is the read of the late heartbeats that the status
+ * report consumes.
  * <p>
  * The stalled-scope detection ({@link de.planmarshall.runtime.start.StalledScopeDetector}) decides on read whether a
  * plan or an epic is held {@code stalled}: it awaits no event and has made no transition and no task progress for at

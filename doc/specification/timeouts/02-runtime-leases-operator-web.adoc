@@ -74,8 +74,10 @@ since the last transition or task progress of a non-terminal scope that is neith
 |link:../runtime-lifecycle/02-plan-pause-and-stalled-plans.adoc#overdue-waits[Runtime Lifecycle, Overdue Waits]
 
 |[[heartbeat-threshold]]Heartbeat threshold
-|`60` since the last stamp of a heartbeat, the drive loop's and the periodic sweep's each judged by its own stamps.
-|fixed (a property of `pm-runtime`)
+|
+include::../../../pm-runtime/src/main/resources/de/planmarshall/runtime/start/self-watch.properties[tag=heartbeat-threshold]
+since the last stamp of a heartbeat, the drive loop's and the periodic sweep's each judged by its own stamps; the periodic sweep stamps on every tick of its schedule, a tick being half the threshold.
+|fixed (a value of the module's properties resource)
 |—
 |the runtime's self-watch
 |The watchdog writes one thread dump to the runtime log per episode; `pm-operator status` reports the age of the last heartbeat. Nothing is stopped or restarted.
@@ -100,8 +102,10 @@ of divergence over one observation interval between the monotonic clock that cou
 |link:../state-catalogue/09-bootstrap-and-lessons.adoc#start-from-clients[State Catalogue, Starting from the Clients]
 
 |[[periodic-sweep-interval]]Periodic runtime sweep interval
-|`3600` between two runs of the runtime's periodic sweep over all enrolled projects.
-|fixed (compiled constant)
+|
+include::../../../pm-runtime/src/main/resources/de/planmarshall/runtime/start/self-watch.properties[tag=sweep-multiple]
+times the heartbeat threshold (<<heartbeat-threshold>>) between two runs of the runtime's periodic sweep over all enrolled projects.
+|fixed (a value of the module's properties resource; the period is derived from the heartbeat threshold)
 |—
 |the removal of technical residue, the measurement of the machine store's disk use, and the cleanup's check (its first pass after the start and the first of each new UTC day)
 |Each run removes the residue whose retention passed, one audit record each, under the evidence rules of the removal sweeps, records the disk use, and runs the cleanup's check where it is due (link:../runtime-lifecycle/01-startup-recovery-drain.adoc#periodic-sweep[Runtime Lifecycle, Periodic Sweep]).
