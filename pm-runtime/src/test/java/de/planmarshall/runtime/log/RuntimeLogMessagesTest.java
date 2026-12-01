@@ -293,17 +293,20 @@ class RuntimeLogMessagesTest {
     }
 
     @Test
-    @DisplayName("the byte check names a file with one identifier changed")
+    @DisplayName("the check of the committed listing passes on it and names a changed copy of it")
     void byteCheckNamesAChangedListing(@TempDir Path tempDir) throws Exception {
-        var expected = LogMessageListing.render(RuntimeLogMessages.class);
-        var tampered = expected.replace("PM_RUNTIME-1 |", "PM_RUNTIME-99 |");
+        var expected = LogMessageListing.render(RuntimeLogMessages.class).getBytes(UTF_8);
+        var committed = Files.readString(GENERATED, UTF_8);
+        var tampered = committed.replace("PM_RUNTIME-1 |", "PM_RUNTIME-99 |");
         var changed = tempDir.resolve("pm-runtime.adoc");
         Files.writeString(changed, tampered, UTF_8);
 
         assertAll(
-                () -> assertNotEquals(expected, tampered, "the control changes one identifier"),
-                () -> assertFalse(LogMessageListing.same(expected.getBytes(UTF_8), Files.readAllBytes(changed)),
-                        "a changed identifier is a mismatch"));
+                () -> assertNotEquals(committed, tampered, "the control changes one identifier"),
+                () -> assertTrue(LogMessageListing.same(expected, committed.getBytes(UTF_8)),
+                        "the committed listing is the current generation"),
+                () -> assertFalse(LogMessageListing.same(expected, Files.readAllBytes(changed)),
+                        "a changed copy of the committed listing is a mismatch"));
     }
 
     @Nested

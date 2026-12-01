@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.testing.assertions;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -280,8 +281,33 @@ class AssertionMessagesTest {
     }
 
     @Test
-    @DisplayName("an assertAll heading is not measured while the assertions inside the group are")
-    void anAssertAllHeadingIsNotMeasured(@TempDir Path temp) throws Exception {
+    @DisplayName("the ratchet allows the recorded message and names an unrecorded one and a stale entry")
+    void theRatchetComparesTheAllowListWithTheScan(@TempDir Path temp) throws Exception {
+        var directory = Files.createDirectories(temp.resolve("de/planmarshall/fixture"));
+        Files.writeString(directory.resolve("Planted.java"), """
+                class Planted {
+                    void planted() {
+                        assertTrue(value, message);
+                    }
+                }
+                """);
+        var scan = scanTree(temp);
+        var recorded = temp.resolve("allow-list.txt");
+        Files.writeString(recorded, "de/planmarshall/fixture/Planted.java assertTrue: the fixture's own message\n");
+
+        assertAll(
+                () -> assertEquals(List.of(),
+                        AssertionMessages.growth(AssertionMessages.readAllowList(recorded), scan),
+                        "the recorded message is allowed"),
+                () -> assertEquals(List.of("de/planmarshall/fixture/Planted.java assertTrue",
+                                "no assertion found: de/planmarshall/fixture/Planted.java assertFalse"),
+                        AssertionMessages.growth(
+                                List.of("de/planmarshall/fixture/Planted.java assertFalse: a stale record"), scan),
+                        "an unrecorded message and a stale entry are both reported"));
+    }
+
+    @Test
+    @DisplayName("an assertAll heading is not measured while the assertions inside the group are")    void anAssertAllHeadingIsNotMeasured(@TempDir Path temp) throws Exception {
         assertNotReported(temp.resolve("short-heading"),
                 "assertAll(\"short\", () -> assertTrue(value, \"the value is present here\"));");
         assertNotReported(temp.resolve("long-heading"), "assertAll(\""

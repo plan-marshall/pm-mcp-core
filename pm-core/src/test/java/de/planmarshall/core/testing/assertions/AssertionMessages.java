@@ -166,6 +166,82 @@ public class AssertionMessages {
     }
 
     /**
+     * Reads the allow-list of a module: every line is one entry, {@code {path} {assertion}: {reason}}, and a blank
+     * line or a line opening with {@code #} is a comment. The reason is what the ratchet keeps beside the entry: the
+     * message is accepted without measuring because of it, so the list is the record the pull-request bodies used to
+     * carry.
+     *
+     * @param allowList the module's allow-list resource
+     * @return its entries
+     * @throws UncheckedIOException when the resource cannot be read
+     */
+    public static List<String> readAllowList(Path allowList) {
+        try {
+            return Files.readAllLines(allowList).stream().map(String::strip)
+                    .filter(line -> !line.isEmpty() && !line.startsWith("#")).toList();
+        } catch (IOException exception) {
+            throw new UncheckedIOException(exception);
+        }
+    }
+
+    /**
+     * The ratchet of an allow-list: the scan may accept a message without measuring it only while the list carries an
+     * entry for it, and an entry the scan no longer finds is reported too, so the list cannot rot silently.
+     *
+     * @param allowed the entries of the module's allow-list, as {@link #readAllowList(Path)} returns them
+     * @param scan    the module's scan
+     * @return the messages the scan accepts without measuring that no entry allows, then the entries no scan found,
+     *         each prefixed with {@value #STALE_ENTRY}; empty when the scan and the list agree
+     */
+    public static List<String> growth(List<String> allowed, Scan scan) {
+        var remaining = new ArrayList<>(allowed.stream().map(AssertionMessages::allowListKey).toList());
+        var growth = new ArrayList<String>();
+        for (var entry : scan.unmeasured().stream().map(AssertionMessages::unmeasuredKey).toList()) {
+            if (!remaining.remove(entry)) {
+                growth.add(entry);
+            }
+        }
+        remaining.forEach(entry -> growth.add(STALE_ENTRY + entry));
+        return growth;
+    }
+
+    /**
+     * @param growth    the entries {@link #growth(List, Scan)} answered
+     * @param allowList where the module records its allow-list
+     * @return the failure message of the ratchet, naming the entries and the resource to correct
+     */
+    public static String growthMessage(List<String> growth, Path allowList) {
+        return growth.size() + " unmeasured assertion message(s) disagree with the allow-list " + allowList + ":\n    "
+                + String.join("\n    ", growth);
+    }
+
+    /** The prefix of an allow-list entry the scan no longer finds. */
+    private static final String STALE_ENTRY = "no assertion found: ";
+
+    /** @return the key of an allow-list entry, {@code path assertion}, without its reason */
+    private static String allowListKey(String entry) {
+        var separator = entry.indexOf(": ");
+        return separator < 0 ? entry : entry.substring(0, separator);
+    }
+
+    /** @return the key of an unmeasured scan entry, {@code path assertion}, without its line and its shape */
+    private static String unmeasuredKey(String entry) {
+        var colon = entry.indexOf(':');
+        if (colon < 0) {
+            return entry;
+        }
+        var rest = entry.substring(colon + 1).stripLeading();
+        var index = 0;
+        while (index < rest.length() && Character.isDigit(rest.charAt(index))) {
+            index++;
+        }
+        rest = rest.substring(index).stripLeading();
+        var space = rest.indexOf(' ');
+        var name = (space < 0 ? rest : rest.substring(0, space)).replace(":", "");
+        return name.isEmpty() ? entry.substring(0, colon) : entry.substring(0, colon) + " " + name;
+    }
+
+    /**
      * @param path the path a violation is reported under
      * @param source the source text
      * @return the violations and the unmeasured messages of every assertion call in the source, as a scan of one file

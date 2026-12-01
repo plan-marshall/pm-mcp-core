@@ -40,6 +40,12 @@ class AssertionMessageScanTest {
     /** Where the messages the scan accepts without measuring are listed, the count of what the rule does not reach. */
     private static final Path UNMEASURED = Path.of("target/assertion-message-unmeasured.txt");
 
+    /** Where this module records why a message is accepted without measuring it. */
+    private static final Path ALLOW_LIST = Path.of("src/test/resources/assertion-message-allow-list.txt");
+
+    /** Where the entries that disagree with the allow-list are written. */
+    private static final Path GROWTH = Path.of("target/assertion-message-growth.txt");
+
     @Test
     @DisplayName("every assertion below the base package carries a 20 to 60 character message")
     void everyAssertionOfTheModuleCarriesAMessage() {
@@ -53,5 +59,19 @@ class AssertionMessageScanTest {
         AssertionMessages.writeViolations(VIOLATIONS, violations);
 
         fail(() -> AssertionMessages.failureMessage(violations, VIOLATIONS));
+    }
+
+    @Test
+    @DisplayName("the unmeasured messages are the ones the allow-list records, with their reasons")
+    void theUnmeasuredMessagesAreTheAllowList() {
+        var root = AssertionMessages.testSourceRoot(BASE_PACKAGE);
+        var scan = AssertionMessages.scan(root, BASE_PACKAGE, Map.of());
+        var growth = AssertionMessages.growth(AssertionMessages.readAllowList(ALLOW_LIST), scan);
+        if (growth.isEmpty()) {
+            return;
+        }
+        AssertionMessages.writeViolations(GROWTH, growth);
+
+        fail(() -> AssertionMessages.growthMessage(growth, ALLOW_LIST));
     }
 }

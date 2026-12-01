@@ -96,7 +96,7 @@ class AbsenceContractsTest extends JGitOperationsFixtures {
                 .filter(update -> ("refs/remotes/" + ORIGIN + "/" + branch).equals(update.ref())).findFirst()
                 .orElseThrow();
         assertAll(
-                () -> assertTrue(fetched.isOk(), "the fetch succeeds"),
+                () -> assertTrue(fetched.isOk(), "the fixture fetch succeeds"),
                 () -> assertNull(created.oldId(), "a created tracking ref has no old id"),
                 () -> assertEquals(head, created.newId(), "a created tracking ref carries the fetched commit"));
     }
