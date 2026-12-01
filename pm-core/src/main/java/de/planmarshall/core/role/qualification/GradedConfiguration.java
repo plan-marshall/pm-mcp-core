@@ -17,6 +17,7 @@ import java.util.regex.Pattern;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.id.HarnessId;
 import de.planmarshall.core.role.EffectiveRole;
 import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.RoleSkill;
@@ -43,7 +44,7 @@ import de.planmarshall.core.role.RoleSkill;
 public record GradedConfiguration(String harness, String harnessVersion, String model, @Nullable String effort,
 List<String> tools, RoleClass roleClass, Map<String, String> skillDigests) {
 
-    private static final Pattern HARNESS_NAME = Pattern.compile("[a-z][a-z0-9-]{0,31}");
+    private static final Pattern HARNESS_NAME = HarnessId.PATTERN;
     private static final Pattern VERSION = Pattern.compile("\\d+\\.\\d+");
     private static final Pattern DIGEST = Pattern.compile("[\\da-f]{64}");
 

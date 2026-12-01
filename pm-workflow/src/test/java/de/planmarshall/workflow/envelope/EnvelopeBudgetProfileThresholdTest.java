@@ -53,7 +53,7 @@ class EnvelopeBudgetProfileThresholdTest {
 
     private static final String PROFILE = """
             {
-              "client_id": "acme-cli",
+              "harness_id": "acme-cli",
               "headless": {
                 "context_budget_tokens": 400000,
                 "long_context_thresholds": {"acme-frontier": 200000}

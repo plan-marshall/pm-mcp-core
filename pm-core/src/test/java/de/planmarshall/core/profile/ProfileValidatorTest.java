@@ -51,9 +51,32 @@ class ProfileValidatorTest {
 
         assertAll(
                 () -> assertEquals("acme-cli", ProfileValidator.harnessId(profile),
-                        "client id comes from the file name"),
+                        "harness id comes from the file name"),
                 () -> assertEquals("Acme CLI", profile.member("display_name").flatMap(JsonNode::text).orElseThrow(),
                         "display name is read as text"));
+    }
+
+    @Test
+    @DisplayName("the harness id member is read from the document")
+    void harnessIdIsRead() {
+        var document = ProfileFixtures.valid().set("/harness_id", "other-harness").bytes();
+
+        var profile = ProfileValidator.validate(document, DOCUMENT, ProfileRules.none());
+
+        assertEquals("other-harness", ProfileValidator.harnessId(profile), "the harness id member is read");
+    }
+
+    @Test
+    @DisplayName("a one-character harness id is refused by the registry's grammar")
+    void oneCharacterHarnessIdRefused() {
+        var document = ProfileFixtures.valid().set("/harness_id", "a").bytes();
+        var rules = ProfileRules.none();
+
+        var refusal = assertThrows(ProfileRefusal.class,
+                () -> ProfileValidator.validate(document, DOCUMENT, rules),
+                "a one-character harness id is refused");
+
+        assertEquals("/harness_id", refusal.pointer(), "the refusal names the harness id");
     }
 
     static Stream<Arguments> loadDirectiveSlots() {

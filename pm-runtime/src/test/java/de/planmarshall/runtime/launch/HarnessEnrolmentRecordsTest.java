@@ -24,7 +24,7 @@ import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
 /**
  * Proves that the builder of {@link HarnessEnrolment} builds the value its canonical constructor builds, including its
- * null refusal for the client id. Every value is generated; the entry has an absolute executable path and its digest,
+ * null refusal for the harness id. Every value is generated; the entry has an absolute executable path and its digest,
  * one reported event, and one recorded weights identity.
  */
 @EnableGeneratorController
@@ -63,12 +63,12 @@ class HarnessEnrolmentRecordsTest {
     }
 
     @Test
-    @DisplayName("the builder refuses a missing client id like the constructor")
+    @DisplayName("the builder refuses a missing harness id like the constructor")
     void harnessEnrolmentBuilderRefusesMissingHarnessId() {
         var builder = HarnessEnrolment.builder();
         var refusal = assertThrows(NullPointerException.class, builder::build,
-                "the builder names the missing client id");
+                "the builder names the missing harness id");
 
-        assertEquals("harnessId", refusal.getMessage(), "the refusal names the client id");
+        assertEquals("harnessId", refusal.getMessage(), "the refusal names the harness id");
     }
 }
