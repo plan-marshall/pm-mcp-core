@@ -44,8 +44,8 @@ import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.ModelSlotStore;
 import de.planmarshall.core.store.ModelSlotStore.Form;
 import de.planmarshall.core.store.ModelSlotStore.Lease;
-import de.planmarshall.core.store.ModelSlotStore.WorkerClass;
 import de.planmarshall.core.store.ModelSlotStore.Waiting;
+import de.planmarshall.core.store.ModelSlotStore.WorkerClass;
 import de.planmarshall.core.store.ScopeType;
 import de.planmarshall.runtime.launch.ModelSlotScheduler.Admission;
 import de.planmarshall.runtime.launch.ModelSlotScheduler.Deferred;
@@ -251,7 +251,7 @@ class ModelSlotSchedulerTest {
         /** @return the slot of a worker whose runtime is gone, in the shape of a stopped runtime's document */
         private Lease deadSlot(String planId, int job) {
             return new Lease(new LeaseOwner(project, ScopeType.PLAN, planId,
-                    new HolderInstance(Integer.MAX_VALUE - 1, now), null), jobId(job), "writer",
+                            new HolderInstance(Integer.MAX_VALUE - 1, now), null), jobId(job), "writer",
                     WorkerClass.WRITER, Form.FRESH, planId, now, null);
         }
 
@@ -323,7 +323,7 @@ class ModelSlotSchedulerTest {
         void judgesOneProjectOnly() {
             var scheduler = scheduler(2);
             var other = new Lease(new LeaseOwner(project + "-other", ScopeType.PLAN, plan,
-                    new HolderInstance(Integer.MAX_VALUE - 1, now), null), jobId(173), "writer",
+                            new HolderInstance(Integer.MAX_VALUE - 1, now), null), jobId(173), "writer",
                     WorkerClass.WRITER, Form.FRESH, plan, now, null);
             hold(other);
 
