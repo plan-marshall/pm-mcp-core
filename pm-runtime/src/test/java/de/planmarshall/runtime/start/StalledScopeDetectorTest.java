@@ -1061,18 +1061,26 @@ class StalledScopeDetectorTest {
     }
 
     @Test
-    @DisplayName("a wall step before the first sighting is the fallback the stamp closes")
-    void shouldPinTheWallStepBeforeTheFirstSighting() {
-        var forward = detector();
-        var forwardActivity = forward.detect(View.of(PROJECT, plan().build()), LAST_PROGRESS.plusSeconds(3_600));
-        var backward = detector();
-        var backwardActivity = backward.detect(View.of(PROJECT, plan().build()), LAST_PROGRESS.minusSeconds(3_600));
+    @DisplayName("a forward wall step before the first sighting is counted as idle")
+    void shouldCountAForwardWallStepBeforeTheFirstSighting() {
+        var detector = detector();
+
+        var activity = detector.detect(View.of(PROJECT, plan().build()), LAST_PROGRESS.plusSeconds(3_600));
 
         assertAll(
-                () -> assertNotNull(forwardActivity.hold(), "a forward step must be counted as idle"),
-                () -> assertEquals(3_600L, forwardActivity.hold().idleSeconds(),
-                        "the forward step must be the whole wall idle"),
-                () -> assertNull(backwardActivity.hold(), "a backward step must not open a hold"));
+                () -> assertNotNull(activity.hold(), "a forward step must be counted as idle"),
+                () -> assertEquals(3_600L, activity.hold().idleSeconds(),
+                        "the forward step must be the whole wall idle"));
+    }
+
+    @Test
+    @DisplayName("a backward wall step before the first sighting opens no hold")
+    void shouldNotHoldABackwardWallStepBeforeTheFirstSighting() {
+        var detector = detector();
+
+        var activity = detector.detect(View.of(PROJECT, plan().build()), LAST_PROGRESS.minusSeconds(3_600));
+
+        assertNull(activity.hold(), "a backward step must not open a hold");
     }
 
     @Test
@@ -1089,6 +1097,38 @@ class StalledScopeDetectorTest {
                 () -> assertNotNull(activity.hold(), "the awake part must still hold"),
                 () -> assertEquals(1_200L, activity.hold().idleSeconds(),
                         "the inside span must be subtracted in full"));
+    }
+
+    @Test
+    @DisplayName("a sleep shorter than the gap after the last progress opens no hold")
+    void shouldNotHoldASleepShorterThanTheGapAfterTheProgress() {
+        var detector = detector();
+        var status = plan().updatedAt(LAST_PROGRESS.plusSeconds(2 * 3_600L)).build();
+        sleep.addAndGet(Duration.ofSeconds(2 * 3_600L + 21 * 60).toNanos());
+
+        var activity = detector.detect(View.of(PROJECT, status), LAST_PROGRESS.plusSeconds(2 * 3_600L + 21 * 60),
+                Duration.ofSeconds(2 * 3_600L + 60).toNanos());
+
+        assertAll(
+                () -> assertNull(activity.hold(), "a sleep after the progress must not hold"),
+                () -> assertEquals(List.of(), records, "the sleep must write no record"));
+    }
+
+    @Test
+    @DisplayName("an over-long span is capped at the wall idle so awake time still holds")
+    void shouldCapTheSpanAtTheWallIdle() {
+        var detector = detector();
+        var status = plan().updatedAt(LAST_PROGRESS.plusSeconds(5 * 60)).build();
+        sleep.addAndGet(Duration.ofSeconds(360).toNanos());
+        var first = detector.detect(View.of(PROJECT, status), LAST_PROGRESS.plusSeconds(6 * 60),
+                Duration.ofSeconds(60).toNanos());
+        var later = detector.detect(View.of(PROJECT, status), LAST_PROGRESS.plusSeconds(6 * 60 + 700),
+                Duration.ofSeconds(60 + 700).toNanos());
+
+        assertAll(
+                () -> assertNull(first.hold(), "the one-minute wall idle must not hold"),
+                () -> assertNotNull(later.hold(), "the awake time after the cap must hold"),
+                () -> assertEquals(700L, later.hold().idleSeconds(), "the cap must leave the awake time"));
     }
 
     @Test

@@ -323,14 +323,12 @@ public final class StalledScopeDetector {
 
     /**
      * @return the part of the kept spans that the fallback subtracts from {@code [from, to]}, in nanoseconds: a span
-     *         whose observation interval reaches into the window is subtracted in full
+     *         whose whole observation interval {@code [start, observedAt]} reaches into the window is subtracted in full
      */
     private static long overlapNanos(List<SleepSpan> spans, Instant from, Instant to) {
         long total = 0;
         for (var span : spans) {
-            var start = span.start();
-            var end = span.end();
-            if (end.isAfter(from) && !start.isAfter(to)) {
+            if (span.start().isBefore(to) && span.observedAt().isAfter(from)) {
                 total += span.duration().toNanos();
             }
         }
@@ -381,7 +379,7 @@ public final class StalledScopeDetector {
      * @param updatedAt     the persisted instant of the last transition or task progress
      * @param awakeNanos    the awake clock at the first sighting
      * @param wallIdleNanos the wall-clock idle at the first sighting
-     * @param sleepNanos    the part of that idle the observed sleep spans covered
+     * @param sleepNanos    the sum of the whole kept-span durations of that sighting, capped by the wall idle at use
      */
     @Builder
     private record AwakeAnchor(Instant updatedAt, long awakeNanos, long wallIdleNanos, long sleepNanos) {

@@ -107,7 +107,8 @@ public final class SleepSpanObserver {
             if (last != null) {
                 var divergence = Duration.ofNanos((sleepNow - last.sleepNanos()) - (awakeNow - last.awakeNanos()));
                 if (divergence.compareTo(gap) > 0) {
-                    keep(new SleepSpan(last.wall(), divergence));
+                    var observedAt = nowWall.isBefore(last.wall()) ? last.wall() : nowWall;
+                    keep(new SleepSpan(last.wall(), divergence, observedAt));
                 }
             }
             previous = new Reading(awakeNow, sleepNow, nowWall);

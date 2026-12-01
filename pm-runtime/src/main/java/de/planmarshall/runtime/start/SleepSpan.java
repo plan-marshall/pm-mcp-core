@@ -21,21 +21,39 @@ import java.util.Objects;
  * The specification gives the divergence, not the instant, so the placement is a decision of this package and is
  * recorded in ADR 019: the previous observation is an awake instant, so the span is placed at
  * {@code [previous observation, previous observation + divergence]}, even though the divergence is known only once the
- * machine is awake again.
+ * machine is awake again. {@link #observedAt()} is the wall instant of the observation that found it, so the whole
+ * observation interval is {@code [start, observedAt]}; a consumer that subtracts the span needs that interval, because
+ * the divergence alone ends before the observation does.
  *
- * @param start    the instant the span is placed at, {@code end - duration}
- * @param duration the divergence of the two clocks, always positive
+ * @param start      the instant the span is placed at, {@code end - duration}
+ * @param duration   the divergence of the two clocks, always positive
+ * @param observedAt the wall instant of the observation that found the divergence, not before {@code start}
  * @since 0.1
  */
-public record SleepSpan(Instant start, Duration duration) {
+public record SleepSpan(Instant start, Duration duration, Instant observedAt) {
 
     /** @throws NullPointerException if a component is {@code null}; a duration that is not positive is refused */
     public SleepSpan {
         Objects.requireNonNull(start, "start");
         Objects.requireNonNull(duration, "duration");
+        Objects.requireNonNull(observedAt, "observedAt");
         if (duration.isNegative() || duration.isZero()) {
             throw new IllegalArgumentException("a sleep span is positive");
         }
+        if (observedAt.isBefore(start)) {
+            throw new IllegalArgumentException("a sleep span is observed after it starts");
+        }
+    }
+
+    /**
+     * A span whose observation interval is not recorded, ending at its divergence. A test that only needs the placed
+     * span uses this form; the observer always records the observation instant.
+     *
+     * @param start    the instant the span is placed at
+     * @param duration the divergence of the two clocks
+     */
+    public SleepSpan(Instant start, Duration duration) {
+        this(start, duration, start.plus(duration));
     }
 
     /** @return the instant the span ends at */
