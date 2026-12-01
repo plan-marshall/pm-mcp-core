@@ -1296,15 +1296,15 @@ public final class RuntimeLogMessages {
                 .build();
 
         /**
-         * Logged when a grading run cannot end the last worker it holds: the end is reported and never replaces the
-         * grading outcome the engine is about to write.
+         * Logged when a grading run cannot end a worker it holds: the end is reported and never replaces the grading
+         * outcome the engine is about to write, and the worker's checkout is still released.
          * <p>
          * The component is {@code WorkerGradingHarness} of the worker package.
          */
         public static final LogRecord GRADING_RUN_CLOSE_FAILED = LogRecordModel.builder()
                 .prefix(PREFIX)
                 .identifier(155)
-                .template("The grading run could not end its last worker: %s")
+                .template("The grading run could not end a worker: %s")
                 .build();
     }
 

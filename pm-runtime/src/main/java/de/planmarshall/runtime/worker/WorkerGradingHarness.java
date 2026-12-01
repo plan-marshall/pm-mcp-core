@@ -159,16 +159,11 @@ public final class WorkerGradingHarness implements GradingHarness {
     /**
      * Ends the warm worker a run still holds and releases the worktree it runs in, so no worker and no checkout of the
      * run outlives it. The grading engine calls this once its forms are graded (Model Work § Grading). A failure of the
-     * end is reported and never replaces the grading outcome the engine is about to write.
+     * end is reported by the rotation and never replaces the grading outcome the engine is about to write.
      */
     @Override
     public void close() {
-        try {
-            rotate(null);
-            // cui-rewrite:disable InvalidExceptionUsageRecipe
-        } catch (RuntimeException failure) {
-            LOGGER.warn(failure, WARN.GRADING_RUN_CLOSE_FAILED, failure.getMessage());
-        }
+        rotate(null);
     }
 
     /**
@@ -289,8 +284,9 @@ public final class WorkerGradingHarness implements GradingHarness {
      * Asks the warm worker the next item may not share to end, so a later item of the run can start its replacement. The
      * ended generation is recorded here, because it holds no place of the role's {@code count} any more even while the
      * supervisor still holds its non-terminal state until the exit is registered. The worktree of an ended worker is
-     * released unless the run keeps it for the worker that replaces it: a replacement starts in its own item's checkout,
-     * and a checkout that is the ended worker's own is handed over instead of removed.
+     * released in a {@code finally}, also when the end itself fails, unless the run keeps it for the worker that replaces
+     * it: a replacement starts in its own item's checkout, and a checkout that is the ended worker's own is handed over
+     * instead of removed. A failed end is reported and never escapes the rotation.
      *
      * @param retained the directory the replacement starts in; {@code null} when no replacement follows
      */
@@ -299,17 +295,25 @@ public final class WorkerGradingHarness implements GradingHarness {
             return;
         }
         var generationId = warm.generationId();
-        workers.generation(generationId)
-                .filter(generation -> !generation.terminal())
-                .ifPresent(generation -> {
-                    ending.forceEnd(generation, EndCause.RECYCLE);
-                    ended.add(generationId);
-                });
-        if (warm.owned() && !warm.directory().equals(retained)) {
-            release(warm.directory());
+        var directory = warm.directory();
+        var owned = warm.owned() && !directory.equals(retained);
+        try {
+            workers.generation(generationId)
+                    .filter(generation -> !generation.terminal())
+                    .ifPresent(generation -> {
+                        ending.forceEnd(generation, EndCause.RECYCLE);
+                        ended.add(generationId);
+                    });
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
+        } catch (RuntimeException failure) {
+            LOGGER.warn(failure, WARN.GRADING_RUN_CLOSE_FAILED, failure.getMessage());
+        } finally {
+            if (owned) {
+                release(directory);
+            }
+            warm = null;
+            warmServed.clear();
         }
-        warm = null;
-        warmServed.clear();
     }
 
     /**

@@ -104,7 +104,7 @@
 |PM_RUNTIME-152 |The facts of the held task '%s' of generation '%s' cannot be read: the hold ends without the notification
 |PM_RUNTIME-153 |The git metadata of '%s' is only partly composable: %d refused path(s), %d skipped record(s); %d path(s) are read-only for the worker
 |PM_RUNTIME-154 |The item worktree '%s' could not be released: %s
-|PM_RUNTIME-155 |The grading run could not end its last worker: %s
+|PM_RUNTIME-155 |The grading run could not end a worker: %s
 |===
 
 === ERROR Level (200-299)

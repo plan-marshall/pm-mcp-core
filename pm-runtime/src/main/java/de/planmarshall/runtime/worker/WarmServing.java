@@ -32,7 +32,7 @@ import de.planmarshall.core.role.corpus.ImportedItem;
 @UtilityClass
 class WarmServing {
 
-    /** The characters an item id is made of; a name ends where the id's characters end. */
+    /** The characters an item id is made of, as `ImportedItem.ID_PATTERN` declares them; a name ends where an id ends. */
     private static final String ID_CHARACTERS = "a-z0-9/-";
 
     /**

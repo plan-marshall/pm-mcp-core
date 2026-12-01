@@ -81,6 +81,13 @@ removed.
   as it was, and a checkout outside the project root leaves the item ungraded instead of aborting the run.
 * The assembly's `ItemWorktrees` implementation returns a checkout inside the project root and removes it in `release`;
   the port's two operations are both mandatory.
+* A checkout is released without waiting for the ended worker's exit: the directory is disposable, the ended generation
+  serves no item, and removing a live process's working directory is safe on the platforms the runtime supports. Waiting
+  for the exit was rejected as a start condition (Alternatives) and is not made a release condition either.
+* The item id is the start's plan id, so the machine's one-writer-per-plan rule groups a repeated run of the same item
+  with the run that ended: while the ended writer still holds its slot, a same-item replacement is declined with
+  `NO_MODEL_SLOT` and the item stays ungraded, which the next run re-offers. A different item has a different plan id and
+  is not affected.
 * A warm run holds the next item's checkout beside the ended worker's for a moment and hands a shared checkout over
   instead of removing it; a warm run of a reader-class role owns no checkout of its own, because it runs none. The
   rotation releases the ended worker's checkout unless the replacement keeps it.
