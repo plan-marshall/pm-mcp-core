@@ -36,10 +36,10 @@ and `holdOpened`/`holdClosed` are implemented by `SupervisorCalls` (ADR `runtime
 call, and the paragraph above records the state this decision was taken in.
 
 The entry names the task it answers since PLAN-V2-197: `WorkerCalls.answerDelivered(generationId, queueTaskId, at)`, as
-`holdOpened` names it. `SupervisorCalls` arms the deadline only for a generation that `HOLDING` and leases that very task;
-a stray, a late or a wrong-task answer arms nothing and leaves the hold in place. A generation in `EXECUTING` or
-`CONSULTING` no longer arms the deadline, because it no longer holds the task for the answer (ADR
-`runtime-worker/027`).
+`holdOpened` names it. `SupervisorCalls` arms the deadline only for a generation whose lifecycle is `HOLDING` and whose
+lease is that very task; a stray, a late or a wrong-task answer arms nothing and leaves the hold in place. A generation in
+`EXECUTING` or `CONSULTING` no longer arms the deadline either: it is past the hold, so an answer that reaches it is a
+late one (ADR `runtime-worker/027`).
 
 == Alternatives Considered
 
@@ -54,8 +54,8 @@ The answer's acknowledgement and the offer's are one signal (`ACK_MISSED`), one 
 offer the task again falls out of the existing loss handling. A host whose acknowledgement is informational raises the
 signal by silence instead, as before. A caller that delivers an answer without calling `answerDelivered` leaves the
 generation with no answer deadline: the assembly's entry is load-bearing, not decorative. Because the call names the
-task, a transport that answered a stale hold of the same generation cannot arm a deadline for the task that generation
-holds now.
+task and the gate accepts only a holding generation, a transport that answered a stale hold of the same generation cannot
+arm a deadline for the task that generation holds now.
 
 == Source
 

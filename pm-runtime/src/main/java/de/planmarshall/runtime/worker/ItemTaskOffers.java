@@ -18,17 +18,16 @@ import org.jspecify.annotations.Nullable;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.role.corpus.ImportedItem;
 import de.planmarshall.core.role.qualification.Checkout;
-import de.planmarshall.core.role.qualification.ClosingReason;
-import de.planmarshall.core.role.qualification.TokenTotal;
+import de.planmarshall.core.role.qualification.GradingHarness;
 
 /**
  * The port through which the grading adapter offers one corpus item as a task of the task protocol (Model Work § Grading).
  * <p>
  * The adapter never writes the queue itself: a task is offered to the protocol of the project, which serves it to the
  * worker generation the adapter started, waits for the worker's {@code submit} or for the end of its attempt, and answers
- * the submitted answer with the tokens and the time it measured. The port exists because the protocol lives above
- * {@code pm-runtime} (the assembly supplies its implementation), exactly as the launch contract lives below the grading
- * engine.
+ * what the task did through the engine's own result: a submitted answer with the tokens and the time it measured, or the
+ * closing reason of a task that ended without one. The port exists because the protocol lives above {@code pm-runtime}
+ * (the assembly supplies its implementation), exactly as the launch contract lives below the grading engine.
  *
  * @since 0.1
  */
@@ -42,44 +41,7 @@ public interface ItemTaskOffers {
      * @return what the task did; empty when the protocol answered neither an answer nor a closing reason, which leaves
      *         the item ungraded
      */
-    Optional<Outcome> offer(Task task);
-
-    /**
-     * What one offered task did: it submitted an answer, or it closed without one for a stated reason, which the grading
-     * weighs (Model Work § Grading, An Item without an Answer; PM-WATCH-DISP-77).
-     *
-     * @since 0.1
-     */
-    sealed interface Outcome permits Outcome.Answered, Outcome.Closed {
-
-        /**
-         * The task submitted its answer.
-         *
-         * @param submitted the submitted answer, with the tokens and the time the protocol measured
-         * @since 0.1
-         */
-        record Answered(Submitted submitted) implements Outcome {
-
-            /** @throws NullPointerException if the answer is {@code null} */
-            public Answered {
-                Objects.requireNonNull(submitted, "submitted");
-            }
-        }
-
-        /**
-         * The task closed without an answer, for the stated reason.
-         *
-         * @param reason why the task closed
-         * @since 0.1
-         */
-        record Closed(ClosingReason reason) implements Outcome {
-
-            /** @throws NullPointerException if the reason is {@code null} */
-            public Closed {
-                Objects.requireNonNull(reason, "reason");
-            }
-        }
-    }
+    Optional<GradingHarness.Result> offer(Task task);
 
     /**
      * One item offered as a task to one generation.
@@ -105,29 +67,6 @@ public interface ItemTaskOffers {
             Objects.requireNonNull(item, "item");
             Objects.requireNonNull(form, "form");
             Objects.requireNonNull(checkout, "checkout");
-        }
-    }
-
-    /**
-     * The answer one offered task submitted.
-     *
-     * @param answer      the submitted answer, as the task protocol returned it
-     * @param totalTokens the tokens the answer used
-     * @param durationMs  how long the answer took
-     * @since 0.1
-     */
-    record Submitted(String answer, TokenTotal totalTokens, long durationMs) {
-
-        /**
-         * @throws NullPointerException     if a required component is {@code null}
-         * @throws IllegalArgumentException if the duration is negative
-         */
-        public Submitted {
-            Objects.requireNonNull(answer, "answer");
-            Objects.requireNonNull(totalTokens, "totalTokens");
-            if (durationMs < 0) {
-                throw new IllegalArgumentException("'durationMs' must not be negative: " + durationMs);
-            }
         }
     }
 }

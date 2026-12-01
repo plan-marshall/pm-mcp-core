@@ -1294,6 +1294,18 @@ public final class RuntimeLogMessages {
                 .identifier(154)
                 .template("The item worktree '%s' could not be released: %s")
                 .build();
+
+        /**
+         * Logged when a grading run cannot end the last worker it holds: the end is reported and never replaces the
+         * grading outcome the engine is about to write.
+         * <p>
+         * The component is {@code WorkerGradingHarness} of the worker package.
+         */
+        public static final LogRecord GRADING_RUN_CLOSE_FAILED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(155)
+                .template("The grading run could not end its last worker: %s")
+                .build();
     }
 
     /** ERROR level messages. */

@@ -36,6 +36,7 @@ import org.junit.jupiter.api.io.TempDir;
 import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.role.qualification.ClosingReason;
+import de.planmarshall.core.role.qualification.GradingHarness;
 import de.planmarshall.core.role.qualification.JudgeScorer;
 import de.planmarshall.core.role.qualification.TokenTotal;
 
@@ -54,13 +55,13 @@ class WorkerJudgeScorerTest {
     private final List<ItemTaskOffers.Task> tasks = new ArrayList<>();
     private SupervisorTestFixture fixture;
     private ItemTaskOffers offers;
-    private Optional<ItemTaskOffers.Outcome> outcome;
+    private Optional<GradingHarness.Result> outcome;
 
     @BeforeEach
     void setUp() throws IOException {
         fixture = new SupervisorTestFixture(base);
-        outcome = Optional.of(new ItemTaskOffers.Outcome.Answered(new ItemTaskOffers.Submitted(
-                "{\"score\":0.75}", TokenTotal.measured(90), 30)));
+        outcome = Optional.of(new GradingHarness.Result.Submitted(
+                new GradingHarness.GradedAnswer("{\"score\":0.75}", TokenTotal.measured(90), 30)));
         offers = createMock(ItemTaskOffers.class);
         expect(offers.offer(anyObject(ItemTaskOffers.Task.class))).andAnswer(() -> {
             tasks.add((ItemTaskOffers.Task) getCurrentArguments()[0]);
@@ -88,8 +89,8 @@ class WorkerJudgeScorerTest {
     @Test
     @DisplayName("an answer that is not the judge-score object leaves the item unscored")
     void proseLeavesTheAnswerUnscored() {
-        outcome = Optional.of(new ItemTaskOffers.Outcome.Answered(new ItemTaskOffers.Submitted(
-                Generators.letterStrings(10, 30).next(), TokenTotal.measured(90), 30)));
+        outcome = Optional.of(new GradingHarness.Result.Submitted(
+                new GradingHarness.GradedAnswer(Generators.letterStrings(10, 30).next(), TokenTotal.measured(90), 30)));
 
         var score = scorer().score(prompt("right"));
 
@@ -99,8 +100,8 @@ class WorkerJudgeScorerTest {
     @Test
     @DisplayName("a score outside zero to one leaves the item unscored")
     void outOfRangeScoreLeavesTheAnswerUnscored() {
-        outcome = Optional.of(new ItemTaskOffers.Outcome.Answered(new ItemTaskOffers.Submitted(
-                "{\"score\":2}", TokenTotal.measured(90), 30)));
+        outcome = Optional.of(new GradingHarness.Result.Submitted(
+                new GradingHarness.GradedAnswer("{\"score\":2}", TokenTotal.measured(90), 30)));
 
         var score = scorer().score(prompt("right"));
 
@@ -110,7 +111,7 @@ class WorkerJudgeScorerTest {
     @Test
     @DisplayName("a judge task closed without an answer scores nothing")
     void aClosedJudgeTaskScoresNothing() {
-        outcome = Optional.of(new ItemTaskOffers.Outcome.Closed(ClosingReason.ROLE_UNAVAILABLE));
+        outcome = Optional.of(new GradingHarness.Result.Closed(ClosingReason.ROLE_UNAVAILABLE));
 
         var score = scorer().score(prompt("right"));
 

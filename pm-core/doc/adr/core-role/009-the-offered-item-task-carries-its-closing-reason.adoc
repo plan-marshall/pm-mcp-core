@@ -28,16 +28,16 @@ the worktree it ran in outlived the run that measured them.
 
 == Decision
 
-The closing reason is a value of the port. `ClosingReason` (package `core.role.qualification`) names the six reasons the
-task protocol reports, with their wire names, and answers `modelReason()`: `asked`, `infeasible`, `attempts_spent` and
-`input_too_large` are the model's; `role_unavailable` and `withdrawn` are the runtime's.
+The closing reason is a value of the port. `ClosingReason` (package `core.role.qualification`) names the six reasons a
+grading weighs, with the wire names the task protocol reports them under, and answers `modelReason()`: `asked`,
+`infeasible`, `attempts_spent` and `input_too_large` are the model's; `role_unavailable` and `withdrawn` are the
+runtime's. The task protocol's other lost reasons — `role_undefined`, `class_mismatch`, `role_unqualified`,
+`deadline_expired` — are not reasons of a grading item's close, which runs under a qualified role and no deadline.
 
-Both ports answer a sealed result instead of a bare answer:
-
-* `ItemTaskOffers.offer` answers `Optional<Outcome>` with `Outcome.Answered(Submitted)` and
-  `Outcome.Closed(ClosingReason)`; the assembly derives the reason from the task protocol's outcome and its lost reason.
-* `GradingHarness.answer` answers `Optional<Result>` with `Result.Submitted(GradedAnswer)` and
-  `Result.Closed(ClosingReason)`; an empty result still means the harness could not run the item at all.
+Both ports answer the engine's result instead of a bare answer: `GradingHarness.answer` and `ItemTaskOffers.offer`
+answer `Optional<Result>` with `Result.Submitted(GradedAnswer)` and `Result.Closed(ClosingReason)`, and the offer port
+answers the engine's own type so the assembly implements one result, not two. An empty result means the harness or the
+protocol answered neither.
 
 `RoleGrader` decides from the reason: a reason of the model writes the item's result with no answer and `Grade.of(false)`,
 so the item counts as graded and as not agreeing and the next run reuses that score instead of offering it again; a reason

@@ -112,14 +112,17 @@ one place that turns a corpus into a qualification record, and it uses the ports
   runs the caller's `GradingProfile` requests, one by default. An item of the project's repository whose commit is
   present runs at that commit (`Checkout.ITEM_COMMIT`); a missing commit runs in the checkout (`Checkout.CURRENT`).
 . *Scoring*: a closed answer is scored deterministically; a rubric answer goes to the judge. An item task that closes
-  without an answer leaves the item ungraded whatever the reason (`GradingHarness.answer` is empty and carries no
-  closing reason, so a model-caused end is not told from a lost task), and so does a lost judge task.
+  without an answer carries its closing reason (`GradingHarness.Result.Closed`): a reason of the model — a refusal, an
+  answer that never validated, `infeasible`, `asked`, `input_too_large` — is scored `0` and counted as not agreeing and
+  is not re-offered, while a reason of the runtime (`role_unavailable`, `withdrawn`) leaves the item ungraded. A lost
+  judge task leaves the item ungraded too.
 . *Assembly*: per form and topic the agreement, the constant baseline and the item count; the warm-fresh gap as the
   largest over the topics; the form's tokens as the sum (unmeasured when an item's are). The record is written by
   `QualificationRecordStore` and returned as `Graded`.
 
 A lost item is not re-offered blindly: the next run of the same digest and corpus revision reuses every graded result
-and re-grades only the ungraded ones — a recorded answer by a new judge task, an item without an answer by a new offer.
+and re-grades only the ungraded ones — a recorded answer by a new judge task, an item left ungraded by a new offer. The
+run closes its harness when its forms are graded, so the last warm worker and its checkout do not outlive it.
 
 `RecordedQualification` is the production `QualificationLookup` the model caller already takes. It reads the record from
 the project set first and then from the set of the artifact, reads the project's qualification settings at every call,

@@ -24,6 +24,7 @@ import de.planmarshall.core.role.RoleSkill;
 import de.planmarshall.core.role.corpus.ImportedItem;
 import de.planmarshall.core.role.corpus.JsonValue;
 import de.planmarshall.core.role.qualification.Checkout;
+import de.planmarshall.core.role.qualification.GradingHarness;
 import de.planmarshall.core.role.qualification.JudgeScorer;
 import de.planmarshall.runtime.launch.LaunchRequest;
 import de.planmarshall.runtime.worker.WorkerSupervisor.StartOutcome;
@@ -91,13 +92,14 @@ public final class WorkerJudgeScorer implements JudgeScorer {
      * @param outcome what the judge's task did
      * @return the judge's score; empty when the task closed without an answer, which leaves the item unscored
      */
-    private static Optional<JudgeScore> score(ItemTaskOffers.Outcome outcome) {
-        if (!(outcome instanceof ItemTaskOffers.Outcome.Answered(ItemTaskOffers.Submitted submitted))) {
+    private static Optional<JudgeScore> score(GradingHarness.Result outcome) {
+        if (!(outcome instanceof GradingHarness.Result.Submitted submitted)) {
             // A judge task that closed lost, asked or infeasible scored nothing: the answer stays ungraded.
             return Optional.empty();
         }
-        return grade(submitted.answer())
-                .map(score -> new JudgeScore(score, submitted.totalTokens(), submitted.durationMs()));
+        var answer = submitted.answer();
+        return grade(answer.answer())
+                .map(score -> new JudgeScore(score, answer.totalTokens(), answer.durationMs()));
     }
 
     /**

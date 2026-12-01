@@ -56,7 +56,7 @@ class ClosingReasonTest {
     @DisplayName("the record names are the wire names of the task protocol")
     void recordNames() {
         assertAll(
-                () -> assertEquals("asked", ClosingReason.ASKED.wireName(), "asked stays asked"),
+                () -> assertEquals("asked", ClosingReason.ASKED.wireName(), "the asked close keeps its name"),
                 () -> assertEquals("infeasible", ClosingReason.INFEASIBLE.wireName(), "infeasible stays infeasible"),
                 () -> assertEquals("attempts_spent", ClosingReason.ATTEMPTS_SPENT.wireName(),
                         "a spent re-offer keeps its name"),
