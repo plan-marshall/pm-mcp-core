@@ -20,6 +20,7 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
 import org.jspecify.annotations.Nullable;
 
@@ -58,7 +59,7 @@ public final class PeriodicSweep {
     private final Ticker awake;
     private final @Nullable RuntimeSelfWatch selfWatch;
     private @Nullable ScheduledFuture<?> schedule;
-    private volatile @Nullable Heartbeat heartbeat;
+    private final AtomicReference<@Nullable Heartbeat> heartbeat = new AtomicReference<>();
     private long lastRunNanos;
 
     /**
@@ -120,7 +121,7 @@ public final class PeriodicSweep {
         }
         var watch = selfWatch;
         if (watch != null) {
-            heartbeat = watch.heartbeat(HeartbeatName.PERIODIC_SWEEP);
+            heartbeat.set(watch.heartbeat(HeartbeatName.PERIODIC_SWEEP));
         }
         lastRunNanos = awake.read();
         var tick = RuntimeSelfWatch.TICK.toMillis();
@@ -134,7 +135,7 @@ public final class PeriodicSweep {
      */
     void tick() {
         var now = awake.read();
-        var current = heartbeat;
+        var current = heartbeat.get();
         if (current != null) {
             current.stamp();
         }
@@ -167,12 +168,11 @@ public final class PeriodicSweep {
         if (schedule != null) {
             schedule.cancel(false);
         }
-        var current = heartbeat;
+        var current = heartbeat.getAndSet(null);
         var watch = selfWatch;
         if (current != null && watch != null) {
             watch.unregister(current.name());
         }
-        heartbeat = null;
     }
 
     /**

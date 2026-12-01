@@ -48,8 +48,6 @@ import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
 @DisplayName("Runtime self-watch")
 class RuntimeSelfWatchTest {
 
-    private static final long SECOND = 1_000_000_000L;
-
     /** The awake clock, advanced by the test. */
     private final AtomicLong awake = new AtomicLong();
 
@@ -96,7 +94,7 @@ class RuntimeSelfWatchTest {
     private static void holdUntil(CountDownLatch held) {
         try {
             held.await();
-        } catch (InterruptedException e) {
+        } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
         }
     }

@@ -179,7 +179,7 @@ public final class RuntimeSelfWatch {
         thread.interrupt();
         try {
             thread.join(STOP_JOIN_MILLIS);
-        } catch (InterruptedException e) {
+        } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
         }
     }
@@ -253,7 +253,7 @@ public final class RuntimeSelfWatch {
         while (running.get()) {
             try {
                 Thread.sleep(TICK.toMillis());
-            } catch (InterruptedException e) {
+            } catch (InterruptedException _) {
                 Thread.currentThread().interrupt();
                 break;
             }
