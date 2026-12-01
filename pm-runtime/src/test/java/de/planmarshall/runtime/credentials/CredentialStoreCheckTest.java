@@ -510,6 +510,9 @@ class CredentialStoreCheckTest {
                 () -> assertTrue(done.await(5, TimeUnit.SECONDS), "both runs of the check finish"),
                 () -> assertEquals(1, store.maxConcurrentRuns(), "two runs never overlap in the store"),
                 () -> assertEquals(2, results.size(), "both runs report their own result"));
+        for (var run : runs) {
+            run.join(TimeUnit.SECONDS.toMillis(5));
+        }
     }
 
     private void runOnce(CountDownLatch start, List<Boolean> results, CountDownLatch done) {

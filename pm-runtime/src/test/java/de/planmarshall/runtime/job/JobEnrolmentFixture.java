@@ -30,8 +30,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
-import org.easymock.Capture;
-import org.easymock.CaptureType;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
@@ -102,8 +101,8 @@ final class JobEnrolmentFixture implements AutoCloseable {
     private static final int CONTENT_LENGTH = 64;
 
     final Path base;
-    private final Capture<AuditEvent> events = newCapture(CaptureType.ALL);
-    final AuditSink sink = AuditSinkDoubles.capturing(events);
+    private final List<AuditEvent> events = new CopyOnWriteArrayList<>();
+    final AuditSink sink = AuditSinkDoubles.recording(events);
     final EnrolmentStore store;
     final EnrolmentKey key;
     final FileLockManager locks;
@@ -255,13 +254,13 @@ final class JobEnrolmentFixture implements AutoCloseable {
     /** Enrols the project as this enrolment. */
     ProjectEnrolment enrol(ProjectEnrolment enrolment) {
         var written = enrolments.enrol(enrolment, false);
-        events.reset();
+        events.clear();
         return written;
     }
 
     /** @return the audit events the fixture's sink accepted since the last enrolment, in order */
     List<AuditEvent> events() {
-        return events.getValues();
+        return List.copyOf(events);
     }
 
     /** @return the pipeline over the enrolment check of this fixture */

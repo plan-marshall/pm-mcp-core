@@ -47,6 +47,7 @@ import org.junit.jupiter.api.io.TempDir;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.LockLevel;
 import de.planmarshall.runtime.test.AuditSinkDoubles;
+import lombok.Builder;
 
 /**
  * The lock of the operating system that the lock manager takes on a lock file, seen from a second process
@@ -358,10 +359,10 @@ class FileLockManagerTwoProcessIT {
      * The four probes around the holder's release, in the order they must be taken: the sidecar's and the store's lock
      * while the other process holds the key, its exit code, and the sidecar's lock after the release.
      */
+    @Builder
     private record Probes(boolean sidecarLockedWhileHeld, boolean storeLockedWhileHeld, int exitCode,
     boolean sidecarLockedAfterRelease) {
     }
-
     /** @return the four probes around the release of the holder, taken in their order */
     private Probes probe(LockKey key) throws IOException, InterruptedException {
         var sidecarLockedWhileHeld = Files.exists(sidecar(key)) && lockedByAnotherProcess(sidecar(key));

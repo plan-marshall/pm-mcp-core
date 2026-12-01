@@ -32,8 +32,9 @@ import lombok.experimental.UtilityClass;
  * that the name binds to in the scope of the assertion ({@link ConstantScopes}). Any other message — a name the file
  * does not resolve to such a constant, a method reference, a supplier over more than a literal, the
  * exception's own message, a concatenation or a text block — is accepted and not measured, and the scan lists it in
- * {@link Scan#unmeasured()} with its line and shape; the guards do not fail on that listing, it is the count of what
- * the rule does not reach. An assertion call inside a comment, a string or a text block is not code and is ignored.
+ * {@link Scan#unmeasured()} with its line and shape. The module's guard then fails unless its allow-list records that
+ * message with the reason the rule does not reach it ({@link #growth(List, Scan)}, ADR 012), so an unmeasured message is
+ * a recorded limit and never a silent pass. An assertion call inside a comment, a string or a text block is not code and is ignored.
  * <p>
  * {@code assertAll} is not one of the measured assertions: its heading labels a group, and the assertions inside the
  * group carry their own messages, which are measured. A heading of any length is therefore accepted.
@@ -304,7 +305,8 @@ public class AssertionMessages {
      *
      * @param files how many source files the scan read
      * @param violations every violation, as {@code path:line name: reason}
-     * @param unmeasured every message accepted without measuring, as {@code path:line name: shape}; report-only
+     * @param unmeasured every message accepted without measuring, as {@code path:line name: shape}; the module's
+     *                   allow-list must record each of them, or its guard fails
      */
     public record Scan(int files, List<String> violations, List<String> unmeasured) {
     }

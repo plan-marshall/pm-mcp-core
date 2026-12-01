@@ -24,9 +24,9 @@ import de.planmarshall.core.testing.assertions.AssertionMessages;
  * <p>
  * The scan is the shared scanner of the {@code pm-core} {@code tests} JAR (ADR 012, PLAN-V2-103); this module names its
  * own base package and reads its own {@code src/test/java}, so the artifact carries no copy of this tree. It walks
- * every package of the module's test tree, not a list, so a package added later is guarded without an edit here. The
- * messages the scan accepts without measuring are written beside the violations as a report; they do not fail the
- * guard.
+ * every package of the module's test tree, not a list, so a package added later is guarded without an edit here. A
+ * message the scan accepts without measuring it is allowed only while the module's allow-list records why, and the
+ * ratchet fails when the scan grows past that record or the record outlives the message.
  */
 @DisplayName("Every assertion carries a message")
 class AssertionMessageScanTest {

@@ -108,7 +108,7 @@ final class LockHolderProcess {
             return name().toLowerCase(Locale.ROOT);
         }
 
-        /** @return the mode the argument names, or empty for the plan key and an unknown argument */
+        /** @return the mode the argument names; empty for an argument no mode names */
         static Optional<Mode> of(String argument) {
             for (var mode : values()) {
                 if (mode.argument().equals(argument)) {
@@ -119,11 +119,6 @@ final class LockHolderProcess {
         }
     }
 
-    /**
-     * @param args the base directory of the runtime, the project id, the plan id, optionally a mode, and for
-     *             {@link #JOURNAL} the queue task id
-     * @throws IOException if standard input cannot be read
-     */
     /**
      * @param args the protocol arguments
      * @return the mode the protocol argument names; the plan key when no mode is passed
@@ -138,6 +133,11 @@ final class LockHolderProcess {
                 .orElseThrow(() -> new IllegalArgumentException("unknown mode: " + args[MODE_ARGUMENT]));
     }
 
+    /**
+     * @param args the base directory of the runtime, the project id, the plan id, optionally a mode, and for
+     *             {@link Mode#JOURNAL} the queue task id
+     * @throws IOException if standard input cannot be read
+     */
     @SuppressWarnings("resource") // stdout belongs to the process; closing it would close our own output
     public static void main(String[] args) throws IOException {
         var base = Path.of(args[0]);

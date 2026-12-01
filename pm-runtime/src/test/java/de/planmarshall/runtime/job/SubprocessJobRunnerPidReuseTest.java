@@ -51,7 +51,6 @@ import de.planmarshall.core.store.JobId;
  * The class builds the runner it needs itself; it takes no helper from {@link SubprocessJobRunnerTest}.
  */
 @EnableGeneratorController
-@TestInstance(Lifecycle.PER_CLASS)
 @DisplayName("PID reuse of a started process")
 class SubprocessJobRunnerPidReuseTest {
 

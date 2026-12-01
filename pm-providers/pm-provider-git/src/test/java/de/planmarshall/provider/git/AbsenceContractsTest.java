@@ -42,6 +42,16 @@ class AbsenceContractsTest extends JGitOperationsFixtures {
     private static final String PUBLISH = "publish";
 
     @Test
+    @DisplayName("a failed git result carries no value, and a local-only policy no origin")
+    void failedGitResultAndLocalOnlyPolicy() {
+        var result = new GitResult<String>(GitOutcome.WORKTREE_NOT_FOUND, null, "missing");
+
+        assertAll(
+                () -> assertNull(result.value(), "a failed git result carries no value"),
+                () -> assertNull(RemotePolicy.localOnly().origin(), "a local-only policy has no origin"));
+    }
+
+    @Test
     @DisplayName("an unborn repository's info carries no head, and a detached repository's info no branch")
     void repositoryInfoWithoutHeadOrBranch() throws Exception {
         var unbornRoot = Files.createDirectory(temp.resolve(names.next()));

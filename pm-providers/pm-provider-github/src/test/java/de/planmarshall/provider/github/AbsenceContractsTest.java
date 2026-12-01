@@ -10,6 +10,7 @@
 package de.planmarshall.provider.github;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -93,7 +94,8 @@ class AbsenceContractsTest {
         ReviewComment comment = thread.comments().getFirst();
         assertAll(
                 () -> assertNull(thread.line(), "an outdated thread position has no line"),
-                () -> assertNull(comment.author(), "a deleted author account has no login"));
+                () -> assertNull(comment.author(), "a deleted author account has no login"),
+                () -> assertEquals(1, thread.comments().size(), "the thread carries the one comment read"));
     }
 
     private static String page(String id, String path, String body) {

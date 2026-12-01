@@ -106,7 +106,8 @@ class WorkerTerminationTest {
 
     /**
      * The supervisor's reason, its end cause, the fate the forced end settles with and the recorded end reason are the
-     * contract values of ADR runtime-worker/021: the record keeps the coarse mapping of the fate, not the reason.
+     * contract values of ADR runtime-worker/021: the record keeps the coarse end reason of the fate, and the row's
+     * reason is bound to the end cause it belongs to ({@link #reasonNamesTheCause}).
      */
     @ParameterizedTest(name = "{0} is forced as {1}, settles {2} and records {3}")
     @CsvSource({
@@ -115,7 +116,7 @@ class WorkerTerminationTest {
             "ack_missed, lost, cancelled, withdrawn",
             "off_track, off_track, cancelled, withdrawn"
     })
-    @DisplayName("contract values: a forced end records the coarse mapping of its fate, not its reason")
+    @DisplayName("contract values: a forced end records the coarse end reason of its fate")
     void aForcedEndRecordsTheCoarseMappingOfItsFate(String reason, String cause, String fate, String endReason) {
         var endCause = Arrays.stream(EndCause.values()).filter(value -> value.wireName().equals(cause)).findFirst()
                 .orElseThrow();

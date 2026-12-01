@@ -66,6 +66,16 @@ class AbsenceContractsTest {
     }
 
     @Test
+    @DisplayName("a non-ok result without a value or reset keeps both null")
+    void resultWithoutValue() {
+        var result = new Result<String>(Result.Outcome.NOT_FOUND, null, true, null, "missing");
+
+        assertAll(
+                () -> assertNull(result.value(), "a non-ok result carries no value"),
+                () -> assertNull(result.resetAt(), "a non-rate-limited result has no reset"));
+    }
+
+    @Test
     @MockResponseConfig(path = PATH, method = HttpMethodMapper.GET, status = 200, stringContent = BODY,
             headers = "Content-Type=text/plain")
     @DisplayName("a response without an ETag or a Link header keeps both absent and reads its body")
