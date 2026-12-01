@@ -24,9 +24,9 @@ import java.util.Optional;
  * engine's `ItemCheckout` port, which records {@code CURRENT} for one the repository does not hold.
  * <p>
  * The checkout lies inside the project root and is not the root itself, because a writer-class graded worker is started in
- * the plan-worktree form with it as its write root; a checkout outside the root is released again and the item is left
- * ungraded. A source that created a checkout removes it in {@link #release(Path)} when the item is done, so no checkout of
- * a run outlives the run.
+ * the plan-worktree form with it as its write root; the adapter releases such a checkout of a writer-class role again and
+ * leaves the item ungraded rather than start a worker under a root the confinement refuses. A source that created a
+ * checkout removes it in {@link #release(Path)} when the item is done, so no checkout of a run outlives the run.
  *
  * @since 0.1
  */

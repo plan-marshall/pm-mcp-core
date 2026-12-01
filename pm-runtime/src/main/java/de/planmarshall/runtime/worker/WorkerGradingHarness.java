@@ -140,8 +140,9 @@ public final class WorkerGradingHarness implements GradingHarness {
         }
         var outcome = offers.offer(task(offered, started.get(), directory));
         if (!(outcome.isPresent() && outcome.get() instanceof Result.Submitted)) {
-            // The warm worker that served no answer is no witness for the next item: it is asked to end.
-            rotate(directory);
+            // The warm worker that served no answer is no witness for the next item: it is asked to end, and its
+            // checkout is released because no replacement follows in this call.
+            rotate(null);
         }
         return outcome;
     }

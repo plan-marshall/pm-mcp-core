@@ -18,6 +18,7 @@ import static org.easymock.EasyMock.getCurrentArguments;
 import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -553,6 +554,43 @@ class WorkerGradingHarnessTest {
                         "the choices are the answer's enumeration"),
                 () -> assertTrue(fixture.starts.get(1).launch().prompt().text().contains("answer:schema[answer]"),
                         "the answer schema is the answer's type"));
+    }
+
+    @Test
+    @DisplayName("a warm offer that closes without an answer releases its worktree")
+    void aClosedWarmOfferReleasesItsWorktree() {
+        var role = fixture.role(RoleClass.WRITER, RoleForm.WARM, 1);
+        var worktree = fixture.workdir.resolve("item-commit");
+        ItemWorktrees worktrees = createMock(ItemWorktrees.class);
+        expect(worktrees.checkout(anyObject(URI.class), anyString())).andReturn(Optional.of(worktree));
+        worktrees.release(worktree);
+        replay(worktrees);
+        var harness = harness(role, worktrees);
+        outcome = Optional.of(new GradingHarness.Result.Closed(ClosingReason.ATTEMPTS_SPENT));
+
+        harness.answer(offered(item(FIRST, null), RoleForm.WARM, Checkout.ITEM_COMMIT));
+
+        verify(worktrees);
+    }
+
+    @Test
+    @DisplayName("a throwing close is reported and never escapes the run")
+    void aThrowingCloseIsReported() {
+        var role = fixture.role(RoleClass.WRITER, RoleForm.WARM, 1);
+        var worktree = fixture.workdir.resolve("item-commit");
+        ItemWorktrees worktrees = createMock(ItemWorktrees.class);
+        expect(worktrees.checkout(anyObject(URI.class), anyString())).andReturn(Optional.of(worktree));
+        worktrees.release(anyObject(Path.class));
+        expectLastCall().anyTimes();
+        replay(worktrees);
+        var harness = harness(role, worktrees);
+        harness.answer(offered(item(FIRST, null), RoleForm.WARM, Checkout.ITEM_COMMIT));
+        fixture.cancelFailure = new IllegalStateException("the cancel failed");
+
+        assertDoesNotThrow(harness::close, "a failing close never escapes the run");
+
+        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                RuntimeLogMessages.WARN.GRADING_RUN_CLOSE_FAILED.resolveIdentifierString());
     }
 
     private ItemWorktrees worktrees(Path worktree) {

@@ -59,9 +59,11 @@ import org.jspecify.annotations.Nullable;
  * a {@code zero_tool} role, in the warm form; the screener's items are offered as often as its profile says, each in its
  * own worker.
  * <p>
- * A closed answer is scored deterministically; a rubric answer goes to a task of the judge role. A lost answer or judge
- * task leaves the item ungraded. The next run reuses every graded item of the same digest and corpus revision and
- * re-grades only the ungraded ones — a recorded answer by a new judge task, an item without an answer by a new offer.
+ * A closed answer is scored deterministically; a rubric answer goes to a task of the judge role. An item task that closes
+ * without an answer is scored {@code 0} when the reason is the model's and left ungraded when it is the runtime's, and a
+ * lost judge task leaves the item ungraded. The next run reuses every graded item of the same digest and corpus revision
+ * and re-grades only the ungraded ones — a recorded answer by a new judge task, an ungraded item by a new offer. The run
+ * closes its harness once its forms are graded, so the last warm worker and its checkout do not outlive it.
  * <p>
  * The record is written to the role set the store names; it holds measurements, never a pass flag.
  *

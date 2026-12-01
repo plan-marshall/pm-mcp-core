@@ -708,8 +708,8 @@ directory, so the supervisor hands the checkout to the confinement as the writer
 role keep the project-checkout and job-private forms, because they write no project path. The checkout must lie inside
 the project root, the confinement's rule for a plan worktree: a checkout outside it is released again and the item is
 left ungraded, never started under a write root the confinement refuses. The item id travels as the start's plan id,
-because a plan-worktree start names one; the model-slot scheduler groups writers by it, so two graded items never share a
-writer's slot.
+because the plan-worktree form requires one; the generation's plan id is the item it grades, so no plan-level action
+addresses a graded worker by a plan it does not serve.
 
 `GradingHarness.close()` ends the last warm worker and releases the worktree it ran in. The engine calls it once its forms
 are graded, also when it refuses a form, so no worker and no checkout of a run outlives it.

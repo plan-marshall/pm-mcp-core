@@ -534,7 +534,7 @@ class RoleGraderTest {
         }
 
         @Test
-        @DisplayName("the run closes its harness once, whether it graded or refused")
+        @DisplayName("the run closes its harness once its forms are graded")
         void closesTheHarness() {
             var fixtures = new Fixtures();
             var plan = plan(fixtures, GraderFixtures.complete());
