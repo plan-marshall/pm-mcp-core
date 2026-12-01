@@ -60,6 +60,9 @@ public final class WorkerGradingHarness implements GradingHarness {
 
     private static final CuiLogger LOGGER = new CuiLogger(WorkerGradingHarness.class);
 
+    /** The name of the answer parameter of an item's submit link. */
+    private static final String ANSWER_PARAMETER = "answer";
+
     private final EffectiveRole role;
     private final GradingWorkers workers;
     private final WorkerEnding ending;
@@ -332,11 +335,10 @@ public final class WorkerGradingHarness implements GradingHarness {
         var graded = roleIn(form);
         var zeroTool = graded.zeroTool();
         var gradedWorktree = checkout == Checkout.ITEM_COMMIT && graded.roleClass() == RoleClass.WRITER;
+        var workdirKind = zeroTool ? LaunchRequest.WorkdirKind.JOB_PRIVATE : workdirKind(gradedWorktree);
         return WorkerStartRequest.builder()
                 .role(graded)
-                .workdirKind(zeroTool ? LaunchRequest.WorkdirKind.JOB_PRIVATE
-                        : gradedWorktree ? LaunchRequest.WorkdirKind.PLAN_WORKTREE
-                        : LaunchRequest.WorkdirKind.PROJECT_CHECKOUT)
+                .workdirKind(workdirKind)
                 .planId(gradedWorktree ? item.id() : null)
                 .workdir(zeroTool ? null : directory)
                 .envelope(form == RoleForm.FRESH && !zeroTool ? envelope(item) : null)
@@ -345,6 +347,15 @@ public final class WorkerGradingHarness implements GradingHarness {
                 .domainSkills(domainSkills())
                 .zeroToolPrompt(zeroTool ? zeroToolPrompt(item) : "")
                 .build();
+    }
+
+    /**
+     * @param gradedWorktree whether the item runs in a plan-worktree form with its checkout as the write root
+     * @return the kind of the start: the plan-worktree form for a writer's checkout, the project checkout otherwise
+     */
+    private static LaunchRequest.WorkdirKind workdirKind(boolean gradedWorktree) {
+        return gradedWorktree ? LaunchRequest.WorkdirKind.PLAN_WORKTREE
+                : LaunchRequest.WorkdirKind.PROJECT_CHECKOUT;
     }
 
     /**
@@ -386,14 +397,14 @@ public final class WorkerGradingHarness implements GradingHarness {
     private static LinkParameter answerParameter(ImportedItem item) {
         var choices = item.input().choices();
         if (choices != null && !choices.isEmpty()) {
-            return new LinkParameter("answer", "enum[" + String.join("|", choices) + "]", null);
+            return new LinkParameter(ANSWER_PARAMETER, "enum[" + String.join("|", choices) + "]", null);
         }
         var schema = item.input().answerSchema();
         if (schema != null) {
-            return new LinkParameter("answer", "schema[answer]",
+            return new LinkParameter(ANSWER_PARAMETER, "schema[answer]",
                     JsonDocument.parse(schema.toJson().getBytes(StandardCharsets.UTF_8), "answer-schema"));
         }
-        return new LinkParameter("answer", "text", null);
+        return new LinkParameter(ANSWER_PARAMETER, "text", null);
     }
 
     private List<String> domainSkills() {
