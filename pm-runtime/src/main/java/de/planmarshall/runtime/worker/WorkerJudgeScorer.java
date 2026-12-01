@@ -146,7 +146,12 @@ public final class WorkerJudgeScorer implements JudgeScorer {
         slug = slug.replaceAll("^-", "");
         var bound = ImportedItem.ID_MAX_LENGTH - JUDGE_ROLE.length() - 1;
         if (slug.length() > bound) {
-            slug = slug.substring(0, bound).replaceAll("-+$", "");
+            slug = slug.substring(0, bound);
+            var end = slug.length();
+            while (end > 0 && slug.charAt(end - 1) == '-') {
+                end--;
+            }
+            slug = slug.substring(0, end);
         }
         return startsWithIdCharacter(slug) ? slug : "item-" + slug;
     }
