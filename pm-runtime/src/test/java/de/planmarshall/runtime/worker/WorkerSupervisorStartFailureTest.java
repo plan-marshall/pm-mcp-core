@@ -194,6 +194,29 @@ class WorkerSupervisorStartFailureTest {
     }
 
     @Test
+    @DisplayName("counted refusals reaching the hold threshold stop the batch")
+    void countedRefusalsStopTheBatchAtTheHold() throws IOException {
+        var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 4);
+        var guard = guard();
+        var supervisor = new WorkerSupervisor(fixture.environment(guard, OPEN_GATE));
+        tamperStore();
+        var requests = List.of(fixture.freshRequest(role), fixture.freshRequest(role),
+                fixture.freshRequest(role), fixture.freshRequest(role));
+
+        var outcomes = supervisor.start(requests);
+
+        assertAll(
+                () -> assertEquals(StartFailureGuard.HOLD_THRESHOLD, outcomes.size(),
+                        "the batch stops at the hold threshold"),
+                () -> assertEquals(StartFailureGuard.HOLD_THRESHOLD, fixture.refusals.size(),
+                        "only the attempted launches are recorded"),
+                () -> assertEquals(StartFailureGuard.HOLD_THRESHOLD, countedFailures(),
+                        "one failure is counted per attempted launch"),
+                () -> assertTrue(guard.holds(role.artifact().name(), role.harness()),
+                        "the counted refusals hold the guard"));
+    }
+
+    @Test
     @DisplayName("three launches refused on the harness store hold the role's starts")
     void threeStoreRefusalsHoldTheRole() throws Exception {
         var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 1);

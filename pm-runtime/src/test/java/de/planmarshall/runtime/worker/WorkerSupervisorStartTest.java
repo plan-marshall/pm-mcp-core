@@ -21,6 +21,7 @@ import de.cuioss.test.juli.LogAsserts;
 import de.cuioss.test.juli.TestLogLevel;
 import de.cuioss.test.juli.junit5.EnableTestLogger;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -32,6 +33,7 @@ import org.junit.jupiter.api.io.TempDir;
 import de.planmarshall.core.role.EffectiveRole;
 import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.RoleForm;
+import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.runtime.log.RuntimeLogMessages.INFO;
 import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 import de.planmarshall.runtime.worker.WorkerSupervisor.StartOutcome;
@@ -159,6 +161,127 @@ class WorkerSupervisorStartTest {
     }
 
     @Test
+    @DisplayName("a gate decline settles the probe the guard admitted")
+    void aGateDeclineSettlesTheProbe() {
+        var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 2);
+        var guard = guard();
+        hold(guard, role);
+        fixture.advance(StartFailureGuard.PROBE_BACKOFF);
+        var supervisor = supervisor(guard, (gateRole, harness) -> false);
+
+        var outcomes = supervisor.start(List.of(fixture.freshRequest(role)));
+        var heldWhileTheRestartedBackoffRuns = guard.holds(role.artifact().name(), role.harness());
+        fixture.advance(StartFailureGuard.PROBE_BACKOFF);
+        var nextProbeAdmitted = !guard.holds(role.artifact().name(), role.harness());
+
+        assertAll(
+                () -> assertEquals(WorkerStartRefusal.HARNESS_INELIGIBLE, declined(outcomes),
+                        "an ineligible harness declines the start"),
+                () -> assertTrue(heldWhileTheRestartedBackoffRuns,
+                        "the decline restarts the probe backoff"),
+                () -> assertTrue(nextProbeAdmitted, "the restarted backoff admits the next probe"),
+                () -> assertTrue(fixture.claimed.isEmpty(), "the declined start claims no model slot"));
+    }
+
+    @Test
+    @DisplayName("a throwing gate settles the probe and propagates its failure")
+    void aThrowingGateSettlesTheProbe() {
+        var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 2);
+        var guard = guard();
+        hold(guard, role);
+        fixture.advance(StartFailureGuard.PROBE_BACKOFF);
+        var supervisor = supervisor(guard, (gateRole, harness) -> {
+            throw new IllegalStateException(startFailure);
+        });
+        var requests = List.of(fixture.freshRequest(role));
+
+        var thrown = assertThrows(IllegalStateException.class, () -> supervisor.start(requests),
+                "a throwing gate propagates its failure");
+        var heldWhileTheRestartedBackoffRuns = guard.holds(role.artifact().name(), role.harness());
+        fixture.advance(StartFailureGuard.PROBE_BACKOFF);
+        var nextProbeAdmitted = !guard.holds(role.artifact().name(), role.harness());
+
+        assertAll(
+                () -> assertEquals(startFailure, thrown.getMessage(), "the gate's own failure propagates"),
+                () -> assertTrue(heldWhileTheRestartedBackoffRuns, "the throw restarts the probe backoff"),
+                () -> assertTrue(nextProbeAdmitted, "the restarted backoff admits the next probe"),
+                () -> assertTrue(fixture.claimed.isEmpty(), "the throwing gate claims no model slot"));
+    }
+
+    @Test
+    @DisplayName("a throwing verification releases the model slot it claimed")
+    void aThrowingVerificationReleasesTheSlot() {
+        var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 1);
+        fixture.verifyFailure = new IllegalStateException(startFailure);
+        var supervisor = supervisor(OPEN_GUARD, OPEN_GATE);
+        var requests = List.of(fixture.freshRequest(role));
+
+        assertThrows(IllegalStateException.class, () -> supervisor.start(requests),
+                "a throwing verification propagates its failure");
+
+        assertAll(
+                () -> assertEquals(1, fixture.claimed.size(), "the start claimed one model slot"),
+                () -> assertEquals(1, fixture.released.size(), "the throwing verification releases the slot"),
+                () -> assertTrue(fixture.starts.isEmpty(), "the throwing verification starts no worker"));
+    }
+
+    @Test
+    @DisplayName("a throwing composition releases the model slot it claimed")
+    void aThrowingCompositionReleasesTheSlot() throws IOException {
+        var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 1);
+        Files.writeString(base.resolve("run").resolve("jobs"), otherWorktree);
+        var supervisor = supervisor(OPEN_GUARD, OPEN_GATE);
+        var requests = List.of(fixture.freshRequest(role));
+
+        assertThrows(UncheckedIOException.class, () -> supervisor.start(requests),
+                "a throwing composition propagates its failure");
+
+        assertAll(
+                () -> assertEquals(1, fixture.claimed.size(), "the start claimed one model slot"),
+                () -> assertEquals(1, fixture.released.size(), "the throwing composition releases the slot"),
+                () -> assertTrue(fixture.starts.isEmpty(), "the throwing composition starts no worker"));
+    }
+
+    @Test
+    @DisplayName("a throwing refusal write releases the model slot it claimed")
+    void aThrowingRefusalWriteReleasesTheSlot() {
+        var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 1);
+        fixture.enrol = false;
+        fixture.refusalFailure = new IllegalStateException(startFailure);
+        var supervisor = supervisor(OPEN_GUARD, OPEN_GATE);
+        var requests = List.of(fixture.freshRequest(role));
+
+        assertThrows(IllegalStateException.class, () -> supervisor.start(requests),
+                "a throwing refusal write propagates its failure");
+
+        assertAll(
+                () -> assertEquals(1, fixture.claimed.size(), "the start claimed one model slot"),
+                () -> assertEquals(1, fixture.released.size(), "the throwing refusal write releases the slot"),
+                () -> assertTrue(fixture.starts.isEmpty(), "the throwing refusal write starts no worker"));
+    }
+
+    @Test
+    @DisplayName("a drain that begins mid-batch declines the rest before a claim")
+    void aDrainMidBatchDeclinesTheRemainingRequests() {
+        var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 3);
+        var supervisor = supervisor(OPEN_GUARD, OPEN_GATE);
+        fixture.startHook = started -> supervisor.stopAdmitting();
+        var requests = List.of(fixture.freshRequest(role), fixture.freshRequest(role),
+                fixture.freshRequest(role));
+
+        var outcomes = supervisor.start(requests);
+
+        assertAll(
+                () -> assertEquals(3, outcomes.size(), "every request of the batch has an outcome"),
+                () -> assertEquals(1, started(outcomes), "the request in flight starts its worker"),
+                () -> assertEquals(2, stopped(outcomes), "the remaining requests are declined"),
+                () -> assertEquals(1, fixture.claimed.size(), "no later request claims a model slot"),
+                () -> assertEquals(1, fixture.starts.size(), "no later request starts a worker"),
+                () -> assertTrue(fixture.refusals.isEmpty(), "the declined requests record no refusal"),
+                () -> assertEquals(0, countedFailures(), "the declined requests count nothing"));
+    }
+
+    @Test
     @DisplayName("a refusing verification-record gate starts no worker")
     void gateRefusedStartsNothing() {
         var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 2);
@@ -235,6 +358,24 @@ class WorkerSupervisorStartTest {
 
     private static long started(List<StartOutcome> outcomes) {
         return outcomes.stream().filter(StartOutcome.Started.class::isInstance).count();
+    }
+
+    private static long stopped(List<StartOutcome> outcomes) {
+        return outcomes.stream()
+                .filter(outcome -> outcome instanceof StartOutcome.Declined declined
+                        && declined.reason() == WorkerStartRefusal.STOPPED_ADMITTING)
+                .count();
+    }
+
+    /** @return the start failures the guard counted, read from its audit records */
+    private long countedFailures() {
+        return fixture.events.getValues().stream()
+                .filter(event -> event.event() == AuditEvent.WORKER_START_FAILED)
+                .count();
+    }
+
+    private StartFailureGuard guard() {
+        return new StartFailureGuard(fixture.project, List::of, fixture.protocol, fixture.eventSink, fixture.clock);
     }
 
     private static void hold(StartFailureGuard guard, EffectiveRole role) {
