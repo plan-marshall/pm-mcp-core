@@ -1,0 +1,77 @@
+= ADR 009: The offered item task carries its closing reason, and a run closes its harness
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-01
+
+== Context
+
+Model Work § Grading, *An Item without an Answer* (`doc/specification/model-work/01-roles-and-configuration.adoc`), and
+the implementation watch item PM-WATCH-DISP-77 require the grading run to receive the closing reason of every item task,
+not only its answer: an item task that ends for a reason of the model — a refusal, an answer that never validated until
+its re-offers were spent, `infeasible`, `asked`, `input_too_large` — is scored `0` and counted as not agreeing, and an item
+task that ends for a reason of the runtime — `role_unavailable`, `withdrawn` — measured nothing about the configuration
+and is left ungraded.
+
+The two ports that carry the fact answered `Optional` only: `ItemTaskOffers.offer` answered `Optional<Submitted>` and
+`GradingHarness.answer` answered `Optional<GradedAnswer>`, so an empty answer was the one value for every close. The
+engine could not tell a model's failure from a runtime's, and it left every closed task ungraded: the configuration was
+graded on the items it answered alone, and the next run offered the refused items again.
+
+A warm run held its last worker after the last form: nothing told the adapter that the run was over, so the worker and
+the worktree it ran in outlived the run that measured them.
+
+== Decision
+
+The closing reason is a value of the port. `ClosingReason` (package `core.role.qualification`) names the six reasons the
+task protocol reports, with their wire names, and answers `modelReason()`: `asked`, `infeasible`, `attempts_spent` and
+`input_too_large` are the model's; `role_unavailable` and `withdrawn` are the runtime's.
+
+Both ports answer a sealed result instead of a bare answer:
+
+* `ItemTaskOffers.offer` answers `Optional<Outcome>` with `Outcome.Answered(Submitted)` and
+  `Outcome.Closed(ClosingReason)`; the assembly derives the reason from the task protocol's outcome and its lost reason.
+* `GradingHarness.answer` answers `Optional<Result>` with `Result.Submitted(GradedAnswer)` and
+  `Result.Closed(ClosingReason)`; an empty result still means the harness could not run the item at all.
+
+`RoleGrader` decides from the reason: a reason of the model writes the item's result with no answer and `Grade.of(false)`,
+so the item counts as graded and as not agreeing and the next run reuses that score instead of offering it again; a reason
+of the runtime writes the ungraded mark the engine already wrote for a lost answer, and the next run offers the item
+again. An item without an answer is never right, whatever its pass threshold says.
+
+`GradingHarness` carries a `default void close()` that the engine calls once its forms are graded, in a `finally` so a
+refused form closes the run too. The runtime adapter ends its last warm worker and releases the worktree it ran in.
+
+== Alternatives Considered
+
+* *Keep the `Optional` and let the assembly turn a model close into an empty answer.* Refused: the two closes would stay
+  one value, and the engine could not score the model's failure without knowing where the item came from.
+* *Add a Boolean `answered` beside the answer.* Refused: it carries two states where the ports need three, and the
+  runtime reason would still be invisible.
+* *Score every close `0`.* Refused: it contradicts the specification, which leaves a runtime reason ungraded because it
+  measured nothing about the configuration.
+* *Let every caller remember to end the last warm worker.* Refused: the engine is the caller, and a hook on the port is
+  the one place it cannot forget.
+
+== Consequences
+
+* The assembly in `plan-marshall-mcp` must map the task protocol's outcome and lost reason onto `ClosingReason` when it
+  implements `ItemTaskOffers`; the engine side is complete without it.
+* A model-reason close is a score in the record and no answer, so the record's `ungraded` count excludes it and the
+  agreement counts it as not agreeing.
+* A harness that holds no worker keeps the default `close()`; the port therefore stays a functional interface for the
+  tests and for the assembly.
+* PM-WATCH-DISP-77 stays open until the assembly implements the reason mapping end to end, though the engine's guard is
+  covered by `RoleGraderTest`.
+
+== Source
+
+Work package `PLAN-V2-197-assembly-visible-worker-port-changes` of the epic `pm-mcp-core-m2-m4-v2`, the landing of
+PLAN-V2-162 (#567) and its carried item 48(d), specification
+`doc/specification/model-work/01-roles-and-configuration.adoc` § Grading (*An Item without an Answer*), and the
+implementation watch `doc/implementation-watch/model-work.adoc` § PM-WATCH-DISP-77.
