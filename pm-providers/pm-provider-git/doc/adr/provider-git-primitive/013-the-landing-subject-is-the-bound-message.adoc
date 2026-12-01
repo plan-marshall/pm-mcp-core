@@ -1,0 +1,65 @@
+= ADR provider-git-primitive 013: The Landing Subject Is the Bound Message
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-11-30
+
+== Context
+
+The merged specification writes the subject of the `landing.main` landing commit with the task
+`finalize.land-message`, over the plan's actual change from the merge base to `HEAD`, before the landing enters the
+merge mutex; the call site `finalize.land-main` binds that subject as its `message`
+(`slot.landing_message`), and the server appends its sections as the body, as a squash merge would carry them
+(link:../../../../../doc/specification/workflow-dsl/06-reusable-sub-workflows.adoc#_six_stage_execution_contract_of_git_commit_and_push[Workflow DSL § Six-Stage Execution Contract], Stage 3;
+link:../../../../../doc/specification/phase-workflows/06-finalize-re-entry-and-merge.adoc#landing-variants[Phase Workflows § Landing Variants]).
+
+The primitive still built the subject from `Params.prTitle`, the plan's recorded pull-request title — a mechanism that
+predicts what the process later observes as a fact. `prTitle` sat beside the generic bound-message precedence, which
+returns a bound `message` before the call site is read, so a bound subject would have reached the commit as the whole
+message and the server sections would have been dropped.
+
+== Decision
+
+* `CallSite.FINALIZE_LAND_MAIN` composes the call's bound `message` as the subject and the bound `body`, if any, after
+  one blank line of line feeds. It has no fixed message of its own.
+* The closed set gains the hook `CallSite.withBoundMessage(Params, String message)`: its default returns the bound
+  message unchanged, so the eight other call sites keep the bound-message precedence byte for byte, and only
+  `FINALIZE_LAND_MAIN` overrides it to append the body.
+* `Params.prTitle` is removed (component, Javadoc and builder): no production path can pass a title.
+* A call of `finalize.land-main` without a bound subject has no message and goes to `needs_interactive`
+  (`git.compose-message`), the operator's answer of 2026-11-30 to the spec's ask-at-refine: the task wrote the subject
+  before the merge mutex, so a missing subject is a lane fault, not a case to guess.
+
+== Alternatives Considered
+
+* *A derived subject from the plan's facts (step id, plan title, pull-request title).* Not taken: it reintroduces the
+  prediction this decision removes, and a landing that records a guessed subject in the base branch's history is
+  worse than a call that asks for the subject.
+* *A per-call-site flag that says whether the call site reads the bound message, with the composition kept in
+  `stepOrFallback`.* Not taken: the flag carries no message, so the body itself would still be appended inside the
+  primitive by a switch on the call site — the composition belongs to the call site.
+* *Keep `prTitle` as a deprecated fallback input.* Not taken: pre-1.0 the project keeps no deprecation cycle and no
+  compatibility shim, and a fallback would leave the title readable.
+
+== Consequences
+
+* The assembly must bind `message` (the `finalize.land-message` slot) and no longer pass a title; that binding is the
+  companion change outside this repository.
+* The server sections are appended only by `finalize.land-main`; a bound body never completes another call site's
+  message.
+* `GitResolveMessagePrimitiveCallSiteTest` pins the composition with and without the body, the refused and the absent
+  subject, the body-append of no other call site, and the closed `Params` input list that holds no title.
+* The other eight call sites and their fixed messages answer as before.
+
+== Source
+
+* Spec of `PLAN-V2-207` (`landing-main-message-from-the-bound-subject`), deliverables 1 and 2
+* Operator answer of 2026-11-30 to the spec's ask-at-refine: a landing call site with no bound subject is
+  `needs_interactive`, not a derived subject
+* link:../../../../../doc/specification/workflow-dsl/06-reusable-sub-workflows.adoc#_six_stage_execution_contract_of_git_commit_and_push[Workflow DSL § Six-Stage Execution Contract] (Stage 3, call-site matrix)
+* link:../../../../../doc/specification/state-catalogue/18-plan-unit-axes-short-landings.adoc#state-finalize.land-message[State Catalogue § `finalize.land-message`]
