@@ -77,7 +77,11 @@ public record CompositionRules(String revision, String digest, List<CompositionR
     private static final Set<String> CONFIGURATION_FACTS = Set.of("derived.push_remote");
     private static final String PROVIDER_FACT_PREFIX = "integrations.";
     private static final Pattern RULE_ID = Pattern.compile("^[a-z][a-z0-9-]{0,63}$");
-    private static final List<String> OPERATORS = List.of("equals", "in", "empty", "unset", "disjoint");
+    private static final String OPERATOR_EMPTY = "empty";
+
+    private static final String OPERATOR_UNSET = "unset";
+
+    private static final List<String> OPERATORS = List.of("equals", "in", OPERATOR_EMPTY, OPERATOR_UNSET, "disjoint");
     private static final String GATE = "gate";
 
     /**
@@ -292,8 +296,8 @@ public record CompositionRules(String revision, String digest, List<CompositionR
                 case "equals" -> text(operand, name + " 'equals'")
                         .map(value -> (CompositionRule.Condition) new CompositionRule.Equals(fact.get(), value));
                 case "in" -> Optional.of(new CompositionRule.In(fact.get(), texts(operand, name + " 'in'")));
-                case "empty" -> emptyOrUnset(fact.get(), "empty", operand, name);
-                case "unset" -> emptyOrUnset(fact.get(), "unset", operand, name);
+                case OPERATOR_EMPTY -> emptyOrUnset(fact.get(), OPERATOR_EMPTY, operand, name);
+                case OPERATOR_UNSET -> emptyOrUnset(fact.get(), OPERATOR_UNSET, operand, name);
                 default -> Optional.of(new CompositionRule.Disjoint(fact.get(), texts(operand, name + " 'disjoint'")));
             };
         }
@@ -313,7 +317,7 @@ public record CompositionRules(String revision, String digest, List<CompositionR
             if (!flag(operand, name + " '" + operator + "'")) {
                 return Optional.empty();
             }
-            return Optional.of("empty".equals(operator) ? new CompositionRule.Empty(fact)
+            return Optional.of(OPERATOR_EMPTY.equals(operator) ? new CompositionRule.Empty(fact)
                     : new CompositionRule.Unset(fact));
         }
 

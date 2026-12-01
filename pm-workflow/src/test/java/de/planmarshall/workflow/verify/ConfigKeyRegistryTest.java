@@ -33,9 +33,9 @@ class ConfigKeyRegistryTest {
     @DisplayName("refuses a map whose key differs from the key of its value")
     void refusesAMismatchedMapKey() {
         var value = new ConfigKeyRegistry.ConfigKey("project.mode", null, false);
+        var mismatched = Map.of("project.other", value);
 
-        assertThrows(IllegalArgumentException.class,
-                () -> new ConfigKeyRegistry(Map.of("project.other", value)),
+        assertThrows(IllegalArgumentException.class, () -> new ConfigKeyRegistry(mismatched),
                 "the registry refuses a mismatched map key");
     }
 
@@ -44,14 +44,14 @@ class ConfigKeyRegistryTest {
     void ofDerivesTheKeys() {
         var first = new ConfigKeyRegistry.ConfigKey("project.mode", null, false);
         var second = new ConfigKeyRegistry.ConfigKey("project.mode", new InputType.Enumeration(List.of("a")), true);
+        var duplicates = List.of(first, second);
         var registry = ConfigKeyRegistry.of(List.of(first));
 
         assertAll(
                 () -> assertTrue(registry.contains("project.mode"), "the key is registered by its value's key"),
                 () -> assertSame(first, registry.find("project.mode").orElseThrow(),
                         "the value is found by its key"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> ConfigKeyRegistry.of(List.of(first, second)),
+                () -> assertThrows(IllegalArgumentException.class, () -> ConfigKeyRegistry.of(duplicates),
                         "a key registered twice is refused"));
     }
 }

@@ -136,6 +136,9 @@ public final class WorkflowParser {
      */
     static final Set<String> CONFIG_KEY_STEMS = Set.of("project", "workflow", "local-config");
 
+    /** The name the parser uses for a configuration key in its diagnostics. */
+    private static final String CONFIGURATION_KEY = "a configuration key";
+
     private static final Set<String> DECISION_KINDS = Set.copyOf(DecisionDeclaration.DECISION_KINDS);
 
     private static final Set<String> QUESTION_CLASSES = Set.of("clarification", "review", "task", "setup", "ask");
@@ -867,9 +870,9 @@ public final class WorkflowParser {
     }
 
     private String configKey(LineCursor line) {
-        var first = requireIdentifier(line.next("a configuration key"), "a configuration key");
+        var first = requireIdentifier(line.next(CONFIGURATION_KEY), CONFIGURATION_KEY);
         if (!CONFIG_KEY_STEMS.contains(first.text())) {
-            rejectReserved(first, "a configuration key");
+            rejectReserved(first, CONFIGURATION_KEY);
         }
         var key = new StringBuilder(first.text());
         while (line.consumeIf(DOT)) {
