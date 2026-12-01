@@ -82,6 +82,7 @@ All lines read at `origin/main` `0a47c6ca` by the drafting leaf (the `cui-java-t
 - HYPOTHESIS: H5 — no test reads the `wait_reason` description string, so the description edit leaves the parity tests green — confirm/refute at `pm-core/src/test/java/de/planmarshall/core/store/MetricsSchemaParityTest.java` (verify-at-outline)
 - HYPOTHESIS: H6 — the assembly in `plan-marshall-mcp` constructs the stalled-scope detection with the two-argument constructor, so a changed constructor is a follow-up there — not readable from this repository (verify-at-outline, outside the checkout)
 - HYPOTHESIS: H7 — a static holder of the method handle keeps the `Ticker` subclass free of a non-serializable instance field — confirm/refute against the compiler and Sonar (verify-at-outline)
+  - verdict: corroborated | checked_at: c72d3435 | by: pm-mcp-core-m2-m4-v2/analyze | rescoped: n/a | evidence: BootTimeTicker.java:109-116 the handle sits in the static nested ClockBinding and the class carries only int clockId; Sonar quality gate passed with 0 new issues on PR 685
 - Verify-first clause: before the test list the outline states, in a table (clock × platform × source), where each of the four readings comes from and which needs FFM, plus the stall-clock formula, the placement of a kept span inside its observation interval and the bound on kept spans; a path the table finds that this spec does not name is added to deliverables 2 to 4, not dropped.
 
 ## Expected Surface

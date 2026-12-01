@@ -26,12 +26,14 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.StringJoiner;
+import java.util.function.Supplier;
 import java.util.random.RandomGenerator;
 
 import de.planmarshall.core.id.CommandId;
 import de.planmarshall.core.id.CorrelationId;
 import de.planmarshall.core.service.InternalFaultException;
 import de.planmarshall.core.service.InternalFaultException.Reason;
+import de.planmarshall.core.service.ProgressAwakeClock;
 import de.planmarshall.core.spi.AwaitedEvent;
 import de.planmarshall.core.spi.Command;
 import de.planmarshall.core.spi.CommandSettlement;
@@ -198,6 +200,8 @@ public final class WorkflowEngine {
     private final QueueTaskCreator tasks;
     private final QuestionRecordReader questions;
     private final WorkflowClock clock;
+    private final ProgressAwakeClock progress;
+    private final Supplier<String> project;
     private final RandomGenerator ids;
     private final @Nullable InputBindingContext bindingContext;
     private final @Nullable InstanceComposition composition;
@@ -210,6 +214,10 @@ public final class WorkflowEngine {
      * @param tasks       creates the queue task of a task state
      * @param questions   reads the question record a question state waits on
      * @param clock       the clock of {@code updated_at}, {@code pushed_at}, {@code raised_at} and a job's start
+     * @param progress    the in-memory awake-clock stamp of a scope's progress, read by the stall detector; {@code null}
+     *                    when the runtime records none
+     * @param project     the project the engine writes for; {@code null} when the assembly names none, which keys the
+     *                    stamp under the empty project and leaves it unmatched
      * @param composition composes and records the plan instance versions; {@code null} for a scope that composes none
      * @param units       reads the units of the version in force; {@code null} runs the verified unit the engine was
      *                    built with
@@ -220,7 +228,9 @@ public final class WorkflowEngine {
     RandomGenerator ids,
     @Nullable InputBindingContext bindingContext,
     @Nullable InstanceComposition composition,
-    @Nullable InstanceUnits units) {
+    @Nullable InstanceUnits units,
+    @Nullable ProgressAwakeClock progress,
+    @Nullable Supplier<String> project) {
 
         /** @throws NullPointerException if a port other than the two instance ports is {@code null} */
         public Ports {
@@ -293,6 +303,8 @@ public final class WorkflowEngine {
         this.tasks = ports.tasks();
         this.questions = ports.questions();
         this.clock = ports.clock();
+        this.progress = Objects.requireNonNullElse(ports.progress(), ProgressAwakeClock.NONE);
+        this.project = Objects.requireNonNullElse(ports.project(), () -> "");
         this.ids = ports.ids();
         this.bindingContext = ports.bindingContext();
         this.composition = ports.composition();
@@ -352,7 +364,7 @@ public final class WorkflowEngine {
     private WorkflowStatus initialStatus(JournalScopeType scopeType, @Nullable String scopeId) {
         var startState = startStateOf(unit);
         var now = clock.now();
-        return WorkflowStatus.builder()
+        var status = WorkflowStatus.builder()
                 .scopeType(scopeType)
                 .scopeId(scopeId)
                 .phase(initialPhase(scopeType))
@@ -366,6 +378,8 @@ public final class WorkflowEngine {
                 .updatedAt(now)
                 .retained(Map.of())
                 .build();
+        progress.progressed(project.get(), scopeType, scopeId, System.nanoTime());
+        return status;
     }
 
     private static StateNode startStateOf(WorkflowDefinition definition) {
@@ -415,6 +429,7 @@ public final class WorkflowEngine {
         var run = new Run(status, history, transaction, null);
         var result = run.composeOperator(event);
         var composed = run.flush();
+        progress.progressed(project.get(), composed.scopeType(), composed.scopeId(), System.nanoTime());
         store.write(transaction, composed);
         return new OperatorComposition(composed, result);
     }
@@ -686,11 +701,13 @@ public final class WorkflowEngine {
         };
     }
 
-    private static EngineStep persisted(WorkflowStatus before, EngineStep step, WorkflowStatusStore store,
+    private EngineStep persisted(WorkflowStatus before, EngineStep step, WorkflowStatusStore store,
             ScopeTransaction transaction) {
         Objects.requireNonNull(store, "store");
         Objects.requireNonNull(transaction, "transaction");
         if (step.status() != before) {
+            progress.progressed(project.get(), step.status().scopeType(), step.status().scopeId(),
+                    System.nanoTime());
             store.write(transaction, step.status());
         }
         return step;
