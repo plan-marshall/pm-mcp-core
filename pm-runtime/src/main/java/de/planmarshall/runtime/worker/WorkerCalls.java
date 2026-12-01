@@ -89,12 +89,14 @@ public interface WorkerCalls {
     /**
      * The answer to the generation's question was delivered: the hold's wait closes, so the silence limit counts again
      * from the answer, and the acknowledgement is due within the host's deadline (Model Work § Answer acknowledgement;
-     * ADR {@code runtime-worker/012}).
+     * ADR {@code runtime-worker/012}). Only the task the hold keeps owes the acknowledgement: a stray, a late or a
+     * wrong-task answer arms nothing and leaves the state as it is.
      *
      * @param generationId the worker's generation
+     * @param queueTaskId  the task the hold keeps
      * @param at           the instant the answer was delivered
      */
-    void answerDelivered(String generationId, Instant at);
+    void answerDelivered(String generationId, String queueTaskId, Instant at);
 
     /**
      * A plan was paused with the pause point <em>now</em>: its workers are ended by force at once and its tasks are

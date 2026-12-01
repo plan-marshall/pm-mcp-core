@@ -1282,6 +1282,30 @@ public final class RuntimeLogMessages {
                 .template("The git metadata of '%s' is only partly composable: %d refused path(s), %d skipped "
                         + "record(s); %d path(s) are read-only for the worker")
                 .build();
+
+        /**
+         * Logged when a grading run cannot release the worktree it took for an item: the checkout stays, and the answer
+         * the item gave is kept, because the run measured the item either way.
+         * <p>
+         * The component is {@code WorkerGradingHarness} of the worker package.
+         */
+        public static final LogRecord WORKTREE_RELEASE_FAILED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(154)
+                .template("The item worktree '%s' could not be released: %s")
+                .build();
+
+        /**
+         * Logged when a grading run cannot end a worker it holds: the end is reported and never replaces the grading
+         * outcome the engine is about to write, and the worker's checkout is still released.
+         * <p>
+         * The component is {@code WorkerGradingHarness} of the worker package.
+         */
+        public static final LogRecord GRADING_RUN_CLOSE_FAILED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(155)
+                .template("The grading run could not end a worker: %s")
+                .build();
     }
 
     /** ERROR level messages. */

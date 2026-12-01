@@ -71,6 +71,10 @@ grading of one role: an item task that ends for a reason of the model — a refu
 until its re-offers are spent, `infeasible`, `asked`, `input_too_large` — is scored `0`, counted as not agreeing, and
 not offered again by the next run. Matched control: an item task closed `role_unavailable` or `withdrawn`, and an
 item whose judge task closed `lost`, are ungraded and re-graded by the next run.
+Since PLAN-V2-197 the engine side holds: `ClosingReason` names the six reasons, both ports answer a sealed result that
+carries the close, and `RoleGraderTest` tables the guard with its matched control. The item stays open because the
+assembly's `ItemTaskOffers` must map the task protocol's outcome and lost reason onto `ClosingReason`; until it does, the
+end-to-end guard is unproven.
 Source:: design review.
 
 [#PM-WATCH-DISP-57]

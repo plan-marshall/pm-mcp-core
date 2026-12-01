@@ -437,11 +437,33 @@ class SupervisorCallsTest {
     void anAnswerDeliveredLeavesTheHold() {
         var generation = holdingGeneration();
 
-        calls.answerDelivered(generation.generationId(), fixture.clock.instant());
+        calls.answerDelivered(generation.generationId(), TASK, fixture.clock.instant());
 
         assertEquals(WorkerLifecycle.EXECUTING,
                 supervisor.generation(generation.generationId()).orElseThrow().lifecycle(),
                 "the answer ends the hold and resumes the execution");
+    }
+
+    @Test
+    @DisplayName("a stray or wrong-task answer arms no acknowledgement deadline")
+    void aStrayOrWrongTaskAnswerArmsNothing() {
+        var holding = holdingGeneration();
+        calls.answerDelivered(holding.generationId(), OTHER_TASK, fixture.clock.instant());
+        var executing = started(fixture.role("screener", RoleClass.WRITER, RoleForm.WARM, 1));
+        calls.waitOpened(executing.generationId(), TASK, executing.configurationDigest());
+        calls.callHeartbeat(executing.generationId(), fixture.clock.instant());
+        calls.turnCompleted(executing.generationId(), 1_000L);
+        calls.answerDelivered(executing.generationId(), TASK, fixture.clock.instant());
+        fixture.advance(Duration.ofSeconds(ACK_DEADLINE_SECONDS + 1));
+
+        assertAll(
+                () -> assertTrue(ending.requestedCause(holding.generationId()).isEmpty(),
+                        "the wrong-task answer arms no deadline"),
+                () -> assertEquals(WorkerLifecycle.HOLDING,
+                        supervisor.generation(holding.generationId()).orElseThrow().lifecycle(),
+                        "the wrong-task answer leaves the hold open"),
+                () -> assertTrue(ending.requestedCause(executing.generationId()).isEmpty(),
+                        "the stray answer arms no deadline"));
     }
 
     @Test
@@ -553,7 +575,7 @@ class SupervisorCallsTest {
     void theHoldEntriesIgnoreAnUnknownGeneration() {
         calls.holdOpened("unknown", TASK, fixture.clock.instant());
         calls.holdClosed("unknown", TASK, fixture.clock.instant());
-        calls.answerDelivered("unknown", fixture.clock.instant());
+        calls.answerDelivered("unknown", TASK, fixture.clock.instant());
         // a detection the calls had created would fence at its silence or acknowledgement deadline: past both, nothing
         fixture.advance(Duration.ofSeconds(BOUNDED_WAIT_SECONDS + SILENCE_GRACE_SECONDS));
 
@@ -569,7 +591,7 @@ class SupervisorCallsTest {
     void anUnacknowledgedAnswerIsLostAtItsDeadline() {
         var generation = holdingGeneration();
 
-        calls.answerDelivered(generation.generationId(), fixture.clock.instant());
+        calls.answerDelivered(generation.generationId(), TASK, fixture.clock.instant());
         fixture.advance(Duration.ofSeconds(ACK_DEADLINE_SECONDS - 1));
         var beforeTheDeadline = ending.requestedCause(generation.generationId());
         fixture.advance(Duration.ofSeconds(1));
@@ -588,7 +610,7 @@ class SupervisorCallsTest {
     void anAcknowledgedAnswerClearsTheDeadline() {
         var generation = holdingGeneration();
 
-        calls.answerDelivered(generation.generationId(), fixture.clock.instant());
+        calls.answerDelivered(generation.generationId(), TASK, fixture.clock.instant());
         fixture.advance(Duration.ofSeconds(ACK_DEADLINE_SECONDS - 1));
         calls.callHeartbeat(generation.generationId(), fixture.clock.instant());
         fixture.advance(Duration.ofSeconds(2));
@@ -713,7 +735,7 @@ class SupervisorCallsTest {
                 SILENCE_GRACE_SECONDS, IDLE_WAKEUPS, BOUNDED_WAIT_SECONDS, false));
         var generation = holdingGeneration();
 
-        calls.answerDelivered(generation.generationId(), fixture.clock.instant());
+        calls.answerDelivered(generation.generationId(), TASK, fixture.clock.instant());
         fixture.advance(Duration.ofSeconds(BOUNDED_WAIT_SECONDS + SILENCE_GRACE_SECONDS));
 
         assertAll(

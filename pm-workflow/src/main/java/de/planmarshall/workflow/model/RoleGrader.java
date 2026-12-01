@@ -25,6 +25,7 @@ import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.role.corpus.ImportResult;
 import de.planmarshall.core.role.corpus.ImportedItem;
 import de.planmarshall.core.role.qualification.Checkout;
+import de.planmarshall.core.role.qualification.ClosingReason;
 import de.planmarshall.core.role.qualification.ConstantBaseline;
 import de.planmarshall.core.role.qualification.Grade;
 import de.planmarshall.core.role.qualification.GradedConfiguration;
@@ -58,9 +59,11 @@ import org.jspecify.annotations.Nullable;
  * a {@code zero_tool} role, in the warm form; the screener's items are offered as often as its profile says, each in its
  * own worker.
  * <p>
- * A closed answer is scored deterministically; a rubric answer goes to a task of the judge role. A lost answer or judge
- * task leaves the item ungraded. The next run reuses every graded item of the same digest and corpus revision and
- * re-grades only the ungraded ones — a recorded answer by a new judge task, an item without an answer by a new offer.
+ * A closed answer is scored deterministically; a rubric answer goes to a task of the judge role. An item task that closes
+ * without an answer is scored {@code 0} when the reason is the model's and left ungraded when it is the runtime's, and a
+ * lost judge task leaves the item ungraded. The next run reuses every graded item of the same digest and corpus revision
+ * and re-grades only the ungraded ones — a recorded answer by a new judge task, an ungraded item by a new offer. The run
+ * closes its harness once its forms are graded, so the last warm worker and its checkout do not outlive it.
  * <p>
  * The record is written to the role set the store names; it holds measurements, never a pass flag.
  *
@@ -140,16 +143,21 @@ public final class RoleGrader {
                 && recorded.corpusRevision().equals(plan.corpusRevision()) ? recorded : null;
         var results = new ArrayList<QualificationRecord.ItemResult>();
         var forms = new EnumMap<RoleForm, QualificationRecord.FormResult>(RoleForm.class);
-        for (var form : forms(plan)) {
-            var formResults = gradeForm(plan, topics, form, previous, runs);
-            var formResult = formResult(plan, topics, formResults);
-            if (formResult.isEmpty()) {
-                return refused(GradingOutcome.Refused.NO_GRADED_ITEMS,
-                        "no counted item of the role's topics could be graded in the %s form"
-                                .formatted(form.wireName()));
+        try {
+            for (var form : forms(plan)) {
+                var formResults = gradeForm(plan, topics, form, previous, runs);
+                var formResult = formResult(plan, topics, formResults);
+                if (formResult.isEmpty()) {
+                    return refused(GradingOutcome.Refused.NO_GRADED_ITEMS,
+                            "no counted item of the role's topics could be graded in the %s form"
+                                    .formatted(form.wireName()));
+                }
+                forms.put(form, formResult.get());
+                results.addAll(formResults);
             }
-            forms.put(form, formResult.get());
-            results.addAll(formResults);
+        } finally {
+            // The warm worker the run still holds is ended with the run, so no worker of it outlives the grading.
+            harness.close();
         }
         var entry = QualificationRecord.builder().role(name).qualificationDigest(role.qualificationDigest())
                 .configuration(GradedConfiguration.of(role)).corpusRevision(plan.corpusRevision())
@@ -255,11 +263,19 @@ public final class RoleGrader {
     private QualificationRecord.ItemResult offer(ImportedItem item, RoleForm form, Checkout checkout, int run) {
         var answered = harness.answer(new GradingHarness.Offered(item, form, checkout, run));
         if (answered.isEmpty()) {
-            return QualificationRecord.ItemResult.builder().itemId(item.id()).form(form).checkout(checkout)
-                    .answer(JsonNode.nullValue()).score(Grade.ungraded()).totalTokens(TokenTotal.unmeasured())
-                    .build();
+            return ungraded(item, form, checkout);
         }
-        var answer = answered.get();
+        if (answered.get() instanceof GradingHarness.Result.Closed(ClosingReason reason)) {
+            if (!reason.modelReason()) {
+                // A runtime reason measured nothing about the configuration: the item stays ungraded.
+                return ungraded(item, form, checkout);
+            }
+            // A reason of the model is the configuration's own failure: the item is scored 0 and counted as not agreeing,
+            // and the next run reuses that score instead of offering the item again (PM-WATCH-DISP-77).
+            return QualificationRecord.ItemResult.builder().itemId(item.id()).form(form).checkout(checkout)
+                    .answer(JsonNode.nullValue()).score(Grade.of(false)).totalTokens(TokenTotal.unmeasured()).build();
+        }
+        var answer = ((GradingHarness.Result.Submitted) answered.get()).answer();
         if (!Scoring.judged(item)) {
             return QualificationRecord.ItemResult.builder().itemId(item.id()).form(form).checkout(checkout)
                     .answer(JsonNode.string(answer.answer())).score(Scoring.closed(item, answer.answer()))
@@ -373,7 +389,8 @@ public final class RoleGrader {
     }
 
     private static boolean right(@Nullable ImportedItem item, QualificationRecord.ItemResult result) {
-        if (item == null || result.score().isUngraded()) {
+        if (item == null || result.score().isUngraded() || result.answer().isNull()) {
+            // An item without an answer is never right, whatever the item's own pass threshold says.
             return false;
         }
         return Scoring.judged(item) ? Scoring.right(item, result.score().score()) : result.score().judgedRight();
@@ -400,6 +417,17 @@ public final class RoleGrader {
 
     private static int ungraded(List<QualificationRecord.ItemResult> results) {
         return (int) results.stream().filter(result -> result.score().isUngraded()).count();
+    }
+
+    /**
+     * @param item     the item
+     * @param form     the form it was offered in
+     * @param checkout where it ran
+     * @return the ungraded result of an item the harness did not answer
+     */
+    private static QualificationRecord.ItemResult ungraded(ImportedItem item, RoleForm form, Checkout checkout) {
+        return QualificationRecord.ItemResult.builder().itemId(item.id()).form(form).checkout(checkout)
+                .answer(JsonNode.nullValue()).score(Grade.ungraded()).totalTokens(TokenTotal.unmeasured()).build();
     }
 
     private static Checkout checkout(GradingPlan plan, ImportedItem item) {

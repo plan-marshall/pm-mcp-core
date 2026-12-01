@@ -9,16 +9,22 @@
  */
 package de.planmarshall.runtime.worker;
 
+import de.cuioss.tools.logging.CuiLogger;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.profile.JsonDocument;
 import de.planmarshall.core.profile.JsonNode;
 import de.planmarshall.core.role.EffectiveRole;
+import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.role.RoleSkill;
 import de.planmarshall.core.role.corpus.ImportedItem;
@@ -28,11 +34,12 @@ import de.planmarshall.runtime.launch.ContractEnvelope;
 import de.planmarshall.runtime.launch.LaunchRequest;
 import de.planmarshall.runtime.launch.LinkParameter;
 import de.planmarshall.runtime.launch.LinkSchema;
-import de.planmarshall.runtime.worker.WorkerSupervisor.StartOutcome;
+import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
 
 /**
  * The grading adapter: it offers a corpus item to the configuration under test as a task of the task protocol, runs it in
- * the granted checkout through the supervisor, and hands the submitted answer back to the grading engine (Model Work
+ * the granted checkout through the generations the run starts, and hands the task's result back to the grading engine: the
+ * submitted answer, or the closing reason of a task that ended without one (Model Work
  * § Grading; § Launch Contract; ADR {@code core-role/004}).
  * <p>
  * A fresh form starts one supervisor worker per item. A warm form keeps one supervised worker for the items it serves in
@@ -51,28 +58,35 @@ import de.planmarshall.runtime.worker.WorkerSupervisor.StartOutcome;
  */
 public final class WorkerGradingHarness implements GradingHarness {
 
+    private static final CuiLogger LOGGER = new CuiLogger(WorkerGradingHarness.class);
+
+    /** The name of the answer parameter of an item's submit link. */
+    private static final String ANSWER_PARAMETER = "answer";
+
     private final EffectiveRole role;
-    private final WorkerSupervisor supervisor;
+    private final GradingWorkers workers;
     private final WorkerEnding ending;
     private final ItemTaskOffers offers;
     private final ItemWorktrees worktrees;
     private final Path projectCheckout;
     private final List<ImportedItem> warmServed = new ArrayList<>();
+    private final Set<String> ended = new HashSet<>();
+    private final Set<Path> released = new HashSet<>();
     private @Nullable WarmWorker warm;
 
     /**
      * @param role            the graded configuration
-     * @param supervisor      the supervisor that starts its workers
+     * @param workers         the narrow generation view that starts its workers
      * @param ending          the one end path a rotated warm worker leaves through
      * @param offers          the port that offers an item's task to the task protocol
      * @param worktrees       the port that materialises an item's origin commit
      * @param projectCheckout the enrolled project checkout
      * @throws NullPointerException if an argument is {@code null}
      */
-    public WorkerGradingHarness(EffectiveRole role, WorkerSupervisor supervisor, WorkerEnding ending,
+    public WorkerGradingHarness(EffectiveRole role, GradingWorkers workers, WorkerEnding ending,
             ItemTaskOffers offers, ItemWorktrees worktrees, Path projectCheckout) {
         this.role = Objects.requireNonNull(role, "role");
-        this.supervisor = Objects.requireNonNull(supervisor, "supervisor");
+        this.workers = Objects.requireNonNull(workers, "workers");
         this.ending = Objects.requireNonNull(ending, "ending");
         this.offers = Objects.requireNonNull(offers, "offers");
         this.worktrees = Objects.requireNonNull(worktrees, "worktrees");
@@ -80,99 +94,226 @@ public final class WorkerGradingHarness implements GradingHarness {
     }
 
     @Override
-    public Optional<GradedAnswer> answer(Offered offered) {
+    public Optional<Result> answer(Offered offered) {
         Objects.requireNonNull(offered, "offered");
         var directory = directory(offered.checkout(), offered.item());
         if (directory.isEmpty()) {
             return Optional.empty();
         }
-        var generation = offered.form() == RoleForm.FRESH
-                ? startFresh(offered.item(), directory.get())
-                : startWarm(offered.item(), directory.get());
-        if (generation == null) {
+        var worktree = worktree(offered.checkout()) ? directory.get() : null;
+        return offered.form() == RoleForm.FRESH
+                ? fresh(offered, directory.get(), worktree)
+                : warm(offered, directory.get(), worktree);
+    }
+
+    /**
+     * Runs one fresh item: its own worker, and its own worktree until the answer is in.
+     *
+     * @param offered   the offered item
+     * @param directory the working directory of the worker
+     * @param worktree  the worktree this run took for the item; {@code null} when it runs in the project checkout
+     * @return the result of the task; empty when the item could not be run
+     */
+    private Optional<Result> fresh(Offered offered, Path directory, @Nullable Path worktree) {
+        var started = startFresh(offered.item(), directory, offered.checkout());
+        if (started.isEmpty()) {
+            release(worktree);
             return Optional.empty();
         }
-        var answer = offers.offer(new ItemTaskOffers.Task(role.artifact().name(), generation, offered.item(),
-                offered.form(), offered.checkout(), role.zeroTool() ? null : directory.get()));
-        if (answer.isEmpty() && offered.form() == RoleForm.WARM) {
-            // The warm worker that served no answer is no witness for the next item: it is asked to end.
-            rotate();
+        try {
+            return offers.offer(task(offered, started.get(), directory));
+        } finally {
+            // One fresh worker serves one item, so the item's worktree is done with the answer, also when the offer throws.
+            release(worktree);
         }
-        return answer.map(WorkerGradingHarness::answerOf);
+    }
+
+    /**
+     * Runs one warm item through the worker that serves its directory.
+     *
+     * @param offered   the offered item
+     * @param directory the working directory of the worker
+     * @param worktree  the worktree this run took for the item; {@code null} when it runs in the project checkout
+     * @return the result of the task; empty when the item could not be run
+     */
+    private Optional<Result> warm(Offered offered, Path directory, @Nullable Path worktree) {
+        var started = startWarm(offered.item(), directory, offered.checkout(), worktree);
+        if (started.isEmpty()) {
+            release(worktree);
+            return Optional.empty();
+        }
+        var outcome = offers.offer(task(offered, started.get(), directory));
+        if (!(outcome.isPresent() && outcome.get() instanceof Result.Submitted)) {
+            // The warm worker that served no answer is no witness for the next item: it is asked to end, and its
+            // checkout is released because no replacement follows in this call.
+            rotate(null);
+        }
+        return outcome;
+    }
+
+    private ItemTaskOffers.Task task(Offered offered, String generation, Path directory) {
+        return new ItemTaskOffers.Task(role.artifact().name(), generation, offered.item(), offered.form(),
+                offered.checkout(), role.zeroTool() ? null : directory);
+    }
+
+    /**
+     * Ends the warm worker a run still holds and releases the worktree it runs in, so no worker and no checkout of the
+     * run outlives it. The grading engine calls this once its forms are graded (Model Work § Grading). A failure of the
+     * end is reported by the rotation and never replaces the grading outcome the engine is about to write.
+     */
+    @Override
+    public void close() {
+        rotate(null);
+    }
+
+    /**
+     * @param checkout the place the engine granted the item
+     * @return whether the checkout of this item is a worktree this run took from {@link ItemWorktrees}
+     */
+    private boolean worktree(Checkout checkout) {
+        return checkout == Checkout.ITEM_COMMIT && !role.zeroTool();
     }
 
     /**
      * @param checkout the place the engine granted the item
      * @param item     the item
-     * @return the directory the worker runs in; empty when a granted origin-commit worktree cannot be materialised
+     * @return the directory the worker runs in; empty when a granted origin-commit worktree cannot be materialised, or
+     *         when it would have to be a writer's write root but lies outside the project
      */
     private Optional<Path> directory(Checkout checkout, ImportedItem item) {
+        if (checkout == Checkout.CORPUS_CONTEXT) {
+            // The specification runs an item with context files in an empty job-private directory with them in-band; the
+            // corpus item format does not carry the files yet, so the item is left ungraded instead of run in the checkout.
+            return Optional.empty();
+        }
         if (checkout != Checkout.ITEM_COMMIT || role.zeroTool()) {
-            // a zero-tool role runs in a job-private directory the runtime makes: no worktree of the item is needed,
-            // and one created here would never be removed
+            // A current item uses the project checkout, and a zero-tool role runs in a job-private directory the runtime
+            // makes: no worktree of the item is needed, and one created here would never be removed.
             return Optional.of(projectCheckout);
         }
-        return worktrees.checkout(item.provenance().origin().repository(), item.provenance().origin().commit());
+        var worktree = worktrees.checkout(item.provenance().origin().repository(), item.provenance().origin().commit());
+        if (worktree.isEmpty()) {
+            return Optional.empty();
+        }
+        if (role.roleClass() == RoleClass.WRITER && !insideProject(worktree.get())) {
+            // A writer works in the checkout, and the confinement refuses a write root outside the project root: the item
+            // is left ungraded instead of aborting the run on a start the confinement refuses.
+            release(worktree.get());
+            return Optional.empty();
+        }
+        return worktree;
     }
 
-    private @Nullable String startFresh(ImportedItem item, Path directory) {
-        return started(List.of(request(item, directory, RoleForm.FRESH)));
+    /**
+     * @param worktree a checkout this run took
+     * @return whether it can be a writer's write root: inside the project root and not the root itself
+     */
+    private boolean insideProject(Path worktree) {
+        var root = projectCheckout.toAbsolutePath().normalize();
+        var candidate = worktree.toAbsolutePath().normalize();
+        return candidate.startsWith(root) && !candidate.equals(root);
     }
 
-    private @Nullable String startWarm(ImportedItem item, Path directory) {
-        if (warm != null && warm.generationId() != null && running(warm.generationId())
+    /**
+     * Releases a worktree this run took for one item, so the checkout does not outlive the item it measured. A worktree
+     * this run released before is not released again, so a rotation and the item that forced it never release one path
+     * twice. A release that fails is reported and never replaces the answer the item already gave: the run measured the
+     * item either way.
+     *
+     * @param worktree the worktree this run took; {@code null} when the item ran in the project checkout
+     */
+    private void release(@Nullable Path worktree) {
+        if (worktree == null || !released.add(worktree)) {
+            return;
+        }
+        try {
+            worktrees.release(worktree);
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
+        } catch (RuntimeException failure) {
+            LOGGER.warn(failure, WARN.WORKTREE_RELEASE_FAILED, worktree, failure.getMessage());
+        }
+    }
+
+    private Optional<String> startFresh(ImportedItem item, Path directory, Checkout checkout) {
+        return started(List.of(request(item, directory, RoleForm.FRESH, checkout)));
+    }
+
+    private Optional<String> startWarm(ImportedItem item, Path directory, Checkout checkout, @Nullable Path worktree) {
+        if (warm != null && running(warm.generationId())
                 && warm.directory().equals(directory)
                 && WarmServing.mayShare(item.contamination(), ids(warmServed))
                 && !WarmServing.names(warmServed, item)) {
             warmServed.add(item);
-            return warm.generationId();
+            return Optional.of(warm.generationId());
         }
         if (room() < 1) {
             // The role's count holds the workers this run already started: the next item cannot have one, so the item is
             // left ungraded and the worker this run no longer needs is asked to end.
-            rotate();
-            return null;
+            rotate(directory);
+            return Optional.empty();
         }
         // The run no longer needs the worker it tracked: it is asked to end before its replacement starts, so no worker
-        // of this run outlives the harness's reference to it.
-        rotate();
-        var generation = started(List.of(request(item, directory, RoleForm.WARM)));
-        if (generation == null) {
+        // of this run outlives the harness's reference to it, and the ended generation holds no place of the count.
+        rotate(directory);
+        var started = started(List.of(request(item, directory, RoleForm.WARM, checkout)));
+        if (started.isEmpty()) {
             // The supervisor declined the start: the warm worker still serving the directory stays the one this run
             // knows, and the item is left ungraded rather than offered to it.
-            return null;
+            return Optional.empty();
         }
-        warm = new WarmWorker(generation, directory);
+        warm = new WarmWorker(started.get(), directory, worktree != null);
         warmServed.clear();
         warmServed.add(item);
-        return generation;
+        return started;
     }
 
     /**
-     * @return how many workers the role's {@code count} still admits beside the ones this run started
+     * @return how many workers the role's {@code count} still admits beside the ones this run started or ended
      */
     private long room() {
-        var running = supervisor.generations().stream()
+        var running = workers.generations().stream()
                 .filter(generation -> generation.role().equals(role.artifact().name()))
                 .filter(generation -> generation.form() == RoleForm.WARM)
                 .filter(generation -> !generation.terminal())
+                .filter(generation -> !ended.contains(generation.generationId()))
                 .count();
         return role.artifact().count() - running;
     }
 
     /**
-     * Asks the warm worker the next item may not share to end, so a later item of the run can start its replacement once
-     * the worker has exited.
+     * Asks the warm worker the next item may not share to end, so a later item of the run can start its replacement. The
+     * ended generation is recorded here, because it holds no place of the role's {@code count} any more even while the
+     * supervisor still holds its non-terminal state until the exit is registered. The worktree of an ended worker is
+     * released in a {@code finally}, also when the end itself fails, unless the run keeps it for the worker that replaces
+     * it: a replacement starts in its own item's checkout, and a checkout that is the ended worker's own is handed over
+     * instead of removed. A failed end is reported and never escapes the rotation.
+     *
+     * @param retained the directory the replacement starts in; {@code null} when no replacement follows
      */
-    private void rotate() {
-        if (warm == null || warm.generationId() == null) {
+    private void rotate(@Nullable Path retained) {
+        if (warm == null) {
             return;
         }
-        supervisor.generation(warm.generationId())
-                .filter(generation -> !generation.terminal())
-                .ifPresent(generation -> ending.forceEnd(generation, EndCause.RECYCLE));
-        warm = null;
-        warmServed.clear();
+        var generationId = warm.generationId();
+        var directory = warm.directory();
+        var owned = warm.owned() && !directory.equals(retained);
+        try {
+            workers.generation(generationId)
+                    .filter(generation -> !generation.terminal())
+                    .ifPresent(generation -> {
+                        ending.forceEnd(generation, EndCause.RECYCLE);
+                        ended.add(generationId);
+                    });
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
+        } catch (RuntimeException failure) {
+            LOGGER.warn(failure, WARN.GRADING_RUN_CLOSE_FAILED, failure.getMessage());
+        } finally {
+            if (owned) {
+                release(directory);
+            }
+            warm = null;
+            warmServed.clear();
+        }
     }
 
     /**
@@ -180,23 +321,29 @@ public final class WorkerGradingHarness implements GradingHarness {
      * @return {@code true} while the supervisor still holds it in a non-terminal state
      */
     private boolean running(String generationId) {
-        return supervisor.generation(generationId).filter(generation -> !generation.terminal()).isPresent();
+        return workers.generation(generationId).filter(generation -> !generation.terminal()).isPresent();
     }
 
     /**
+     * The start of an item's worker. A writer-class worker of an origin-commit item runs in the plan-worktree form with
+     * the item's checkout as its write root, so the graded configuration writes where the run measures it; a reader and
+     * a zero-tool role keep the project-checkout and job-private forms, because they write no project path.
+     *
      * @param item      the item
      * @param directory the working directory of a tool-using worker
-     * @param fresh     whether the start is a fresh worker's
+     * @param form      the form the item is graded in
+     * @param checkout  the place the engine granted the item
      * @return the start request of the item's worker
      */
-    private WorkerStartRequest request(ImportedItem item, Path directory, RoleForm form) {
+    private WorkerStartRequest request(ImportedItem item, Path directory, RoleForm form, Checkout checkout) {
         var graded = roleIn(form);
         var zeroTool = graded.zeroTool();
+        var gradedWorktree = checkout == Checkout.ITEM_COMMIT && graded.roleClass() == RoleClass.WRITER;
+        var workdirKind = zeroTool ? LaunchRequest.WorkdirKind.JOB_PRIVATE : workdirKind(gradedWorktree);
         return WorkerStartRequest.builder()
                 .role(graded)
-                .workdirKind(zeroTool ? LaunchRequest.WorkdirKind.JOB_PRIVATE
-                        : LaunchRequest.WorkdirKind.PROJECT_CHECKOUT)
-                .planId(null)
+                .workdirKind(workdirKind)
+                .planId(gradedWorktree ? item.id() : null)
                 .workdir(zeroTool ? null : directory)
                 .envelope(form == RoleForm.FRESH && !zeroTool ? envelope(item) : null)
                 .writesFreeText(false)
@@ -204,6 +351,15 @@ public final class WorkerGradingHarness implements GradingHarness {
                 .domainSkills(domainSkills())
                 .zeroToolPrompt(zeroTool ? zeroToolPrompt(item) : "")
                 .build();
+    }
+
+    /**
+     * @param gradedWorktree whether the item runs in a plan-worktree form with its checkout as the write root
+     * @return the kind of the start: the plan-worktree form for a writer's checkout, the project checkout otherwise
+     */
+    private static LaunchRequest.WorkdirKind workdirKind(boolean gradedWorktree) {
+        return gradedWorktree ? LaunchRequest.WorkdirKind.PLAN_WORKTREE
+                : LaunchRequest.WorkdirKind.PROJECT_CHECKOUT;
     }
 
     /**
@@ -223,21 +379,36 @@ public final class WorkerGradingHarness implements GradingHarness {
 
     /**
      * @param requests the starts of one role
-     * @return the generation of the started worker; {@code null} when the supervisor declined the start
+     * @return the generation of the started worker; empty when the supervisor declined the start
      */
-    private @Nullable String started(List<WorkerStartRequest> requests) {
-        var outcomes = supervisor.start(requests);
-        if (outcomes.isEmpty()) {
-            return null;
-        }
-        return outcomes.getFirst() instanceof StartOutcome.Started(WorkerGeneration generation)
-                ? generation.generationId() : null;
+    private Optional<String> started(List<WorkerStartRequest> requests) {
+        return workers.start(requests.getFirst(), ended);
     }
 
     private static ContractEnvelope envelope(ImportedItem item) {
         return ContractEnvelope.of("no_plan", null, item.id(),
-                List.of(new LinkSchema("submit", List.of(new LinkParameter("answer", "text", null)))),
+                List.of(new LinkSchema("submit", List.of(answerParameter(item)))),
                 JsonNode.object(Map.of()));
+    }
+
+    /**
+     * The submit parameter of an item's envelope: the item's choices as an enum, its answer schema as a named schema, and
+     * free text when the item declares neither, so the worker is offered the answer the item's grading reads.
+     *
+     * @param item the item
+     * @return the answer parameter of the item's submit link
+     */
+    private static LinkParameter answerParameter(ImportedItem item) {
+        var choices = item.input().choices();
+        if (choices != null && !choices.isEmpty()) {
+            return new LinkParameter(ANSWER_PARAMETER, "enum[" + String.join("|", choices) + "]", null);
+        }
+        var schema = item.input().answerSchema();
+        if (schema != null) {
+            return new LinkParameter(ANSWER_PARAMETER, "schema[answer]",
+                    JsonDocument.parse(schema.toJson().getBytes(StandardCharsets.UTF_8), "answer-schema"));
+        }
+        return new LinkParameter(ANSWER_PARAMETER, "text", null);
     }
 
     private List<String> domainSkills() {
@@ -248,17 +419,14 @@ public final class WorkerGradingHarness implements GradingHarness {
         return served.stream().map(ImportedItem::id).toList();
     }
 
-    private static GradedAnswer answerOf(ItemTaskOffers.Submitted submitted) {
-        return new GradedAnswer(submitted.answer(), submitted.totalTokens(), submitted.durationMs());
-    }
-
     /**
      * The warm worker that is running, with the directory it is fixed to.
      *
-     * @param generationId the generation; {@code null} when the supervisor declined the start
+     * @param generationId the generation
      * @param directory    the working directory of the worker
+     * @param owned        whether the directory is a worktree this run took and has to release when the worker ends
      */
-    private record WarmWorker(@Nullable String generationId, Path directory) {
+    private record WarmWorker(String generationId, Path directory, boolean owned) {
     }
 
     /**

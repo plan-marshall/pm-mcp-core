@@ -35,6 +35,12 @@ NOTE: The entry exists since the work package `continuation-hold-and-budget` (PL
 and `holdOpened`/`holdClosed` are implemented by `SupervisorCalls` (ADR `runtime-worker/016`). The assembly still owes the
 call, and the paragraph above records the state this decision was taken in.
 
+The entry names the task it answers since PLAN-V2-197: `WorkerCalls.answerDelivered(generationId, queueTaskId, at)`, as
+`holdOpened` names it. `SupervisorCalls` arms the deadline only for a generation whose lifecycle is `HOLDING` and whose
+lease is that very task; a stray, a late or a wrong-task answer arms nothing and leaves the hold in place. A generation in
+`EXECUTING` or `CONSULTING` no longer arms the deadline either: it is past the hold, so an answer that reaches it is a
+late one (ADR `runtime-worker/027`).
+
 == Alternatives Considered
 
 * Arming the deadline when the wait closes: refused because a wait closes for a re-offer or a recycle as well, and those
@@ -47,7 +53,12 @@ call, and the paragraph above records the state this decision was taken in.
 The answer's acknowledgement and the offer's are one signal (`ACK_MISSED`), one reason and one loss path, so the duty to
 offer the task again falls out of the existing loss handling. A host whose acknowledgement is informational raises the
 signal by silence instead, as before. A caller that delivers an answer without calling `answerDelivered` leaves the
-generation with no answer deadline: the assembly's entry is load-bearing, not decorative.
+generation with no answer deadline: the assembly's entry is load-bearing, not decorative. Because the call names the
+task and the gate accepts only a holding generation, a transport that answered a stale hold of the same generation cannot
+arm a deadline for the task that generation holds now. The call carries no hold or question identifier: a generation that
+holds the same task again is not distinguished, so an answer of the earlier hold that arrives during the later one is
+accepted as the later hold's answer (CodeRabbit's minor finding of 2026-12-01; narrowing it would need a hold id on the
+delivery call).
 
 == Source
 

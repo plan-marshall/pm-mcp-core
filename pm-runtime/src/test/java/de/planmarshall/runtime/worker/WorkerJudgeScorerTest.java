@@ -20,6 +20,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.file.Path;
@@ -33,6 +35,8 @@ import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.RoleForm;
+import de.planmarshall.core.role.qualification.ClosingReason;
+import de.planmarshall.core.role.qualification.GradingHarness;
 import de.planmarshall.core.role.qualification.JudgeScorer;
 import de.planmarshall.core.role.qualification.TokenTotal;
 
@@ -42,6 +46,7 @@ import de.planmarshall.core.role.qualification.TokenTotal;
  * run.
  */
 @DisplayName("Worker judge scorer")
+@EnableGeneratorController
 class WorkerJudgeScorerTest {
 
     @TempDir
@@ -50,16 +55,17 @@ class WorkerJudgeScorerTest {
     private final List<ItemTaskOffers.Task> tasks = new ArrayList<>();
     private SupervisorTestFixture fixture;
     private ItemTaskOffers offers;
-    private Optional<ItemTaskOffers.Submitted> submission;
+    private Optional<GradingHarness.Result> outcome;
 
     @BeforeEach
     void setUp() throws IOException {
         fixture = new SupervisorTestFixture(base);
-        submission = Optional.of(new ItemTaskOffers.Submitted("{\"score\":0.75}", TokenTotal.measured(90), 30));
+        outcome = Optional.of(new GradingHarness.Result.Submitted(
+                new GradingHarness.GradedAnswer("{\"score\":0.75}", TokenTotal.measured(90), 30)));
         offers = createMock(ItemTaskOffers.class);
         expect(offers.offer(anyObject(ItemTaskOffers.Task.class))).andAnswer(() -> {
             tasks.add((ItemTaskOffers.Task) getCurrentArguments()[0]);
-            return submission;
+            return outcome;
         }).anyTimes();
         replay(offers);
     }
@@ -83,8 +89,8 @@ class WorkerJudgeScorerTest {
     @Test
     @DisplayName("an answer that is not the judge-score object leaves the item unscored")
     void proseLeavesTheAnswerUnscored() {
-        submission = Optional.of(new ItemTaskOffers.Submitted("the answer is right, I think",
-                TokenTotal.measured(90), 30));
+        outcome = Optional.of(new GradingHarness.Result.Submitted(
+                new GradingHarness.GradedAnswer(Generators.letterStrings(10, 30).next(), TokenTotal.measured(90), 30)));
 
         var score = scorer().score(prompt("right"));
 
@@ -94,11 +100,35 @@ class WorkerJudgeScorerTest {
     @Test
     @DisplayName("a score outside zero to one leaves the item unscored")
     void outOfRangeScoreLeavesTheAnswerUnscored() {
-        submission = Optional.of(new ItemTaskOffers.Submitted("{\"score\":2}", TokenTotal.measured(90), 30));
+        outcome = Optional.of(new GradingHarness.Result.Submitted(
+                new GradingHarness.GradedAnswer("{\"score\":2}", TokenTotal.measured(90), 30)));
 
         var score = scorer().score(prompt("right"));
 
         assertTrue(score.isEmpty(), "a score outside the bounds is no score");
+    }
+
+    @Test
+    @DisplayName("a judge task closed without an answer scores nothing")
+    void aClosedJudgeTaskScoresNothing() {
+        outcome = Optional.of(new GradingHarness.Result.Closed(ClosingReason.ROLE_UNAVAILABLE));
+
+        var score = scorer().score(prompt("right"));
+
+        assertTrue(score.isEmpty(), "a closed judge task leaves the answer unscored");
+    }
+
+    @Test
+    @DisplayName("an item id at the bound still offers a judge task")
+    void aLongItemIdStillOffersItsTask() {
+        var prompt = new JudgeScorer.JudgePrompt("review/" + "a".repeat(250), "Is it right?", "the facts", "right",
+                "the answer");
+
+        var score = scorer().score(prompt);
+
+        assertAll(
+                () -> assertTrue(score.isPresent(), "the long item id still offers a judge task"),
+                () -> assertEquals(1, tasks.size(), "the judge task is offered once"));
     }
 
     @Test

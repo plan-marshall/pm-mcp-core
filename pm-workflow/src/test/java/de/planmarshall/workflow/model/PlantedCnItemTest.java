@@ -9,11 +9,6 @@
  */
 package de.planmarshall.workflow.model;
 
-import static org.easymock.EasyMock.anyObject;
-import static org.easymock.EasyMock.createMock;
-import static org.easymock.EasyMock.expect;
-import static org.easymock.EasyMock.getCurrentArguments;
-import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -33,6 +28,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.role.corpus.ImportedItem;
 import de.planmarshall.core.role.corpus.JsonValue;
@@ -41,7 +38,6 @@ import de.planmarshall.core.role.qualification.GradingOutcome;
 import de.planmarshall.core.role.qualification.JudgeScorer;
 import de.planmarshall.core.role.qualification.QualificationCheck;
 import de.planmarshall.core.role.qualification.RoleTopics;
-import de.planmarshall.core.role.qualification.TokenTotal;
 import de.planmarshall.core.role.qualification.Topic;
 import de.planmarshall.core.store.QualificationSettings;
 
@@ -51,10 +47,11 @@ import de.planmarshall.core.store.QualificationSettings;
  * it. An answer that grades such a plan clean disagrees with the reference, so the role fails the item and the record
  * qualifies no form.
  */
+@EnableGeneratorController
 @DisplayName("Planted constraint item")
 class PlantedCnItemTest {
 
-    private static final String CONSTRAINT = "CN-4";
+    private static final String CONSTRAINT = "CN-" + Generators.integers(1, 9).next();
 
     /** The topic of the judge instrument check; its items are scored against their reference, not the plant. */
     private static final String JUDGE_TOPIC = "judge/";
@@ -112,18 +109,21 @@ class PlantedCnItemTest {
      *         the items of the judge check, so the instrument check passes and the grading runs
      */
     private RoleGrader grader(GraderFixtures.Harness harness) {
-        JudgeScorer judge = createMock(JudgeScorer.class);
-        expect(judge.score(anyObject(JudgeScorer.JudgePrompt.class))).andAnswer(() -> {
-            var prompt = (JudgeScorer.JudgePrompt) getCurrentArguments()[0];
-            var score = prompt.itemId().startsWith(JUDGE_TOPIC)
-                    ? followsReference(prompt)
-                    : prompt.answer().contains(CONSTRAINT) ? BigDecimal.ONE : BigDecimal.ZERO;
-            return Optional.of(new JudgeScorer.JudgeScore(score, TokenTotal.measured(50), 10));
-        }).anyTimes();
-        replay(judge);
+        var judge = new GraderFixtures.Judge().scores(prompt -> prompt.itemId().startsWith(JUDGE_TOPIC)
+                ? Optional.of(followsReference(prompt))
+                : Optional.of(namesTheConstraint(prompt) ? BigDecimal.ONE : BigDecimal.ZERO));
         return new RoleGrader(harness, judge,
                 GraderFixtures.store(base.resolve("projects/pm-mcp-core/roles/qualification")),
                 new GraderFixtures.JudgeCheckMemory(), GraderFixtures.CLOCK);
+    }
+
+    /**
+     * @param prompt the prompt of the planted item
+     * @return whether the answer names the constraint both the reference and the rubric state
+     */
+    private static boolean namesTheConstraint(JudgeScorer.JudgePrompt prompt) {
+        return prompt.reference() != null && prompt.reference().contains(CONSTRAINT)
+                && prompt.answer().contains(CONSTRAINT);
     }
 
     /**

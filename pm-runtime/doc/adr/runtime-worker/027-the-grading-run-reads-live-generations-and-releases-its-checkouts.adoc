@@ -1,0 +1,102 @@
+= ADR 027: The grading run reads live generations, releases its checkouts and starts a writer in the item checkout
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-01
+
+== Context
+
+The grading adapter starts and ends workers and it materialises an item's checkout, and three facts of the run were
+wrong.
+
+The supervisor keeps a generation in its registry until the supervision pass registers the exit. A worker the run asked
+to end therefore stays non-terminal for a while: `room()` of the adapter and `WorkerSupervisor.admitted` both counted it
+against the role's `count`, so a later item whose working directory differed from the ended worker's was left ungraded
+even though the ended generation served nothing. The adapter depended on the concrete `WorkerSupervisor`, so its tests
+could not model the moment the exit is registered.
+
+`ItemWorktrees` had no release: every origin-commit item left its disposable checkout behind, for a run whose one
+consumer was the item that had just been measured.
+
+A writer-class role was graded in the project-checkout form. `WorkerSupervisor` hands the launch's working directory to
+the confinement as the writer's write root only for a plan-worktree start, so a graded writer holding the item checkout
+wrote `.marshall/local/temp` and its profile's writable paths alone — never the directory it was graded in — although the
+grading must measure the role as it is deployed, with its item checkout as the directory it writes.
+
+== Decision
+
+The adapter reads generations through a narrow port. `GradingWorkers` declares `generations()`, `generation(id)` and
+`start(request, endedGenerationIds)`; `WorkerSupervisor` implements it. A start names the generations the run already
+asked to end, and both the port's admission and the adapter's own `room()` treat those ids as holding no place of the
+role's `count`, so a replacement starts in the same call and the later item is graded. The adapter records an ended
+generation when it asks it to end and never waits for the registry to catch up; the supervisor still receives the exit
+through the supervision pass and registers the terminal state as before.
+
+`ItemWorktrees` gains `release(Path)`, which the adapter calls when an item's worktree is done with it: after a fresh
+item's task, and when a warm worker is rotated or the run closes. The second operation is mandatory, so the port is no
+longer a functional interface: `none()` becomes an anonymous implementation and the assembly implements both operations,
+so no implementation inherits a silent no-op that leaks every checkout. A release that throws is reported as
+`PM_RUNTIME-154` and never replaces the answer the item already gave, and a worktree the run released once is never
+released a second time.
+
+A writer-class graded worker of an origin-commit item starts in the plan-worktree form with the item's checkout as its
+working directory and the item id as its plan id, so the supervisor passes the checkout to the confinement as the
+writer's write root. A reader and a zero-tool role keep the project-checkout and job-private forms, because they write no
+project path. The adapter requires the checkout to lie inside the project root and not be the root itself, the
+confinement's rule for a plan worktree, before it starts such a worker; a checkout outside it is released again and the
+item is left ungraded, never started under a write root the confinement would refuse — which would otherwise abort the
+whole run with an `IllegalArgumentException` from the confinement.
+
+An item whose checkout is `corpus_context` is left ungraded: the specification runs it in an empty job-private directory
+with its context files in-band, and the corpus item format does not carry those files yet, so running it in the checkout
+would measure something the record does not claim.
+
+The last warm worker is ended by `GradingHarness.close()`, which the engine calls when its forms are graded (ADR
+`core-role/009`). A failure of that end is reported as `PM_RUNTIME-155` and never replaces the grading outcome, and a
+replacement never starts in a checkout the rotation released: a checkout the replacement keeps is handed over instead of
+removed.
+
+== Alternatives Considered
+
+* *Wait for the ended generation to become terminal before starting its replacement.* Refused: the bound would have to
+  cover the supervision pass's interval, a wait that times out keeps the item ungraded, and the registry's state says
+  nothing the run does not already know — the run ended that generation.
+* *Let the adapter mark the generation ENDING in the registry.* Refused: the end path builds the terminal state from the
+  registered value with `advanceTo(ENDING).advanceTo(ENDED)`, so a generation already in ENDING would make the exit throw.
+* *Add a graded-worktree kind to the launch contract and the confinement.* Refused for this plan: it would change
+  `LaunchRequest`, `WorkerStart` and the confinement's write-set rule for one caller, while the plan-worktree form already
+  carries exactly the write root a graded writer needs. The confinement text of a graded checkout is PLAN-V2-226's.
+* *Keep the checkout of an item forever.* Refused: the worktree is disposable and a grading run offers many items.
+
+== Consequences
+
+* The adapter no longer depends on the concrete supervisor; the tests model the live generations at the moment the run
+  asks one to end.
+* An origin-commit item of a writer-class role is graded where it writes; a reader's and a zero-tool role's start stays
+  as it was, and a checkout outside the project root leaves the item ungraded instead of aborting the run.
+* The assembly's `ItemWorktrees` implementation returns a checkout inside the project root and removes it in `release`;
+  the port's two operations are both mandatory.
+* A checkout is released without waiting for the ended worker's exit: the directory is disposable, the ended generation
+  serves no item, and removing a live process's working directory is safe on the platforms the runtime supports. Waiting
+  for the exit was rejected as a start condition (Alternatives) and is not made a release condition either.
+* The item id is the start's plan id, so the machine's one-writer-per-plan rule groups a repeated run of the same item
+  with the run that ended: while the ended writer still holds its slot, a same-item replacement is declined with
+  `NO_MODEL_SLOT` and the item stays ungraded, which the next run re-offers. A different item has a different plan id and
+  is not affected.
+* A warm run holds the next item's checkout beside the ended worker's for a moment and hands a shared checkout over
+  instead of removing it; a warm run of a reader-class role owns no checkout of its own, because it runs none. The
+  rotation releases the ended worker's checkout unless the replacement keeps it.
+* The `WorkerCalls.answerDelivered` of ADR `runtime-worker/012` now names the task the hold keeps; a stray, late or
+  wrong-task answer arms nothing.
+
+== Source
+
+Work package `PLAN-V2-197-assembly-visible-worker-port-changes` of the epic `pm-mcp-core-m2-m4-v2`, the landing of
+PLAN-V2-162 (#567) and its carried items 48(b), 48(c) (with the 2026-11-30 carried item on the graded writer's write
+set), specification `doc/specification/model-work/01-roles-and-configuration.adoc` § Grading, and ADR
+`core-role/007` and `runtime-worker/012`.
