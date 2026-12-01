@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-V2-197",
+  "slug": "assembly-visible-worker-port-changes",
+  "workstream": "WS-06",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-v2-197-assembly-visible-worker-port-changes",
+  "pr": "#693",
+  "landing": "landings/PLAN-V2-197.md",
+  "seq": 185
+}
