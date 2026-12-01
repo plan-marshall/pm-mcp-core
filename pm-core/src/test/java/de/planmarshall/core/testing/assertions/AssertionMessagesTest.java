@@ -11,6 +11,7 @@ package de.planmarshall.core.testing.assertions;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -306,6 +307,16 @@ class AssertionMessagesTest {
                         "an unrecorded message and a stale entry are both reported"));
     }
 
+    @Test
+    @DisplayName("an allow-list entry without a reason is refused")
+    void aReasonlessAllowListEntryIsRefused(@TempDir Path temp) throws Exception {
+        var allowList = temp.resolve("allow-list.txt");
+        Files.writeString(allowList, "de/planmarshall/fixture/Planted.java assertTrue\n");
+
+        assertThrows(IllegalArgumentException.class,
+                () -> AssertionMessages.growth(AssertionMessages.readAllowList(allowList), scanTree(temp)),
+                "an entry without a reason is refused");
+    }
     @Test
     @DisplayName("an assertAll heading is not measured while the assertions inside the group are")
     void anAssertAllHeadingIsNotMeasured(@TempDir Path temp) throws Exception {

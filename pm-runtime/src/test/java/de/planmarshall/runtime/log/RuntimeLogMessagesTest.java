@@ -296,6 +296,10 @@ class RuntimeLogMessagesTest {
     @DisplayName("the check of the committed listing passes on it and names a changed copy of it")
     void byteCheckNamesAChangedListing(@TempDir Path tempDir) throws Exception {
         var expected = LogMessageListing.render(RuntimeLogMessages.class).getBytes(UTF_8);
+        if (Boolean.getBoolean(REGENERATE)) {
+            // The regeneration run rewrites the committed listing first, so the positive check below holds in it too
+            Files.write(GENERATED, expected);
+        }
         var committed = Files.readString(GENERATED, UTF_8);
         var tampered = committed.replace("PM_RUNTIME-1 |", "PM_RUNTIME-99 |");
         var changed = tempDir.resolve("pm-runtime.adoc");

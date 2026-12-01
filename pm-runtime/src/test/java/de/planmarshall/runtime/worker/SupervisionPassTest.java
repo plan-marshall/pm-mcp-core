@@ -644,9 +644,12 @@ class SupervisionPassTest {
 
     @ParameterizedTest
     @MethodSource("endReasonsNoLossRecords")
-    @DisplayName("an end reason no loss records names no loss")
+    @DisplayName("an end reason no loss records names no loss and still maps onto an attempt end")
     void anEndReasonNoLossRecordsNamesNoLoss(WorkerState.EndReason recorded) {
-        assertTrue(LossReason.recording(recorded).isEmpty(), "no loss records this end reason");
+        assertAll(
+                () -> assertDoesNotThrow(() -> SupervisionPass.attemptEnd(null, null, recorded),
+                        "the end reason has an attempt end"),
+                () -> assertTrue(LossReason.recording(recorded).isEmpty(), "no loss records this end reason"));
     }
 
     @Test

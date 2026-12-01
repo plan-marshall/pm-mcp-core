@@ -28,6 +28,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.IntStream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -368,6 +369,7 @@ class CredentialStoreCheckTest {
         private final AtomicInteger maxRunsInside = new AtomicInteger();
         private final AtomicInteger storeCalls = new AtomicInteger();
         private final CountDownLatch overlapping = new CountDownLatch(1);
+        private final List<String> order = new CopyOnWriteArrayList<>();
         private String failOn = "";
         private int failures = Integer.MAX_VALUE;
         private int succeedFirst;
@@ -384,8 +386,14 @@ class CredentialStoreCheckTest {
             return maxRunsInside.get();
         }
 
+        /** @return the thread of every store call, in the order the calls were made */
+        List<String> callOrder() {
+            return List.copyOf(order);
+        }
+
         /** Marks the entry into a store call; the first call waits briefly, so a second run could overlap it. */
         private void enter() {
+            order.add(Thread.currentThread().getName());
             maxRunsInside.accumulateAndGet(runsInside.incrementAndGet(), Math::max);
             if (runsInside.get() > 1) {
                 overlapping.countDown();
@@ -447,18 +455,23 @@ class CredentialStoreCheckTest {
 
         @Override
         public void put(CredentialAccount account, String secret) {
-            var foreign = appearsBeforeWrite;
-            if (foreign != null) {
-                secrets.put(account.account(), foreign);
-                occupied = Optional.of(foreign);
-            }
-            failIfAsked("put");
-            written.add(secret);
-            secrets.put(account.account(), secret);
-            putCalled = true;
-            var replacement = replacedAfterWrite;
-            if (replacement != null) {
-                secrets.put(account.account(), replacement);
+            enter();
+            try {
+                var foreign = appearsBeforeWrite;
+                if (foreign != null) {
+                    secrets.put(account.account(), foreign);
+                    occupied = Optional.of(foreign);
+                }
+                failIfAsked("put");
+                written.add(secret);
+                secrets.put(account.account(), secret);
+                putCalled = true;
+                var replacement = replacedAfterWrite;
+                if (replacement != null) {
+                    secrets.put(account.account(), replacement);
+                }
+            } finally {
+                leave();
             }
         }
 
@@ -483,9 +496,14 @@ class CredentialStoreCheckTest {
 
         @Override
         public boolean delete(CredentialAccount account) {
-            failIfAsked("delete");
-            var removed = secrets.remove(account.account()) != null;
-            return deleteFinds && removed;
+            enter();
+            try {
+                failIfAsked("delete");
+                var removed = secrets.remove(account.account()) != null;
+                return deleteFinds && removed;
+            } finally {
+                leave();
+            }
         }
 
         @Override
@@ -506,10 +524,16 @@ class CredentialStoreCheckTest {
         runs.forEach(Thread::start);
         start.countDown();
 
+        assertTrue(done.await(5, TimeUnit.SECONDS), "both runs of the check finish");
+        var owners = store.callOrder();
+        var transitions = IntStream.range(1, owners.size())
+                .filter(index -> !owners.get(index).equals(owners.get(index - 1))).count();
         assertAll(
-                () -> assertTrue(done.await(5, TimeUnit.SECONDS), "both runs of the check finish"),
                 () -> assertEquals(1, store.maxConcurrentRuns(), "two runs never overlap in the store"),
-                () -> assertEquals(2, results.size(), "both runs report their own result"));
+                () -> assertEquals(2, results.size(), "both runs report their own result"),
+                () -> assertTrue(results.stream().allMatch(Boolean::booleanValue),
+                        "both checks report a passing store"),
+                () -> assertEquals(1, transitions, "each run's store calls form one contiguous sequence"));
         for (var run : runs) {
             run.join(TimeUnit.SECONDS.toMillis(5));
         }

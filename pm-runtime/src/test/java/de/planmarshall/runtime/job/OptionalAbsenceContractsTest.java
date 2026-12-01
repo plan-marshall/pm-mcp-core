@@ -89,7 +89,7 @@ class OptionalAbsenceContractsTest {
     @DisplayName("a worker start without a plan worktree keeps null")
     void workerStartWithoutPlanWorktree() {
         var promptText = word();
-        var prompt = new LaunchPrompt(promptText, ResolvedSkill.sha256(promptText), List.of(), 6);
+        var prompt = new LaunchPrompt(promptText, ResolvedSkill.sha256(promptText), List.of(), promptText.length());
         var launch = new WorkerLaunch(RuntimeGenerators.jobIds(JobId.Kind.LLM).next(), "role", RoleClass.READ_ONLY,
                 RoleForm.FRESH, List.of("/usr/bin/role"), Map.of(), Path.of("/tmp/role"), Path.of("/tmp/role/job"),
                 Path.of("/tmp/role/prompt.md"), prompt, null, null, "token", "digest", "claude", "1.0.0", "frontier",

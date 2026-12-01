@@ -186,13 +186,29 @@ public class AssertionMessages {
     }
 
     /**
+     * @param entry an allow-list entry, {@code {path} {assertion}: {reason}}
+     * @return its key, {@code path assertion}, without its reason
+     * @throws IllegalArgumentException when the entry carries no {@code ": "} separator or a blank reason, because an
+     *                                  entry without a reason records no limit
+     */
+    private static String allowListKey(String entry) {
+        var separator = entry.indexOf(": ");
+        if (separator <= 0 || entry.substring(separator + 2).isBlank()) {
+            throw new IllegalArgumentException("An allow-list entry needs a reason after ': ': " + entry);
+        }
+        return entry.substring(0, separator);
+    }
+
+    /**
      * The ratchet of an allow-list: the scan may accept a message without measuring it only while the list carries an
-     * entry for it, and an entry the scan no longer finds is reported too, so the list cannot rot silently.
+     * entry for it with the reason the rule does not reach it, and an entry the scan no longer finds is reported too, so
+     * the list cannot rot silently.
      *
      * @param allowed the entries of the module's allow-list, as {@link #readAllowList(Path)} returns them
      * @param scan    the module's scan
      * @return the messages the scan accepts without measuring that no entry allows, then the entries no scan found,
      *         each prefixed with {@value #STALE_ENTRY}; empty when the scan and the list agree
+     * @throws IllegalArgumentException when an entry carries no reason (see {@link #allowListKey})
      */
     public static List<String> growth(List<String> allowed, Scan scan) {
         var remaining = new ArrayList<>(allowed.stream().map(AssertionMessages::allowListKey).toList());
@@ -218,12 +234,6 @@ public class AssertionMessages {
 
     /** The prefix of an allow-list entry the scan no longer finds. */
     private static final String STALE_ENTRY = "no assertion found: ";
-
-    /** @return the key of an allow-list entry, {@code path assertion}, without its reason */
-    private static String allowListKey(String entry) {
-        var separator = entry.indexOf(": ");
-        return separator < 0 ? entry : entry.substring(0, separator);
-    }
 
     /** @return the key of an unmeasured scan entry, {@code path assertion}, without its line and its shape */
     private static String unmeasuredKey(String entry) {
