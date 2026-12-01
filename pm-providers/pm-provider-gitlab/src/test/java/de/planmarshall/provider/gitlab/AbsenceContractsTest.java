@@ -55,7 +55,7 @@ class AbsenceContractsTest {
                 () -> assertEquals(description, Json.string(Json.parseOrNull(write.stdin()).orElseThrow(), "description")
                         .orElseThrow(), "a write invocation streams its description"),
                 () -> assertTrue(write.argv().contains("--input"), "a write invocation names the input flag"),
-                () -> assertTrue(read.argv().stream().noneMatch(argument -> "--input".equals(argument)),
+                () -> assertTrue(read.argv().stream().noneMatch("--input"::equals),
                         "a read invocation carries no input flag"));
     }
 }

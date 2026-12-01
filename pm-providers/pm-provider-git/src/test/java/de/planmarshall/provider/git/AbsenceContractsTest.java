@@ -84,7 +84,7 @@ class AbsenceContractsTest extends JGitOperationsFixtures {
         git.init(root, branch);
 
         Worktree main = git.worktreeList(root).value().stream()
-                .filter(worktree -> worktree.main()).findFirst().orElseThrow();
+                .filter(Worktree::main).findFirst().orElseThrow();
 
         assertAll(
                 () -> assertNull(main.name(), "the main worktree has no administrative name"),

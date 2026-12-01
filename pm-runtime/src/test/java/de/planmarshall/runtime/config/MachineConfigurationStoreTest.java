@@ -296,8 +296,8 @@ class MachineConfigurationStoreTest {
     @MethodSource("providersWithACliVariant")
     @DisplayName("an omitted variant is refused naming its own provider, never another one")
     void variantOmitted(Provider provider) {
-        var refused = assertThrows(IllegalArgumentException.class,
-                () -> new ProviderDefaults(Map.of(provider, ProviderDefault.verified(result(), null))),
+        var defaults = Map.of(provider, ProviderDefault.verified(result(), null));
+        var refused = assertThrows(IllegalArgumentException.class, () -> new ProviderDefaults(defaults),
                 "a provider that records a cli variant must name one");
 
         assertAll(
