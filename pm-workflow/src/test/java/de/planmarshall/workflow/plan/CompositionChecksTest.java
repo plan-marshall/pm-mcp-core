@@ -246,23 +246,19 @@ class CompositionChecksTest {
                 "reviewer", role(RoleClass.READ_ONLY, "claude", reviewerModel, null)));
     }
 
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(CompositionRefusal.Reason.class)
+    @DisplayName("each model-check reason carries one wire name in both types")
+    void refusalWireNamesMatchTheReasons(CompositionRefusal.Reason reason) {
+        assertEquals(reason.wireName(), CompositionResult.Refusal.valueOf(reason.name()).wireName(),
+                "the reason and the refusal share one wire name");
+    }
+
     @Test
-    @DisplayName("the model-check refusals carry the reasons' wire names")
-    void refusalWireNamesMatchTheReasons() {
-        assertAll(
-                () -> assertEquals(CompositionRefusal.Reason.ROLE_UNDEFINED.wireName(),
-                        CompositionResult.Refusal.ROLE_UNDEFINED.wireName(), "role_undefined is one spelling"),
-                () -> assertEquals(CompositionRefusal.Reason.CLASS_MISMATCH.wireName(),
-                        CompositionResult.Refusal.CLASS_MISMATCH.wireName(), "class_mismatch is one spelling"),
-                () -> assertEquals(CompositionRefusal.Reason.QUORUM_INVALID.wireName(),
-                        CompositionResult.Refusal.QUORUM_INVALID.wireName(), "quorum_invalid is one spelling"),
-                () -> assertEquals(CompositionRefusal.Reason.QUORUM_NOT_DIVERSE.wireName(),
-                        CompositionResult.Refusal.QUORUM_NOT_DIVERSE.wireName(), "quorum_not_diverse is one spelling"),
-                () -> assertEquals(CompositionRefusal.Reason.SKILL_UNRESOLVED.wireName(),
-                        CompositionResult.Refusal.SKILL_UNRESOLVED.wireName(), "skill_unresolved is one spelling"),
-                () -> assertEquals(2, CompositionResult.Refusal.values().length
-                        - CompositionRefusal.Reason.values().length,
-                        "the two refusals without a reason are the only others"));
+    @DisplayName("the two refusals without a reason are the only others")
+    void refusalCountsMatchTheReasons() {
+        assertEquals(2, CompositionResult.Refusal.values().length - CompositionRefusal.Reason.values().length,
+                "the two refusals without a reason are the only others");
     }
 
     @Test

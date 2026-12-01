@@ -140,8 +140,9 @@ link:../adr/workflow-engine/016-the-composition-runs-in-the-entering-transaction
   `composeOperatorEvent(status, event, store, transaction, history)`: the version is composed at the current position and
   takes force from the next transition, never mid-state; the state does not move, and a refusal is returned to the
   caller with its attempt logged.
-* *`start`* is composed in the plan's creation transaction; the engine's `start` refuses the creation when the
-  composition of `start` is refused (`IllegalStateException`), so the caller creates no plan from a refused version.
+* *`start`* is composed in the plan's creation transaction; the engine's `start` returns a refused creation composition as a
+  `ConditionRaised` of kind `precondition_unmet` carrying the refusal's reason and violations, and writes no status, so
+  the caller creates no plan from a refused version and commits only the attempt's log line.
 
 A version takes force by recording it and its `instance` history line in the transaction, switching the units the run
 reads to the version's own files, and writing `instance_version` into the status; it resets no counter and rewrites no
@@ -154,18 +155,20 @@ or the machine's unit therefore never changes a running call, and a unit the ver
 naming it.
 
 `composeOperatorEvent` composes in its own locked call, so the transition that runs the new version is a later advance,
-after that call committed; a caller that advances inside the composition's own transaction reads the version through the
-port's answer, and the history-bearing advance is the one that composes (a composition without the plan's history is
-refused, because the version's `instance` line is part of taking force).
+after that call committed; a separate advance in the composition's own transaction does not read the version through the
+port's answer, because the port's staged units belong to the run that composed them, so that advance must wait for the
+commit and reads the version in force through `InstanceUnits`. The history-bearing advance is the one that composes (a
+composition without the plan's history is refused, because the version's `instance` line is part of taking force).
 
 The position the composition reads is the `InstancePosition` of the advance: the unit and state the run is in (the top
 frame's unit, or the plan unit when the stack is empty), plus the calling unit and state of every frame.
 
-A run that carries no transaction or no history — the recovery entry points `stepOut` and `unwindToFallback`, and the
-non-persisted `advance` overloads — reports `precondition_unmet` for a composing state instead of throwing, and an
-advance composes at most one version: a second server event in the same chain reports `precondition_unmet` with its
-reason until the first version is committed, because the store records a version against the one before it, which is
-still staged.
+A run that carries no transaction or no history — the non-transactional `stepOut` and `unwindToFallback` overloads and the
+non-persisted `advance` overloads — reports `precondition_unmet` for a composing state instead of throwing; their
+transactional overloads carry the store, the transaction and the history, so a step-out or a fallback that enters a
+composing state composes it. An advance composes at most one version: a second server event in the same chain reports
+`precondition_unmet` with its reason until the first version is committed, because the store records a version against
+the one before it, which is still staged.
 
 === Selecting a Transition
 

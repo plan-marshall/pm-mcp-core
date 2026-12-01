@@ -24,6 +24,7 @@ import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -53,6 +54,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.PlanHistory;
 import de.planmarshall.core.store.PlanHistoryLine;
 import de.planmarshall.core.store.RetryCounters;
@@ -134,6 +136,53 @@ class InstanceVersionEngineTest {
 
                 state s.composed terminal merged success
                 """);
+    }
+
+    /** @return a plan unit with the fallback state {@code plan.return}, the target of the {@code fallback} event */
+    private static WorkflowDefinition fallbackUnit() {
+        return fullUnit(1, """
+                state s.one
+                    auto test.mark
+                        done -> plan.return
+                        failed -> plan.return
+
+                state plan.return
+                    auto test.mark
+                        done -> completed
+                        failed -> completed
+
+                state completed terminal merged success
+                """);
+    }
+
+    /**
+     * @param version the version the unit is
+     * @return a plan unit of the version whose {@code plan.return} selects {@code s.fallback-composed}
+     */
+    private static WorkflowDefinition fallbackComposedUnit(int version) {
+        return fullUnit(version, """
+                state s.one
+                    auto test.mark
+                        done -> plan.return
+                        failed -> plan.return
+
+                state plan.return
+                    auto test.mark
+                        done -> s.fallback-composed
+                        failed -> s.fallback-composed
+
+                state s.fallback-composed terminal merged success
+                """);
+    }
+
+    /**
+     * @param version the version the composition returns
+     * @return the composed version of the {@code fallback} event, whose {@code plan.return} selects the composed
+     *         terminal
+     */
+    private static CompositionResult.Composed composedFallback(int version) {
+        return new CompositionResult.Composed(
+                instance(version, CompositionEvent.FALLBACK, fallbackComposedUnit(version), List.of()));
     }
 
     /** The frontmatter of a fixture unit, written for the test. */
@@ -234,6 +283,16 @@ class InstanceVersionEngineTest {
         return step[0];
     }
 
+    /** Runs a step in a transaction that is closed without committing, for a step that writes nothing. */
+    private EngineStep uncommittedStep(Function<ScopeTransaction, EngineStep> writing) {
+        try (var lock = EngineFixtures.holdingEverything()) {
+            var transaction = ScopeTransaction.open(lock, scope, event -> {
+                // no audit record is owed
+            }, Clock.fixed(T0, ZoneOffset.UTC));
+            return writing.apply(transaction);
+        }
+    }
+
     private WorkflowEngine.OperatorComposition committedOperator(WorkflowEngine engine, WorkflowStatus status,
             CompositionEvent event) {
         var result = new WorkflowEngine.OperatorComposition[1];
@@ -294,11 +353,13 @@ class InstanceVersionEngineTest {
     }
 
     /**
-     * @return the server events of {@link CompositionEvent}, derived so a new event joins the cases
+     * @return the server events of {@link CompositionEvent} that compose at an entry, derived so a new event joins the
+     *         cases; {@code START} is excluded because it composes the plan's creation transaction, never an entry
      */
     static Stream<CompositionEvent> serverEvents() {
         return Stream.of(CompositionEvent.values())
-                .filter(event -> event.trigger() == CompositionEvent.Trigger.SERVER);
+                .filter(event -> event.trigger() == CompositionEvent.Trigger.SERVER)
+                .filter(event -> event != CompositionEvent.START);
     }
 
     /**
@@ -443,6 +504,111 @@ class InstanceVersionEngineTest {
                             "the scope stays at the composing transition's target"),
                     () -> assertTrue(store.read().orElseThrow().instanceVersionInForce().isEmpty(),
                             "no version took force"));
+        }
+
+        @Test
+        @DisplayName("START returned for an entry is ignored, because it composes the creation only")
+        void startAtAnEntryIsIgnored() {
+            var composition = composition(Map.of("s.one", CompositionEvent.START), composed(2, CompositionEvent.START));
+            var engine = fixtures.engine(builtUnit(), fixtures.instancePorts(composition, noFiles()));
+
+            var step = committedStep(transaction -> engine.advance(EngineFixtures.planStatus(EXECUTE, "s.one"), store,
+                    transaction, history));
+
+            assertAll(
+                    () -> assertEquals(0, recorded().size(), "no version was composed at the entry"),
+                    () -> assertTrue(store.read().orElseThrow().instanceVersionInForce().isEmpty(),
+                            "no version took force"),
+                    () -> assertEquals("completed", ((EngineStep.Ended) step).status().state(),
+                            "the built unit ran unchanged"));
+        }
+    }
+
+    @Nested
+    @DisplayName("the creation composition")
+    class CreationComposition {
+
+        @Test
+        @DisplayName("a refused creation composition is a value and creates no plan")
+        void refusedStartReturnsTheRefusal() {
+            var refusal = new CompositionResult.Refused(CompositionResult.Refusal.POSITION_NOT_CONTAINED,
+                    List.of("position: version 1 does not contain the state 's.one' of the unit 'plan'"));
+            var composition = composition(Map.of(), refusal);
+            var engine = fixtures.engine(builtUnit(), fixtures.instancePorts(composition, units(Map.of(), Map.of())));
+
+            var step = uncommittedStep(transaction -> engine.start(JournalScopeType.PLAN, PLAN_ID, store, transaction,
+                    history));
+            var raised = assertInstanceOf(EngineStep.ConditionRaised.class, step,
+                    "the refused creation is returned as a value");
+            assertAll(
+                    () -> assertEquals(WorkflowEngine.PRECONDITION_UNMET, raised.kind(),
+                            "the condition is precondition_unmet"),
+                    () -> assertTrue(raised.facts().contains("position_not_contained"),
+                            "the condition carries the refusal reason"),
+                    () -> assertTrue(store.read().isEmpty(), "no plan status was written"),
+                    () -> assertEquals(1, recorded().size(), "the refused attempt was recorded"));
+        }
+
+        @Test
+        @DisplayName("an accepted creation composition creates the plan")
+        void acceptedStartCreatesThePlan() {
+            composedUnitsOf(1, units(Map.of(1, composedUnit(1)), Map.of()));
+            var composition = composition(Map.of(), composed(1, CompositionEvent.START));
+            var engine = fixtures.engine(builtUnit(), fixtures.instancePorts(composition, noFiles()));
+
+            var step = committedStep(transaction -> engine.start(JournalScopeType.PLAN, PLAN_ID, store, transaction,
+                    history));
+
+            assertAll(
+                    () -> assertInstanceOf(EngineStep.Ended.class, step, "the start ran to the terminal"),
+                    () -> assertEquals(1, store.read().orElseThrow().instanceVersion().intValue(),
+                            "the creation version is in force"));
+        }
+    }
+
+    @Nested
+    @DisplayName("the fallback entry")
+    class FallbackEntry {
+
+        @Test
+        @DisplayName("the transactional overload composes the fallback event at plan.return")
+        void fallbackComposesThroughTheTransactionalOverload() {
+            composedUnitsOf(2, units(Map.of(2, fallbackComposedUnit(2)), Map.of()));
+            var composition = composition(Map.of("plan.return", CompositionEvent.FALLBACK), composedFallback(2));
+            var engine = fixtures.engine(fallbackUnit(), fixtures.instancePorts(composition, noFiles()));
+
+            var step = committedStep(transaction -> engine.unwindToFallback(
+                    EngineFixtures.planStatus(EXECUTE, "s.one"), "plan.return", store, transaction, history));
+
+            assertAll(
+                    () -> assertEquals(1, recorded().size(), "the fallback version was composed"),
+                    () -> assertEquals(2, store.read().orElseThrow().instanceVersion().intValue(),
+                            "the fallback version took force"),
+                    () -> assertEquals("s.fallback-composed", ((EngineStep.Ended) step).status().state(),
+                            "the transition was selected from the fallback version"));
+        }
+
+        @Test
+        @DisplayName("the fallback state is checked against the version in force, not the built unit")
+        void fallbackStateCheckedAgainstTheVersionInForce() {
+            var composed = fullUnit(2, """
+                    state s.one
+                        auto test.mark
+                            done -> completed
+                            failed -> completed
+
+                    state completed terminal merged success
+                    """);
+            composedUnitsOf(2, units(Map.of(2, composed), Map.of()));
+            var composition = composition(Map.of(), composed(2, CompositionEvent.OUTLINE));
+            var engine = fixtures.engine(fallbackUnit(),
+                    fixtures.instancePorts(composition, units(Map.of(2, composed), Map.of())));
+
+            assertThrows(IllegalArgumentException.class,
+                    () -> committedStep(transaction -> engine.unwindToFallback(
+                            EngineFixtures.planStatus(EXECUTE, "s.one", 2), "plan.return", store, transaction,
+                            history)),
+                    "the version in force has no fallback state");
         }
     }
 

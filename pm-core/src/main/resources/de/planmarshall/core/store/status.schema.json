@@ -76,7 +76,7 @@
     "instance_version": {
       "type": ["integer", "null"],
       "minimum": 1,
-      "description": "Plan scopes only: the plan instance version in force (instance/plan.v<N>.pmwf, Plan Instance); written by the transaction that composed it. A version composed by an operator or configuration event (config_adopted, waiver, override) is in force from the next transition; a version composed by a server event (outline, plan, fallback, replan) is in force for the rest of its composing chain, from the transition that enters its target state (Store Schemas, Plan Instance). Null only for epic and workspace scopes."
+      "description": "Plan scopes only: the plan instance version in force (instance/plan.v<N>.pmwf, Plan Instance); written by the transaction that composed it. A version composed by an operator or configuration event (config_adopted, waiver, override) is in force from the next transition; a version composed by a server event (outline, plan, fallback, replan) is in force for the rest of its composing chain, from the transition that enters its target state (Store Schemas, Plan Instance). Null for epic and workspace scopes, and for a plan before its creation transaction composed version 1."
     },
     "setup_run": {
       "type": ["string", "null"],

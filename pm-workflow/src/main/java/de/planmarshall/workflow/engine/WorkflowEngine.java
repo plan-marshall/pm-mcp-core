@@ -346,9 +346,11 @@ public final class WorkflowEngine {
      * @param store       the status store of the scope
      * @param transaction the transaction that creates the scope
      * @param history     the plan's history
-     * @return the step the start ends in, with the first status of the scope
+     * @return the step the start ends in, with the first status of the scope; the refused creation composition as a
+     *         {@link EngineStep.ConditionRaised} of kind {@value #PRECONDITION_UNMET} carrying the refusal's reason
+     *         and violations, with the status not written, so the caller creates no plan and commits only the
+     *         composition log line
      * @throws IllegalArgumentException if the unit declares no start state, or the scope does not fit the status store
-     * @throws IllegalStateException    if the creation composition of {@code start} is refused
      */
     public EngineStep start(JournalScopeType scopeType, @Nullable String scopeId, WorkflowStatusStore store,
             ScopeTransaction transaction, PlanHistory history) {
@@ -357,7 +359,10 @@ public final class WorkflowEngine {
         Objects.requireNonNull(history, "history");
         var before = initialStatus(scopeType, scopeId);
         var run = new Run(before, history, transaction, Provenance.of(Trigger.START));
-        run.composeStart();
+        var refused = run.composeStart();
+        if (refused != null) {
+            return EngineStep.ConditionRaised.raise(before, PRECONDITION_UNMET, refused, clock.now());
+        }
         return persisted(before, run.chain(startStateOf(run.unitOf(CallStack.empty())).id()), store, transaction);
     }
 
@@ -749,7 +754,33 @@ public final class WorkflowEngine {
      *                               state
      */
     public EngineStep stepOut(WorkflowStatus status) {
-        Objects.requireNonNull(status, "status");
+        return stepOut(Objects.requireNonNull(status, "status"), new Run(status, Provenance.of(Trigger.STEP_OUT)));
+    }
+
+    /**
+     * Leaves the current sub-workflow through its step-out and adds the new status to the transaction of the advance,
+     * so the state change and its history are one journaled write. The transactional form carries the store, the
+     * transaction and the history the caller's composition needs: a step-out that enters a state a server event
+     * composes can compose it, which the non-transactional form cannot.
+     *
+     * @param status      the status of a scope inside a sub-workflow
+     * @param store       the status store of the scope
+     * @param transaction the open transaction of the scope
+     * @param history     the plan's history
+     * @return the step the caller's routing of the step-out ends in
+     * @throws IllegalStateException if the scope is in no sub-workflow, carries a condition, or does not rest on a link
+     *                               state
+     */
+    public EngineStep stepOut(WorkflowStatus status, WorkflowStatusStore store, ScopeTransaction transaction,
+            PlanHistory history) {
+        Objects.requireNonNull(history, "history");
+        return persisted(status,
+                stepOut(Objects.requireNonNull(status, "status"),
+                        new Run(status, history, transaction, Provenance.of(Trigger.STEP_OUT))),
+                store, transaction);
+    }
+
+    private EngineStep stepOut(WorkflowStatus status, Run run) {
         if (status.condition().isPresent()) {
             throw new IllegalStateException("the state '%s' carries a condition; it cannot be stepped out of"
                     .formatted(status.state()));
@@ -758,7 +789,6 @@ public final class WorkflowEngine {
         if (stack.isEmpty()) {
             throw new IllegalStateException("the scope is in no sub-workflow; there is no frame to step out of");
         }
-        var run = new Run(status, Provenance.of(Trigger.STEP_OUT));
         var node = stateOf(run.unitOf(stack), status.state());
         if (!(node.behavior() instanceof StateBehavior.InteractiveLinks)) {
             throw new IllegalStateException("only a resting link state offers the step-out, not '%s'"
@@ -799,11 +829,44 @@ public final class WorkflowEngine {
     public EngineStep unwindToFallback(WorkflowStatus status, String fallbackStateId) {
         Objects.requireNonNull(status, "status");
         Objects.requireNonNull(fallbackStateId, "fallbackStateId");
-        if (!unit.states().containsKey(fallbackStateId)) {
+        return unwindToFallback(status,
+                new Run(status.toBuilder().pendingCondition(null).build(), Provenance.of(Trigger.FALLBACK)),
+                fallbackStateId);
+    }
+
+    /**
+     * Takes the fallback of a spent condition budget and adds the new status to the transaction of the advance, so the
+     * state change and its history are one journaled write. The transactional form carries the store, the transaction
+     * and the history the caller's composition needs: the fallback entry can enter a state a server event composes
+     * (for example {@code plan.return} of the {@code fallback} event), which the non-transactional form cannot.
+     *
+     * @param status          the status of the scope
+     * @param fallbackStateId the fallback state of the phase in the top-level unit, for example {@code plan.return}
+     * @param store           the status store of the scope
+     * @param transaction     the open transaction of the scope
+     * @param history         the plan's history
+     * @return the step the fallback ends in
+     * @throws IllegalArgumentException if the top-level unit of the version in force has no such state
+     */
+    public EngineStep unwindToFallback(WorkflowStatus status, String fallbackStateId, WorkflowStatusStore store,
+            ScopeTransaction transaction, PlanHistory history) {
+        Objects.requireNonNull(status, "status");
+        Objects.requireNonNull(fallbackStateId, "fallbackStateId");
+        Objects.requireNonNull(history, "history");
+        return persisted(status,
+                unwindToFallback(status,
+                        new Run(status.toBuilder().pendingCondition(null).build(), history, transaction,
+                                Provenance.of(Trigger.FALLBACK)),
+                        fallbackStateId),
+                store, transaction);
+    }
+
+    private EngineStep unwindToFallback(WorkflowStatus status, Run run, String fallbackStateId) {
+        var top = run.unitOf(CallStack.empty());
+        if (!top.states().containsKey(fallbackStateId)) {
             throw new IllegalArgumentException("the unit '%s' has no fallback state '%s'"
-                    .formatted(unit.id(), fallbackStateId));
+                    .formatted(top.id(), fallbackStateId));
         }
-        var run = new Run(status.toBuilder().pendingCondition(null).build(), Provenance.of(Trigger.FALLBACK));
         run.unwindAll();
         return run.chain(fallbackStateId);
     }
@@ -1411,7 +1474,8 @@ public final class WorkflowEngine {
                 return null;
             }
             var event = composition.serverEventAt(node.id()).orElse(null);
-            if (event == null || event.trigger() != CompositionEvent.Trigger.SERVER) {
+            if (event == null || event == CompositionEvent.START
+                    || event.trigger() != CompositionEvent.Trigger.SERVER) {
                 return null;
             }
             if (transaction == null || history == null) {
@@ -1493,15 +1557,16 @@ public final class WorkflowEngine {
 
         /**
          * Composes version 1 of a plan in its creation transaction: {@code start} is the creation's event, so a refused
-         * creation composition creates no plan.
+         * creation composition creates no plan and is returned as a value.
+         *
+         * @return the facts of a refused creation composition, which {@code start} returns as a raised condition;
+         *         {@code null} when it composed or composes nothing
          */
-        void composeStart() {
+        private @Nullable Map<String, String> composeStart() {
             if (composition == null || status.scopeType() != JournalScopeType.PLAN) {
-                return;
+                return null;
             }
-            if (composeAndTakeForce(CompositionEvent.START) != null) {
-                throw new IllegalStateException("the creation composition of 'start' was refused");
-            }
+            return composeAndTakeForce(CompositionEvent.START);
         }
 
         /**
