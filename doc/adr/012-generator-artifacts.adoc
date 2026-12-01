@@ -5,15 +5,17 @@
 
 Accepted, amended by ADR link:016-schemas-are-files-of-the-implementing-module.adoc[016] (`pm-core:tests` also carries `SchemaResource`),
 by the operator's decision of 2026-11-15 (`pm-core:tests` also carries the assertion-message scanner, PLAN-V2-103),
-and by the operator's decision of 2026-11-28 (`pm-core:tests` also carries the shared routing helper of the HTTP tests,
-PLAN-V2-204)
+by the operator's decision of 2026-11-28 (`pm-core:tests` also carries the shared routing helper of the HTTP tests,
+PLAN-V2-204), and by the operator's decision of 2026-12-01 (`pm-core:tests` also carries the allow-list ratchet of the
+scanner, PLAN-V2-217)
 
 == Date
 
 2026-10-31; amended 2026-11-06 by operator decision (PLAN-V2-92: the provider artifacts `pm-provider-ci:tests` and
 `pm-provider-git:tests`); amended 2026-11-15 by operator decision (PLAN-V2-103: the shared assertion-message scanner);
 amended 2026-11-29 by PLAN-V2-204 for the operator's decision of 2026-11-28 (the shared routing helper and the
-mockwebserver test dependency of `pm-core`).
+mockwebserver test dependency of `pm-core`); amended 2026-12-01 by PLAN-V2-217 for the operator's decision of the same
+day (the allow-list ratchet of the scanner).
 
 == Context
 
@@ -81,6 +83,14 @@ helper is a `ModuleDispatcherElement` factory, `pm-core` declares `de.cuioss.tes
 scope (the operator's word of that day for a new dependency); the provider modules already declared it. The helper's own
 test stays unpublished, like every `*Test` of the artifact.
 
+**Amended 2026-12-01 (PLAN-V2-217).** `pm-core:tests` also carries the scanner's allow-list ratchet:
+`AssertionMessages.readAllowList(Path)`, `growth(List, Scan)` and `growthMessage(List, Path)`. A module that guards its
+test tree with the scanner records every message the scan accepts without measuring in
+`src/test/resources/assertion-message-allow-list.txt`, one entry per message as `{path} {assertion}: {reason}`, and its
+guard fails when the scan finds a message no entry records or when an entry no assertion produces any more. The
+operator chose on 2026-12-01 to publish the ratchet here rather than wait for PLAN-V2-125, which consumes the same three
+methods for the `pm-core` and `pm-workflow` holders.
+
 == Alternatives Considered
 
 * **A single repository-wide generator module.** It would give every module one artifact, but it would have to depend
@@ -125,6 +135,12 @@ test stays unpublished, like every `*Test` of the artifact.
   upstream changelog statement, and its claim that the registry is thread-safe while its configuration is not modified
   is the library's own documented contract, which no test of this repository measures; the check count that
   ADR link:028-the-json-schema-validator-is-on-the-3-line.adoc[028] shipped was removed by #537 and is not restored.
+* A message the scanner accepts without measuring it is a known limit of the rule, not a silent pass: every module that
+  guards its test tree records the message in `src/test/resources/assertion-message-allow-list.txt` with the reason the
+  rule does not reach it, one entry per message, and the module's guard fails when the scan finds a message no entry
+  records or an entry no assertion produces any more. The comparison is the one published in `pm-core:tests`
+  (`AssertionMessages.readAllowList`, `growth` and `growthMessage`), so no module copies it; PLAN-V2-125's ratchet of
+  the core and workflow holders consumes the same three methods.
 
 == Source
 
@@ -132,5 +148,7 @@ The decision is recorded in the operator's decision of 2026-10-30 (epic `pm-mcp-
 artifacts") and implemented by the pull request of PLAN-V2-107. The two provider artifacts `pm-provider-ci:tests` and
 `pm-provider-git:tests` are the operator's decision of 2026-11-06, implemented by the pull request of PLAN-V2-92. The
 shared assertion-message scanner is the operator's decision of 2026-11-15 (option 1 of the three the orchestrator put
-to it), implemented by the pull request of PLAN-V2-103. The dependency rules are those of `CLAUDE.md` §
+to it), implemented by the pull request of PLAN-V2-103; its allow-list ratchet is the operator's decision of 2026-12-01
+(the D4(a) ask-at-refine question of PLAN-V2-217, answer "add it here"), implemented by that plan's pull request. The
+dependency rules are those of `CLAUDE.md` §
 Dependency Rules and the Module Structure Specification; the generator framework is `cui-test-generator` (R20).

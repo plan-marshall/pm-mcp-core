@@ -13,7 +13,9 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -202,10 +204,37 @@ class MachineConfigurationSchemaParityTest {
     }
 
     /**
-     * The rejecting case and the external {@code $ref} to {@code local-config.json#/$defs/settings} are stated as a
-     * gap, not closed: the codec's strict reader accepts an undeclared top-level member, and the module carries no
-     * JSON-schema validator in its test scope while no dependency is added. The referenced settings block is checked by
-     * that file's own parity test. Owner: the work package {@code runtime-schema-validation}.
+     * The strict reader accepts an undeclared top-level member and copies it through: that is a named deviation from
+     * the schema, which closes the document with {@code additionalProperties: false}. No JSON-schema validator is in
+     * the module's test scope and no dependency is added (CLAUDE.md), and no staged plan of the epic owns the rejecting
+     * case; the external {@code $ref} to {@code local-config.json#/$defs/settings} is checked by that file's own parity
+     * test.
+     */
+    @Test
+    @DisplayName("a deviation: the strict reader accepts and keeps an undeclared top-level member")
+    void undeclaredTopLevelMemberIsAClosedDeviation() {
+        var document = ("{\"format_version\":1,\"revision\":1,\"max_build_slots\":2,"
+                + "\"lsp_idle_timeout_seconds\":60,\"undeclared_member\":{\"kept\":true}}").getBytes(UTF_8);
+        var schema = SchemaResource.load(SCHEMA);
+
+        var read = MachineConfigurationCodec.read(Path.of("machine-config.json"), document);
+        var written = document(MachineConfigurationCodec.write(Path.of("machine-config.json"), document,
+                ProviderDefaults.none(), read.revision()));
+
+        assertAll(
+                () -> assertEquals(Boolean.FALSE, schema.get("additionalProperties"),
+                        "the schema closes the document to undeclared members"),
+                () -> assertTrue(written.containsKey("undeclared_member"),
+                        "the deviation: the reader keeps the undeclared member"),
+                () -> assertEquals(SchemaResource.object(SchemaResource.parse(
+                                "{\"kept\":true}")), SchemaResource.object(written.get("undeclared_member")),
+                        "the undeclared member is copied through unchanged"));
+    }
+
+    /**
+     * The rejecting case and the external {@code $ref} to {@code local-config.json#/$defs/settings} are stated on the
+     * deviation test above, not closed: the codec's strict reader accepts an undeclared top-level member, and the module
+     * carries no JSON-schema validator in its test scope while no dependency is added.
      */
     private static Map<?, ?> document(byte[] written) {
         return SchemaResource.object(SchemaResource.parse(new String(written, UTF_8)));

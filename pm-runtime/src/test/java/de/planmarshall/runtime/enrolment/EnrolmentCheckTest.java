@@ -9,6 +9,7 @@
  */
 package de.planmarshall.runtime.enrolment;
 
+import static org.easymock.EasyMock.newCapture;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -28,10 +29,11 @@ import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.SecureRandom;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import org.easymock.Capture;
+import org.easymock.CaptureType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -55,6 +57,7 @@ import de.planmarshall.core.store.StoreRefusal.Outcome;
 import de.planmarshall.runtime.credentials.FileSecretStore;
 import de.planmarshall.runtime.lock.FileLockManager;
 import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
+import de.planmarshall.runtime.test.AuditSinkDoubles;
 import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
 /**
@@ -73,7 +76,7 @@ class EnrolmentCheckTest {
     @TempDir
     Path base;
 
-    private final List<AuditEvent> events = new ArrayList<>();
+    private final Capture<AuditEvent> events = newCapture(CaptureType.ALL);
     private EnrolmentStore store;
     private EnrolmentKey key;
     private FileLockManager locks;
@@ -87,14 +90,14 @@ class EnrolmentCheckTest {
         var state = Files.createDirectories(base.resolve("state"));
         store = new EnrolmentStore(base);
         key = new EnrolmentKey(new FileSecretStore(base.resolve("credentials")), state, USER, new SecureRandom());
-        AuditSink sink = events::add;
+        AuditSink sink = AuditSinkDoubles.capturing(events);
         locks = new FileLockManager(sink);
         var fileCheck = new EnrolmentFileCheck(USER);
         check = new EnrolmentCheck(store, key, fileCheck, sink);
         var enrolments = new Enrolments(store, key, fileCheck, locks, projectId -> List.<LiveWork.Item>of(), sink);
         enrolments.enrol(enrolment(PROJECT, false), true);
         enrolments.enrol(enrolment(otherProject, false), false);
-        events.clear();
+        events.reset();
     }
 
     static ProjectEnrolment enrolment(String projectId, boolean pilot) {
@@ -120,7 +123,7 @@ class EnrolmentCheckTest {
                 () -> assertEquals(file, refusal.file(), "the refusal names the tampered file"),
                 () -> assertTrue(refusal.getMessage().contains(reason), "the refusal names the tamper reason"),
                 () -> assertTrue(refusal.getMessage().contains(COMMAND), "the refusal names the repair command"),
-                () -> assertEquals(List.of(AuditEvent.enrolmentTampered(PROJECT, reason)), events,
+                () -> assertEquals(List.of(AuditEvent.enrolmentTampered(PROJECT, reason)), events.getValues(),
                         "one tampered event names the reason"),
                 () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
                         WARN.ENROLMENT_TAMPERED.resolveIdentifierString()));
@@ -136,7 +139,7 @@ class EnrolmentCheckTest {
                 () -> assertTrue(enrolment.pilot(), "the enrolment carries the pilot flag"),
                 () -> assertEquals("/home/dev/git/" + PROJECT, enrolment.projectRoot(),
                         "the project root is the enrolled one"),
-                () -> assertTrue(events.isEmpty(), "a passing check records no audit event"),
+                () -> assertTrue(events.getValues().isEmpty(), "a passing check records no audit event"),
                 () -> LogAsserts.assertNoLogMessagePresent(TestLogLevel.WARN, EnrolmentCheck.class));
     }
 
@@ -170,7 +173,7 @@ class EnrolmentCheckTest {
                     () -> assertTrue(refusal.getMessage().contains("pm-operator accept-edit enrolment " + otherProject),
                             "the refusal names the accept-edit command"),
                     () -> assertEquals(List.of(AuditEvent.enrolmentTampered(otherProject, EnrolmentCheck.HMAC_MISMATCH)),
-                            events, "one tampered event for the forged file"));
+                            events.getValues(), "one tampered event for the forged file"));
         }
 
         @Test
@@ -211,7 +214,8 @@ class EnrolmentCheckTest {
         @DisplayName("a file and sidecar whose key is absent from the active key source after a switch to the keyring")
         void keyAbsentAfterKeySourceSwitch() {
             var keyringKey = new EnrolmentKey(new InMemoryKeyring(), base.resolve("state"), USER, new SecureRandom());
-            var keyringCheck = new EnrolmentCheck(store, keyringKey, new EnrolmentFileCheck(USER), events::add);
+            var keyringCheck = new EnrolmentCheck(store, keyringKey, new EnrolmentFileCheck(USER),
+                    AuditSinkDoubles.capturing(events));
 
             StoreRefusal refusal;
             try (var transaction = locks.openTransaction()) {
@@ -230,7 +234,7 @@ class EnrolmentCheckTest {
 
             assertAll(
                     () -> assertEquals(PROJECT, enrolment.projectId(), "the enrolment names the requested project"),
-                    () -> assertTrue(events.isEmpty(), "a passing check records no audit event"));
+                    () -> assertTrue(events.getValues().isEmpty(), "a passing check records no audit event"));
         }
 
         @Test
@@ -272,7 +276,7 @@ class EnrolmentCheckTest {
                             "the refusal outcome is enrolment insecure"),
                     () -> assertEquals(store.file(PROJECT), refusal.file(), "the refusal names the enrolment file"),
                     () -> assertEquals(List.of(AuditEvent.enrolmentInsecure(PROJECT, "mode 0644 broader than 0600")),
-                            events, "one insecure event for the broad mode"),
+                            events.getValues(), "one insecure event for the broad mode"),
                     () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
                             WARN.ENROLMENT_INSECURE.resolveIdentifierString()));
         }
@@ -290,7 +294,7 @@ class EnrolmentCheckTest {
                             "the refusal outcome is enrolment insecure"),
                     () -> assertEquals(store.sidecar(PROJECT), refusal.file(), "the refusal names the sidecar"),
                     () -> assertEquals(List.of(AuditEvent.enrolmentInsecure(PROJECT, EnrolmentFileCheck.SYMBOLIC_LINK)),
-                            events, "one insecure event for the symbolic link"));
+                            events.getValues(), "one insecure event for the symbolic link"));
         }
 
         @Test
@@ -309,7 +313,7 @@ class EnrolmentCheckTest {
                     () -> assertTrue(refusal.getMessage().contains(EnrolmentFileCheck.SYMBOLIC_LINK),
                             "the refusal names the symbolic link reason"),
                     () -> assertEquals(List.of(AuditEvent.enrolmentInsecure(PROJECT, EnrolmentFileCheck.SYMBOLIC_LINK)),
-                            events, "one insecure event for the symbolic link"),
+                            events.getValues(), "one insecure event for the symbolic link"),
                     () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
                             WARN.ENROLMENT_INSECURE.resolveIdentifierString()),
                     () -> assertEquals(otherProject, other.projectId(), "the other enrolled project still verifies"));
@@ -322,7 +326,7 @@ class EnrolmentCheckTest {
 
             assertAll(
                     () -> assertEquals(PROJECT, enrolment.projectId(), "the enrolment names the requested project"),
-                    () -> assertTrue(events.isEmpty(), "a passing check records no audit event"));
+                    () -> assertTrue(events.getValues().isEmpty(), "a passing check records no audit event"));
         }
     }
 
@@ -353,7 +357,7 @@ class EnrolmentCheckTest {
             assertAll(
                     () -> assertEquals(outcome, refusal.outcome(), "the refusal outcome matches the strict read"),
                     () -> assertEquals(expectedMessage, refusal.getMessage(), "the refusal message matches the read"),
-                    () -> assertEquals(List.of(AuditEvent.enrolmentInvalid(PROJECT, reason)), events,
+                    () -> assertEquals(List.of(AuditEvent.enrolmentInvalid(PROJECT, reason)), events.getValues(),
                             "one invalid event is recorded per refusal"),
                     () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
                             WARN.ENROLMENT_INVALID.resolveIdentifierString()),
@@ -431,7 +435,7 @@ class EnrolmentCheckTest {
             refused(projectId);
 
             assertAll(
-                    () -> assertTrue(events.stream()
+                    () -> assertTrue(events.getValues().stream()
                                     .noneMatch(event -> AuditEvent.ENROLMENT_INVALID.equals(event.event())),
                             "no enrolment_invalid event is audited"),
                     () -> LogAsserts.assertNoLogMessagePresent(TestLogLevel.WARN,
@@ -461,7 +465,7 @@ class EnrolmentCheckTest {
 
         assertAll(
                 () -> assertEquals(Outcome.ABSENT, refusal.outcome(), "an unknown project is absent, not tampered"),
-                () -> assertTrue(events.isEmpty(), "an absent project records no audit event"));
+                () -> assertTrue(events.getValues().isEmpty(), "an absent project records no audit event"));
     }
 
     @Test

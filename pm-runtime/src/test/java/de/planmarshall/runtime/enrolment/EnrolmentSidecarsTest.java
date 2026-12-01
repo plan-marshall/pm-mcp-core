@@ -9,6 +9,7 @@
  */
 package de.planmarshall.runtime.enrolment;
 
+import static org.easymock.EasyMock.newCapture;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -22,10 +23,11 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import javax.crypto.SecretKey;
+import org.easymock.Capture;
+import org.easymock.CaptureType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -43,6 +45,7 @@ import de.planmarshall.core.store.TransactionId;
 import de.planmarshall.runtime.audit.AuditHead;
 import de.planmarshall.runtime.enrolment.EnrolmentSidecars.Failure;
 import de.planmarshall.runtime.lock.FileLockManager;
+import de.planmarshall.runtime.test.AuditSinkDoubles;
 import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
 /**
@@ -63,7 +66,7 @@ class EnrolmentSidecarsTest {
     private static final byte[] HARNESSES = """
             {"format_version":1,"harnesses":{}}""".getBytes(StandardCharsets.UTF_8);
 
-    private final List<AuditEvent> events = new ArrayList<>();
+    private final Capture<AuditEvent> events = newCapture(CaptureType.ALL);
 
     @TempDir
     Path base;
@@ -76,7 +79,7 @@ class EnrolmentSidecarsTest {
     @BeforeEach
     void signEverything() throws IOException {
         key = newKey();
-        AuditSink sink = events::add;
+        AuditSink sink = AuditSinkDoubles.capturing(events);
         locks = new FileLockManager(sink);
         store = new EnrolmentStore(base);
         Files.createDirectories(store.directory());
@@ -164,7 +167,7 @@ class EnrolmentSidecarsTest {
                             "the harnesses lock is held"),
                     () -> assertTrue(transaction.holds(LockKey.auditLog(base)),
                             "the audit log lock is held"),
-                    () -> assertTrue(events.stream().noneMatch(
+                    () -> assertTrue(events.getValues().stream().noneMatch(
                                     event -> AuditEvent.LOCK_ORDER_VIOLATION.equals(event.event())),
                             "no lock order violation is reported"));
         }

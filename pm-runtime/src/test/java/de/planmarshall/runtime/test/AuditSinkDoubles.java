@@ -9,13 +9,17 @@
  */
 package de.planmarshall.runtime.test;
 
+import static org.easymock.EasyMock.anyObject;
 import static org.easymock.EasyMock.capture;
 import static org.easymock.EasyMock.createNiceMock;
 import static org.easymock.EasyMock.expectLastCall;
+import static org.easymock.EasyMock.getCurrentArguments;
 import static org.easymock.EasyMock.newCapture;
 import static org.easymock.EasyMock.replay;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
 import lombok.experimental.UtilityClass;
 import org.easymock.Capture;
 import org.easymock.CaptureType;
@@ -45,6 +49,25 @@ public class AuditSinkDoubles {
     /** @return an EasyMock sink that accepts and discards every append */
     public static AuditSink capturing() {
         return capturing(newCapture(CaptureType.ALL));
+    }
+
+    /**
+     * A sink for a fixture whose appends may arrive from more than one thread: the events are added to the caller's
+     * thread-safe collection, which an EasyMock {@link Capture} is not.
+     *
+     * @param events the thread-safe collection every append is added to
+     * @return an EasyMock sink that accepts and records every append in the collection
+     */
+    public static AuditSink recording(Collection<AuditEvent> events) {
+        Objects.requireNonNull(events, "events");
+        AuditSink sink = createNiceMock(AuditSink.class);
+        sink.append(anyObject(AuditEvent.class));
+        expectLastCall().andAnswer(() -> {
+            events.add((AuditEvent) getCurrentArguments()[0]);
+            return null;
+        }).anyTimes();
+        replay(sink);
+        return sink;
     }
 
     /**

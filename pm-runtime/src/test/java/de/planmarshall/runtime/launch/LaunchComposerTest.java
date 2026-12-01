@@ -179,8 +179,19 @@ class LaunchComposerTest {
                 "the worker block names the generation");
         assertEquals("claude-opus-4-1", launch.workerBlock().member("model").orElseThrow().text().orElseThrow(),
                 "the worker block names the rendered model");
-        assertEquals(3, launch.workerBlock().member("idle_wakeups").orElseThrow().integerValue().orElseThrow(),
-                "the worker block carries the effective idle wake-up bound");
+    }
+
+    @Test
+    @DisplayName("the worker block carries the effective idle wake-up bound of the role")
+    void idleWakeupBoundIsTheRolesOwn() {
+        long bound = Generators.integers(1, 999).next();
+        var role = LaunchFixtures.roleWithIdleWakeups(RoleClass.WRITER, "frontier", "max", RoleForm.FRESH, skills,
+                List.of(LaunchFixtures.ROLE_SKILL), (int) bound);
+
+        var launch = compose(role, true, false);
+
+        long recorded = launch.workerBlock().member("idle_wakeups").orElseThrow().integerValue().orElseThrow();
+        assertEquals(bound, recorded, "the worker block carries the role's idle wake-up bound");
     }
 
     @Test

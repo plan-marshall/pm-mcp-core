@@ -195,10 +195,16 @@ final class LaunchFixtures {
 
     static EffectiveRole role(RoleClass roleClass, String model, String effort, RoleForm form, SkillSource skills,
             List<String> skillUris) {
+        return roleWithIdleWakeups(roleClass, model, effort, form, skills, skillUris, 3);
+    }
+
+    /** A role whose idle wake-up bound is the caller's, so a test drives the bound instead of the fixture's default. */
+    static EffectiveRole roleWithIdleWakeups(RoleClass roleClass, String model, String effort, RoleForm form,
+            SkillSource skills, List<String> skillUris, int idleWakeups) {
         var resolved = skillUris.stream().map(uri -> new RoleSkill(uri, skills.resolve(uri).orElseThrow().digest()))
                 .toList();
         return new EffectiveRole(artifact(roleClass, model, effort, form, skillUris), "claude", model, new EffortValue(
-                effort), resolved, "1.5", null, new RoleArtifact.Questions(0, 3600), Map.of(), 400_000, 3);
+                effort), resolved, "1.5", null, new RoleArtifact.Questions(0, 3600), Map.of(), 400_000, idleWakeups);
     }
 
     static EffectiveRole writer(SkillSource skills) {

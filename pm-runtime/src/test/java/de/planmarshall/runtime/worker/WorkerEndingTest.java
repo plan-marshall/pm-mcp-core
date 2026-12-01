@@ -48,6 +48,7 @@ import de.planmarshall.core.service.JobRunner;
 import de.planmarshall.core.store.WorkerState;
 import de.planmarshall.runtime.job.TerminationProtocol;
 import de.planmarshall.runtime.log.RuntimeLogMessages.INFO;
+import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 import de.planmarshall.runtime.worker.WorkerSupervisor.StartOutcome;
 
 /**
@@ -324,6 +325,8 @@ class WorkerEndingTest {
         assertThrows(IllegalStateException.class, () -> ending.exited(generation),
                 "the failed slot release fails the end");
         var writesAfterTheFailure = fixture.writes.size();
+        // Clears the revocation the failed end recorded, so a revoke the retry repeats becomes visible again
+        fixture.jobTokens.register(generation.generationId(), RuntimeGenerators.sha256Digests().next());
 
         var terminal = ending.exited(generation);
 
@@ -331,8 +334,9 @@ class WorkerEndingTest {
                 () -> assertTrue(terminal.terminal(), "the retry completes the end"),
                 () -> assertEquals(List.of(generation.generationId()), fixture.fences,
                         "the retry fences the generation no second time"),
-                () -> assertTrue(fixture.jobTokens.revoked(generation.generationId()),
-                        "the token revoked before the failure stays so"),
+                // The revocation was cleared after the failed end, so a second one the retry ran would show again
+                () -> assertFalse(fixture.jobTokens.revoked(generation.generationId()),
+                        "the retry revokes the token no second time"),
                 () -> assertEquals(List.of(new ModelSlots.Lease(generation.generationId(), generation.role())),
                         released, "the retry completes the failed slot release"),
                 () -> assertEquals(0, writesAfterTheFailure, "the failed end writes no terminal state"),
@@ -359,6 +363,7 @@ class WorkerEndingTest {
         expect(mock.claim(anyString(), anyString())).andAnswer(() -> Optional.of(new ModelSlots.Lease(
                 (String) getCurrentArguments()[0], (String) getCurrentArguments()[1]))).anyTimes();
         mock.release(anyObject(ModelSlots.Lease.class));
+        // Contract: IllegalStateException is one of the four failure types the end path records and resumes from
         expectLastCall().andThrow(new IllegalStateException(Generators.letterStrings(8, 24).next())).once()
                 .andAnswer(() -> {
                     released.add((ModelSlots.Lease) getCurrentArguments()[0]);

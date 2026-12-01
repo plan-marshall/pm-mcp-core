@@ -32,8 +32,9 @@ import lombok.experimental.UtilityClass;
  * that the name binds to in the scope of the assertion ({@link ConstantScopes}). Any other message — a name the file
  * does not resolve to such a constant, a method reference, a supplier over more than a literal, the
  * exception's own message, a concatenation or a text block — is accepted and not measured, and the scan lists it in
- * {@link Scan#unmeasured()} with its line and shape; the guards do not fail on that listing, it is the count of what
- * the rule does not reach. An assertion call inside a comment, a string or a text block is not code and is ignored.
+ * {@link Scan#unmeasured()} with its line and shape. The module's guard then fails unless its allow-list records that
+ * message with the reason the rule does not reach it ({@link #growth(List, Scan)}, ADR 012), so an unmeasured message
+ * is a recorded limit and never a silent pass. An assertion call inside a comment, a string or a text block is not code and is ignored.
  * <p>
  * {@code assertAll} is not one of the measured assertions: its heading labels a group, and the assertions inside the
  * group carry their own messages, which are measured. A heading of any length is therefore accepted.
@@ -166,6 +167,92 @@ public class AssertionMessages {
     }
 
     /**
+     * Reads the allow-list of a module: every line is one entry, {@code {path} {assertion}: {reason}}, and a blank
+     * line or a line opening with {@code #} is a comment. The reason is what the ratchet keeps beside the entry: the
+     * message is accepted without measuring because of it, so the list is the record the pull-request bodies used to
+     * carry.
+     *
+     * @param allowList the module's allow-list resource
+     * @return its entries
+     * @throws UncheckedIOException when the resource cannot be read
+     */
+    public static List<String> readAllowList(Path allowList) {
+        try {
+            return Files.readAllLines(allowList).stream().map(String::strip)
+                    .filter(line -> !line.isEmpty() && !line.startsWith("#")).toList();
+        } catch (IOException exception) {
+            throw new UncheckedIOException(exception);
+        }
+    }
+
+    /**
+     * @param entry an allow-list entry, {@code {path} {assertion}: {reason}}
+     * @return its key, {@code path assertion}, without its reason
+     * @throws IllegalArgumentException when the entry carries no {@code ": "} separator or a blank reason, because an
+     *                                  entry without a reason records no limit
+     */
+    private static String allowListKey(String entry) {
+        var separator = entry.indexOf(": ");
+        if (separator <= 0 || entry.substring(separator + 2).isBlank()) {
+            throw new IllegalArgumentException("An allow-list entry needs a reason after ': ': " + entry);
+        }
+        return entry.substring(0, separator);
+    }
+
+    /**
+     * The ratchet of an allow-list: the scan may accept a message without measuring it only while the list carries an
+     * entry for it with the reason the rule does not reach it, and an entry the scan no longer finds is reported too, so
+     * the list cannot rot silently.
+     *
+     * @param allowed the entries of the module's allow-list, as {@link #readAllowList(Path)} returns them
+     * @param scan    the module's scan
+     * @return the messages the scan accepts without measuring that no entry allows, then the entries no scan found,
+     *         each prefixed with {@value #STALE_ENTRY}; empty when the scan and the list agree
+     * @throws IllegalArgumentException when an entry carries no reason (see {@link #allowListKey})
+     */
+    public static List<String> growth(List<String> allowed, Scan scan) {
+        var remaining = new ArrayList<>(allowed.stream().map(AssertionMessages::allowListKey).toList());
+        var growth = new ArrayList<String>();
+        for (var entry : scan.unmeasured().stream().map(AssertionMessages::unmeasuredKey).toList()) {
+            if (!remaining.remove(entry)) {
+                growth.add(entry);
+            }
+        }
+        remaining.forEach(entry -> growth.add(STALE_ENTRY + entry));
+        return growth;
+    }
+
+    /**
+     * @param growth    the entries {@link #growth(List, Scan)} answered
+     * @param allowList where the module records its allow-list
+     * @return the failure message of the ratchet, naming the entries and the resource to correct
+     */
+    public static String growthMessage(List<String> growth, Path allowList) {
+        return growth.size() + " unmeasured assertion message(s) disagree with the allow-list " + allowList + ":\n    "
+                + String.join("\n    ", growth);
+    }
+
+    /** The prefix of an allow-list entry the scan no longer finds. */
+    private static final String STALE_ENTRY = "no assertion found: ";
+
+    /** @return the key of an unmeasured scan entry, {@code path assertion}, without its line and its shape */
+    private static String unmeasuredKey(String entry) {
+        var colon = entry.indexOf(':');
+        if (colon < 0) {
+            return entry;
+        }
+        var rest = entry.substring(colon + 1).stripLeading();
+        var index = 0;
+        while (index < rest.length() && Character.isDigit(rest.charAt(index))) {
+            index++;
+        }
+        rest = rest.substring(index).stripLeading();
+        var space = rest.indexOf(' ');
+        var name = (space < 0 ? rest : rest.substring(0, space)).replace(":", "");
+        return name.isEmpty() ? entry.substring(0, colon) : entry.substring(0, colon) + " " + name;
+    }
+
+    /**
      * @param path the path a violation is reported under
      * @param source the source text
      * @return the violations and the unmeasured messages of every assertion call in the source, as a scan of one file
@@ -228,7 +315,8 @@ public class AssertionMessages {
      *
      * @param files how many source files the scan read
      * @param violations every violation, as {@code path:line name: reason}
-     * @param unmeasured every message accepted without measuring, as {@code path:line name: shape}; report-only
+     * @param unmeasured every message accepted without measuring, as {@code path:line name: shape}; the module's
+     *                   allow-list must record each of them, or its guard fails
      */
     public record Scan(int files, List<String> violations, List<String> unmeasured) {
     }

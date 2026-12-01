@@ -9,6 +9,11 @@
  */
 package de.planmarshall.runtime.start;
 
+import static org.easymock.EasyMock.anyObject;
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.getCurrentArguments;
+import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -30,6 +35,7 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -82,6 +88,25 @@ class ServiceUnitInstallerTest {
 
     private ProcessCall call(Path watched, ProcessCallDoubles.Answer... answers) {
         return ProcessCallDoubles.create(watched, calls, answers);
+    }
+
+    /**
+     * @param delegate    the call that runs the command
+     * @param markerExists what the observer records at every command
+     * @param recorded    where the observations are recorded
+     * @return a call that records the marker at every command before it delegates; anyTimes, because the number of
+     *         commands is the subject of the test, not of this stub
+     */
+    @SuppressWarnings("unchecked")
+    private static ProcessCall observing(ProcessCall delegate, BooleanSupplier markerExists,
+            List<Boolean> recorded) {
+        ProcessCall observing = createMock(ProcessCall.class);
+        expect(observing.run(anyObject())).andAnswer(() -> {
+            recorded.add(markerExists.getAsBoolean());
+            return delegate.run((List<String>) getCurrentArguments()[0]);
+        }).anyTimes();
+        replay(observing);
+        return observing;
     }
 
     private List<List<String>> commands() {
@@ -496,10 +521,8 @@ class ServiceUnitInstallerTest {
             Files.writeString(file, previousUnit);
             var call = call(file);
             var pendingAtCommand = new ArrayList<Boolean>();
-            ProcessCall observing = command -> {
-                pendingAtCommand.add(Files.exists(reinstall(file)));
-                return call.run(command);
-            };
+            BooleanSupplier pending = () -> Files.exists(reinstall(file));
+            ProcessCall observing = observing(call, pending, pendingAtCommand);
 
             installer(unit(Platform.LAUNCHD), observing).install();
 
@@ -670,10 +693,8 @@ class ServiceUnitInstallerTest {
             Files.writeString(reinstall(file), "");
             var call = call(file);
             var pendingAtCommand = new ArrayList<Boolean>();
-            ProcessCall observing = command -> {
-                pendingAtCommand.add(Files.exists(reinstall(file)));
-                return call.run(command);
-            };
+            BooleanSupplier pending = () -> Files.exists(reinstall(file));
+            ProcessCall observing = observing(call, pending, pendingAtCommand);
 
             var restored = installer(unit(Platform.LAUNCHD), observing).restore();
 
@@ -753,10 +774,8 @@ class ServiceUnitInstallerTest {
             Files.writeString(reinstall(file), "");
             var call = call(file);
             var keptAtCommand = new ArrayList<Boolean>();
-            ProcessCall observing = command -> {
-                keptAtCommand.add(Files.exists(previous(file)) || Files.exists(reinstall(file)));
-                return call.run(command);
-            };
+            BooleanSupplier kept = () -> Files.exists(previous(file)) || Files.exists(reinstall(file));
+            ProcessCall observing = observing(call, kept, keptAtCommand);
 
             installer(unit(Platform.LAUNCHD), observing).uninstall();
 

@@ -36,6 +36,7 @@ import de.planmarshall.core.store.StoreDigest;
 import de.planmarshall.runtime.enrolment.HarnessesSidecarCheck.Outcome;
 import de.planmarshall.runtime.enrolment.HarnessesSidecarCheck.Result;
 import de.planmarshall.runtime.lock.FileLockManager;
+import de.planmarshall.runtime.test.AuditSinkDoubles;
 import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
 /**
@@ -70,8 +71,7 @@ class HarnessesSidecarCheckTest {
         file = base.resolve(HarnessesSidecarCheck.FILE_NAME);
         sidecar = base.resolve(HarnessesSidecarCheck.FILE_NAME + EnrolmentSidecar.SUFFIX);
         key = newKey();
-        AuditSink sink = _ -> {
-        };
+        AuditSink sink = AuditSinkDoubles.capturing();
         locks = new FileLockManager(sink);
         check = new HarnessesSidecarCheck(base, USER);
     }

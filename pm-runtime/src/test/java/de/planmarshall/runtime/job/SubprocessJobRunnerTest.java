@@ -10,10 +10,12 @@
 package de.planmarshall.runtime.job;
 
 import static de.planmarshall.runtime.testing.generators.RuntimeGenerators.sha256Digests;
+import static org.easymock.EasyMock.anyLong;
 import static org.easymock.EasyMock.anyObject;
 import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.expectLastCall;
+import static org.easymock.EasyMock.getCurrentArguments;
 import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -927,22 +929,23 @@ class SubprocessJobRunnerTest {
          * @param refuseSignals   whether every signal is refused with {@code EPERM} instead of sent
          */
         private SubprocessJobRunner recordingSignals(Runnable beforePostSpawn, boolean refuseSignals) {
+            // anyTimes: the number of signals the termination sends is the subject of the tests, not of this stub
             var system = ProcessGroupSignals.system();
-            var signals = new ProcessGroupSignals() {
-
-                @Override
-                public Answer signalGroup(long pgid, Signal signal) {
-                    permissions("rwx------");
-                    signalledGroups.add(pgid);
-                    return refuseSignals ? new Refused(EPERM) : system.signalGroup(pgid, signal);
-                }
-
-                @Override
-                public Answer signalProcess(long pid, Signal signal) {
-                    permissions("rwx------");
-                    return refuseSignals ? new Refused(EPERM) : system.signalProcess(pid, signal);
-                }
-            };
+            ProcessGroupSignals signals = createMock(ProcessGroupSignals.class);
+            expect(signals.signalGroup(anyLong(), anyObject(ProcessGroupSignals.Signal.class))).andAnswer(() -> {
+                permissions("rwx------");
+                var pgid = (Long) getCurrentArguments()[0];
+                signalledGroups.add(pgid);
+                return refuseSignals ? new ProcessGroupSignals.Refused(EPERM)
+                        : system.signalGroup(pgid, (ProcessGroupSignals.Signal) getCurrentArguments()[1]);
+            }).anyTimes();
+            expect(signals.signalProcess(anyLong(), anyObject(ProcessGroupSignals.Signal.class))).andAnswer(() -> {
+                permissions("rwx------");
+                return refuseSignals ? new ProcessGroupSignals.Refused(EPERM)
+                        : system.signalProcess((Long) getCurrentArguments()[0],
+                        (ProcessGroupSignals.Signal) getCurrentArguments()[1]);
+            }).anyTimes();
+            replay(signals);
             return runner(new TerminationProtocol(signals), request -> Optional.empty(), (job, ignoredJobId) -> {
                 if (beforePostSpawn != null) {
                     locks.beforeNextTransaction(beforePostSpawn);
@@ -1039,20 +1042,16 @@ class SubprocessJobRunnerTest {
         @Test
         @DisplayName("an Error of the termination step still settles the job before it is passed on")
         void terminationFailsWithError() {
-            var signals = new ProcessGroupSignals() {
-
-                @Override
-                public Answer signalGroup(long pgid, Signal signal) {
-                    permissions("rwx------");
-                    throw new StackOverflowError("kill(-%d) failed".formatted(pgid));
-                }
-
-                @Override
-                public Answer signalProcess(long pid, Signal signal) {
-                    permissions("rwx------");
-                    throw new StackOverflowError("kill(%d) failed".formatted(pid));
-                }
-            };
+            ProcessGroupSignals signals = createMock(ProcessGroupSignals.class);
+            expect(signals.signalGroup(anyLong(), anyObject(ProcessGroupSignals.Signal.class))).andAnswer(() -> {
+                permissions("rwx------");
+                throw new StackOverflowError("kill(-%d) failed".formatted((Long) getCurrentArguments()[0]));
+            }).anyTimes();
+            expect(signals.signalProcess(anyLong(), anyObject(ProcessGroupSignals.Signal.class))).andAnswer(() -> {
+                permissions("rwx------");
+                throw new StackOverflowError("kill(%d) failed".formatted((Long) getCurrentArguments()[0]));
+            }).anyTimes();
+            replay(signals);
             runner = runner(new TerminationProtocol(signals), request -> Optional.empty(), (job, ignoredJobId) -> {
                 locks.beforeNextTransaction(() -> permissions("r-x------"));
                 return ENVIRONMENT;
@@ -1172,18 +1171,14 @@ class SubprocessJobRunnerTest {
         @Test
         @DisplayName("a termination that throws: the process is destroyed through its handle and the cause decides")
         void terminationThrows() throws Exception {
-            var signals = new ProcessGroupSignals() {
-
-                @Override
-                public Answer signalGroup(long pgid, Signal signal) {
-                    throw new IllegalStateException("kill(-%d) failed".formatted(pgid));
-                }
-
-                @Override
-                public Answer signalProcess(long pid, Signal signal) {
-                    throw new IllegalStateException("kill(%d) failed".formatted(pid));
-                }
-            };
+            ProcessGroupSignals signals = createMock(ProcessGroupSignals.class);
+            expect(signals.signalGroup(anyLong(), anyObject(ProcessGroupSignals.Signal.class))).andAnswer(() -> {
+                throw new IllegalStateException("kill(-%d) failed".formatted((Long) getCurrentArguments()[0]));
+            }).anyTimes();
+            expect(signals.signalProcess(anyLong(), anyObject(ProcessGroupSignals.Signal.class))).andAnswer(() -> {
+                throw new IllegalStateException("kill(%d) failed".formatted((Long) getCurrentArguments()[0]));
+            }).anyTimes();
+            replay(signals);
             runner = runner(new TerminationProtocol(signals), request -> Optional.empty());
             var jobId = started(runner.start(git(60, "sleep", "60")));
 
@@ -1475,20 +1470,16 @@ class SubprocessJobRunnerTest {
                     "30").start();
             try {
                 var recorded = new CopyOnWriteArrayList<Long>();
-                ProcessGroupSignals signals = new ProcessGroupSignals() {
-
-                    @Override
-                    public Answer signalGroup(long pgid, Signal signal) {
-                        recorded.add(pgid);
-                        return new NoSuchProcess();
-                    }
-
-                    @Override
-                    public Answer signalProcess(long pid, Signal signal) {
-                        recorded.add(pid);
-                        return new NoSuchProcess();
-                    }
-                };
+                ProcessGroupSignals signals = createMock(ProcessGroupSignals.class);
+                expect(signals.signalGroup(anyLong(), anyObject(ProcessGroupSignals.Signal.class))).andAnswer(() -> {
+                    recorded.add((Long) getCurrentArguments()[0]);
+                    return new ProcessGroupSignals.NoSuchProcess();
+                }).anyTimes();
+                expect(signals.signalProcess(anyLong(), anyObject(ProcessGroupSignals.Signal.class))).andAnswer(() -> {
+                    recorded.add((Long) getCurrentArguments()[0]);
+                    return new ProcessGroupSignals.NoSuchProcess();
+                }).anyTimes();
+                replay(signals);
                 runner = runner(new TerminationProtocol(signals), request -> Optional.empty());
                 var reused = new PmExecLauncher.Launched(second, first.pid());
 

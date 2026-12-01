@@ -10,8 +10,11 @@
 package de.planmarshall.runtime.credentials;
 
 import static org.easymock.EasyMock.anyObject;
+import static org.easymock.EasyMock.capture;
 import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.expectLastCall;
+import static org.easymock.EasyMock.newCapture;
 import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -50,6 +53,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.crypto.SecretKey;
+import org.easymock.Capture;
+import org.easymock.CaptureType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -77,6 +82,7 @@ import de.planmarshall.runtime.enrolment.HarnessesSidecarCheck;
 import de.planmarshall.runtime.lock.FileLockManager;
 import de.planmarshall.runtime.log.RuntimeLogMessages.INFO;
 import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
+import de.planmarshall.runtime.test.AuditSinkDoubles;
 import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
 /**
@@ -107,7 +113,7 @@ class CredentialStoreMoveTest {
     Path base;
 
     private final SecureRandom random = new SecureRandom();
-    private final List<AuditEvent> events = new ArrayList<>();
+    private final Capture<AuditEvent> events = newCapture(CaptureType.ALL);
     private final FakeOsStore osStore = new FakeOsStore();
 
     /** The keyrings of a macOS machine whose Keychain is the fake OS store. */
@@ -143,7 +149,7 @@ class CredentialStoreMoveTest {
         enrolments = new EnrolmentStore(base);
         Files.createDirectories(enrolments.directory());
         Files.createDirectories(AuditHead.headFile(base).getParent());
-        AuditSink sink = events::add;
+        AuditSink sink = AuditSinkDoubles.capturing(events);
         locks = new FileLockManager(sink);
         choice = new CredentialStoreChoice(base, SERVICE, MachinePaths.Os.MACOS, Map.of(), keyrings);
         fileStore = new FileSecretStore(base.resolve("credentials"));
@@ -205,8 +211,8 @@ class CredentialStoreMoveTest {
     }
 
     private CredentialStoreMove move(CredentialStoreMove.StepHook hook) {
-        return new CredentialStoreMove(base, choice, locks, events::add, USER, Clock.fixed(STARTED, ZoneOffset.UTC),
-                hook);
+        return new CredentialStoreMove(base, choice, locks, AuditSinkDoubles.capturing(events), USER,
+                Clock.fixed(STARTED, ZoneOffset.UTC), hook);
     }
 
     /** @return a hook that stops the move after the step, as a killed process would */
@@ -223,7 +229,7 @@ class CredentialStoreMoveTest {
     }
 
     private List<AuditEvent> movedEvents() {
-        return events.stream().filter(event -> CredentialStoreMove.EVENT.equals(event.event())).toList();
+        return events.getValues().stream().filter(event -> CredentialStoreMove.EVENT.equals(event.event())).toList();
     }
 
     /** Asserts the end state of a completed move from {@code from} into {@code to}. */
@@ -938,13 +944,14 @@ class CredentialStoreMoveTest {
         @DisplayName("an audit sink that fails once leaves the record; the resume finishes the move and audits it")
         void auditRetriedAfterAFailingSink() throws Exception {
             var key = machineOn(Store.OS);
-            var failOnce = new AtomicBoolean(true);
-            AuditSink sink = event -> {
-                if (failOnce.getAndSet(false)) {
-                    throw new UncheckedIOException(new IOException("the audit log refuses the record"));
-                }
-                events.add(event);
-            };
+            // Contract literal: the error text of the simulated first refusal
+            AuditSink sink = createMock(AuditSink.class);
+            sink.append(anyObject(AuditEvent.class));
+            expectLastCall().andThrow(new UncheckedIOException(new IOException("the audit log refuses the record")))
+                    .once();
+            sink.append(capture(events));
+            expectLastCall().anyTimes();
+            replay(sink);
             var failing = new CredentialStoreMove(base, choice, locks, sink, USER,
                     Clock.fixed(STARTED, ZoneOffset.UTC), CredentialStoreMove.StepHook.NONE);
             assertThrows(UncheckedIOException.class, () -> failing.move(Store.FILE),
