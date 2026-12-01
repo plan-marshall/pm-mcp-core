@@ -74,7 +74,9 @@ class CredentialStoreMoveRecordParityTest {
                                 .get("format_version"),
                         "the written format version is the record's"),
                 () -> assertTrue(SchemaResource.text(SCHEMA).contains("\"additionalProperties\": false"),
-                        "the schema closes its member set"));
+                        "the schema closes its member set"),
+                () -> assertTrue(new String(written, StandardCharsets.UTF_8).startsWith("{\"format_version\":"),
+                        "the written bytes open with the format version, as the record's first member"));
     }
 
     @Test
