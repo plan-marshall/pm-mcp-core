@@ -143,7 +143,8 @@ public final class WorkerSupervisor implements GradingWorkers {
      *         have no outcome
      * @throws NullPointerException     if the list or an element is {@code null}
      * @throws IllegalArgumentException if the requests name different roles
-     * @throws RuntimeException         whatever a start raises; the probe the guard admitted is settled before it
+     * @throws RuntimeException         whatever a start raises — the eligibility gate, the verification, the
+     *                                  composition or the spawn; the probe the guard admitted is settled before it
      *                                  propagates, so a throwing start never leaves the guard held with no future probe
      */
     public List<StartOutcome> start(List<WorkerStartRequest> requests) {
@@ -185,19 +186,23 @@ public final class WorkerSupervisor implements GradingWorkers {
         synchronized (startLock) {
             var roleName = role.artifact().name();
             var harness = role.harness();
-            synchronized (this) {
-                if (!admitting) {
-                    return List.of();
-                }
-                if (environment.startGuard().holds(roleName, harness)) {
-                    return declineAll(requests, WorkerStartRefusal.ROLE_GUARD_HELD);
-                }
-                if (!environment.eligibilityGate().admits(roleName, harness)) {
-                    return declineAll(requests, WorkerStartRefusal.HARNESS_INELIGIBLE);
-                }
-            }
             var outcomes = new ArrayList<StartOutcome>();
+            var probeAdmitted = false;
             try {
+                synchronized (this) {
+                    if (!admitting) {
+                        return List.of();
+                    }
+                    if (environment.startGuard().holds(roleName, harness)) {
+                        return declineAll(requests, WorkerStartRefusal.ROLE_GUARD_HELD);
+                    }
+                    // from here on the guard admitted this start — as a probe or as an unheld start — so every
+                    // exit settles the probe it consumed, the gate's decline included
+                    probeAdmitted = true;
+                    if (!environment.eligibilityGate().admits(roleName, harness)) {
+                        return declineAll(requests, WorkerStartRefusal.HARNESS_INELIGIBLE);
+                    }
+                }
                 for (var request : admitted(role, requests, endedGenerationIds)) {
                     outcomes.add(startOne(request));
                     if (environment.startGuard().holds(roleName, harness)) {
@@ -207,7 +212,9 @@ public final class WorkerSupervisor implements GradingWorkers {
                 }
                 return List.copyOf(outcomes);
             } finally {
-                settleProbeUnlessStarted(role, outcomes);
+                if (probeAdmitted) {
+                    settleProbeUnlessStarted(role, outcomes);
+                }
             }
         }
     }
@@ -298,10 +305,10 @@ public final class WorkerSupervisor implements GradingWorkers {
 
     /**
      * Settles the probe the start-failure guard admitted to this start when no worker of it started: the start
-     * returned only declines, or it threw. Neither settles the probe through a first call or a counted failure,
-     * so the consumed probe is released and its backoff restarted, instead of the guard holding with no future
-     * probe. A probe worker that did start keeps the probe in flight and settles it through its own first call or
-     * its own failure.
+     * returned only declines — the eligibility gate's decline included — or it threw. Neither settles the probe through
+     * a first call or a counted failure, so the consumed probe is released and its backoff restarted, instead of the
+     * guard holding with no future probe. A probe worker that did start keeps the probe in flight and settles it
+     * through its own first call or its own failure.
      *
      * @param role     the role whose start the guard admitted
      * @param outcomes the outcomes attempted before the start returned or threw, in request order
@@ -320,22 +327,37 @@ public final class WorkerSupervisor implements GradingWorkers {
         ModelSlots.Lease lease;
         WorkerLaunch launch;
         synchronized (this) {
+            if (!admitting) {
+                // the drain began before this request of the batch: it claims no slot, verifies, composes and counts
+                return new StartOutcome.Declined(WorkerStartRefusal.STOPPED_ADMITTING, null);
+            }
             var slot = environment.slots().claim(generationId, role.artifact().name());
             if (slot.isEmpty()) {
                 environment.slots().withdraw(generationId);
                 return new StartOutcome.Declined(WorkerStartRefusal.NO_MODEL_SLOT, null);
             }
             lease = slot.get();
-            var verification = environment.harnessVerifier().verify(harness, block);
-            if (verification instanceof HarnessVerification.Refused refused) {
-                return declineRefused(role, generationId, refused, lease);
-            }
-            var enrolment = ((HarnessVerification.Accepted) verification).enrolment();
+            var handedOn = false;
             try {
-                launch = environment.composer().compose(launchRequest(role, request, block, enrolment, generationId));
-            } catch (LaunchComposer.CompositionException failure) {
-                return declineRefused(role, generationId,
-                        new HarnessVerification.Refused(failure.refusal(), failure.getMessage()), lease);
+                var verification = environment.harnessVerifier().verify(harness, block);
+                if (verification instanceof HarnessVerification.Refused refused) {
+                    handedOn = true;
+                    return declineRefused(role, generationId, refused, lease);
+                }
+                var enrolment = ((HarnessVerification.Accepted) verification).enrolment();
+                try {
+                    launch = environment.composer().compose(launchRequest(role, request, block, enrolment, generationId));
+                } catch (LaunchComposer.CompositionException failure) {
+                    handedOn = true;
+                    return declineRefused(role, generationId,
+                            new HarnessVerification.Refused(failure.refusal(), failure.getMessage()), lease);
+                }
+                handedOn = true;
+            } finally {
+                if (!handedOn) {
+                    // the verification or the composition raised: no launch holds the lease, so it is released
+                    environment.slots().release(lease);
+                }
             }
         }
         awaitTurn(harness, generationId);
@@ -373,7 +395,9 @@ public final class WorkerSupervisor implements GradingWorkers {
      * counts the refusal, counts it into the role's start-failure guard. The refusal is recorded and the slot released
      * FIRST, so a guard whose count throws — the audit sink or the protocol's close at the hold — neither loses the
      * refusal nor leaks the slot; the count's bounded, redacted report travels on the declined outcome, which is where
-     * the assembly's clients read the operator-facing text.
+     * the assembly's clients read the operator-facing text. A refusal write that throws is the runner's own failure:
+     * the slot is still released, and the refusal record and its count are lost with that failure, which is stated here
+     * and not closed, because only the runner can record a refusal it could not write.
      *
      * @param role         the role whose launch was refused
      * @param generationId the refused launch's generation
@@ -383,8 +407,11 @@ public final class WorkerSupervisor implements GradingWorkers {
      */
     private StartOutcome declineRefused(EffectiveRole role, String generationId, HarnessVerification.Refused refused,
             ModelSlots.Lease lease) {
-        refuse(role, generationId, refused);
-        environment.slots().release(lease);
+        try {
+            refuse(role, generationId, refused);
+        } finally {
+            environment.slots().release(lease);
+        }
         var report = countsAsStartFailure(refused.reason())
                 ? environment.startGuard().startFailed(role.artifact().name(), role.harness(), refused.detail())
                 : null;
