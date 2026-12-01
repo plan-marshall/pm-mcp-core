@@ -41,10 +41,15 @@ script, `.`, `_`, `-` and the closing brackets `]`, `}`, `)` — and `HOST_PREFI
   multi-segment host path glued behind one (`-/srv/git/worktrees/plan`, `1/srv/git/worktrees/plan`,
   `(x)/srv/git/worktrees/plan`) reaches the fact as well — and a name whose segment ends in `+`, `@` or `~`
   (`c++/src/main.cpp`), or in any other character that is no path-name character (`{`, `\`, a combining mark, a symbol,
-  an emoji), becomes the code. A separator immediately after a supplementary-plane letter is read as absolute too: the
-  character class of the one-unit lookbehind cannot consume the surrogate pair, so the letter is no name character
-  there, and a segment that is such a letter alone becomes the code. Nothing distinguishes these shapes from a host
-  path, so the residual is pinned by cases rather than closed:
+  an emoji), becomes the code. A separator immediately after a supplementary-plane letter or digit is read as absolute
+  too: the character class of the one-unit lookbehind cannot consume the surrogate pair, so the supplementary character
+  is no name character there, and any segment that ENDS in one becomes the code — a segment that is the character alone
+  as much as a longer segment whose last character is supplementary. A longer segment that starts with a supplementary
+  letter keeps its name when it ends in a BMP name character, unless that character is a closing bracket that no
+  path-name character precedes and that is followed by at least two more segments: `refused 𐐀]/a/b` becomes the code,
+  because the supplementary letter is no path-name character to the one-unit lookbehind, while `refused 𐐀dir]/a/b`
+  stays as stated. Nothing
+  distinguishes these shapes from a host path, so the residual is pinned by cases rather than closed:
   `gluedHostPathStaysAsStated` states the shapes that pass and the refusal cases state the names that do not.
 
 == Alternatives Considered
@@ -68,8 +73,11 @@ script, `.`, `_`, `-` and the closing brackets `]`, `}`, `)` — and `HOST_PREFI
   `gluedDriveAndUncStayAsStated` rather than left as an unstated boundary: a path glued to a preceding path-name
   character (a multi-segment host path, a drive path or a UNC path among them), a single-segment fragment after a stray
   closing bracket, and a name whose segment ends in `+`, `@` or `~`. `relativeNameWithASupplementaryLetterIsACode` pins
-  the leak the one-unit lookbehind leaves: a separator immediately after a supplementary-plane letter is read as
-  absolute, so a segment that is the letter alone becomes the code.
+  the leak the one-unit lookbehind leaves for a segment that is the letter alone,
+  `relativeNameEndingInASupplementaryLetterIsACode` that any segment ending in a supplementary letter or digit leaks,
+  `longerNameStartingWithASupplementaryLetterIsKept` that a longer segment starting with one and ending in a BMP name
+  character keeps its name, and `closingBracketAfterASupplementaryLetterIsACode` that a closing bracket followed by two
+  more segments is read as an introducer.
 
 == Source
 
