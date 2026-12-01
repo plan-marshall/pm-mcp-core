@@ -2,7 +2,7 @@
   "id": "PLAN-V2-222",
   "slug": "runtime-self-watch-heartbeats",
   "workstream": "WS-10",
-  "status": "staged",
+  "status": "running",
   "lane": "runbook",
   "plan_marshall_plan_id": "",
   "pr": "",

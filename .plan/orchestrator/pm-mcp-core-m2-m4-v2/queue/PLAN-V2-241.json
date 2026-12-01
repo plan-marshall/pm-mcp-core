@@ -1,11 +1,11 @@
 {
-  "id": "PLAN-V2-208",
-  "slug": "start-probe-settlement-and-slot-release-residue",
+  "id": "PLAN-V2-241",
+  "slug": "closeout-of-208-start-probe-settlement-and-slot-release",
   "workstream": "WS-06",
   "status": "staged",
   "lane": "runbook",
   "plan_marshall_plan_id": "",
   "pr": "",
   "landing": "",
-  "seq": 196
+  "seq": 229
 }
