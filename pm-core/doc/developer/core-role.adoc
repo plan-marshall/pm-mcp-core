@@ -186,6 +186,14 @@ about workers: a grading offers its items through the `GradingHarness` port and 
 `JudgeScorer` port, and the run that uses them is
 link:../../../pm-workflow/doc/developer/workflow-model.adoc[`workflow.model`'s `RoleGrader`].
 
+`GradingHarness.answer` answers `Optional<Result>`: `Result.Submitted` carries the submitted `GradedAnswer` with its
+tokens and its time, and `Result.Closed` carries the `ClosingReason` of a task that ended without one. `ClosingReason`
+names the six reasons a grading weighs and answers `modelReason()`: a reason of the model is the configuration's own
+failure (scored `0`, counted as not agreeing), a reason of the runtime measured nothing about it (ungraded). An empty
+result means the harness could not run the item at all. `GradingHarness.close()` is the run's one shutdown hook: the
+engine calls it when its forms are graded, so a harness that holds a worker or a checkout ends both with the run; a
+harness that holds neither keeps the no-op default (ADR `core-role/009`).
+
 `QualificationRecord` is the value of one grading: the role, the qualification digest it is bound to, the graded
 `configuration` (harness, harness major.minor, model, effort, tools, class and skill digests), the corpus revision, the
 missed sources of a partial import, the measurements per form (`fresh`, and `warm` for every role that is not

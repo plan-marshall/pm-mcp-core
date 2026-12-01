@@ -59,6 +59,19 @@ class WarmServingTest {
                 "the served item's note names the candidate");
     }
 
+    @Test
+    @DisplayName("a note that carries a longer id names no prefix id of another item")
+    void aPrefixIdIsNoName() {
+        var served = item("review-code/first-extra", "contaminated by review-code/first-extra");
+
+        assertAll(
+                () -> assertTrue(WarmServing.mayShare("contaminated by review-code/first-extra",
+                                List.of("review-code/first")),
+                        "a longer id is a different item"),
+                () -> assertFalse(WarmServing.names(List.of(served), item("review-code/first", null)),
+                        "the longer id never names its prefix"));
+    }
+
     private static ImportedItem item(String id, String contamination) {
         var input = new ImportedItem.Input("question", "", null,
                 JsonValue.parse("{\"type\":\"string\"}".getBytes(StandardCharsets.UTF_8)));

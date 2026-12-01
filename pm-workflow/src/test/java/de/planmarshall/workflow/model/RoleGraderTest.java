@@ -29,6 +29,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -39,6 +41,7 @@ import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.role.corpus.ImportResult;
 import de.planmarshall.core.role.corpus.ImportedItem;
 import de.planmarshall.core.role.qualification.Checkout;
+import de.planmarshall.core.role.qualification.ClosingReason;
 import de.planmarshall.core.role.qualification.Grade;
 import de.planmarshall.core.role.qualification.GradedConfiguration;
 import de.planmarshall.core.role.qualification.GradingConsent;
@@ -528,6 +531,83 @@ class RoleGraderTest {
                             .filter(item -> "review/rubric".equals(item.itemId()))
                             .allMatch(item -> item.score().isUngraded() && item.totalTokens().measured()),
                     "the rubric item keeps its tokens despite the loss");
+        }
+
+        @Test
+        @DisplayName("the run closes its harness once its forms are graded")
+        void closesTheHarness() {
+            var fixtures = new Fixtures();
+            var plan = plan(fixtures, GraderFixtures.complete());
+
+            fixtures.grader.grade(plan, GradingConsent.GRANTED);
+
+            assertEquals(1, fixtures.harness.closeCount(), "the run closes the harness once");
+        }
+
+        @ParameterizedTest
+        @EnumSource(value = ClosingReason.class, names = {"ASKED", "INFEASIBLE", "ATTEMPTS_SPENT", "INPUT_TOO_LARGE"})
+        @DisplayName("an item task closed for a reason of the model is scored 0 and not offered again")
+        void aModelReasonIsScoredZero(ClosingReason reason) {
+            var fixtures = new Fixtures();
+            fixtures.harness.closes("review/own", reason);
+            var plan = plan(fixtures, GraderFixtures.complete());
+
+            var graded = assertInstanceOf(GradingOutcome.Graded.class,
+                    fixtures.grader.grade(plan, GradingConsent.GRANTED),
+                    "the closed item still grades the role");
+            var closed = graded.entry().items().stream()
+                    .filter(item -> "review/own".equals(item.itemId())).toList();
+            var previous = new QualificationRecord(graded.entry().role(), graded.entry().qualificationDigest(),
+                    graded.entry().configuration(), graded.entry().corpusRevision(), graded.entry().missedSources(),
+                    graded.entry().forms(), graded.entry().warmFreshGap(), graded.entry().ungraded(),
+                    graded.entry().judgeCheck(), graded.entry().gradedAt(), graded.entry().items());
+            fixtures.harness.offered().clear();
+            var rerun = GraderFixtures.plan(GraderFixtures.role(), corpus(), fixtures.judgeConfiguration(),
+                    GraderFixtures.complete(), GradingProfile.single(), Optional.of(previous), ItemCheckout.none());
+
+            fixtures.grader.grade(rerun, GradingConsent.GRANTED);
+
+            assertAll(
+                    () -> assertEquals(2, closed.size(), "both forms of the closed item are recorded"),
+                    () -> assertTrue(closed.stream().noneMatch(item -> item.score().isUngraded()),
+                            "a reason of the model is a score, never ungraded"),
+                    () -> assertTrue(closed.stream().allMatch(item -> Grade.of(false).equals(item.score())),
+                            "the model's close scores exactly zero"),
+                    () -> assertTrue(closed.stream().allMatch(item -> item.answer().isNull()),
+                            "no answer is recorded for the closed item"),
+                    () -> assertTrue(fixtures.harness.offered().isEmpty(),
+                            "the next run does not offer the closed item again"));
+        }
+
+        @ParameterizedTest
+        @EnumSource(value = ClosingReason.class, names = {"ROLE_UNAVAILABLE", "WITHDRAWN"})
+        @DisplayName("an item task closed for a reason of the runtime stays ungraded and is offered again")
+        void aRuntimeReasonStaysUngraded(ClosingReason reason) {
+            var fixtures = new Fixtures();
+            fixtures.harness.closes("review/own", reason);
+            var plan = plan(fixtures, GraderFixtures.complete());
+
+            var graded = assertInstanceOf(GradingOutcome.Graded.class,
+                    fixtures.grader.grade(plan, GradingConsent.GRANTED),
+                    "the runtime close still grades the role's other items");
+            var closed = graded.entry().items().stream()
+                    .filter(item -> "review/own".equals(item.itemId())).toList();
+            var previous = new QualificationRecord(graded.entry().role(), graded.entry().qualificationDigest(),
+                    graded.entry().configuration(), graded.entry().corpusRevision(), graded.entry().missedSources(),
+                    graded.entry().forms(), graded.entry().warmFreshGap(), graded.entry().ungraded(),
+                    graded.entry().judgeCheck(), graded.entry().gradedAt(), graded.entry().items());
+            fixtures.harness.offered().clear();
+            var rerun = GraderFixtures.plan(GraderFixtures.role(), corpus(), fixtures.judgeConfiguration(),
+                    GraderFixtures.complete(), GradingProfile.single(), Optional.of(previous), ItemCheckout.none());
+
+            fixtures.grader.grade(rerun, GradingConsent.GRANTED);
+
+            assertAll(
+                    () -> assertEquals(2, closed.size(), "both forms of the closed item are recorded"),
+                    () -> assertTrue(closed.stream().allMatch(item -> item.score().isUngraded()),
+                            "a reason of the runtime leaves the item ungraded"),
+                    () -> assertEquals(2, fixtures.harness.offered().size(),
+                            "the next run offers the ungraded item again"));
         }
 
         @Test

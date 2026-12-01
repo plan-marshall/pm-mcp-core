@@ -125,6 +125,9 @@ final class SupervisorTestFixture {
     /** The failure the starter raises instead of answering; a test drives a start path that throws. */
     RuntimeException startFailure;
 
+    /** The failure the starter's cancel raises; a test drives an end path that throws. */
+    RuntimeException cancelFailure;
+
     /** The model-slot leases the admission granted, in order. */
     final List<ModelSlots.Lease> claimed = new CopyOnWriteArrayList<>();
 
@@ -379,6 +382,9 @@ final class SupervisorTestFixture {
             var arguments = getCurrentArguments();
             cancels.add((JobRunner.CancelCause) arguments[1]);
             order.add("cancel:" + ((JobId) arguments[0]).value());
+            if (cancelFailure != null) {
+                throw cancelFailure;
+            }
             return true;
         }).anyTimes();
         replay(mock);

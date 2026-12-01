@@ -11,6 +11,7 @@ package de.planmarshall.runtime.worker;
 
 import java.net.URI;
 import java.nio.file.Path;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -21,21 +22,47 @@ import java.util.Optional;
  * hold, or a checkout the runtime cannot create, answers empty, and the adapter then leaves the item ungraded: the record
  * must never claim `item_commit` for a run that happened elsewhere. Whether a commit is present at all is the grading
  * engine's `ItemCheckout` port, which records {@code CURRENT} for one the repository does not hold.
+ * <p>
+ * The checkout lies inside the project root and is not the root itself, because a writer-class graded worker is started in
+ * the plan-worktree form with it as its write root; the adapter releases such a checkout of a writer-class role again and
+ * leaves the item ungraded rather than start a worker under a root the confinement refuses. A source that created a
+ * checkout removes it in {@link #release(Path)} when the item is done, so no checkout of a run outlives the run.
  *
  * @since 0.1
  */
-@FunctionalInterface
 public interface ItemWorktrees {
 
     /**
      * @param repository the origin repository of the item
      * @param commit     the origin commit of the item
-     * @return the job-private detached worktree at that commit; empty when it is not present or not creatable
+     * @return the job-private detached worktree at that commit, inside the project root; empty when it is not present
+     *         or not creatable
      */
     Optional<Path> checkout(URI repository, String commit);
 
+    /**
+     * Releases the checkout a run took for one item, so its directory does not outlive the run that measured it.
+     *
+     * @param worktree the worktree the same source returned from {@link #checkout(URI, String)}
+     */
+    void release(Path worktree);
+
     /** @return a source of worktrees that holds no commit, so every origin-commit item is left ungraded */
     static ItemWorktrees none() {
-        return (repository, commit) -> Optional.empty();
+        return new ItemWorktrees() {
+
+            @Override
+            public Optional<Path> checkout(URI repository, String commit) {
+                Objects.requireNonNull(repository, "repository");
+                Objects.requireNonNull(commit, "commit");
+                return Optional.empty();
+            }
+
+            @Override
+            public void release(Path worktree) {
+                Objects.requireNonNull(worktree, "worktree");
+                // A source that holds no commit created no checkout, so it has nothing to release.
+            }
+        };
     }
 }

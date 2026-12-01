@@ -24,6 +24,8 @@ import de.planmarshall.core.role.RoleSkill;
 import de.planmarshall.core.role.corpus.ImportedItem;
 import de.planmarshall.core.role.corpus.JsonValue;
 import de.planmarshall.core.role.qualification.Checkout;
+import de.planmarshall.core.role.qualification.GradingHarness;
+import de.planmarshall.core.role.qualification.GradingHarness.GradedAnswer;
 import de.planmarshall.core.role.qualification.JudgeScorer;
 import de.planmarshall.runtime.launch.LaunchRequest;
 import de.planmarshall.runtime.worker.WorkerSupervisor.StartOutcome;
@@ -84,8 +86,20 @@ public final class WorkerJudgeScorer implements JudgeScorer {
         }
         return offers.offer(new ItemTaskOffers.Task(JUDGE_ROLE, generation.generationId(),
                 judgeItem(prompt), role.form(), Checkout.CURRENT, null))
-                .flatMap(submitted -> grade(submitted.answer())
-                        .map(score -> new JudgeScore(score, submitted.totalTokens(), submitted.durationMs())));
+                .flatMap(WorkerJudgeScorer::score);
+    }
+
+    /**
+     * @param outcome what the judge's task did
+     * @return the judge's score; empty when the task closed without an answer, which leaves the item unscored
+     */
+    private static Optional<JudgeScore> score(GradingHarness.Result outcome) {
+        if (!(outcome instanceof GradingHarness.Result.Submitted(GradedAnswer answer))) {
+            // A judge task that closed lost, asked or infeasible scored nothing: the answer stays ungraded.
+            return Optional.empty();
+        }
+        return grade(answer.answer())
+                .map(score -> new JudgeScore(score, answer.totalTokens(), answer.durationMs()));
     }
 
     /**
@@ -124,12 +138,34 @@ public final class WorkerJudgeScorer implements JudgeScorer {
 
     /**
      * @param itemId the corpus item the judge prompt names
-     * @return the slug of the judge task, aligned with the item id pattern
+     * @return the slug of the judge task, aligned with the item id pattern and cut so the judge task id stays within the
+     *         item id's bound
      */
     private static String slug(String itemId) {
         var slug = itemId.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9-]", "-").replaceAll("-+", "-");
         slug = slug.replaceAll("^-", "");
-        return slug.matches("[a-z0-9].*") ? slug : "item-" + slug;
+        var bound = ImportedItem.ID_MAX_LENGTH - JUDGE_ROLE.length() - 1;
+        if (slug.length() > bound) {
+            slug = slug.substring(0, bound);
+            var end = slug.length();
+            while (end > 0 && slug.charAt(end - 1) == '-') {
+                end--;
+            }
+            slug = slug.substring(0, end);
+        }
+        return startsWithIdCharacter(slug) ? slug : "item-" + slug;
+    }
+
+    /**
+     * @param slug the slug of a judge task
+     * @return whether it starts with the character the item id pattern requires
+     */
+    private static boolean startsWithIdCharacter(String slug) {
+        if (slug.isEmpty()) {
+            return false;
+        }
+        var first = slug.charAt(0);
+        return first >= 'a' && first <= 'z' || first >= '0' && first <= '9';
     }
 
     /**

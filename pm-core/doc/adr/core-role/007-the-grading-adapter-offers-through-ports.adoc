@@ -31,14 +31,18 @@ The adapter is `runtime.worker`'s: `WorkerGradingHarness` implements `GradingHar
 `JudgeScorer`, and `QualificationService` is the runtime side of the entry `pm-operator roles qualify` over the assembly's
 grading engine. The two facts the module cannot reach come in through ports this package declares:
 
-* `ItemTaskOffers` offers one item as a task of the task protocol and answers the submitted answer with its tokens and its
-  time. The assembly implements it over `TaskProtocol` and the task's entity.
-* `ItemWorktrees` materialises an item's origin commit as a job-private detached worktree and answers empty when it cannot.
-  The assembly implements it over the project's repository provider.
+* `ItemTaskOffers` offers one item as a task of the task protocol and answers what the task did: an answer with its
+  tokens and its time, or the closing reason of a task that ended without one (`ClosingReason`, ADR `core-role/009`). The
+  assembly implements it over `TaskProtocol` and the task's entity.
+* `ItemWorktrees` materialises an item's origin commit as a job-private detached worktree inside the project root,
+  answers empty when it cannot, and releases it when the item is done. The assembly implements it over the project's
+  repository provider (ADR `runtime-worker/027`).
 
 The adapter owns what the engine cannot see: one fresh worker per item, one supervised warm worker per contamination group
 and directory, a job-private detached worktree per origin-commit item, and the zero-tool prompt of the screener and the
-judge. `QualificationService` takes the engine as `GradingEngine` rather than a `RoleGrader`, because `pm-runtime` cannot
+judge. It starts a writer-class graded worker of an origin-commit item in the plan-worktree form with the item's checkout
+as its write root, and it ends its last warm worker through `GradingHarness.close()` when the run is over.
+`QualificationService` takes the engine as `GradingEngine` rather than a `RoleGrader`, because `pm-runtime` cannot
 depend on `pm-workflow`.
 
 == Alternatives Considered
@@ -57,6 +61,9 @@ depend on `pm-workflow`.
 
 * The assembly in `plan-marshall-mcp` supplies `ItemTaskOffers`, `ItemWorktrees` and the engine, and the client renders the
   offer and the owed record; both are owed outside this repository and named in the pull request that lands this adapter.
+  The closing-reason result and the checkout release are part of those signatures (ADRs `core-role/009` and
+  `runtime-worker/027`), so the assembly's implementation and its tests move to them when this repository's `SNAPSHOT`
+  deploys.
 * The adapter is testable without a running harness: the supervisor runs over the existing worker fixtures, and the offer
   port stands in for the protocol.
 * A grading run of a warm form with one project checkout serves one worker; a contamination split needs the items'
