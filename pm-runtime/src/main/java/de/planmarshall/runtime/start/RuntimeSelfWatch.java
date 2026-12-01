@@ -117,6 +117,7 @@ public final class RuntimeSelfWatch {
     private final Map<HeartbeatName, Heartbeat> heartbeats = new ConcurrentHashMap<>();
     private final AtomicBoolean running = new AtomicBoolean();
     private final AtomicReference<@Nullable Thread> watchdog = new AtomicReference<>();
+    private final AtomicReference<@Nullable Thread> lastStarted = new AtomicReference<>();
 
     /**
      * Builds the registry on the awake clock.
@@ -155,6 +156,7 @@ public final class RuntimeSelfWatch {
         }
         var thread = Thread.ofPlatform().daemon(true).name(WATCHDOG_THREAD).unstarted(this::watch);
         watchdog.set(thread);
+        lastStarted.set(thread);
         thread.start();
     }
 
@@ -238,10 +240,11 @@ public final class RuntimeSelfWatch {
     }
 
     /**
-     * @return whether the watchdog thread of this registry is alive
+     * @return whether the thread the last {@link #start()} created is alive. The reference is kept across {@link #stop()},
+     *         so the answer says whether the join really ended the thread and not merely that `stop()` unregistered it.
      */
     boolean watchdogAlive() {
-        var thread = watchdog.get();
+        var thread = lastStarted.get();
         return thread != null && thread.isAlive();
     }
 
