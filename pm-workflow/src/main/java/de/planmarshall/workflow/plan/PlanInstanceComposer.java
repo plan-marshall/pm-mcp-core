@@ -148,9 +148,17 @@ public final class PlanInstanceComposer {
         this.clock = Objects.requireNonNull(clock, "clock");
     }
 
+    /**
+     * The composition events that cannot change the landing variant: they carry no override of the {@code LANDING} axis
+     * and adopt no configuration that could. Every other event runs the landing check, so an {@code override} or
+     * {@code config_adopted} that binds a variant onto a protected base branch is refused.
+     */
+    private static final Set<CompositionEvent> LANDING_IMMUNE = Set.of(CompositionEvent.WAIVER,
+            CompositionEvent.REPLAN, CompositionEvent.PLAN, CompositionEvent.EMPTY_HARVEST, CompositionEvent.FALLBACK);
+
     private static @Nullable String landingViolation(PlanFacts facts, LandingVariantValidation.@Nullable Project project,
             CompositionEvent event) {
-        if (project == null || event != CompositionEvent.START) {
+        if (project == null || LANDING_IMMUNE.contains(event)) {
             return null;
         }
         var landing = facts.bound(PlanFacts.Axis.LANDING).variant();

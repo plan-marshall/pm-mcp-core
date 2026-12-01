@@ -84,7 +84,7 @@
       "description": "Workspace scope only: recorded by setup.entry for the current project-setup run (first_run when .marshall/config/ was absent at entry, aspect for a later run of one aspect, else reconcile), so an interrupted first run keeps its first-run path; setup.seed-build-map exits by it."
     },
     "setup_aspect": { "type": ["string", "null"], "pattern": "^[a-z][a-z0-9_]*$", "description": "Workspace scope only, setup_run aspect: the aspect the run is limited to (domain-extensions/04, Setup State Machine); null otherwise." },
-    "onboard_run": { "type": ["string", "null"], "enum": ["first_run", "reconfigure", null], "description": "Machine scope only: first_run while onboard.entry's first run calls the onboarding's sub-workflows, reconfigure while a later run of one aspect called from settings.choose runs; null while the scope rests in onboard.completed." },
+    "onboard_run": { "type": ["string", "null"], "enum": ["first_run", "auto", "reconfigure", null], "description": "Machine scope only: first_run while onboard.entry's first run calls the onboarding's sub-workflows, auto while the automatic run takes each aspect's proposal, reconfigure while a later run of one aspect called from settings.choose runs; null while the scope rests in onboard.completed." },
     "onboard_steps": {
       "type": ["array", "null"],
       "description": "Machine scope only: the onboarding's steps in their order, each with its state, from which the clients show the onboarding's progress (for example step 3 of 7); null for the other scopes.",

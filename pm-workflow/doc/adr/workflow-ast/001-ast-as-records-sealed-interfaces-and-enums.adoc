@@ -18,7 +18,7 @@ the immutable AST records.
 == Decision
 
 The package `workflow.ast` holds the complete AST of the specification listing as immutable records, sealed interfaces
-and enums: `WorkflowDefinition`, `StateNode`, `StateBehavior`, `LinkSpec`, `GuardExpr`, `ParamDecl`, `InstanceHeader`,
+and enums: `WorkflowDefinition`, `StateNode`, `StateBehavior`, `LinkSpec`, `GuardExpr`, `InputDecl`, `InstanceHeader`,
 `CallFrame`, `GuardResult`, `UnitOrigin` and the others.
 
 Rationale not recorded.

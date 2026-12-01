@@ -407,6 +407,12 @@ class CompositionRulesTest {
                 refusal("the removed plan fact recipe_id", file2("""
                         {"id": "r", "when": {"fact": "recipe_id", "equals": "simplify-codebase"}, "then": {}}"""),
                         Refusal.MALFORMED, "recipe_id"),
+                refusal("unset on the realized footprint", file2("""
+                        {"id": "r", "when": {"fact": "realized_footprint", "unset": true}, "then": {}}"""),
+                        Refusal.MALFORMED, "realized_footprint"),
+                refusal("empty on the realized footprint", file2("""
+                        {"id": "r", "when": {"fact": "realized_footprint", "empty": true}, "then": {}}"""),
+                        Refusal.MALFORMED, "realized_footprint"),
                 refusal("the removed plan fact footprint, the declared footprint", file2("""
                         {"id": "r", "when": {"fact": "footprint", "disjoint": ["**.java"]}, "then": {}}"""),
                         Refusal.MALFORMED, "footprint"),

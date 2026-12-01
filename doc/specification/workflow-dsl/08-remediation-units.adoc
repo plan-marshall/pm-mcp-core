@@ -145,6 +145,8 @@ exit: exhausted
 exit_description: The budgets are spent without a passing run.
 exit: fix_requested
 exit_description: The failure needs a fix the caller allocates.
+input: waiver_wait_seconds
+input_type: int[0..86400]
 input: retry_budget
 input_type: int[0..5]
 input: fix_budget

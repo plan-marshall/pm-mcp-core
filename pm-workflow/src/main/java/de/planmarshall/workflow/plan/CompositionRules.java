@@ -292,12 +292,29 @@ public record CompositionRules(String revision, String digest, List<CompositionR
                 case "equals" -> text(operand, name + " 'equals'")
                         .map(value -> (CompositionRule.Condition) new CompositionRule.Equals(fact.get(), value));
                 case "in" -> Optional.of(new CompositionRule.In(fact.get(), texts(operand, name + " 'in'")));
-                case "empty" -> flag(operand, name + " 'empty'")
-                        ? Optional.of(new CompositionRule.Empty(fact.get())) : Optional.empty();
-                case "unset" -> flag(operand, name + " 'unset'")
-                        ? Optional.of(new CompositionRule.Unset(fact.get())) : Optional.empty();
+                case "empty" -> emptyOrUnset(fact.get(), "empty", operand, name);
+                case "unset" -> emptyOrUnset(fact.get(), "unset", operand, name);
                 default -> Optional.of(new CompositionRule.Disjoint(fact.get(), texts(operand, name + " 'disjoint'")));
             };
+        }
+
+        /**
+         * Reads {@code empty} or {@code unset} on a fact, refusing either on the realized footprint: before the plan's
+         * change is realized the fact is masked and unreadable, not unset, so such a rule would prune before realization
+         * or break "an unreadable footprint keeps the steps".
+         */
+        private Optional<CompositionRule.Condition> emptyOrUnset(String fact, String operator, Node operand,
+                String name) {
+            if (PlanFacts.REALIZED_FOOTPRINT_FACT.equals(fact)) {
+                refuse(Refusal.MALFORMED, "%s '%s' on '%s' is indeterminate: a masked or unreadable footprint is not"
+                        .formatted(name, operator, fact));
+                return Optional.empty();
+            }
+            if (!flag(operand, name + " '" + operator + "'")) {
+                return Optional.empty();
+            }
+            return Optional.of("empty".equals(operator) ? new CompositionRule.Empty(fact)
+                    : new CompositionRule.Unset(fact));
         }
 
         private Optional<CompositionRule.Prune> prune(Node node, String name) {

@@ -599,6 +599,8 @@ class WorkflowParserRefusalTest {
                             withLinkGuard("guard in_worktree", "depends_on_config [project.mode")),
                     refusal("configuration key segment is reserved", RefusalRule.RESERVED_KEYWORD, 7,
                             withLinkGuard("guard in_worktree", "depends_on_config [project.state]")),
+                    refusal("configuration key first segment is reserved", RefusalRule.RESERVED_KEYWORD, 7,
+                            withLinkGuard("guard in_worktree", "depends_on_config [do.mode]")),
                     refusal("token after configuration keys", RefusalRule.STRUCTURE, 7,
                             withLinkGuard("guard in_worktree", "depends_on_config [project.mode] extra")));
         }

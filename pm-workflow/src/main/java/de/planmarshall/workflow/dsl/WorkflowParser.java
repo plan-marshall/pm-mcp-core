@@ -129,6 +129,13 @@ public final class WorkflowParser {
 
     static final Set<String> RESERVED_KEYWORDS = ReservedKeywords.ALL;
 
+    /**
+     * The file stems of the effective configuration keys. A {@code config_key}'s first segment is one of them, so it is
+     * no statement keyword and the reserved-keyword rule does not apply to it; any other first segment is checked like
+     * every later one.
+     */
+    static final Set<String> CONFIG_KEY_STEMS = Set.of("project", "workflow", "local-config");
+
     private static final Set<String> DECISION_KINDS = Set.copyOf(DecisionDeclaration.DECISION_KINDS);
 
     private static final Set<String> QUESTION_CLASSES = Set.of("clarification", "review", "task", "setup", "ask");
@@ -860,7 +867,11 @@ public final class WorkflowParser {
     }
 
     private String configKey(LineCursor line) {
-        var key = new StringBuilder(requireIdentifier(line.next("a configuration key"), "a configuration key").text());
+        var first = requireIdentifier(line.next("a configuration key"), "a configuration key");
+        if (!CONFIG_KEY_STEMS.contains(first.text())) {
+            rejectReserved(first, "a configuration key");
+        }
+        var key = new StringBuilder(first.text());
         while (line.consumeIf(DOT)) {
             key.append('.').append(checkedIdentifier(line, "a segment of a configuration key"));
         }
