@@ -314,8 +314,9 @@ public final class ModelSlotScheduler {
      * ended, and admits the waiting workers the freed room makes room for as {@link #release(String)} does.
      * <p>
      * The evidence is judged before anything else, and only a slot the evidence names is released: a slot of a dead
-     * holder whose job did not end is kept, although an admission would reap it later. The waiting workers are read
-     * after the release, so no worker whose runtime is gone is admitted.
+     * holder whose job did not end is kept by this method, although an admission would reap it later, and the reaping
+     * itself is unchanged. The waiting workers are read after the release, so no worker whose runtime is gone is
+     * admitted.
      *
      * @param projectId the project whose slots are judged
      * @param endFate   the caller's evidence: the fate of the job of a dead holder's slot, the record written before

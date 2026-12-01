@@ -92,21 +92,14 @@ final class EndFateEvidence {
         /**
          * The slot is no evidence of an abandonment: its name is no job id, its record is absent, or its job did not
          * end.
-         *
-         * @param reason what the record was, for the step's report
          */
-        record Kept(String reason) implements Look {
-
-            /** @throws NullPointerException if the reason is {@code null} */
-            public Kept {
-                Objects.requireNonNull(reason, "reason");
-            }
+        record Kept() implements Look {
         }
 
         /**
          * The record of the job cannot be read: no evidence, reported by the step.
          *
-         * @param reason the refusal
+         * @param reason the code of the refusal
          */
         record Unreadable(String reason) implements Look {
 
@@ -127,7 +120,7 @@ final class EndFateEvidence {
     Look look(String name) {
         var jobId = JobId.parse(name);
         if (jobId.isEmpty()) {
-            return new Look.Kept("the name is no job id");
+            return new Look.Kept();
         }
         Optional<JobRecord> record;
         try {
@@ -136,11 +129,9 @@ final class EndFateEvidence {
             return new Look.Unreadable(e.outcome().code());
         }
         if (record.isEmpty()) {
-            return new Look.Kept("the job record is absent");
+            return new Look.Kept();
         }
-        var job = record.get();
-        return job.status().isSettled() ? new Look.Ended(job)
-                : new Look.Kept("the job is " + job.status().wireName());
+        return record.get().status().isSettled() ? new Look.Ended(record.get()) : new Look.Kept();
     }
 
     /**

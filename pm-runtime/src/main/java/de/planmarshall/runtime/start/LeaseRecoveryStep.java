@@ -10,9 +10,10 @@
 package de.planmarshall.runtime.start;
 
 import java.io.UncheckedIOException;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -21,6 +22,7 @@ import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.store.JobRecordStore;
+import de.planmarshall.core.store.LeaseRecord;
 import de.planmarshall.core.store.LeaseStore;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.runtime.launch.ModelSlotScheduler;
@@ -40,11 +42,13 @@ import de.planmarshall.runtime.start.EndFateEvidence.Look;
  * was granted to and a build slot's key is the id of the job that holds it. Only a settled record releases a slot, and
  * only for a holder that is not alive; a key that is no job id, an absent record and an unsettled job release nothing,
  * and a record that cannot be read is reported. A lease of another project is not judged, and a holder that is alive is
- * never touched.
+ * never touched. The records of the project being recovered are read through {@link JobRecordStore#ofProject}, so one
+ * step serves every enrolled project.
  * <p>
- * The record of a release is durable before the slot goes: the leases step hands it over per slot before the store
- * transaction that removes the slot, so a stop between the two is repaired by the next recovery, which hands the same
- * record over again under the same {@code transaction_id}. A slot that is released with no record is a defect.
+ * The record of a release is durable before the slot it releases goes: the step hands it over per slot, for a model slot
+ * inside the store transaction that removes it and before the document is written, for a build slot before the sweep's
+ * transaction. A release of this step is therefore never silent. A slot that an admission's reaping removes first is not
+ * recorded — the reaping is unchanged and might reach a slot of a dead holder before this step does.
  * <p>
  * The model slots are no {@link LeaseStore}: they are the slot store of {@code runtime.launch}, whose admission reaps a
  * slot whose runtime died in its own transaction. This step releases them on the end fate before any admission reaps
@@ -58,25 +62,25 @@ import de.planmarshall.runtime.start.EndFateEvidence.Look;
  */
 public final class LeaseRecoveryStep implements RecoveryStep {
 
+    private final Path base;
     private final @Nullable ModelSlotScheduler modelSlots;
-    private final JobRecordStore jobs;
     private final AuditSink audit;
     private final List<LeaseStore> stores;
     private final Clock clock;
 
     /**
+     * @param base       the base directory of the runtime, below which the job records of the project lie
      * @param modelSlots the admission of the machine model slots, which releases the slot of an ended job in one store
      *                   transaction; {@code null} for a machine without a model-slot store, whose step sweeps the lease
      *                   stores only
-     * @param jobs       the job records of the project, the evidence of every release
      * @param audit      where the record of a release is handed over
      * @param stores     the machine lease stores
      * @param clock      the clock whose instant an orphaned lease records
      */
-    public LeaseRecoveryStep(@Nullable ModelSlotScheduler modelSlots, JobRecordStore jobs, AuditSink audit,
+    public LeaseRecoveryStep(Path base, @Nullable ModelSlotScheduler modelSlots, AuditSink audit,
             List<LeaseStore> stores, Clock clock) {
+        this.base = Objects.requireNonNull(base, "base");
         this.modelSlots = modelSlots;
-        this.jobs = Objects.requireNonNull(jobs, "jobs");
         this.audit = Objects.requireNonNull(audit, "audit");
         this.stores = List.copyOf(stores);
         this.clock = Objects.requireNonNull(clock, "clock");
@@ -99,17 +103,19 @@ public final class LeaseRecoveryStep implements RecoveryStep {
     @Override
     public Outcome run(String projectId) {
         var now = clock.instant();
-        var evidence = new EndFateEvidence(jobs, audit);
+        var evidence = new EndFateEvidence(JobRecordStore.ofProject(base, projectId), audit);
         var reports = new ArrayList<String>();
         if (modelSlots != null) {
             var outcome = releaseModelSlots(projectId, evidence);
             if (outcome instanceof Outcome.Failed failed) {
                 return failed;
             }
-            reports.add(((Outcome.Done) outcome).report());
+            if (outcome instanceof Outcome.Done done) {
+                reports.add(done.report());
+            }
         }
         for (var store : stores) {
-            var unreadable = new int[1];
+            Set<String> unreadable = new LinkedHashSet<>();
             StaleLeaseSweep.Result result;
             try {
                 var settled = settledLeases(store, projectId, evidence, unreadable);
@@ -123,7 +129,7 @@ public final class LeaseRecoveryStep implements RecoveryStep {
                 // A refused store was never read: its leases are not recovered, so the step is not either
                 return new Outcome.Failed("lease store " + store.store() + " refused: " + result.refusal());
             }
-            reports.add(report(store, result, unreadable[0]));
+            reports.add(report(store, result, unreadable));
         }
         return new Outcome.Done(reports.isEmpty() ? "no lease store" : String.join("; ", reports));
     }
@@ -131,7 +137,7 @@ public final class LeaseRecoveryStep implements RecoveryStep {
     /** Releases the model slots of the project whose job ended, and reports what it did. */
     private Outcome releaseModelSlots(String projectId, EndFateEvidence evidence) {
         var kept = new int[1];
-        var unreadable = new int[1];
+        var unreadable = new LinkedHashSet<String>();
         try {
             var release = Objects.requireNonNull(modelSlots, "modelSlots").releaseEnded(projectId,
                     lease -> switch (evidence.look(lease.jobId())) {
@@ -139,8 +145,8 @@ public final class LeaseRecoveryStep implements RecoveryStep {
                             evidence.recordRelease(projectId, EndFateEvidence.SLOT_KIND_MODEL, ended.job());
                             yield Optional.of(Objects.requireNonNull(ended.job().fate(), "the fate of a settled job"));
                         }
-                        case Look.Unreadable _ -> {
-                            unreadable[0]++;
+                        case Look.Unreadable refused -> {
+                            unreadable.add(refused.reason());
                             yield Optional.empty();
                         }
                         case Look.Kept _ -> {
@@ -148,8 +154,9 @@ public final class LeaseRecoveryStep implements RecoveryStep {
                             yield Optional.empty();
                         }
                     });
-            return new Outcome.Done("model slots: %d released, %d admitted, %d kept, %d unreadable job record"
-                    .formatted(release.released().size(), release.admitted().size(), kept[0], unreadable[0]));
+            return new Outcome.Done("model slots: %d released, %d admitted, %d kept by the evidence%s"
+                    .formatted(release.released().size(), release.admitted().size(), kept[0],
+                            unreadable(unreadable)));
         } catch (StoreRefusal e) {
             return new Outcome.Failed("model slots not released: " + e.outcome());
         } catch (UncheckedIOException e) {
@@ -161,9 +168,10 @@ public final class LeaseRecoveryStep implements RecoveryStep {
      * Hands the record of every build slot of the project whose holder is gone and whose job ended over, and answers the
      * evidence the sweep of that store judges with: the keys whose job record carries an end fate.
      */
-    private Set<String> settledLeases(LeaseStore store, String projectId, EndFateEvidence evidence, int[] unreadable) {
-        var settled = new HashSet<String>();
-        for (var lease : store.snapshot()) {
+    private Set<String> settledLeases(LeaseStore store, String projectId, EndFateEvidence evidence,
+            Set<String> unreadable) {
+        var settled = new LinkedHashSet<String>();
+        for (LeaseRecord lease : store.snapshot()) {
             if (!projectId.equals(lease.owner().projectId()) || HolderLiveness.isAlive(lease.owner().holderInstance())) {
                 continue;
             }
@@ -172,7 +180,7 @@ public final class LeaseRecoveryStep implements RecoveryStep {
                     evidence.recordRelease(projectId, EndFateEvidence.SLOT_KIND_BUILD, ended.job());
                     settled.add(lease.key());
                 }
-                case Look.Unreadable _ -> unreadable[0]++;
+                case Look.Unreadable refused -> unreadable.add(refused.reason());
                 case Look.Kept _ -> {
                     // no evidence: the sweep marks the lease orphaned as it is and keeps it
                 }
@@ -181,11 +189,17 @@ public final class LeaseRecoveryStep implements RecoveryStep {
         return settled;
     }
 
-    private static String report(LeaseStore store, StaleLeaseSweep.Result result, int unreadable) {
+    private static String report(LeaseStore store, StaleLeaseSweep.Result result, Set<String> unreadable) {
         var counts = "%s kept, %s orphaned, %s removed".formatted(result.count(Action.KEPT),
                 result.count(Action.ORPHANED), result.count(Action.REMOVED));
         var empty = result.emptyPopulation() != null ? " (" + result.emptyPopulation().code() + ")" : "";
-        var reported = unreadable == 0 ? "" : ", %d unreadable job record".formatted(unreadable);
-        return store.store() + ": " + counts + empty + reported;
+        return store.store() + ": " + counts + empty + unreadable(unreadable);
+    }
+
+    /** @return the report segment of the job records the evidence could not read, empty when it read every one */
+    private static String unreadable(Set<String> unreadable) {
+        return unreadable.isEmpty() ? ""
+                : ", %d unreadable job record%s".formatted(unreadable.size(),
+                        unreadable.size() == 1 ? " (" + unreadable.iterator().next() + ")" : "s " + unreadable);
     }
 }

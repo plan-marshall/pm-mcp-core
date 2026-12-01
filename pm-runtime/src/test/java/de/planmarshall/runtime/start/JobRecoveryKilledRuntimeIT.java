@@ -124,7 +124,7 @@ class JobRecoveryKilledRuntimeIT {
 
     /** The next runtime instance: the recovery of the project with the real job step and the lease step. */
     private ProjectOutcome recover() throws IOException {
-        var leases = new LeaseRecoveryStep(null, JobRecordStore.ofProject(base, PROJECT_A), auditSink,
+        var leases = new LeaseRecoveryStep(base, null, auditSink,
                 List.of(RecoveryStepFixtures.buildSlots(base, lockManager)), Clock.fixed(now, ZoneOffset.UTC));
         var recovery = new ProjectRecovery(() -> List.of(PROJECT_A), RecoveryStepFixtures.completeSteps(
                 RuntimeChildProcess.jobStep(base, lockManager, auditSink), leases), Runnable::run);

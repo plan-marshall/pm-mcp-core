@@ -112,8 +112,7 @@ class RecoveryStepsKilledRuntimeIT {
         var store = RecoveryStepFixtures.buildSlots(base, lockManager);
         var before = store.snapshot();
 
-        var outcome = new LeaseRecoveryStep(null, JobRecordStore.ofProject(base, PROJECT_A), auditSink,
-                List.of(store), Clock.fixed(now, ZoneOffset.UTC)).run(PROJECT_A);
+        var outcome = new LeaseRecoveryStep(base, null, auditSink, List.of(store), Clock.fixed(now, ZoneOffset.UTC)).run(PROJECT_A);
 
         var after = store.snapshot();
         var report = assertInstanceOf(Outcome.Done.class, outcome, "the lease step must be done").report();
@@ -136,8 +135,8 @@ class RecoveryStepsKilledRuntimeIT {
         var before = store.snapshot();
         var jobs = JobRecordStore.ofProject(base, PROJECT_A);
 
-        var outcome = new LeaseRecoveryStep(null, jobs, auditSink, List.of(store), Clock.fixed(now, ZoneOffset.UTC))
-                .run(PROJECT_A);
+        var outcome = new LeaseRecoveryStep(base, null, auditSink, List.of(store),
+                Clock.fixed(now, ZoneOffset.UTC)).run(PROJECT_A);
 
         var job = jobs.records().getFirst();
         assertAll(

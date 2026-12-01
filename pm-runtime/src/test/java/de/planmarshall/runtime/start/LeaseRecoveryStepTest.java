@@ -138,11 +138,11 @@ class LeaseRecoveryStepTest {
     }
 
     private LeaseRecoveryStep step() {
-        return new LeaseRecoveryStep(scheduler, jobs, audit, List.of(store), clock);
+        return new LeaseRecoveryStep(base, scheduler, audit, List.of(store), clock);
     }
 
     private LeaseRecoveryStep stepWithoutModelSlots() {
-        return new LeaseRecoveryStep(null, jobs, audit, List.of(store), clock);
+        return new LeaseRecoveryStep(base, null, audit, List.of(store), clock);
     }
 
     private static String name() {
@@ -199,10 +199,22 @@ class LeaseRecoveryStepTest {
      * @return the settled record
      */
     private JobRecord settled(JobId.Kind kind, Fate fate) {
+        return settledIn(jobs, kind, fate);
+    }
+
+    /**
+     * Writes the record of a job of one store that ended with the given fate.
+     *
+     * @param target the job records of the project
+     * @param kind   the kind of the job, whose id a slot names
+     * @param fate   the fate to record
+     * @return the settled record
+     */
+    private JobRecord settledIn(JobRecordStore target, JobId.Kind kind, Fate fate) {
         try (var transaction = lockManager.openTransaction()) {
-            var jobId = jobs.allocate(transaction, kind, kind == JobId.Kind.LLM ? workerScope : planScope);
+            var jobId = target.allocate(transaction, kind, kind == JobId.Kind.LLM ? workerScope : planScope);
             var queued = record(jobId, kind).status(Status.QUEUED).build();
-            jobs.writeQueued(transaction, queued);
+            target.writeQueued(transaction, queued);
             var ended = queued.toBuilder()
                     .status(fate == Fate.REFUSED ? Status.REFUSED : Status.ENDED)
                     .fate(fate)
@@ -212,7 +224,7 @@ class LeaseRecoveryStepTest {
                     .refusalReason(fate == Fate.REFUSED ? REFUSAL : null)
                     .endedAt(now)
                     .build();
-            jobs.writeFate(transaction, ended);
+            target.writeFate(transaction, ended);
             return ended;
         }
     }
@@ -416,8 +428,8 @@ class LeaseRecoveryStepTest {
         }
 
         @Test
-        @DisplayName("of an ended job is reported released by the evidence, not by the reaping")
-        void judgedBeforeTheReaping() {
+        @DisplayName("of an ended job is released and reported as one record, never as a silent removal")
+        void releasedOnTheEndFateIsReported() {
             var job = settled(JobId.Kind.LLM, Fate.KILLED);
             hold(PROJECT_A, job.jobId().value(), RecoveryStepFixtures.dead());
 
@@ -446,7 +458,7 @@ class LeaseRecoveryStepTest {
             expectLastCall().andThrow(new UncheckedIOException("audit log is full",
                     new IOException("audit log is full")));
             replay(refusing);
-            var step = new LeaseRecoveryStep(scheduler, jobs, refusing, List.of(store), clock);
+            var step = new LeaseRecoveryStep(base, scheduler, refusing, List.of(store), clock);
 
             var outcome = step.run(PROJECT_A);
 
@@ -470,7 +482,7 @@ class LeaseRecoveryStepTest {
                     new IOException("the runtime stopped")));
             replay(stopping);
 
-            new LeaseRecoveryStep(scheduler, jobs, stopping, List.of(store), clock).run(PROJECT_A);
+            new LeaseRecoveryStep(base, scheduler, stopping, List.of(store), clock).run(PROJECT_A);
             var afterStop = slotStore.snapshot().slots();
             var outcome = step().run(PROJECT_A);
 
@@ -550,7 +562,7 @@ class LeaseRecoveryStepTest {
                             "the lease is marked orphaned by the sweep"),
                     () -> assertEquals(List.of(), auditEvents.getValues(),
                             "no record is written for a kept lease"),
-                    () -> assertTrue(report(outcome).contains("0 kept, 1 orphaned, 0 removed"),
+                    () -> assertTrue(report(outcome).contains("0 kept, 1 orphaned, 0 removed (all_kept)"),
                             "the report must count the orphaned lease"));
         }
 
@@ -566,6 +578,21 @@ class LeaseRecoveryStepTest {
                     () -> assertEquals(List.of(), auditEvents.getValues(), "no record is written for it"),
                     () -> assertTrue(report(outcome).contains("1 orphaned"),
                             "the report must count the orphaned lease"));
+        }
+
+        @Test
+        @DisplayName("reads the records of the project it recovers, not of the one it was built with")
+        void readsTheRecordsOfTheRecoveredProject() {
+            var job = settledIn(JobRecordStore.ofProject(base, PROJECT_B), JobId.Kind.BUILD, Fate.SUCCEEDED);
+            claim(store, job.jobId().value(), PROJECT_B, RecoveryStepFixtures.dead());
+
+            var outcome = step().run(PROJECT_B);
+
+            assertAll(
+                    () -> assertEquals(List.of(), store.snapshot(),
+                            "the lease of the recovered project is released"),
+                    () -> assertTrue(report(outcome).contains("0 kept, 0 orphaned, 1 removed"),
+                            "the report must count the released lease"));
         }
 
         @Test
@@ -662,7 +689,7 @@ class LeaseRecoveryStepTest {
             assertAll(
                     () -> assertEquals(List.of(own.withOwner(own.owner().orphaned(now)), foreign), store.snapshot(),
                             "only the lease of the project must be orphaned"),
-                    () -> assertTrue(report(outcome).contains("0 kept, 1 orphaned, 0 removed"),
+                    () -> assertTrue(report(outcome).contains("0 kept, 1 orphaned, 0 removed (all_kept)"),
                             "the report must count the orphaned lease"));
         }
 
@@ -696,7 +723,7 @@ class LeaseRecoveryStepTest {
             // Contract literal: a torn lease store, cut inside its lease array
             Files.writeString(store.store(), "{\"format_version\":1,\"leases\":[", StandardCharsets.UTF_8);
 
-            var outcome = new LeaseRecoveryStep(null, jobs, audit, List.of(store, following), clock).run(PROJECT_A);
+            var outcome = new LeaseRecoveryStep(base, null, audit, List.of(store, following), clock).run(PROJECT_A);
 
             assertAll(
                     () -> assertEquals(new Outcome.Failed("lease store " + store.store() + " refused: UNREADABLE"),
@@ -708,7 +735,7 @@ class LeaseRecoveryStepTest {
         @Test
         @DisplayName("without a lease store and without model slots there is nothing to sweep")
         void shouldReportNoStore() {
-            var outcome = new LeaseRecoveryStep(null, jobs, audit, List.of(), clock).run(PROJECT_A);
+            var outcome = new LeaseRecoveryStep(base, null, audit, List.of(), clock).run(PROJECT_A);
 
             assertEquals(new Outcome.Done("no lease store"), outcome, "the step must report no lease store");
         }
