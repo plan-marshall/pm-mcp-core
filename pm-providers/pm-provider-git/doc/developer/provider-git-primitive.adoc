@@ -192,15 +192,18 @@ changes`, or `chore(finalize): settle changes` for a caller that is no step; `in
 `needs_interactive`; `none_assert_clean` is `ready` without a message on a clean checkout and `needs_interactive` with
 dirty files; the `ready` reaches `git.stage-and-commit`, which runs its footprint check first and answers an empty
 staging set as `nothing_to_commit` before a message is read. A bound `message` and `callSite` are read only under
-`step_or_fallback`. A message
+`step_or_fallback`; a call site may complete the bound message. A message
 `CommitMessages.validate` refuses, or a call site without an input its message names, goes to `needs_interactive`.
 
 `GitResolveMessagePrimitive.CallSite` is the closed set of the call sites of Stage 3, bound by the assembly with the
 inputs their message reads; the primitive reads no store:
-`finalize.settle-commit` (`stepId`), `finalize.land-main` (`prTitle`, optional `body` for the server sections),
+`finalize.settle-commit` (`stepId`), `finalize.land-main` (the bound `message` as the subject and the optional `body`
+for the server sections, appended after one blank line; it has no fixed message, so a call without a bound subject
+goes to `needs_interactive`),
 `epic.commit-ledger` (`epicId`, `archiving`), `decomposition.commit` (`epicId`), `git.land-removal`, `git.land-unit`
 (`unitId`, `removing`), `git.land-setup`, `finalize.hand-back` and `adr-renumbering` (`baseBranch`), the ADR renumbering
-of the landing.
+of the landing. The landing's subject is the bound message, never a recorded pull-request title
+(link:{adr}/013-the-landing-subject-is-the-bound-message.adoc[ADR 013]).
 
 |`git.template-message`
 |`ready` (fact `message`)
