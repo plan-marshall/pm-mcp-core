@@ -33,8 +33,8 @@ import lombok.experimental.UtilityClass;
  * does not resolve to such a constant, a method reference, a supplier over more than a literal, the
  * exception's own message, a concatenation or a text block — is accepted and not measured, and the scan lists it in
  * {@link Scan#unmeasured()} with its line and shape. The module's guard then fails unless its allow-list records that
- * message with the reason the rule does not reach it ({@link #growth(List, Scan)}, ADR 012), so an unmeasured message is
- * a recorded limit and never a silent pass. An assertion call inside a comment, a string or a text block is not code and is ignored.
+ * message with the reason the rule does not reach it ({@link #growth(List, Scan)}, ADR 012), so an unmeasured message
+ * is a recorded limit and never a silent pass. An assertion call inside a comment, a string or a text block is not code and is ignored.
  * <p>
  * {@code assertAll} is not one of the measured assertions: its heading labels a group, and the assertions inside the
  * group carry their own messages, which are measured. A heading of any length is therefore accepted.

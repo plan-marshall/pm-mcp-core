@@ -35,6 +35,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import lombok.Builder;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -47,7 +48,6 @@ import org.junit.jupiter.api.io.TempDir;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.LockLevel;
 import de.planmarshall.runtime.test.AuditSinkDoubles;
-import lombok.Builder;
 
 /**
  * The lock of the operating system that the lock manager takes on a lock file, seen from a second process
@@ -363,6 +363,7 @@ class FileLockManagerTwoProcessIT {
     private record Probes(boolean sidecarLockedWhileHeld, boolean storeLockedWhileHeld, int exitCode,
     boolean sidecarLockedAfterRelease) {
     }
+
     /** @return the four probes around the release of the holder, taken in their order */
     private Probes probe(LockKey key) throws IOException, InterruptedException {
         var sidecarLockedWhileHeld = Files.exists(sidecar(key)) && lockedByAnotherProcess(sidecar(key));

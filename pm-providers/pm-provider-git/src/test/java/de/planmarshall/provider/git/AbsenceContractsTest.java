@@ -52,6 +52,13 @@ class AbsenceContractsTest extends JGitOperationsFixtures {
     }
 
     @Test
+    @DisplayName("a deleted ref has no new id")
+    void absentRefMember() {
+        assertNull(new GitOperations.RefUpdate("refs/heads/a", "old", null, "deleted").newId(),
+                "a deleted ref has no new id");
+    }
+
+    @Test
     @DisplayName("an unborn repository's info carries no head, and a detached repository's info no branch")
     void repositoryInfoWithoutHeadOrBranch() throws Exception {
         var unbornRoot = Files.createDirectory(temp.resolve(names.next()));

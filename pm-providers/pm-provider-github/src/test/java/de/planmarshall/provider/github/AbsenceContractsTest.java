@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.URI;
+import java.util.List;
 import java.util.Optional;
 
 import de.planmarshall.core.testing.routing.Routing;
@@ -77,6 +78,14 @@ class AbsenceContractsTest {
     @AfterEach
     void stop() {
         http.close();
+    }
+
+    @Test
+    @DisplayName("a thread without comments carries none")
+    void threadWithoutComments() {
+        var thread = new GitHubClient.ReviewThread("id", false, true, "file", "1", List.of(), true);
+
+        assertTrue(thread.comments().isEmpty(), "an empty thread carries no comments");
     }
 
     @Test

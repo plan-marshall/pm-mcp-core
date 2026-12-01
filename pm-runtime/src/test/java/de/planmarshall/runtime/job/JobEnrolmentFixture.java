@@ -9,8 +9,6 @@
  */
 package de.planmarshall.runtime.job;
 
-import static org.easymock.EasyMock.newCapture;
-
 import de.cuioss.test.generator.Generators;
 import java.io.IOException;
 import java.io.UncheckedIOException;
