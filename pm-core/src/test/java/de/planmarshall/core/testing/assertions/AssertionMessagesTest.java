@@ -9,7 +9,9 @@
  */
 package de.planmarshall.core.testing.assertions;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -277,6 +279,44 @@ class AssertionMessagesTest {
                 "a joined message is listed as a concatenation");
         assertTrue(scan.unmeasured().get(2).endsWith("assertTrue: method call"),
                 "the exception's message is listed as a method call");
+    }
+
+    @Test
+    @DisplayName("the ratchet allows the recorded message and names an unrecorded one and a stale entry")
+    void theRatchetComparesTheAllowListWithTheScan(@TempDir Path temp) throws Exception {
+        var directory = Files.createDirectories(temp.resolve("de/planmarshall/fixture"));
+        Files.writeString(directory.resolve("Planted.java"), """
+                class Planted {
+                    void planted() {
+                        assertTrue(value, message);
+                    }
+                }
+                """);
+        var scan = scanTree(temp);
+        var recorded = temp.resolve("allow-list.txt");
+        Files.writeString(recorded, "de/planmarshall/fixture/Planted.java assertTrue: the fixture's own message\n");
+
+        assertAll(
+                () -> assertEquals(List.of(),
+                        AssertionMessages.growth(AssertionMessages.readAllowList(recorded), scan),
+                        "the recorded message is allowed"),
+                () -> assertEquals(List.of("de/planmarshall/fixture/Planted.java assertTrue",
+                                "no assertion found: de/planmarshall/fixture/Planted.java assertFalse"),
+                        AssertionMessages.growth(
+                                List.of("de/planmarshall/fixture/Planted.java assertFalse: a stale record"), scan),
+                        "an unrecorded message and a stale entry are both reported"));
+    }
+
+    @Test
+    @DisplayName("an allow-list entry without a reason is refused")
+    void aReasonlessAllowListEntryIsRefused(@TempDir Path temp) throws Exception {
+        var allowList = temp.resolve("allow-list.txt");
+        Files.writeString(allowList, "de/planmarshall/fixture/Planted.java assertTrue\n");
+        var allowed = AssertionMessages.readAllowList(allowList);
+        var scan = scanTree(temp);
+
+        assertThrows(IllegalArgumentException.class, () -> AssertionMessages.growth(allowed, scan),
+                "an entry without a reason is refused");
     }
 
     @Test

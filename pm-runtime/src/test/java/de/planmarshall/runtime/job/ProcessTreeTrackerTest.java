@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.tngtech.archunit.base.DescribedPredicate;
@@ -122,11 +123,25 @@ class ProcessTreeTrackerTest {
 
     /** @return a handle the sweep must call {@code destroy()}, then {@code destroyForcibly()}, then {@code info()} on */
     private static ProcessHandle stubbornHandle(String command) {
+        return stubbornHandle(Optional.of(command), true);
+    }
+
+    /** @return a stubborn handle whose signals answer the given flag, so a refused signal leaves it alive */
+    private static ProcessHandle stubbornHandle(String command, boolean destroyed) {
+        return stubbornHandle(Optional.of(command), destroyed);
+    }
+
+    /** @return a stubborn handle whose process table reports no command */
+    private static ProcessHandle stubbornHandleWithoutACommand() {
+        return stubbornHandle(Optional.empty(), true);
+    }
+
+    private static ProcessHandle stubbornHandle(Optional<String> command, boolean destroyed) {
         ProcessHandle.Info info = createMock(ProcessHandle.Info.class);
-        expect(info.command()).andReturn(Optional.of(command));
+        expect(info.command()).andReturn(command);
         ProcessHandle handle = createStrictMock(ProcessHandle.class);
-        expect(handle.destroy()).andReturn(true);
-        expect(handle.destroyForcibly()).andReturn(true);
+        expect(handle.destroy()).andReturn(destroyed);
+        expect(handle.destroyForcibly()).andReturn(destroyed);
         expect(handle.info()).andReturn(info);
         replay(info, handle);
         return handle;
@@ -167,6 +182,34 @@ class ProcessTreeTrackerTest {
             tracker.refresh();
 
             assertEquals(Set.of(first), tracker.members(), "no descendant of a reused root is added");
+        }
+
+        @Test
+        @DisplayName("a root start the process table cannot read at construction records the descendants")
+        void unreadableRootStartAtConstruction() {
+            member(first);
+            starts.remove(root);
+            var tracker = tracker();
+            tree.add(new Member(second, start, untouchedHandle()));
+
+            tracker.refresh();
+
+            assertEquals(Set.of(first, second), tracker.members(),
+                    "an unreadable root start keeps the descendants recorded");
+        }
+
+        @Test
+        @DisplayName("a root start that becomes unreadable stops the refresh, so no descendant is added")
+        void unreadableRootStartAtRefresh() {
+            member(first);
+            var tracker = tracker();
+            tracker.refresh();
+            starts.remove(root);
+            tree.add(new Member(second, start, untouchedHandle()));
+
+            tracker.refresh();
+
+            assertEquals(Set.of(first), tracker.members(), "a root that is gone records nothing new");
         }
     }
 
@@ -267,6 +310,66 @@ class ProcessTreeTrackerTest {
             tracker.sweep();
 
             assertDoesNotThrow(() -> verify(handle), "a dead member is never signalled");
+        }
+
+        @Test
+        @DisplayName("a survivor is keyed by its PID and start instant, not by the member instance the tree answers")
+        void survivorIsKeyedByItsPid() {
+            var command = "/" + Generators.letterStrings(3, 12).next();
+            var recorded = member(first, stubbornHandle(command));
+            var tracker = tracker();
+            tracker.refresh();
+            tree.clear();
+            var reread = member(first, untouchedHandle());
+
+            var survivors = tracker.sweep();
+
+            assertAll(
+                    () -> assertDoesNotThrow(() -> verify(recorded.handle()),
+                            "the instance the refresh recorded is signalled"),
+                    () -> assertDoesNotThrow(() -> verify(reread.handle()),
+                            "the instance read later is never signalled"),
+                    () -> assertEquals(List.of(first), survivors.stream().map(Survivor::pid).toList(),
+                            "the process is one survivor, not two"),
+                    () -> assertEquals(command, survivors.getFirst().command(),
+                            "the survivor reports the recorded instance's command"));
+        }
+
+        @Test
+        @DisplayName("a destroy that answers false leaves the member a reported survivor")
+        void refusedDestroyLeavesTheSurvivor() {
+            var command = "/" + Generators.letterStrings(3, 12).next();
+            var handle = stubbornHandle(command, false);
+            member(first, handle);
+            var tracker = tracker();
+            tracker.refresh();
+            tree.clear();
+
+            var survivors = tracker.sweep();
+
+            assertAll(
+                    () -> assertDoesNotThrow(() -> verify(handle), "both signals were attempted through the handle"),
+                    () -> assertEquals(List.of(first), survivors.stream().map(Survivor::pid).toList(),
+                            "a refused signal leaves the member a survivor"),
+                    () -> assertEquals(command, survivors.getFirst().command(), "the survivor reports its command"));
+        }
+
+        @Test
+        @DisplayName("a survivor whose command the process table does not report is reported without one")
+        void survivorWithoutACommand() {
+            var handle = stubbornHandleWithoutACommand();
+            member(first, handle);
+            var tracker = tracker();
+            tracker.refresh();
+            tree.clear();
+
+            var survivors = tracker.sweep();
+
+            assertAll(
+                    () -> assertDoesNotThrow(() -> verify(handle), "both signals were attempted through the handle"),
+                    () -> assertEquals(List.of(first), survivors.stream().map(Survivor::pid).toList(),
+                            "the member is a survivor"),
+                    () -> assertNull(survivors.getFirst().command(), "an unreadable command is reported as none"));
         }
     }
 

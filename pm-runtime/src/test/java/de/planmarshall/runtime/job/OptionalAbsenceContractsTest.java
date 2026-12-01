@@ -12,6 +12,7 @@ package de.planmarshall.runtime.job;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -45,16 +46,23 @@ import de.planmarshall.runtime.worker.WorkerRecycling;
 @EnableGeneratorController
 class OptionalAbsenceContractsTest {
 
+    /** @return a generated word, safe in a path, a body and a reason */
+    private static String word() {
+        return Generators.letterStrings(4, 16).next();
+    }
+
     @Test
     @DisplayName("a survivor without an executable keeps null")
     void survivorWithoutCommand() {
-        assertNull(new ProcessTreeTracker.Survivor(1L, null).command(),
+        var pid = Generators.longs(1, 1_000_000).next();
+        assertNull(new ProcessTreeTracker.Survivor(pid, null).command(),
                 "a survivor without a command is absent");
     }
 
     @Test
     @DisplayName("a global credential account has no project")
     void globalCredentialAccount() {
+        // Contract literal: the wire name of the git provider in the closed provider list
         assertNull(new CredentialAccount(null, "github").project(),
                 "a global account has no project");
     }
@@ -62,14 +70,17 @@ class OptionalAbsenceContractsTest {
     @Test
     @DisplayName("a read from a later offset carries no launch report")
     void linesWithoutReport() {
-        assertNull(new JobLog.Lines(List.of("line"), 5L, null).report(),
+        var line = word();
+        var offset = Generators.longs(1, 1_000_000).next();
+        assertNull(new JobLog.Lines(List.of(line), offset, null).report(),
                 "a later read carries no launch report");
     }
 
     @Test
     @DisplayName("a composer without a session bus keeps null")
     void composerWithoutSessionBus() {
-        var composer = new JobConfinementComposer(Path.of("/base"), Path.of("/tmp"), Path.of("/dev"), null);
+        // Contract literal: the device directory a session bus socket lives below
+        var composer = new JobConfinementComposer(Path.of("/" + word()), Path.of("/tmp"), Path.of("/dev"), null);
 
         assertNull(composer.sessionBusSocket(), "a platform without a session bus is absent");
     }
@@ -77,7 +88,8 @@ class OptionalAbsenceContractsTest {
     @Test
     @DisplayName("a worker start without a plan worktree keeps null")
     void workerStartWithoutPlanWorktree() {
-        var prompt = new LaunchPrompt("prompt", ResolvedSkill.sha256("prompt"), List.of(), 6);
+        var promptText = word();
+        var prompt = new LaunchPrompt(promptText, ResolvedSkill.sha256(promptText), List.of(), promptText.length());
         var launch = new WorkerLaunch(RuntimeGenerators.jobIds(JobId.Kind.LLM).next(), "role", RoleClass.READ_ONLY,
                 RoleForm.FRESH, List.of("/usr/bin/role"), Map.of(), Path.of("/tmp/role"), Path.of("/tmp/role/job"),
                 Path.of("/tmp/role/prompt.md"), prompt, null, null, "token", "digest", "claude", "1.0.0", "frontier",
@@ -93,7 +105,7 @@ class OptionalAbsenceContractsTest {
     @Test
     @DisplayName("a valid machine default has no reason")
     void validVerdictHasNoReason() {
-        assertNull(new MachineDefaultsValidation.Verdict(true, null, "ok").reason(),
+        assertNull(new MachineDefaultsValidation.Verdict(true, null, word()).reason(),
                 "a valid verdict carries no reason");
     }
 
@@ -120,14 +132,14 @@ class OptionalAbsenceContractsTest {
     @Test
     @DisplayName("a whole-tree host tool build has no module")
     void hostToolBuildWithoutModule() {
-        assertNull(new JobRequest.HostToolBuild("test", null).module(),
+        assertNull(new JobRequest.HostToolBuild(word(), null).module(),
                 "a whole-tree build has no module");
     }
 
     @Test
     @DisplayName("a wait-again result without a recycle cause keeps null")
     void waitAgainWithoutCause() {
-        assertNull(new WorkerRecycling.WaitAgainResult(3L, null).recycleCause(),
+        assertNull(new WorkerRecycling.WaitAgainResult(Generators.longs(1, 1_000).next(), null).recycleCause(),
                 "a wait without recycling has no cause");
     }
 }

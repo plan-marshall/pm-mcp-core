@@ -150,9 +150,6 @@ final class SupervisorTestFixture {
     /** The generations whose slot was withdrawn, in order. */
     final List<String> withdrawn = new CopyOnWriteArrayList<>();
 
-    /** The plans whose slots were released, in order. */
-    final List<String> releasedPlans = new CopyOnWriteArrayList<>();
-
     /** Whether the admission grants a slot; a test turns it off for the refused path. */
     boolean grant = true;
 
@@ -437,11 +434,6 @@ final class SupervisorTestFixture {
                 order.add("release-before-revoke");
             }
             order.add("release");
-            return null;
-        }).anyTimes();
-        mock.releasePlan(anyObject(String.class));
-        expectLastCall().andAnswer(() -> {
-            releasedPlans.add((String) getCurrentArguments()[0]);
             return null;
         }).anyTimes();
         replay(mock);

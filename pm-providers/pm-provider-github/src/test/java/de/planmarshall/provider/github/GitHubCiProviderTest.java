@@ -546,17 +546,34 @@ class GitHubCiProviderTest {
     @DisplayName("refuses a comment on a pull-request number without posting (the pull_request member is the flag)")
     void refusesCommentOnPullRequest(MockWebServer server) throws Exception {
         var provider = tokenProvider(server, CLASSIC_TOKEN);
-        issueResponse.set(issueBody(7, true));
+        var number = Generators.integers(1, 100_000).next();
+        issueResponse.set(issueBody(number, true));
 
-        var result = provider.issueComment(issue(WEB_ORIGIN, FORGE, 7), comment());
+        var result = provider.issueComment(issue(WEB_ORIGIN, FORGE, number), comment());
         var request = server.takeRequest(5, TimeUnit.SECONDS);
 
         assertAll("the pull-request comment refusal",
                 () -> assertEquals(Result.Outcome.REJECTED, result.outcome(), "a pull-request number is refused"),
                 () -> assertEquals("is a pull request", result.detail(), "the reason names the pull request"),
-                () -> assertEquals("/repos/cuioss/pm/issues/7", request == null ? null : request.getTarget(),
-                        "the issue is read before the refusal"),
+                () -> assertEquals("/repos/cuioss/pm/issues/" + number, request == null ? null : request.getTarget(),
+                        "the issue named by the number is read before the refusal"),
                 () -> assertEquals(1, server.getRequestCount(), "no comment is posted for a pull request"));
+    }
+
+    @Test
+    @DisplayName("fails a guard read whose answer is not JSON before posting (the pull_request member is the flag)")
+    void failsAGuardReadThatIsNotJson(MockWebServer server) {
+        var provider = tokenProvider(server, CLASSIC_TOKEN);
+        var number = Generators.integers(1, 100_000).next();
+        issueResponse.set(new MockResponse.Builder().code(200).addHeader("Content-Type", "application/json")
+                .body("not json").build());
+
+        var result = provider.issueComment(issue(WEB_ORIGIN, FORGE, number), comment());
+
+        assertAll("the non-JSON guard read",
+                () -> assertEquals(Result.Outcome.FAILED, result.outcome(), "a non-JSON answer fails the read"),
+                () -> assertEquals("the issue response is not JSON", result.detail(), "the reason names the answer"),
+                () -> assertEquals(1, server.getRequestCount(), "no comment is posted after a non-JSON answer"));
     }
 
     @Test
