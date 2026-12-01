@@ -85,6 +85,8 @@ link:{req}/01-architecture.adoc#PM-ARCH-8[PM-ARCH-8]
 
 A start is one ordered decision, and each step can decline it. The order is the code's, not the caller's:
 
+. The supervisor's drain state — a call that begins after the drain returns no outcomes at all, because none of its
+  requests is attempted.
 . `StartGuard.holds(role, harness)` — a held guard declines every request of the call with `ROLE_GUARD_HELD`.
 . `EligibilityGate.admits(role, harness)` — a harness whose verification record does not establish the role's claims
   declines every request with `HARNESS_INELIGIBLE`.
