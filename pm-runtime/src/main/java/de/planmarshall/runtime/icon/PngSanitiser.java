@@ -21,10 +21,12 @@ import lombok.experimental.UtilityClass;
  * <p>
  * The bytes are walked as the format defines them: eight signature bytes, then chunks of a length, a four-letter type,
  * the data and a CRC-32 over the type and the data. The first chunk must be {@code IHDR} with a positive width and
- * height, at least one {@code IDAT} must carry the image, the last chunk must be {@code IEND}, and no byte may follow
+ * height within the compiled pixel bound (so a tiny file cannot claim a canvas it never carries), at least one
+ * {@code IDAT} must carry the image, the last chunk must be {@code IEND}, and no byte may follow
  * it. A critical chunk the format does not define, a broken checksum or a truncated chunk is refused. The chunks that
- * carry free text ({@code tEXt}, {@code zTXt}, {@code iTXt}) and the {@code eXIf} chunk, whose description and comment
- * fields carry free text, are dropped; every other chunk is copied with its own checksum, so the image is unchanged —
+ * carry free text ({@code tEXt}, {@code zTXt}, {@code iTXt}), the {@code eXIf} chunk, whose description and comment
+ * fields carry free text, and the {@code iCCP} and {@code sPLT} chunks, whose profile and palette names are free text,
+ * are dropped; every other chunk is copied with its own checksum, so the image is unchanged —
  * that includes a private ancillary chunk, which a maker can fill with text and which this sanitiser therefore does not
  * claim to clean (ADR 012 states the bound).
  *
@@ -38,8 +40,10 @@ public class PngSanitiser {
 
     private static final int CHUNK_OVERHEAD = 12;
     private static final int HEADER_LENGTH = 13;
+    /** The largest image a header may declare, {@code 4096 * 4096} pixels, so a tiny file cannot claim a huge canvas. */
+    static final long MAX_PIXELS = 4096L * 4096L;
     private static final Set<String> CRITICAL = Set.of("IHDR", "PLTE", "IDAT", "IEND");
-    private static final Set<String> STRIPPED = Set.of("tEXt", "zTXt", "iTXt", "eXIf");
+    private static final Set<String> STRIPPED = Set.of("tEXt", "zTXt", "iTXt", "eXIf", "iCCP", "sPLT");
 
     /**
      * @param candidate arbitrary bytes
@@ -159,8 +163,13 @@ public class PngSanitiser {
             if (!"IHDR".equals(type) || length != HEADER_LENGTH) {
                 throw malformed("the first chunk is not the header");
             }
-            if (readInt(candidate, position + 8) < 1 || readInt(candidate, position + 12) < 1) {
+            var width = readInt(candidate, position + 8);
+            var height = readInt(candidate, position + 12);
+            if (width < 1 || height < 1) {
                 throw malformed("the image size is not positive");
+            }
+            if ((long) width * height > MAX_PIXELS) {
+                throw malformed("the image dimensions exceed the bound");
             }
         }
 

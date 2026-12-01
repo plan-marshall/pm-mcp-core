@@ -59,6 +59,19 @@ final class PngFixtures {
     }
 
     /**
+     * @param width  the declared width
+     * @param height the declared height
+     * @return a PNG document whose header declares those dimensions
+     */
+    static byte[] pngWithDimensions(int width, int height) {
+        var body = new ByteArrayOutputStream();
+        body.writeBytes(header(width, height));
+        body.writeBytes(chunk("IDAT", new byte[]{0x78, (byte) 0x9C}));
+        body.writeBytes(chunk("IEND", new byte[0]));
+        return signed(body.toByteArray());
+    }
+
+    /**
      * @return a PNG document whose header declares a zero width
      */
     static byte[] pngWithZeroWidth() {

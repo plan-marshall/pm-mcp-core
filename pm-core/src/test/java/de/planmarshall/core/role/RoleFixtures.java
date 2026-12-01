@@ -91,7 +91,7 @@ final class RoleFixtures {
     }
 
     /**
-     * @param harnessId a client id
+     * @param harnessId a harness id
      * @return a profile of that harness that runs every class and allows every model
      */
     static HarnessProfile harness(String harnessId) {
@@ -107,7 +107,7 @@ final class RoleFixtures {
     }
 
     /**
-     * @param harnessId a client id
+     * @param harnessId a harness id
      * @param version  the exact version the harness reported
      * @return the enrolled build of that harness
      */
@@ -127,7 +127,7 @@ final class RoleFixtures {
     }
 
     /**
-     * @param harness a client id
+     * @param harness a harness id
      * @param models  the models it allows
      * @return the catalogue that allows exactly those models on that harness
      */

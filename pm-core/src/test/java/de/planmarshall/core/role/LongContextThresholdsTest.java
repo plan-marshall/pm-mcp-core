@@ -37,7 +37,7 @@ class LongContextThresholdsTest {
 
     private static final String PROFILE = """
             {
-              "client_id": "acme-cli",
+              "harness_id": "acme-cli",
               "headless": {
                 "long_context_thresholds": {"acme-frontier": 200000, "acme-standard": 128000}
               }
@@ -75,10 +75,10 @@ class LongContextThresholdsTest {
     @DisplayName("a profile without the member and one without a headless block have no thresholds")
     void absentMember() {
         var withoutMember = thresholds("""
-                {"client_id": "acme-cli", "headless": {"executable": "acme"}}
+                {"harness_id": "acme-cli", "headless": {"executable": "acme"}}
                 """);
         var withoutHeadless = thresholds("""
-                {"client_id": "acme-cli", "headless": null}
+                {"harness_id": "acme-cli", "headless": null}
                 """);
 
         assertAll(
@@ -102,7 +102,7 @@ class LongContextThresholdsTest {
     @DisplayName("a member value the read cannot carry is ignored")
     void unreadableValueIgnored() {
         var thresholds = thresholds("""
-                {"client_id": "acme-cli", "headless": {"long_context_thresholds":
+                {"harness_id": "acme-cli", "headless": {"long_context_thresholds":
                   {"acme-frontier": "many", "acme-standard": 200000, "acme-fast": 5000000000}}}
                 """);
 

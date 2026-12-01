@@ -46,10 +46,9 @@ A JUnit source scan, `RoleNameSingleDefinitionTest` of the guard package, reads 
 and the classes of the package. It has no exemption map: the grammars that stay local do not match the text, so no
 entry can go stale. They are:
 
-* the one-to-32 form `^[a-z][a-z0-9-]{0,31}$` of the harness profile and role artifact schemas, in
-  `ProfileValidator.CLIENT_ID` and `ProfileValidator.BUNDLED_ICON`, `ShippedProfiles.CLIENT_ID`,
-  `RoleArtifactValidator.CLIENT_ID` and, unanchored, `GradedConfiguration.HARNESS_NAME` — 1 to 32, not the registry's
-  2 to 32;
+* the harness-id form is no longer local: `ProfileValidator.HARNESS_ID` and `BUNDLED_ICON`, `ShippedProfiles.HARNESS_ID`,
+  `RoleArtifactValidator.HARNESS_ID` and `GradedConfiguration.HARNESS_NAME` read `HarnessId.PATTERN`, and the harness
+  profile, endpoint profile and role artifact schemas state the registry's 2-to-32 text (PLAN-V2-168);
 * the 1-to-63 form of `QualificationRecord.SOURCE` and the underscore form of `QuestionRecord.BRANCH_KEY` and
   `AnswerFact.BRANCH`;
 * the other lower-case identifier grammars the sweep of the refactor read and left in place because they carry

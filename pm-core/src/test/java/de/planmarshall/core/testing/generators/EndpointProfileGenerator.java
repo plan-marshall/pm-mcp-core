@@ -18,7 +18,7 @@ import de.planmarshall.core.profile.EndpointProfile;
 
 /**
  * Generates a valid {@link EndpointProfile} of the {@code openai_chat} protocol on the loopback interface: the update
- * evidence and the weights probe are absent; the client id, the serving program, the base URL (with its generated port)
+ * evidence and the weights probe are absent; the harness id, the serving program, the base URL (with its generated port)
  * and the model tier carry generated values, and the identity is a fixed version probe.
  *
  * @since 0.1
