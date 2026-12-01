@@ -210,7 +210,8 @@ public final class GitResolveMessagePrimitive
             @Override
             Optional<String> withBoundMessage(Params parameters, String message) {
                 var body = parameters.body();
-                return Optional.of(body == null ? message : message + "\n\n" + body);
+                // The slot admits a line break; a trailing one would leave two blank lines before the body.
+                return Optional.of(body == null ? message : message.stripTrailing() + "\n\n" + body);
             }
         },
         /**

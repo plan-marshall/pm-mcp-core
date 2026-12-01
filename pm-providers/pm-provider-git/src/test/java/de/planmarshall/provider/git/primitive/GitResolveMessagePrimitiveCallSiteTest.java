@@ -104,6 +104,18 @@ class GitResolveMessagePrimitiveCallSiteTest extends GitResolveMessagePrimitiveF
     }
 
     @Test
+    @DisplayName("a bound subject with a trailing line feed keeps one blank line before the body")
+    void subjectWithTrailingLineFeed() {
+        var subject = messages.next().lines().findFirst().orElseThrow();
+        var body = messages.next();
+        var parameters = Params.builder().messageMode(MessageMode.STEP_OR_FALLBACK)
+                .callSite(CallSite.FINALIZE_LAND_MAIN).message(subject + "\n").body(body).build();
+
+        assertEquals(subject.stripTrailing() + "\n\n" + body, readyMessage(run(parameters)),
+                "The body follows the subject after one blank line");
+    }
+
+    @Test
     @DisplayName("finalize.land-main without a bound subject goes to the composing task")
     void landMainWithoutSubject() {
         // A valid commit message as the body, so a fallback onto the body would resolve as ready.
@@ -131,7 +143,7 @@ class GitResolveMessagePrimitiveCallSiteTest extends GitResolveMessagePrimitiveF
 
         // The closed input list of Stage 3; a title input under any name fails here.
         assertEquals(List.of("messageMode", "message", "callSite", "deliverable", "module", "title", "stepId",
-                "epicId", "archiving", "unitId", "removing", "body", "baseBranch"), components,
+                        "epicId", "archiving", "unitId", "removing", "body", "baseBranch"), components,
                 "The landing subject is bound, not the title");
     }
 
