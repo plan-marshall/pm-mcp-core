@@ -256,11 +256,6 @@ final class RuntimeChildProcess {
         var lockManager = new FileLockManager(_ -> {
         });
         var store = JobRecordStore.ofProject(base, RecoveryStepFixtures.PROJECT_A);
-        if (JOB_FATE.equals(mode)) {
-            RecoveryStepFixtures.claim(RecoveryStepFixtures.buildSlots(base, lockManager),
-                    "slot-" + Generators.longs(100, Long.MAX_VALUE).next(), RecoveryStepFixtures.PROJECT_A,
-                    RecoveryStepFixtures.self());
-        }
         JobRecord ahead;
         try (var transaction = lockManager.openTransaction()) {
             var jobId = store.allocate(transaction, JobId.Kind.BUILD, JOB_SCOPE);
@@ -270,6 +265,11 @@ final class RuntimeChildProcess {
                     .argvDigest(argvDigest()).status(Status.RUNNING).confinement(Confinement.UNAVAILABLE)
                     .createdAt(Instant.now()).clampedValues(List.of()).build();
             store.writeAhead(transaction, ahead);
+        }
+        if (JOB_FATE.equals(mode)) {
+            // Contract literal: the key of a build slot is the id of the job that holds it
+            RecoveryStepFixtures.claim(RecoveryStepFixtures.buildSlots(base, lockManager), ahead.jobId().value(),
+                    RecoveryStepFixtures.PROJECT_A, RecoveryStepFixtures.self());
         }
         if (JOB_WRITE_AHEAD.equals(mode)) {
             blockInside(mode, markers);

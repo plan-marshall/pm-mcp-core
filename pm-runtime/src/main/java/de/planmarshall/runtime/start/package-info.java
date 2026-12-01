@@ -65,9 +65,12 @@
  * job, an in-process operation and a job spawned before the system boot are not signalled, a job without a recorded
  * PID is not signalled and gets the audit note {@code orphan unidentifiable}, and a live process group of any other
  * job, found by {@code kill(-pgid, 0)}, is terminated. The worker part of the step is a seam.</li>
- * <li>{@link de.planmarshall.runtime.start.LeaseRecoveryStep}, over a seam that a later store fills, marks the leases of the project whose holder is dead
- * as orphaned in the machine lease stores it is given, and releases one only on positive evidence of abandonment
- * ({@link de.planmarshall.runtime.start.LeaseRecoveryStep.AbandonmentEvidence}, which finds none by default).</li>
+ * <li>{@link de.planmarshall.runtime.start.LeaseRecoveryStep} releases the slot of a job whose record already carries
+ * an end fate, at the next start and with the audit record {@code slot_released}: the model slots of the machine in one
+ * store transaction of {@link de.planmarshall.runtime.launch.ModelSlotScheduler}, and the build slots through the sweep
+ * of the lease stores it is given, whose key is the id of the job that holds the lease. The evidence is the job record,
+ * read by {@link de.planmarshall.runtime.start.EndFateEvidence}; only a settled record releases a slot, and only for a
+ * holder that is not alive. Every other lease of the project whose holder is dead is marked orphaned and kept.</li>
  * <li>{@link de.planmarshall.runtime.start.JournalRollForwardStep}, over a seam, rolls forward the interrupted journal of every
  * scope of the project ({@link de.planmarshall.runtime.start.JournalRollForwardStep.ProjectScopes}) under the key of
  * the scope; an invariant violation or a refused store is a failure of its scope and modifies nothing.</li>

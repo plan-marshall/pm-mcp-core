@@ -19,7 +19,9 @@ import java.util.Optional;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.service.InternalFaultException;
 import de.planmarshall.core.store.HolderInstance;
+import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.LeaseOwner;
 import de.planmarshall.core.store.ModelSlotStore;
 import de.planmarshall.core.store.ModelSlotStore.Document;
@@ -274,6 +276,79 @@ public final class ModelSlotScheduler {
     }
 
     /**
+     * Decides the fate of the job a slot's worker served, when that job already ended: the evidence of the per-project
+     * recovery for a slot whose holder is not alive. The answer is the caller's, and its implementation owes the audit
+     * record of the release before it answers, so the record is durable before the slot goes.
+     *
+     * @since 0.1
+     */
+    @FunctionalInterface
+    public interface EndFate {
+
+        /**
+         * @param lease a slot of the project whose holder is not alive
+         * @return the fate of the job the slot's worker served, when its record carries an end fate, and the owed
+         *         record written; empty when the job did not end or the record is no evidence
+         */
+        Optional<JobRecord.Fate> fate(Lease lease);
+    }
+
+    /**
+     * What a release on the end fate did.
+     *
+     * @param released the slots the evidence released, in the order of the document
+     * @param admitted the waiting workers the freed room admitted, in admission order
+     * @since 0.1
+     */
+    public record EndedRelease(List<Lease> released, List<Lease> admitted) {
+
+        /** @throws NullPointerException if a component is {@code null} */
+        public EndedRelease {
+            released = List.copyOf(Objects.requireNonNull(released, "released"));
+            admitted = List.copyOf(Objects.requireNonNull(admitted, "admitted"));
+        }
+    }
+
+    /**
+     * Releases, in one store transaction, the slots of one project whose holder is not alive and whose job already
+     * ended, and admits the waiting workers the freed room makes room for as {@link #release(String)} does.
+     * <p>
+     * The evidence is judged before anything else, and only a slot the evidence names is released: a slot of a dead
+     * holder whose job did not end is kept, although an admission would reap it later. The waiting workers are read
+     * after the release, so no worker whose runtime is gone is admitted.
+     *
+     * @param projectId the project whose slots are judged
+     * @param endFate   the caller's evidence: the fate of the job of a dead holder's slot, the record written before
+     *                  the answer
+     * @return the slots the evidence released and the workers the freed room admitted
+     * @throws StoreRefusal           if the store is in another format version or unreadable
+     * @throws UncheckedIOException   if the store cannot be read or written, or the caller's record cannot be handed
+     *                                over; nothing is written then
+     * @throws InternalFaultException if the lock of the store must not be acquired by the transaction
+     */
+    public EndedRelease releaseEnded(String projectId, EndFate endFate) {
+        Objects.requireNonNull(projectId, "projectId");
+        Objects.requireNonNull(endFate, "endFate");
+        return store.update(document -> {
+            var released = new ArrayList<Lease>();
+            var remaining = new ArrayList<Lease>();
+            for (var lease : document.slots()) {
+                if (projectId.equals(lease.owner().projectId()) && !liveness.alive(lease.owner().holderInstance())
+                        && endFate.fate(lease).isPresent()) {
+                    released.add(lease);
+                } else {
+                    remaining.add(lease);
+                }
+            }
+            if (released.isEmpty()) {
+                return new Revision<>(document, new EndedRelease(List.of(), List.of()));
+            }
+            var admitted = admit(new Document(remaining, liveWaiting(document.waiting())), clock.instant());
+            return new Revision<>(admitted.document(), new EndedRelease(released, admitted.admitted()));
+        });
+    }
+
+    /**
      * Releases every slot of a plan of one project and drops its waiting workers at once: a paused plan holds no model
      * slot. The plan is named by its project together with its plan id, because a plan id is unique only within its
      * project. The workers the freed slots make room for are admitted in the same transaction.
@@ -343,14 +418,20 @@ public final class ModelSlotScheduler {
                 slots.add(lease);
             }
         }
-        var waiting = new ArrayList<Waiting>();
-        for (var entry : document.waiting()) {
-            if (liveness.alive(entry.owner().holderInstance())) {
-                waiting.add(entry);
-            }
-        }
+        var waiting = liveWaiting(document.waiting());
         return slots.size() == document.slots().size() && waiting.size() == document.waiting().size() ? document
                 : new Document(slots, waiting);
+    }
+
+    /** @return the waiting workers whose runtime is alive, in their order */
+    private List<Waiting> liveWaiting(List<Waiting> waiting) {
+        var live = new ArrayList<Waiting>();
+        for (var entry : waiting) {
+            if (liveness.alive(entry.owner().holderInstance())) {
+                live.add(entry);
+            }
+        }
+        return live;
     }
 
     private static Optional<Lease> findSlot(Document document, String jobId) {
