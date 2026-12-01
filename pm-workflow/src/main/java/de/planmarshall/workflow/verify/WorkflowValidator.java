@@ -2988,7 +2988,7 @@ public final class WorkflowValidator {
     /**
      * Rule 11: every engine-chained cycle carries a cycle measure and every other cycle awaits an event. A unit with
      * more simple cycles than {@link UnitGraph#CYCLE_CAP} is refused as a whole instead of being searched to the end
-     * (ADR 041).
+     * (ADR 045).
      */
     private void checkCycleAwaitedEvent(WorkflowDefinition definition, List<Violation> violations) {
         var found = UnitGraph.findSimpleCycles(definition);

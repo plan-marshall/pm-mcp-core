@@ -49,8 +49,8 @@ import de.planmarshall.core.store.StoreRefusal;
  * program marks it {@code verified_on_other_build} without a range check, and the launch's owner check still binds it to
  * the enrolled path and digest.
  * <p>
- * The loader reads the sets and reports the state it found; writing them is the onboarding's
- * ({@code machine-onboarding-unit}). Nothing here repairs, migrates or rewrites a profile or a record.
+ * The loader reads the sets and reports the state it found; writing them is the assembly's
+ * ({@code plan-marshall-mcp}). Nothing here repairs, migrates or rewrites a profile or a record.
  *
  * @since 0.1
  */

@@ -59,7 +59,7 @@ final class UnitGraph {
 
     /**
      * The largest number of simple cycles {@link #findSimpleCycles(WorkflowDefinition)} enumerates for one unit,
-     * {@code 2^16}: a unit that carries more is refused by Rule 11 instead of being searched to the end (ADR 041).
+     * {@code 2^16}: a unit that carries more is refused by Rule 11 instead of being searched to the end (ADR 045).
      */
     static final int CYCLE_CAP = 1 << 16;
 
@@ -341,7 +341,7 @@ final class UnitGraph {
     }
 
     /**
-     * Finds the elementary simple cycles of the unit graph, at most {@link #CYCLE_CAP} of them (ADR 041).
+     * Finds the elementary simple cycles of the unit graph, at most {@link #CYCLE_CAP} of them (ADR 045).
      *
      * @param definition the workflow definition
      * @return the simple cycles as {@link #findSimpleCycles(WorkflowDefinition, int)} finds them under

@@ -146,7 +146,7 @@ class ExplorerStoreTest {
         assertAll(
                 () -> assertEquals(NOW, activity.lastAt(), "The last act keeps the store clock's instant"),
                 () -> assertEquals(Map.of(day, 2L), activity.days(), "Both acts count on the same UTC day"),
-                () -> assertEquals(2L, activity.actsInWindow(), "The window sums the day's acts"));
+                () -> assertEquals(2L, activity.actsInWindow(LocalDate.parse(day)), "The window sums the day's acts"));
     }
 
     @Test
@@ -179,7 +179,22 @@ class ExplorerStoreTest {
         assertAll(
                 () -> assertEquals(NOW, activity.lastAt(), "The idle project keeps its last act"),
                 () -> assertTrue(activity.days().isEmpty(), "No counted day survives outside the window"),
-                () -> assertEquals(0L, activity.actsInWindow(), "The idle project counts no act"));
+                () -> assertEquals(0L, activity.actsInWindow(LocalDate.ofInstant(laterInstant, ZoneOffset.UTC)),
+                        "The idle project counts no act"));
+    }
+
+    @Test
+    @DisplayName("Should count no expired act on a read before any write")
+    void excludesExpiredDaysOnAReadBeforeAnyWrite() {
+        var project = id();
+        store.recordActivity(project, Set.of(project), 0);
+
+        var laterInstant = NOW.plus(ExplorerStore.ACTIVITY_WINDOW_DAYS + 1L, DAYS);
+        var later = new ExplorerStore(ExplorerStore.file(base), locks, Clock.fixed(laterInstant, ZoneOffset.UTC));
+        var today = LocalDate.ofInstant(laterInstant, ZoneOffset.UTC);
+
+        assertEquals(0L, later.read().activity().get(project).actsInWindow(today),
+                "the expired act leaves the window on a read");
     }
 
     @Test
@@ -226,6 +241,13 @@ class ExplorerStoreTest {
     }
 
     @Test
+    @DisplayName("Should refuse an empty enrolled set that would wipe every favourite")
+    void refusesAnEmptyEnrolledSet() {
+        assertThrows(IllegalArgumentException.class, () -> store.setFavourites(List.of(), Set.of(), 0),
+                "an empty enrolled set is refused");
+    }
+
+    @Test
     @DisplayName("Should name the most used and the most recent projects in their order")
     void namesMostUsedAndRecent() {
         var often = id();
@@ -235,7 +257,7 @@ class ExplorerStoreTest {
                 recently, new ExplorerStore.Activity(NOW.plusSeconds(60), Map.of("2026-11-18", 1L))), 0);
 
         assertAll(
-                () -> assertEquals(List.of(often, recently), snapshot.mostUsed(2),
+                () -> assertEquals(List.of(often, recently), snapshot.mostUsed(2, LocalDate.parse("2026-11-18")),
                         "The most used project comes first"),
                 () -> assertEquals(List.of(recently, often), snapshot.recent(2),
                         "The most recent project comes first"));
