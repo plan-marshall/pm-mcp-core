@@ -209,6 +209,10 @@ Tool tool, HarnessBuild harness, Platform platform, Map<String, Stage> stages) {
 
         private static final String NAME_HARNESS_ID = "harness_id";
 
+        private static final String POINTER_HARNESS_ID = "/harness_id";
+
+        private static final String POINTER_CLIENT_ID = "/client_id";
+
         /**
          * @param required the members a record must carry
          * @return the members it may carry: those, plus the harness id under either spelling
@@ -228,11 +232,15 @@ Tool tool, HarnessBuild harness, Platform platform, Map<String, Stage> stages) {
             var declared = root.member(NAME_HARNESS_ID).isPresent();
             var former = root.member(NAME_CLIENT_ID).isPresent();
             if (declared && former) {
-                throw ProfileRefusal.recordInvalid(document, "/harness_id",
+                throw ProfileRefusal.recordInvalid(document, POINTER_HARNESS_ID,
                         "'harness_id' and its former name 'client_id' are never both declared");
             }
-            return declared ? string(root, "/harness_id", NAME_HARNESS_ID)
-                    : string(root, "/client_id", NAME_CLIENT_ID);
+            if (!declared && !former) {
+                throw ProfileRefusal.recordInvalid(document, POINTER_HARNESS_ID,
+                        "the member 'harness_id' (formerly 'client_id') is missing");
+            }
+            return declared ? string(root, POINTER_HARNESS_ID, NAME_HARNESS_ID)
+                    : string(root, POINTER_CLIENT_ID, NAME_CLIENT_ID);
         }
 
         private Tool tool(JsonNode tool) {

@@ -34,10 +34,10 @@ import org.junit.jupiter.api.io.TempDir;
 
 /**
  * The build test of the shipped profile set (PM-CLIENT-5, Profile Sets): every profile the release ships loads and
- * validates, its {@code client_id} is the name of its resource, and the detection precedences are pairwise different.
+ * validates, its {@code harness_id} is the name of its resource, and the detection precedences are pairwise different.
  */
 @EnableGeneratorController
-@DisplayName("Shipped client profiles")
+@DisplayName("Shipped harness profiles")
 class ShippedProfilesTest {
 
     private static final String JAR = Generators.letterStrings(3, 10).next() + ".jar";
@@ -53,7 +53,7 @@ class ShippedProfilesTest {
         assertAll(shipped.keySet().stream().map(harnessId -> (Executable) () -> {
             var document = shipped.get(harnessId).document();
             var profile = ProfileValidator.validate(document, "profiles/" + harnessId + ".json", ProfileRules.none());
-            assertEquals(harnessId, ProfileValidator.harnessId(profile), "client id equals its resource name");
+            assertEquals(harnessId, ProfileValidator.harnessId(profile), "harness id equals its resource name");
         }).toList());
     }
 
@@ -99,14 +99,14 @@ class ShippedProfilesTest {
     }
 
     @Test
-    @DisplayName("a shipped file that is not named by a client id refuses the read")
-    void refusesAFileNameThatIsNoClientId(@TempDir Path directory) throws Exception {
+    @DisplayName("a shipped file that is not named by a harness id refuses the read")
+    void refusesAFileNameThatIsNoHarnessId(@TempDir Path directory) throws Exception {
         var profiles = Files.createDirectories(directory.resolve("profiles"));
         Files.write(profiles.resolve("Acme CLI.json"), ProfileFixtures.validBytes());
 
         try (var loader = new URLClassLoader(new URL[]{directory.toUri().toURL()}, null)) {
             var thrown = assertThrows(IllegalStateException.class, () -> ShippedProfiles.read(loader),
-                    "file name without client id is refused");
+                    "file name without harness id is refused");
 
             assertTrue(thrown.getMessage().contains("Acme CLI.json"), "the refusal names the refused file name");
         }

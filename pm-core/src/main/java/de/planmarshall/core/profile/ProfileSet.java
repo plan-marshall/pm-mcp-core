@@ -37,13 +37,13 @@ public final class ProfileSet {
 
     /**
      * @param harnessId a harness id
-     * @return the effective profile of the client, from the nearest set that counts
+     * @return the effective profile of the harness, from the nearest set that counts
      */
     public Optional<LoadedProfile> effective(String harnessId) {
         return Optional.ofNullable(effective.get(harnessId));
     }
 
-    /** @return the effective profiles by harness id; unmodifiable, in client-id order */
+    /** @return the effective profiles by harness id; unmodifiable, in harness-id order */
     public Map<String, LoadedProfile> effective() {
         return effective;
     }
@@ -55,7 +55,7 @@ public final class ProfileSet {
 
     /**
      * @param harnessId a harness id
-     * @return the state of the effective profile; empty if the client has no profile that counts
+     * @return the state of the effective profile; empty if the harness has no profile that counts
      */
     public Optional<LoadedProfile.State> state(String harnessId) {
         return effective(harnessId).map(LoadedProfile::state);

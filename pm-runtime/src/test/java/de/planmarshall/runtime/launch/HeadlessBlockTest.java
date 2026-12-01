@@ -117,7 +117,7 @@ class HeadlessBlockTest {
     @Test
     @DisplayName("a profile without a headless block is not a launch contract")
     void noHeadless() {
-        var profile = LaunchFixtures.profile("{\"client_id\":\"claude\",\"headless\":null}");
+        var profile = LaunchFixtures.profile("{\"harness_id\":\"claude\",\"headless\":null}");
         assertThrows(IllegalArgumentException.class, () -> HeadlessBlock.of(profile),
                 "a profile without headless block is refused");
     }

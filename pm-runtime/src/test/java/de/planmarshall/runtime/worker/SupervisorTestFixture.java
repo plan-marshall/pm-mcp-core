@@ -534,7 +534,7 @@ final class SupervisorTestFixture {
         return """
                 {
                   "schema_version": 1,
-                  "client_id": "claude",
+                  "harness_id": "claude",
                   "identity": { "version_probe": ["--version"], "version_pattern": "(\\\\d+\\\\.\\\\d+\\\\.\\\\d+)" },
                   "headless": {
                     "executable": "claude",

@@ -22,7 +22,7 @@ import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 /**
  * An endpoint profile and its harness enrolment, for the tests of the endpoint harness.
  * <p>
- * Every datum of this fixture is a contract or fixture naming: the loopback origin, the client id, the executable's own
+ * Every datum of this fixture is a contract or fixture naming: the loopback origin, the harness id, the executable's own
  * path, the result-schema policy, the model tiers and the weights probe. The digest of {@code enrolment} is a generated
  * SHA-256 the fixture's tests do not compute; {@code enrolled} measures the program's real digest.
  */
@@ -95,7 +95,7 @@ final class EndpointFixtures {
     }
 
     /**
-     * @param harnessId       the client id of the harness
+     * @param harnessId       the harness id of the harness
      * @param executablePath the absolute path of the program the owner check found
      * @return the enrolment of that client, which accepts the program's path and digest
      */

@@ -24,6 +24,8 @@ import java.util.jar.JarFile;
 import java.util.regex.Pattern;
 import lombok.experimental.UtilityClass;
 
+import de.planmarshall.core.id.HarnessId;
+
 /**
  * Reads the shipped profile set from the resources of {@code pm-api} (PM-CLIENT-5, Profile Sets): the documents
  * {@code classpath:/profiles/<harness_id>.json}, in a directory of the build or in the JAR of the dependency.
@@ -40,7 +42,7 @@ public final class ShippedProfiles {
     private static final String DIRECTORY = "profiles";
     /** The suffix of a shipped profile document. */
     private static final String PROFILE_SUFFIX = ".json";
-    private static final Pattern HARNESS_ID = Pattern.compile("^[a-z][a-z0-9-]{0,31}$");
+    private static final Pattern HARNESS_ID = HarnessId.PATTERN;
 
     /**
      * @param loader the loader of the resources

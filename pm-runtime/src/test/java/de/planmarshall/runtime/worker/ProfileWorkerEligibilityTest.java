@@ -495,7 +495,7 @@ class ProfileWorkerEligibilityTest {
         return """
                 {
                   "schema_version": 1,
-                  "client_id": "%1$s",
+                  "harness_id": "%1$s",
                   "worker": {"eligible": %2$s},
                   "headless": {"classes": {%3$s}},
                   "tools": {"ask_user": "ask_user"}
@@ -637,7 +637,7 @@ class ProfileWorkerEligibilityTest {
             var json = """
                     {
                       "format_version": 1,
-                      "client_id": "%1$s",
+                      "harness_id": "%1$s",
                       "profile_schema_version": 1,
                       "profile_digest": "%2$s",
                       "verified_at": "2026-10-25T12:00:00Z",

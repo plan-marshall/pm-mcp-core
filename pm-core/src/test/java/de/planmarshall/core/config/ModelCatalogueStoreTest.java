@@ -149,8 +149,8 @@ class ModelCatalogueStoreTest {
     }
 
     @Test
-    @DisplayName("a harness key outside the client-id grammar is refused by a write and by a read")
-    void invalidClientId() throws Exception {
+    @DisplayName("a harness key outside the harness-id grammar is refused by a write and by a read")
+    void invalidHarnessId() throws Exception {
         var file = base.resolve(ModelCatalogueStore.FILE_NAME);
         Files.writeString(file, "{\"format_version\":1,\"revision\":1,\"harnesses\":{\"Upper\":{\"models\":[]}}}",
                 UTF_8);
@@ -158,12 +158,12 @@ class ModelCatalogueStoreTest {
         var upperSet = Set.of("Upper");
 
         var writeRefused = assertThrows(IllegalArgumentException.class,
-                () -> store.write(upper, upperSet, 0L), "an uppercase client id is refused");
+                () -> store.write(upper, upperSet, 0L), "an uppercase harness id is refused");
         var readRefused = assertThrows(StoreRefusal.class, store::read,
                 "the document with Upper is refused");
 
         assertAll(
-                () -> assertTrue(writeRefused.getMessage().contains("Upper"), "the refusal names the client id"),
+                () -> assertTrue(writeRefused.getMessage().contains("Upper"), "the refusal names the harness id"),
                 () -> assertEquals(file, readRefused.file(), "the refusal names the catalogue file"));
     }
 

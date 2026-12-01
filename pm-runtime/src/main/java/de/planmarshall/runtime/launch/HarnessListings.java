@@ -13,7 +13,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
 import lombok.experimental.UtilityClass;
 
 import de.planmarshall.core.profile.HarnessCandidate;
@@ -62,10 +61,15 @@ public class HarnessListings {
         if (missing.isEmpty()) {
             return list;
         }
-        var replaced = missing.stream().map(HarnessEnrolment::harnessId).collect(Collectors.toSet());
-        var entries = list.entries().stream().filter(entry -> !replaced.contains(entry.harnessId()))
-                .collect(Collectors.toCollection(ArrayList::new));
-        missing.forEach(enrolment -> entries.add(missingRow(scan, enrolment, storeUnreadable)));
+        var missingRows = new LinkedHashMap<String, HarnessListEntry>();
+        missing.forEach(enrolment -> missingRows.put(enrolment.harnessId(),
+                missingRow(scan, enrolment, storeUnreadable)));
+        var entries = new ArrayList<HarnessListEntry>();
+        for (var entry : list.entries()) {
+            var replacement = missingRows.remove(entry.harnessId());
+            entries.add(replacement == null ? entry : replacement);
+        }
+        entries.addAll(missingRows.values());
         return new HarnessList(entries);
     }
 

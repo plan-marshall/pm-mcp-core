@@ -22,6 +22,8 @@ import java.util.regex.Pattern;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.id.HarnessId;
+
 /**
  * Validates a harness profile as a whole against the harness profile schema and the rules stated with its blocks
  * (PM-CLIENT-5).
@@ -272,7 +274,7 @@ public class ProfileValidator {
 
     private static final String MODEL_READABLE_CHARACTERS = " _.:/-$=,()\"{}<>";
 
-    private static final Pattern HARNESS_ID = Pattern.compile("^[a-z][a-z0-9-]{0,31}$");
+    private static final Pattern HARNESS_ID = HarnessId.PATTERN;
     private static final Pattern VARIABLE = Pattern.compile("^[A-Z][A-Z0-9_]{0,63}$");
     private static final Pattern VERSION = Pattern.compile("^\\d+\\.\\d+\\.\\d+(-[A-Za-z0-9.-]+)?$");
     private static final Pattern EXECUTABLE = Pattern.compile("^[a-z][a-z0-9-]*$");
@@ -280,7 +282,7 @@ public class ProfileValidator {
     private static final Pattern INSTALL_HINT = Pattern.compile("^[a-z][a-z0-9._-]*$");
     private static final Pattern TOOL_NAME = Pattern.compile("^[A-Za-z0-9_.:-]{1,64}$");
     private static final Pattern ICON_SOURCE = Pattern.compile("^https://[A-Za-z0-9.-]+/[A-Za-z0-9._/-]+\\.(svg|png)$");
-    private static final Pattern BUNDLED_ICON = Pattern.compile("^[a-z][a-z0-9-]{0,31}$");
+    private static final Pattern BUNDLED_ICON = HarnessId.PATTERN;
     private static final Pattern LOGIN_FILE = Pattern.compile("^\\w[\\w./-]*$");
     private static final Pattern HOME_PATH = Pattern.compile("^~/[A-Za-z0-9_./-]+$");
     private static final Pattern ENDPOINT_HOST = Pattern.compile("^[a-z0-9.-]+$");

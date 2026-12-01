@@ -21,6 +21,7 @@ import java.util.regex.Pattern;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.id.HarnessId;
 import de.planmarshall.core.id.RoleName;
 import de.planmarshall.core.profile.JsonDocument;
 import de.planmarshall.core.profile.JsonNode;
@@ -60,7 +61,7 @@ public final class RoleArtifactValidator {
 
     private static final Set<String> OFF_TRACK_MEMBERS = Set.of("threshold", "action");
 
-    private static final Pattern HARNESS_ID = Pattern.compile("^[a-z][a-z0-9-]{0,31}$");
+    private static final Pattern HARNESS_ID = HarnessId.PATTERN;
     private static final Pattern TOOL = Pattern.compile("^[A-Za-z][A-Za-z0-9_.-]{0,63}$");
     private static final Pattern SKILL_URI = Pattern.compile("^skill://pm/[a-z0-9][a-z0-9_/-]*/SKILL\\.md$");
     private static final Pattern SKILL_SEGMENT = Pattern.compile("[a-z0-9][a-z0-9_-]*");

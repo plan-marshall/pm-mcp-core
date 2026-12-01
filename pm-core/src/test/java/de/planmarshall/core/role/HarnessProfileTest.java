@@ -37,7 +37,7 @@ class HarnessProfileTest {
     @DisplayName("the profile facts are projected")
     void projectsProfileFacts() {
         var profile = HarnessProfile.of(loaded("""
-                {"client_id":"acme-cli",
+                {"harness_id":"acme-cli",
                  "tools":{"ask_user":"ask_question"},
                  "worker":{"eligible":true,"restricted_models":["other-model"],"idle_wakeups":4},
                  "headless":{
@@ -52,7 +52,7 @@ class HarnessProfileTest {
                 """));
 
         assertAll(
-                () -> assertEquals("acme-cli", profile.harnessId(), "client id is projected"),
+                () -> assertEquals("acme-cli", profile.harnessId(), "harness id is projected"),
                 () -> assertTrue(profile.eligible(), "worker is marked eligible"),
                 () -> assertTrue(profile.restrictedModelsDeclared(), "restricted models are declared"),
                 () -> assertTrue(profile.allowsRestrictedModel("other-model"),
@@ -84,7 +84,7 @@ class HarnessProfileTest {
     @DisplayName("a harness without a headless block runs no class")
     void harnessWithoutHeadlessRunsNoClass() {
         var profile = HarnessProfile.of(loaded("""
-                {"client_id":"acme-cli",
+                {"harness_id":"acme-cli",
                  "tools":{"ask_user":"ask_user"},
                  "worker":{"eligible":false,"restricted_models":null,"idle_wakeups":null},
                  "headless":null}
