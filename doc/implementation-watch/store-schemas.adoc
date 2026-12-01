@@ -604,17 +604,21 @@ control: with a free slot a build is admitted at once and never enters `waiting`
 Source:: design review.
 
 [#PM-WATCH-STORE-63]
-=== PM-WATCH-STORE-63: A model slot of an ended job is released
+=== PM-WATCH-STORE-63: A build or model slot of an ended job is released
 
-Anchor:: link:../specification/store-schemas/13-leases-integrity-testing.adoc#machine-lease-stores[Store Schemas § Machine Lease Stores] (`model-slots.json`),
+Anchor:: link:../specification/store-schemas/13-leases-integrity-testing.adoc#machine-lease-stores[Store Schemas § Machine Lease Stores] (`model-slots.json`, `build-slots.json`),
 link:../specification/store-schemas/01-format-and-session-log.adoc#transaction-journal[§ Transaction Journal] (Worker end)
-Hazard:: A model slot has no time expiry. A stop between the transaction that records a worker's fate and the one that
-releases its slot leaves the slot of an ended job with `lease_expires_at: null`: no expiry passes, the job was not
-recorded `killed` at the restart, and the owning scope may still be live, so no evidence releases it and the machine
-runs with one model slot fewer until it is restarted by hand.
+Hazard:: A stop between the transaction that records a job's fate and the one that releases its slot leaves the slot of
+an ended job held, and no default evidence releases it. A model slot has no time expiry: no expiry passes, the job was
+not recorded `killed` at the restart, and the owning scope may still be live. A build slot expires at
+`acquired_at + t + 5`, the budget of its job plus the termination grace, and the sweep applies no evidence for that
+expiry, so the machine runs with one slot fewer until the slot is released by hand or by a later reaping.
 Guard:: Recovery test: a job record with an end fate and its model slot still held, the runtime stopped between the two
-writes; the next start releases the slot with an audit record naming the fate as its evidence, and the next queued
-worker is admitted. Matched control: the slot of a running worker whose job has no fate is kept.
+writes; the next start releases the slot with the audit record `slot_released` naming the fate as its evidence, and the
+next queued worker is admitted (`LeaseRecoveryStepTest`, `RecoveryStepsKilledRuntimeIT`). The build slot is the same on
+the evidence of its own end fate (`LeaseRecoveryStepTest`, `RecoveryStepsKilledRuntimeIT`). Matched controls: the slot of
+a running worker whose job has no fate is kept, a slot whose job record is absent or unreadable is kept and reported, and
+a slot of another project or of a live holder is not judged.
 Source:: design review (liveness guarantee).
 
 == Data Layer Integrity & Concurrency Invariants (`PM-IMPL-7`)

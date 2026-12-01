@@ -252,7 +252,7 @@ times the heartbeat threshold (<<heartbeat-threshold>>) between two runs of the 
 |—
 |—
 |every lease marked `orphaned_at`
-|Released and audited.
+|Released and audited as `slot_released`, the record durable before the slot goes (link:../store-schemas/12-machine-stores.adoc#audit-log[Store Schemas, Security & Transition Audit Log]).
 |link:../runtime-lifecycle/01-startup-recovery-drain.adoc#per-project-recovery[Runtime Lifecycle, Per-Project Recovery]
 
 |===
