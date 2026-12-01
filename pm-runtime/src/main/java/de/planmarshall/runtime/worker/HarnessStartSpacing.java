@@ -74,7 +74,9 @@ public final class HarnessStartSpacing {
      * the turn as this owner's. A harness with no pending start proceeds at once; a turn this owner already holds is
      * not waited for again. Past the bound the caller proceeds and becomes the turn's owner, so the former owner's
      * later release is a no-op. The wait releases the spacing's monitor, so the pending worker's first call — which
-     * needs the callers' own monitors, not this one — releases it.
+     * needs the callers' own monitors, not this one — releases it. An interrupt during the wait records no turn for
+     * the caller: the previous owner's marker stays in place and the caller's own later release is a no-op, so an
+     * interrupted start never owns the turn it gave up on.
      *
      * @param harness the harness id of the harness the worker starts on
      * @param owner   the id of the start that takes the turn, its generation id
