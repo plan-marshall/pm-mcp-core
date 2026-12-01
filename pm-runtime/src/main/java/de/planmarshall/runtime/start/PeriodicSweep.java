@@ -9,9 +9,9 @@
  */
 package de.planmarshall.runtime.start;
 
+import de.cuioss.tools.concurrent.Ticker;
 import de.cuioss.tools.logging.CuiLogger;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -20,6 +20,7 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
 import org.jspecify.annotations.Nullable;
 
@@ -29,16 +30,21 @@ import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
 
 /**
  * The periodic sweep of the runtime over the enrolled projects
- * (doc/specification/runtime-lifecycle/01-startup-recovery-drain.adoc, Per-Project Recovery): every {@link #INTERVAL} it
- * runs each {@link SweepStep} for each project of {@link EnrolledProjects}, with the instant of the run as the first
- * argument of the step ({@link PendingEntryRecordsSweep}). The duration is a compiled constant and not configurable.
- * Nothing is removed by time: a step's evidence decides, never an age.
+ * (doc/specification/runtime-lifecycle/01-startup-recovery-drain.adoc, Per-Project Recovery and Periodic Sweep): it
+ * ticks at half the heartbeat threshold, stamps its heartbeat on the scheduled thread at every tick, and, once the
+ * period has passed since the last run, runs each {@link SweepStep} for each project of {@link EnrolledProjects}, with
+ * the instant of the run as the first argument of the step ({@link PendingEntryRecordsSweep}). The period is the
+ * heartbeat threshold times the sweep multiple, both values of the module's {@code self-watch.properties}
+ * ({@link RuntimeSelfWatch#SWEEP_PERIOD}), so one number controls the heartbeat and the sweep; the first run is one
+ * period after the start. Nothing is removed by time: a step's evidence decides, never an age.
  * <p>
  * A project whose recovery has not finished is skipped in a run and taken up by the next; a project whose recovery
  * failed is skipped as well, because its stores wait for the integrity breach to be resolved. A failing step, one
  * that reports a failure or throws whatever exception, is logged and stops neither the other steps nor the other
  * projects. Each run logs its counts. A scheduled run that fails outside its steps is logged, and the schedule stays
- * alive for the next run. {@link #stop()} ends the schedule for the drain; a run in progress finishes.
+ * alive for the next run. {@link #stop()} ends the schedule for the drain and unregisters the heartbeat, so the drain
+ * reports nothing late; a run in progress finishes. {@link #runOnce(Instant)} stamps nothing, so an operator-driven
+ * {@code pm-operator sweep --apply} on another thread cannot hide a hung scheduled run.
  *
  * @since 0.1
  */
@@ -46,14 +52,15 @@ public final class PeriodicSweep {
 
     private static final CuiLogger LOGGER = new CuiLogger(PeriodicSweep.class);
 
-    /** The interval of the sweep. */
-    public static final Duration INTERVAL = Duration.ofSeconds(3600);
-
     private final EnrolledProjects enrolled;
     private final Predicate<String> recovered;
     private final List<SweepStep> steps;
     private final Clock clock;
+    private final Ticker awake;
+    private final @Nullable RuntimeSelfWatch selfWatch;
     private @Nullable ScheduledFuture<?> schedule;
+    private final AtomicReference<@Nullable Heartbeat> heartbeat = new AtomicReference<>();
+    private long lastRunNanos;
 
     /**
      * The counts of one run.
@@ -73,14 +80,36 @@ public final class PeriodicSweep {
      * @param clock     the clock of a scheduled run
      */
     public PeriodicSweep(EnrolledProjects enrolled, Predicate<String> recovered, List<SweepStep> steps, Clock clock) {
+        this(enrolled, recovered, steps, clock, new Ticker(), null);
+    }
+
+    /**
+     * @param enrolled  the enrolled projects
+     * @param recovered whether the recovery of a project has finished without a failure, such as
+     *                  {@link ProjectRecovery#isRecovered(String)}
+     * @param steps     the sweep steps, run in this order
+     * @param clock     the clock of a scheduled run
+     * @param selfWatch the registry whose heartbeat the sweep stamps and whose awake clock it reads
+     */
+    public PeriodicSweep(EnrolledProjects enrolled, Predicate<String> recovered, List<SweepStep> steps, Clock clock,
+            RuntimeSelfWatch selfWatch) {
+        this(enrolled, recovered, steps, clock, Objects.requireNonNull(selfWatch, "selfWatch").ticker(), selfWatch);
+    }
+
+    private PeriodicSweep(EnrolledProjects enrolled, Predicate<String> recovered, List<SweepStep> steps, Clock clock,
+            Ticker awake, @Nullable RuntimeSelfWatch selfWatch) {
         this.enrolled = Objects.requireNonNull(enrolled, "enrolled");
         this.recovered = Objects.requireNonNull(recovered, "recovered");
         this.steps = List.copyOf(steps);
         this.clock = Objects.requireNonNull(clock, "clock");
+        this.awake = Objects.requireNonNull(awake, "awake");
+        this.selfWatch = selfWatch;
     }
 
     /**
-     * Schedules a run every {@link #INTERVAL}, the first one interval from now.
+     * Schedules a tick every {@link RuntimeSelfWatch#TICK} — half the heartbeat threshold — the first one a tick from
+     * now. Every tick stamps the sweep's heartbeat; the steps run at the first tick at which the awake time since the
+     * last run has reached {@link RuntimeSelfWatch#SWEEP_PERIOD}, so the first run is one period after the start.
      *
      * @param executor the executor of the runs
      * @throws IllegalStateException if the sweep was started already
@@ -90,8 +119,31 @@ public final class PeriodicSweep {
         if (schedule != null) {
             throw new IllegalStateException("The periodic sweep was started already");
         }
-        var interval = INTERVAL.toMillis();
-        schedule = executor.scheduleAtFixedRate(this::scheduledRun, interval, interval, TimeUnit.MILLISECONDS);
+        var watch = selfWatch;
+        if (watch != null) {
+            heartbeat.set(watch.heartbeat(HeartbeatName.PERIODIC_SWEEP));
+        }
+        lastRunNanos = awake.read();
+        var tick = RuntimeSelfWatch.TICK.toMillis();
+        schedule = executor.scheduleAtFixedRate(this::tick, tick, tick, TimeUnit.MILLISECONDS);
+    }
+
+    /**
+     * One tick of the schedule, on the scheduled thread: stamps the sweep's heartbeat and runs the steps when the
+     * awake time since the last run has reached the period. The run's start is recorded before it begins, so a run
+     * that outlasts a tick is not followed by another on the next tick.
+     */
+    void tick() {
+        var now = awake.read();
+        var current = heartbeat.get();
+        if (current != null) {
+            current.stamp();
+        }
+        if (now - lastRunNanos < RuntimeSelfWatch.SWEEP_PERIOD.toNanos()) {
+            return;
+        }
+        lastRunNanos = now;
+        scheduledRun();
     }
 
     /**
@@ -109,17 +161,23 @@ public final class PeriodicSweep {
     }
 
     /**
-     * Ends the schedule, for the drain; a run in progress finishes, and no other starts. Stopping a sweep that was
-     * not started or was stopped does nothing.
+     * Ends the schedule, for the drain, and unregisters the sweep's heartbeat, so the drain reports nothing late; a run
+     * in progress finishes, and no other starts. Stopping a sweep that was not started or was stopped does nothing.
      */
     public synchronized void stop() {
         if (schedule != null) {
             schedule.cancel(false);
         }
+        var current = heartbeat.getAndSet(null);
+        var watch = selfWatch;
+        if (current != null && watch != null) {
+            watch.unregister(current.name());
+        }
     }
 
     /**
-     * Runs every step for every enrolled project whose recovery has finished.
+     * Runs every step for every enrolled project whose recovery has finished. It stamps nothing: the scheduled tick
+     * stamps the heartbeat, so an operator-driven run on another thread cannot hide a hung scheduled run.
      *
      * @param now the instant of the run, which a step's records carry
      * @return the counts of the run

@@ -9,6 +9,10 @@
  */
 package de.planmarshall.runtime.start;
 
+import static org.easymock.EasyMock.anyObject;
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expectLastCall;
+import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -257,10 +261,11 @@ class StartupSequenceTest {
         @Test
         @DisplayName("a refusing audit sink does not stop the start")
         void shouldGoOnWhenSinkRefuses() throws Exception {
-            AuditSink refusing = _ -> {
-                // Contract literal: the error text of the simulated refusal
-                throw new UncheckedIOException(new IOException("audit log not writable"));
-            };
+            AuditSink refusing = createMock(AuditSink.class);
+            // Contract literal: the error text of the simulated refusal
+            refusing.append(anyObject(AuditEvent.class));
+            expectLastCall().andThrow(new UncheckedIOException(new IOException("audit log not writable"))).anyTimes();
+            replay(refusing);
             var sequence = new StartupSequence(paths, USER, () -> linkBroken, refusing);
 
             // The SecureRandom is the entropy source the startup needs to create its token, not test data

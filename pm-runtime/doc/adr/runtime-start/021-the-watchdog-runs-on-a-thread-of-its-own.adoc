@@ -1,0 +1,68 @@
+= ADR 021: The Watchdog Runs on a Thread of Its Own
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-01
+
+== Context
+
+The Runtime Self-Watch requires "a watchdog thread of the runtime" that compares each heartbeat with the threshold and
+writes one thread dump per late episode, stopping and restarting nothing
+(link:../../../../doc/specification/runtime-lifecycle/01-startup-recovery-drain.adoc#runtime-self-watch[Runtime Lifecycle
+Specification, Runtime Self-Watch]). The watchdog must keep checking while the part it watches is hung, and it must end
+when the runtime drains.
+
+The periodic sweep runs its steps on the `ScheduledExecutorService` its caller passes to `start(executor)`. A watchdog
+scheduled on that executor would be delayed by a hung sweep run, because `scheduleAtFixedRate` never runs one task
+concurrently with itself, and it would then be unable to dump the very hang it exists for.
+
+== Decision
+
+1. *One daemon `Thread` of the registry's own*, named `pm-runtime-self-watch`, never the sweep's executor and never a
+   pool the runtime shares with other work. `RuntimeSelfWatch.start()` creates it, `stop()` ends it.
+2. *The thread waits one tick, then checks.* It sleeps `RuntimeSelfWatch.TICK` (half the heartbeat threshold), calls
+   `check()`, and repeats while the running flag is set.
+3. *The thread ends on `stop()`.* `stop()` clears the running flag, interrupts the thread and joins it with a bound of
+   five seconds; the interrupted sleep makes a normal stop end the thread at once. A join whose bound expires leaves the
+   thread to finish its check and exit, so a report already in progress can be written after `stop()` returns, and
+   `check()` after a stop tests the flag and writes nothing. The exiting thread clears the shared state only while it is
+   still the registered watchdog (`compareAndSet` on the watchdog reference before the flag), so a thread whose join
+   timed out can never silence a replacement started meanwhile.
+4. *`ConcurrentTools.sleepUninterruptedly` is not used.* It sleeps on through an interrupt, so `stop()` could not end the
+   thread; `Thread.sleep` with the interrupt is what makes the "ends its thread" contract hold.
+
+== Alternatives Considered
+
+1. *The sweep's executor.* _Rejected_: a hung sweep run delays every check, which is the one case the watchdog must
+   survive.
+2. *A shared runtime timer or the common `ForkJoinPool`.* _Rejected_: a saturated pool delays the check, and the thread
+   dump would then be dominated by unrelated pool threads.
+3. *A `ScheduledExecutorService` with a single daemon thread.* Viable, and the tick semantics are the same. _Rejected_
+   because "ends its thread" is a fact of the registry's own thread then and not of an executor's internal state, and
+   because `stop()` would have to shut the executor down and lose the ability to start again.
+4. *The service manager's watchdog.* _Rejected_ by the specification: nothing is stopped or restarted, and no service
+   manager watchdog is used.
+5. *A virtual thread.* No advantage: the thread sleeps and does blocking-free work, and a platform daemon thread gives a
+   stable name in the dump.
+
+== Consequences
+
+* A hung sweep run is still dumped, because the watchdog's thread is independent of it.
+* A hang of the watchdog's own thread is possible in principle and would silence the dumps; the thread does only a sleep
+  and a read of synchronized counters, so the exposure is the same as any single-threaded check.
+* The thread is daemon, so it never keeps the JVM alive, even when no caller invokes `stop()`. Wiring the watchdog
+  lifecycle — the assembly's `start()`, the stamp of the drive loop's heartbeat and the drain's `stop()` — is follow-up
+  work in `plan-marshall-mcp`; no code of this repository calls either.
+* The thread's name appears in its own dump, which makes the dump's origin visible.
+
+== Source
+
+* Plan spec `PLAN-V2-222` of the epic `pm-mcp-core-m2-m4-v2`
+* link:../../../../doc/specification/runtime-lifecycle/01-startup-recovery-drain.adoc#runtime-self-watch[Runtime Lifecycle
+  Specification, Runtime Self-Watch]
+* Work package link:../../../../doc/plans/stall-clocks-and-overdue-waits.adoc[`stall-clocks-and-overdue-waits`], task 4

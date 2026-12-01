@@ -85,18 +85,26 @@ link:{req}/01-architecture.adoc#PM-ARCH-8[PM-ARCH-8]
 
 A start is one ordered decision, and each step can decline it. The order is the code's, not the caller's:
 
+. The supervisor's drain state — a call that begins after the drain returns no outcomes at all, because none of its
+  requests is attempted.
 . `StartGuard.holds(role, harness)` — a held guard declines every request of the call with `ROLE_GUARD_HELD`.
 . `EligibilityGate.admits(role, harness)` — a harness whose verification record does not establish the role's claims
   declines every request with `HARNESS_INELIGIBLE`.
 . The role's form and `count` — a `fresh` role admits one worker per queued task, a `warm` role one worker per working
   directory, never more than `count` workers of that form at once. Requests beyond the role's room are not attempted and
   have no outcome.
+. The supervisor's drain check — each request of that selection tests `admitting` at its head, and a request whose turn
+  comes after the drain began declines with `STOPPED_ADMITTING` before it claims a slot, verifies, composes or counts,
+  so a drain that begins mid-batch costs no work and no start failure. The check after the spacing wait stays, and
+  covers a drain that begins during that wait.
 . `ModelSlots.claim` — an admission that grants no lease (queued or deferred, including the second writer worker of a
   plan) declines the start with `NO_MODEL_SLOT` and withdraws the place the claim queued, so a phantom request cannot be
   admitted later; the task stays queued.
 . `HarnessVerifier.verify` and `LaunchComposer.compose` — a refusal before the spawn is recorded through
   `WorkerStarter.refuseWorker` as the refused job, the claimed slot is released, and the start is declined with
-  `LAUNCH_REFUSED`.
+  `LAUNCH_REFUSED`. A verification or a composition that throws is no launch at all: the slot is released on the way
+  out, so a throwing first block never leaks a model slot. A refusal write that throws is the runner's own failure: it
+  releases the slot too, and the refusal record and its count are lost with that failure.
 . `WorkerStarter.startWorker` — a started job registers the generation; a runner refusal or a runner exception releases
   the slot and declines the start.
 
@@ -110,8 +118,11 @@ the role's workers beyond its count. The registry's monitor is held only for the
 the spawn and the registration; the harness's spacing is awaited outside it, and a start waiting there re-checks
 `admitting` under the registry monitor before it spawns, so a drain that begins during the wait starts and registers
 nothing (`stopped_admitting`). A successful start is the only path that keeps the claimed slot; every refusal path
-releases it. The terminal worker state is written by the settlement with the job's fate and read at the end path, not
-here (<<_ending_fencing_and_drain>>).
+releases it. The probe the guard admitted is settled on every path of the call that starts no worker: the guard's own
+decline settles nothing because it admitted no probe, while the gate's decline, a batch that ends in declines and a
+start that throws all release the consumed probe and restart its backoff, so neither a throwing gate nor a throwing
+start leaves the guard held with no future probe. The terminal worker state is written by the settlement with the job's
+fate and read at the end path, not here (<<_ending_fencing_and_drain>>).
 
 The start path is ADR 001's (one supervisor per project and role) and ADR 002's (the landed launch contracts and the
 two seams). The job record's worker block is ADR 003's.
@@ -306,8 +317,8 @@ so it is never counted; the supervisor consults the guard for a role that has a 
   `lost` with the reason `role_unavailable`, with their conservative fallback (PM-WORK-6).
 * *Probe* — after `PROBE_BACKOFF` (1,800 seconds) the next start of the role on that harness is admitted as one probe
   instead of a hold. A probe that failed restarts the backoff; a probe that never produced a started worker — the caller
-  declined it, or the start threw before the worker started — restarts it too (`probeDeclined`), so a consumed probe
-  never holds the guard forever; a probe's first call clears the guard.
+  declined it, the gate's decline included, or the start threw before the worker started — restarts it too
+  (`probeDeclined`), so a consumed probe never holds the guard forever; a probe's first call clears the guard.
 * *Clear* — `firstCall(role, harness)` clears the count on the first call of any worker of the role on the harness.
   `clear` does the same when the role's configuration changes or the harness is enrolled again, and retires the role's
   failed generations from the registry the count is rebuilt from, so a guard constructed later over that registry does
