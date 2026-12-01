@@ -261,7 +261,7 @@ class GitStageAndCommitPrimitiveDeclarationsTest extends GitStageAndCommitPrimit
     // a longer segment starting with a supplementary letter but ending in a BMP name character is kept (ADR 011)
     @ParameterizedTest(name = "starting supplementary name \"{0}\"")
     @ValueSource(strings = {"file \uD801\uDC00src/main.java is refused", "refused \uD801\uDC01dir/x.txt",
-            "file \uD801\uDC02abc/def is refused"})
+            "file \uD801\uDC02abc/def is refused", "refused \uD801\uDC00dir]/a/b"})
     @DisplayName("a longer segment that starts with a supplementary letter stays as the message states it")
     void longerNameStartingWithASupplementaryLetterIsKept(String message) {
         var result = GitStageAndCommitPrimitive.map(GitResult.of(GitOutcome.FAILED, message), repo);
