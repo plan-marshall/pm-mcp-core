@@ -88,11 +88,13 @@ public final class ExplorerStore {
 
         /**
          * @param today the UTC day the window is counted back from
-         * @return the number of acts the window holds; the days before the window are excluded
+         * @return the number of acts the window holds; the days before the window and after {@code today} are excluded
          */
         public long actsInWindow(LocalDate today) {
             var oldest = today.minusDays(ACTIVITY_WINDOW_DAYS - 1L).toString();
-            return days.entrySet().stream().filter(entry -> entry.getKey().compareTo(oldest) >= 0)
+            var newest = today.toString();
+            return days.entrySet().stream()
+                    .filter(entry -> entry.getKey().compareTo(oldest) >= 0 && entry.getKey().compareTo(newest) <= 0)
                     .mapToLong(Map.Entry::getValue).sum();
         }
 

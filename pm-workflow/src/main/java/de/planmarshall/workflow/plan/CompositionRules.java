@@ -310,8 +310,9 @@ public record CompositionRules(String revision, String digest, List<CompositionR
         private Optional<CompositionRule.Condition> emptyOrUnset(String fact, String operator, Node operand,
                 String name) {
             if (PlanFacts.REALIZED_FOOTPRINT_FACT.equals(fact)) {
-                refuse(Refusal.MALFORMED, "%s '%s' on '%s' is indeterminate: a masked or unreadable footprint is not"
-                        .formatted(name, operator, fact));
+                refuse(Refusal.MALFORMED,
+                        ("%s '%s' on '%s' is indeterminate: a masked or unreadable footprint is not an empty or unset"
+                                + " footprint").formatted(name, operator, fact));
                 return Optional.empty();
             }
             if (!flag(operand, name + " '" + operator + "'")) {

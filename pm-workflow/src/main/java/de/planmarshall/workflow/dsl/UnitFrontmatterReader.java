@@ -826,15 +826,16 @@ public final class UnitFrontmatterReader {
             }
             var values = new ArrayList<String>();
             for (var element : inner.split(",", -1)) {
-                if (!ENUM_VALUE.matcher(element).matches()) {
+                var trimmed = element.trim();
+                if (!ENUM_VALUE.matcher(trimmed).matches()) {
                     throw new Refusal(number, column,
                             "the input_default '%s' is no list of enum values".formatted(echo(value)));
                 }
-                if (values.contains(element)) {
+                if (values.contains(trimmed)) {
                     throw new Refusal(number, column,
-                            "the input_default '%s' repeats the value '%s'".formatted(echo(value), element));
+                            "the input_default '%s' repeats the value '%s'".formatted(echo(value), echo(trimmed)));
                 }
-                values.add(element);
+                values.add(trimmed);
             }
             return values;
         }

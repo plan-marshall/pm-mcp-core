@@ -21,6 +21,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
 
+import de.planmarshall.core.config.EffectiveConfigKey;
 import de.planmarshall.core.spi.OutcomeClass;
 import de.planmarshall.workflow.ast.CallValue;
 import de.planmarshall.workflow.ast.DecisionDeclaration;
@@ -134,7 +135,7 @@ public final class WorkflowParser {
      * no statement keyword and the reserved-keyword rule does not apply to it; any other first segment is checked like
      * every later one.
      */
-    static final Set<String> CONFIG_KEY_STEMS = Set.of("project", "workflow", "local-config");
+    static final Set<String> CONFIG_KEY_STEMS = EffectiveConfigKey.stems();
 
     /** The name the parser uses for a configuration key in its diagnostics. */
     private static final String CONFIGURATION_KEY = "a configuration key";

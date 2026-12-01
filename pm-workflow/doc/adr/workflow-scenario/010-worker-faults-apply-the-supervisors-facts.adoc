@@ -101,7 +101,8 @@ lose the worker exactly as one does.
 4. *Make `kill_relay` another immediate loss beside `kill_worker`.* _Rejected_: it would lose the one fact the row
    exists for — a held wait suppresses the silence (Model Work § Detection), so the loss falls a silence limit after
    the relay dies and not a silence limit after the worker's last call. The scenario holds the wait for a sixth of the
-   limit first and asserts that the loss falls at the held wait's instant, not at the unsuppressed deadline.
+   limit first and asserts that the loss falls one silence limit after the relay's death — the held wait's end plus the
+   silence limit — and not at the unsuppressed deadline.
 5. *A `pause` directive for the protocol half of the pause at once.* _Rejected_: no such directive exists in the
    specification. The harness proves the protocol half (`pausePlan` frees the lease without spending a re-offer) in a
    test, and the supervisor half stays proven by `SupervisorScenarioTest`.

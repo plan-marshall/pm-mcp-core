@@ -405,7 +405,8 @@ public final class WorkflowEngine {
      * The status and the version's history line are written in {@code transaction}; a refused version leaves the
      * version in force and is returned as the result, its attempt logged in the same transaction. The version's files
      * are staged in that transaction, so the transition that runs the new version is a later advance, after this call
-     * committed; an advance inside this transaction reads the version through the composition port's units.
+     * committed; an advance inside this transaction reads the committed store and does not see the staged version, so
+     * the caller commits before it advances.
      *
      * @param status      the status of the scope
      * @param event       the operator or configuration event
@@ -1550,7 +1551,7 @@ public final class WorkflowEngine {
             facts.put("event", event.wireName());
             facts.put("reason", refused.refusal().wireName());
             if (!refused.violations().isEmpty()) {
-                facts.put("violation", refused.violations().getFirst());
+                facts.put("violation", String.join("; ", refused.violations()));
             }
             return facts;
         }

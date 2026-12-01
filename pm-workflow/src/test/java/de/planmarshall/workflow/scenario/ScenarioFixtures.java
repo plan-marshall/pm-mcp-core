@@ -754,6 +754,7 @@ final class ScenarioFixtures {
             this.clock = Objects.requireNonNull(clock, "clock");
             this.roleClasses = Objects.requireNonNull(roleClasses, "roleClasses");
             this.sequence = queue.records().stream()
+                    .filter(entry -> entry.kind() == QueueTaskRecord.Kind.WORK)
                     .mapToInt(entry -> Integer.parseInt(entry.queueTaskId().substring("qt-".length()), 16))
                     .max().orElse(0);
         }

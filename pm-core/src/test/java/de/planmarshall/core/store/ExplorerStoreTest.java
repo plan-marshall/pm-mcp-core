@@ -198,6 +198,20 @@ class ExplorerStoreTest {
     }
 
     @Test
+    @DisplayName("Should exclude a day after the day it is read at")
+    void excludesDaysAfterTheReadDay() {
+        var project = id();
+        store.recordActivity(project, Set.of(project), 0);
+
+        var earlierInstant = NOW.minus(1, DAYS);
+        var earlier = new ExplorerStore(ExplorerStore.file(base), locks, Clock.fixed(earlierInstant, ZoneOffset.UTC));
+        var today = LocalDate.ofInstant(earlierInstant, ZoneOffset.UTC);
+
+        assertEquals(0L, earlier.read().activity().get(project).actsInWindow(today),
+                "a day after the read day is excluded");
+    }
+
+    @Test
     @DisplayName("Should drop the activity of a project that is no longer enrolled")
     void dropsTheActivityOfAnUnenrolledProject() {
         var gone = id();

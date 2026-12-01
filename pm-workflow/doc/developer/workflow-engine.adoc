@@ -325,7 +325,7 @@ reason; the guard is never folded into held or not held.
 |`InternalFaultException` with the reason `unresolved_name`, naming the version and the unit.
 
 |The creation composition of `start` is refused
-|`IllegalStateException`; the caller creates no plan.
+|A `ConditionRaised` of kind `precondition_unmet` carrying the refusal's reason and violations; no status is written, so the caller creates no plan and commits only the attempt's log line.
 
 |An event is not the one the resting state waits for, or the question record is still open or resolved with another
 outcome
