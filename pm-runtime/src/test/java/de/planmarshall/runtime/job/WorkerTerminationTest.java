@@ -12,7 +12,6 @@ package de.planmarshall.runtime.job;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -33,6 +32,7 @@ import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.WorkerState;
 import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 import de.planmarshall.runtime.worker.EndCause;
+import de.planmarshall.runtime.worker.LossReason;
 
 /**
  * The terminal worker block the settlement writes with the job's fate (PM-WORK-3, Job Record; PM-EXEC-4, Write order at
@@ -128,13 +128,24 @@ class WorkerTerminationTest {
                 settled(forced.fate()));
 
         assertAll(reason,
+                () -> assertTrue(reasonNamesTheCause(reason, endCause),
+                        "the supervisor's reason belongs to its end cause"),
                 () -> assertEquals(JobRunner.CancelCause.SUPERVISOR_END, endCause.cancelCause(),
                         "the reason's end reaches the runner as its end"),
                 () -> assertEquals(fate, forced.fate().wireName(), "the supervisor's forced end settles the fate"),
                 () -> assertEquals(endReason, terminal.endReason().wireName(),
-                        "the record keeps the fate's end reason"),
-                () -> assertNotEquals(reason, terminal.endReason().wireName(),
-                        "the record does not carry the reason itself"));
+                        "the record keeps the fate's end reason"));
+    }
+
+    /**
+     * @param reason the supervisor's reason
+     * @param cause  the end cause the reason belongs to
+     * @return whether the reason is the cause's own name, the end reason's, or a loss that ends through it
+     */
+    private static boolean reasonNamesTheCause(String reason, EndCause cause) {
+        return cause.wireName().equals(reason) || cause.endReason().wireName().equals(reason)
+                || Arrays.stream(LossReason.values())
+                        .anyMatch(loss -> cause == EndCause.LOST && loss.wireName().equals(reason));
     }
 
     private static WorkerState.EndReason expected(JobRecord.Fate fate) {

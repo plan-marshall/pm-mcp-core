@@ -62,7 +62,7 @@ class ColdStartComparisonTest {
 
             var verdict = ColdStartComparison.compare(samples, samples, RELATIVE, ABSOLUTE);
 
-            assertAll(verdict.describe(0, 300),
+            assertAll(verdict.describe(StartupColdStartIT.NO_PROJECTS, StartupColdStartIT.SEEDED_PROJECTS),
                     () -> assertTrue(verdict.agrees(), "identical populations must agree"),
                     () -> assertEquals(verdict.emptyQuartile(), verdict.seededQuartile(),
                             "identical populations share their quartile"),
@@ -82,7 +82,7 @@ class ColdStartComparisonTest {
 
             var verdict = ColdStartComparison.compare(calm, noisy, RELATIVE, ABSOLUTE);
 
-            assertAll(verdict.describe(0, 300),
+            assertAll(verdict.describe(StartupColdStartIT.NO_PROJECTS, StartupColdStartIT.SEEDED_PROJECTS),
                     () -> assertTrue(verdict.agrees(), "one-sided outliers must not break agreement"));
         }
 
@@ -101,7 +101,7 @@ class ColdStartComparisonTest {
             var medianAllowed = (long) (RELATIVE * Math.max(verdict.emptyMedian(), verdict.seededMedian()))
                     + ABSOLUTE.toNanos();
 
-            assertAll(verdict.describe(0, 300),
+            assertAll(verdict.describe(StartupColdStartIT.NO_PROJECTS, StartupColdStartIT.SEEDED_PROJECTS),
                     () -> assertTrue(Math.abs(verdict.seededMedian() - verdict.emptyMedian()) > medianAllowed,
                             "the medians carry the noise"),
                     () -> assertTrue(verdict.agrees(), "the lower quartiles must still agree"));
@@ -122,7 +122,7 @@ class ColdStartComparisonTest {
 
             var verdict = ColdStartComparison.compare(empty, seeded, RELATIVE, ABSOLUTE);
 
-            assertAll(verdict.describe(0, 300),
+            assertAll(verdict.describe(StartupColdStartIT.NO_PROJECTS, StartupColdStartIT.SEEDED_PROJECTS),
                     () -> assertFalse(verdict.agrees(), "a population three times as slow is rejected"));
         }
 

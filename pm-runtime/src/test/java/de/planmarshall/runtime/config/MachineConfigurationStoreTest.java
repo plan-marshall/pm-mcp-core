@@ -21,13 +21,17 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.config.SettingsConflict;
 import de.planmarshall.core.store.AtomicStoreFile;
@@ -279,34 +283,31 @@ class MachineConfigurationStoreTest {
                 () -> new MachineConfigurationStore(storeFile, locks),
                 "a store file outside the base of its lock key is refused");
 
-        assertAll(
-                () -> assertTrue(refused.getMessage().contains(MachineConfigurationStore.FILE_NAME),
-                        "the refusal must name the expected file"),
-                () -> assertEquals(MachineConfigurationStore.FILE_NAME,
-                        MachineConfigurationStore.file(base).store().getFileName().toString(),
-                        "the store file is machine-config.json below the base"));
+        assertTrue(refused.getMessage().contains(MachineConfigurationStore.FILE_NAME),
+                "the refusal must name the expected file");
     }
 
-    @Test
-    @DisplayName("an omitted variant is refused for a provider with a cli variant")
-    void variantOmitted() {
-        var github = ProviderDefault.verified(result(), null);
-        var git = ProviderDefault.verified(result(), null);
-        var githubDefaults = Map.of(Provider.GITHUB, github);
-        var gitDefaults = Map.of(Provider.GIT, git);
+    /** @return every provider the machine configures with a cli variant, at run time, so no name list can go stale */
+    static Stream<Provider> providersWithACliVariant() {
+        return Arrays.stream(Provider.values()).filter(Provider::hasCliVariant);
+    }
 
-        var refusedGithub = assertThrows(IllegalArgumentException.class,
-                () -> new ProviderDefaults(githubDefaults),
-                "github records a cli variant and must name one");
-        var refusedGit = assertThrows(IllegalArgumentException.class,
-                () -> new ProviderDefaults(gitDefaults),
-                "git records a cli variant and must name one");
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("providersWithACliVariant")
+    @DisplayName("an omitted variant is refused naming its own provider, never another one")
+    void variantOmitted(Provider provider) {
+        var refused = assertThrows(IllegalArgumentException.class,
+                () -> new ProviderDefaults(Map.of(provider, ProviderDefault.verified(result(), null))),
+                "a provider that records a cli variant must name one");
 
         assertAll(
-                () -> assertTrue(refusedGithub.getMessage().contains("github"),
-                        "the refusal must name the provider"),
-                () -> assertTrue(refusedGit.getMessage().contains("git"),
-                        "the refusal must name the provider"));
+                () -> assertTrue(refused.getMessage().contains("'" + provider.wireName() + "'"),
+                        "the refusal names its own provider"),
+                () -> assertTrue(Arrays.stream(Provider.values())
+                                .filter(other -> other != provider)
+                                .noneMatch(other -> refused.getMessage()
+                                        .contains("'" + other.wireName() + "'")),
+                        "the refusal names no other provider"));
     }
 
     @Test

@@ -454,6 +454,7 @@ class JobRecoveryStepTest {
                 Arguments.of("queued", Status.QUEUED, Execution.PROCESS, null, null, JobRecoveryStep.Rule.QUEUED),
                 Arguments.of("in-process", Status.RUNNING, Execution.IN_PROCESS, null, null,
                         JobRecoveryStep.Rule.IN_PROCESS),
+                // Contract: the row one second below the boot instant is the boundary that decides BEFORE_BOOT
                 Arguments.of("before boot with PID", Status.RUNNING, Execution.PROCESS, pid(),
                         BOOT.minusSeconds(1), JobRecoveryStep.Rule.BEFORE_BOOT),
                 Arguments.of("after boot without PID", Status.RUNNING, Execution.PROCESS, null, null,

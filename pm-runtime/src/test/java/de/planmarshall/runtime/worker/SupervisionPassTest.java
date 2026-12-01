@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -40,6 +41,7 @@ import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -50,6 +52,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -59,6 +62,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.profile.JsonDocument;
 import de.planmarshall.core.profile.WorkerParameters;
@@ -618,14 +622,37 @@ class SupervisionPassTest {
     }
 
     @ParameterizedTest
-    @EnumSource(WorkerState.EndReason.class)
-    @DisplayName("every recorded end reason of an unrequested end maps onto an attempt end")
-    void everyRecordedEndReasonMapsOntoAnAttemptEnd(WorkerState.EndReason recorded) {
+    @EnumSource(LossReason.class)
+    @DisplayName("every recorded end reason of an unrequested end maps onto the attempt end of its loss")
+    void everyRecordedEndReasonMapsOntoAnAttemptEnd(LossReason loss) {
+        var recorded = loss.endReason();
+
         var attemptEnd = assertDoesNotThrow(() -> SupervisionPass.attemptEnd(null, null, recorded),
                 "the recorded end reason has an attempt end");
 
-        assertEquals(LossReason.recording(recorded).map(LossReason::attemptEnd).orElse(attemptEnd), attemptEnd,
-                "a loss end reason maps as its loss does");
+        assertAll(
+                () -> assertEquals(Optional.of(loss), LossReason.recording(recorded),
+                        "the recorded end reason names its loss"),
+                () -> assertEquals(loss.attemptEnd(), attemptEnd, "a loss end reason maps as its loss does"));
+    }
+
+    /** @return every end reason no loss records, derived from the losses at run time */
+    static Stream<WorkerState.EndReason> endReasonsNoLossRecords() {
+        var recorded = Arrays.stream(LossReason.values()).map(LossReason::endReason).toList();
+        return Arrays.stream(WorkerState.EndReason.values()).filter(value -> !recorded.contains(value));
+    }
+
+    @ParameterizedTest
+    @MethodSource("endReasonsNoLossRecords")
+    @DisplayName("an end reason no loss records names no loss")
+    void anEndReasonNoLossRecordsNamesNoLoss(WorkerState.EndReason recorded) {
+        assertTrue(LossReason.recording(recorded).isEmpty(), "no loss records this end reason");
+    }
+
+    @Test
+    @DisplayName("a null end reason is refused instead of read as no loss")
+    void aNullEndReasonIsRefused() {
+        assertThrows(NullPointerException.class, () -> LossReason.recording(null), "a null end reason is refused");
     }
 
     @Test
@@ -1063,7 +1090,7 @@ class SupervisionPassTest {
         var ownEnding = new WorkerEnding(ownEnvironment, () -> false, () -> {
         });
         var ownRecycling = new WorkerRecycling(ownEnvironment, ownEnding, ownSupervisor::generations,
-                _ -> Optional.of(new RoleArtifact.Recycling(null, 20_000, null)), taskId -> tasks.facts(taskId),
+                _ -> Optional.of(new RoleArtifact.Recycling(null, recycledBound(), null)), taskId -> tasks.facts(taskId),
                 parameters);
         var unclassifiedCalls = new SupervisorCalls(ownSupervisor, ownEnding, ownRecycling, parameters, _ -> null);
         var unclassified = started(ownSupervisor);
@@ -1078,6 +1105,40 @@ class SupervisionPassTest {
                 "the failed generation stays as it was");
         LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
                 RuntimeLogMessages.WARN.WORKER_ADVANCE_FAILED.resolveIdentifierString());
+        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                RuntimeLogMessages.WARN.WORKER_IDLE_YIELD_FAILED.resolveIdentifierString());
+        LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN, yieldFailure);
+    }
+
+    @Test
+    @DisplayName("an error outside the caught types leaves the pass, and the throwing yield does not replace it")
+    void anErrorOutsideTheCaughtTypesLeavesThePass() throws Exception {
+        var yieldFailure = Generators.letterStrings(8, 24).next();
+        var failure = Generators.letterStrings(8, 24).next();
+        fixture.slots = failingYield(yieldFailure);
+        var ownEnvironment = fixture.environment(SupervisorEnvironment.StartGuard.open(),
+                SupervisorEnvironment.EligibilityGate.open());
+        var ownSupervisor = new WorkerSupervisor(ownEnvironment);
+        var ownEnding = new WorkerEnding(ownEnvironment, () -> false, () -> {
+        });
+        var ownRecycling = new WorkerRecycling(ownEnvironment, ownEnding, ownSupervisor::generations,
+                _ -> Optional.of(new RoleArtifact.Recycling(null, recycledBound(), null)), taskId -> tasks.facts(taskId),
+                parameters);
+        var ownCalls = new SupervisorCalls(ownSupervisor, ownEnding, ownRecycling, parameters, _ -> RoleClass.WRITER);
+        var own = started(ownSupervisor);
+        writeRunning(own);
+        ownCalls.waitOpened(own.generationId(), task, own.configurationDigest());
+        var ownPass = new SupervisionPass(ownSupervisor, ownCalls, ownEnding, ownRecycling, failingFacts(failure),
+                new AgentStartedDetector(ownEnvironment, _ -> new ProcessExecutables.Absent(), List::of, ownEnding),
+                pumps(journal("error-outside-caught")));
+
+        var thrown = assertThrows(AssertionError.class, ownPass::run,
+                "an error outside the caught types leaves the pass");
+
+        assertAll(
+                () -> assertEquals(failure, thrown.getMessage(), "the pass propagates the very failure"),
+                () -> assertFalse(ownSupervisor.generation(own.generationId()).orElseThrow().terminal(),
+                        "the generation it failed on stays as it was"));
         LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
                 RuntimeLogMessages.WARN.WORKER_IDLE_YIELD_FAILED.resolveIdentifierString());
         LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN, yieldFailure);
@@ -1332,8 +1393,22 @@ class SupervisionPassTest {
                 () -> assertFalse(recorded(zeroTool).startFailure(), "an exit without a call is no start failure"));
     }
 
+    /** @return a generated warm-recycle bound in milliseconds */
+    private static int recycledBound() {
+        return Generators.integers(1, 60_000).next();
+    }
+
+    /** @return the task activity double whose every read fails with an error outside the types the pass catches */
+    private static WorkerTaskActivity failingFacts(String message) {
+        WorkerTaskActivity mock = createMock(WorkerTaskActivity.class);
+        expect(mock.facts(anyString())).andThrow(new AssertionError(message)).anyTimes();
+        replay(mock);
+        return mock;
+    }
+
     /** @return the admission double whose claims are granted and whose read of a waiting role fails */
     private static ModelSlots failingYield(String message) {
+        // Contract: IllegalStateException is one of the failure types the pass catches and reports
         ModelSlots mock = createMock(ModelSlots.class);
         expect(mock.claim(anyString(), anyString())).andAnswer(() -> Optional.of(new ModelSlots.Lease(
                 (String) getCurrentArguments()[0], (String) getCurrentArguments()[1]))).anyTimes();
