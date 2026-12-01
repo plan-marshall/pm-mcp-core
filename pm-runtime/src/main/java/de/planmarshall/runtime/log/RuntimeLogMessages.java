@@ -1318,8 +1318,8 @@ public final class RuntimeLogMessages {
         public static final LogRecord SELF_WATCH_HEARTBEAT_LATE = LogRecordModel.builder()
                 .prefix(PREFIX)
                 .identifier(156)
-                .template("The heartbeat '%s' is late by %d ms: last stamped by thread '%s'; gaps p50 %d ms, p95 %d ms, "
-                        + "p99 %d ms over %d stamp(s); thread dump:%n%s")
+                .template("The heartbeat '%s' is late by %s ms: last stamped by thread '%s'; gaps p50 %s ms, p95 %s ms, "
+                        + "p99 %s ms over %s stamp(s); thread dump:%s")
                 .build();
     }
 

@@ -9,10 +9,13 @@
  */
 package de.planmarshall.runtime.start;
 
+import de.cuioss.tools.concurrent.RingBuffer;
 import de.cuioss.tools.concurrent.RingBufferStatistics;
+import de.cuioss.tools.concurrent.Ticker;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -34,10 +37,31 @@ import org.jspecify.annotations.Nullable;
  */
 public final class Heartbeat {
 
-    private final HeartbeatName name;
+    /** The number of gaps the statistics of a heartbeat are computed over. */
+    static final int GAP_CAPACITY = 64;
 
-    Heartbeat(HeartbeatName name) {
+    private final HeartbeatName name;
+    private final Ticker ticker;
+    private final Duration threshold;
+    private final long registeredNanos;
+    private final RingBuffer gaps = new RingBuffer(GAP_CAPACITY, TimeUnit.MILLISECONDS);
+    private long lastStampNanos = -1L;
+    private long episodes;
+    private long dumpedEpisodes = -1L;
+    private @Nullable String lastThread;
+
+    Heartbeat(HeartbeatName name, Ticker ticker, Duration threshold) {
         this.name = Objects.requireNonNull(name, "name");
+        this.ticker = Objects.requireNonNull(ticker, "ticker");
+        this.threshold = Objects.requireNonNull(threshold, "threshold");
+        registeredNanos = ticker.read();
+    }
+
+    /**
+     * @return the heartbeat this handle stamps
+     */
+    public HeartbeatName name() {
+        return name;
     }
 
     /**
@@ -45,14 +69,24 @@ public final class Heartbeat {
      * sweep.
      */
     public void stamp() {
+        synchronized (this) {
+            var now = ticker.read();
+            if (lastStampNanos >= 0L) {
+                gaps.recordMeasurement(TimeUnit.NANOSECONDS.toMillis(now - lastStampNanos));
+            }
+            lastStampNanos = now;
+            episodes++;
+            lastThread = Thread.currentThread().getName();
+        }
     }
 
     /**
      * @return the snapshot of the heartbeat: its name, the age of its last stamp and the gap statistics of its stamps
      */
     public Snapshot snapshot() {
-        return new Snapshot(name, Duration.ZERO, new RingBufferStatistics(0, Duration.ZERO, Duration.ZERO,
-                Duration.ZERO));
+        synchronized (this) {
+            return new Snapshot(name, age(), gaps.getStatistics());
+        }
     }
 
     /**
@@ -78,7 +112,9 @@ public final class Heartbeat {
      * @return the number of stamps this heartbeat has taken
      */
     long stamps() {
-        return 0L;
+        synchronized (this) {
+            return episodes;
+        }
     }
 
     /**
@@ -86,13 +122,28 @@ public final class Heartbeat {
      *         episode has been dumped
      */
     Optional<Late> check() {
-        return Optional.empty();
+        synchronized (this) {
+            var age = age();
+            if (age.compareTo(threshold) <= 0 || dumpedEpisodes == episodes) {
+                return Optional.empty();
+            }
+            dumpedEpisodes = episodes;
+            return Optional.of(new Late(new Snapshot(name, age, gaps.getStatistics()), lastThread));
+        }
     }
 
     /**
      * @return the heartbeat while its age passes the threshold, whatever its episode was already dumped
      */
-    Optional<RuntimeSelfWatch.LateHeartbeat> late() {
-        return Optional.empty();
+    synchronized Optional<RuntimeSelfWatch.LateHeartbeat> late() {
+        var age = age();
+        return age.compareTo(threshold) > 0
+                ? Optional.of(new RuntimeSelfWatch.LateHeartbeat(name, age))
+                : Optional.empty();
+    }
+
+    private Duration age() {
+        var anchor = lastStampNanos >= 0L ? lastStampNanos : registeredNanos;
+        return Duration.ofNanos(Math.max(0L, ticker.read() - anchor));
     }
 }

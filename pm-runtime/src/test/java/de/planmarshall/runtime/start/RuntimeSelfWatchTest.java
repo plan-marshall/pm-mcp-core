@@ -108,7 +108,7 @@ class RuntimeSelfWatchTest {
         assertAll(
                 () -> assertEquals(1, lateWarnings(), "one WARN must be written for the episode"),
                 () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
-                        "the heartbeat 'DRIVE_LOOP' is late by"),
+                        "The heartbeat 'DRIVE_LOOP' is late by"),
                 () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
                         "last stamped by thread 'held-drive-loop'"),
                 () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN, "holdUntil("));
@@ -162,7 +162,7 @@ class RuntimeSelfWatchTest {
         assertAll(
                 () -> assertEquals(1, lateWarnings(), "only the late drive loop must be dumped"),
                 () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
-                        "the heartbeat 'DRIVE_LOOP' is late by"),
+                        "The heartbeat 'DRIVE_LOOP' is late by"),
                 () -> assertEquals(List.of(), TestLoggerFactory.getTestHandler()
                                 .resolveLogMessagesContaining(TestLogLevel.WARN, "'PERIODIC_SWEEP'"),
                         "the sweep that stamps must not be dumped"));
