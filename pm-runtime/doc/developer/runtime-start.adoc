@@ -198,20 +198,30 @@ number fails the load, never defaults.
 interval passes the clock gap threshold of `clock-gap.properties` (30 seconds), places the span at the previous
 observation and returns the ledger of the newest 64 spans, oldest first, in memory only. The wall clock places a span;
 it never decides that the machine slept. The first reading is taken at construction, so a sleep between construction and
-the first read is kept.
+the first read is kept. A `clock_gettime` that fails after the probe keeps no span of that interval, never a thrown
+error.
 `BootTimeTicker`:: The sleep-counting clock, one foreign downcall to `clock_gettime(2)`: `CLOCK_BOOTTIME` on Linux and
 `CLOCK_MONOTONIC` on macOS, `struct timespec` as two 64-bit members. The method handle is loaded once in a static
-holder; `create()` answers empty for a platform or a C library without the clock, and the observer then keeps no span.
+holder, a Lombok `@UtilityClass` whose lookup returns an `Optional`; a linker that refuses the binding is an absent
+clock, never a failed class initialisation, and `create()` answers empty for a platform or a C library without the
+clock, so the observer then keeps no span.
 `PauseSlices`:: The attribution of a wait interval to its slices: a kept span becomes a slice with the wait reason
 `paused` and `deliberate: true`, the rest keeps the wait's own reason, and the slices are contiguous and sum to the
 interval. It is the derivation and its contract only; the wiring into the wait recorder is the metrics registry's.
 
 The detector calls the observer at each read. Its idle span is the awake time since the progress stamp the workflow
 engine writes through `ProgressAwakeClock` (the runtime's `ProgressAwakeStamps`), so a sleep is excluded and a wall-clock
-step changes nothing; without a stamp it falls back to the wall-clock idle at the scope's first sighting, less the
-observed spans overlapping `[updatedAt, sighting]`, plus the awake time since the sighting, with a per-scope anchor on
-the awake clock. A wall-clock jump alone therefore changes no stall clock, and a sleep opens no hold while a hold already
-open stays open. The assembly wires one `ProgressAwakeStamps` into the engine and the detector; a runtime that does not
+step changes nothing; without a stamp it falls back to the wall-clock idle at the scope's first sighting, less every
+kept span whose observation interval reaches into `[updatedAt, sighting]` — subtracted in full, bounded by the wall idle
+— plus the awake time since the sighting, with a per-scope anchor on the awake clock. Because a span is placed at the
+start of its observation interval, the subtraction is conservative: the fallback may mask a real stall that overlaps a
+sleep, but it never opens a false one for a sleep that begins after the last progress. The anchor closes a wall step
+after the first sighting; a wall step between the last progress and the first sighting is closed only by the stamp. A
+wall-clock jump alone therefore changes no stall clock, and a sleep opens no hold while a hold already open stays open.
+The engine stamps at `initialStatus`, `composeOperatorEvent` and `persisted()`, before the caller's transaction commits,
+so a transaction that rolls back leaves a stamp for progress that was not stored; the engine refuses a null project
+instead of keying the stamp under a value the detector cannot match. The `anchors` map and the `ProgressAwakeStamps` map
+are never pruned. The assembly wires one `ProgressAwakeStamps` into the engine and the detector; a runtime that does not
 wire it keeps the fallback. The native build of `pm-mcpd` in `plan-marshall-mcp` against
 the deployed `SNAPSHOT` is owed outside this repository: it is what shows that a native `pm-mcpd` links
 `clock_gettime` with the descriptor registered in `reachability-metadata.json`
