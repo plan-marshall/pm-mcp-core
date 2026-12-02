@@ -506,6 +506,50 @@ class JobConfinementComposerTest {
         }
 
         @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("a writer drops a write_paths entry that reaches the linked root through its target")
+        void writerDropsEntryReachingTheLinkedRoot() throws IOException {
+            var job = new JobId(jobIds(JobId.Kind.LLM).next());
+            var realProject = Files.createDirectories(systemTemp.resolve(words().next()));
+            var projectLink = Files.createSymbolicLink(project.resolve(words().next()), realProject);
+            var enrolment = ConfinementFixture.enrolment(projectLink, null,
+                    List.of(cache.toString(), realProject.toString()), Map.of(), List.of());
+
+            var confinement = new JobConfinementComposer(base, workerTemp, DEV, bus)
+                    .forJob(enrolment, job, List.of(), RoleClass.WRITER, null, false);
+
+            assertAll(
+                    () -> assertFalse(confinement.writePaths().contains(realProject),
+                            "the entry containing the real root is dropped"),
+                    () -> assertTrue(confinement.writePaths().contains(cache),
+                            "the unrelated outside-root entry is kept"));
+        }
+
+        @ParameterizedTest(name = "a {0} worker")
+        @EnumSource(value = RoleClass.class, names = {"READ_ONLY", "ZERO_TOOL"})
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("a non-writer drops a write_paths entry inside the linked root and one containing it")
+        void nonWriterDropsEntriesReachingTheLinkedRoot(RoleClass roleClass) throws IOException {
+            var job = new JobId(jobIds(JobId.Kind.LLM).next());
+            var realProject = Files.createDirectories(systemTemp.resolve(words().next()));
+            var projectLink = Files.createSymbolicLink(project.resolve(words().next()), realProject);
+            var insideRealRoot = Files.createDirectories(realProject.resolve(words().next()));
+            var enrolment = ConfinementFixture.enrolment(projectLink, null,
+                    List.of(cache.toString(), insideRealRoot.toString(), realProject.toString()), Map.of(), List.of());
+
+            var confinement = new JobConfinementComposer(base, workerTemp, DEV, bus)
+                    .forJob(enrolment, job, List.of(), roleClass, null, false);
+
+            assertAll(
+                    () -> assertFalse(confinement.writePaths().contains(insideRealRoot),
+                            "the entry inside the real root is dropped"),
+                    () -> assertFalse(confinement.writePaths().contains(realProject),
+                            "the entry containing the real root is dropped"),
+                    () -> assertTrue(confinement.writePaths().contains(cache),
+                            "the unrelated outside-root entry is kept"));
+        }
+
+        @Test
         @DisplayName("a worker job without a role class is refused")
         void withoutRoleClassRefused() {
             var job = new JobId(jobIds(JobId.Kind.LLM).next());

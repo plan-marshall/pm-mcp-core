@@ -39,7 +39,8 @@ import de.planmarshall.runtime.log.RuntimeLogMessages;
  * root of a script with its caches and, for a harness probe, its writable paths and data directory. A worker's write set follows its role class: a {@code writer} writes its plan worktree
  * and the project's {@value #PROJECT_TEMP} (only the latter without a plan worktree) and every {@code write_paths}
  * entry that does not contain the project root, a {@code read_only}, chat or {@code zero_tool} worker writes no path of the project and keeps only the
- * {@code write_paths} entries that lie outside the project root and do not contain it; every worker adds the system
+ * {@code write_paths} entries that lie outside the project root and do not contain it (both directions by the
+ * normalized and the real paths, so a link cannot smuggle the root in); every worker adds the system
  * temporary directory unless it equals or contains the project root (a project below {@code /tmp}, for example), the
  * device nodes, the sub-paths its harness profile declares writable and its own data directory. The write set never
  * contains the runtime base directory, apart from the project's daemon store and a worker's own data directory, and
@@ -243,7 +244,8 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
      * project's {@value #PROJECT_TEMP}, or only the latter without a plan worktree, and every {@code write_paths} entry
      * that does not contain the project root; a {@code read_only} or {@code zero_tool} worker writes no path of the project and keeps only the
      * {@code write_paths} entries that neither lie inside the project root nor contain it: an entry that contains the
-     * root would make the whole project writable.
+     * root would make the whole project writable. Both directions are decided by the normalized paths and by the real
+     * paths, so an entry that reaches the root through a symbolic link is dropped as well.
      *
      * @param projectRoot  the normalized project root
      * @param writePaths   the validated, normalized {@code write_paths} entries
@@ -271,13 +273,29 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
                 write.add(worktree);
             }
             write.add(projectRoot.resolve(PROJECT_TEMP));
-            writePaths.stream().filter(path -> !projectRoot.startsWith(path)).forEach(write::add);
+            writePaths.stream().filter(path -> !contains(path, projectRoot)).forEach(write::add);
         } else {
             writePaths.stream()
-                    .filter(path -> !path.startsWith(projectRoot) && !projectRoot.startsWith(path))
+                    .filter(path -> !contains(projectRoot, path) && !contains(path, projectRoot))
                     .forEach(write::add);
         }
         return write;
+    }
+
+    /**
+     * Whether {@code container} equals or contains {@code contained}, by the normalized paths and by the real paths: an
+     * entry that reaches the project root through a symbolic link counts as containing it, and a path that does not
+     * exist falls back to its normalized form.
+     *
+     * @param container the path that may contain the other
+     * @param contained the path that may lie inside
+     * @return whether {@code container} equals or contains {@code contained}
+     */
+    private static boolean contains(Path container, Path contained) {
+        var normalizedContainer = container.toAbsolutePath().normalize();
+        var normalizedContained = contained.toAbsolutePath().normalize();
+        return normalizedContained.startsWith(normalizedContainer)
+                || realPathOrNormalized(normalizedContained).startsWith(realPathOrNormalized(normalizedContainer));
     }
 
     /**
