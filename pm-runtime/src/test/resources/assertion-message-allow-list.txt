@@ -18,6 +18,9 @@ de/planmarshall/runtime/guard/OutboundCallsArchTest.java assertFalse: withReport
 de/planmarshall/runtime/guard/OutboundCallsArchTest.java assertFalse: withReport embeds the ArchUnit report body of the destination data types, which carries the rule and its details
 de/planmarshall/runtime/icon/IconSanitiserTest.java assertThrows: the message is the refusing fixture's own label, passed into the shared helper
 de/planmarshall/runtime/icon/IconSanitiserTest.java assertEquals: the message names the refusal code, so its length depends on the code
+de/planmarshall/runtime/endpoint/EndpointHarnessTest.java assertEquals: the message is the accepted answer's own detail, which carries the refusal text
+de/planmarshall/runtime/endpoint/WeightsReaderTest.java assertTrue: the message is the reading's own detail of a listing read
+de/planmarshall/runtime/endpoint/WeightsReaderTest.java assertTrue: the message is the reading's own detail of an argv probe
 de/planmarshall/runtime/testing/AssertionMessageScanTest.java fail: the message is the scanner's own failure report, built by AssertionMessages.failureMessage
 de/planmarshall/runtime/testing/AssertionMessageScanTest.java fail: the message is the ratchet's own failure report, built by AssertionMessages.growthMessage
 de/planmarshall/runtime/testing/HandWrittenDoubleScanTest.java fail: the message names the dumped entry file and the baseline to compare it with

@@ -163,7 +163,7 @@ class VerifyNotResolvePipelineTest {
 
             var refusal = refusedBeforeStageOne();
 
-            assertAll(
+            assertAll(refusal.detail(),
                     () -> assertEquals(Reason.ENROLMENT_INVALID, refusal.reason(),
                             "an unreadable sidecar is enrolment_invalid"),
                     () -> assertTrue(refusal.detail().contains("unreadable"),
