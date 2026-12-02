@@ -45,8 +45,8 @@ import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.core.store.ProjectEnrolment.ContainerEngine;
 
 /**
- * The composition of a job's confinement (PM-SEC-5): the write set of every kind but a worker holds the project root,
- * the enrolled caches, the temporary directory and the device nodes; a worker's project writes follow its role class
+ * The composition of a job's confinement (PM-SEC-5): the write set of every kind but a worker and a probe holds the
+ * project root, the enrolled caches, the temporary directory and the device nodes; a worker's project writes follow its role class
  * (a writer's plan worktree and {@code .marshall/local/temp/}, nothing of the project for a read-only or zero-tool
  * worker), and a worker leaves out a system temporary directory that equals or contains the project root; the runtime
  * base directory is denied and appears in the write set only as the project's daemon store or a worker's data
