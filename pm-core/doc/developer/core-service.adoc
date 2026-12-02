@@ -170,6 +170,15 @@ reader of the audit log drops a record whose `transaction_id` it has seen. A sin
 The records of a lock-order violation and of a tampered or insecure enrolment are appended directly, not owed: they
 changed nothing and recur with the next attempt.
 
+== The Progress Awake Clock
+
+`ProgressAwakeClock` is the seam of a scope's last progress on the runtime's awake clock: `progressed(projectId,
+scopeType, scopeId, awakeNanos)` records the reading, and `lastAwake(...)` answers an `OptionalLong`. The workflow
+engine writes it at every progress and the stall detector reads it, so the stalled hold counts awake time instead of the
+persisted wall instant. The stamp is process-local; a runtime without a wired stamp falls back to the wall instant.
+`ProgressAwakeClock.NONE` is the seam of a runtime that keeps none: it records nothing and answers `OptionalLong.empty()`,
+which is the engine's default when it is given no `progress` port.
+
 == Specification Tracing
 
 * Module structure: link:{docs}/specification/module-structure.adoc[Module Structure Specification] (`pm-core`, the

@@ -31,6 +31,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.SplittableRandom;
+import java.util.function.Supplier;
 import java.util.random.RandomGenerator;
 
 
@@ -396,6 +397,16 @@ final class EngineFixtures {
     }
 
     /**
+     * @param progress the awake-clock stamp seam the engine records a progress into
+     * @param project  the project the engine writes for
+     * @return the ports of the engine with the stamp seam and the project mounted
+     */
+    WorkflowEngine.Ports ports(ProgressAwakeClock progress, Supplier<String> project) {
+        return WorkflowEngine.Ports.builder().jobs(jobStarter).tasks(taskCreator).questions(questionReader)
+                .clock(clock).ids(ids).progress(progress).project(project).build();
+    }
+
+    /**
      * @param bindingContext the context of a call-time bind: worktree root, staging set and configuration values
      * @return the ports of the engine with the bind context mounted
      */
@@ -573,6 +584,20 @@ final class EngineFixtures {
             InstanceUnits units) {
         return WorkflowEngine.Ports.builder().jobs(jobStarter).tasks(taskCreator).questions(questionReader)
                 .clock(clock).ids(ids).composition(composition).units(units).build();
+    }
+
+    /**
+     * @param composition the instance composition port
+     * @param units       the units of a version in force
+     * @param progress    the awake-clock stamp seam the engine records a progress into
+     * @param project     the project the engine writes for
+     * @return the ports of this fixture, with the two instance ports, the stamp seam and the project mounted
+     */
+    WorkflowEngine.Ports instancePorts(InstanceComposition composition, InstanceUnits units,
+            ProgressAwakeClock progress, Supplier<String> project) {
+        return WorkflowEngine.Ports.builder().jobs(jobStarter).tasks(taskCreator).questions(questionReader)
+                .clock(clock).ids(ids).composition(composition).units(units).progress(progress).project(project)
+                .build();
     }
 
     /**

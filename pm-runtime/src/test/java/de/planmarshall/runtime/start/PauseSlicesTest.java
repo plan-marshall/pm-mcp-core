@@ -181,4 +181,37 @@ class PauseSlicesTest {
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> new WaitSlice(CI, false, -1, START), "a negative duration is refused"));
     }
+
+    @Test
+    @DisplayName("two touching spans merge into one paused slice")
+    void mergesTouchingSpans() {
+        var slices = PauseSlices.derive(START, START.plusSeconds(100), CI, false,
+                List.of(span(10, 20), span(20, 30)));
+
+        assertAll(
+                () -> assertEquals(3, slices.size(), "touching spans must split the interval in three"),
+                () -> assertEquals(new WaitSlice(PauseSlices.PAUSED, true, 20_000, START.plusSeconds(10)),
+                        slices.get(1), "touching spans must be one paused slice"),
+                () -> assertEquals(100_000, sum(slices), "the slices must sum to the interval"));
+    }
+
+    @Test
+    @DisplayName("an interval shorter than a millisecond has no slice")
+    void subMillisecondIntervalHasNoSlice() {
+        assertEquals(List.of(), PauseSlices.derive(START, START.plusNanos(500_000), CI, false, List.of()),
+                "a sub-millisecond interval must have no slice");
+    }
+
+    @Test
+    @DisplayName("sub-millisecond members truncate to the millisecond")
+    void truncatesSubMillisecondMembers() {
+        var span = new SleepSpan(START.plusSeconds(20).plusNanos(500_000), Duration.ofSeconds(30));
+
+        var slices = PauseSlices.derive(START, START.plusSeconds(100), CI, false, List.of(span));
+
+        assertAll(
+                () -> assertEquals(new WaitSlice(PauseSlices.PAUSED, true, 30_000, START.plusSeconds(20)),
+                        slices.get(1), "the start must truncate to the millisecond"),
+                () -> assertEquals(100_000, sum(slices), "the slices must sum to the interval"));
+    }
 }

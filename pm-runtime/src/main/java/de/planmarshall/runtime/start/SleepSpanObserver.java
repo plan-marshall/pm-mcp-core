@@ -65,6 +65,7 @@ public final class SleepSpanObserver {
     private final long originNanos;
     private final Deque<SleepSpan> spans = new ArrayDeque<>();
     private @Nullable Reading previous;
+    private boolean lastObservationFailed;
 
     /**
      * @param awake      the awake clock, the one that does not count while the machine sleeps
@@ -81,7 +82,11 @@ public final class SleepSpanObserver {
         this.wall = Objects.requireNonNull(wall, "wall");
         this.originNanos = awake.read();
         if (sleepClock != null) {
-            previous = new Reading(awake.read(), sleepClock.read(), wall.get());
+            try {
+                previous = new Reading(awake.read(), sleepClock.read(), wall.get());
+            } catch (IllegalStateException _) {
+                // no baseline yet; the first successful observe() establishes it
+            }
         }
     }
 
@@ -94,19 +99,36 @@ public final class SleepSpanObserver {
     public synchronized List<SleepSpan> observe() {
         var nowWall = wall.get();
         var awakeNow = awake.read();
+        lastObservationFailed = false;
         var sleep = sleepClock;
         if (sleep != null) {
-            var sleepNow = sleep.read();
+            long sleepNow;
+            try {
+                sleepNow = sleep.read();
+            } catch (IllegalStateException _) {
+                // a clock_gettime that fails after the probe is no span of this interval, never a thrown error
+                lastObservationFailed = true;
+                return List.copyOf(spans);
+            }
             var last = previous;
             if (last != null) {
                 var divergence = Duration.ofNanos((sleepNow - last.sleepNanos()) - (awakeNow - last.awakeNanos()));
                 if (divergence.compareTo(gap) > 0) {
-                    keep(new SleepSpan(last.wall(), divergence));
+                    var observedAt = nowWall.isBefore(last.wall()) ? last.wall() : nowWall;
+                    keep(new SleepSpan(last.wall(), divergence, observedAt));
                 }
             }
             previous = new Reading(awakeNow, sleepNow, nowWall);
         }
         return List.copyOf(spans);
+    }
+
+    /**
+     * @return whether the last {@link #observe()} could not read the sleep-counting clock, so its ledger omits the span
+     *         of that interval; a caller that anchors on the ledger must not anchor on such a read
+     */
+    boolean lastObservationFailed() {
+        return lastObservationFailed;
     }
 
     /**
