@@ -10,10 +10,10 @@
 package de.planmarshall.runtime.test;
 
 import java.util.List;
+import lombok.experimental.UtilityClass;
 
 import de.planmarshall.core.store.ProjectEnrolment.HostToolName;
 import de.planmarshall.runtime.job.JobRequest.HostToolCall;
-import lombok.experimental.UtilityClass;
 
 /**
  * Host tool calls for the tests of the job pipeline: the call of the enrolled host tool {@code git} with the arguments
