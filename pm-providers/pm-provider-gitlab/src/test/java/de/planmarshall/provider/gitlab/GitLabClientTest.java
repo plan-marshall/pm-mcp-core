@@ -92,7 +92,7 @@ class GitLabClientTest {
         return routing.dispatcher("/api/v4", HttpMethodMapper.GET, HttpMethodMapper.POST, HttpMethodMapper.PUT);
     }
 
-    /** @return the requests the routing answered, in arrival order */
+    /** @return the requests the routing saw, in arrival order */
     private List<RecordedRequest> requests() {
         return routing.requests();
     }

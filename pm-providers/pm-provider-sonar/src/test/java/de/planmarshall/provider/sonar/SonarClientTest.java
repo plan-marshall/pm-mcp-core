@@ -63,8 +63,9 @@ import org.junit.jupiter.params.provider.MethodSource;
  * returns that one element from its own {@code getModuleDispatcher()}.
  * <p>
  * Contract literals, kept by design: the endpoint path, the query names and their order, {@code resolved=false},
- * the page size {@code 500}; the JSON field names {@code issues}, {@code paging}, {@code pageIndex}, {@code pageSize},
- * {@code total}, {@code key}, {@code rule}, {@code severity}, {@code type}, {@code component}, {@code line},
+ * the page size {@code 500}, the lowest pull request number {@code 1} and the refused {@code 0}; the JSON field
+ * names {@code issues}, {@code paging}, {@code pageIndex}, {@code pageSize}, {@code total}, {@code key},
+ * {@code rule}, {@code severity}, {@code type}, {@code component}, {@code line},
  * {@code message}, {@code errors} and {@code msg}; the {@code Bearer} scheme and the {@code Retry-After} header; the
  * status codes; the severities and types of Sonar; the {@code :} that separates the parts of a Sonar project key.
  * Issue keys, rules, components, lines, messages, project keys, pull-request numbers, tokens and error messages are
@@ -79,6 +80,9 @@ class SonarClientTest {
     /** The path of the issue search (contract: Sonar's Web API). */
     private static final String SEARCH = "/api/issues/search";
 
+    /** Sonar's maximum page size, the wire value of the request target (contract: Sonar's Web API). */
+    private static final int MAXIMUM_PAGE_SIZE = 500;
+
     /** The answers primed per test, keyed by method and target, and the requests seen; reset before each test. */
     private final Routing routing = new Routing();
     private String token;
@@ -91,7 +95,7 @@ class SonarClientTest {
         return routing.dispatcher(SEARCH, HttpMethodMapper.GET);
     }
 
-    /** @return the requests the routing answered, in arrival order */
+    /** @return the requests the routing saw, in arrival order */
     private List<RecordedRequest> requests() {
         return routing.requests();
     }
@@ -101,8 +105,7 @@ class SonarClientTest {
         routing.reset();
         URI root = uriBuilder.build();
         token = word();
-        // contract: 1 is the lowest pull request number the client accepts
-        pullRequest = 1;
+        pullRequest = Generators.integers(2, 100_000).next();
         // a Sonar project key joins its parts with ':', which the query carries URL-encoded
         projectKey = word() + ":" + word();
         client = new SonarClient(Endpoint.of(URI.create(root.getScheme() + "://" + root.getHost() + ":"
@@ -117,7 +120,7 @@ class SonarClientTest {
     /** @return the request target of page {@code page} of the open issues of the pull request under test */
     private String target(int page) {
         return SEARCH + "?projects=" + URLEncoder.encode(projectKey, StandardCharsets.UTF_8) + "&pullRequest="
-                + pullRequest + "&resolved=false&p=" + page + "&ps=500";
+                + pullRequest + "&resolved=false&p=" + page + "&ps=" + MAXIMUM_PAGE_SIZE;
     }
 
     private void onPage(int page, MockResponse response) {
@@ -130,7 +133,7 @@ class SonarClientTest {
 
     /** @return an answer of the issue search: the issues of page {@code page} of {@code total} issues */
     private static MockResponse page(int page, int total, List<SonarIssue> issues) {
-        var body = Map.of("paging", Map.of("pageIndex", page, "pageSize", 500, "total", total),
+        var body = Map.of("paging", Map.of("pageIndex", page, "pageSize", SonarClient.PAGE_SIZE, "total", total),
                 "issues", issues.stream().map(SonarClientTest::wire).toList());
         return json(200, Json.write(body));
     }
@@ -210,11 +213,28 @@ class SonarClientTest {
         }
 
         @Test
+        @DisplayName("accepts pull request 1, the lowest number the client reads")
+        void acceptsPullRequestOne() {
+            // contract: 1 is the lowest pull request number the client accepts
+            pullRequest = 1;
+            var issues = List.of(issue(true));
+            onPage(1, page(1, issues.size(), issues));
+
+            var result = client.openIssues(projectKey, pullRequest);
+
+            assertAll("the boundary read",
+                    () -> assertEquals(issues, result.value(), "pull request 1 is read"),
+                    () -> assertEquals(target(1), requests().getFirst().getTarget(),
+                            "the request carries pullRequest=1"));
+        }
+
+        @Test
         @DisplayName("refuses no, a blank or an unusable project key and a pull request below 1")
         void refusesArguments() {
             var blank = " ".repeat(Generators.integers(0, 3).next());
             // contract: 0 is one below the lowest pull request number the client accepts
             int belowOne = 0;
+            int negative = Generators.integers(Integer.MIN_VALUE, -1).next();
 
             assertAll("the refused arguments",
                     () -> assertThrows(NullPointerException.class, () -> client.openIssues(null, pullRequest),
@@ -223,6 +243,8 @@ class SonarClientTest {
                             "a blank project key is refused"),
                     () -> assertThrows(IllegalArgumentException.class, () -> client.openIssues(projectKey, belowOne),
                             "a pull request below 1 is refused"),
+                    () -> assertThrows(IllegalArgumentException.class, () -> client.openIssues(projectKey, negative),
+                            "a negative pull request is refused"),
                     () -> assertTrue(requests().isEmpty(), "a refused read sends no request"));
         }
     }
@@ -241,7 +263,7 @@ class SonarClientTest {
             var first = List.of(issue(true));
             var second = List.of(issue(true), issue(false));
             // the paging of Sonar, not the length of the page, says whether a page follows
-            int total = 500 + Generators.integers(1, 500).next();
+            int total = SonarClient.PAGE_SIZE + Generators.integers(1, SonarClient.PAGE_SIZE).next();
             onPage(1, page(1, total, first));
             onPage(2, page(2, total, second));
 
@@ -314,7 +336,7 @@ class SonarClientTest {
         @Test
         @DisplayName("reports the failure of a later page")
         void failsOnALaterPage() {
-            int total = 500 + Generators.integers(1, 500).next();
+            int total = SonarClient.PAGE_SIZE + Generators.integers(1, SonarClient.PAGE_SIZE).next();
             onPage(1, page(1, total, List.of(issue(true))));
             onPage(2, json(500, "{}"));
 
@@ -430,14 +452,14 @@ class SonarClientTest {
 
         /** @return answers of the issue search the client cannot read, each named by what makes it unreadable */
         Stream<Arguments> unreadablePages() {
-            var paging = Map.of("pageIndex", 1, "pageSize", 500, "total", 1);
+            var paging = Map.of("pageIndex", 1, "pageSize", SonarClient.PAGE_SIZE, "total", 1);
             Map<String, Object> issue = Map.of("key", word(), "rule", word(), "severity", "MAJOR", "type", "BUG",
                     "component", word(), "message", word());
             return Stream.of(
                     Arguments.of("the JSON null literal", "null"),
                     Arguments.of("no paging", Json.write(Map.of("issues", List.of()))),
                     Arguments.of("a paging out of range",
-                            Json.write(Map.of("paging", Map.of("pageIndex", 0, "pageSize", 500, "total", 1),
+                            Json.write(Map.of("paging", Map.of("pageIndex", 0, "pageSize", SonarClient.PAGE_SIZE, "total", 1),
                                     "issues", List.of()))),
                     Arguments.of("a page size that is no whole number",
                             "{\"paging\":{\"pageIndex\":1,\"pageSize\":1.5,\"total\":1},\"issues\":[]}"),
