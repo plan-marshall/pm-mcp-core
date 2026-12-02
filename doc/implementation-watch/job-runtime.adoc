@@ -33,7 +33,11 @@ directory removal): after restart every store is consistent, and the only losses
 (`record-metrics` reports it as the divergence `row_absent_from_metrics`, never as `0`; the job record carries no
 usage), a missing ledger row (the next freshness check re-runs the build), or a missing timing sample; a task lease
 left on the ended generation is released by the recovery and the task queued again once, and the recovery removes
-the job-private directory of a settled job; no other step is re-derived and no marker file exists.
+the job-private directory of a settled job; no other step is re-derived and no marker file exists. The slot release is
+no longer an open part of this item: a stop between the fate and the release is repaired by the leases step of the next
+recovery, which releases the model slot and the build slot of the ended job on the evidence of the record and hands the
+record `slot_released` over again under the same `transaction_id` (`LeaseRecoveryStepTest`,
+`RecoveryStepsKilledRuntimeIT`, link:../implementation-watch/store-schemas.adoc#PM-WATCH-STORE-63[PM-WATCH-STORE-63]).
 Source:: design review.
 
 == Subprocess Lifecycle & Process-Group Isolation

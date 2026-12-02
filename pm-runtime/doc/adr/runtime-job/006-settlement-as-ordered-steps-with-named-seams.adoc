@@ -53,9 +53,10 @@ Alternatives not recorded.
   `Slots.NONE` in the recovery until slots exist).
 * The jobs part of the recovery in this runtime skips every settled job, so it does not release the slot of a job
   whose fate is recorded and whose slot release did not run (a crash after the fate and before the release, or a
-  failed `SLOT_RELEASE`). That release is the part of
-  link:../../../../doc/implementation-watch/job-runtime.adoc#PM-WATCH-JOB-23[PM-WATCH-JOB-23] that stays open; the
-  watch item and the specification are unchanged.
+  failed `SLOT_RELEASE`). The leases step of the same recovery releases that slot on the evidence of the record, at the
+  next start and with the audit record `slot_released`, which closes the slot-release part of
+  link:../../../../doc/implementation-watch/job-runtime.adoc#PM-WATCH-JOB-23[PM-WATCH-JOB-23]
+  (link:../runtime-start/024-release-of-a-slot-on-the-end-fate.adoc[ADR runtime-start/024]).
 
 == Source
 

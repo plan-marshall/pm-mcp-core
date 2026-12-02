@@ -25,6 +25,7 @@ import java.time.Instant;
 import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -37,11 +38,13 @@ import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.store.AtomicStoreFile;
 import de.planmarshall.core.store.HolderInstance;
+import de.planmarshall.core.store.JobRecord.Fate;
 import de.planmarshall.core.store.LeaseOwner;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.ModelSlotStore;
 import de.planmarshall.core.store.ModelSlotStore.Form;
 import de.planmarshall.core.store.ModelSlotStore.Lease;
+import de.planmarshall.core.store.ModelSlotStore.Waiting;
 import de.planmarshall.core.store.ModelSlotStore.WorkerClass;
 import de.planmarshall.core.store.ScopeType;
 import de.planmarshall.runtime.launch.ModelSlotScheduler.Admission;
@@ -238,6 +241,99 @@ class ModelSlotSchedulerTest {
                     () -> assertEquals(jobId(1), admitted.lease().jobId(), "the new worker holds the reaped slot"),
                     () -> assertEquals(List.of(admitted.lease()), store.snapshot().slots(),
                             "the dead runtime's lease is gone"));
+        }
+    }
+
+    @Nested
+    @DisplayName("the release on the end fate")
+    class EndFateRelease {
+
+        /** @return the slot of a worker whose runtime is gone, in the shape of a stopped runtime's document */
+        private Lease deadSlot(String planId, int job) {
+            return new Lease(new LeaseOwner(project, ScopeType.PLAN, planId,
+                            new HolderInstance(Integer.MAX_VALUE - 1, now), null), jobId(job), "writer",
+                    WorkerClass.WRITER, Form.FRESH, planId, now, null);
+        }
+
+        private void hold(Lease... leases) {
+            store.update(document -> new ModelSlotStore.Revision<>(
+                    new ModelSlotStore.Document(List.of(leases), document.waiting()), Boolean.TRUE));
+        }
+
+        /** Appends a worker that waits for a slot of its own plan to the document of the store. */
+        private void waitFor(String planId, int job) {
+            var waiting = Waiting.builder().owner(owner(planId)).jobId(jobId(job)).role("writer")
+                    .workerClass(WorkerClass.WRITER).form(Form.FRESH).planId(planId).enqueuedAt(now).build();
+            store.update(document -> new ModelSlotStore.Revision<>(
+                    new ModelSlotStore.Document(document.slots(), List.of(waiting)), waiting));
+        }
+
+        @Test
+        @DisplayName("releases the slot of the ended job and reports it as released by the evidence")
+        void releasesOnTheEvidence() {
+            var scheduler = scheduler(2);
+            var ended = deadSlot(plan, 170);
+            hold(ended);
+
+            var release = scheduler.releaseEnded(project, _ -> Optional.of(Fate.KILLED));
+
+            assertAll(
+                    () -> assertEquals(List.of(ended), release.released(),
+                            "the slot of the ended job must be reported released"),
+                    () -> assertEquals(List.of(), release.admitted(), "no worker waited for the slot"),
+                    () -> assertEquals(List.of(), store.snapshot().slots(), "the slot must be gone"),
+                    () -> assertEquals(List.of(), store.snapshot().waiting(), "no waiting worker is admitted"));
+        }
+
+        @Test
+        @DisplayName("keeps the slot of a job that has not ended and reaps nothing")
+        void keepsWithoutEvidence() {
+            var scheduler = scheduler(2);
+            var running = deadSlot(plan, 171);
+            hold(running);
+
+            var release = scheduler.releaseEnded(project, _ -> Optional.empty());
+
+            assertAll(
+                    () -> assertEquals(List.of(), release.released(), "no slot is released without evidence"),
+                    () -> assertEquals(List.of(running), store.snapshot().slots(),
+                            "the slot of a dead holder stays under the release"));
+        }
+
+        @Test
+        @DisplayName("admits the waiting workers the freed room makes room for")
+        void admitsTheWaitingWorkers() {
+            var scheduler = scheduler(1);
+            hold(deadSlot(plan, 172));
+            waitFor(otherPlan, 1);
+
+            var release = scheduler.releaseEnded(project, _ -> Optional.of(Fate.SUCCEEDED));
+
+            assertAll(
+                    () -> assertEquals(1, release.released().size(), "one slot is released"),
+                    () -> assertEquals(List.of(jobId(1)),
+                            release.admitted().stream().map(Lease::jobId).toList(),
+                            "the waiting worker is admitted in the same transaction"),
+                    () -> assertEquals(List.of(otherPlan), store.snapshot().slots().stream().map(Lease::planId)
+                            .toList(), "the admitted worker holds the freed slot"));
+        }
+
+        @Test
+        @DisplayName("judges the slots of the given project only")
+        void judgesOneProjectOnly() {
+            var scheduler = scheduler(2);
+            var other = new Lease(new LeaseOwner(project + "-other", ScopeType.PLAN, plan,
+                            new HolderInstance(Integer.MAX_VALUE - 1, now), null), jobId(173), "writer",
+                    WorkerClass.WRITER, Form.FRESH, plan, now, null);
+            hold(other);
+
+            var release = scheduler.releaseEnded(project, _ -> Optional.of(Fate.SUCCEEDED));
+
+            assertAll(
+                    () -> assertEquals(List.of(), release.released(),
+                            "the slot of another project is not released"),
+                    () -> assertEquals(List.of(other), store.snapshot().slots(),
+                            "the slot of another project stays"));
         }
     }
 
