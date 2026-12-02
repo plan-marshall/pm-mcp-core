@@ -10,8 +10,9 @@
 
 /**
  * The typed generators of the {@code pm-runtime} test artifact (PLAN-V2-107), beside the {@code TestBases} the
- * assembly already reuses: one {@link de.cuioss.test.generator.TypedGenerator TypedGenerator} per runtime type that
- * the assembly's tests build by hand, and the
+ * assembly already reuses: eleven {@link de.cuioss.test.generator.TypedGenerator TypedGenerator} factories — words and
+ * short words, plan, project, job, queue-task and question ids, SHA-256 digests, HMAC keys and the exit codes of a
+ * failed process — and the
  * {@link de.planmarshall.runtime.testing.generators.RuntimeGenerators} factory that registers them in one place.
  * <p>
  * The package lives in the test source tree, so it is published with the {@code tests} classifier only. The fakes of

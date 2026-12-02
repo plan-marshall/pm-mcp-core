@@ -15,7 +15,9 @@ scanner, PLAN-V2-217)
 `pm-provider-git:tests`); amended 2026-11-15 by operator decision (PLAN-V2-103: the shared assertion-message scanner);
 amended 2026-11-29 by PLAN-V2-204 for the operator's decision of 2026-11-28 (the shared routing helper and the
 mockwebserver test dependency of `pm-core`); amended 2026-12-01 by PLAN-V2-217 for the operator's decision of the same
-day (the allow-list ratchet of the scanner).
+day (the allow-list ratchet of the scanner); corrected 2026-12-02 by PLAN-V2-206 (the artifacts' contents stated as they
+are: the eleven runtime generator factories, and the `cui-test-generator` dependency a consumer of `pm-runtime:tests`
+needs for `TestBases`).
 
 == Context
 
@@ -105,16 +107,23 @@ methods for the `pm-core` and `pm-workflow` holders.
 
 * A module that adds a generator publishes it with its own artifact; the artifact must be built by `verify` and
   deployed with the `SNAPSHOT`, so a consumer needs no local build of the producer.
-* The five generator artifacts package only their generator package: the `test-jar` goal's `includes` narrows the artifact
-  to it, so a module's own test classes, fixtures and fakes are not published. `pm-core:tests` adds the assertion-message
-  scanner of PLAN-V2-103 and the routing helper of PLAN-V2-204 to the artifact beside the generator package and
-  `SchemaResource`; the scan's own controls (`AssertionMessagesTest`) and the helper's test (`RoutingTest`) stay
-  unpublished, because the `*Test` exclusion removes them. `pm-runtime:tests` keeps its
-  whole test scope, because the assembly already consumes `TestBases` and the fakes there; the generator package joins
-  it.
+* The five generator artifacts (`pm-core`, `pm-provider-http`, `pm-provider-ci`, `pm-provider-git` and
+  `pm-workflow`) package only their generator package: the `test-jar` goal's `includes` narrows each artifact to
+  `de.planmarshall.<module>.testing.generators`, so a module's own test classes, fixtures and fakes are not published.
+  The two provider artifacts of PLAN-V2-92 follow that narrowing from their first day, and every later addition names
+  its own path in the `includes` rather than widening the artifact: `pm-core:tests` adds `SchemaResource`
+  (link:016-schemas-are-files-of-the-implementing-module.adoc[ADR 016]), the assertion-message scanner of PLAN-V2-103,
+  its allow-list ratchet of PLAN-V2-217 and the routing helper of PLAN-V2-204 beside the generator package; the scan's
+  own controls (`AssertionMessagesTest`) and the helper's test (`RoutingTest`) stay unpublished, because the `*Test`
+  exclusion removes them. `pm-runtime:tests` is the exception that keeps its whole test scope, because the assembly
+  already consumes `TestBases` and the fakes there; its generator package joins it.
   PLAN-V2-106 started the replacement of the hand-written fakes by EasyMock doubles; PLAN-V2-136 completed it and keeps
   `FakeBus`, `FakeSecretService` and `FakePmExec` as the closed list of ADR
   link:026-the-kept-hand-written-test-doubles-are-a-closed-list.adoc[026] (corrected 2026-11-14, PR #416).
+* A consumer of `pm-runtime:tests` declares `de.cuioss.test:cui-test-generator` in its own test scope: `TestBases`
+  draws the random suffix of its directory names from `Generators`, and a test scope is not inherited through a test
+  JAR. Without it `TestBases.create(String)` fails with a missing class. `pm-runtime/README.adoc` states the same for
+  the assembly `plan-marshall-mcp`, the only consumer of the artifact.
 * In this plan `pm-workflow` and `pm-runtime` declare `pm-core:tests` and consume it, and `pm-provider-github` and
   `pm-provider-gitlab` declare `pm-provider-http:tests` and consume it for the endpoint of their mock server.
   `pm-provider-sonar` may consume the shared-HTTP artifact but builds no shared-HTTP type by hand in its own tests, so
@@ -151,4 +160,5 @@ shared assertion-message scanner is the operator's decision of 2026-11-15 (optio
 to it), implemented by the pull request of PLAN-V2-103; its allow-list ratchet is the operator's decision of 2026-12-01
 (the D4(a) ask-at-refine question of PLAN-V2-217, answer "add it here"), implemented by that plan's pull request. The
 dependency rules are those of `CLAUDE.md` §
-Dependency Rules and the Module Structure Specification; the generator framework is `cui-test-generator` (R20).
+Dependency Rules and the Module Structure Specification; the generator framework is `cui-test-generator` (R20). The
+contents and the consumer dependency are corrected by the pull request of PLAN-V2-206.
