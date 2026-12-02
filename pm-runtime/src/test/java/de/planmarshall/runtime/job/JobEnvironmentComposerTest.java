@@ -18,6 +18,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
@@ -27,6 +29,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -54,6 +58,12 @@ class JobEnvironmentComposerTest {
 
     @TempDir
     Path base;
+
+    @TempDir
+    Path project;
+
+    @TempDir
+    Path systemTemp;
 
     private Path toolDirectory;
 
@@ -264,6 +274,64 @@ class JobEnvironmentComposerTest {
 
                 assertEquals(systemTemp.toString(), environment.get("TMPDIR"),
                         "a non-writer's TMPDIR stays the system temp");
+            }
+        }
+
+        @Nested
+        @DisplayName("of a layout whose system temp is reached through a symlink")
+        class SymlinkedSystemTemp {
+
+            /** @return the environment of a worker of the given enrolment and role class */
+            private Map<String, String> workerEnvironment(ProjectEnrolment enrolment, JobId job, RoleClass roleClass) {
+                return new JobEnvironmentComposer(base, systemTemp).ofWorker(enrolment, job, Map.of(), null, null, null,
+                        roleClass);
+            }
+
+            private ProjectEnrolment enrolment(Path root) {
+                return ConfinementFixture.enrolment(root, null, List.of(), Map.of(),
+                        List.of(ConfinementFixture.tool(toolDirectory.resolve("git").toString())));
+            }
+
+            // contract literal: the project temp directory .marshall/local/temp below the project root
+            @Test
+            @EnabledOnOs({OS.LINUX, OS.MAC})
+            @DisplayName("a writer's TMPDIR is its project temp when the root is reached through a link")
+            void writerOfLinkedRootUsesProjectTemp() throws IOException {
+                var realProject = Files.createDirectories(systemTemp.resolve(words().next()));
+                var linkedRoot = Files.createSymbolicLink(project.resolve(words().next()), realProject);
+                var enrolment = enrolment(linkedRoot);
+                var job = new JobId(jobIds(JobId.Kind.LLM).next());
+                var projectTemp = linkedRoot.toAbsolutePath().normalize().resolve(".marshall/local/temp");
+
+                var writer = workerEnvironment(enrolment, job, RoleClass.WRITER);
+                var readOnly = workerEnvironment(enrolment, job, RoleClass.READ_ONLY);
+
+                assertAll(
+                        () -> assertEquals(projectTemp.toString(), writer.get("TMPDIR"),
+                                "a writer's TMPDIR is its project temp"),
+                        () -> assertEquals(systemTemp.toString(), readOnly.get("TMPDIR"),
+                                "a read-only worker keeps the system temp"));
+            }
+
+            @Test
+            @EnabledOnOs({OS.LINUX, OS.MAC})
+            @DisplayName("a writer's TMPDIR is its project temp when the system temp is a link")
+            void writerOfLinkedSystemTempUsesProjectTemp() throws IOException {
+                var realProject = Files.createDirectories(systemTemp.resolve(words().next()));
+                var linkedTemp = Files.createSymbolicLink(project.resolve(words().next()), systemTemp);
+                var enrolment = enrolment(realProject);
+                var job = new JobId(jobIds(JobId.Kind.LLM).next());
+                var projectTemp = realProject.toAbsolutePath().normalize().resolve(".marshall/local/temp");
+
+                var composer = new JobEnvironmentComposer(base, linkedTemp);
+                var writer = composer.ofWorker(enrolment, job, Map.of(), null, null, null, RoleClass.WRITER);
+                var readOnly = composer.ofWorker(enrolment, job, Map.of(), null, null, null, RoleClass.READ_ONLY);
+
+                assertAll(
+                        () -> assertEquals(projectTemp.toString(), writer.get("TMPDIR"),
+                                "a writer's TMPDIR is its project temp"),
+                        () -> assertEquals(linkedTemp.toString(), readOnly.get("TMPDIR"),
+                                "a read-only worker keeps the system temp"));
             }
         }
     }
