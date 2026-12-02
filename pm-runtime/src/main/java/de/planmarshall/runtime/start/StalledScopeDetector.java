@@ -231,7 +231,8 @@ public final class StalledScopeDetector {
      * Detects whether the scope is stalled and keeps the episode.
      *
      * @param view what the caller knows about the scope
-     * @param now  the instant of the read
+     * @param now  the wall instant of the read, used only at the scope's first sighting to derive the fallback
+     *             anchor; a further read of the same episode counts awake time from the anchor, not from {@code now}
      * @return the hold, when the scope is stalled, with the idle span of this read
      */
     public synchronized Activity detect(View view, Instant now) {
@@ -246,6 +247,12 @@ public final class StalledScopeDetector {
             anchors.remove(key);
             release(key);
             return new Activity(null);
+        }
+        if (observer.lastObservationFailed()) {
+            // an eligible scope keeps its open episode, but a read that could not see the sleep clock must neither
+            // open a hold nor anchor an incomplete baseline
+            var episode = stalled.get(key);
+            return new Activity(episode == null ? null : episode.hold());
         }
         var idleSeconds = idleSeconds(key, view.projectId(), status, now, spans);
         if (idleSeconds < THRESHOLD.toSeconds()) {
@@ -287,13 +294,17 @@ public final class StalledScopeDetector {
     }
 
     /**
-     * The idle span of the scope on awake time: the wall-clock idle at the scope's first sighting, less the observed
-     * sleep spans overlapping {@code [updatedAt, sighting]}, plus the awake time since the sighting
+     * The idle span of the scope on awake time: the wall-clock idle at the scope's first sighting, less every observed
+     * sleep span whose observation interval reaches into {@code [updatedAt, sighting]} (subtracted in full, bounded by
+     * the wall idle), plus the awake time since the sighting
      * (doc/specification/runtime-lifecycle/02-plan-pause-and-stalled-plans.adoc, Clock Gap). The anchor is kept per
      * scope and replaced when the scope moved on, and it is dropped when the scope becomes non-stallable (paused, in an
      * operator wait, ended), so a later episode re-derives its baseline; the wall clock only locates the first sighting
      * and the persisted instant, it never decides that the machine slept. The overlap is fixed at the sighting, so a
-     * span that drops out of the observer's bounded ledger never un-subtracts itself while the anchor lives.
+     * span that drops out of the observer's bounded ledger never un-subtracts itself while the anchor lives. Because a
+     * kept span is placed at the start of its observation interval, the subtraction is conservative: the fallback may
+     * mask a real stall the same observation interval covers, but it never opens a false one for a sleep that begins
+     * after the last progress.
      */
     private long idleSeconds(String key, String projectId, WorkflowStatus status, Instant now, List<SleepSpan> spans) {
         var awakeNow = observer.awakeNanos();
@@ -311,18 +322,20 @@ public final class StalledScopeDetector {
                         Duration.between(status.updatedAt(), now).toNanos(),
                         overlapNanos(spans, status.updatedAt(), now)));
         var awakeSince = Math.max(0L, awakeNow - anchor.awakeNanos());
-        var idleNanos = anchor.wallIdleNanos() - anchor.sleepNanos() + awakeSince;
+        var sleepNanos = Math.min(anchor.wallIdleNanos(), anchor.sleepNanos());
+        var idleNanos = anchor.wallIdleNanos() - sleepNanos + awakeSince;
         return Duration.ofNanos(Math.max(0L, idleNanos)).toSeconds();
     }
 
-    /** @return the part of the kept spans that lies inside {@code [from, to]}, in nanoseconds */
+    /**
+     * @return the part of the kept spans that the fallback subtracts from {@code [from, to]}, in nanoseconds: a span
+     *         whose whole observation interval {@code [start, observedAt]} reaches into the window is subtracted in full
+     */
     private static long overlapNanos(List<SleepSpan> spans, Instant from, Instant to) {
         long total = 0;
         for (var span : spans) {
-            var start = span.start().isBefore(from) ? from : span.start();
-            var end = span.end().isAfter(to) ? to : span.end();
-            if (end.isAfter(start)) {
-                total += Duration.between(start, end).toNanos();
+            if (span.start().isBefore(to) && span.observedAt().isAfter(from)) {
+                total += span.duration().toNanos();
             }
         }
         return total;
@@ -372,7 +385,7 @@ public final class StalledScopeDetector {
      * @param updatedAt     the persisted instant of the last transition or task progress
      * @param awakeNanos    the awake clock at the first sighting
      * @param wallIdleNanos the wall-clock idle at the first sighting
-     * @param sleepNanos    the part of that idle the observed sleep spans covered
+     * @param sleepNanos    the sum of the whole kept-span durations of that sighting, capped by the wall idle at use
      */
     @Builder
     private record AwakeAnchor(Instant updatedAt, long awakeNanos, long wallIdleNanos, long sleepNanos) {

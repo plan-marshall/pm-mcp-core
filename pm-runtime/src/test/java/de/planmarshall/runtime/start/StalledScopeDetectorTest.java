@@ -26,6 +26,7 @@ import de.cuioss.tools.concurrent.Ticker;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.lang.reflect.RecordComponent;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -1003,5 +1004,215 @@ class StalledScopeDetectorTest {
         assertAll(
                 () -> assertNotNull(activity.hold(), "the wall fallback must hold the scope"),
                 () -> assertEquals(1, records.size(), "the wall fallback must write one record"));
+    }
+
+    @Test
+    @DisplayName("a sleep that begins after the last progress and before the first sighting opens no hold")
+    void shouldNotHoldASleepThatStartsAfterTheLastProgress() {
+        var detector = detector();
+        var progressedAt = LAST_PROGRESS.plusSeconds(15 * 60);
+        var status = plan().updatedAt(progressedAt).build();
+        sleep.addAndGet(Duration.ofSeconds(8 * 3_600L + 16 * 60).toNanos());
+
+        var activity = detector.detect(View.of(PROJECT, status), LAST_PROGRESS.plusSeconds(8 * 3_600L + 16 * 60),
+                Duration.ofMinutes(16).toNanos());
+
+        assertAll(
+                () -> assertNull(activity.hold(), "a sleep before the first sighting must not hold"),
+                () -> assertEquals(0, activity.needsOperator(), "the sleep must need no operator"),
+                () -> assertEquals(List.of(), records, "the sleep must write no plan_stalled record"));
+    }
+
+    @Test
+    @DisplayName("the same idle span without a sleep holds the scope")
+    void shouldHoldTheSameIdleSpanWithoutASleep() {
+        var detector = detector();
+        var progressedAt = LAST_PROGRESS.plusSeconds(15 * 60);
+        var status = plan().updatedAt(progressedAt).build();
+
+        var activity = detector.detect(View.of(PROJECT, status), LAST_PROGRESS.plusSeconds(8 * 3_600L + 16 * 60),
+                Duration.ofSeconds(8 * 3_600L + 16 * 60).toNanos());
+
+        assertAll(
+                () -> assertNotNull(activity.hold(), "an awake idle must hold the scope"),
+                () -> assertEquals(28_860L, activity.hold().idleSeconds(),
+                        "the awake idle must be the whole wall idle"));
+    }
+
+    @Test
+    @DisplayName("the fallback subtracts a whole sleep span that begins after the last progress")
+    void shouldSubtractTheWholeSpanOnTheFallbackPath() {
+        var detector = detector();
+        var progressedAt = LAST_PROGRESS.plusSeconds(15 * 60);
+        var status = plan().updatedAt(progressedAt).build();
+        var asleepAt = LAST_PROGRESS.plusSeconds(8 * 3_600L + 16 * 60);
+        sleep.addAndGet(Duration.ofSeconds(8 * 3_600L + 16 * 60).toNanos());
+
+        var asleep = detector.detect(View.of(PROJECT, status), asleepAt, Duration.ofMinutes(16).toNanos());
+        var awakeAt = asleepAt.plusSeconds(600);
+        var held = detector.detect(View.of(PROJECT, status), awakeAt,
+                Duration.ofMinutes(16).plusSeconds(600).toNanos());
+
+        assertAll(
+                () -> assertNull(asleep.hold(), "the 60-second residual must not hold"),
+                () -> assertNotNull(held.hold(), "the residual plus awake time must hold"),
+                () -> assertEquals(660L, held.hold().idleSeconds(),
+                        "the whole span must leave sixty awake seconds"));
+    }
+
+    @Test
+    @DisplayName("a forward wall step before the first sighting is counted as idle")
+    void shouldCountAForwardWallStepBeforeTheFirstSighting() {
+        var detector = detector();
+
+        var activity = detector.detect(View.of(PROJECT, plan().build()), LAST_PROGRESS.plusSeconds(3_600));
+
+        assertAll(
+                () -> assertNotNull(activity.hold(), "a forward step must be counted as idle"),
+                () -> assertEquals(3_600L, activity.hold().idleSeconds(),
+                        "the forward step must be the whole wall idle"));
+    }
+
+    @Test
+    @DisplayName("a backward wall step before the first sighting opens no hold")
+    void shouldNotHoldABackwardWallStepBeforeTheFirstSighting() {
+        var detector = detector();
+
+        var activity = detector.detect(View.of(PROJECT, plan().build()), LAST_PROGRESS.minusSeconds(3_600));
+
+        assertNull(activity.hold(), "a backward step must not open a hold");
+    }
+
+    @Test
+    @DisplayName("a span inside the window is subtracted at the first sighting after the wake")
+    void shouldSubtractASpanInsideTheWindowAtTheFirstSighting() {
+        var detector = detector();
+        var status = plan().updatedAt(LAST_PROGRESS.minusSeconds(600)).build();
+        sleep.addAndGet(Duration.ofSeconds(3_600 + 600).toNanos());
+
+        var activity = detector.detect(View.of(PROJECT, status), LAST_PROGRESS.plusSeconds(3_600 + 600),
+                Duration.ofSeconds(600).toNanos());
+
+        assertAll(
+                () -> assertNotNull(activity.hold(), "the awake part must still hold"),
+                () -> assertEquals(1_200L, activity.hold().idleSeconds(),
+                        "the inside span must be subtracted in full"));
+    }
+
+    @Test
+    @DisplayName("a sleep shorter than the gap after the last progress opens no hold")
+    void shouldNotHoldASleepShorterThanTheGapAfterTheProgress() {
+        var detector = detector();
+        var status = plan().updatedAt(LAST_PROGRESS.plusSeconds(2 * 3_600L)).build();
+        sleep.addAndGet(Duration.ofSeconds(2 * 3_600L + 21 * 60).toNanos());
+
+        var activity = detector.detect(View.of(PROJECT, status), LAST_PROGRESS.plusSeconds(2 * 3_600L + 21 * 60),
+                Duration.ofSeconds(2 * 3_600L + 60).toNanos());
+
+        assertAll(
+                () -> assertNull(activity.hold(), "a sleep after the progress must not hold"),
+                () -> assertEquals(List.of(), records, "the sleep must write no record"));
+    }
+
+    @Test
+    @DisplayName("an over-long span is capped at the wall idle so awake time still holds")
+    void shouldCapTheSpanAtTheWallIdle() {
+        var detector = detector();
+        var status = plan().updatedAt(LAST_PROGRESS.plusSeconds(5 * 60)).build();
+        sleep.addAndGet(Duration.ofSeconds(360).toNanos());
+        var first = detector.detect(View.of(PROJECT, status), LAST_PROGRESS.plusSeconds(6 * 60),
+                Duration.ofSeconds(60).toNanos());
+        var later = detector.detect(View.of(PROJECT, status), LAST_PROGRESS.plusSeconds(6 * 60 + 700),
+                Duration.ofSeconds(60 + 700).toNanos());
+
+        assertAll(
+                () -> assertNull(first.hold(), "the one-minute wall idle must not hold"),
+                () -> assertNotNull(later.hold(), "the awake time after the cap must hold"),
+                () -> assertEquals(700L, later.hold().idleSeconds(), "the cap must leave the awake time"));
+    }
+
+    @Test
+    @DisplayName("a failed sleep-clock read opens no hold and the next good read subtracts the sleep")
+    void shouldNotAnchorOnAFailedSleepClockRead() {
+        Ticker sleepTicker = createMock(Ticker.class);
+        expect(sleepTicker.read()).andReturn(0L);
+        expect(sleepTicker.read()).andThrow(new IllegalStateException("clock_gettime refused"));
+        expect(sleepTicker.read()).andAnswer(sleep::get).anyTimes();
+        replay(sleepTicker);
+        Ticker awakeTicker = createMock(Ticker.class);
+        expect(awakeTicker.read()).andAnswer(awake::get).anyTimes();
+        replay(awakeTicker);
+        var observer = new SleepSpanObserver(awakeTicker, sleepTicker, SleepSpanObserver.THRESHOLD, wall::get);
+        var detector = new Detector(records::add, port(), observer, new ProgressAwakeStamps());
+        var progressedAt = LAST_PROGRESS.plusSeconds(15 * 60);
+        var status = plan().updatedAt(progressedAt).build();
+        var sighting = LAST_PROGRESS.plusSeconds(8 * 3_600L + 16 * 60);
+
+        var failed = detector.detect(View.of(PROJECT, status), sighting, Duration.ofMinutes(16).toNanos());
+        sleep.addAndGet(Duration.ofSeconds(8 * 3_600L + 16 * 60).toNanos());
+        var good = detector.detect(View.of(PROJECT, status), sighting, Duration.ofMinutes(16).toNanos());
+
+        assertAll(
+                () -> assertNull(failed.hold(), "a failed read must open no hold"),
+                () -> assertNull(good.hold(), "the next good read must subtract the whole sleep"),
+                () -> assertEquals(List.of(), records, "neither read must write a record"),
+                () -> assertEquals(List.of(), opened, "neither read must open a hold"));
+    }
+
+    @Test
+    @DisplayName("a paused scope releases its hold even when the sleep-clock read fails")
+    void shouldReleaseAnIneligibleScopeOnAFailedRead() {
+        Ticker sleepTicker = createMock(Ticker.class);
+        expect(sleepTicker.read()).andReturn(0L);
+        expect(sleepTicker.read()).andReturn(0L);
+        expect(sleepTicker.read()).andThrow(new IllegalStateException("clock_gettime refused"));
+        expect(sleepTicker.read()).andReturn(0L).anyTimes();
+        replay(sleepTicker);
+        Ticker awakeTicker = createMock(Ticker.class);
+        expect(awakeTicker.read()).andAnswer(awake::get).anyTimes();
+        replay(awakeTicker);
+        var observer = new SleepSpanObserver(awakeTicker, sleepTicker, SleepSpanObserver.THRESHOLD, wall::get);
+        var detector = new Detector(records::add, port(), observer, new ProgressAwakeStamps());
+        var idle = overThreshold();
+        detector.detect(View.of(PROJECT, plan().build()), LAST_PROGRESS.plusSeconds(idle));
+
+        var failed = detector.detect(new View(PROJECT, plan().build(), true, false, false, false),
+                LAST_PROGRESS.plusSeconds(idle + span()));
+
+        assertAll(
+                () -> assertEquals(1, records.size(), "the first read must open the hold"),
+                () -> assertNull(failed.hold(), "the paused scope must release on a failed read"),
+                () -> assertEquals(1, released.size(), "the paused scope must release once"));
+    }
+
+    @Test
+    @DisplayName("a stamp older than the observer's lifetime is ignored")
+    void shouldIgnoreAStampOlderThanTheLifetime() {
+        var stamps = new ProgressAwakeStamps();
+        var detector = new Detector(records::add, port(), observer(), stamps);
+        var idle = overThreshold();
+        stamps.progressed(PROJECT, JournalScopeType.PLAN, PLAN_ID, -1L);
+
+        var activity = detector.detect(View.of(PROJECT, plan().build()), LAST_PROGRESS.plusSeconds(idle));
+
+        assertAll(
+                () -> assertNotNull(activity.hold(), "the wall fallback must hold the scope"),
+                () -> assertEquals(idle, activity.hold().idleSeconds(), "the stale stamp must not count"),
+                () -> assertEquals(1, records.size(), "the stale stamp must write one record"));
+    }
+
+    @Test
+    @DisplayName("the two- and three-argument constructors build a detector that detects")
+    void shouldConstructWithThePublicConvenienceConstructors() {
+        var twoArgument = new StalledScopeDetector(records::add, port());
+        var threeArgument = new StalledScopeDetector(records::add, port(), observer());
+        var now = LAST_PROGRESS.plusSeconds(overThreshold());
+
+        var fromTwo = twoArgument.detect(View.of(PROJECT, plan().build()), now);
+        var fromThree = threeArgument.detect(View.of(PROJECT, plan().build()), now);
+
+        assertAll(
+                () -> assertNotNull(fromTwo.hold(), "the two-argument constructor must detect"),
+                () -> assertNotNull(fromThree.hold(), "the three-argument constructor must detect"));
     }
 }

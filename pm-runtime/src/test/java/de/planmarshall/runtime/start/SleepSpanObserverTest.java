@@ -13,6 +13,7 @@ import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -149,6 +150,47 @@ class SleepSpanObserverTest {
     }
 
     @Test
+    @DisplayName("a clock read that fails after the probe keeps no span and throws nothing")
+    void treatsAFailedClockReadAsNoSpan() {
+        Ticker awakeTicker = createMock(Ticker.class);
+        expect(awakeTicker.read()).andAnswer(awake::get).anyTimes();
+        replay(awakeTicker);
+        Ticker sleepTicker = createMock(Ticker.class);
+        expect(sleepTicker.read()).andReturn(0L);
+        expect(sleepTicker.read()).andThrow(new IllegalStateException("clock_gettime refused"));
+        replay(sleepTicker);
+        var observer = new SleepSpanObserver(awakeTicker, sleepTicker, Duration.ofSeconds(THRESHOLD_SECONDS),
+                wall::get);
+
+        var spans = observer.observe();
+
+        assertAll(
+                () -> assertEquals(List.of(), spans, "a failed clock read must keep no span"),
+                () -> assertTrue(observer.lastObservationFailed(), "the failed read must be reported"));
+    }
+
+    @Test
+    @DisplayName("a clock that fails at construction leaves no baseline and throws nothing")
+    void treatsAFailedConstructTimeReadAsNoBaseline() {
+        Ticker sleepTicker = createMock(Ticker.class);
+        expect(sleepTicker.read()).andThrow(new IllegalStateException("clock_gettime refused")).anyTimes();
+        replay(sleepTicker);
+        var observer = new SleepSpanObserver(awakeTicker(), sleepTicker, Duration.ofSeconds(THRESHOLD_SECONDS),
+                wall::get);
+
+        assertDoesNotThrow(observer::observe, "a failing clock must never throw");
+    }
+
+    @Test
+    @DisplayName("the awake lifetime is the awake time the observer witnessed since construction")
+    void reportsTheAwakeLifetime() {
+        var observer = observer(sleepTicker());
+        awake.addAndGet(5 * SECOND);
+
+        assertEquals(5 * SECOND, observer.awakeLifetimeNanos(), "the lifetime must be the witnessed awake time");
+    }
+
+    @Test
     @DisplayName("the ledger keeps the newest 64 spans, oldest first")
     void keepsABoundedLedger() {
         var observer = observer(sleepTicker());
@@ -164,6 +206,24 @@ class SleepSpanObserverTest {
                 () -> assertEquals(SleepSpanObserver.MAX_SPANS, spans.size(), "the ledger must be bounded"),
                 () -> assertTrue(spans.getFirst().end().isBefore(spans.getLast().end()),
                         "the spans must be time-ordered"));
+    }
+
+    @Test
+    @DisplayName("the bounded ledger drops the oldest span")
+    void dropsTheOldestSpan() {
+        var observer = observer(sleepTicker());
+        observer.observe();
+        for (int index = 0; index < SleepSpanObserver.MAX_SPANS + 1; index++) {
+            sleep.addAndGet(31 * SECOND);
+            wall.set(Instant.EPOCH.plusSeconds((index + 1) * 31L));
+            observer.observe();
+        }
+
+        var spans = observer.observe();
+        assertAll(
+                () -> assertEquals(SleepSpanObserver.MAX_SPANS, spans.size(), "the ledger must be bounded"),
+                () -> assertEquals(Instant.EPOCH.plusSeconds(31), spans.getFirst().start(),
+                        "the oldest span must be dropped"));
     }
 
     @Test
@@ -200,5 +260,40 @@ class SleepSpanObserverTest {
 
         assertThrows(NullPointerException.class, () -> new SleepSpan(null, duration),
                 "a span without a start must be refused");
+    }
+
+    @Test
+    @DisplayName("a sleep span without an observation instant is refused")
+    void refusesASpanWithoutAnObservation() {
+        var duration = Duration.ofSeconds(1);
+
+        assertThrows(NullPointerException.class, () -> new SleepSpan(Instant.EPOCH, duration, null),
+                "a span without an observation must be refused");
+    }
+
+    @Test
+    @DisplayName("a sleep span observed before it starts is refused")
+    void refusesASpanObservedBeforeItsStart() {
+        var duration = Duration.ofSeconds(1);
+        var observedAt = Instant.EPOCH.minusSeconds(1);
+
+        assertThrows(IllegalArgumentException.class, () -> new SleepSpan(Instant.EPOCH, duration, observedAt),
+                "a span observed before its start must be refused");
+    }
+
+    @Test
+    @DisplayName("a kept span across a backward wall step clamps its observation to the start")
+    void clampsTheObservationOfABackwardWallStep() {
+        var observer = observer(sleepTicker());
+        observer.observe();
+        sleep.addAndGet(31 * SECOND);
+        wall.set(Instant.EPOCH.minusSeconds(3_600));
+
+        var spans = observer.observe();
+
+        assertAll(
+                () -> assertEquals(1, spans.size(), "the divergence must still keep one span"),
+                () -> assertEquals(spans.getFirst().start(), spans.getFirst().observedAt(),
+                        "a backward step must clamp the observation to the start"));
     }
 }

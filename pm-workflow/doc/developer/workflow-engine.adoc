@@ -31,10 +31,15 @@ _Requirements: link:{docs}/Requirements.adoc#PM-IMPL-5[PM-IMPL-5], link:{docs}/R
 callable sub-workflows, the `WorkflowValidator`, the `PrimitiveRegistry`, a `ParameterBinder` that binds the
 parameter record of a primitive from the status, and the `Ports` record (`JobStarter`, `QueueTaskCreator`,
 `QuestionRecordReader`, `WorkflowClock`, the `RandomGenerator` `ids` the engine draws the command and correlation ids
-from, the optional `InputBindingContext` of a call's bind, and the optional `InstanceComposition` and `InstanceUnits` of
-a plan instance). Its operations are `start`, `advance` (with and without an event, each also
+from, the optional `InputBindingContext` of a call's bind, the optional `InstanceComposition` and `InstanceUnits` of
+a plan instance, the optional `ProgressAwakeClock` `progress` and the optional `Supplier<String>` `project`). Its
+operations are `start`, `advance` (with and without an event, each also
 in a form that writes the new status into a `ScopeTransaction`), `composeOperatorEvent`, `restingWait`, `stepOut`, `raise` and
-`unwindToFallback`.
+`unwindToFallback`. `Ports.progress` records each progress on the runtime's awake clock and `Ports.project` names the
+project the stamp is keyed by; the engine stamps at `initialStatus`, `composeOperatorEvent` and `persisted()`, before the
+caller's transaction commits, and refuses a null project rather than keying a stamp the detector cannot match
+(link:../../../pm-core/doc/developer/core-service.adoc#_the_progress_awake_clock[`core.service` § The Progress Awake
+Clock]).
 `InputBindingContext`:: The port of the bind: the worktree root a path is confined against, the scope's staging set of
 paths, and the configuration value by key (for an `input_fallback`). The engine keeps no filesystem and no
 configuration of its own; the assembly supplies the port, and an engine without one binds only the literal values
