@@ -161,7 +161,7 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
      * {@code ~/.plan-marshall/} for every kind. A job of every kind but a worker and a probe writes the project root
      * and every {@code write_paths} entry; a probe composes its own set ({@link #forProbe}) and does not reach this
      * method. A worker's project writes follow its role class: a {@code writer} writes its plan worktree and
-     * worktree and {@code <root>/}{@value #PROJECT_TEMP}, or only the latter without a plan worktree, and every
+     * {@code <root>/}{@value #PROJECT_TEMP}, or only the latter without a plan worktree, and every
      * {@code write_paths} entry that does not contain the project root; a {@code read_only} or {@code zero_tool} worker
      * writes no path of the project and keeps only the {@code write_paths} entries outside the project root. Every kind
      * writes the system temporary directory, except a worker when that directory equals or contains the project root.

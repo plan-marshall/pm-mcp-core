@@ -75,7 +75,7 @@ Enforcement is not claimed here: on a platform whose launcher applies no ruleset
 == Source
 
 * Amended by: PLAN-V2-226 `worker-write-set-closeout-of-193` — the system temporary directory and the probe set in
-  the Decision (the temporary directory leaves a worker whose project root lies under it).
+  the Decision (the temporary directory leaves the write set of a worker whose project root lies under it).
 * Work package: PLAN-27 `job-confinement-and-environment`
 * link:../../../../doc/specification/job-runtime/02-confinement-and-environment.adoc[Job Runtime § Linux Filesystem Confinement, Build Daemons, Container Engine, Session Bus, Probe Jobs, Worker Egress Proxy, Job Environment]
 * link:../../developer/runtime-job.adoc#_confinement_and_environment[Job Runtime Developer Guide § Confinement and Job Environment]
