@@ -57,10 +57,22 @@ public final class StalledScopeDetector {
      * The stalled threshold, read from {@link #LIMITS} when the class loads
      * (doc/specification/timeouts/02-runtime-leases-operator-web.adoc, Stalled Threshold).
      */
-    public static final Duration THRESHOLD = Duration.ofSeconds(LimitProperties.read(LIMITS, THRESHOLD_KEY));
+    public static final Duration THRESHOLD = threshold(LIMITS);
 
     /** The report and event name of a hold that ended by itself. */
     public static final String HOLD_RELEASED = "plan.hold_released";
+
+    /**
+     * Reads the stalled threshold of a limits resource. It initialises {@link #THRESHOLD} and is the one production
+     * seam the threshold test needs: a class that is loaded under an alternate resource therefore carries that
+     * resource's value, and a constant that stops following the resource fails the test.
+     *
+     * @param resource the absolute classpath resource that holds the limit
+     * @return the threshold of that resource
+     */
+    static Duration threshold(String resource) {
+        return Duration.ofSeconds(LimitProperties.read(resource, THRESHOLD_KEY));
+    }
 
     /** The phases a scope ends in; a scope that ended can never be stalled. */
     private static final Set<String> TERMINAL_PHASES = Set.of("completed", "aborted");
