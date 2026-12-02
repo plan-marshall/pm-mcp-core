@@ -34,7 +34,10 @@ values that depend on both (the daemon store, the worker's data directory, the j
   _Amendment (PLAN-V2-193)_: a worker's write set is no longer the project root and its `write_paths`; it follows the
   worker's role class (a `writer` writes its plan worktree and `.marshall/local/temp/`, a `read_only`, chat or
   `zero_tool` worker no path of the project), see
-  link:020-the-worker-write-set-follows-the-role-class.adoc[ADR 020].
+  link:020-the-worker-write-set-follows-the-role-class.adoc[ADR 020]. The system temporary directory is in the write
+  set of every job but a worker whose project root lies under it (a `writer` then writes
+  `.marshall/local/temp/`, a non-writer no writable temporary location), and a probe composes its own set: the system
+  temporary directory, the device nodes and, for a script, its checkout root and caches.
 * `SubprocessJobRunner` composes the confinement for every job and probe it launches and passes it through
   `PmExecLauncher.Launch`. A caller that supplies none keeps today's behaviour (`JobConfinement.none()`).
 * `JobEnvironmentComposer` composes the environment of a job kind from the enrolment and runtime values, and the

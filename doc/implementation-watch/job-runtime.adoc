@@ -225,7 +225,8 @@ Guard:: On Linux with Landlock, a job fixture of project A writes into the enrol
 `<PM_MCP_BASE>` (an enrolment file and a machine-store file), and each write fails with a permission error; positive
 control: the same job writes into its own project root, one of its worktrees, `.marshall/local/temp/`, a declared
 toolchain cache, and `/tmp`, and each write succeeds, apart from a worker of a project whose root lies under the
-system temporary directory, which is refused `/tmp` and writes `<root>/.marshall/local/temp/` instead; for a worker
+system temporary directory, which is refused `/tmp` (a `writer` then writes `<root>/.marshall/local/temp/` instead);
+for a worker
 (kind `llm`) additionally the harness sub-paths
 its harness profile declares (`headless.writable_paths`: login or credential file, caches, session directory)
 succeed, while its own job-private directory `<PM_MCP_BASE>/run/jobs/<job_id>/` (which it can only read, apart from
