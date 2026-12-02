@@ -24,6 +24,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -47,19 +48,30 @@ class ServiceManagerTest {
     private static final String LABEL = "de.planmarshall.mcpd";
     private static final String UNIT = "pm-mcpd.service";
 
-    private final long uid = Generators.integers(500, 60_000).next();
-    private final String user = Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+    private long uid;
+    private String user;
     // Fixture paths: where launchd and systemd keep the per-user unit
-    private final Path launchAgent = Path.of("/Users/" + user + "/Library/LaunchAgents/" + LABEL + ".plist");
-    private final Path systemdUnit = Path.of("/home/" + user + "/.config/systemd/user/" + UNIT);
-    private final String output = Generators.letterStrings(3, 40).next();
+    private Path launchAgent;
+    private Path systemdUnit;
+    private String output;
 
-    private final List<String> bootout = List.of("launchctl", "bootout", "gui/" + uid + "/" + LABEL);
-    private final List<String> bootstrap = List.of("launchctl", "bootstrap", "gui/" + uid, launchAgent.toString());
+    private List<String> bootout;
+    private List<String> bootstrap;
     private static final List<String> DAEMON_RELOAD = List.of("systemctl", "--user", "daemon-reload");
     private static final List<String> ENABLE = List.of("systemctl", "--user", "enable", "--now", UNIT);
     private static final List<String> DISABLE = List.of("systemctl", "--user", "disable", UNIT);
     private static final List<String> STOP = List.of("systemctl", "--user", "stop", UNIT);
+
+    @BeforeEach
+    void draw() {
+        uid = Generators.integers(500, 60_000).next();
+        user = Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+        launchAgent = Path.of("/Users/" + user + "/Library/LaunchAgents/" + LABEL + ".plist");
+        systemdUnit = Path.of("/home/" + user + "/.config/systemd/user/" + UNIT);
+        output = Generators.letterStrings(3, 40).next();
+        bootout = List.of("launchctl", "bootout", "gui/" + uid + "/" + LABEL);
+        bootstrap = List.of("launchctl", "bootstrap", "gui/" + uid, launchAgent.toString());
+    }
 
     /** @return a generated failing exit code that is none of the given ones */
     private static int failingExitCode(Set<Integer> excluded) {

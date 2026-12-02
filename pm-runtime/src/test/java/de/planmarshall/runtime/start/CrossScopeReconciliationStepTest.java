@@ -9,7 +9,6 @@
  */
 package de.planmarshall.runtime.start;
 
-import static de.planmarshall.runtime.start.RecoveryStepFixtures.COPY_RULE;
 import static de.planmarshall.runtime.start.RecoveryStepFixtures.PROJECT_A;
 import static de.planmarshall.runtime.start.RecoveryStepFixtures.STORE;
 import static org.easymock.EasyMock.newCapture;
@@ -130,10 +129,11 @@ class CrossScopeReconciliationStepTest {
             RecoveryStepFixtures.replace(transaction, authoritative, content, auditSink, null);
         }
 
-        var outcome = step(new CopyReconciler(authoritative, derived, calls)).run(PROJECT_A);
+        var reconciler = new CopyReconciler(authoritative, derived, calls);
+        var outcome = step(reconciler).run(PROJECT_A);
 
         assertAll(
-                () -> assertEquals(new Outcome.Done("1 reconciliations applied: " + COPY_RULE + " in "
+                () -> assertEquals(new Outcome.Done("1 reconciliations applied: " + reconciler.rule() + " in "
                         + derived.resolve(STORE)), outcome, "the outcome must name the reconciliation"),
                 () -> assertEquals(List.of(RECONCILED), AuditSinkDoubles.eventNames(auditEvents),
                         "one reconciled record must reach the sink"));

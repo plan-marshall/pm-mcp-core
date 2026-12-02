@@ -46,6 +46,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -81,13 +82,14 @@ import de.planmarshall.runtime.test.AuditSinkDoubles;
  * The outcome texts the tests compare are the specified report format of the step, contract literals.
  */
 @EnableGeneratorController
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @DisplayName("Jobs part of the recovery step JOBS_AND_WORKERS")
 class JobRecoveryStepTest {
 
-    /** The boot of the system, generated once for the class, since the rules of the method source read it. */
-    private static final Instant BOOT = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 1_900_000_000L).next());
-    private static final Instant CREATED_AT = BOOT.plus(Duration.ofMinutes(Generators.integers(1, 600).next()));
-    private static final Instant NOW = CREATED_AT.plus(Duration.ofMinutes(Generators.integers(1, 600).next()));
+    /** The boot of the system: drawn per test, so a failing boundary row replays under the reported seed. */
+    private Instant boot;
+    private Instant createdAt;
+    private Instant now;
     private static final String RUNTIME_RESTART = JobRecoveryStep.RUNTIME_RESTART;
     /** Contract literal: the minimal worker description of a job record. */
     private static final String WORKER = "{}";
@@ -107,6 +109,9 @@ class JobRecoveryStepTest {
 
     @BeforeEach
     void createStore() {
+        boot = boot();
+        createdAt = boot.plus(Duration.ofMinutes(Generators.integers(1, 600).next()));
+        now = createdAt.plus(Duration.ofMinutes(Generators.integers(1, 600).next()));
         lockManager = new FileLockManager(AuditSinkDoubles.capturing());
         store = JobRecordStore.ofProject(base, PROJECT_A);
         signals = new RecordingSignals();
@@ -152,8 +157,19 @@ class JobRecoveryStepTest {
 
     private JobRecoveryStep step(AuditSink sink, JobRecoveryStep.Slots slots) {
         return new JobRecoveryStep(base, lockManager,
-                new JobRecoveryStep.Signalling(signals, new TerminationProtocol(signals)), sink, BOOT, slots,
-                Clock.fixed(NOW, ZoneOffset.UTC));
+                new JobRecoveryStep.Signalling(signals, new TerminationProtocol(signals)), sink, boot, slots,
+                Clock.fixed(now, ZoneOffset.UTC));
+    }
+
+    private JobRecoveryStep stepAt(Instant bootAt) {
+        return new JobRecoveryStep(base, lockManager,
+                new JobRecoveryStep.Signalling(signals, new TerminationProtocol(signals)), audit, bootAt,
+                JobRecoveryStep.Slots.NONE, Clock.fixed(bootAt, ZoneOffset.UTC));
+    }
+
+    /** @return a generated boot instant */
+    private static Instant boot() {
+        return Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 1_900_000_000L).next());
     }
 
     private JobRecoveryStep step() {
@@ -186,11 +202,11 @@ class JobRecoveryStepTest {
         return processJob(jobId, plan);
     }
 
-    private static JobRecord.JobRecordBuilder processJob(JobId jobId, Scope scope) {
+    private JobRecord.JobRecordBuilder processJob(JobId jobId, Scope scope) {
         return JobRecord.builder().jobId(jobId).execution(Execution.PROCESS).scope(scope)
                 .budgetKey("maven:" + name()).budgetSeconds(Generators.integers(300, 3_600).next())
                 .budgetDerivation(new BudgetDerivation(BudgetDerivation.Kind.FLOOR_DEFAULT, null))
-                .argvDigest(hex(64)).confinement(Confinement.UNAVAILABLE).createdAt(CREATED_AT)
+                .argvDigest(hex(64)).confinement(Confinement.UNAVAILABLE).createdAt(createdAt)
                 .clampedValues(List.of());
     }
 
@@ -234,8 +250,13 @@ class JobRecoveryStepTest {
     }
 
     /** @return a generated instant of this boot, after the boot of the system */
-    private static Instant afterBoot() {
-        return BOOT.plusSeconds(Generators.integers(1, 3_600).next());
+    private Instant afterBoot() {
+        return afterBoot(boot);
+    }
+
+    /** @return a generated instant after the given boot of the system */
+    private static Instant afterBoot(Instant bootAt) {
+        return bootAt.plusSeconds(Generators.integers(1, 3_600).next());
     }
 
     /** @return the PID of the test's own process: a real PID whose start instant the process table answers */
@@ -259,12 +280,12 @@ class JobRecoveryStepTest {
         return store.read(job.jobId()).orElseThrow();
     }
 
-    private static void assertKilled(JobRecord settled, String signal) {
+    private void assertKilled(JobRecord settled, String signal) {
         assertAll(
                 () -> assertEquals(Status.ENDED, settled.status(), "the settled job must have ended"),
                 () -> assertEquals(Fate.KILLED, settled.fate(), "the settled job must be recorded killed"),
                 () -> assertEquals(4, settled.outcomeRow(), "outcome row 4 of the specification"),
-                () -> assertEquals(NOW, settled.endedAt(), "the job must end at the instant of the step"),
+                () -> assertEquals(now, settled.endedAt(), "the job must end at the instant of the step"),
                 () -> assertNull(settled.childWallMs(), "a killed job records no child wall time"),
                 () -> assertEquals(signal, settled.signal(), "the job must record the signal of its end"));
     }
@@ -305,7 +326,7 @@ class JobRecoveryStepTest {
         @DisplayName("rule (b): a job spawned before the boot of the system is settled without a signal")
         void spawnedBeforeBoot() {
             // One second before the boot is the contract edge of "before boot".
-            var job = postSpawn(pid(), BOOT.minusSeconds(1));
+            var job = postSpawn(pid(), boot.minusSeconds(1));
 
             step().run(PROJECT_A);
 
@@ -453,34 +474,36 @@ class JobRecoveryStepTest {
         }
     }
 
-    static Stream<Arguments> firstMatchingRule() {
+    Stream<Arguments> firstMatchingRule() {
+        var bootAt = boot();
         return Stream.of(
-                Arguments.of("queued", Status.QUEUED, Execution.PROCESS, null, null, JobRecoveryStep.Rule.QUEUED),
-                Arguments.of("in-process", Status.RUNNING, Execution.IN_PROCESS, null, null,
+                Arguments.of("queued", Status.QUEUED, Execution.PROCESS, null, null, bootAt,
+                        JobRecoveryStep.Rule.QUEUED),
+                Arguments.of("in-process", Status.RUNNING, Execution.IN_PROCESS, null, null, bootAt,
                         JobRecoveryStep.Rule.IN_PROCESS),
                 // Contract: the row one second below the boot instant is the boundary that decides BEFORE_BOOT
                 Arguments.of("before boot with PID", Status.RUNNING, Execution.PROCESS, pid(),
-                        BOOT.minusSeconds(1), JobRecoveryStep.Rule.BEFORE_BOOT),
-                Arguments.of("after boot without PID", Status.RUNNING, Execution.PROCESS, null, null,
+                        bootAt.minusSeconds(1), bootAt, JobRecoveryStep.Rule.BEFORE_BOOT),
+                Arguments.of("after boot without PID", Status.RUNNING, Execution.PROCESS, null, null, bootAt,
                         JobRecoveryStep.Rule.UNIDENTIFIABLE),
-                Arguments.of("spawned at the boot instant", Status.RUNNING, Execution.PROCESS, unownedPid(), BOOT,
-                        JobRecoveryStep.Rule.PROBED),
+                Arguments.of("spawned at the boot instant", Status.RUNNING, Execution.PROCESS, unownedPid(), bootAt,
+                        bootAt, JobRecoveryStep.Rule.PROBED),
                 Arguments.of("a PID no process owns any more", Status.RUNNING, Execution.PROCESS, unownedPid(),
-                        afterBoot(), JobRecoveryStep.Rule.PROBED));
+                        afterBoot(bootAt), bootAt, JobRecoveryStep.Rule.PROBED));
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("firstMatchingRule")
     @DisplayName("the first matching rule of the specification settles a job")
     void firstMatchingRuleSettles(String name, Status status, Execution execution, Long pid, Instant spawnedAt,
-            JobRecoveryStep.Rule expected) {
+            Instant bootAt, JobRecoveryStep.Rule expected) {
         var draft = processJob(buildJobId()).status(status).execution(execution).pid(pid)
                 .processStartedAt(spawnedAt).spawnedAt(spawnedAt);
         if (execution == Execution.IN_PROCESS) {
             draft.argvDigest(null).confinement(Confinement.NOT_APPLICABLE);
         }
 
-        assertEquals(expected, step().rule(draft.build()), "the first matching rule must settle the job");
+        assertEquals(expected, stepAt(bootAt).rule(draft.build()), "the first matching rule must settle the job");
     }
 
     @Nested

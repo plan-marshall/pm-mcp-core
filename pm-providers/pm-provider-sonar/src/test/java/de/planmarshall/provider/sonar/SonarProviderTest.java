@@ -12,8 +12,6 @@ package de.planmarshall.provider.sonar;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.junit.EnableGeneratorController;
-
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -22,7 +20,6 @@ import org.junit.jupiter.api.Test;
  * name the provider registry and the configuration address it by, and the pattern {@code [a-z][a-z0-9_]*} is the
  * identifier grammar every provider id follows.
  */
-@EnableGeneratorController
 @DisplayName("SonarProvider")
 class SonarProviderTest {
 

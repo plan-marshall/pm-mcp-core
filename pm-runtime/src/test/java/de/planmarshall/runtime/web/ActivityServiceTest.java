@@ -22,6 +22,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.stream.IntStream;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -42,8 +43,14 @@ import de.planmarshall.runtime.lock.FileLockManager;
 @DisplayName("Activity service")
 class ActivityServiceTest {
 
-    private final String task = taskId();
-    private final Instant at = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 2_000_000_000L).next());
+    private String task;
+    private Instant at;
+
+    @BeforeEach
+    void draw() {
+        task = taskId();
+        at = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 2_000_000_000L).next());
+    }
 
     /** @return a generated queue task id of the form {@code qt-} and 16 lower-case hex digits */
     private static String taskId() {

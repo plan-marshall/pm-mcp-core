@@ -16,7 +16,6 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -39,7 +38,6 @@ import de.planmarshall.runtime.test.TestBases;
  * The mode and marker are the protocol with the child ({@link RuntimeChildProcess}), the token length is the specified
  * form of the token, and the provider leases come generated from {@link ProviderLeaseStores}.
  */
-@EnableGeneratorController
 @Timeout(value = 120, unit = TimeUnit.SECONDS)
 @DisplayName("Runtime drain with a killed runtime")
 class RuntimeDrainKilledRuntimeIT {

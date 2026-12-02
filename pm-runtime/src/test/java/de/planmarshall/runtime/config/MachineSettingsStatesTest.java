@@ -74,11 +74,13 @@ class MachineSettingsStatesTest {
     private Capture<AuditEvent> captured;
     private MachineSettingsStates settings;
 
-    private final long revision = Generators.longs(1, 1_000_000).next();
-    private final String secret = Generators.letterStrings(24, 48).next();
+    private long revision;
+    private String secret;
 
     @BeforeEach
     void createStates() {
+        revision = Generators.longs(1, 1_000_000).next();
+        secret = Generators.letterStrings(24, 48).next();
         captured = newCapture(CaptureType.ALL);
         configuration = new MachineConfigurationStore(MachineConfigurationStore.file(base), new TestLocks());
         consentStore = new ConsentStore(ConsentStore.file(base), new TestLocks(),

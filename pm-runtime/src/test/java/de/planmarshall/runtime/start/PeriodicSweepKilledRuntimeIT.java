@@ -73,11 +73,11 @@ class PeriodicSweepKilledRuntimeIT {
     @TempDir
     Path base;
 
-    private final Instant now = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 2_000_000_000L).next());
-    private final Clock clock = Clock.fixed(now, ZoneOffset.UTC);
+    private Instant now;
+    private Clock clock;
     private final Set<EntryId> drawn = new HashSet<>();
-    private final EntryId openEntry = entryId();
-    private final EntryId residue = entryId();
+    private EntryId openEntry;
+    private EntryId residue;
     private final Capture<AuditEvent> auditEvents = newCapture(CaptureType.ALL);
     private final AuditSink auditSink = AuditSinkDoubles.capturing(auditEvents);
 
@@ -87,6 +87,10 @@ class PeriodicSweepKilledRuntimeIT {
 
     @BeforeEach
     void createWorkspace() throws IOException {
+        now = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 2_000_000_000L).next());
+        clock = Clock.fixed(now, ZoneOffset.UTC);
+        openEntry = entryId();
+        residue = entryId();
         lockManager = new FileLockManager(auditSink);
         workspace = JournalScope.workspace(base, RecoveryStepFixtures.PROJECT_A);
         Files.createDirectories(workspace.journalFile().getParent());

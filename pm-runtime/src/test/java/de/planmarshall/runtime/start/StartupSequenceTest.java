@@ -112,12 +112,18 @@ class StartupSequenceTest {
     @DisplayName("step 4, bounded verification")
     class BoundedVerification {
 
-        private final String diagnostic = Generators.letterStrings(10, 60).next();
+        private String diagnostic;
 
-        private final long firstBrokenLine = Generators.longs(1, 100_000).next();
+        private long firstBrokenLine;
 
-        private final AuditChainVerification.Outcome.Broken linkBroken =
-                AuditChainVerification.Outcome.Broken.linkBroken(firstBrokenLine, diagnostic);
+        private AuditChainVerification.Outcome.Broken linkBroken;
+
+        @BeforeEach
+        void draw() {
+            diagnostic = Generators.letterStrings(10, 60).next();
+            firstBrokenLine = Generators.longs(1, 100_000).next();
+            linkBroken = AuditChainVerification.Outcome.Broken.linkBroken(firstBrokenLine, diagnostic);
+        }
 
         @Test
         @DisplayName("a broken link appends exactly one audit_chain_broken record with reason, line and principal and the start goes on")

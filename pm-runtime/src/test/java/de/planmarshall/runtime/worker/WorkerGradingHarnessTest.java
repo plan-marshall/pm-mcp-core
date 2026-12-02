@@ -70,7 +70,7 @@ import de.planmarshall.runtime.log.RuntimeLogMessages;
 class WorkerGradingHarnessTest {
 
     /** The submitted answer of the scripted task; generated test data. */
-    private static final String ANSWER = Generators.letterStrings(6, 20).next();
+    private String submittedAnswer;
 
     private static final String FIRST = "review-code/first";
     private static final String SECOND = "review-code/second";
@@ -87,9 +87,10 @@ class WorkerGradingHarnessTest {
 
     @BeforeEach
     void setUp() throws IOException {
+        submittedAnswer = Generators.letterStrings(6, 20).next();
         fixture = new SupervisorTestFixture(base);
         outcome = Optional.of(new GradingHarness.Result.Submitted(
-                new GradingHarness.GradedAnswer(ANSWER, TokenTotal.measured(120), 40)));
+                new GradingHarness.GradedAnswer(submittedAnswer, TokenTotal.measured(120), 40)));
         offers = createMock(ItemTaskOffers.class);
         expect(offers.offer(anyObject(ItemTaskOffers.Task.class))).andAnswer(() -> {
             tasks.add((ItemTaskOffers.Task) getCurrentArguments()[0]);
@@ -411,7 +412,7 @@ class WorkerGradingHarnessTest {
 
         assertAll(
                 () -> assertTrue(answer.isPresent(), "the answer survives a failed release"),
-                () -> assertEquals(ANSWER,
+                () -> assertEquals(submittedAnswer,
                         ((GradingHarness.Result.Submitted) answer.orElseThrow()).answer().answer(),
                         "the submitted answer stands"));
         LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,

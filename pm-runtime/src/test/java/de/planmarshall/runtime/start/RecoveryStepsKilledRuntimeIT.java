@@ -79,7 +79,7 @@ class RecoveryStepsKilledRuntimeIT {
     /** Contract literal: the wire name of the audit record of an applied reconciliation. */
     private static final String RECONCILED = "cross_scope_reconciled";
 
-    private final Instant now = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 2_000_000_000L).next());
+    private Instant now;
     private final KilledRuntimeFixture fixture = new KilledRuntimeFixture();
     private final Capture<AuditEvent> auditEvents = newCapture(CaptureType.ALL);
     private final AuditSink auditSink = AuditSinkDoubles.capturing(auditEvents);
@@ -89,6 +89,7 @@ class RecoveryStepsKilledRuntimeIT {
 
     @BeforeEach
     void createBase() throws IOException {
+        now = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 2_000_000_000L).next());
         // A fixture argument, the prefix of the base directory, not test data
         base = Files.createDirectory(TestBases.create("pms"));
         lockManager = new FileLockManager(auditSink);

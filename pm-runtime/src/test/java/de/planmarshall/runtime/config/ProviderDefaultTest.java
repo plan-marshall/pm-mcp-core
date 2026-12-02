@@ -21,6 +21,7 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -35,8 +36,14 @@ import org.junit.jupiter.api.Test;
 @DisplayName("Provider default")
 class ProviderDefaultTest {
 
-    private final Instant at = Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
-    private final String credentialKey = Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+    private Instant at;
+    private String credentialKey;
+
+    @BeforeEach
+    void draw() {
+        at = Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
+        credentialKey = Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+    }
 
     private VerificationResult passed() {
         return new VerificationResult(true, at, List.of(new VerificationResult.Check("origin", true)));

@@ -64,8 +64,7 @@ final class RecoveryStepFixtures {
     /** The store each scope writes, relative to its path base; a fixture path shared with the child JVM. */
     static final String STORE = "state.json";
 
-    /** The name of the reconciliation rule of {@link CopyReconciler}, generated once per JVM. */
-    static final String COPY_RULE = "copy-" + Generators.letterStrings(3, 12).next();
+    /** The name of the reconciliation rule of {@link CopyReconciler}, drawn when the reconciler is built. */
 
     private RecoveryStepFixtures() {
     }
@@ -201,8 +200,23 @@ final class RecoveryStepFixtures {
      * @param derived       the scope derived from it
      * @param calls         where each call is recorded
      */
-    record CopyReconciler(JournalScope authoritative, JournalScope derived, List<String> calls)
-            implements CrossScopeReconciler {
+    static final class CopyReconciler implements CrossScopeReconciler {
+
+        private final JournalScope authoritative;
+        private final JournalScope derived;
+        private final List<String> calls;
+        private final String rule = "copy-" + Generators.letterStrings(3, 12).next();
+
+        CopyReconciler(JournalScope authoritative, JournalScope derived, List<String> calls) {
+            this.authoritative = authoritative;
+            this.derived = derived;
+            this.calls = calls;
+        }
+
+        /** @return the name of the reconciliation rule this reconciler reports */
+        String rule() {
+            return rule;
+        }
 
         @Override
         public List<Reconciliation> reconcile(LockManager lockManager, AuditSink auditSink) {
@@ -220,7 +234,7 @@ final class RecoveryStepFixtures {
                 if (Arrays.equals(source, read(derived.resolve(STORE)))) {
                     return List.of();
                 }
-                var reconciliation = new Reconciliation(COPY_RULE, derived.resolve(STORE).toString());
+                var reconciliation = new Reconciliation(rule, derived.resolve(STORE).toString());
                 replace(transaction, derived, source, auditSink, reconciliation);
                 return List.of(reconciliation);
             }

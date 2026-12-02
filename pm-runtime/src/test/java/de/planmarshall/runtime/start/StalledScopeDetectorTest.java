@@ -40,8 +40,10 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -83,16 +85,16 @@ import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
  * messages are generated.
  */
 @EnableGeneratorController
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @DisplayName("Stalled scope detector")
 class StalledScopeDetectorTest {
 
     /** The specified stalled threshold in seconds; the boundary cases of the idle span are counted from it. */
     private static final long THRESHOLD = 600;
-    private static final Instant LAST_PROGRESS =
-            Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 2_000_000_000L).next());
-    private static final String PROJECT = "project-" + name();
-    private static final String PLAN_ID = "plan-" + name();
-    private static final String EPIC_ID = "epic-" + name();
+    private Instant lastProgress;
+    private String project;
+    private String planId;
+    private String epicId;
     /** Fixture: the state a plan rests in; any state that awaits no event serves. */
     private static final String STATE = "execute.review";
 
@@ -100,10 +102,26 @@ class StalledScopeDetectorTest {
     private final List<StalledHold> opened = new ArrayList<>();
     private final List<StalledHold> released = new ArrayList<>();
     private final List<String> reports = new ArrayList<>();
-    private final String failure = Generators.letterStrings(3, 40).next();
+    private String failure;
     private final AtomicLong awake = new AtomicLong();
     private final AtomicLong sleep = new AtomicLong();
-    private final AtomicReference<Instant> wall = new AtomicReference<>(LAST_PROGRESS);
+    private final AtomicReference<Instant> wall = new AtomicReference<>();
+
+    @BeforeEach
+    void draw() {
+        records.clear();
+        opened.clear();
+        released.clear();
+        reports.clear();
+        awake.set(0L);
+        sleep.set(0L);
+        lastProgress = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 2_000_000_000L).next());
+        project = "project-" + name();
+        planId = "plan-" + name();
+        epicId = "epic-" + name();
+        failure = Generators.letterStrings(3, 40).next();
+        wall.set(lastProgress);
+    }
 
     private static String name() {
         return Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
@@ -189,16 +207,29 @@ class StalledScopeDetectorTest {
         }
     }
 
-    /** @return the status of a plan that rests in a state and made no progress since {@link #LAST_PROGRESS} */
-    private static WorkflowStatus.WorkflowStatusBuilder plan() {
-        return status(JournalScopeType.PLAN, PLAN_ID);
+    /** @return the status of a plan that rests in a state and made no progress since {@link #lastProgress} */
+    private WorkflowStatus.WorkflowStatusBuilder plan() {
+        return planAt(planId, lastProgress);
     }
 
-    private static WorkflowStatus.WorkflowStatusBuilder epic() {
-        return status(JournalScopeType.EPIC, EPIC_ID);
+    private WorkflowStatus.WorkflowStatusBuilder planAt(String scopeId, Instant at) {
+        return statusAt(JournalScopeType.PLAN, scopeId, at);
     }
 
-    private static WorkflowStatus.WorkflowStatusBuilder status(JournalScopeType scopeType, String scopeId) {
+    private WorkflowStatus.WorkflowStatusBuilder epic() {
+        return epicAt(epicId, lastProgress);
+    }
+
+    private WorkflowStatus.WorkflowStatusBuilder epicAt(String scopeId, Instant at) {
+        return statusAt(JournalScopeType.EPIC, scopeId, at);
+    }
+
+    private WorkflowStatus.WorkflowStatusBuilder status(JournalScopeType scopeType, String scopeId) {
+        return statusAt(scopeType, scopeId, lastProgress);
+    }
+
+    private static WorkflowStatus.WorkflowStatusBuilder statusAt(JournalScopeType scopeType, String scopeId,
+            Instant at) {
         // Fixture: the phase of the state the scope rests in
         return WorkflowStatus.builder()
                 .scopeType(scopeType)
@@ -211,20 +242,24 @@ class StalledScopeDetectorTest {
                 .retryCounters(RetryCounters.empty())
                 .activeJobs(Map.of())
                 .activeTasks(Map.of())
-                .updatedAt(LAST_PROGRESS)
+                .updatedAt(at)
                 .retained(Map.of());
     }
 
     /** @return a call frame whose call-site state id is the given one; the other members are generated fixture data */
-    private static CallFrame frame(String callSite) {
+    private CallFrame frame(String callSite) {
+        return frameAt(callSite, lastProgress);
+    }
+
+    private static CallFrame frameAt(String callSite, Instant at) {
         return new CallFrame(RuntimeGenerators.words().next(), callSite, RuntimeGenerators.words().next(),
                 RuntimeGenerators.words().next(), Map.of(), Map.of(),
                 new CommandId("cmd-" + Generators.strings("0123456789abcdef", 16, 16).next()),
                 new CorrelationId("cor-" + Generators.strings("0123456789abcdef", 16, 16).next()),
-                LAST_PROGRESS);
+                at);
     }
 
-    static Stream<Arguments> idleSpans() {
+    Stream<Arguments> idleSpans() {
         return Stream.of(
                 Arguments.of(-1L, false),
                 Arguments.of(0L, false),
@@ -238,7 +273,7 @@ class StalledScopeDetectorTest {
     @MethodSource("idleSpans")
     @DisplayName("a scope is held stalled at the threshold and past it, never one second below it (the boundary cases)")
     void shouldHoldFromTheThresholdOn(long idleSeconds, boolean stalled) {
-        var activity = detector().detect(View.of(PROJECT, plan().build()), LAST_PROGRESS.plusSeconds(idleSeconds));
+        var activity = detector().detect(View.of(project, plan().build()), lastProgress.plusSeconds(idleSeconds));
 
         assertAll(
                 () -> assertEquals(stalled, activity.hold() != null, "the hold must follow the threshold"),
@@ -253,9 +288,9 @@ class StalledScopeDetectorTest {
                     () -> assertEquals(Cause.NO_PROGRESS, hold.cause(), "the cause must be no progress"),
                     () -> assertEquals("no_progress", hold.cause().wireName(), "the wire name must be no_progress"),
                     () -> assertEquals(AuditRecord.Scope.PLAN, hold.scopeType(), "the hold must name the plan scope"),
-                    () -> assertEquals(PLAN_ID, hold.scopeId(), "the hold must name the plan id"),
+                    () -> assertEquals(planId, hold.scopeId(), "the hold must name the plan id"),
                     () -> assertEquals(STATE, hold.state(), "the hold must name the resting state"),
-                    () -> assertEquals(LAST_PROGRESS, hold.idleSince(), "the hold must name the last progress"),
+                    () -> assertEquals(lastProgress, hold.idleSince(), "the hold must name the last progress"),
                     () -> assertEquals(idleSeconds, hold.idleSeconds(), "the hold must carry the idle span"));
             assertEquals(1, records.size(), "a stall must record one plan_stalled record");
         } else {
@@ -263,7 +298,9 @@ class StalledScopeDetectorTest {
         }
     }
 
-    static Stream<Arguments> awaitedEvents() {
+    Stream<Arguments> awaitedEvents() {
+        var localPlan = "plan-" + name();
+        var localAt = Instant.parse("2020-01-01T00:00:00Z");
         var jobId = hexId("b-");
         var taskId = hexId("qt-");
         // Contract literals: the declared job kind and task role, the job and task states, the pending condition kind
@@ -271,31 +308,32 @@ class StalledScopeDetectorTest {
         var kind = "build";
         var role = "reviewer";
         return Stream.of(
-                Arguments.of("an active job", plan().activeJobs(Map.of(kind,
-                                new JobEntry(jobId, kind, "running", LAST_PROGRESS))).build(), false,
+                Arguments.of("an active job", planAt(localPlan, localAt).activeJobs(Map.of(kind,
+                                new JobEntry(jobId, kind, "running", localAt))).build(), false,
                         false, false, false),
-                Arguments.of("an active job binding", plan().activeJob(
+                Arguments.of("an active job binding", planAt(localPlan, localAt).activeJob(
                                 new WorkflowStatus.ActiveJob(STATE, jobId)).build(), false,
                         false, false, false),
-                Arguments.of("a CI or review wait", plan().build(), false, false, false, true),
-                Arguments.of("a queued task", plan().activeTasks(Map.of(role,
+                Arguments.of("a CI or review wait", planAt(localPlan, localAt).build(), false, false, false, true),
+                Arguments.of("a queued task", planAt(localPlan, localAt).activeTasks(Map.of(role,
                                 new TaskEntry(taskId, role, "queued", null, null))).build(), false, false,
                         false, false),
-                Arguments.of("a leased task", plan().activeTasks(Map.of(role,
+                Arguments.of("a leased task", planAt(localPlan, localAt).activeTasks(Map.of(role,
                                 new TaskEntry(taskId, role, "leased", null, null))).build(), false, false,
                         false, false),
-                Arguments.of("a pending condition", plan().pendingCondition(
-                                new PendingCondition("job_incomplete", 0, null, "{}", LAST_PROGRESS)).build(), false, false,
+                Arguments.of("a pending condition", planAt(localPlan, localAt).pendingCondition(
+                                new PendingCondition("job_incomplete", 0, null, "{}", localAt)).build(), false, false,
                         false, false),
-                Arguments.of("an operator wait", plan().build(), false, true, false, false),
-                Arguments.of("a pause", plan().build(), true, false, false, false),
-                Arguments.of("another hold", plan().build(), false, false, true, false),
-                Arguments.of("a workspace scope", status(JournalScopeType.WORKSPACE, null).build(), false, false,
+                Arguments.of("an operator wait", planAt(localPlan, localAt).build(), false, true, false, false),
+                Arguments.of("a pause", planAt(localPlan, localAt).build(), true, false, false, false),
+                Arguments.of("another hold", planAt(localPlan, localAt).build(), false, false, true, false),
+                Arguments.of("a workspace scope",
+                        statusAt(JournalScopeType.WORKSPACE, null, localAt).build(), false, false,
                         false, false),
-                Arguments.of("an ended plan", plan().phase("completed").state("completed").build(), false, false,
-                        false, false),
-                Arguments.of("an aborted plan", plan().phase("aborted").state("plan.aborted").build(), false, false,
-                        false, false));
+                Arguments.of("an ended plan", planAt(localPlan, localAt).phase("completed").state("completed").build(),
+                        false, false, false, false),
+                Arguments.of("an aborted plan", planAt(localPlan, localAt).phase("aborted").state("plan.aborted").build(),
+                        false, false, false, false));
     }
 
     @ParameterizedTest(name = "not stalled: {0}")
@@ -303,8 +341,8 @@ class StalledScopeDetectorTest {
     @DisplayName("a scope that awaits an event, waits, is paused, is held, or ended is never stalled, however idle")
     void shouldNotHoldScopeAwaitingAnEvent(String ignored, WorkflowStatus status, boolean paused, boolean operatorWait,
             boolean otherHold, boolean awaitsExternalEvent) {
-        var activity = detector().detect(new View(PROJECT, status, paused, operatorWait, otherHold, awaitsExternalEvent),
-                LAST_PROGRESS.plusSeconds(overThreshold()));
+        var activity = detector().detect(new View(project, status, paused, operatorWait, otherHold, awaitsExternalEvent),
+                lastProgress.plusSeconds(overThreshold()));
 
         assertAll(
                 () -> assertNull(activity.hold(), "a scope awaiting an event must not be held"),
@@ -316,15 +354,16 @@ class StalledScopeDetectorTest {
     @Test
     @DisplayName("an epic is stalled by the same definition, and names its scope type")
     void shouldHoldAnEpic() {
-        var activity = detector().detect(View.of(PROJECT, epic().build()), LAST_PROGRESS.plusSeconds(overThreshold()));
+        var activity = detector().detect(View.of(project, epic().build()), lastProgress.plusSeconds(overThreshold()));
 
         assertEquals(AuditRecord.Scope.EPIC, activity.hold().scopeType(),
                 "the hold of an epic must name the epic scope");
     }
 
-    static Stream<Arguments> callStacks() {
+    Stream<Arguments> callStacks() {
+        var localAt = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 2_000_000_000L).next());
         return IntStream.of(0, 1, WorkflowStatus.MAX_CALL_DEPTH).mapToObj(depth -> {
-            var frames = IntStream.range(0, depth).mapToObj(index -> frame("state-" + index)).toList();
+            var frames = IntStream.range(0, depth).mapToObj(index -> frameAt("state-" + index, localAt)).toList();
             return Arguments.of(depth, frames, frames.stream().map(CallFrame::callerStateId).toList());
         });
     }
@@ -333,8 +372,8 @@ class StalledScopeDetectorTest {
     @MethodSource("callStacks")
     @DisplayName("a stalled plan carries the call-site state ids of its call stack, from the root frame outward")
     void shouldCarryTheCallPath(int depth, List<CallFrame> frames, List<String> expected) {
-        var activity = detector().detect(View.of(PROJECT, plan().callStack(frames).build()),
-                LAST_PROGRESS.plusSeconds(overThreshold()));
+        var activity = detector().detect(View.of(project, plan().callStack(frames).build()),
+                lastProgress.plusSeconds(overThreshold()));
 
         var hold = activity.hold();
         assertNotNull(hold, "the plan with a call stack must be held");
@@ -346,7 +385,7 @@ class StalledScopeDetectorTest {
     @Test
     @DisplayName("a stalled epic at the root frame carries the empty call path")
     void shouldCarryNoCallPathForAnEpic() {
-        var activity = detector().detect(View.of(PROJECT, epic().build()), LAST_PROGRESS.plusSeconds(overThreshold()));
+        var activity = detector().detect(View.of(project, epic().build()), lastProgress.plusSeconds(overThreshold()));
 
         var hold = activity.hold();
         assertNotNull(hold, "the epic must be held");
@@ -360,7 +399,7 @@ class StalledScopeDetectorTest {
         var callSite = "plan.finalize";
         var status = plan().callStack(List.of(frame(callSite))).instanceVersion(version).build();
 
-        detector().detect(View.of(PROJECT, status), LAST_PROGRESS.plusSeconds(overThreshold()));
+        detector().detect(View.of(project, status), lastProgress.plusSeconds(overThreshold()));
 
         var details = records.getFirst().details();
         assertAll(
@@ -377,10 +416,10 @@ class StalledScopeDetectorTest {
 
         var hold = StalledHold.builder()
                 .scopeType(AuditRecord.Scope.PLAN)
-                .scopeId(PLAN_ID)
+                .scopeId(planId)
                 .state(STATE)
                 .cause(Cause.NO_PROGRESS)
-                .idleSince(LAST_PROGRESS)
+                .idleSince(lastProgress)
                 .idleSeconds(overThreshold())
                 .callPath(callPath)
                 .build();
@@ -402,19 +441,22 @@ class StalledScopeDetectorTest {
         assertEquals(List.of("job", "task", "wait", "lease"), kinds, "the awaited kinds must be the four");
     }
 
-    static Stream<Arguments> instanceVersions() {
+    Stream<Arguments> instanceVersions() {
         var version = Generators.integers(1, 100).next();
+        var localPlan = "plan-" + name();
+        var localEpic = "epic-" + name();
+        var localAt = Instant.parse("2020-01-01T00:00:00Z");
         return Stream.of(
-                Arguments.of(plan().instanceVersion(version).build(), version),
-                Arguments.of(plan().build(), null),
-                Arguments.of(epic().build(), null));
+                Arguments.of(planAt(localPlan, localAt).instanceVersion(version).build(), version),
+                Arguments.of(planAt(localPlan, localAt).build(), null),
+                Arguments.of(epicAt(localEpic, localAt).build(), null));
     }
 
     @ParameterizedTest(name = "version {1}")
     @MethodSource("instanceVersions")
     @DisplayName("a plan carries its instance version, a plan without one and an epic carry none")
     void shouldCarryTheInstanceVersion(WorkflowStatus status, Integer expected) {
-        var activity = detector().detect(View.of(PROJECT, status), LAST_PROGRESS.plusSeconds(overThreshold()));
+        var activity = detector().detect(View.of(project, status), lastProgress.plusSeconds(overThreshold()));
 
         var hold = activity.hold();
         assertNotNull(hold, "the scope must be held");
@@ -427,8 +469,8 @@ class StalledScopeDetectorTest {
         var detector = detector();
         var idle = overThreshold();
 
-        detector.detect(View.of(PROJECT, plan().build()), LAST_PROGRESS.plusSeconds(idle));
-        detector.detect(View.of(PROJECT, epic().build()), LAST_PROGRESS.plusSeconds(idle + span()));
+        detector.detect(View.of(project, plan().build()), lastProgress.plusSeconds(idle));
+        detector.detect(View.of(project, epic().build()), lastProgress.plusSeconds(idle + span()));
 
         var holds = List.copyOf(opened);
         assertAll(
@@ -447,14 +489,14 @@ class StalledScopeDetectorTest {
         var first = plan().callStack(List.of(frame("plan.finalize"))).build();
         var deeper = plan().callStack(List.of(frame("plan.finalize"), frame("finalize.settle"))).build();
 
-        detector.detect(View.of(PROJECT, first), LAST_PROGRESS.plusSeconds(idle));
-        detector.detect(View.of(PROJECT, deeper), LAST_PROGRESS.plusSeconds(idle + span()));
+        detector.detect(View.of(project, first), lastProgress.plusSeconds(idle));
+        detector.detect(View.of(project, deeper), lastProgress.plusSeconds(idle + span()));
 
         assertEquals(1, records.size(), "one episode must append one record across call paths");
 
-        var progressAt = LAST_PROGRESS.plusSeconds(idle + 2 * span());
+        var progressAt = lastProgress.plusSeconds(idle + 2 * span());
         var progressed = deeper.toBuilder().updatedAt(progressAt).build();
-        detector.detect(View.of(PROJECT, progressed), progressAt.plusSeconds(idle));
+        detector.detect(View.of(project, progressed), progressAt.plusSeconds(idle));
 
         assertAll(
                 () -> assertEquals(2, records.size(), "the new episode must append its own record"),
@@ -467,7 +509,7 @@ class StalledScopeDetectorTest {
     void shouldRecordTheStall() {
         var idle = overThreshold();
 
-        detector().detect(View.of(PROJECT, plan().build()), LAST_PROGRESS.plusSeconds(idle));
+        detector().detect(View.of(project, plan().build()), lastProgress.plusSeconds(idle));
 
         var stalled = records.getFirst();
         assertAll(
@@ -477,8 +519,8 @@ class StalledScopeDetectorTest {
                 () -> assertEquals("transition", stalled.category(), "the record must be a transition"),
                 () -> assertEquals("warning", stalled.outcome(), "the record must carry the warning outcome"),
                 // Contract literals: the detail keys and values of plan_stalled
-                () -> assertEquals(Map.of("scope_type", "plan", "scope_id", PLAN_ID, "state", STATE,
-                                "cause", "no_progress", "idle_since", LAST_PROGRESS.toString(), "idle_seconds", idle),
+                () -> assertEquals(Map.of("scope_type", "plan", "scope_id", planId, "state", STATE,
+                                "cause", "no_progress", "idle_since", lastProgress.toString(), "idle_seconds", idle),
                         stalled.details(), "the record must carry the cause and the span"));
     }
 
@@ -488,9 +530,9 @@ class StalledScopeDetectorTest {
         var detector = detector();
         var idle = overThreshold();
 
-        detector.detect(View.of(PROJECT, plan().build()), LAST_PROGRESS.plusSeconds(idle));
-        detector.detect(View.of(PROJECT, epic().build()), LAST_PROGRESS.plusSeconds(idle + span()));
-        detector.detect(View.of("other-" + name(), plan().build()), LAST_PROGRESS.plusSeconds(idle + 2 * span()));
+        detector.detect(View.of(project, plan().build()), lastProgress.plusSeconds(idle));
+        detector.detect(View.of(project, epic().build()), lastProgress.plusSeconds(idle + span()));
+        detector.detect(View.of("other-" + name(), plan().build()), lastProgress.plusSeconds(idle + 2 * span()));
 
         assertEquals(3, records.size(), "each scope must keep its own episode");
     }
@@ -500,17 +542,17 @@ class StalledScopeDetectorTest {
     void shouldStartANewEpisodeAfterUnobservedProgress() {
         var detector = detector();
         var firstRead = overThreshold();
-        detector.detect(View.of(PROJECT, plan().build()), LAST_PROGRESS.plusSeconds(firstRead));
-        var progressAt = LAST_PROGRESS.plusSeconds(firstRead + span());
+        detector.detect(View.of(project, plan().build()), lastProgress.plusSeconds(firstRead));
+        var progressAt = lastProgress.plusSeconds(firstRead + span());
         var idle = overThreshold();
 
         var progressed = plan().updatedAt(progressAt).build();
-        var activity = detector.detect(View.of(PROJECT, progressed), progressAt.plusSeconds(idle));
+        var activity = detector.detect(View.of(project, progressed), progressAt.plusSeconds(idle));
 
         assertAll(
                 () -> assertEquals(2, records.size(), "the new episode must append its own record"),
                 () -> assertEquals(1, released.size(), "the old episode must be released"),
-                () -> assertEquals(LAST_PROGRESS, released.getFirst().idleSince(),
+                () -> assertEquals(lastProgress, released.getFirst().idleSince(),
                         "the released hold is the old episode"),
                 () -> assertEquals(progressAt, activity.hold().idleSince(),
                         "the new hold must count from the progress"),
@@ -525,8 +567,8 @@ class StalledScopeDetectorTest {
         var firstIdle = overThreshold();
         var secondIdle = firstIdle + span();
 
-        var first = detector.detect(View.of(PROJECT, plan().build()), LAST_PROGRESS.plusSeconds(firstIdle));
-        var second = detector.detect(View.of(PROJECT, plan().build()), LAST_PROGRESS.plusSeconds(secondIdle));
+        var first = detector.detect(View.of(project, plan().build()), lastProgress.plusSeconds(firstIdle));
+        var second = detector.detect(View.of(project, plan().build()), lastProgress.plusSeconds(secondIdle));
 
         assertAll(
                 () -> assertEquals(firstIdle, first.hold().idleSeconds(),
@@ -542,9 +584,9 @@ class StalledScopeDetectorTest {
         var detector = detector();
         var idle = overThreshold();
 
-        detector.detect(View.of(PROJECT, plan().build()), LAST_PROGRESS.plusSeconds(idle));
-        detector.detect(View.of(PROJECT, plan().build()), LAST_PROGRESS.plusSeconds(idle + span()));
-        detector.detect(View.of(PROJECT, plan().build()), LAST_PROGRESS.plusSeconds(idle + 3_600 + span()));
+        detector.detect(View.of(project, plan().build()), lastProgress.plusSeconds(idle));
+        detector.detect(View.of(project, plan().build()), lastProgress.plusSeconds(idle + span()));
+        detector.detect(View.of(project, plan().build()), lastProgress.plusSeconds(idle + 3_600 + span()));
 
         assertAll(
                 () -> assertEquals(1, records.size(), "one episode must append one record"),
@@ -557,13 +599,13 @@ class StalledScopeDetectorTest {
     void shouldReleaseByItselfAndStartANewEpisode() {
         var detector = detector();
         var firstRead = overThreshold();
-        detector.detect(View.of(PROJECT, plan().build()), LAST_PROGRESS.plusSeconds(firstRead));
-        var progressAt = LAST_PROGRESS.plusSeconds(firstRead + span());
+        detector.detect(View.of(project, plan().build()), lastProgress.plusSeconds(firstRead));
+        var progressAt = lastProgress.plusSeconds(firstRead + span());
 
         var progressed = plan().updatedAt(progressAt).build();
-        var cleared = detector.detect(View.of(PROJECT, progressed),
+        var cleared = detector.detect(View.of(project, progressed),
                 progressAt.plusSeconds(Generators.longs(0, THRESHOLD - 1).next()));
-        var again = detector.detect(View.of(PROJECT, progressed), progressAt.plusSeconds(overThreshold()));
+        var again = detector.detect(View.of(project, progressed), progressAt.plusSeconds(overThreshold()));
 
         assertAll(
                 () -> assertEquals("plan.hold_released", StalledScopeDetector.HOLD_RELEASED,
@@ -571,7 +613,7 @@ class StalledScopeDetectorTest {
                 () -> assertNull(cleared.hold(), "the hold must clear after the progress"),
                 () -> assertEquals(1, released.size(), "the cleared hold must be released once"),
                 () -> assertEquals(List.of("plan.hold_released"), reports, "the release must announce the report"),
-                () -> assertEquals(LAST_PROGRESS, released.getFirst().idleSince(),
+                () -> assertEquals(lastProgress, released.getFirst().idleSince(),
                         "the released hold is the old episode"),
                 () -> assertNotNull(again.hold(), "a new stall must be held again"),
                 () -> assertEquals(2, records.size(), "the new episode must append a record"));
@@ -582,14 +624,14 @@ class StalledScopeDetectorTest {
     void shouldReleaseAnEpic() {
         var detector = detector();
         var firstRead = overThreshold();
-        detector.detect(View.of(PROJECT, epic().build()), LAST_PROGRESS.plusSeconds(firstRead));
-        var progressAt = LAST_PROGRESS.plusSeconds(firstRead + span());
+        detector.detect(View.of(project, epic().build()), lastProgress.plusSeconds(firstRead));
+        var progressAt = lastProgress.plusSeconds(firstRead + span());
 
-        detector.detect(View.of(PROJECT, epic().updatedAt(progressAt).build()), progressAt.plusSeconds(span() % 60));
+        detector.detect(View.of(project, epic().updatedAt(progressAt).build()), progressAt.plusSeconds(span() % 60));
 
         assertAll(
                 () -> assertEquals(1, released.size(), "the epic's hold must be released once"),
-                () -> assertEquals(EPIC_ID, released.getFirst().scopeId(), "the released hold must name the epic"),
+                () -> assertEquals(epicId, released.getFirst().scopeId(), "the released hold must name the epic"),
                 () -> assertEquals(List.of("plan.hold_released"), reports, "the release must announce the report"));
     }
 
@@ -597,8 +639,8 @@ class StalledScopeDetectorTest {
     @DisplayName("two detections racing on one episode append one record and announce one hold")
     void shouldKeepOneRecordUnderConcurrentDetections() {
         var shared = detector();
-        var view = View.of(PROJECT, plan().build());
-        var now = LAST_PROGRESS.plusSeconds(overThreshold());
+        var view = View.of(project, plan().build());
+        var now = lastProgress.plusSeconds(overThreshold());
         var start = new CyclicBarrier(2);
 
         var first = new Thread(() -> await(start, shared, view, now));
@@ -655,13 +697,13 @@ class StalledScopeDetectorTest {
             }
         });
 
-        var view = View.of(PROJECT, plan().build());
+        var view = View.of(project, plan().build());
         var idle = overThreshold();
-        var failedAt = LAST_PROGRESS.plusSeconds(idle);
+        var failedAt = lastProgress.plusSeconds(idle);
 
         assertThrows(UncheckedIOException.class, () -> detector.detect(view, failedAt),
                 "the refused record must fail the detection");
-        detector.detect(view, LAST_PROGRESS.plusSeconds(idle + span()));
+        detector.detect(view, lastProgress.plusSeconds(idle + span()));
 
         assertAll(
                 () -> assertEquals(1, records.size(), "the next detection must record once"),
@@ -688,10 +730,10 @@ class StalledScopeDetectorTest {
             }
         });
         var firstRead = overThreshold();
-        detector.detect(View.of(PROJECT, plan().build()), LAST_PROGRESS.plusSeconds(firstRead));
-        var progressAt = LAST_PROGRESS.plusSeconds(firstRead + span());
+        detector.detect(View.of(project, plan().build()), lastProgress.plusSeconds(firstRead));
+        var progressAt = lastProgress.plusSeconds(firstRead + span());
         var progressed = plan().updatedAt(progressAt).build();
-        var view = View.of(PROJECT, progressed);
+        var view = View.of(project, progressed);
         var idle = overThreshold();
         var failedAt = progressAt.plusSeconds(idle);
 
@@ -727,13 +769,13 @@ class StalledScopeDetectorTest {
             }
         });
 
-        var view = View.of(PROJECT, plan().build());
+        var view = View.of(project, plan().build());
         var idle = overThreshold();
-        var failedAt = LAST_PROGRESS.plusSeconds(idle);
+        var failedAt = lastProgress.plusSeconds(idle);
 
         assertThrows(IllegalStateException.class, () -> detector.detect(view, failedAt),
                 "the failing announcement must fail the detection");
-        detector.detect(view, LAST_PROGRESS.plusSeconds(idle + span()));
+        detector.detect(view, lastProgress.plusSeconds(idle + span()));
 
         assertAll(
                 () -> assertEquals(1, records.size(), "the retry must not append a second record"),
@@ -762,11 +804,11 @@ class StalledScopeDetectorTest {
             }
         });
         var firstRead = overThreshold();
-        detector.detect(View.of(PROJECT, plan().build()), LAST_PROGRESS.plusSeconds(firstRead));
-        var progressAt = LAST_PROGRESS.plusSeconds(firstRead + span());
+        detector.detect(View.of(project, plan().build()), lastProgress.plusSeconds(firstRead));
+        var progressAt = lastProgress.plusSeconds(firstRead + span());
         var progressed = plan().updatedAt(progressAt).build();
         fail.set(true);
-        var view = View.of(PROJECT, progressed);
+        var view = View.of(project, progressed);
         var idle = overThreshold();
         var failedAt = progressAt.plusSeconds(idle);
 
@@ -777,7 +819,7 @@ class StalledScopeDetectorTest {
         assertAll(
                 () -> assertEquals(2, records.size(), "both episodes must append their record"),
                 () -> assertEquals(1, released.size(), "the release must be announced once"),
-                () -> assertEquals(LAST_PROGRESS, released.getFirst().idleSince(),
+                () -> assertEquals(lastProgress, released.getFirst().idleSince(),
                         "the released hold is the old episode"));
     }
 
@@ -786,10 +828,10 @@ class StalledScopeDetectorTest {
     void shouldReleaseWhenTheScopeIsPaused() {
         var detector = detector();
         var idle = overThreshold();
-        detector.detect(View.of(PROJECT, plan().build()), LAST_PROGRESS.plusSeconds(idle));
+        detector.detect(View.of(project, plan().build()), lastProgress.plusSeconds(idle));
 
-        var activity = detector.detect(new View(PROJECT, plan().build(), true, false, false, false),
-                LAST_PROGRESS.plusSeconds(idle + span()));
+        var activity = detector.detect(new View(project, plan().build(), true, false, false, false),
+                lastProgress.plusSeconds(idle + span()));
 
         assertAll(
                 () -> assertNull(activity.hold(), "a paused scope must not be held"),
@@ -801,7 +843,7 @@ class StalledScopeDetectorTest {
     void shouldKeepTheStallOutOfTheStoredStatus() {
         var status = plan().build();
 
-        detector().detect(View.of(PROJECT, status), LAST_PROGRESS.plusSeconds(overThreshold()));
+        detector().detect(View.of(project, status), lastProgress.plusSeconds(overThreshold()));
 
         var components = Stream.of(WorkflowStatus.class.getRecordComponents())
                 .map(RecordComponent::getName).toList();
@@ -827,34 +869,34 @@ class StalledScopeDetectorTest {
     void shouldRefuseMissingValues() {
         var status = plan().build();
         var target = detector();
-        var view = View.of(PROJECT, status);
+        var view = View.of(project, status);
         var idle = overThreshold();
 
         assertAll(
                 () -> assertThrows(NullPointerException.class, () -> new View(null, status, false, false, false, false),
                         "a view without a project must be refused"),
-                () -> assertThrows(NullPointerException.class, () -> new View(PROJECT, null, false, false, false, false),
+                () -> assertThrows(NullPointerException.class, () -> new View(project, null, false, false, false, false),
                         "a view without a status must be refused"),
                 () -> assertThrows(NullPointerException.class, () -> target.detect(view, null),
                         "a detection without an instant is refused"),
                 () -> assertThrows(NullPointerException.class,
-                        () -> new StalledHold(null, PLAN_ID, STATE, Cause.NO_PROGRESS, LAST_PROGRESS, idle, List.of(),
+                        () -> new StalledHold(null, planId, STATE, Cause.NO_PROGRESS, lastProgress, idle, List.of(),
                                 null, null, null),
                         "a hold without a scope type must be refused"),
                 () -> assertThrows(NullPointerException.class,
                         () -> new StalledHold(AuditRecord.Scope.PLAN, null, STATE, Cause.NO_PROGRESS,
-                                LAST_PROGRESS, idle, List.of(), null, null, null),
+                                lastProgress, idle, List.of(), null, null, null),
                         "a hold without a scope id must be refused"),
                 () -> assertThrows(NullPointerException.class,
-                        () -> new StalledHold(AuditRecord.Scope.PLAN, PLAN_ID, null, Cause.NO_PROGRESS, LAST_PROGRESS,
+                        () -> new StalledHold(AuditRecord.Scope.PLAN, planId, null, Cause.NO_PROGRESS, lastProgress,
                                 idle, List.of(), null, null, null),
                         "a hold without a state must be refused"),
                 () -> assertThrows(NullPointerException.class,
-                        () -> new StalledHold(AuditRecord.Scope.PLAN, PLAN_ID, STATE, null, LAST_PROGRESS, idle,
+                        () -> new StalledHold(AuditRecord.Scope.PLAN, planId, STATE, null, lastProgress, idle,
                                 List.of(), null, null, null),
                         "a hold without a cause must be refused"),
                 () -> assertThrows(NullPointerException.class,
-                        () -> new StalledHold(AuditRecord.Scope.PLAN, PLAN_ID, STATE, Cause.NO_PROGRESS, null, idle,
+                        () -> new StalledHold(AuditRecord.Scope.PLAN, planId, STATE, Cause.NO_PROGRESS, null, idle,
                                 List.of(), null, null, null),
                         "a hold without an idle start must be refused"),
                 () -> assertNull(new Activity(null).hold(),
@@ -913,12 +955,12 @@ class StalledScopeDetectorTest {
     @DisplayName("an idle span that is a sleep opens no hold and writes no plan_stalled record")
     void shouldNotHoldASleep() {
         var detector = detector();
-        var status = plan().updatedAt(LAST_PROGRESS).build();
-        detector.detect(View.of(PROJECT, status), LAST_PROGRESS, nanos(LAST_PROGRESS));
+        var status = plan().updatedAt(lastProgress).build();
+        detector.detect(View.of(project, status), lastProgress, nanos(lastProgress));
         sleep.addAndGet(3_600L * 1_000_000_000L);
 
-        var activity = detector.detect(View.of(PROJECT, status), LAST_PROGRESS.plusSeconds(3_600),
-                nanos(LAST_PROGRESS));
+        var activity = detector.detect(View.of(project, status), lastProgress.plusSeconds(3_600),
+                nanos(lastProgress));
 
         assertAll(
                 () -> assertNull(activity.hold(), "a sleep must not hold the scope"),
@@ -930,11 +972,11 @@ class StalledScopeDetectorTest {
     @DisplayName("the same idle span awake is held stalled and writes one record")
     void shouldHoldTheSameIdleSpanAwake() {
         var detector = detector();
-        var status = plan().updatedAt(LAST_PROGRESS).build();
-        detector.detect(View.of(PROJECT, status), LAST_PROGRESS, nanos(LAST_PROGRESS));
+        var status = plan().updatedAt(lastProgress).build();
+        detector.detect(View.of(project, status), lastProgress, nanos(lastProgress));
 
-        var activity = detector.detect(View.of(PROJECT, status), LAST_PROGRESS.plusSeconds(3_600),
-                nanos(LAST_PROGRESS.plusSeconds(3_600)));
+        var activity = detector.detect(View.of(project, status), lastProgress.plusSeconds(3_600),
+                nanos(lastProgress.plusSeconds(3_600)));
 
         assertAll(
                 () -> assertNotNull(activity.hold(), "an awake idle must hold the scope"),
@@ -946,14 +988,14 @@ class StalledScopeDetectorTest {
     @DisplayName("a hold open before a sleep stays open and appends no second record")
     void shouldKeepAHoldOpenAcrossASleep() {
         var detector = detector();
-        var updatedAt = LAST_PROGRESS.minusSeconds(3_600);
+        var updatedAt = lastProgress.minusSeconds(3_600);
         var status = plan().updatedAt(updatedAt).build();
-        detector.detect(View.of(PROJECT, status), LAST_PROGRESS, nanos(LAST_PROGRESS));
+        detector.detect(View.of(project, status), lastProgress, nanos(lastProgress));
         assertEquals(1, records.size(), "the first read must open the hold");
         sleep.addAndGet(3_600L * 1_000_000_000L);
 
-        var activity = detector.detect(View.of(PROJECT, status), LAST_PROGRESS.plusSeconds(3_600),
-                nanos(LAST_PROGRESS));
+        var activity = detector.detect(View.of(project, status), lastProgress.plusSeconds(3_600),
+                nanos(lastProgress));
 
         assertAll(
                 () -> assertNotNull(activity.hold(), "the hold must stay open across the sleep"),
@@ -965,11 +1007,11 @@ class StalledScopeDetectorTest {
     @DisplayName("a wall-clock jump alone keeps no span and changes no stall clock")
     void shouldNotHoldOnAWallClockJump() {
         var detector = detector();
-        var status = plan().updatedAt(LAST_PROGRESS.minusSeconds(500)).build();
-        detector.detect(View.of(PROJECT, status), LAST_PROGRESS, nanos(LAST_PROGRESS));
+        var status = plan().updatedAt(lastProgress.minusSeconds(500)).build();
+        detector.detect(View.of(project, status), lastProgress, nanos(lastProgress));
 
-        var activity = detector.detect(View.of(PROJECT, status), LAST_PROGRESS.plusSeconds(3_600),
-                nanos(LAST_PROGRESS));
+        var activity = detector.detect(View.of(project, status), lastProgress.plusSeconds(3_600),
+                nanos(lastProgress));
 
         assertAll(
                 () -> assertNull(activity.hold(), "a wall jump must not hold the scope"),
@@ -981,11 +1023,11 @@ class StalledScopeDetectorTest {
     void shouldCountFromTheProgressStamp() {
         var stamps = new ProgressAwakeStamps();
         var detector = new Detector(records::add, port(), observer(), stamps);
-        var status = plan().updatedAt(LAST_PROGRESS).build();
-        stamps.progressed(PROJECT, JournalScopeType.PLAN, PLAN_ID, nanos(LAST_PROGRESS));
+        var status = plan().updatedAt(lastProgress).build();
+        stamps.progressed(project, JournalScopeType.PLAN, planId, nanos(lastProgress));
 
-        var activity = detector.detect(View.of(PROJECT, status), LAST_PROGRESS.plusSeconds(3_600),
-                nanos(LAST_PROGRESS.plusSeconds(300)));
+        var activity = detector.detect(View.of(project, status), lastProgress.plusSeconds(3_600),
+                nanos(lastProgress.plusSeconds(300)));
 
         assertAll(
                 () -> assertNull(activity.hold(), "the awake idle must be below the threshold"),
@@ -997,9 +1039,9 @@ class StalledScopeDetectorTest {
     void shouldIgnoreAStaleStamp() {
         var stamps = new ProgressAwakeStamps();
         var detector = new Detector(records::add, port(), observer(), stamps);
-        stamps.progressed(PROJECT, JournalScopeType.PLAN, PLAN_ID, Long.MAX_VALUE - 1);
+        stamps.progressed(project, JournalScopeType.PLAN, planId, Long.MAX_VALUE - 1);
 
-        var activity = detector.detect(View.of(PROJECT, plan().build()), LAST_PROGRESS.plusSeconds(overThreshold()));
+        var activity = detector.detect(View.of(project, plan().build()), lastProgress.plusSeconds(overThreshold()));
 
         assertAll(
                 () -> assertNotNull(activity.hold(), "the wall fallback must hold the scope"),
@@ -1010,11 +1052,11 @@ class StalledScopeDetectorTest {
     @DisplayName("a sleep that begins after the last progress and before the first sighting opens no hold")
     void shouldNotHoldASleepThatStartsAfterTheLastProgress() {
         var detector = detector();
-        var progressedAt = LAST_PROGRESS.plusSeconds(15 * 60);
+        var progressedAt = lastProgress.plusSeconds(15 * 60);
         var status = plan().updatedAt(progressedAt).build();
         sleep.addAndGet(Duration.ofSeconds(8 * 3_600L + 16 * 60).toNanos());
 
-        var activity = detector.detect(View.of(PROJECT, status), LAST_PROGRESS.plusSeconds(8 * 3_600L + 16 * 60),
+        var activity = detector.detect(View.of(project, status), lastProgress.plusSeconds(8 * 3_600L + 16 * 60),
                 Duration.ofMinutes(16).toNanos());
 
         assertAll(
@@ -1027,10 +1069,10 @@ class StalledScopeDetectorTest {
     @DisplayName("the same idle span without a sleep holds the scope")
     void shouldHoldTheSameIdleSpanWithoutASleep() {
         var detector = detector();
-        var progressedAt = LAST_PROGRESS.plusSeconds(15 * 60);
+        var progressedAt = lastProgress.plusSeconds(15 * 60);
         var status = plan().updatedAt(progressedAt).build();
 
-        var activity = detector.detect(View.of(PROJECT, status), LAST_PROGRESS.plusSeconds(8 * 3_600L + 16 * 60),
+        var activity = detector.detect(View.of(project, status), lastProgress.plusSeconds(8 * 3_600L + 16 * 60),
                 Duration.ofSeconds(8 * 3_600L + 16 * 60).toNanos());
 
         assertAll(
@@ -1043,14 +1085,14 @@ class StalledScopeDetectorTest {
     @DisplayName("the fallback subtracts a whole sleep span that begins after the last progress")
     void shouldSubtractTheWholeSpanOnTheFallbackPath() {
         var detector = detector();
-        var progressedAt = LAST_PROGRESS.plusSeconds(15 * 60);
+        var progressedAt = lastProgress.plusSeconds(15 * 60);
         var status = plan().updatedAt(progressedAt).build();
-        var asleepAt = LAST_PROGRESS.plusSeconds(8 * 3_600L + 16 * 60);
+        var asleepAt = lastProgress.plusSeconds(8 * 3_600L + 16 * 60);
         sleep.addAndGet(Duration.ofSeconds(8 * 3_600L + 16 * 60).toNanos());
 
-        var asleep = detector.detect(View.of(PROJECT, status), asleepAt, Duration.ofMinutes(16).toNanos());
+        var asleep = detector.detect(View.of(project, status), asleepAt, Duration.ofMinutes(16).toNanos());
         var awakeAt = asleepAt.plusSeconds(600);
-        var held = detector.detect(View.of(PROJECT, status), awakeAt,
+        var held = detector.detect(View.of(project, status), awakeAt,
                 Duration.ofMinutes(16).plusSeconds(600).toNanos());
 
         assertAll(
@@ -1065,7 +1107,7 @@ class StalledScopeDetectorTest {
     void shouldCountAForwardWallStepBeforeTheFirstSighting() {
         var detector = detector();
 
-        var activity = detector.detect(View.of(PROJECT, plan().build()), LAST_PROGRESS.plusSeconds(3_600));
+        var activity = detector.detect(View.of(project, plan().build()), lastProgress.plusSeconds(3_600));
 
         assertAll(
                 () -> assertNotNull(activity.hold(), "a forward step must be counted as idle"),
@@ -1078,7 +1120,7 @@ class StalledScopeDetectorTest {
     void shouldNotHoldABackwardWallStepBeforeTheFirstSighting() {
         var detector = detector();
 
-        var activity = detector.detect(View.of(PROJECT, plan().build()), LAST_PROGRESS.minusSeconds(3_600));
+        var activity = detector.detect(View.of(project, plan().build()), lastProgress.minusSeconds(3_600));
 
         assertNull(activity.hold(), "a backward step must not open a hold");
     }
@@ -1087,10 +1129,10 @@ class StalledScopeDetectorTest {
     @DisplayName("a span inside the window is subtracted at the first sighting after the wake")
     void shouldSubtractASpanInsideTheWindowAtTheFirstSighting() {
         var detector = detector();
-        var status = plan().updatedAt(LAST_PROGRESS.minusSeconds(600)).build();
+        var status = plan().updatedAt(lastProgress.minusSeconds(600)).build();
         sleep.addAndGet(Duration.ofSeconds(3_600 + 600).toNanos());
 
-        var activity = detector.detect(View.of(PROJECT, status), LAST_PROGRESS.plusSeconds(3_600 + 600),
+        var activity = detector.detect(View.of(project, status), lastProgress.plusSeconds(3_600 + 600),
                 Duration.ofSeconds(600).toNanos());
 
         assertAll(
@@ -1103,10 +1145,10 @@ class StalledScopeDetectorTest {
     @DisplayName("a sleep shorter than the gap after the last progress opens no hold")
     void shouldNotHoldASleepShorterThanTheGapAfterTheProgress() {
         var detector = detector();
-        var status = plan().updatedAt(LAST_PROGRESS.plusSeconds(2 * 3_600L)).build();
+        var status = plan().updatedAt(lastProgress.plusSeconds(2 * 3_600L)).build();
         sleep.addAndGet(Duration.ofSeconds(2 * 3_600L + 21 * 60).toNanos());
 
-        var activity = detector.detect(View.of(PROJECT, status), LAST_PROGRESS.plusSeconds(2 * 3_600L + 21 * 60),
+        var activity = detector.detect(View.of(project, status), lastProgress.plusSeconds(2 * 3_600L + 21 * 60),
                 Duration.ofSeconds(2 * 3_600L + 60).toNanos());
 
         assertAll(
@@ -1118,11 +1160,11 @@ class StalledScopeDetectorTest {
     @DisplayName("an over-long span is capped at the wall idle so awake time still holds")
     void shouldCapTheSpanAtTheWallIdle() {
         var detector = detector();
-        var status = plan().updatedAt(LAST_PROGRESS.plusSeconds(5 * 60)).build();
+        var status = plan().updatedAt(lastProgress.plusSeconds(5 * 60)).build();
         sleep.addAndGet(Duration.ofSeconds(360).toNanos());
-        var first = detector.detect(View.of(PROJECT, status), LAST_PROGRESS.plusSeconds(6 * 60),
+        var first = detector.detect(View.of(project, status), lastProgress.plusSeconds(6 * 60),
                 Duration.ofSeconds(60).toNanos());
-        var later = detector.detect(View.of(PROJECT, status), LAST_PROGRESS.plusSeconds(6 * 60 + 700),
+        var later = detector.detect(View.of(project, status), lastProgress.plusSeconds(6 * 60 + 700),
                 Duration.ofSeconds(60 + 700).toNanos());
 
         assertAll(
@@ -1144,13 +1186,13 @@ class StalledScopeDetectorTest {
         replay(awakeTicker);
         var observer = new SleepSpanObserver(awakeTicker, sleepTicker, SleepSpanObserver.THRESHOLD, wall::get);
         var detector = new Detector(records::add, port(), observer, new ProgressAwakeStamps());
-        var progressedAt = LAST_PROGRESS.plusSeconds(15 * 60);
+        var progressedAt = lastProgress.plusSeconds(15 * 60);
         var status = plan().updatedAt(progressedAt).build();
-        var sighting = LAST_PROGRESS.plusSeconds(8 * 3_600L + 16 * 60);
+        var sighting = lastProgress.plusSeconds(8 * 3_600L + 16 * 60);
 
-        var failed = detector.detect(View.of(PROJECT, status), sighting, Duration.ofMinutes(16).toNanos());
+        var failed = detector.detect(View.of(project, status), sighting, Duration.ofMinutes(16).toNanos());
         sleep.addAndGet(Duration.ofSeconds(8 * 3_600L + 16 * 60).toNanos());
-        var good = detector.detect(View.of(PROJECT, status), sighting, Duration.ofMinutes(16).toNanos());
+        var good = detector.detect(View.of(project, status), sighting, Duration.ofMinutes(16).toNanos());
 
         assertAll(
                 () -> assertNull(failed.hold(), "a failed read must open no hold"),
@@ -1174,10 +1216,10 @@ class StalledScopeDetectorTest {
         var observer = new SleepSpanObserver(awakeTicker, sleepTicker, SleepSpanObserver.THRESHOLD, wall::get);
         var detector = new Detector(records::add, port(), observer, new ProgressAwakeStamps());
         var idle = overThreshold();
-        detector.detect(View.of(PROJECT, plan().build()), LAST_PROGRESS.plusSeconds(idle));
+        detector.detect(View.of(project, plan().build()), lastProgress.plusSeconds(idle));
 
-        var failed = detector.detect(new View(PROJECT, plan().build(), true, false, false, false),
-                LAST_PROGRESS.plusSeconds(idle + span()));
+        var failed = detector.detect(new View(project, plan().build(), true, false, false, false),
+                lastProgress.plusSeconds(idle + span()));
 
         assertAll(
                 () -> assertEquals(1, records.size(), "the first read must open the hold"),
@@ -1191,9 +1233,9 @@ class StalledScopeDetectorTest {
         var stamps = new ProgressAwakeStamps();
         var detector = new Detector(records::add, port(), observer(), stamps);
         var idle = overThreshold();
-        stamps.progressed(PROJECT, JournalScopeType.PLAN, PLAN_ID, -1L);
+        stamps.progressed(project, JournalScopeType.PLAN, planId, -1L);
 
-        var activity = detector.detect(View.of(PROJECT, plan().build()), LAST_PROGRESS.plusSeconds(idle));
+        var activity = detector.detect(View.of(project, plan().build()), lastProgress.plusSeconds(idle));
 
         assertAll(
                 () -> assertNotNull(activity.hold(), "the wall fallback must hold the scope"),
@@ -1206,10 +1248,10 @@ class StalledScopeDetectorTest {
     void shouldConstructWithThePublicConvenienceConstructors() {
         var twoArgument = new StalledScopeDetector(records::add, port());
         var threeArgument = new StalledScopeDetector(records::add, port(), observer());
-        var now = LAST_PROGRESS.plusSeconds(overThreshold());
+        var now = lastProgress.plusSeconds(overThreshold());
 
-        var fromTwo = twoArgument.detect(View.of(PROJECT, plan().build()), now);
-        var fromThree = threeArgument.detect(View.of(PROJECT, plan().build()), now);
+        var fromTwo = twoArgument.detect(View.of(project, plan().build()), now);
+        var fromThree = threeArgument.detect(View.of(project, plan().build()), now);
 
         assertAll(
                 () -> assertNotNull(fromTwo.hold(), "the two-argument constructor must detect"),

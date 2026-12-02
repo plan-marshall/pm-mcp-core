@@ -37,6 +37,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -94,17 +95,22 @@ class StartupColdStartIT {
     private static final String USER = System.getProperty("user.name");
 
     /** The generated modification time of the seeded files, an hour to a day in the past. */
-    private final Instant seededModified = Instant.now()
-            .minus(Duration.ofMinutes(Generators.integers(60, 1_440).next()));
+    private Instant seededModified;
 
     /** The generated access time of the seeded files; it lies before their modification, so a read advances it. */
-    private final Instant seededAccessed = seededModified
-            .minus(Duration.ofMinutes(Generators.integers(1, 1_440).next()));
+    private Instant seededAccessed;
 
     /** The generated directory below which the seeded projects have their roots. */
-    private final String workDirectory = Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+    private String workDirectory;
 
     private final List<Path> bases = new ArrayList<>();
+
+    @BeforeEach
+    void draw() {
+        seededModified = Instant.now().minus(Duration.ofMinutes(Generators.integers(60, 1_440).next()));
+        seededAccessed = seededModified.minus(Duration.ofMinutes(Generators.integers(1, 1_440).next()));
+        workDirectory = Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+    }
 
     @AfterEach
     void deleteBases() {

@@ -59,17 +59,22 @@ class MachineConfigurationStoreTest {
     private Path file;
     private MachineConfigurationStore store;
 
-    private final long revision = Generators.longs(1, 1_000_000).next();
-    private final int maxBuildSlots = Generators.integers(1, 16).next();
-    private final int lspIdleTimeout = Generators.integers(60, 86_400).next();
-    private final String harness = freeText();
+    private long revision;
+    private int maxBuildSlots;
+    private int lspIdleTimeout;
+    private String harness;
     private final String landing = "landing.main";
-    private final String githubKey = credentialKey();
-    private final Instant verifiedAt = Instant.ofEpochSecond(
-            Generators.longs(1_600_000_000L, 1_900_000_000L).next());
+    private String githubKey;
+    private Instant verifiedAt;
 
     @BeforeEach
     void createStore() {
+        revision = Generators.longs(1, 1_000_000).next();
+        maxBuildSlots = Generators.integers(1, 16).next();
+        lspIdleTimeout = Generators.integers(60, 86_400).next();
+        harness = freeText();
+        githubKey = credentialKey();
+        verifiedAt = Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
         store = new MachineConfigurationStore(MachineConfigurationStore.file(base), new TestLocks());
         file = base.resolve(MachineConfigurationStore.FILE_NAME);
     }

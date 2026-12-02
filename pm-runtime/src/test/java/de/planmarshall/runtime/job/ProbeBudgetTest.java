@@ -15,7 +15,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -32,7 +31,6 @@ import de.planmarshall.core.store.JobRecord.BudgetDerivation;
  * Every datum here is a contract literal: the budget keys and the seconds are the values the guide names, so the test
  * holds no generated data.
  */
-@EnableGeneratorController
 @DisplayName("Probe budgets")
 class ProbeBudgetTest {
 
