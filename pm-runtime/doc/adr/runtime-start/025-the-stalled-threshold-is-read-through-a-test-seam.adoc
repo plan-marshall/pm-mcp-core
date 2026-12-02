@@ -1,0 +1,65 @@
+= ADR 025: The stalled threshold is read through a package-private test seam
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-02
+
+== Context
+
+`StalledScopeDetector.THRESHOLD` is the stalled threshold of the runtime, read once when the class
+initializes from `stalled-scope.properties` through `LimitProperties.read`. The threshold test
+compared the constant with the same read of the same resource, so a constant hard-coded to its
+current value (600) left every test green: nothing proved that the constant still followed the
+resource.
+
+The read itself is a call of `pm-core`'s `LimitProperties`, which resolves the resource through
+`LimitProperties.class.getResourceAsStream`, so the resource a load sees is the one its own class
+loader resolves. That is what makes a load under an alternate resource observable.
+
+The operator allowed one production change for this plan: a package-private method that takes the
+resource and initialises the constant.
+
+== Decision
+
+The read becomes a package-private method, `StalledScopeDetector.threshold(String resource)`, and
+`THRESHOLD` is initialised with `threshold(LIMITS)`. The method is the one place that names the read;
+no public type and no public member is added, and the resource file stays byte-stable.
+
+The test does not stop at calling the seam. Because a test that calls `threshold(alternate)` returns
+the alternate value even when `THRESHOLD` is hard-coded, the test also loads
+`StalledScopeDetector` and `LimitProperties` in an isolated class loader that serves an alternate
+limits resource for the class's own resource path, and asserts that the loaded class's `THRESHOLD`
+carries that alternate value. A hard-coded constant fails that assertion; the recorded mutation
+(600 against 42) is the evidence.
+
+== Alternatives Considered
+
+* *The isolated class loader alone, with no production seam.* It proves the same thing, and the plan
+  would have needed no production change at all. Rejected because the operator allowed the seam and
+  because it gives the read a name and a direct test of its parameter, while `THRESHOLD`'s
+  initializer stays a one-liner; the class loader test is kept beside it, because the seam alone
+  cannot fail for a hard-coded constant.
+* *A public factory method for the threshold.* Rejected: a public type or member is what the
+  operator's decision excludes, and no runtime caller reads the threshold from another resource.
+* *Injecting the resource path through the constructors.* Rejected: the threshold is a class
+  constant read at initialization, not an instance's state; the three constructors would carry a
+  parameter that no caller varies.
+
+== Consequences
+
+The constant's dependence on its resource is testable and is tested end to end: a mutation of
+`THRESHOLD` to a literal fails the test, and a change of the resource's value reaches the constant
+with the next class load. The seam is package-private, so it does not widen the runtime's API, and
+`stalled-scope.properties` keeps its tagged block unchanged.
+
+== Source
+
+* Pull request: the pull request of PLAN-V2-206.
+* Work package: `.plan/orchestrator/pm-mcp-core-m2-m4-v2/plans/PLAN-V2-206-test-infrastructure-rules-and-evidence.md`,
+  Deliverable 1, with the operator's decision recorded in its origin note (the package-private seam is
+  allowed).

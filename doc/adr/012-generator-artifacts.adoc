@@ -7,7 +7,8 @@ Accepted, amended by ADR link:016-schemas-are-files-of-the-implementing-module.a
 by the operator's decision of 2026-11-15 (`pm-core:tests` also carries the assertion-message scanner, PLAN-V2-103),
 by the operator's decision of 2026-11-28 (`pm-core:tests` also carries the shared routing helper of the HTTP tests,
 PLAN-V2-204), and by the operator's decision of 2026-12-01 (`pm-core:tests` also carries the allow-list ratchet of the
-scanner, PLAN-V2-217)
+scanner, PLAN-V2-217); corrected 2026-12-02 by PLAN-V2-206 (the artifact contents and the consumer's dependency stated
+as they are)
 
 == Date
 
@@ -15,9 +16,9 @@ scanner, PLAN-V2-217)
 `pm-provider-git:tests`); amended 2026-11-15 by operator decision (PLAN-V2-103: the shared assertion-message scanner);
 amended 2026-11-29 by PLAN-V2-204 for the operator's decision of 2026-11-28 (the shared routing helper and the
 mockwebserver test dependency of `pm-core`); amended 2026-12-01 by PLAN-V2-217 for the operator's decision of the same
-day (the allow-list ratchet of the scanner); corrected 2026-12-02 by PLAN-V2-206 (the artifacts' contents stated as they
-are: the eleven runtime generator factories, and the `cui-test-generator` dependency a consumer of `pm-runtime:tests`
-needs for `TestBases`).
+day (the allow-list ratchet of the scanner); corrected 2026-12-02 by PLAN-V2-206 (the artifact contents stated as they
+are, the runtime factories named in `pm-runtime/README.adoc`, and the `cui-test-generator` dependency a consumer of
+`pm-runtime:tests` needs for `TestBases`).
 
 == Context
 
