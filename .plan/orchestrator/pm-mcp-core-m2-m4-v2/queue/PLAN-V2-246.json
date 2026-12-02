@@ -1,11 +1,11 @@
 {
-  "id": "PLAN-V2-223",
-  "slug": "slot-release-on-end-fate",
+  "id": "PLAN-V2-246",
+  "slug": "closeout-of-237-awake-time-stall-clocks",
   "workstream": "WS-10",
   "status": "staged",
   "lane": "runbook",
   "plan_marshall_plan_id": "",
   "pr": "",
   "landing": "",
-  "seq": 210
+  "seq": 234
 }
