@@ -102,8 +102,9 @@ class JGitSourceRepositoryTest {
     private String alphaCommit;
     private String betaCommit;
 
+    /** @return generated text with punctuation that survives a CSV cell and a JSON string */
     private static String text() {
-        return Generators.letterStrings(3, 30).next();
+        return Generators.strings("abcdefghijklmnopqrstuvwxyz0123456789 .:;_-()[]", 3, 20).next();
     }
 
     private static String csvRow(String question, String optionA, String optionB) {
