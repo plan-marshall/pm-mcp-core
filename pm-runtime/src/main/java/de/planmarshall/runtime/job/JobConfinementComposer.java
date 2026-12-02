@@ -297,7 +297,7 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
         var normalizedContained = contained.toAbsolutePath().normalize();
         return normalizedContained.startsWith(normalizedContainer)
                 || resolvedThroughExistingAncestor(normalizedContained)
-                        .startsWith(resolvedThroughExistingAncestor(normalizedContainer));
+                .startsWith(resolvedThroughExistingAncestor(normalizedContainer));
     }
 
     /**
