@@ -13,15 +13,14 @@ import java.util.List;
 
 import de.planmarshall.core.store.ProjectEnrolment.HostToolName;
 import de.planmarshall.runtime.job.JobRequest.HostToolCall;
+import lombok.experimental.UtilityClass;
 
 /**
  * Host tool calls for the tests of the job pipeline: the call of the enrolled host tool {@code git} with the arguments
  * a test gives, shared so that no test class copies it.
  */
-public final class HostToolCalls {
-
-    private HostToolCalls() {
-    }
+@UtilityClass
+public class HostToolCalls {
 
     /**
      * @param arguments the arguments of the call, in their order
