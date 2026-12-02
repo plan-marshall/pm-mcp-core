@@ -69,7 +69,9 @@
  * project's enrolment (PM-SEC-5). A worker's write set follows its role class, which
  * {@link de.planmarshall.runtime.job.WorkerStart} carries with the plan worktree: a {@code writer} writes its plan
  * worktree and the project's {@code .marshall/local/temp/}, and a {@code read_only}, chat or {@code zero_tool} worker
- * writes no path of the project. Every other kind writes the project root and the enrolment's {@code write_paths}.
+ * writes no path of the project. Every kind but a worker and a probe writes the project root and the enrolment's
+ * {@code write_paths}; a probe composes its set from the system temporary directory, the device nodes and the probed
+ * checkout with its caches.
  * <h2>Git metadata</h2>
  * The git metadata of a project is kept out of a worker's reach (PM-SEC-5, PM-WATCH-JOB-48) when the launcher applies
  * the worker's read-only set: {@link de.planmarshall.runtime.job.GitMetadataPaths} finds the git directory and every

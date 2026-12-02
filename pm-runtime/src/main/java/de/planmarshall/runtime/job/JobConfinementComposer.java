@@ -32,10 +32,11 @@ import de.planmarshall.runtime.log.RuntimeLogMessages;
 /**
  * Composes the filesystem confinement of a job from the project's enrolment at job start (PM-SEC-5).
  * <p>
- * The write set of every kind but a worker is the project root, the enrolment's {@code write_paths}, the system temporary
- * directory and the device nodes; a {@code build} or {@code project_script} job and a {@code git} job that runs
- * repository hooks add the project's daemon store; a {@code ci} job adds the configuration directory of its CLI; a probe
- * adds what its kind may write. A worker's write set follows its role class: a {@code writer} writes its plan worktree
+ * The write set of every kind but a worker and a probe is the project root, the enrolment's {@code write_paths}, the
+ * system temporary directory and the device nodes; a {@code build} or {@code project_script} job and a {@code git} job
+ * that runs repository hooks add the project's daemon store; a {@code ci} job adds the configuration directory of its
+ * CLI; a probe composes its own set ({@link #forProbe}): the system temporary directory, the device nodes, the checkout
+ * root of a script with its caches and, for a harness probe, its writable paths and data directory. A worker's write set follows its role class: a {@code writer} writes its plan worktree
  * and the project's {@value #PROJECT_TEMP} (only the latter without a plan worktree) and every {@code write_paths}
  * entry that does not contain the project root, a {@code read_only}, chat or {@code zero_tool} worker writes no path of the project and keeps only the
  * {@code write_paths} entries that lie outside the project root and do not contain it; every worker adds the system
@@ -64,7 +65,8 @@ import de.planmarshall.runtime.log.RuntimeLogMessages;
  * Confinement, Build Daemons, Container Engine, Session Bus, Probe Jobs, Worker Egress Proxy).
  *
  * @param base             the runtime base directory {@code <PM_MCP_BASE>}
- * @param systemTemp       the system temporary directory inside the write set
+ * @param systemTemp       the system temporary directory; every kind but a worker of a project that equals or lies
+ *                         under it writes it
  * @param deviceRoot       the device nodes directory
  * @param sessionBusSocket the user's session bus socket; {@code null} when the platform has none
  * @since 0.1
@@ -114,8 +116,9 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
      *                         platform has none
      * @return the composer
      */
-    // java:S5443 does not apply: /tmp is the system temporary directory the specification puts in every job's write
-    // set; the paths are passed to the launcher as the write set, not used as a place to create trusted files.
+    // java:S5443 does not apply: /tmp is the system temporary directory the specification puts in the write set of
+    // every job but a worker of a project that lies under it; the paths are passed to the launcher as the write set,
+    // not used as a place to create trusted files.
     @SuppressWarnings("java:S5443")
     public static JobConfinementComposer standard(Path base, @Nullable Path sessionBusSocket) {
         return new JobConfinementComposer(base, Path.of("/tmp"), Path.of("/dev"), sessionBusSocket);
@@ -278,12 +281,13 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
 
     /**
      * Whether the project root equals or lies below the system temporary directory (a project below {@code /tmp}, for
-     * example). This is the one decision both composers read: the confinement then leaves the system temporary
-     * directory out of a worker's write set, and the environment points a {@code writer}'s {@code TMPDIR} at its
-     * project temp directory instead ({@link #workerTemp}). The containment is decided by the normalized paths and by
-     * the real paths, so a project root or a system temporary directory reached through a symbolic link is caught by
-     * the path it resolves to; a path that does not exist falls back to its normalized form, so a layout the normalized
-     * comparison already catches is never released.
+     * example). This is the one decision the composer and the runner's default environment composer read: the
+     * confinement then leaves the system temporary directory out of a worker's write set, and the environment points a
+     * {@code writer}'s {@code TMPDIR} at its project temp directory instead ({@link #workerTemp}). An {@code Environment}
+     * a caller supplies composes its own {@code TMPDIR} and is not bound by it. The containment is decided by the
+     * normalized paths and by the real paths, so a project root or a system temporary directory reached through a
+     * symbolic link is caught by the path it resolves to; a path that does not exist falls back to its normalized form,
+     * so a layout the normalized comparison already catches is never released.
      *
      * @param projectRoot the project root
      * @param systemTemp  the system temporary directory

@@ -372,8 +372,9 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
      *                              store, the settled-record window and the settlement steps is {@code null}
      */
     @Builder
-    // java:S5443 does not apply: /tmp is the system temporary directory the specification puts in every job's write
-    // set; it is passed to the launcher as a write path, not used to create a file the runtime trusts.
+    // java:S5443 does not apply: /tmp is the system temporary directory the specification puts in the write set of
+    // every job but a worker of a project that lies under it; it is passed to the launcher as a write path, not used to
+    // create a file the runtime trusts.
     @SuppressWarnings("java:S5443")
     private SubprocessJobRunner(Path base, LockManager lockManager, VerifyNotResolvePipeline pipeline,
             PmExecLauncher launcher, TerminationProtocol termination, @Nullable JobConfinementComposer confinementComposer,

@@ -18,7 +18,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
-import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -296,7 +295,7 @@ class JobEnvironmentComposerTest {
             @Test
             @EnabledOnOs({OS.LINUX, OS.MAC})
             @DisplayName("a writer's TMPDIR is its project temp when the root is reached through a link")
-            void writerOfLinkedRootUsesProjectTemp() throws IOException {
+            void writerOfLinkedRootUsesProjectTemp() throws Exception {
                 var realProject = Files.createDirectories(systemTemp.resolve(words().next()));
                 var linkedRoot = Files.createSymbolicLink(project.resolve(words().next()), realProject);
                 var enrolment = enrolment(linkedRoot);
@@ -316,7 +315,7 @@ class JobEnvironmentComposerTest {
             @Test
             @EnabledOnOs({OS.LINUX, OS.MAC})
             @DisplayName("a writer's TMPDIR is its project temp when the system temp is a link")
-            void writerOfLinkedSystemTempUsesProjectTemp() throws IOException {
+            void writerOfLinkedSystemTempUsesProjectTemp() throws Exception {
                 var realProject = Files.createDirectories(systemTemp.resolve(words().next()));
                 var linkedTemp = Files.createSymbolicLink(project.resolve(words().next()), systemTemp);
                 var enrolment = enrolment(realProject);

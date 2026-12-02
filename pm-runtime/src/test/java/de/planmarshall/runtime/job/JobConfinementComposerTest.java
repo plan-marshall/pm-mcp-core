@@ -442,7 +442,7 @@ class JobConfinementComposerTest {
         @EnumSource(RoleClass.class)
         @EnabledOnOs({OS.LINUX, OS.MAC})
         @DisplayName("a project root reached through a symlink into the system temp grants no entry containing it")
-        void workerOmitsTempWhenRootIsReachedThroughASymlink(RoleClass roleClass) throws IOException {
+        void workerOmitsTempWhenRootIsReachedThroughASymlink(RoleClass roleClass) throws Exception {
             var job = new JobId(jobIds(JobId.Kind.LLM).next());
             var realProject = Files.createDirectories(systemTemp.resolve(words().next()));
             var projectLink = Files.createSymbolicLink(project.resolve(words().next()), realProject);
@@ -464,7 +464,7 @@ class JobConfinementComposerTest {
         @EnumSource(RoleClass.class)
         @EnabledOnOs({OS.LINUX, OS.MAC})
         @DisplayName("a system temp directory linked to the project's holder grants no entry containing it")
-        void workerOmitsTempWhenSystemTempIsASymlink(RoleClass roleClass) throws IOException {
+        void workerOmitsTempWhenSystemTempIsASymlink(RoleClass roleClass) throws Exception {
             var job = new JobId(jobIds(JobId.Kind.LLM).next());
             var realProject = Files.createDirectories(systemTemp.resolve(words().next()));
             var linkedTemp = Files.createSymbolicLink(project.resolve(words().next()), systemTemp);
@@ -485,7 +485,7 @@ class JobConfinementComposerTest {
         @Test
         @EnabledOnOs({OS.LINUX, OS.MAC})
         @DisplayName("a build job keeps the system temporary directory in both symlinked layouts")
-        void buildJobKeepsSystemTempInSymlinkedLayouts() throws IOException {
+        void buildJobKeepsSystemTempInSymlinkedLayouts() throws Exception {
             var job = new JobId(jobIds(JobId.Kind.BUILD).next());
             var reachedThroughALink = Files.createDirectories(systemTemp.resolve(words().next()));
             var linkedRoot = Files.createSymbolicLink(project.resolve(words().next()), reachedThroughALink);
