@@ -1444,7 +1444,8 @@ public final class WorkflowValidator {
         }
     }
 
-    private static void checkReservedTargets(StateNode state, List<Violation> violations) {        for (var transition : UnitGraph.allTransitions(state.behavior())) {
+    private static void checkReservedTargets(StateNode state, List<Violation> violations) {
+        for (var transition : UnitGraph.allTransitions(state.behavior())) {
             var target = transition.targetStateId();
             if (isReservedTarget(target)) {
                 violations.add(Violation.builder()
