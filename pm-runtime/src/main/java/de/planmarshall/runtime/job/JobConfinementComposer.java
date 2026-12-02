@@ -15,6 +15,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -283,9 +284,9 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
     }
 
     /**
-     * Whether {@code container} equals or contains {@code contained}, by the normalized paths and by the real paths: an
-     * entry that reaches the project root through a symbolic link counts as containing it, and a path that does not
-     * exist falls back to its normalized form.
+     * Whether {@code container} equals or contains {@code contained}, by the normalized paths and by the paths their
+     * longest existing ancestors resolve to: an entry that reaches the project root through a symbolic link counts as
+     * containing it, and a directory an enrolment declares before it exists is compared by the place it will occupy.
      *
      * @param container the path that may contain the other
      * @param contained the path that may lie inside
@@ -295,7 +296,35 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
         var normalizedContainer = container.toAbsolutePath().normalize();
         var normalizedContained = contained.toAbsolutePath().normalize();
         return normalizedContained.startsWith(normalizedContainer)
-                || realPathOrNormalized(normalizedContained).startsWith(realPathOrNormalized(normalizedContainer));
+                || resolvedThroughExistingAncestor(normalizedContained)
+                        .startsWith(resolvedThroughExistingAncestor(normalizedContainer));
+    }
+
+    /**
+     * The path with the link of its longest existing ancestor resolved and the names below it appended, so a directory
+     * that does not exist yet is compared by the place it will occupy. A path whose links cannot be read falls back to
+     * its normalized form.
+     *
+     * @param path a normalized absolute path
+     * @return the resolved path
+     */
+    private static Path resolvedThroughExistingAncestor(Path path) {
+        var missing = new ArrayDeque<Path>();
+        for (var candidate = path; candidate != null; candidate = candidate.getParent()) {
+            try {
+                var resolved = candidate.toRealPath();
+                for (var name : missing) {
+                    resolved = resolved.resolve(name);
+                }
+                return resolved;
+            } catch (IOException _) {
+                var name = candidate.getFileName();
+                if (name != null) {
+                    missing.addFirst(name);
+                }
+            }
+        }
+        return path;
     }
 
     /**

@@ -549,6 +549,28 @@ class JobConfinementComposerTest {
                             "the unrelated outside-root entry is kept"));
         }
 
+        @ParameterizedTest(name = "a {0} worker")
+        @EnumSource(value = RoleClass.class, names = {"READ_ONLY", "ZERO_TOOL"})
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("a non-writer drops a not-yet-created write_paths entry below a link into the root")
+        void nonWriterDropsMissingEntryBelowALink(RoleClass roleClass) throws Exception {
+            var job = new JobId(jobIds(JobId.Kind.LLM).next());
+            var realProject = Files.createDirectories(systemTemp.resolve(words().next()));
+            var projectLink = Files.createSymbolicLink(project.resolve(words().next()), realProject);
+            var notYetCreated = projectLink.resolve(words().next());
+            var enrolment = ConfinementFixture.enrolment(realProject, null,
+                    List.of(cache.toString(), notYetCreated.toString()), Map.of(), List.of());
+
+            var confinement = new JobConfinementComposer(base, workerTemp, DEV, bus)
+                    .forJob(enrolment, job, List.of(), roleClass, null, false);
+
+            assertAll(
+                    () -> assertFalse(confinement.writePaths().contains(notYetCreated),
+                            "the missing entry below the link is dropped"),
+                    () -> assertTrue(confinement.writePaths().contains(cache),
+                            "the unrelated outside-root entry is kept"));
+        }
+
         @Test
         @DisplayName("a worker job without a role class is refused")
         void withoutRoleClassRefused() {
