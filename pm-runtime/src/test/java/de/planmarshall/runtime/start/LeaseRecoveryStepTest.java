@@ -12,6 +12,7 @@ package de.planmarshall.runtime.start;
 import static de.planmarshall.runtime.start.RecoveryStepFixtures.PROJECT_A;
 import static de.planmarshall.runtime.start.RecoveryStepFixtures.PROJECT_B;
 import static de.planmarshall.runtime.start.RecoveryStepFixtures.claim;
+import static de.planmarshall.runtime.testing.generators.RuntimeGenerators.jobIds;
 import static org.easymock.EasyMock.anyObject;
 import static org.easymock.EasyMock.capture;
 import static org.easymock.EasyMock.createNiceMock;
@@ -101,7 +102,7 @@ class LeaseRecoveryStepTest {
     private static final String TORN = "{";
 
     /** Contract literal: the wire name of the audit record of a released slot. */
-    private static final String SLOT_RELEASED = EndFateEvidence.SLOT_RELEASED;
+    private static final String SLOT_RELEASED = "slot_released";
 
     /** Contract literal: a reason the runtime records for a job it refused before it was spawned. */
     private static final String REFUSAL = "policy";
@@ -365,7 +366,7 @@ class LeaseRecoveryStepTest {
         @Test
         @DisplayName("is kept when the job record of the slot is absent")
         void keptWithoutAJobRecord() {
-            hold(PROJECT_A, JobId.random(JobId.Kind.LLM).value(), RecoveryStepFixtures.dead());
+            hold(PROJECT_A, jobIds(JobId.Kind.LLM).next(), RecoveryStepFixtures.dead());
 
             var outcome = step().run(PROJECT_A);
 
@@ -381,7 +382,7 @@ class LeaseRecoveryStepTest {
         @Test
         @DisplayName("is kept and the unreadable record reported, not released")
         void reportsAnUnreadableRecord() {
-            var jobId = JobId.random(JobId.Kind.LLM);
+            var jobId = new JobId(jobIds(JobId.Kind.LLM).next());
             hold(PROJECT_A, jobId.value(), RecoveryStepFixtures.dead());
             tornRecord(jobId);
 
@@ -681,7 +682,7 @@ class LeaseRecoveryStepTest {
         @Test
         @DisplayName("is reported when the record of its job cannot be read")
         void reportsAnUnreadableRecord() {
-            var jobId = JobId.random(JobId.Kind.BUILD);
+            var jobId = new JobId(jobIds(JobId.Kind.BUILD).next());
             claim(store, jobId.value(), PROJECT_A, RecoveryStepFixtures.dead());
             tornRecord(jobId);
 
@@ -696,8 +697,8 @@ class LeaseRecoveryStepTest {
         @Test
         @DisplayName("counts every unreadable job record, not the distinct refusal codes")
         void countsEveryUnreadableRecord() {
-            var first = JobId.random(JobId.Kind.BUILD);
-            var second = JobId.random(JobId.Kind.BUILD);
+            var first = new JobId(jobIds(JobId.Kind.BUILD).next());
+            var second = new JobId(jobIds(JobId.Kind.BUILD).next());
             claim(store, first.value(), PROJECT_A, RecoveryStepFixtures.dead());
             claim(store, second.value(), PROJECT_A, RecoveryStepFixtures.dead());
             tornRecord(first);

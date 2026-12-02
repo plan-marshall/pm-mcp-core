@@ -40,12 +40,16 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.store.JobRecordStore;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.LeaseRecord;
+import de.planmarshall.runtime.job.ProcessGroupSignals;
+import de.planmarshall.runtime.job.ProcessGroupSignals.Signal;
 import de.planmarshall.runtime.lock.FileLockManager;
 import de.planmarshall.runtime.start.RecoveryStep.Outcome;
 import de.planmarshall.runtime.start.RecoveryStepFixtures.CopyReconciler;
@@ -91,12 +95,20 @@ class RecoveryStepsKilledRuntimeIT {
     }
 
     @AfterEach
-    void killChildAndDeleteBase() throws InterruptedException {
+    void killChildAndDeleteBase() throws IOException, InterruptedException {
         try {
             fixture.close();
+            if (Files.exists(RuntimeChildProcess.jobPid(base))) {
+                ProcessGroupSignals.system().signalGroup(jobPid(), Signal.SIGKILL);
+            }
         } finally {
             TestBases.delete(base);
         }
+    }
+
+    /** @return the process-group id of the job the child started */
+    private long jobPid() throws IOException {
+        return Long.parseLong(Files.readString(RuntimeChildProcess.jobPid(base)).strip());
     }
 
     private void killInside(String mode) throws Exception {
@@ -112,7 +124,8 @@ class RecoveryStepsKilledRuntimeIT {
         var store = RecoveryStepFixtures.buildSlots(base, lockManager);
         var before = store.snapshot();
 
-        var outcome = new LeaseRecoveryStep(base, null, auditSink, List.of(store), Clock.fixed(now, ZoneOffset.UTC)).run(PROJECT_A);
+        var outcome = new LeaseRecoveryStep(base, null, auditSink, List.of(store),
+                Clock.fixed(now, ZoneOffset.UTC)).run(PROJECT_A);
 
         var after = store.snapshot();
         var report = assertInstanceOf(Outcome.Done.class, outcome, "the lease step must be done").report();
@@ -128,6 +141,7 @@ class RecoveryStepsKilledRuntimeIT {
     }
 
     @Test
+    @EnabledOnOs(OS.LINUX)
     @DisplayName("a runtime killed between the fate and the release: the next instance releases the slot with its record")
     void shouldReleaseTheSlotOfAKilledRuntime() throws Exception {
         killInside(RuntimeChildProcess.JOB_FATE);
