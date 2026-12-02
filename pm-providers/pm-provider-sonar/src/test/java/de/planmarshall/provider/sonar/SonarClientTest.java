@@ -453,14 +453,14 @@ class SonarClientTest {
         /** @return answers of the issue search the client cannot read, each named by what makes it unreadable */
         Stream<Arguments> unreadablePages() {
             var paging = Map.of("pageIndex", 1, "pageSize", SonarClient.PAGE_SIZE, "total", 1);
+            var outOfRange = Map.of("pageIndex", 0, "pageSize", SonarClient.PAGE_SIZE, "total", 1);
             Map<String, Object> issue = Map.of("key", word(), "rule", word(), "severity", "MAJOR", "type", "BUG",
                     "component", word(), "message", word());
             return Stream.of(
                     Arguments.of("the JSON null literal", "null"),
                     Arguments.of("no paging", Json.write(Map.of("issues", List.of()))),
                     Arguments.of("a paging out of range",
-                            Json.write(Map.of("paging", Map.of("pageIndex", 0, "pageSize", SonarClient.PAGE_SIZE, "total", 1),
-                                    "issues", List.of()))),
+                            Json.write(Map.of("paging", outOfRange, "issues", List.of()))),
                     Arguments.of("a page size that is no whole number",
                             "{\"paging\":{\"pageIndex\":1,\"pageSize\":1.5,\"total\":1},\"issues\":[]}"),
                     Arguments.of("no issues array", Json.write(Map.of("paging", paging, "issues", Map.of()))),

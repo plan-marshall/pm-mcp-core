@@ -79,8 +79,8 @@ public final class Routing {
     }
 
     /**
-     * Drops every primed answer and the request log, so a test instance shared across invocations starts clean. The
-     * dispatcher element keeps serving the same routing, so a class that returns it once from
+     * Drops every primed answer, the branches and the request log, so a test instance shared across invocations starts
+     * clean. The dispatcher element keeps serving the same routing, so a class that returns it once from
      * {@code getModuleDispatcher()} keeps working.
      */
     public void reset() {
