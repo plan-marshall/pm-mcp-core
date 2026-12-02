@@ -414,19 +414,14 @@ class PeriodicSweepTest {
         @DisplayName("a project counts as recovered only once its recovery finished without a failure")
         void shouldTakeUpRecoveredProjectsOnly() {
             var verified = Generators.letterStrings(3, 30).next();
+            RecoveryStep recoveryStep = createMock(RecoveryStep.class);
+            expect(recoveryStep.name()).andReturn(RecoveryStep.Name.ENROLMENT_INTEGRITY).anyTimes();
+            expect(recoveryStep.run(anyObject(String.class))).andAnswer(() -> p2.equals(getCurrentArguments()[0])
+                    ? new Outcome.Failed(reason)
+                    : new Outcome.Done(verified)).anyTimes();
+            replay(recoveryStep);
             var recovery = new ProjectRecovery(() -> List.of(p1, p2),
-                    RecoveryStepFixtures.completeSteps(new RecoveryStep() {
-
-                        @Override
-                        public Name name() {
-                            return Name.ENROLMENT_INTEGRITY;
-                        }
-
-                        @Override
-                        public Outcome run(String projectId) {
-                            return p2.equals(projectId) ? new Outcome.Failed(reason) : new Outcome.Done(verified);
-                        }
-                    }), Runnable::run);
+                    RecoveryStepFixtures.completeSteps(recoveryStep), Runnable::run);
             var sweep = sweep(() -> List.of(p1, p2), recovery::isRecovered,
                     step(SweepStep.Name.PENDING_ENTRY_RECORDS));
 

@@ -1750,6 +1750,34 @@ class PlanInstanceComposerTest {
         }
 
         @Test
+        @DisplayName("an override binding landing.main on a protected branch is refused")
+        void overrideOfTheLandingIsChecked() {
+            var refused = refused(composer().compose(
+                    request(CompositionEvent.OVERRIDE,
+                            facts().axis(PlanFacts.Axis.LANDING, PlanFacts.Level.PLAN, "landing.main").build(),
+                            version1(), List.of(), AT_START),
+                    new LandingVariantValidation.Project(true, true)));
+
+            assertTrue(refused.violations().stream()
+                            .anyMatch(violation -> violation.startsWith("landing: the variant 'landing.main'")),
+                    "the override's landing is checked");
+        }
+
+        @Test
+        @DisplayName("a config-adopted binding landing.main on a protected branch is refused")
+        void configAdoptedOfTheLandingIsChecked() {
+            var refused = refused(composer().compose(
+                    request(CompositionEvent.CONFIG_ADOPTED,
+                            facts().axis(PlanFacts.Axis.LANDING, PlanFacts.Level.PLAN, "landing.main").build(),
+                            version1(), List.of(), AT_START),
+                    new LandingVariantValidation.Project(true, true)));
+
+            assertTrue(refused.violations().stream()
+                            .anyMatch(violation -> violation.startsWith("landing: the variant 'landing.main'")),
+                    "the adopted config's landing is checked");
+        }
+
+        @Test
         @DisplayName("landing.main on a protected base branch refuses the start composition with its reason")
         void landingMainOnAProtectedBranchRefused() {
             // The variant id and the prefix of the violation line are the contract of the landing check.

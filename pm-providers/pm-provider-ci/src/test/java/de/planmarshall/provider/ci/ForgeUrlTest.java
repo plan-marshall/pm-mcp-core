@@ -18,6 +18,8 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.Locale;
 import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import de.planmarshall.provider.ci.testing.generators.CiGenerators;
 
@@ -170,6 +172,47 @@ class ForgeUrlTest {
                         ForgeUrl.resolve("https://gitlab.com/a/b/c/d/e/f/g/h/i/j/k/l/m/n/o/p/q/r/s/t/u/v"
                                 + "/-/merge_requests/1/diffs").url().orElseThrow().kind(),
                         "a tab is accepted at the nesting limit"));
+    }
+
+    @Test
+    @DisplayName("refuses a GitLab tab off the merge-request grammar and keeps the segment cap at the tab")
+    void refusesGitLabTabsOutsideTheMergeRequestGrammar() {
+        var owner = segment();
+        var name = segment();
+        var number = number();
+        var pull = "https://gitlab.com/%s/%s/-/merge_requests/%d".formatted(owner, name, number);
+
+        assertAll("the refused GitLab tab URLs",
+                () -> assertEquals(ForgeUrl.Outcome.INVALID,
+                        ForgeUrl.resolve(pull + "/settings").outcome(),
+                        "an unknown tab on a merge request is refused"),
+                () -> assertEquals(ForgeUrl.Outcome.INVALID,
+                        ForgeUrl.resolve(pull + "/diffs/commits").outcome(),
+                        "two trailing segments are refused"),
+                () -> assertEquals(ForgeUrl.Outcome.INVALID,
+                        ForgeUrl.resolve("https://gitlab.com/%s/%s/-/merge_requests/0/diffs"
+                                .formatted(owner, name)).outcome(),
+                        "a tab after a zero number is refused"),
+                () -> assertEquals(ForgeUrl.Outcome.INVALID,
+                        ForgeUrl.resolve("https://gitlab.com/%s/%s/-/merge_requests/007/diffs"
+                                .formatted(owner, name)).outcome(),
+                        "a tab after a padded number is refused"),
+                () -> assertEquals(ForgeUrl.Outcome.INVALID,
+                        ForgeUrl.resolve("https://codeberg.org/%s/%s/issues/%d/files"
+                                .formatted(owner, name, number)).outcome(),
+                        "a GitLab tab on a Forgejo issue is refused"),
+                () -> assertEquals(ForgeUrl.Kind.PULL_REQUEST,
+                        ForgeUrl.resolve(nestedMergeRequest(19)).url().orElseThrow().kind(),
+                        "a 23-segment path keeps its tab below the segment cap"),
+                () -> assertEquals(ForgeUrl.Outcome.INVALID,
+                        ForgeUrl.resolve(nestedMergeRequest(23)).outcome(),
+                        "a path above the segment cap is refused"));
+    }
+
+    /** @return a GitLab merge-request path with {@code groups} group segments before the {@code -} separator */
+    private static String nestedMergeRequest(int groups) {
+        return "https://gitlab.com/" + IntStream.range(0, groups).mapToObj(index -> "g" + index)
+                .collect(Collectors.joining("/")) + "/-/merge_requests/1/diffs";
     }
 
     @Test

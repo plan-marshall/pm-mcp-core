@@ -19,6 +19,7 @@ import de.planmarshall.core.role.EffectiveRole;
 import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.RoleResolution;
 import de.planmarshall.core.role.RoleResolver;
+import lombok.experimental.UtilityClass;
 
 /**
  * The model identity of two listed roles of one quorum declaration (PM-WORK-1, Model Work § Model Identity; Workflow DSL
@@ -33,10 +34,8 @@ import de.planmarshall.core.role.RoleResolver;
  *
  * @since 0.1
  */
+@UtilityClass
 public final class ModelIdentity {
-
-    private ModelIdentity() {
-    }
 
     /**
      * @param first  the first listed role

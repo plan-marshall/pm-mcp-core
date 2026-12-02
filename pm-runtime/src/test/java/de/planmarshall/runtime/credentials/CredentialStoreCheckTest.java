@@ -24,6 +24,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.IntStream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -360,6 +365,11 @@ class CredentialStoreCheckTest {
         private final Map<String, String> secrets = new TreeMap<>();
         private final List<String> calls = new ArrayList<>();
         private final List<String> written = new ArrayList<>();
+        private final AtomicInteger runsInside = new AtomicInteger();
+        private final AtomicInteger maxRunsInside = new AtomicInteger();
+        private final AtomicInteger storeCalls = new AtomicInteger();
+        private final CountDownLatch overlapping = new CountDownLatch(1);
+        private final List<String> order = new CopyOnWriteArrayList<>();
         private String failOn = "";
         private int failures = Integer.MAX_VALUE;
         private int succeedFirst;
@@ -370,6 +380,37 @@ class CredentialStoreCheckTest {
         private boolean deleteFinds = true;
         private @Nullable String appearsBeforeWrite;
         private @Nullable String replacedAfterWrite;
+
+        /** @return the most runs that were inside a store call at the same time */
+        int maxConcurrentRuns() {
+            return maxRunsInside.get();
+        }
+
+        /** @return the thread of every store call, in the order the calls were made */
+        List<String> callOrder() {
+            return List.copyOf(order);
+        }
+
+        /** Marks the entry into a store call; the first call waits briefly, so a second run could overlap it. */
+        private void enter() {
+            order.add(Thread.currentThread().getName());
+            maxRunsInside.accumulateAndGet(runsInside.incrementAndGet(), Math::max);
+            if (runsInside.get() > 1) {
+                overlapping.countDown();
+                return;
+            }
+            if (storeCalls.getAndIncrement() == 0) {
+                try {
+                    overlapping.await(200, TimeUnit.MILLISECONDS);
+                } catch (InterruptedException _) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        }
+
+        private void leave() {
+            runsInside.decrementAndGet();
+        }
 
         void readBack(Optional<String> answer) {
             readBack = answer;
@@ -414,46 +455,98 @@ class CredentialStoreCheckTest {
 
         @Override
         public void put(CredentialAccount account, String secret) {
-            var foreign = appearsBeforeWrite;
-            if (foreign != null) {
-                secrets.put(account.account(), foreign);
-                occupied = Optional.of(foreign);
-            }
-            failIfAsked("put");
-            written.add(secret);
-            secrets.put(account.account(), secret);
-            putCalled = true;
-            var replacement = replacedAfterWrite;
-            if (replacement != null) {
-                secrets.put(account.account(), replacement);
+            enter();
+            try {
+                var foreign = appearsBeforeWrite;
+                if (foreign != null) {
+                    secrets.put(account.account(), foreign);
+                    occupied = Optional.of(foreign);
+                }
+                failIfAsked("put");
+                written.add(secret);
+                secrets.put(account.account(), secret);
+                putCalled = true;
+                var replacement = replacedAfterWrite;
+                if (replacement != null) {
+                    secrets.put(account.account(), replacement);
+                }
+            } finally {
+                leave();
             }
         }
 
         @Override
         public Optional<String> get(CredentialAccount account) {
-            failIfAsked("get");
-            if (!putCalled) {
-                return occupied;
+            enter();
+            try {
+                failIfAsked("get");
+                if (!putCalled) {
+                    return occupied;
+                }
+                if (readBackScripted) {
+                    // the scripted answer is the read-back alone; a later read sees what the store holds
+                    readBackScripted = false;
+                    return readBack;
+                }
+                return Optional.ofNullable(secrets.get(account.account()));
+            } finally {
+                leave();
             }
-            if (readBackScripted) {
-                // the scripted answer is the read-back alone; a later read sees what the store holds
-                readBackScripted = false;
-                return readBack;
-            }
-            return Optional.ofNullable(secrets.get(account.account()));
         }
 
         @Override
         public boolean delete(CredentialAccount account) {
-            failIfAsked("delete");
-            var removed = secrets.remove(account.account()) != null;
-            return deleteFinds && removed;
+            enter();
+            try {
+                failIfAsked("delete");
+                var removed = secrets.remove(account.account()) != null;
+                return deleteFinds && removed;
+            } finally {
+                leave();
+            }
         }
 
         @Override
         public List<CredentialAccount> entries() {
             return secrets.keySet().stream().map(CredentialAccount::global).toList();
         }
+    }
+
+    @Test
+    @DisplayName("two runs of the check are serialised, so their store calls never interleave")
+    void twoRunsAreSerialised() throws Exception {
+        var results = new CopyOnWriteArrayList<Boolean>();
+        var start = new CountDownLatch(1);
+        var done = new CountDownLatch(2);
+        var runs = List.of(
+                new Thread(() -> runOnce(start, results, done)),
+                new Thread(() -> runOnce(start, results, done)));
+        runs.forEach(Thread::start);
+        start.countDown();
+
+        assertTrue(done.await(5, TimeUnit.SECONDS), "both runs of the check finish");
+        var owners = store.callOrder();
+        var transitions = IntStream.range(1, owners.size())
+                .filter(index -> !owners.get(index).equals(owners.get(index - 1))).count();
+        assertAll(
+                () -> assertEquals(1, store.maxConcurrentRuns(), "two runs never overlap in the store"),
+                () -> assertEquals(2, results.size(), "both runs report their own result"),
+                () -> assertTrue(results.stream().allMatch(Boolean::booleanValue),
+                        "both checks report a passing store"),
+                () -> assertEquals(1, transitions, "each run's store calls form one contiguous sequence"));
+        for (var run : runs) {
+            run.join(TimeUnit.SECONDS.toMillis(5));
+        }
+    }
+
+    private void runOnce(CountDownLatch start, List<Boolean> results, CountDownLatch done) {
+        try {
+            start.await();
+        } catch (InterruptedException _) {
+            Thread.currentThread().interrupt();
+        }
+        results.add(check.check(store).passed());
+        done.countDown();
     }
 
     @Test

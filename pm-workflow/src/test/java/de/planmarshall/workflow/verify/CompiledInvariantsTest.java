@@ -297,6 +297,25 @@ class CompiledInvariantsTest {
         }
 
         @Test
+        @DisplayName("a budget input declared optional is refused by INV-REM-1")
+        void optionalBudgetRefused() {
+            var units = InvariantFixtures.mutatedUnits(UnitOrigin.PROJECT, List.of(new Mutation("an optional budget",
+                    REMEDIATION_FILE, "input: retry_budget\ninput_type: int[0..5]",
+                    "input: retry_budget\ninput_type: int[0..5]?")));
+
+            var found = new ArrayList<InvariantViolation>();
+            for (var unit : units.values()) {
+                var rules = InvariantFixtures.validator().verify(unit);
+                found.addAll(InvariantFixtures.invariants().check(unit, units.values(), rules,
+                        pipelineOf(unit, InvariantFixtures.defaultRoster()), UNKNOWN_LANE));
+            }
+
+            assertTrue(found.stream().anyMatch(violation -> violation.id() == InvariantId.INV_REM_1
+                            && violation.message().contains("retry_budget")),
+                    "the optional budget is refused by INV-REM-1");
+        }
+
+        @Test
         @DisplayName("every invariant has a refusing case")
         void everyInvariantHasRefusingCase() {
             assertEquals(EnumSet.allOf(InvariantId.class), EnumSet.copyOf(CASES.keySet()),

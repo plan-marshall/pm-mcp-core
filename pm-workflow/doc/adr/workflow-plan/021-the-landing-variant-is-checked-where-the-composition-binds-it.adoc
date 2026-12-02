@@ -3,7 +3,8 @@
 
 == Status
 
-Accepted; amended 2026-11-21 (PLAN-V2-163, carried item 36(a)): the check belongs to the start of a plan only
+Accepted; amended 2026-11-21 (PLAN-V2-163, carried item 36(a)) and 2026-12-01 (PLAN-V2-161, carried item 80(c)): the
+check runs for every event that can change the variant, including `override` and `config_adopted`
 
 == Date
 
@@ -33,6 +34,11 @@ calls on its own, leaving the composition free to bind a variant no check had se
   first decided, every event but the post-run-only `fallback` and `empty_harvest` was checked, so a waiver or a replan
   of a running plan was refused with `invariant_failed` once its base branch had become protected after the plan began:
   a fact of the project that changed under the plan blocked work the plan had already been admitted to do.
+* *Amendment of 2026-12-01:* the 2026-11-21 form reopened the fail-open path this ADR exists to close: an `override` or a
+  `config_adopted` can bind a landing variant onto a protected base branch unchecked. The check now runs for the events
+  that can change the variant (`start`, `outline`, `realized`, `override`, `config_adopted`) and is skipped only for the
+  events that cannot (`waiver`, `replan`, `plan`, `empty_harvest`, `fallback`), so the variant a plan keeps is the one its
+  last binding event admitted.
 * The `Project` value is passed per call, not stored in `CompositionRequest`: the record's facts stay the values the
   composition reads, and a request built by a caller without a project is unchanged.
 * The check does not decide which level set the variant: the reason names the variant, and a machine default that does not
@@ -57,12 +63,13 @@ calls on its own, leaving the composition free to bind a variant no check had se
 
 * A caller that knows the project passes it; a plan start whose bound landing variant does not fit is refused before a
   version is written, and its reason names the variant and the missing provider or the protected branch.
-* An `override` that binds a new landing variant to a running plan is not landing-checked by the composition; a caller
-  that changes the landing of a running plan validates the new variant itself.
+* An `override` or a `config_adopted` that binds a new landing variant to a running plan is landing-checked by the
+  composition; a variant that no longer fits the project refuses the version, the version in force staying.
 * The composer stays a value in, value out: the check reads no store and writes nothing.
 * `LandingVariantValidationTest` holds the table of variants; `PlanInstanceComposerTest` holds the refusal, the control
   that a fitting project composes the same text as no project at all, the `landing.main` refusal on a protected branch
-  at the start, and the waiver and replan compositions of a running plan that a later protection does not refuse.
+  at the start and at an `override` and a `config_adopted`, and the fallback composition of a running plan that a later
+  protection does not refuse.
 
 == Source
 

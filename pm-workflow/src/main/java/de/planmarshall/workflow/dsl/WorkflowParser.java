@@ -21,6 +21,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
 
+import de.planmarshall.core.config.EffectiveConfigKey;
 import de.planmarshall.core.spi.OutcomeClass;
 import de.planmarshall.workflow.ast.CallValue;
 import de.planmarshall.workflow.ast.DecisionDeclaration;
@@ -128,6 +129,16 @@ public final class WorkflowParser {
     private static final String EXPECTATION_PARAMETER_NAME = "a parameter name";
 
     static final Set<String> RESERVED_KEYWORDS = ReservedKeywords.ALL;
+
+    /**
+     * The file stems of the effective configuration keys. A {@code config_key}'s first segment is one of them, so it is
+     * no statement keyword and the reserved-keyword rule does not apply to it; any other first segment is checked like
+     * every later one.
+     */
+    static final Set<String> CONFIG_KEY_STEMS = EffectiveConfigKey.stems();
+
+    /** The name the parser uses for a configuration key in its diagnostics. */
+    private static final String CONFIGURATION_KEY = "a configuration key";
 
     private static final Set<String> DECISION_KINDS = Set.copyOf(DecisionDeclaration.DECISION_KINDS);
 
@@ -860,7 +871,11 @@ public final class WorkflowParser {
     }
 
     private String configKey(LineCursor line) {
-        var key = new StringBuilder(requireIdentifier(line.next("a configuration key"), "a configuration key").text());
+        var first = requireIdentifier(line.next(CONFIGURATION_KEY), CONFIGURATION_KEY);
+        if (!CONFIG_KEY_STEMS.contains(first.text())) {
+            rejectReserved(first, CONFIGURATION_KEY);
+        }
+        var key = new StringBuilder(first.text());
         while (line.consumeIf(DOT)) {
             key.append('.').append(checkedIdentifier(line, "a segment of a configuration key"));
         }

@@ -51,9 +51,10 @@ class ProjectScriptInputSchemaParityTest {
     void formatVersion() {
         var properties = SchemaResource.object(SchemaResource.load(SCHEMA).get("properties"));
 
-        assertEquals(ProjectEnrolment.FORMAT_VERSION,
-                ((Number) SchemaResource.object(properties.get("format_version")).get("const")).intValue(),
-                "The payload's format version is the enrolment's");
+        // Contract literal: R13 keeps every format version at 1, and no class of this module writes the payload, so the
+        // schema's const is the contract alone — not the constant of an unrelated record
+        assertEquals(1, ((Number) SchemaResource.object(properties.get("format_version")).get("const")).intValue(),
+                "The payload's format version stays one");
     }
 
     private static List<String> names(Iterable<?> values) {

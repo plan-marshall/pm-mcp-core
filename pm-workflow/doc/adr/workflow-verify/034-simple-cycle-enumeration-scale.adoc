@@ -3,7 +3,7 @@
 
 == Status
 
-Accepted; amended by link:041-the-cycle-enumeration-is-capped.adoc[ADR 041], which caps the enumeration and changes
+Accepted; amended by link:045-the-cycle-enumeration-is-capped.adoc[ADR 045], which caps the enumeration and changes
 its return type
 
 == Date
@@ -75,7 +75,7 @@ the fourth measured population: the same test compares both implementations on a
 run and 0.096 s of the `After` run, and the retained oracle reports the same cycles in the same order for every one of
 them. The two large generated units whose legacy enumeration finishes inside the bound — the 16-diamond chain and the
 200-site phase — are compared with the oracle as well; the family-(c) unit is not, because the legacy enumeration does
-not finish on it. The family-(d) row was added with ADR 041: the legacy enumeration and the first version of this
+not finish on it. The family-(d) row was added with ADR 045: the legacy enumeration and the first version of this
 change were not run on the 200-section chain (the oracle compares the 10-section chain only), and its `After` time is
 the run of the scale test on the head of that change, read from the surefire report.
 
@@ -85,7 +85,7 @@ the run of the scale test on the head of that change, read from the surefire rep
 depth-first search inside the component of the start state alone, with the same state order and the same successor
 order. The components are found in two passes over the graph — a finish order over the successor edges, then the
 components over the predecessor edges — so the pre-pass is linear in states and edges. The signature, the return type
-(`List<List<String>>`, each cycle ending in its start state) and both callers were unchanged by this decision; ADR 041
+(`List<List<String>>`, each cycle ending in its start state) and both callers were unchanged by this decision; ADR 045
 later wrapped the result in an `Optional` that is empty above the cap.
 
 The restriction is per component, not per cyclic state: a state in another cyclic component is reachable from the start
@@ -103,13 +103,13 @@ the generated small units of every family.
 
 The family-(a) chain stays exponential: its `2^n` cycles are the answer, and no rule bounds the number of cycles such a
 unit carries. A cap on the number of cycles is a decision of the operator and is not taken here; the enumeration is the
-cost Rule 11 charges for the shape. The operator took that decision later: ADR 041 caps the enumeration at `2^16`
+cost Rule 11 charges for the shape. The operator took that decision later: ADR 045 caps the enumeration at `2^16`
 cycles and refuses a unit above it.
 
 == Alternatives Considered
 
 1. *Cap the enumerated cycles.* Rejected here: a limit is a decision of the operator, would be a new refusal, and would
-   change the verification result of every unit above the cap. Taken later by ADR 041 on the operator's decision.
+   change the verification result of every unit above the cap. Taken later by ADR 045 on the operator's decision.
 2. *Leave the enumeration unrestricted.* Rejected: it is exponential in the number of simple paths, not only in the
    number of cycles, so a few hundred states in branch-and-rejoin sections overrun the bound while carrying two cycles.
 3. *Memoise the search per unit.* Not taken: each of the two checks asks once per unit, so a memo saves nothing here.
@@ -118,7 +118,7 @@ cycles and refuses a unit above it.
 
 A unit of a few hundred states enumerates inside the scale test's bound, and the chained-sections shape — the one that
 showed the per-state restriction was not enough — is generated at 200 sections and bounded there too. The family-(a)
-chain remains exponential by its nature; until ADR 041 its cycle count was recorded rather than bounded. A third caller inherits the
+chain remains exponential by its nature; until ADR 045 its cycle count was recorded rather than bounded. A third caller inherits the
 same cost, and a rule that needs the enumeration repeatedly for one unit moves the component pre-pass out of the call
 rather than repeating it. A component with a self-loop counts as cyclic, so a single state that loops to itself is
 still enumerated.

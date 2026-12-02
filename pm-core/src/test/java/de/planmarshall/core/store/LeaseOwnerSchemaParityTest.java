@@ -61,7 +61,7 @@ class LeaseOwnerSchemaParityTest {
 
     /**
      * The one-way check is stated, not closed: every value the codec writes is a schema value, while the schema admits
-     * the machine scope's value that no type sets yet (owner: {@code machine-onboarding-unit}).
+     * the machine scope's value that no type sets yet (owner: the {@code plan-marshall-mcp} assembly).
      */
     @Test
     @DisplayName("the scope types the codec writes are values the schema enumerates")

@@ -718,21 +718,20 @@ final class ScenarioReplayRunner {
                 && ackDeadline != null) {
             var offeredAt = worker.offeredAt().orElseThrow(() -> new ScenarioFailure(line,
                     "the worker of role %s holds no offer instant".formatted(worker.role())));
-            return new Deadline(ackDeadline, offeredAt.plusSeconds(ackDeadline));
+            return new Deadline(offeredAt.plusSeconds(ackDeadline));
         }
         var lastCallAt = worker.lastCallAt().orElseThrow(() -> new ScenarioFailure(line,
                 "the worker of role %s made no call".formatted(worker.role())));
         var limit = parameters.silenceLimitSeconds();
-        return new Deadline(limit, lastCallAt.plusSeconds(limit));
+        return new Deadline(lastCallAt.plusSeconds(limit));
     }
 
     /**
-     * A deadline of the compiled worker values: the limit in seconds and the instant it falls at.
+     * A deadline of the compiled worker values: the instant the limit falls at.
      *
-     * @param seconds the limit in seconds
      * @param instant the instant the limit falls at
      */
-    private record Deadline(int seconds, Instant instant) {
+    private record Deadline(Instant instant) {
     }
 
     private void start(ScenarioDirective.Start start) {

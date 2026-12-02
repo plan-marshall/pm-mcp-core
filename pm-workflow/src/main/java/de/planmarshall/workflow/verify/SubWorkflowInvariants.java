@@ -292,7 +292,7 @@ final class SubWorkflowInvariants {
 
     /**
      * Every cycle through a task state passes a state whose primitive declares an attempt cap. A unit with more simple
-     * cycles than {@link UnitGraph#CYCLE_CAP} is refused as a whole, as Rule 11 refuses it (ADR 041).
+     * cycles than {@link UnitGraph#CYCLE_CAP} is refused as a whole, as Rule 11 refuses it (ADR 045).
      */
     private static void cappedModelLoops(Context context, InvariantId id) {
         var unit = context.unit();

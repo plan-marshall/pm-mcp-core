@@ -10,7 +10,11 @@
 package de.planmarshall.runtime.start;
 
 import static de.planmarshall.runtime.start.RecoveryStepFixtures.PROJECT_A;
+import static org.easymock.EasyMock.anyObject;
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expectLastCall;
 import static org.easymock.EasyMock.newCapture;
+import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -454,6 +458,7 @@ class JobRecoveryStepTest {
                 Arguments.of("queued", Status.QUEUED, Execution.PROCESS, null, null, JobRecoveryStep.Rule.QUEUED),
                 Arguments.of("in-process", Status.RUNNING, Execution.IN_PROCESS, null, null,
                         JobRecoveryStep.Rule.IN_PROCESS),
+                // Contract: the row one second below the boot instant is the boundary that decides BEFORE_BOOT
                 Arguments.of("before boot with PID", Status.RUNNING, Execution.PROCESS, pid(),
                         BOOT.minusSeconds(1), JobRecoveryStep.Rule.BEFORE_BOOT),
                 Arguments.of("after boot without PID", Status.RUNNING, Execution.PROCESS, null, null,
@@ -560,10 +565,12 @@ class JobRecoveryStepTest {
         @DisplayName("an orphan note the audit sink refuses fails the step and leaves the job unsettled")
         void refusedOrphanNote() {
             var job = writeAhead();
-            AuditSink refusing = _ -> {
-                // Contract literal: the error text of the simulated refusal
-                throw new UncheckedIOException(new IOException("the audit log cannot be written"));
-            };
+            AuditSink refusing = createMock(AuditSink.class);
+            // Contract literal: the error text of the simulated refusal
+            refusing.append(anyObject(AuditEvent.class));
+            expectLastCall().andThrow(
+                    new UncheckedIOException(new IOException("the audit log cannot be written"))).anyTimes();
+            replay(refusing);
 
             var outcome = step(refusing, JobRecoveryStep.Slots.NONE).run(PROJECT_A);
 

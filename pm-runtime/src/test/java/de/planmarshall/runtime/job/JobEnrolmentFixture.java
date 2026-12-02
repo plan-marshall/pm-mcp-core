@@ -52,6 +52,7 @@ import de.planmarshall.runtime.enrolment.EnrolmentFileCheck;
 import de.planmarshall.runtime.enrolment.EnrolmentKey;
 import de.planmarshall.runtime.enrolment.Enrolments;
 import de.planmarshall.runtime.lock.FileLockManager;
+import de.planmarshall.runtime.test.AuditSinkDoubles;
 import de.planmarshall.runtime.test.TestBases;
 
 /**
@@ -98,8 +99,8 @@ final class JobEnrolmentFixture implements AutoCloseable {
     private static final int CONTENT_LENGTH = 64;
 
     final Path base;
-    final List<AuditEvent> events = new CopyOnWriteArrayList<>();
-    final AuditSink sink = events::add;
+    private final List<AuditEvent> events = new CopyOnWriteArrayList<>();
+    final AuditSink sink = AuditSinkDoubles.recording(events);
     final EnrolmentStore store;
     final EnrolmentKey key;
     final FileLockManager locks;
@@ -253,6 +254,11 @@ final class JobEnrolmentFixture implements AutoCloseable {
         var written = enrolments.enrol(enrolment, false);
         events.clear();
         return written;
+    }
+
+    /** @return the audit events the fixture's sink accepted since the last enrolment, in order */
+    List<AuditEvent> events() {
+        return List.copyOf(events);
     }
 
     /** @return the pipeline over the enrolment check of this fixture */

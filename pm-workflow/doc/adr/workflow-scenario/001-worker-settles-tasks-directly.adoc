@@ -41,9 +41,9 @@ evaluation. The worker follows no link, holds no lease and has no generation; th
   `assert_state`; `assert_task_outcome <role> <outcome>` asserts what the task ended with.
 * A task without a declared worker or without an outcome left, and a declared outcome no task took, fail the scenario
   with the role named.
-* `worker_wait` and `worker_do` stay refused by name until the task protocol lands
-  (link:004-supported-directives-only-others-refused-by-name.adoc[ADR 004]); the worker faults follow with
-  `supervision-scenarios`.
+* `worker_wait` and `worker_do` run the protocol worker since the task protocol landed
+  (link:004-supported-directives-only-others-refused-by-name.adoc[ADR 004], link:008-operator-act-through-operator-do.adoc[ADR 008]);
+  the worker faults are the scenarios of link:010-worker-faults-apply-the-supervisors-facts.adoc[ADR 010].
 
 == Source
 

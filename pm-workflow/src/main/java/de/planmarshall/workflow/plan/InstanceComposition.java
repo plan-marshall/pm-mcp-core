@@ -34,8 +34,10 @@ public interface InstanceComposition {
     /**
      * @param stateId the identifier of a state of the unit the scope is in
      * @return the server event whose target state the state is, so that entering it composes the event's version; empty
-     *         for a state that composes none. Only a {@link CompositionEvent.Trigger#SERVER} event may be returned;
-     *         an operator or configuration event enters through
+     *         for a state that composes none. Only a {@link CompositionEvent.Trigger#SERVER} event other than
+     *         {@link CompositionEvent#START} may be returned, because {@code START} is version 1 of the plan's
+     *         creation transaction and never composed at an entry; the engine ignores it should a port return it. An
+     *         operator or configuration event enters through
      *         {@link de.planmarshall.workflow.engine.WorkflowEngine#composeOperatorEvent}
      */
     Optional<CompositionEvent> serverEventAt(String stateId);

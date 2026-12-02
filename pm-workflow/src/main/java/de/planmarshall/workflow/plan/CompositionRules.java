@@ -77,7 +77,11 @@ public record CompositionRules(String revision, String digest, List<CompositionR
     private static final Set<String> CONFIGURATION_FACTS = Set.of("derived.push_remote");
     private static final String PROVIDER_FACT_PREFIX = "integrations.";
     private static final Pattern RULE_ID = Pattern.compile("^[a-z][a-z0-9-]{0,63}$");
-    private static final List<String> OPERATORS = List.of("equals", "in", "empty", "unset", "disjoint");
+    private static final String OPERATOR_EMPTY = "empty";
+
+    private static final String OPERATOR_UNSET = "unset";
+
+    private static final List<String> OPERATORS = List.of("equals", "in", OPERATOR_EMPTY, OPERATOR_UNSET, "disjoint");
     private static final String GATE = "gate";
 
     /**
@@ -292,12 +296,30 @@ public record CompositionRules(String revision, String digest, List<CompositionR
                 case "equals" -> text(operand, name + " 'equals'")
                         .map(value -> (CompositionRule.Condition) new CompositionRule.Equals(fact.get(), value));
                 case "in" -> Optional.of(new CompositionRule.In(fact.get(), texts(operand, name + " 'in'")));
-                case "empty" -> flag(operand, name + " 'empty'")
-                        ? Optional.of(new CompositionRule.Empty(fact.get())) : Optional.empty();
-                case "unset" -> flag(operand, name + " 'unset'")
-                        ? Optional.of(new CompositionRule.Unset(fact.get())) : Optional.empty();
+                case OPERATOR_EMPTY -> emptyOrUnset(fact.get(), OPERATOR_EMPTY, operand, name);
+                case OPERATOR_UNSET -> emptyOrUnset(fact.get(), OPERATOR_UNSET, operand, name);
                 default -> Optional.of(new CompositionRule.Disjoint(fact.get(), texts(operand, name + " 'disjoint'")));
             };
+        }
+
+        /**
+         * Reads {@code empty} or {@code unset} on a fact, refusing either on the realized footprint: before the plan's
+         * change is realized the fact is masked and unreadable, not unset, so such a rule would prune before realization
+         * or break "an unreadable footprint keeps the steps".
+         */
+        private Optional<CompositionRule.Condition> emptyOrUnset(String fact, String operator, Node operand,
+                String name) {
+            if (PlanFacts.REALIZED_FOOTPRINT_FACT.equals(fact)) {
+                refuse(Refusal.MALFORMED,
+                        ("%s '%s' on '%s' is indeterminate: a masked or unreadable footprint is not an empty or unset"
+                                + " footprint").formatted(name, operator, fact));
+                return Optional.empty();
+            }
+            if (!flag(operand, name + " '" + operator + "'")) {
+                return Optional.empty();
+            }
+            return Optional.of(OPERATOR_EMPTY.equals(operator) ? new CompositionRule.Empty(fact)
+                    : new CompositionRule.Unset(fact));
         }
 
         private Optional<CompositionRule.Prune> prune(Node node, String name) {
