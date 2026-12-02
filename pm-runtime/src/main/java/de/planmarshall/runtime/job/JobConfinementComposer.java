@@ -280,14 +280,33 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
      * Whether the project root equals or lies below the system temporary directory (a project below {@code /tmp}, for
      * example). This is the one decision both composers read: the confinement then leaves the system temporary
      * directory out of a worker's write set, and the environment points a {@code writer}'s {@code TMPDIR} at its
-     * project temp directory instead ({@link #workerTemp}).
+     * project temp directory instead ({@link #workerTemp}). The containment is decided by the normalized paths and by
+     * the real paths, so a project root or a system temporary directory reached through a symbolic link is caught by
+     * the path it resolves to; a path that does not exist falls back to its normalized form, so a layout the normalized
+     * comparison already catches is never released.
      *
      * @param projectRoot the project root
      * @param systemTemp  the system temporary directory
      * @return whether the system temporary directory equals or contains the project root
      */
     static boolean projectUnderSystemTemp(Path projectRoot, Path systemTemp) {
-        return projectRoot.toAbsolutePath().normalize().startsWith(systemTemp.toAbsolutePath().normalize());
+        var normalizedRoot = projectRoot.toAbsolutePath().normalize();
+        var normalizedTemp = systemTemp.toAbsolutePath().normalize();
+        return normalizedRoot.startsWith(normalizedTemp)
+                || realPathOrNormalized(normalizedRoot).startsWith(realPathOrNormalized(normalizedTemp));
+    }
+
+    /**
+     * @param path a normalized path
+     * @return the path with its symbolic links resolved, or the path itself when it cannot be resolved (it does not
+     *         exist yet, for example)
+     */
+    private static Path realPathOrNormalized(Path path) {
+        try {
+            return path.toRealPath();
+        } catch (IOException _) {
+            return path;
+        }
     }
 
     /**
