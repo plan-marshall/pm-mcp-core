@@ -64,8 +64,6 @@ final class RecoveryStepFixtures {
     /** The store each scope writes, relative to its path base; a fixture path shared with the child JVM. */
     static final String STORE = "state.json";
 
-    /** The name of the reconciliation rule of {@link CopyReconciler}, drawn when the reconciler is built. */
-
     private RecoveryStepFixtures() {
     }
 
@@ -195,12 +193,16 @@ final class RecoveryStepFixtures {
     /**
      * The reconciler of {@link #orderedWrite}: it reads {@link #STORE} of the authoritative scope under its lock and
      * copies it to the derived scope, under the lock of that scope, where the derived store differs.
+     * <p>
+     * A test-only record of four components without {@code @Builder}: the {@code java-lombok} rule needs Lombok, which
+     * {@code pm-runtime} does not carry, so the fourth component is set by the three-argument constructor of the tests.
      *
      * @param authoritative the scope written first
      * @param derived       the scope derived from it
      * @param calls         where each call is recorded
+     * @param rule          the name the reconciliation reports
      */
-    static record CopyReconciler(JournalScope authoritative, JournalScope derived, List<String> calls, String rule)
+    record CopyReconciler(JournalScope authoritative, JournalScope derived, List<String> calls, String rule)
             implements CrossScopeReconciler {
 
         CopyReconciler(JournalScope authoritative, JournalScope derived, List<String> calls) {

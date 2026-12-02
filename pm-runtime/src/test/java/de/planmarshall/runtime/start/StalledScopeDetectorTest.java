@@ -224,10 +224,6 @@ class StalledScopeDetectorTest {
         return statusAt(JournalScopeType.EPIC, scopeId, at);
     }
 
-    private WorkflowStatus.WorkflowStatusBuilder status(JournalScopeType scopeType, String scopeId) {
-        return statusAt(scopeType, scopeId, lastProgress);
-    }
-
     private static WorkflowStatus.WorkflowStatusBuilder statusAt(JournalScopeType scopeType, String scopeId,
             Instant at) {
         // Fixture: the phase of the state the scope rests in

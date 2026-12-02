@@ -606,13 +606,16 @@ class ProjectRecoveryTest {
         @TempDir
         Path base;
 
-        private final String clean = "clean-" + name();
-        private final String tampered = "tampered-" + name();
-        private final String owing = "owing-" + name();
+        private String clean;
+        private String tampered;
+        private String owing;
         private EnrolmentFixture fixture;
 
         @BeforeEach
         void enrolThreeProjects() throws IOException {
+            clean = "clean-" + name();
+            tampered = "tampered-" + name();
+            owing = "owing-" + name();
             fixture = new EnrolmentFixture(base);
             fixture.enrol(clean, false);
             fixture.enrol(tampered, false);

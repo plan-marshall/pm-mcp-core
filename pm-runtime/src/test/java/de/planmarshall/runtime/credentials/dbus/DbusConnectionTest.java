@@ -32,8 +32,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 /**
  * The D-Bus connection (SASL, Hello and calls over a Unix socket).
  * <p>
- * The call's string argument is generated; the SASL lines, the unique name the fake bus assigns, the bus and
- * interface names, the error names and the bus addresses are the D-Bus wire contract.
+ * The call's string argument is generated; the SASL lines, the bus and interface names, the error names and the bus
+ * addresses are the D-Bus wire contract. The unique name {@code :1.7} is the fake bus's own fixture value.
  */
 @EnableGeneratorController
 @DisplayName("DbusConnection: SASL, Hello and calls over a Unix socket")

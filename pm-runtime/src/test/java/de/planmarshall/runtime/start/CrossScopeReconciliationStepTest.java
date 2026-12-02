@@ -66,7 +66,7 @@ class CrossScopeReconciliationStepTest {
     private final Capture<AuditEvent> auditEvents = newCapture(CaptureType.ALL);
     private final AuditSink auditSink = AuditSinkDoubles.capturing(auditEvents);
     private final List<String> calls = new CopyOnWriteArrayList<>();
-    private final byte[] content = ("{\"state\":\"" + name() + "\"}").getBytes(StandardCharsets.UTF_8);
+    private byte[] content;
 
     private FileLockManager lockManager;
     private JournalScope authoritative;
@@ -78,6 +78,7 @@ class CrossScopeReconciliationStepTest {
 
     @BeforeEach
     void createScopes() {
+        content = ("{\"state\":\"" + name() + "\"}").getBytes(StandardCharsets.UTF_8);
         lockManager = new FileLockManager(auditSink);
         authoritative = JournalScope.plan(base, PROJECT_A, "plan-" + name());
         derived = JournalScope.plan(base, PROJECT_A, "derived-" + name());
