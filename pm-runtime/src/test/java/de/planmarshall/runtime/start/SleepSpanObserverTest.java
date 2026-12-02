@@ -13,6 +13,7 @@ import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -163,7 +164,21 @@ class SleepSpanObserverTest {
 
         var spans = observer.observe();
 
-        assertEquals(List.of(), spans, "a failed clock read must keep no span");
+        assertAll(
+                () -> assertEquals(List.of(), spans, "a failed clock read must keep no span"),
+                () -> assertTrue(observer.lastObservationFailed(), "the failed read must be reported"));
+    }
+
+    @Test
+    @DisplayName("a clock that fails at construction leaves no baseline and throws nothing")
+    void treatsAFailedConstructTimeReadAsNoBaseline() {
+        Ticker sleepTicker = createMock(Ticker.class);
+        expect(sleepTicker.read()).andThrow(new IllegalStateException("clock_gettime refused")).anyTimes();
+        replay(sleepTicker);
+        var observer = new SleepSpanObserver(awakeTicker(), sleepTicker, Duration.ofSeconds(THRESHOLD_SECONDS),
+                wall::get);
+
+        assertDoesNotThrow(observer::observe, "a failing clock must never throw");
     }
 
     @Test

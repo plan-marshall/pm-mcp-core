@@ -1132,6 +1132,32 @@ class StalledScopeDetectorTest {
     }
 
     @Test
+    @DisplayName("a failed sleep-clock read opens no hold and the next good read subtracts the sleep")
+    void shouldNotAnchorOnAFailedSleepClockRead() {
+        Ticker sleepTicker = createMock(Ticker.class);
+        expect(sleepTicker.read()).andReturn(0L);
+        expect(sleepTicker.read()).andThrow(new IllegalStateException("clock_gettime refused"));
+        expect(sleepTicker.read()).andAnswer(sleep::get).anyTimes();
+        replay(sleepTicker);
+        Ticker awakeTicker = createMock(Ticker.class);
+        expect(awakeTicker.read()).andAnswer(awake::get).anyTimes();
+        replay(awakeTicker);
+        var observer = new SleepSpanObserver(awakeTicker, sleepTicker, SleepSpanObserver.THRESHOLD, wall::get);
+        var detector = new Detector(records::add, port(), observer, new ProgressAwakeStamps());
+        var progressedAt = LAST_PROGRESS.plusSeconds(15 * 60);
+        var status = plan().updatedAt(progressedAt).build();
+        var sighting = LAST_PROGRESS.plusSeconds(8 * 3_600L + 16 * 60);
+
+        var failed = detector.detect(View.of(PROJECT, status), sighting, Duration.ofMinutes(16).toNanos());
+        sleep.addAndGet(Duration.ofSeconds(8 * 3_600L + 16 * 60).toNanos());
+        var good = detector.detect(View.of(PROJECT, status), sighting, Duration.ofMinutes(16).toNanos());
+
+        assertAll(
+                () -> assertNull(failed.hold(), "a failed read must open no hold"),
+                () -> assertNull(good.hold(), "the next good read must subtract the whole sleep"));
+    }
+
+    @Test
     @DisplayName("a stamp older than the observer's lifetime is ignored")
     void shouldIgnoreAStampOlderThanTheLifetime() {
         var stamps = new ProgressAwakeStamps();
