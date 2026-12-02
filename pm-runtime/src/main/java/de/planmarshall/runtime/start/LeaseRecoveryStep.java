@@ -21,6 +21,7 @@ import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.JobRecordStore;
 import de.planmarshall.core.store.LeaseRecord;
 import de.planmarshall.core.store.LeaseStore;
@@ -62,6 +63,9 @@ import de.planmarshall.runtime.start.EndFateEvidence.Look;
  * @since 0.1
  */
 public final class LeaseRecoveryStep implements RecoveryStep {
+
+    /** The prefix of the failure a store refusal causes, one clause per store. */
+    private static final String LEASE_STORE = "lease store ";
 
     private final Path base;
     private final @Nullable ModelSlotScheduler modelSlots;
@@ -111,8 +115,8 @@ public final class LeaseRecoveryStep implements RecoveryStep {
             if (outcome instanceof Outcome.Failed failed) {
                 return failed;
             }
-            if (outcome instanceof Outcome.Done done) {
-                reports.add(done.report());
+            if (outcome instanceof Outcome.Done(var report)) {
+                reports.add(report);
             }
         }
         for (var store : stores) {
@@ -122,13 +126,13 @@ public final class LeaseRecoveryStep implements RecoveryStep {
                 var settled = settledLeases(store, projectId, evidence, unreadable);
                 result = StaleLeaseSweep.sweep(store, projectId, lease -> settled.contains(lease.key()), now);
             } catch (StoreRefusal e) {
-                return new Outcome.Failed("lease store " + store.store() + " refused: " + e.outcome());
+                return new Outcome.Failed(LEASE_STORE + store.store() + " refused: " + e.outcome());
             } catch (UncheckedIOException e) {
-                return new Outcome.Failed("lease store " + store.store() + " not swept: " + e.getMessage());
+                return new Outcome.Failed(LEASE_STORE + store.store() + " not swept: " + e.getMessage());
             }
             if (result.refusal() != null) {
                 // A refused store was never read: its leases are not recovered, so the step is not either
-                return new Outcome.Failed("lease store " + store.store() + " refused: " + result.refusal());
+                return new Outcome.Failed(LEASE_STORE + store.store() + " refused: " + result.refusal());
             }
             reports.add(report(store, result, unreadable));
         }
@@ -142,15 +146,15 @@ public final class LeaseRecoveryStep implements RecoveryStep {
         try {
             var release = Objects.requireNonNull(modelSlots, "modelSlots").releaseEnded(projectId,
                     lease -> switch (evidence.look(lease.jobId())) {
-                        case Look.Ended ended -> {
-                            evidence.recordRelease(projectId, EndFateEvidence.SLOT_KIND_MODEL, ended.job());
-                            yield Optional.of(Objects.requireNonNull(ended.job().fate(), "the fate of a settled job"));
+                        case Look.Ended(JobRecord job) -> {
+                            evidence.recordRelease(projectId, EndFateEvidence.SLOT_KIND_MODEL, job);
+                            yield Optional.of(Objects.requireNonNull(job.fate(), "the fate of a settled job"));
                         }
-                        case Look.Unreadable refused -> {
-                            unreadable.add(refused.reason());
+                        case Look.Unreadable(String reason) -> {
+                            unreadable.add(reason);
                             yield Optional.empty();
                         }
-                        case Look.Kept _ -> {
+                        case Look.Kept() -> {
                             kept[0]++;
                             yield Optional.empty();
                         }
@@ -177,12 +181,12 @@ public final class LeaseRecoveryStep implements RecoveryStep {
                 continue;
             }
             switch (evidence.look(lease.key())) {
-                case Look.Ended ended -> {
-                    evidence.recordRelease(projectId, EndFateEvidence.SLOT_KIND_BUILD, ended.job());
+                case Look.Ended(JobRecord job) -> {
+                    evidence.recordRelease(projectId, EndFateEvidence.SLOT_KIND_BUILD, job);
                     settled.add(lease.key());
                 }
-                case Look.Unreadable refused -> unreadable.add(refused.reason());
-                case Look.Kept _ -> {
+                case Look.Unreadable(String reason) -> unreadable.add(reason);
+                case Look.Kept() -> {
                     // no evidence: the sweep marks the lease orphaned as it is and keeps it
                 }
             }
@@ -199,8 +203,11 @@ public final class LeaseRecoveryStep implements RecoveryStep {
 
     /** @return the report segment of the job records the evidence could not read, empty when it read every one */
     private static String unreadable(List<String> unreadable) {
-        return unreadable.isEmpty() ? ""
-                : ", %d unreadable job record%s (%s)".formatted(unreadable.size(),
-                unreadable.size() == 1 ? "" : "s", String.join(", ", new LinkedHashSet<>(unreadable)));
+        if (unreadable.isEmpty()) {
+            return "";
+        }
+        var codes = String.join(", ", new LinkedHashSet<>(unreadable));
+        var plural = unreadable.size() == 1 ? "" : "s";
+        return ", %d unreadable job record%s (%s)".formatted(unreadable.size(), plural, codes);
     }
 }

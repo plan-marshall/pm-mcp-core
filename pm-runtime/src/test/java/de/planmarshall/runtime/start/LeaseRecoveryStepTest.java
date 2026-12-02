@@ -178,7 +178,7 @@ class LeaseRecoveryStepTest {
         }
     }
 
-    private JobRecord.JobRecordBuilder record(JobId jobId, JobId.Kind kind) {
+    private JobRecord.JobRecordBuilder jobRecord(JobId jobId, JobId.Kind kind) {
         var worker = kind == JobId.Kind.LLM;
         var builder = JobRecord.builder().jobId(jobId).execution(Execution.PROCESS)
                 .scope(worker ? workerScope : planScope).budgetKey((worker ? "worker:" : "maven:") + name())
@@ -190,7 +190,7 @@ class LeaseRecoveryStepTest {
 
     /** @return the record of a worker that waits for a slot: it is running and no process started for it */
     private JobRecord running() {
-        return write(JobId.Kind.LLM, jobId -> record(jobId, JobId.Kind.LLM).status(Status.RUNNING).build());
+        return write(JobId.Kind.LLM, jobId -> jobRecord(jobId, JobId.Kind.LLM).status(Status.RUNNING).build());
     }
 
     /**
@@ -215,7 +215,7 @@ class LeaseRecoveryStepTest {
     private JobRecord settledIn(JobRecordStore target, JobId.Kind kind, Fate fate) {
         try (var transaction = lockManager.openTransaction()) {
             var jobId = target.allocate(transaction, kind, kind == JobId.Kind.LLM ? workerScope : planScope);
-            var queued = record(jobId, kind).status(Status.QUEUED).build();
+            var queued = jobRecord(jobId, kind).status(Status.QUEUED).build();
             target.writeQueued(transaction, queued);
             var ended = queued.toBuilder()
                     .status(fate == Fate.REFUSED ? Status.REFUSED : Status.ENDED)
@@ -298,30 +298,30 @@ class LeaseRecoveryStepTest {
 
             var outcome = step().run(PROJECT_A);
 
-            var record = singleReleaseRecord();
+            var released = singleReleaseRecord();
             assertAll(
                     () -> assertEquals(List.of(), slotStore.snapshot().slots(),
                             "the slot of the ended job must be gone"),
-                    () -> assertEquals(SLOT_RELEASED, record.event(), "the record must name the release"),
-                    () -> assertEquals(AuditEvent.CATEGORY_STORE, record.category(),
+                    () -> assertEquals(SLOT_RELEASED, released.event(), "the record must name the release"),
+                    () -> assertEquals(AuditEvent.CATEGORY_STORE, released.category(),
                             "the release is a store record"),
-                    () -> assertEquals(AuditEvent.OUTCOME_SUCCEEDED, record.outcome(),
+                    () -> assertEquals(AuditEvent.OUTCOME_SUCCEEDED, released.outcome(),
                             "the release must have succeeded"),
                     () -> assertAll("the details of the release record",
-                            () -> assertEquals(PROJECT_A, record.details().get(AuditEvent.DETAIL_PROJECT_ID),
+                            () -> assertEquals(PROJECT_A, released.details().get(AuditEvent.DETAIL_PROJECT_ID),
                                     "the record must name the project"),
                             () -> assertEquals(EndFateEvidence.SLOT_KIND_MODEL,
-                                    record.details().get(EndFateEvidence.DETAIL_SLOT_KIND),
+                                    released.details().get(EndFateEvidence.DETAIL_SLOT_KIND),
                                     "the record must name the model slot kind"),
                             () -> assertEquals(job.jobId().value(),
-                                    record.details().get(AuditEvent.DETAIL_JOB_ID),
+                                    released.details().get(AuditEvent.DETAIL_JOB_ID),
                                     "the record must name the job"),
                             () -> assertEquals(fate.wireName(),
-                                    record.details().get(EndFateEvidence.DETAIL_FATE),
+                                    released.details().get(EndFateEvidence.DETAIL_FATE),
                                     "the record must name the wire fate"),
                             () -> assertEquals(
                                     EndFateEvidence.transactionId(EndFateEvidence.SLOT_KIND_MODEL, job.jobId()),
-                                    record.details().get(AuditEvent.DETAIL_TRANSACTION_ID),
+                                    released.details().get(AuditEvent.DETAIL_TRANSACTION_ID),
                                     "the record must carry its own transaction id")),
                     () -> assertTrue(report(outcome).startsWith("model slots: 1 released, 0 admitted, 0 kept"),
                             "the report must count the released slot"));
@@ -587,16 +587,16 @@ class LeaseRecoveryStepTest {
 
             var outcome = step().run(PROJECT_A);
 
-            var record = singleReleaseRecord();
+            var released = singleReleaseRecord();
             assertAll(
                     () -> assertEquals(List.of(), store.snapshot(), "the lease of the ended job must be gone"),
-                    () -> assertEquals(SLOT_RELEASED, record.event(), "the record must name the release"),
+                    () -> assertEquals(SLOT_RELEASED, released.event(), "the record must name the release"),
                     () -> assertEquals(EndFateEvidence.SLOT_KIND_BUILD,
-                            record.details().get(EndFateEvidence.DETAIL_SLOT_KIND), "the record names the kind"),
-                    () -> assertEquals(job.jobId().value(), record.details().get(AuditEvent.DETAIL_JOB_ID),
+                            released.details().get(EndFateEvidence.DETAIL_SLOT_KIND), "the record names the kind"),
+                    () -> assertEquals(job.jobId().value(), released.details().get(AuditEvent.DETAIL_JOB_ID),
                             "the record must name the job"),
                     () -> assertEquals(Fate.SUCCEEDED.wireName(),
-                            record.details().get(EndFateEvidence.DETAIL_FATE), "the record must name the fate"),
+                            released.details().get(EndFateEvidence.DETAIL_FATE), "the record must name the fate"),
                     () -> assertTrue(report(outcome).contains("0 kept, 0 orphaned, 1 removed"),
                             "the report must count the removed lease"));
         }

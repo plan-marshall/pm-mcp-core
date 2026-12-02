@@ -122,16 +122,16 @@ final class EndFateEvidence {
         if (jobId.isEmpty()) {
             return new Look.Kept();
         }
-        Optional<JobRecord> record;
+        Optional<JobRecord> stored;
         try {
-            record = jobs.read(jobId.get());
+            stored = jobs.read(jobId.get());
         } catch (StoreRefusal e) {
             return new Look.Unreadable(e.outcome().code());
         }
-        if (record.isEmpty()) {
+        if (stored.isEmpty()) {
             return new Look.Kept();
         }
-        var job = record.get();
+        var job = stored.get();
         return job.status().isSettled() ? new Look.Ended(job) : new Look.Kept();
     }
 
