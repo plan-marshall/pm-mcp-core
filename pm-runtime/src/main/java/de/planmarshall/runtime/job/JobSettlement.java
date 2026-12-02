@@ -35,8 +35,10 @@ import de.planmarshall.runtime.job.SettlementStep.Settled;
  * implements only the slot release: the worker queue task record with its task lease release is a named seam, and the
  * slot is named by the caller of the settlement. The runner settles its own jobs without a slot, and the recovery of
  * {@code runtime.start} names it through {@code JobRecoveryStep.Slots}, whose {@code Slots.NONE} names none. The jobs
- * part of that recovery skips every settled job, so it does not release the slot of a job whose fate is recorded and
- * whose slot release did not run; that release is the part of PM-WATCH-JOB-23 that stays open.
+ * part of that recovery skips every settled job, so the slot of a job whose fate is recorded and whose slot release did
+ * not run is not released there: the leases step of the same recovery releases it on the evidence of the end fate, at
+ * the next start and with the audit record {@code slot_released}, which closes the slot-release part of
+ * PM-WATCH-JOB-23 ({@code doc/implementation-watch/job-runtime.adoc}).
  * <p>
  * Specification: {@code doc/specification/job-runtime/01-pipeline-and-subprocesses.adoc} (Outcome Derivation, Write
  * order at job end); {@code doc/specification/store-schemas/10-job-and-lesson-records.adoc} (Job Record).

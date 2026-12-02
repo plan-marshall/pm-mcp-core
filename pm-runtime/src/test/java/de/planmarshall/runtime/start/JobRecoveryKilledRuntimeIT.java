@@ -124,8 +124,8 @@ class JobRecoveryKilledRuntimeIT {
 
     /** The next runtime instance: the recovery of the project with the real job step and the lease step. */
     private ProjectOutcome recover() throws IOException {
-        var leases = new LeaseRecoveryStep(List.of(RecoveryStepFixtures.buildSlots(base, lockManager)),
-                LeaseRecoveryStep.AbandonmentEvidence.NONE, Clock.fixed(now, ZoneOffset.UTC));
+        var leases = new LeaseRecoveryStep(base, null, auditSink,
+                List.of(RecoveryStepFixtures.buildSlots(base, lockManager)), Clock.fixed(now, ZoneOffset.UTC));
         var recovery = new ProjectRecovery(() -> List.of(PROJECT_A), RecoveryStepFixtures.completeSteps(
                 RuntimeChildProcess.jobStep(base, lockManager, auditSink), leases), Runnable::run);
         return assertInstanceOf(ProjectRecovery.Result.Recovered.class, recovery.awaitRecovered(PROJECT_A),
@@ -215,7 +215,7 @@ class JobRecoveryKilledRuntimeIT {
     }
 
     @Test
-    @DisplayName("killed after the fate, before the slot release: the fate stands and the slot lease is orphaned")
+    @DisplayName("killed after the fate, before the slot release: the fate stands and the slot is released")
     void killedBeforeSlotRelease() throws Exception {
         killInside(RuntimeChildProcess.JOB_FATE);
         var left = theJob();
@@ -229,8 +229,8 @@ class JobRecoveryKilledRuntimeIT {
                 // Contract literals: the specified reports of the jobs and the lease step
                 () -> assertTrue(report(outcome, Name.JOBS_AND_WORKERS).startsWith("no job to settle"),
                         "the jobs step must find no job to settle"),
-                () -> assertTrue(report(outcome, Name.LEASES).contains("0 kept, 1 orphaned, 0 removed"),
-                        "the lease step must orphan the slot lease"),
+                () -> assertTrue(report(outcome, Name.LEASES).contains("0 kept, 0 orphaned, 1 removed"),
+                        "the lease step must release the slot of the settled job"),
                 () -> assertEquals(Name.values().length, outcome.steps().size(),
                         "every recovery step must have run"),
                 () -> assertEquals(List.of(Name.JOBS_AND_WORKERS, Name.LEASES),

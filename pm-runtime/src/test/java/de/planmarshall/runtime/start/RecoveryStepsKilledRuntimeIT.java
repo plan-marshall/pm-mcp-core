@@ -40,11 +40,16 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.store.JobRecordStore;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.LeaseRecord;
+import de.planmarshall.runtime.job.ProcessGroupSignals;
+import de.planmarshall.runtime.job.ProcessGroupSignals.Signal;
 import de.planmarshall.runtime.lock.FileLockManager;
 import de.planmarshall.runtime.start.RecoveryStep.Outcome;
 import de.planmarshall.runtime.start.RecoveryStepFixtures.CopyReconciler;
@@ -90,12 +95,20 @@ class RecoveryStepsKilledRuntimeIT {
     }
 
     @AfterEach
-    void killChildAndDeleteBase() throws InterruptedException {
+    void killChildAndDeleteBase() throws IOException, InterruptedException {
         try {
             fixture.close();
+            if (Files.exists(RuntimeChildProcess.jobPid(base))) {
+                ProcessGroupSignals.system().signalGroup(jobPid(), Signal.SIGKILL);
+            }
         } finally {
             TestBases.delete(base);
         }
+    }
+
+    /** @return the process-group id of the job the child started */
+    private long jobPid() throws IOException {
+        return Long.parseLong(Files.readString(RuntimeChildProcess.jobPid(base)).strip());
     }
 
     private void killInside(String mode) throws Exception {
@@ -111,7 +124,7 @@ class RecoveryStepsKilledRuntimeIT {
         var store = RecoveryStepFixtures.buildSlots(base, lockManager);
         var before = store.snapshot();
 
-        var outcome = new LeaseRecoveryStep(List.of(store), LeaseRecoveryStep.AbandonmentEvidence.NONE,
+        var outcome = new LeaseRecoveryStep(base, null, auditSink, List.of(store),
                 Clock.fixed(now, ZoneOffset.UTC)).run(PROJECT_A);
 
         var after = store.snapshot();
@@ -125,6 +138,32 @@ class RecoveryStepsKilledRuntimeIT {
                 // Contract literal: the specified counts of the report of the lease step
                 () -> assertTrue(report.contains("0 kept, 1 orphaned, 0 removed"),
                         "the report must count the orphaned lease"));
+    }
+
+    @Test
+    @EnabledOnOs(OS.LINUX)
+    @DisplayName("a runtime killed between the fate and the release: the next instance releases the slot with its record")
+    void shouldReleaseTheSlotOfAKilledRuntime() throws Exception {
+        killInside(RuntimeChildProcess.JOB_FATE);
+        var store = RecoveryStepFixtures.buildSlots(base, lockManager);
+        var before = store.snapshot();
+        var jobs = JobRecordStore.ofProject(base, PROJECT_A);
+
+        var outcome = new LeaseRecoveryStep(base, null, auditSink, List.of(store),
+                Clock.fixed(now, ZoneOffset.UTC)).run(PROJECT_A);
+
+        var job = jobs.records().getFirst();
+        assertAll(
+                () -> assertEquals(1, before.size(), "the killed runtime left its build slot lease"),
+                () -> assertEquals(job.jobId().value(), before.getFirst().key(),
+                        "the lease of a build slot is keyed by its job"),
+                () -> assertEquals(List.of(), store.snapshot(), "the slot of the settled job is released"),
+                // Contract literal: the specified counts of the report of the lease step
+                () -> assertTrue(assertInstanceOf(Outcome.Done.class, outcome, "the step must be done").report()
+                        .contains("0 kept, 0 orphaned, 1 removed"), "the report must count the released slot"),
+                // Contract literal: the wire name of the audit record of a released slot
+                () -> assertEquals(List.of("slot_released"), AuditSinkDoubles.eventNames(auditEvents),
+                        "exactly one release record is handed over"));
     }
 
     @Test

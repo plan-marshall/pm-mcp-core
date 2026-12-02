@@ -600,20 +600,20 @@ token exits without connecting instead of reading `state/runtime.json`.
 Source:: design review.
 
 [#PM-WATCH-DISP-31]
-=== PM-WATCH-DISP-31: At most one writer worker per plan, and model slots admit in order
+=== PM-WATCH-DISP-31: A slot released on its job's fate is reported, not hidden by the reaping
 
 Anchor:: link:../specification/model-work/04-worker-launch.adoc#model-slots[Model Work § Model Slots & One Writer per Plan],
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-5[PM-WF-5]
-Hazard:: Two writer jobs of one plan share its worktree and chain-tail commit and overwrite each other; unbounded
-concurrent harness runs exhaust the machine and the provider quota; a queued job whose budget already runs times out
-before it starts.
-Guard:: Scenario with `model_slots: 2`: three plans each queue a `writer` task and one of them also a second `writer`
-task; the second `writer` task of that plan is not offered and starts no worker until the first closes although a
-slot is free; admission follows request order; a `read_only` worker of the plan runs beside its writer; a warm
-worker holds its slot while idle until its idle recycle, and a task of another role waiting for a slot recycles the
-longest-idle warm worker without a lease; a worker's budget starts at spawn and its slot wait is recorded apart as
-`queued_ms`; a stale slot left by a killed daemon is reaped in the next admission transaction.
-Source:: design review.
+Hazard:: The admission reaps the slot of a runtime that is no longer alive at its next transaction, without evidence and
+without an audit record. A release of the recovery that ran after such a reaping is invisible: the slot is gone, the step
+finds nothing to release, and nothing in the audit log says who removed it. The hazard class and the anchor of the slot
+that an ended job leaves are link:../implementation-watch/store-schemas.adoc#PM-WATCH-STORE-63[PM-WATCH-STORE-63]; this
+item watches the order between the two removers.
+Guard:: Scenario with `model_slots: 1`: a slot whose holder is gone and whose job record carries an end fate is reported
+as released by the evidence, and the report of the step counts it (`ModelSlotSchedulerTest`, `LeaseRecoveryStepTest`);
+matched control: the release keeps the slot of a dead holder whose job is still `running`, so the only remover left for it
+is the reaping. The guarantee is per release, never per slot: a reaping that runs first removes a slot unrecorded.
+Source:: design review (liveness guarantee).
 
 [#PM-WATCH-DISP-34]
 === PM-WATCH-DISP-34: The harness bundle stays inert inside a worker

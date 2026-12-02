@@ -207,12 +207,6 @@ The status of a package is `open`, `blocked`, `done` or `dropped`; a `dropped` r
 |nothing for tasks 2 and 4; `ci-contract-finalize-operations` (the CI-wait record, for the `awaited` of a CI wait in task 1 and for task 3)
 |Milestone 2; Milestone 6 (the CI wait the hold watches)
 
-|link:model-slot-release.adoc[`model-slot-release`]
-|The model slot of a job whose record already carries an end fate released in recovery, with its audit record
-|`open`
-|nothing
-|Milestone 4
-
 |link:process-designer.adoc[`process-designer`]
 |Designing a plan's process: the machine level of workflow units and its precedence, the validation with its composition dry-run, placing and removing at machine and project level (the project's as a short landing) with their audit, the catalogue of building blocks
 |`open`
