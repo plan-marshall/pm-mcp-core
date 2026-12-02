@@ -508,7 +508,7 @@ class JobConfinementComposerTest {
         @Test
         @EnabledOnOs({OS.LINUX, OS.MAC})
         @DisplayName("a writer drops a write_paths entry that reaches the linked root through its target")
-        void writerDropsEntryReachingTheLinkedRoot() throws IOException {
+        void writerDropsEntryReachingTheLinkedRoot() throws Exception {
             var job = new JobId(jobIds(JobId.Kind.LLM).next());
             var realProject = Files.createDirectories(systemTemp.resolve(words().next()));
             var projectLink = Files.createSymbolicLink(project.resolve(words().next()), realProject);
@@ -529,7 +529,7 @@ class JobConfinementComposerTest {
         @EnumSource(value = RoleClass.class, names = {"READ_ONLY", "ZERO_TOOL"})
         @EnabledOnOs({OS.LINUX, OS.MAC})
         @DisplayName("a non-writer drops a write_paths entry inside the linked root and one containing it")
-        void nonWriterDropsEntriesReachingTheLinkedRoot(RoleClass roleClass) throws IOException {
+        void nonWriterDropsEntriesReachingTheLinkedRoot(RoleClass roleClass) throws Exception {
             var job = new JobId(jobIds(JobId.Kind.LLM).next());
             var realProject = Files.createDirectories(systemTemp.resolve(words().next()));
             var projectLink = Files.createSymbolicLink(project.resolve(words().next()), realProject);
