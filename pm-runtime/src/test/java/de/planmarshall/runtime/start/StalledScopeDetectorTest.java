@@ -1253,7 +1253,11 @@ class StalledScopeDetectorTest {
         private final String resource;
         private final String alternate;
 
-        /** @param resource the resource the class reads; {@code alternate} the resource it must be given instead */
+        /**
+         * @param parent    the loader every non-isolated class resolves through
+         * @param resource  the resource the class reads
+         * @param alternate the resource the class must be given instead
+         */
         AlternateLimitsLoader(ClassLoader parent, String resource, String alternate) {
             super(parent);
             this.resource = absolute(resource);

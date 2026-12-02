@@ -53,8 +53,9 @@ carries that alternate value. A hard-coded constant fails that assertion; the re
 == Consequences
 
 The constant's dependence on its resource is testable and is tested end to end: a mutation of
-`THRESHOLD` to a literal fails the test, and a change of the resource's value reaches the constant
-with the next class load. The seam is package-private, so it does not widen the runtime's API, and
+`THRESHOLD` to its current value as a literal (600) fails the suite — the new test fails it, and the
+pre-existing comparison against the resource kills every other literal — and a change of the resource's
+value reaches the constant with the next class load. The seam is package-private, so it does not widen the runtime's API, and
 `stalled-scope.properties` keeps its tagged block unchanged.
 
 == Source

@@ -10,14 +10,15 @@
 
 /**
  * The typed generators of the {@code pm-runtime} test artifact (PLAN-V2-107), beside the {@code TestBases} the
- * assembly already reuses: eleven {@link de.cuioss.test.generator.TypedGenerator TypedGenerator} factories — resolved
- * skills, words and short words, plan, project, job, queue-task and question ids, SHA-256 digests, HMAC keys and the
- * exit codes of a failed process — and the
- * {@link de.planmarshall.runtime.testing.generators.RuntimeGenerators} factory that registers them in one place.
+ * assembly already reuses: the eleven factory methods of
+ * {@link de.planmarshall.runtime.testing.generators.RuntimeGenerators}, each returning one
+ * {@link de.cuioss.test.generator.TypedGenerator TypedGenerator} — resolved skills, words and short words, plan,
+ * project, job, queue-task and question ids, SHA-256 digests, HMAC keys and the exit codes of a failed process.
  * <p>
- * The package lives in the test source tree, so it is published with the {@code tests} classifier only. The fakes of
- * these tests ({@code FakeBus}, {@code FakeSecretService}) stay where they are; they are replaced by EasyMock doubles
- * in PLAN-V2-106.
+ * The package lives in the test source tree, so it is published with the {@code tests} classifier only. The artifact's
+ * hand-written doubles ({@code FakeBus}, {@code FakeSecretService}, {@code FakePmExec}) are the closed list of ADR
+ * 026: PLAN-V2-106 and PLAN-V2-136 replaced every other fake of these tests by an EasyMock double and kept these three
+ * by decision.
  *
  * @since 0.1
  */
