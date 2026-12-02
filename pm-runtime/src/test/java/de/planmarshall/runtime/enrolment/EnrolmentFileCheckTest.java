@@ -17,6 +17,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -44,8 +46,9 @@ import de.planmarshall.core.store.StoreRefusal.Outcome;
  * running user pass.
  * <p>
  * Every datum of this test is a contract: the POSIX modes, the {@code {}} document, the reason codes and the fixed
- * project file name.
+ * project file name. The foreign user, the absent, link and replacement file names and their contents are generated.
  */
+@EnableGeneratorController
 @DisplayName("Enrolment file check")
 class EnrolmentFileCheckTest {
 
@@ -59,16 +62,30 @@ class EnrolmentFileCheckTest {
 
     private static final String WORLD_WRITABLE = "rw-rw-rw-";
 
-    private static final String ABSENT = "absent.json";
-
     @TempDir
     Path directory;
 
     private Path file;
     private EnrolmentFileCheck check;
+    private String absentName;
+    private String linkName;
+    private String danglingName;
+    private String otherName;
+    private String otherContent;
+    private String validName;
+    private String swapName;
+    private String foreignUser;
 
     @BeforeEach
     void create() throws IOException {
+        absentName = Generators.letterStrings(3, 12).next() + ".json";
+        linkName = Generators.letterStrings(3, 12).next() + ".json";
+        danglingName = Generators.letterStrings(3, 12).next() + ".json";
+        otherName = Generators.letterStrings(3, 12).next() + ".json";
+        otherContent = "{\"" + Generators.letterStrings(3, 12).next() + "\": true}";
+        validName = Generators.letterStrings(3, 12).next() + ".json";
+        swapName = Generators.letterStrings(3, 12).next() + ".json";
+        foreignUser = USER + "-" + Generators.letterStrings(3, 12).next();
         file = Files.writeString(directory.resolve("pm-mcp-core.json"), CONTENT);
         check = new EnrolmentFileCheck(USER);
     }
@@ -112,7 +129,7 @@ class EnrolmentFileCheckTest {
     @DisplayName("a symbolic link is refused, also when its target would pass")
     void symbolicLink() throws Exception {
         mode(OWNER_ONLY);
-        var link = Files.createSymbolicLink(directory.resolve("link.json"), file);
+        var link = Files.createSymbolicLink(directory.resolve(linkName), file);
 
         var refusal = assertThrows(StoreRefusal.class, () -> check.check(link),
                 "a symbolic link is refused");
@@ -130,7 +147,7 @@ class EnrolmentFileCheckTest {
     @DisplayName("a file owned by another user than the expected one is refused as a foreign owner")
     void foreignOwner() throws Exception {
         mode(OWNER_ONLY);
-        var foreignCheck = new EnrolmentFileCheck("someone-else");
+        var foreignCheck = new EnrolmentFileCheck(foreignUser);
 
         var refusal = assertThrows(StoreRefusal.class, () -> foreignCheck.check(file),
                 "a foreign owner is refused");
@@ -145,7 +162,7 @@ class EnrolmentFileCheckTest {
     @Test
     @DisplayName("a file that does not exist cannot be checked")
     void missingFile() {
-        var missing = directory.resolve(ABSENT);
+        var missing = directory.resolve(absentName);
 
         assertThrows(UncheckedIOException.class, () -> check.check(missing),
                 "a missing file cannot be checked");
@@ -190,7 +207,7 @@ class EnrolmentFileCheckTest {
         @Test
         @DisplayName("a file that does not exist is an absent snapshot, not an exception")
         void anAbsentFileIsAnAbsentSnapshotNotAnException() {
-            var missing = directory.resolve(ABSENT);
+            var missing = directory.resolve(absentName);
 
             var snapshot = check.snapshot(missing);
 
@@ -207,8 +224,8 @@ class EnrolmentFileCheckTest {
         @DisplayName("a symbolic link is refused without reading its target")
         void aSymbolicLinkIsRefusedWithoutReadingItsTarget(boolean targetExists) throws Exception {
             mode(OWNER_ONLY);
-            var target = targetExists ? file : directory.resolve("dangling.json");
-            var link = Files.createSymbolicLink(directory.resolve("link.json"), target);
+            var target = targetExists ? file : directory.resolve(danglingName);
+            var link = Files.createSymbolicLink(directory.resolve(linkName), target);
 
             var snapshot = check.snapshot(link);
 
@@ -252,7 +269,7 @@ class EnrolmentFileCheckTest {
         @DisplayName("a file replaced atomically while it was read is refused")
         void aFileReplacedWhileItWasReadIsRefused() throws Exception {
             mode(OWNER_ONLY);
-            var other = writeOwnerOnly("other.json", "{\"other\": true}");
+            var other = writeOwnerOnly(otherName, otherContent);
 
             var snapshot = check.snapshot(file, () -> replace(other));
 
@@ -266,8 +283,8 @@ class EnrolmentFileCheckTest {
         @DisplayName("a file replaced by a symbolic link while it was read is refused")
         void aFileReplacedByALinkWhileItWasReadIsRefused() throws Exception {
             mode(OWNER_ONLY);
-            var valid = writeOwnerOnly("valid.json", CONTENT);
-            var link = Files.createSymbolicLink(directory.resolve("swap.json"), valid);
+            var valid = writeOwnerOnly(validName, CONTENT);
+            var link = Files.createSymbolicLink(directory.resolve(swapName), valid);
 
             var snapshot = check.snapshot(file, () -> replace(link));
 
@@ -310,7 +327,7 @@ class EnrolmentFileCheckTest {
             Runnable counting = runs::incrementAndGet;
             check.snapshot(file, counting);
             var afterRead = runs.get();
-            check.snapshot(directory.resolve(ABSENT), counting);
+            check.snapshot(directory.resolve(absentName), counting);
             mode(WORLD_WRITABLE);
             check.snapshot(file, counting);
 

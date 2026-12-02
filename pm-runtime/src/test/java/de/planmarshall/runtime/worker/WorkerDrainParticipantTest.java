@@ -41,7 +41,8 @@ import de.planmarshall.runtime.worker.WorkerSupervisor.StartOutcome;
  * cause {@code drain} and its state left unwritten until its exit, and {@code awaitQuiet} answers at the deadline.
  * <p>
  * Every datum of this test is a contract: the one second before the deadline, the lifecycle order, the {@code drain}
- * cause and the supervisor's cancel cause.
+ * cause and the supervisor's cancel cause. The project, plan, sha and generation ids are the fixture's draws, not
+ * contracts.
  */
 @DisplayName("Worker drain participant")
 class WorkerDrainParticipantTest {

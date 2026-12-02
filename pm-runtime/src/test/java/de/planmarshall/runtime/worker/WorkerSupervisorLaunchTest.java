@@ -41,7 +41,8 @@ import de.planmarshall.runtime.worker.WorkerSupervisor.StartOutcome;
  * harness's writable paths, the launch's role class and, for a plan-worktree start, the plan worktree.
  * <p>
  * Every datum of this test is a contract: the fixture profile's client id, executable, model and role name, the
- * composed prompt's heading, the refusal reason code and the role's floor budget.
+ * composed prompt's heading, the refusal reason code and the role's floor budget. The project, plan, sha and
+ * generation ids are the fixture's draws, not contracts.
  */
 @DisplayName("Worker supervisor launch")
 class WorkerSupervisorLaunchTest {
