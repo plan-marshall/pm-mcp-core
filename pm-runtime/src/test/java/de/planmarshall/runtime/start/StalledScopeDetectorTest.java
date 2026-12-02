@@ -300,6 +300,7 @@ class StalledScopeDetectorTest {
 
     Stream<Arguments> awaitedEvents() {
         var localPlan = "plan-" + name();
+        // Fixture: an instant before any drawn progress, so the row is idle whatever the seed
         var localAt = Instant.parse("2020-01-01T00:00:00Z");
         var jobId = hexId("b-");
         var taskId = hexId("qt-");
@@ -445,6 +446,7 @@ class StalledScopeDetectorTest {
         var version = Generators.integers(1, 100).next();
         var localPlan = "plan-" + name();
         var localEpic = "epic-" + name();
+        // Fixture: an instant before any drawn progress, so the row is idle whatever the seed
         var localAt = Instant.parse("2020-01-01T00:00:00Z");
         return Stream.of(
                 Arguments.of(planAt(localPlan, localAt).instanceVersion(version).build(), version),

@@ -200,22 +200,11 @@ final class RecoveryStepFixtures {
      * @param derived       the scope derived from it
      * @param calls         where each call is recorded
      */
-    static final class CopyReconciler implements CrossScopeReconciler {
-
-        private final JournalScope authoritative;
-        private final JournalScope derived;
-        private final List<String> calls;
-        private final String rule = "copy-" + Generators.letterStrings(3, 12).next();
+    static record CopyReconciler(JournalScope authoritative, JournalScope derived, List<String> calls, String rule)
+            implements CrossScopeReconciler {
 
         CopyReconciler(JournalScope authoritative, JournalScope derived, List<String> calls) {
-            this.authoritative = authoritative;
-            this.derived = derived;
-            this.calls = calls;
-        }
-
-        /** @return the name of the reconciliation rule this reconciler reports */
-        String rule() {
-            return rule;
+            this(authoritative, derived, calls, "copy-" + Generators.letterStrings(3, 12).next());
         }
 
         @Override

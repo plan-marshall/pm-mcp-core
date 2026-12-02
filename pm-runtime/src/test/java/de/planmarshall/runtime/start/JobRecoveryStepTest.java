@@ -86,7 +86,7 @@ import de.planmarshall.runtime.test.AuditSinkDoubles;
 @DisplayName("Jobs part of the recovery step JOBS_AND_WORKERS")
 class JobRecoveryStepTest {
 
-    /** The boot of the system: drawn per test, so a failing boundary row replays under the reported seed. */
+    /** The boot of the direct tests, drawn per test; the boundary rows of the method source draw their own. */
     private Instant boot;
     private Instant createdAt;
     private Instant now;
@@ -96,10 +96,10 @@ class JobRecoveryStepTest {
     /** Contract literal: a torn JSON file, the smallest content that cannot be read. */
     private static final String TORN = "{";
 
-    @TempDir
+    /** Injected per test: with PER_CLASS every method must get its own base directory. */
     Path base;
 
-    private final Scope plan = new Scope(Scope.Type.PLAN, "plan-" + name());
+    private Scope plan;
     private final Scope workerQueue = new Scope(Scope.Type.PROJECT, null);
     private FileLockManager lockManager;
     private JobRecordStore store;
@@ -108,7 +108,9 @@ class JobRecoveryStepTest {
     private AuditSink audit;
 
     @BeforeEach
-    void createStore() {
+    void createStore(@TempDir Path base) {
+        this.base = base;
+        plan = new Scope(Scope.Type.PLAN, "plan-" + name());
         boot = boot();
         createdAt = boot.plus(Duration.ofMinutes(Generators.integers(1, 600).next()));
         now = createdAt.plus(Duration.ofMinutes(Generators.integers(1, 600).next()));

@@ -15,10 +15,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.stream.Stream;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -32,19 +30,11 @@ import org.junit.jupiter.params.provider.ValueSource;
  * commit id inside a refusal is generated.
  */
 @EnableGeneratorController
-@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @DisplayName("Unserved want classification of JGitOperations")
 class UnservedWantTest {
 
-    private String commitId;
-
-    @BeforeEach
-    void draw() {
-        commitId = Generators.strings("0123456789abcdef", 40, 40).next();
-    }
-
-    Stream<String> refusals() {
-        var sha = commitId;
+    static Stream<String> refusals() {
+        var sha = Generators.strings("0123456789abcdef", 40, 40).next();
         return Stream.of(
                 "upload-pack: not our ref " + sha,
                 "https://github.com/o/r: remote error: upload-pack: not our ref " + sha,

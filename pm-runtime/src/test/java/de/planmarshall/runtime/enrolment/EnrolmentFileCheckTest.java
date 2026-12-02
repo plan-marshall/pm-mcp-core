@@ -45,7 +45,7 @@ import de.planmarshall.core.store.StoreRefusal.Outcome;
  * link are each refused with {@code enrolment_insecure}; a {@code 0600} and a narrower {@code 0400} file of the
  * running user pass.
  * <p>
- * Every datum of this test is a contract: the POSIX modes, the {@code {}} document, the reason codes and the fixed
+ * The contract data of this test are: the POSIX modes, the {@code {}} document, the reason codes and the fixed
  * project file name. The foreign user, the absent, link and replacement file names and their contents are generated.
  */
 @EnableGeneratorController

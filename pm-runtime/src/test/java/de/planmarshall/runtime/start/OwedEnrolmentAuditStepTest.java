@@ -57,9 +57,9 @@ class OwedEnrolmentAuditStepTest {
     Path base;
 
     // The prefixes order the projects as the pass visits them: the gone project, the other one, the project
-    private final String gone = "a-" + name();
-    private final String other = "b-" + name();
-    private final String project = "c-" + name();
+    private String gone;
+    private String other;
+    private String project;
     private EnrolmentFixture fixture;
     private OwedEnrolmentAuditStep step;
 
@@ -69,6 +69,9 @@ class OwedEnrolmentAuditStepTest {
 
     @BeforeEach
     void create() throws IOException {
+        gone = "a-" + name();
+        other = "b-" + name();
+        project = "c-" + name();
         fixture = new EnrolmentFixture(base);
         step = new OwedEnrolmentAuditStep(fixture.enrolments);
     }

@@ -88,9 +88,16 @@ class ProjectRecoveryTest {
     private final List<String> runs = new CopyOnWriteArrayList<>();
     private final CountDownLatch gate = new CountDownLatch(1);
     private final ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor();
-    private final String p1 = "first-" + name();
-    private final String p2 = "second-" + name();
-    private final String task = "task-" + name();
+    private String p1;
+    private String p2;
+    private String task;
+
+    @BeforeEach
+    void draw() {
+        p1 = "first-" + name();
+        p2 = "second-" + name();
+        task = "task-" + name();
+    }
 
     @AfterEach
     void releaseAndStop() {
