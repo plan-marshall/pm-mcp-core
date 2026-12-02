@@ -242,16 +242,17 @@ public final class StalledScopeDetector {
         var key = key(view.projectId(), status);
         var spans = observer.observe();
         announcePending(key);
-        if (observer.lastObservationFailed()) {
-            // a read that could not see the sleep clock must neither open a hold nor anchor an incomplete baseline
-            var episode = stalled.get(key);
-            return new Activity(episode == null ? null : episode.hold());
-        }
         if (!stallable(status) || view.paused() || view.operatorWait() || view.otherHold()
                 || view.awaitsExternalEvent() || !awaitsNoEvent(status)) {
             anchors.remove(key);
             release(key);
             return new Activity(null);
+        }
+        if (observer.lastObservationFailed()) {
+            // an eligible scope keeps its open episode, but a read that could not see the sleep clock must neither
+            // open a hold nor anchor an incomplete baseline
+            var episode = stalled.get(key);
+            return new Activity(episode == null ? null : episode.hold());
         }
         var idleSeconds = idleSeconds(key, view.projectId(), status, now, spans);
         if (idleSeconds < THRESHOLD.toSeconds()) {

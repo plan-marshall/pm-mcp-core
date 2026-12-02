@@ -1154,7 +1154,35 @@ class StalledScopeDetectorTest {
 
         assertAll(
                 () -> assertNull(failed.hold(), "a failed read must open no hold"),
-                () -> assertNull(good.hold(), "the next good read must subtract the whole sleep"));
+                () -> assertNull(good.hold(), "the next good read must subtract the whole sleep"),
+                () -> assertEquals(List.of(), records, "neither read must write a record"),
+                () -> assertEquals(List.of(), opened, "neither read must open a hold"));
+    }
+
+    @Test
+    @DisplayName("a paused scope releases its hold even when the sleep-clock read fails")
+    void shouldReleaseAnIneligibleScopeOnAFailedRead() {
+        Ticker sleepTicker = createMock(Ticker.class);
+        expect(sleepTicker.read()).andReturn(0L);
+        expect(sleepTicker.read()).andReturn(0L);
+        expect(sleepTicker.read()).andThrow(new IllegalStateException("clock_gettime refused"));
+        expect(sleepTicker.read()).andReturn(0L).anyTimes();
+        replay(sleepTicker);
+        Ticker awakeTicker = createMock(Ticker.class);
+        expect(awakeTicker.read()).andAnswer(awake::get).anyTimes();
+        replay(awakeTicker);
+        var observer = new SleepSpanObserver(awakeTicker, sleepTicker, SleepSpanObserver.THRESHOLD, wall::get);
+        var detector = new Detector(records::add, port(), observer, new ProgressAwakeStamps());
+        var idle = overThreshold();
+        detector.detect(View.of(PROJECT, plan().build()), LAST_PROGRESS.plusSeconds(idle));
+
+        var failed = detector.detect(new View(PROJECT, plan().build(), true, false, false, false),
+                LAST_PROGRESS.plusSeconds(idle + span()));
+
+        assertAll(
+                () -> assertEquals(1, records.size(), "the first read must open the hold"),
+                () -> assertNull(failed.hold(), "the paused scope must release on a failed read"),
+                () -> assertEquals(1, released.size(), "the paused scope must release once"));
     }
 
     @Test
