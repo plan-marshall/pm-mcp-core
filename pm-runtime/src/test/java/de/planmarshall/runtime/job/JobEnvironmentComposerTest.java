@@ -62,7 +62,7 @@ class JobEnvironmentComposerTest {
     Path project;
 
     @TempDir
-    Path systemTemp;
+    Path temporaryRoot;
 
     private Path toolDirectory;
 
@@ -282,8 +282,8 @@ class JobEnvironmentComposerTest {
 
             /** @return the environment of a worker of the given enrolment and role class */
             private Map<String, String> workerEnvironment(ProjectEnrolment enrolment, JobId job, RoleClass roleClass) {
-                return new JobEnvironmentComposer(base, systemTemp).ofWorker(enrolment, job, Map.of(), null, null, null,
-                        roleClass);
+                return new JobEnvironmentComposer(base, temporaryRoot).ofWorker(enrolment, job, Map.of(), null, null,
+                        null, roleClass);
             }
 
             private ProjectEnrolment enrolment(Path root) {
@@ -296,7 +296,7 @@ class JobEnvironmentComposerTest {
             @EnabledOnOs({OS.LINUX, OS.MAC})
             @DisplayName("a writer's TMPDIR is its project temp when the root is reached through a link")
             void writerOfLinkedRootUsesProjectTemp() throws Exception {
-                var realProject = Files.createDirectories(systemTemp.resolve(words().next()));
+                var realProject = Files.createDirectories(temporaryRoot.resolve(words().next()));
                 var linkedRoot = Files.createSymbolicLink(project.resolve(words().next()), realProject);
                 var enrolment = enrolment(linkedRoot);
                 var job = new JobId(jobIds(JobId.Kind.LLM).next());
@@ -308,7 +308,7 @@ class JobEnvironmentComposerTest {
                 assertAll(
                         () -> assertEquals(projectTemp.toString(), writer.get("TMPDIR"),
                                 "a writer's TMPDIR is its project temp"),
-                        () -> assertEquals(systemTemp.toString(), readOnly.get("TMPDIR"),
+                        () -> assertEquals(temporaryRoot.toString(), readOnly.get("TMPDIR"),
                                 "a read-only worker keeps the system temp"));
             }
 
@@ -316,8 +316,8 @@ class JobEnvironmentComposerTest {
             @EnabledOnOs({OS.LINUX, OS.MAC})
             @DisplayName("a writer's TMPDIR is its project temp when the system temp is a link")
             void writerOfLinkedSystemTempUsesProjectTemp() throws Exception {
-                var realProject = Files.createDirectories(systemTemp.resolve(words().next()));
-                var linkedTemp = Files.createSymbolicLink(project.resolve(words().next()), systemTemp);
+                var realProject = Files.createDirectories(temporaryRoot.resolve(words().next()));
+                var linkedTemp = Files.createSymbolicLink(project.resolve(words().next()), temporaryRoot);
                 var enrolment = enrolment(realProject);
                 var job = new JobId(jobIds(JobId.Kind.LLM).next());
                 var projectTemp = realProject.toAbsolutePath().normalize().resolve(".marshall/local/temp");
