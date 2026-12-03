@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-V2-232",
+  "slug": "closeout-of-224-package-owners",
+  "workstream": "WS-10",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "v2-232-closeout-of-224-package-owners",
+  "pr": "714",
+  "landing": "landings/PLAN-V2-232.md",
+  "seq": 220
+}
