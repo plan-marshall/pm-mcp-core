@@ -205,7 +205,7 @@ class UnreadRuntimeSchemaFilesTest {
     }
 
     @Test
-    @DisplayName("every tested file is named by another test class")
+    @DisplayName("every tested file is named by another test source")
     void testedFilesAreReadByAnotherTestClass() throws Exception {
         var sources = testSources();
 
@@ -217,7 +217,7 @@ class UnreadRuntimeSchemaFilesTest {
     }
 
     @Test
-    @DisplayName("no unread file is named by any other test class")
+    @DisplayName("no unread file is named by any other test source")
     void unreadFilesAreNamedByNoTestClass() throws Exception {
         var sources = testSources();
 
@@ -225,7 +225,7 @@ class UnreadRuntimeSchemaFilesTest {
                 .filter(resource -> occursIn(sources, fileName(resource)))
                 .collect(toCollection(TreeSet::new));
 
-        assertEquals(Set.of(), named, "an unread file should occur in no other test class");
+        assertEquals(Set.of(), named, "an unread file should occur in no other source");
     }
 
     @Test
@@ -247,6 +247,7 @@ class UnreadRuntimeSchemaFilesTest {
                 + "\"properties\": {\"item\": {\"$ref\": \"#/$defs/item/\"}}}";
         var validId = "{\"$id\": \"https://cuioss.de/plan-marshall-mcp/schemas/example.json\"}";
         var brokenId = "{\"$id\": \"https://cuioss.de/a b\"}";
+        // Contract documents of the matched control: the four inputs that falsify one check each
         var plainHttpId = "{\"$id\": \"http://cuioss.de/plan-marshall-mcp/schemas/example.json\"}";
         var hostlessId = "{\"$id\": \"https:opaque\"}";
         var noId = "{}";

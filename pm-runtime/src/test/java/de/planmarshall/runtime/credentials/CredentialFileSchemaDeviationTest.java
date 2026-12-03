@@ -39,7 +39,6 @@ import de.planmarshall.core.SchemaResource;
  * operator verbs exist.
  */
 @EnableGeneratorController
-@EnabledOnOs({OS.LINUX, OS.MAC})
 @DisplayName("The credential file deviates from its schema (PM-CRED-3 operator verbs)")
 class CredentialFileSchemaDeviationTest {
 
@@ -56,6 +55,7 @@ class CredentialFileSchemaDeviationTest {
     Path temporaryDirectory;
 
     @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
     @DisplayName("the slice does not write the required members (PM-CRED-3 operator verbs)")
     void sliceDoesNotWriteTheRequiredMembers() throws Exception {
         var written = writtenMembers();
@@ -65,6 +65,7 @@ class CredentialFileSchemaDeviationTest {
     }
 
     @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
     @DisplayName("the slice writes the member the schema does not declare (PM-CRED-3 operator verbs)")
     void sliceWritesAnUndeclaredMember() throws Exception {
         var written = writtenMembers();
