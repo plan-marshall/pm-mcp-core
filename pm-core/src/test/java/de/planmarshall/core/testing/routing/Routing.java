@@ -51,7 +51,8 @@ public final class Routing {
 
     /**
      * Primes one answer for the next request of the given method and target. Two calls for the same method and target
-     * answer the requests in the order they are primed, before the branch of the same key answers any request.
+     * answer the requests in the order they are primed, and a primed answer is served before the branch of the same key
+     * for that request.
      *
      * @param method the HTTP method the request must carry, for example {@code GET}
      * @param target the request target the request must carry, the path with its query
@@ -69,7 +70,7 @@ public final class Routing {
      *
      * @param method the HTTP method the request must carry, for example {@code POST}
      * @param target the request target the request must carry, the path with its query
-     * @param branch the answer of each request to that target
+     * @param branch the answer of each request whose queued answers are consumed
      */
     public void on(String method, String target, Function<RecordedRequest, MockResponse> branch) {
         branches.put(method + " " + target, branch);
