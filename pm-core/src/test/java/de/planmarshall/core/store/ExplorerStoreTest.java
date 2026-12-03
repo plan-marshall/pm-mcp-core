@@ -255,10 +255,26 @@ class ExplorerStoreTest {
     }
 
     @Test
-    @DisplayName("Should refuse an empty enrolled set that would wipe every favourite")
-    void refusesAnEmptyEnrolledSet() {
-        assertThrows(IllegalArgumentException.class, () -> store.setFavourites(List.of(), Set.of(), 0),
-                "an empty enrolled set is refused");
+    @DisplayName("Should refuse an empty enrolled set beside a favourite and write the deliberate prune")
+    void refusesAnEmptyEnrolledSetBesideAFavourite() {
+        var favourite = id();
+        store.setFavourites(List.of(favourite), Set.of(favourite), 0);
+
+        var refused = assertThrows(IllegalArgumentException.class,
+                () -> store.setFavourites(List.of(favourite), Set.of(), 1),
+                "an empty enrolled set beside a favourite is refused");
+        assertAll(
+                () -> assertEquals("An empty enrolled set is refused beside a favourite: it would drop every favourite"
+                        + " and act", refused.getMessage(), "the refusal states what the call would drop"),
+                () -> assertEquals(List.of(favourite), store.read().favourites(),
+                        "the refused call leaves the favourite"));
+
+        store.setFavourites(List.of(), Set.of(), 1);
+
+        assertAll(
+                () -> assertEquals(List.of(), store.read().favourites(),
+                        "the deliberate prune drops every favourite"),
+                () -> assertTrue(store.read().activity().isEmpty(), "the deliberate prune drops every act"));
     }
 
     @Test

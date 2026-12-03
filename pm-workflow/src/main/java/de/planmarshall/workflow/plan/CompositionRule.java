@@ -110,7 +110,11 @@ public record CompositionRule(String id, Condition when, List<Prune> prunes, Lis
     }
 
     /**
-     * The fact is known and empty: an empty text or an empty list.
+     * The fact is known and empty: an empty text or an empty list. An absent or unreadable fact is never empty, so the
+     * condition never holds over a masked fact.
+     * <p>
+     * Never built for the realized footprint: the parser refuses {@code empty} on it ({@link CompositionRules}), because
+     * before the plan's change is realized the fact is masked, not empty.
      *
      * @param fact the fact name
      * @since 0.1
@@ -126,6 +130,11 @@ public record CompositionRule(String id, Condition when, List<Prune> prunes, Lis
 
     /**
      * The fact is not set: the configuration does not set the key, or the plan fact is unknown.
+     * <p>
+     * Never built for the realized footprint: the parser refuses {@code unset} on it ({@link CompositionRules}), because
+     * a masked or unreadable footprint is indeterminate, not unset — a rule holding there would prune the steps before
+     * realization, and an unreadable footprint keeps the steps. The invariant is the caller's where the record is built
+     * outside the parser.
      *
      * @param fact the fact name
      * @since 0.1

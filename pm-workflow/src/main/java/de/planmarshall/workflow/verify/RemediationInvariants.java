@@ -100,8 +100,13 @@ final class RemediationInvariants {
     static final int WAIVER_WAIT_CAP = 86400;
 
     /**
-     * The budget inputs of the remediation schema with their hard caps; the one definition of the budget
-     * inputs, which {@link CompiledInvariants#remediationBudgetParameters()} publishes.
+     * The bounded inputs of the remediation schema with their hard caps: the two budgets {@code INV-REM-1} requires as
+     * required, call-bound values, and the operator wait. The one definition of them, which
+     * {@link CompiledInvariants#remediationBudgetParameters()} publishes.
+     * <p>
+     * {@code waiver_wait_seconds} sits here for its cap only: the specification states it as an input of the unit
+     * template ({@code int[0..86400]}), not as one of the two budgets the invariant requires, so a unit may leave it to
+     * a default while {@code retry_budget} and {@code fix_budget} must be bound at the call.
      */
     static final Map<String, Integer> BUDGET_CAPS = Map.of(RETRY_BUDGET, BUDGET_CAP, FIX_BUDGET, BUDGET_CAP,
             WAIVER_WAIT, WAIVER_WAIT_CAP);
@@ -207,7 +212,9 @@ final class RemediationInvariants {
         } else if ((RETRY_BUDGET.equals(param.name()) || FIX_BUDGET.equals(param.name()))
                 && (!param.required() || param.defaultValue() != null)) {
             context.report(id, unitId, param.location(),
-                    "the input '%s' is a budget and must be a required, call-bound value".formatted(param.name()));
+                    ("the input '%s' must be a required, call-bound budget: INV-REM-1 requires only retry_budget and"
+                            + " fix_budget, waiver_wait_seconds being the template's bounded operator wait")
+                            .formatted(param.name()));
         }
     }
 
