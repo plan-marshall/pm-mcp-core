@@ -22,6 +22,11 @@ import org.jspecify.annotations.Nullable;
  * it. The hold {@code stalled} does not carry one — the detector leaves it absent on every hold it opens, whose scope
  * awaits nothing and whose status names no transaction of its last transition either. The hold {@code overdue} of this
  * package is the first to.
+ * <p>
+ * The {@code transactionId} of this shape is the transaction of the scope's last transition. The {@code transaction_id}
+ * of an audit record of the stall or the overdue hold is the record's own id in the audit log, never this one, because
+ * the reader of the log drops a record whose id it has seen; the other three ids are the record's details of the same
+ * names.
  *
  * @param transactionId the transaction of the scope's last transition; {@code null} where the status names none
  * @param jobId         the job the scope awaits; {@code null} where it awaits none

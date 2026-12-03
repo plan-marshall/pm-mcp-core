@@ -92,12 +92,13 @@ class AuditEventTest {
     }
 
     @Test
-    @DisplayName("a stall record names the scope, the state, the cause, the span, the position and the ids that apply")
+    @DisplayName("the record's own side only: it names the scope, the span and the position it is handed, and the ids "
+            + "only when a caller passes them, which no detector does until PLAN-V2-221")
     void planStalled() {
         var progress = Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
         var scopeId = "p" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
         var idleSeconds = Generators.longs(1, 100_000).next();
-        var callPath = List.of("plan.finalize", "finalize.settle");
+        var callPath = List.of(Generators.letterStrings(3, 12).next(), Generators.letterStrings(3, 12).next());
         var instanceVersion = Generators.integers(1, 100).next();
 
         var event = AuditEvent.planStalled("plan", scopeId, "execute.review", "no_progress", progress, idleSeconds,
@@ -142,13 +143,15 @@ class AuditEventTest {
     void planStalledCopiesTheCallPath() {
         var progress = Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
         var scopeId = "p" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
-        var callPath = new ArrayList<>(List.of("plan.finalize"));
+        var callSite = Generators.letterStrings(3, 12).next();
+        var deeperCallSite = Generators.letterStrings(3, 12).next();
+        var callPath = new ArrayList<>(List.of(callSite));
 
         var event = AuditEvent.planStalled("plan", scopeId, "execute.review", "no_progress", progress,
                 Generators.longs(1, 100_000).next(), callPath, null, null, null, null, null);
-        callPath.add("finalize.settle");
+        callPath.add(deeperCallSite);
 
-        assertEquals(List.of("plan.finalize"), event.details().get("call_path"),
+        assertEquals(List.of(callSite), event.details().get("call_path"),
                 "the call path is copied, not shared");
     }
 
