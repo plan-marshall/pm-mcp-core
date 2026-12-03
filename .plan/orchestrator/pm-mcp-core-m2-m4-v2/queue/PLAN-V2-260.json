@@ -1,11 +1,11 @@
 {
-  "id": "PLAN-V2-252",
-  "slug": "closeout-of-222-and-223-runtime-start-residue",
+  "id": "PLAN-V2-260",
+  "slug": "closeout-of-222-223-237-self-watch-and-constructor-read",
   "workstream": "WS-10",
   "status": "staged",
   "lane": "runbook",
   "plan_marshall_plan_id": "",
   "pr": "",
   "landing": "",
-  "seq": 240
+  "seq": 248
 }
