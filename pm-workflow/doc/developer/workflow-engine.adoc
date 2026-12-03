@@ -567,7 +567,7 @@ is a pending entry addresses the entry's own `questions.jsonl` (`QuestionLog.ofE
 same id, because the two id spaces are disjoint (`core-store/092`). The engine holds no entry address: `EntityAddress`
 is resolved by `EntityAddressResolver` for its caller and reaches the engine only as the scope of a status, so an entry
 run whose status carries the workspace's empty scope id reads the workspace log, not the entry's. A caller that runs an
-entry's bootstrap passes the entry's address as the scope it starts (or reads through
+entry's bootstrap passes the entry id as the scope it starts (or reads through
 `QuestionRecordReader.ReadRequest.ofEntry`); which of the two an entry run does is the assembly's
 (`plan-marshall-mcp`) and is not decided here.
 

@@ -1829,10 +1829,11 @@ class PlanInstanceComposerTest {
         @DisplayName("the immune set is the answer to question 1 of PLAN-V2-243 (operator decision 2026-12-03)")
         void landingImmuneSetIsTheDecision() {
             // The literal set is the contract: the operator chose that outline and realized join the skipped events.
-            assertEquals(Set.of(CompositionEvent.WAIVER, CompositionEvent.REPLAN, CompositionEvent.PLAN,
+            var expected = Set.of(CompositionEvent.WAIVER, CompositionEvent.REPLAN, CompositionEvent.PLAN,
                     CompositionEvent.EMPTY_HARVEST, CompositionEvent.FALLBACK, CompositionEvent.OUTLINE,
-                    CompositionEvent.REALIZED), PlanInstanceComposer.LANDING_IMMUNE,
-                    "the immune set is the recorded decision");
+                    CompositionEvent.REALIZED);
+
+            assertEquals(expected, PlanInstanceComposer.LANDING_IMMUNE, "the immune set is the recorded decision");
         }
     }
 

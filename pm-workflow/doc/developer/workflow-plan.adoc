@@ -252,10 +252,11 @@ the failed lookup is refused with a reason naming it, so a failed provider looku
 (link:../adr/workflow-plan/022-an-unknown-project-answer-is-a-refusal.adoc[ADR 022]). `Project.known` carries the two
 answers, `Project.unknown` the failed ones, and `answered()` tells them apart.
 
-The check runs where the composition can bind the landing variant: at the `start` composition and at an `override` or a
-`config_adopted` that binds a new variant, `PlanInstanceComposer.compose(request, project)` validates the *bound*
-landing variant before anything is composed and refuses the version with that reason. The compositions of a running plan
-that cannot change the variant (`outline`, `realized`, `plan`, `waiver`, `replan`, `empty_harvest`, `fallback`) skip it
+The check runs where the composition can bind the landing variant: at the `start` composition and at every `override` or
+`config_adopted` composition, which validates the *effective bound* variant — the one the facts carry — even where the
+event changed another axis and the variant stayed the same. `PlanInstanceComposer.compose(request, project)` validates it
+before anything is composed and refuses the version with that reason. The compositions of a running plan that cannot
+change the variant (`outline`, `realized`, `plan`, `waiver`, `replan`, `empty_harvest`, `fallback`) skip it
 and keep the variant the plan admitted, so a base branch that became protected after the plan began does not refuse a
 waiver, a replan, the plan's own outline or its realized change
 (link:../adr/workflow-plan/021-the-landing-variant-is-checked-where-the-composition-binds-it.adoc[ADR 021]).

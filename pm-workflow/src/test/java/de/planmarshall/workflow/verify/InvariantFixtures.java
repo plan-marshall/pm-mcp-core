@@ -151,13 +151,6 @@ public final class InvariantFixtures {
             "input: push_mode\ninput_type: enum[push|no_push]",
             "input: push_mode\ninput_type: enum[push|no_push]\ninput: extra\ninput_type: int");
 
-    /** The project's commit unit reorders two inputs of its default unit. */
-    static final Mutation INTERFACE_INPUT_REORDERED = new Mutation("a reordered input list", GIT_FILE,
-            "input: push_mode\ninput_type: enum[push|no_push]\ninput: message_mode\n"
-                    + "input_type: enum[step_or_fallback|auto_deliverable|interactive|none_assert_clean]",
-            "input: message_mode\ninput_type: enum[step_or_fallback|auto_deliverable|interactive|none_assert_clean]\n"
-                    + "input: push_mode\ninput_type: enum[push|no_push]");
-
     /** The phase file of the init phase, which holds the split of the lanes at {@code init.ready}. */
     public static final String INIT_FILE = "init.pmwf";
 

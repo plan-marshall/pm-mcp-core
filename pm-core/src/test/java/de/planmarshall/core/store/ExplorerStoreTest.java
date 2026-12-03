@@ -13,6 +13,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.time.temporal.ChronoUnit.DAYS;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -258,22 +259,27 @@ class ExplorerStoreTest {
     @DisplayName("Should refuse an empty enrolled set beside a favourite and write the deliberate prune")
     void refusesAnEmptyEnrolledSetBesideAFavourite() {
         var favourite = id();
-        store.setFavourites(List.of(favourite), Set.of(favourite), 0);
+        var favourites = List.of(favourite);
+        var enrolled = Set.of(favourite);
+        var noneEnrolled = Set.<String>of();
+        var noFavourites = List.<String>of();
+        store.setFavourites(favourites, enrolled, 0);
+        store.recordActivity(favourite, enrolled, 1);
+        var revision = store.read().revision();
 
         var refused = assertThrows(IllegalArgumentException.class,
-                () -> store.setFavourites(List.of(favourite), Set.of(), 1),
+                () -> store.setFavourites(favourites, noneEnrolled, revision),
                 "an empty enrolled set beside a favourite is refused");
         assertAll(
                 () -> assertEquals("An empty enrolled set is refused beside a favourite: it would drop every favourite"
                         + " and act", refused.getMessage(), "the refusal states what the call would drop"),
-                () -> assertEquals(List.of(favourite), store.read().favourites(),
-                        "the refused call leaves the favourite"));
+                () -> assertEquals(favourites, store.read().favourites(), "the refused call leaves the favourite"),
+                () -> assertFalse(store.read().activity().isEmpty(), "the refused call leaves the act"));
 
-        store.setFavourites(List.of(), Set.of(), 1);
+        store.setFavourites(noFavourites, noneEnrolled, revision);
 
         assertAll(
-                () -> assertEquals(List.of(), store.read().favourites(),
-                        "the deliberate prune drops every favourite"),
+                () -> assertEquals(noFavourites, store.read().favourites(), "the deliberate prune drops every favourite"),
                 () -> assertTrue(store.read().activity().isEmpty(), "the deliberate prune drops every act"));
     }
 

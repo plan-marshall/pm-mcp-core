@@ -217,9 +217,11 @@ anchor, alias or merge key is ever resolved
   `list<enum[…]>` input — the empty one and a comma-separated one whose values are distinct and of the declared enum —
   the bracket forms the reader admits at the start of a value, and a typed input takes no `input_default`.
   These checks belong to the reader: a `UnitFrontmatter` built through its builder, and the copy of a template's
-  frontmatter the composer takes, are not read again, so none of them applies there. Every value the composer copies is
-  the one its template was read from; a caller that builds a frontmatter itself owes the distinct values, the caps and
-  the refusal of a default beside `?`.
+  frontmatter the composer takes, are not read again, so no reader check applies there. Two of them hold anywhere: a
+  `CallValue.EnumList` and an enum-typed input refuse a repeated value in their own constructors, and a caller that
+  passes `[a, a]` is refused before any frontmatter exists. Every other rule of this section — the caps, the
+  declaration order, the default beside `?` — is the reader's alone, and a caller that builds a frontmatter itself owes
+  it.
 * *Order*: apart from the descriptions and the input sub-keys, the order of the lines is free. The printer writes the
   order of the field table below.
 * *The ranges and the caps*: `text`, `commit_message` and `list<path>` declare their range (`text[1..2000]`,

@@ -104,9 +104,10 @@ final class RemediationInvariants {
      * required, call-bound values, and the operator wait. The one definition of them, which
      * {@link CompiledInvariants#remediationBudgetParameters()} publishes.
      * <p>
-     * {@code waiver_wait_seconds} sits here for its cap only: the specification states it as an input of the unit
-     * template ({@code int[0..86400]}), not as one of the two budgets the invariant requires, so a unit may leave it to
-     * a default while {@code retry_budget} and {@code fix_budget} must be bound at the call.
+     * {@code waiver_wait_seconds} sits here for its cap only: the specification states it as a bounded input of the unit
+     * template ({@code int[0..86400]}), not as one of the two budgets the invariant requires, and it bounds the value a
+     * call may set, not the wait — the operator wait has no time limit. A unit may therefore leave it to a default while
+     * {@code retry_budget} and {@code fix_budget} must be bound at the call.
      */
     static final Map<String, Integer> BUDGET_CAPS = Map.of(RETRY_BUDGET, BUDGET_CAP, FIX_BUDGET, BUDGET_CAP,
             WAIVER_WAIT, WAIVER_WAIT_CAP);
