@@ -17,6 +17,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -233,7 +235,13 @@ class UnreadRuntimeSchemaFilesTest {
                 + "\"properties\": {\"item\": {\"$ref\": \"#/$defs/item\"}}}";
         var otherFormatVersion = "{\"required\": [\"format_version\"], "
                 + "\"properties\": {\"format_version\": {\"const\": 2}}, \"additionalProperties\": false}";
+        var fractionalFormatVersion = "{\"required\": [\"format_version\"], "
+                + "\"properties\": {\"format_version\": {\"const\": 1.5}}, \"additionalProperties\": false}";
         var openObject = "{\"additionalProperties\": true}";
+        var emptyTokenReference = "{\"$defs\": {\"item\": {}}, "
+                + "\"properties\": {\"item\": {\"$ref\": \"#/$defs/item/\"}}}";
+        var validId = "{\"$id\": \"https://cuioss.de/plan-marshall-mcp/schemas/example.json\"}";
+        var brokenId = "{\"$id\": \"https://cuioss.de/a b\"}";
 
         assertAll("the matched control",
                 () -> assertEquals(List.of(),
@@ -244,6 +252,9 @@ class UnreadRuntimeSchemaFilesTest {
                 () -> assertEquals(List.of(),
                         closedViolations(SchemaResource.object(SchemaResource.parse(valid))),
                         "a valid document should report nothing"),
+                () -> assertEquals(List.of(),
+                        idViolations(SchemaResource.object(SchemaResource.parse(validId))),
+                        "an https id should report nothing"),
                 () -> assertEquals(1, parseViolations(duplicateMember).size(),
                         "a duplicate member should be reported"),
                 () -> assertEquals(1,
@@ -256,8 +267,18 @@ class UnreadRuntimeSchemaFilesTest {
                         referenceViolations(SchemaResource.object(SchemaResource.parse(resolvingReference))),
                         "a resolving reference should report nothing"),
                 () -> assertEquals(1,
+                        referenceViolations(SchemaResource.object(SchemaResource.parse(emptyTokenReference))).size(),
+                        "an empty pointer token should be reported"),
+                () -> assertEquals(1,
+                        idViolations(SchemaResource.object(SchemaResource.parse(brokenId))).size(),
+                        "an id that is no URI should be reported"),
+                () -> assertEquals(1,
                         formatVersionViolations(SchemaResource.object(SchemaResource.parse(otherFormatVersion))).size(),
                         "another constant should be reported"),
+                () -> assertEquals(1,
+                        formatVersionViolations(
+                                SchemaResource.object(SchemaResource.parse(fractionalFormatVersion))).size(),
+                        "a fractional constant should be reported"),
                 () -> assertEquals(1,
                         closedViolations(SchemaResource.object(SchemaResource.parse(openObject))).size(),
                         "an open top-level object should be reported"));
@@ -291,9 +312,18 @@ class UnreadRuntimeSchemaFilesTest {
     }
 
     static List<String> idViolations(Map<?, ?> schema) {
-        return schema.get("$id") instanceof String id && id.startsWith("https://")
+        return schema.get("$id") instanceof String id && isHttpsUri(id)
                 ? List.of()
                 : List.of("#/$id");
+    }
+
+    private static boolean isHttpsUri(String value) {
+        try {
+            var uri = new URI(value);
+            return "https".equals(uri.getScheme()) && uri.getHost() != null;
+        } catch (URISyntaxException _) {
+            return false;
+        }
     }
 
     static List<String> closedViolations(Map<?, ?> schema) {
@@ -308,7 +338,7 @@ class UnreadRuntimeSchemaFilesTest {
         }
         var violations = new ArrayList<String>();
         var version = SchemaResource.object(SchemaResource.object(schema.get("properties")).get("format_version"));
-        if (!(version.get("const") instanceof Number constant) || constant.intValue() != 1) {
+        if (!(version.get("const") instanceof Number constant) || constant.doubleValue() != 1.0) {
             violations.add("#/properties/format_version/const");
         }
         if (!(schema.get("required") instanceof List<?> required) || !required.contains("format_version")) {
@@ -377,7 +407,7 @@ class UnreadRuntimeSchemaFilesTest {
 
     private static boolean resolves(Map<?, ?> schema, String reference) {
         Object current = schema;
-        for (var token : reference.substring(2).split("/")) {
+        for (var token : reference.substring(2).split("/", -1)) {
             var name = token.replace("~1", "/").replace("~0", "~");
             current = switch (current) {
                 case Map<?, ?> map -> map.get(name);
