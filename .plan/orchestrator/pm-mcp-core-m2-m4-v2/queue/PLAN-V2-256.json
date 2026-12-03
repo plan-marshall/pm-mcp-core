@@ -1,11 +1,11 @@
 {
-  "id": "PLAN-V2-233",
-  "slug": "condense-model-work-files",
+  "id": "PLAN-V2-256",
+  "slug": "closeout-of-233-condensation-losses",
   "workstream": "WS-10",
-  "status": "running",
+  "status": "staged",
   "lane": "runbook",
   "plan_marshall_plan_id": "",
   "pr": "",
   "landing": "",
-  "seq": 221
+  "seq": 244
 }
