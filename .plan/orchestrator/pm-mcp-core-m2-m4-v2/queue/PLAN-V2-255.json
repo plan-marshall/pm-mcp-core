@@ -1,11 +1,11 @@
 {
-  "id": "PLAN-V2-232",
-  "slug": "closeout-of-224-package-owners",
+  "id": "PLAN-V2-255",
+  "slug": "closeout-of-232-package-text-residue",
   "workstream": "WS-10",
-  "status": "running",
+  "status": "staged",
   "lane": "runbook",
   "plan_marshall_plan_id": "",
   "pr": "",
   "landing": "",
-  "seq": 220
+  "seq": 243
 }
