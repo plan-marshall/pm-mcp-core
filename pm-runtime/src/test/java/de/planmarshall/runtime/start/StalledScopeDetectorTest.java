@@ -486,8 +486,9 @@ class StalledScopeDetectorTest {
     /*
      * The first half is a guard against a future episode key rather than a scenario the engine can produce today: the
      * engine writes the call stack and `updatedAt` — the episode key — together at the end of a step, in
-     * `WorkflowEngine#finish()`, so a persisted status never moves the path without moving the key. The second half is
-     * a real new episode.
+     * `WorkflowEngine#finish()`, so the key moves whenever the clock returns a new instant. Two steps that read the same
+     * instant would leave the key unchanged while the path moved; the comment does not claim the clock excludes that,
+     * and the second half is a real new episode.
      */
     @Test
     @DisplayName("a changed call path appends nothing in one episode, a new episode appends one record")
