@@ -213,7 +213,7 @@ class UnreadRuntimeSchemaFilesTest {
                 .filter(resource -> !occursIn(sources, fileName(resource)))
                 .collect(toCollection(TreeSet::new));
 
-        assertEquals(Set.of(), missing, "each tested file should occur in a test class");
+        assertEquals(Set.of(), missing, "each tested file should occur in a test source");
     }
 
     @Test
