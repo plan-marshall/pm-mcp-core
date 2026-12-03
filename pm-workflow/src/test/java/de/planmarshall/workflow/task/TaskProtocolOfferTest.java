@@ -27,6 +27,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.queue.QueueStore;
 import de.planmarshall.core.queue.QueueTaskRecord;
 import de.planmarshall.core.queue.QueueTaskRecord.Attempt;
@@ -44,9 +45,11 @@ import de.planmarshall.core.queue.QueueTaskRecord.Status;
  * writer of a plan, the pause of a plan, the undelivered consultation, the machine's own queue and the order of the
  * queue.
  */
-// Every datum in this class is a contract: queue ids in the wire format, store paths and the protocol's own reasons.
+// Queue ids, store paths, digests, the plan and the instants are the fixture's contract; roles, entities, states and
+// the consultation answer are generated.
 @SuppressWarnings("java:S5778")
 // the refusal cases call one throwing method per case, by design
+@EnableGeneratorController
 @DisplayName("Task protocol offers")
 class TaskProtocolOfferTest {
 
@@ -240,10 +243,13 @@ class TaskProtocolOfferTest {
                 .build();
     }
 
-    /** @return the asking task of a consultation, leased to its generation and in the status the consultation left it */
+    /**
+     * @param consultation the consultation the asker carries
+     * @return the asking task, leased to its generation, in the status the consultation left it
+     */
     private static QueueTaskRecord asking(Consultation consultation) {
         return TaskFixtures.queued(ASKER_ID, TaskFixtures.ROLE)
-                .status(Status.CONSULTING)
+                .status(consultation.deliveredTo() == DeliveredTo.WAIT ? Status.EXECUTING : Status.CONSULTING)
                 .lease(Lease.builder()
                         .generationId(TaskFixtures.GENERATION)
                         .jobId(TaskFixtures.GENERATION)
