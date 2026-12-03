@@ -55,7 +55,9 @@ by PLAN-V2-204), and beside them the class
 so the tests and fixtures of `pm-core` itself are not published. `pm-workflow`, `pm-runtime` and
 every provider module may consume it as a test-scope dependency of type `test-jar`; its version comes from the root
 POM's `dependencyManagement`. A generator for a foundation type belongs here, never in a test class of another
-module.
+module. `Routing` names mock web server types in its signatures, so `pm-core` declares
+`de.cuioss.test:cui-test-mockwebserver-junit5` in test scope for itself, and a module that loads `Routing` declares it
+in its own POM, as the five that do.
 
 A JSON schema of the specification is a file of the module that owns the codec of its record:
 `src/main/resources/<resource package of the codec>/<record>.schema.json`, one file per schema block, its text the
