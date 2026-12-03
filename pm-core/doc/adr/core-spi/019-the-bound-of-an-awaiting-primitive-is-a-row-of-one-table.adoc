@@ -47,8 +47,9 @@ primitives? The operator answered on 2026-11-29 in this plan: the type and the c
   where the bound of their wait comes from.
 * `AwaitingBoundsCheck.check(registry, table, groupByPrimitiveId)` returns the violations as `BoundViolation` values,
   the precedent of the content validators (ADR `core-spi/002`), never as an exception; the one thing it throws for is an
-  internal invariant of the registry it reads (an id `ids()` lists and `find` cannot resolve), which no declaration of a
-  primitive can produce and which is therefore no bound violation. It reads the primitives through
+  internal invariant of the registry or the table it reads (an id `ids()` lists and `find` cannot resolve, a group
+  `groups()` lists and `find` cannot resolve), which no declaration of a primitive or a row can produce and which is
+  therefore no bound violation. It reads the primitives through
   `PrimitiveRegistry.find` and `ids` and the event through `Primitive.awaitedEvent()`, so neither `Primitive` nor
   `PrimitiveRegistry` is changed. It returns an empty list when every row is well formed and every awaiting primitive is
   bounded, and a primitive whose awaited event is `NONE` needs no group and no row. Every row of the table is checked

@@ -220,8 +220,7 @@ list. A reference to a `COUNTER` or a `DEADLINE` names the counter, the key of t
 section that states it — rows 7, 8, 10 and 11 of the specification's table link the value rather than spelling its key —
 and `requiresName()` says which sources do; the other sources are a source without a name.
 link:{src}/AwaitingBound.java[`AwaitingBound`]:: one reference to a `BoundSource`, with the name the source may take.
-The name is free text — the counter's name, the key of the specification, or the anchor of the section that states it —
-and the check asks only that a reference to a named source has one.
+The name is free text, and the check asks only that a reference to a named source has one.
 link:{src}/AwaitingBounds.java[`AwaitingBounds`]:: one row: the primitive group, the events the group waits for, one or
 more bound references, the hold a `STALL_WATCHED` row names, and the text of what happens at the bound. It is a record
 of five components with a builder; `group`, the events, the bounds and the text are never absent, the hold is.
@@ -476,8 +475,9 @@ link:{test}/PrimitiveResultTest.java[`PrimitiveResultTest`]:: the pairing of a r
 declares, and the builder's defaults.
 link:{test}/SpiVocabularyTest.java[`SpiVocabularyTest`]:: the constants of the closed enums.
 link:{test}/AwaitingBoundsCheckTest.java[`AwaitingBoundsCheckTest`]:: the check's violations by reason, the matched
-controls of an awaiting primitive without a group and of a `NONE` primitive that needs none, and the table's refusal of
-two rows for one group.
+controls of an awaiting primitive without a group and of a `NONE` primitive that needs none, the rows no registered
+primitive uses and their order after the registry, the mixed and adjacent bound references, the refused arguments of
+the check, and the table's refusal of two rows for one group.
 link:{test}/CommandTest.java[`CommandTest`], link:{test}/ProvenanceTest.java[`ProvenanceTest`],
 link:{test}/CommandSettlementTest.java[`CommandSettlementTest`]:: the refusal of each missing component, the two wire
 name grammars, the rules of a raised condition, the ordered copy of the facts, the nine trigger wire names, and the
