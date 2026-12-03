@@ -43,9 +43,10 @@ rules.
    `transaction_id`, `job_id`, `queue_task_id` and `generation_id`, an id only when the status names the object it
    identifies. It carries no `awaited`. `transaction_id` is the id this record carries in the audit log, unique per
    record and not the transaction of the transition that caused the stall: the reader of the log drops a record whose
-   id it has already seen, so a stall record that repeated the transition's id would be dropped with it. The
-   specification's listing of the key among the record's correlation ids is therefore read as this one id, and the
-   plan that first has a transition's transaction to correlate records the difference.
+   id it has already seen, so a stall record that repeated the transition's id would be dropped with it. The hold's
+   `transaction_id` is the transaction of the scope's last transition, so it is not written to the record at all; the
+   hold's `job_id`, `queue_task_id` and `generation_id` are the record's details of the same names (amended 2026-12-03
+   by PLAN-V2-230).
 3. The `awaited` shape and the correlation ids are two records of `runtime.start` shared with the hold `overdue` of the
    same package: `Awaited` (its kind `job`, `task`, `wait` or `lease`, the one id that kind gives an object to, the
    instant the wait began, the bound or the expected duration and the last observed change) and `CorrelationIds` (the
@@ -53,9 +54,10 @@ rules.
    keys of an `awaited` are `kind`, `id`, `since`, `duration` and `last_change`, so the component that holds the last is
    `lastObservedChange`; the wire name of a kind is the value `Awaited.Kind.wireName()` returns.
 4. The bound or the expected duration inside an `Awaited` is a plain nullable member, `duration`, filled by whoever
-   opens the hold. Its source for an awaited primitive is the awaiting primitives' bound table (the operator's decision
-   L1 of 2026-11-28, the work package `awaiting-bounds`); this plan declares the member and wires no lookup, and calls
-   nothing of `core.spi`.
+   opens the hold `overdue`, and that caller decides its source: the awaiting primitives' merged bound table names the
+   rows and holds no duration (decision L1 of 2026-11-28), so no lookup exists here; this plan declares the member,
+   wires no lookup, and calls nothing of `core.spi`. Supplying the duration is PLAN-V2-221's (amended 2026-12-03 by
+   PLAN-V2-230).
 
 == Alternatives Considered
 
@@ -71,8 +73,9 @@ rules.
 3. *One parameter object for the position and the correlation ids* in the factory of the record. _Rejected_: the four
    ids apply independently and a grouping type in `core.service` would mirror `runtime.start`'s shape across the module
    boundary; the factory takes one argument per detail, and its declaration states that reason for the parameter count.
-4. *Read the bound inside the hold*. _Rejected_: the bound table is another plan's; naming the member as the seam is
-   this plan's decision, and a lookup here would call into `core.spi` ahead of the plan that owns the table.
+4. *Read the bound inside the hold*. _Rejected_: whoever opens the hold `overdue` fills the member and decides its
+   source; naming the member as the seam is this plan's decision, and a lookup here would call into `core.spi` for a
+   duration the merged table does not hold (amended 2026-12-03 by PLAN-V2-230).
 
 == Consequences
 
@@ -86,7 +89,9 @@ rules.
 * The `plan_stalled` factory carries twelve arguments, one per detail it writes; Sonar's `java:S107` is suppressed at
   the declaration with that reason beside it.
 * The detector passes no correlation id when it writes the record, because it leaves them absent on the hold; the plan
-  that populates them passes them then.
+  that populates them passes its `job_id`, `queue_task_id` and `generation_id` as the details of the same names and
+  never its `transaction_id`, because the record's `transaction_id` is the record's own id (amended 2026-12-03 by
+  PLAN-V2-230).
 
 == Source
 

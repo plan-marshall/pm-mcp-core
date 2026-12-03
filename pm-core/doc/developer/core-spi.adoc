@@ -220,6 +220,8 @@ list. A reference to a `COUNTER` or a `DEADLINE` names the counter, the key of t
 section that states it — rows 7, 8, 10 and 11 of the specification's table link the value rather than spelling its key —
 and `requiresName()` says which sources do; the other sources are a source without a name.
 link:{src}/AwaitingBound.java[`AwaitingBound`]:: one reference to a `BoundSource`, with the name the source may take.
+The name is free text — the counter's name, the key of the specification, or the anchor of the section that states it —
+and the check asks only that a reference to a named source has one.
 link:{src}/AwaitingBounds.java[`AwaitingBounds`]:: one row: the primitive group, the events the group waits for, one or
 more bound references, the hold a `STALL_WATCHED` row names, and the text of what happens at the bound. It is a record
 of five components with a builder; `group`, the events, the bounds and the text are never absent, the hold is.
@@ -227,13 +229,15 @@ link:{src}/AwaitingBoundsTable.java[`AwaitingBoundsTable`]:: the rows of one ass
 returns the row of a group, or an empty `Optional`; `groups()` returns the groups it holds a row for. A second row for
 one group is refused with an `IllegalArgumentException`.
 link:{src}/AwaitingBoundsCheck.java[`AwaitingBoundsCheck`]:: the check. `check(registry, table, groupByPrimitiveId)`
-returns the `BoundViolation`s of a registry as values, in the order of the registry, and an empty list for a registry
-whose awaiting primitives are all bounded.
+returns the `BoundViolation`s of a registry as values, in the order of the registry, then the violations of the rows no
+registered primitive uses, in the order the rows were passed, and an empty list when every row is well formed and every
+awaiting primitive is bounded.
 
 The check reads the primitives through `PrimitiveRegistry.find` and `ids` and the event through `awaitedEvent()`; it
 changes neither the primitive nor the registry, so it needs no change to `Primitive` or `PrimitiveRegistry`. A primitive
-whose awaited event is `NONE` needs no group and no row. A row's own shape is checked once per group, however many
-primitives share it.
+whose awaited event is `NONE` needs no group and no row. Every row is checked once, whether a registered primitive uses
+it or not: the shape of a row is checked once per group, however many primitives share it, and a well-formed spare row is
+no violation.
 
 [cols="2,3",options="header"]
 |===
@@ -254,17 +258,22 @@ primitive id.
 `BoundViolation.Reason` is the source of that table; nothing compares the two, so a change of the enum is carried into
 it by hand.
 
-The assembly declares the rows beside its primitives and runs the check over the registry it passes to the server, with
-the group of each registered primitive:
+The assembly declares the rows beside its primitives and runs the check as a registry test over the registry it passes
+to the server, with the group of every registered primitive and its table, so that a `stall-watched` row names its hold
+(the specification's word for the obligation is a registry test; nothing stops the same call from also running at
+startup):
 
 [source,java]
 ----
-var registry = new PrimitiveRegistry(primitives);
-var table = new AwaitingBoundsTable(rows);
-var groupByPrimitiveId = Map.of("git.stage-and-commit", "git-commit");
-var violations = AwaitingBoundsCheck.check(registry, table, groupByPrimitiveId);
-if (!violations.isEmpty()) {
-    throw new IllegalStateException("unbounded awaiting primitives: " + violations);
+@Test
+void everyRegisteredPrimitiveHasABoundedRow() {
+    var registry = new PrimitiveRegistry(primitives);
+    var table = new AwaitingBoundsTable(rows);
+    var groupByPrimitiveId = Map.of("git.stage-and-commit", "git-commit");
+
+    var violations = AwaitingBoundsCheck.check(registry, table, groupByPrimitiveId);
+
+    assertEquals(List.of(), violations, "every registered primitive has a bounded row");
 }
 ----
 
