@@ -15,6 +15,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -32,13 +33,15 @@ import de.planmarshall.runtime.log.RuntimeLogMessages;
 /**
  * Composes the filesystem confinement of a job from the project's enrolment at job start (PM-SEC-5).
  * <p>
- * The write set of every kind but a worker is the project root, the enrolment's {@code write_paths}, the system temporary
- * directory and the device nodes; a {@code build} or {@code project_script} job and a {@code git} job that runs
- * repository hooks add the project's daemon store; a {@code ci} job adds the configuration directory of its CLI; a probe
- * adds what its kind may write. A worker's write set follows its role class: a {@code writer} writes its plan worktree
+ * The write set of every kind but a worker and a probe is the project root, the enrolment's {@code write_paths}, the
+ * system temporary directory and the device nodes; a {@code build} or {@code project_script} job and a {@code git} job
+ * that runs repository hooks add the project's daemon store; a {@code ci} job adds the configuration directory of its
+ * CLI; a probe composes its own set ({@link #forProbe}): the system temporary directory, the device nodes, the checkout
+ * root of a script with its caches and, for a harness probe, its writable paths and data directory. A worker's write set follows its role class: a {@code writer} writes its plan worktree
  * and the project's {@value #PROJECT_TEMP} (only the latter without a plan worktree) and every {@code write_paths}
  * entry that does not contain the project root, a {@code read_only}, chat or {@code zero_tool} worker writes no path of the project and keeps only the
- * {@code write_paths} entries that lie outside the project root and do not contain it; every worker adds the system
+ * {@code write_paths} entries that lie outside the project root and do not contain it (both directions by the
+ * normalized and the real paths, so a link cannot smuggle the root in); every worker adds the system
  * temporary directory unless it equals or contains the project root (a project below {@code /tmp}, for example), the
  * device nodes, the sub-paths its harness profile declares writable and its own data directory. The write set never
  * contains the runtime base directory, apart from the project's daemon store and a worker's own data directory, and
@@ -64,7 +67,8 @@ import de.planmarshall.runtime.log.RuntimeLogMessages;
  * Confinement, Build Daemons, Container Engine, Session Bus, Probe Jobs, Worker Egress Proxy).
  *
  * @param base             the runtime base directory {@code <PM_MCP_BASE>}
- * @param systemTemp       the system temporary directory inside the write set
+ * @param systemTemp       the system temporary directory; every kind but a worker of a project that equals or lies
+ *                         under it writes it
  * @param deviceRoot       the device nodes directory
  * @param sessionBusSocket the user's session bus socket; {@code null} when the platform has none
  * @since 0.1
@@ -114,8 +118,9 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
      *                         platform has none
      * @return the composer
      */
-    // java:S5443 does not apply: /tmp is the system temporary directory the specification puts in every job's write
-    // set; the paths are passed to the launcher as the write set, not used as a place to create trusted files.
+    // java:S5443 does not apply: /tmp is the system temporary directory the specification puts in the write set of
+    // every job but a worker of a project that lies under it; the paths are passed to the launcher as the write set,
+    // not used as a place to create trusted files.
     @SuppressWarnings("java:S5443")
     public static JobConfinementComposer standard(Path base, @Nullable Path sessionBusSocket) {
         return new JobConfinementComposer(base, Path.of("/tmp"), Path.of("/dev"), sessionBusSocket);
@@ -155,9 +160,10 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
      * Composes the confinement of a job.
      * <p>
      * The {@code project_root} and every {@code write_paths} entry are validated against the runtime base directory and
-     * {@code ~/.plan-marshall/} for every kind. A job of every kind but a worker writes the project root and every
-     * {@code write_paths} entry. A worker's project writes follow its role class: a {@code writer} writes its plan
-     * worktree and {@code <root>/}{@value #PROJECT_TEMP}, or only the latter without a plan worktree, and every
+     * {@code ~/.plan-marshall/} for every kind. A job of every kind but a worker and a probe writes the project root
+     * and every {@code write_paths} entry; a probe composes its own set ({@link #forProbe}) and does not reach this
+     * method. A worker's project writes follow its role class: a {@code writer} writes its plan worktree and
+     * {@code <root>/}{@value #PROJECT_TEMP}, or only the latter without a plan worktree, and every
      * {@code write_paths} entry that does not contain the project root; a {@code read_only} or {@code zero_tool} worker
      * writes no path of the project and keeps only the {@code write_paths} entries outside the project root. Every kind
      * writes the system temporary directory, except a worker when that directory equals or contains the project root.
@@ -239,7 +245,8 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
      * project's {@value #PROJECT_TEMP}, or only the latter without a plan worktree, and every {@code write_paths} entry
      * that does not contain the project root; a {@code read_only} or {@code zero_tool} worker writes no path of the project and keeps only the
      * {@code write_paths} entries that neither lie inside the project root nor contain it: an entry that contains the
-     * root would make the whole project writable.
+     * root would make the whole project writable. Both directions are decided by the normalized paths and by the real
+     * paths, so an entry that reaches the root through a symbolic link is dropped as well.
      *
      * @param projectRoot  the normalized project root
      * @param writePaths   the validated, normalized {@code write_paths} entries
@@ -267,27 +274,91 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
                 write.add(worktree);
             }
             write.add(projectRoot.resolve(PROJECT_TEMP));
-            writePaths.stream().filter(path -> !projectRoot.startsWith(path)).forEach(write::add);
+            writePaths.stream().filter(path -> !contains(path, projectRoot)).forEach(write::add);
         } else {
             writePaths.stream()
-                    .filter(path -> !path.startsWith(projectRoot) && !projectRoot.startsWith(path))
+                    .filter(path -> !contains(projectRoot, path) && !contains(path, projectRoot))
                     .forEach(write::add);
         }
         return write;
     }
 
     /**
+     * Whether {@code container} equals or contains {@code contained}, by the normalized paths and by the paths their
+     * longest existing ancestors resolve to: an entry that reaches the project root through a symbolic link counts as
+     * containing it, and a directory an enrolment declares before it exists is compared by the place it will occupy.
+     *
+     * @param container the path that may contain the other
+     * @param contained the path that may lie inside
+     * @return whether {@code container} equals or contains {@code contained}
+     */
+    private static boolean contains(Path container, Path contained) {
+        var normalizedContainer = container.toAbsolutePath().normalize();
+        var normalizedContained = contained.toAbsolutePath().normalize();
+        return normalizedContained.startsWith(normalizedContainer)
+                || resolvedThroughExistingAncestor(normalizedContained)
+                .startsWith(resolvedThroughExistingAncestor(normalizedContainer));
+    }
+
+    /**
+     * The path with the link of its longest existing ancestor resolved and the names below it appended, so a directory
+     * that does not exist yet is compared by the place it will occupy. A path whose links cannot be read falls back to
+     * its normalized form.
+     *
+     * @param path a normalized absolute path
+     * @return the resolved path
+     */
+    private static Path resolvedThroughExistingAncestor(Path path) {
+        var missing = new ArrayDeque<Path>();
+        for (var candidate = path; candidate != null; candidate = candidate.getParent()) {
+            try {
+                var resolved = candidate.toRealPath();
+                for (var name : missing) {
+                    resolved = resolved.resolve(name);
+                }
+                return resolved;
+            } catch (IOException _) {
+                var name = candidate.getFileName();
+                if (name != null) {
+                    missing.addFirst(name);
+                }
+            }
+        }
+        return path;
+    }
+
+    /**
      * Whether the project root equals or lies below the system temporary directory (a project below {@code /tmp}, for
-     * example). This is the one decision both composers read: the confinement then leaves the system temporary
-     * directory out of a worker's write set, and the environment points a {@code writer}'s {@code TMPDIR} at its
-     * project temp directory instead ({@link #workerTemp}).
+     * example). This is the one decision the composer and the runner's default environment composer read: the
+     * confinement then leaves the system temporary directory out of a worker's write set, and the environment points a
+     * {@code writer}'s {@code TMPDIR} at its project temp directory instead ({@link #workerTemp}). An {@code Environment}
+     * a caller supplies composes its own {@code TMPDIR} and is not bound by it. The containment is decided by the
+     * normalized paths and by the real paths, so a project root or a system temporary directory reached through a
+     * symbolic link is caught by the path it resolves to; a path that does not exist falls back to its normalized form,
+     * so a layout the normalized comparison already catches is never released.
      *
      * @param projectRoot the project root
      * @param systemTemp  the system temporary directory
      * @return whether the system temporary directory equals or contains the project root
      */
     static boolean projectUnderSystemTemp(Path projectRoot, Path systemTemp) {
-        return projectRoot.toAbsolutePath().normalize().startsWith(systemTemp.toAbsolutePath().normalize());
+        var normalizedRoot = projectRoot.toAbsolutePath().normalize();
+        var normalizedTemp = systemTemp.toAbsolutePath().normalize();
+        return normalizedRoot.startsWith(normalizedTemp)
+                || realPathOrNormalized(normalizedRoot).startsWith(realPathOrNormalized(normalizedTemp));
+    }
+
+    /**
+     * @param path a normalized path
+     * @return the path with its symbolic links resolved, or the path itself when it cannot be resolved (it does not
+     *         exist yet, for example)
+     */
+    private static Path realPathOrNormalized(Path path) {
+        try {
+            return path.toRealPath();
+        } catch (IOException _) {
+            return path;
+        }
     }
 
     /**

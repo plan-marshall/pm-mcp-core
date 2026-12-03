@@ -33,6 +33,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -43,8 +45,8 @@ import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.core.store.ProjectEnrolment.ContainerEngine;
 
 /**
- * The composition of a job's confinement (PM-SEC-5): the write set of every kind but a worker holds the project root,
- * the enrolled caches, the temporary directory and the device nodes; a worker's project writes follow its role class
+ * The composition of a job's confinement (PM-SEC-5): the write set of every kind but a worker and a probe holds the
+ * project root, the enrolled caches, the temporary directory and the device nodes; a worker's project writes follow its role class
  * (a writer's plan worktree and {@code .marshall/local/temp/}, nothing of the project for a read-only or zero-tool
  * worker), and a worker leaves out a system temporary directory that equals or contains the project root; the runtime
  * base directory is denied and appears in the write set only as the project's daemon store or a worker's data
@@ -69,6 +71,9 @@ class JobConfinementComposerTest {
 
     @TempDir
     Path project;
+
+    @TempDir
+    Path systemTemp;
 
     private int uid;
     private Path bus;
@@ -111,6 +116,15 @@ class JobConfinementComposerTest {
 
     private static boolean under(Path root, Path path) {
         return path.toAbsolutePath().normalize().startsWith(root.toAbsolutePath().normalize());
+    }
+
+    /** @return the path with its symbolic links resolved, or its normalized form when it does not exist */
+    private static Path realOrSelf(Path path) {
+        try {
+            return path.toRealPath();
+        } catch (IOException _) {
+            return path.toAbsolutePath().normalize();
+        }
     }
 
     @Nested
@@ -420,6 +434,139 @@ class JobConfinementComposerTest {
                             "the entry containing the root is dropped"),
                     () -> assertTrue(confinement.writePaths().stream().noneMatch(path -> under(nestedRoot, path)),
                             "no write-set entry lies inside the root"),
+                    () -> assertTrue(confinement.writePaths().contains(cache),
+                            "the unrelated outside-root entry is kept"));
+        }
+
+        @ParameterizedTest(name = "a {0} worker")
+        @EnumSource(RoleClass.class)
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("a project root reached through a symlink into the system temp grants no entry containing it")
+        void workerOmitsTempWhenRootIsReachedThroughASymlink(RoleClass roleClass) throws Exception {
+            var job = new JobId(jobIds(JobId.Kind.LLM).next());
+            var realProject = Files.createDirectories(systemTemp.resolve(words().next()));
+            var projectLink = Files.createSymbolicLink(project.resolve(words().next()), realProject);
+            var enrolment = ConfinementFixture.enrolment(projectLink, null, List.of(), Map.of(), List.of());
+            var confinementComposer = new JobConfinementComposer(base, systemTemp, DEV, bus);
+
+            var confinement = confinementComposer.forJob(enrolment, job, List.of(), roleClass, null, false);
+
+            var realRoot = realOrSelf(projectLink);
+            assertAll(
+                    () -> assertFalse(confinement.writePaths().contains(systemTemp),
+                            "the temp directory holding the real root is left out"),
+                    () -> assertTrue(confinement.writePaths().stream()
+                                    .noneMatch(path -> realRoot.startsWith(realOrSelf(path))),
+                            "no write entry contains the project root"));
+        }
+
+        @ParameterizedTest(name = "a {0} worker")
+        @EnumSource(RoleClass.class)
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("a system temp directory linked to the project's holder grants no entry containing it")
+        void workerOmitsTempWhenSystemTempIsASymlink(RoleClass roleClass) throws Exception {
+            var job = new JobId(jobIds(JobId.Kind.LLM).next());
+            var realProject = Files.createDirectories(systemTemp.resolve(words().next()));
+            var linkedTemp = Files.createSymbolicLink(project.resolve(words().next()), systemTemp);
+            var enrolment = ConfinementFixture.enrolment(realProject, null, List.of(), Map.of(), List.of());
+            var confinementComposer = new JobConfinementComposer(base, linkedTemp, DEV, bus);
+
+            var confinement = confinementComposer.forJob(enrolment, job, List.of(), roleClass, null, false);
+
+            var realRoot = realOrSelf(realProject);
+            assertAll(
+                    () -> assertFalse(confinement.writePaths().contains(linkedTemp),
+                            "the linked temp directory is left out of the write set"),
+                    () -> assertTrue(confinement.writePaths().stream()
+                                    .noneMatch(path -> realRoot.startsWith(realOrSelf(path))),
+                            "no write entry contains the project root"));
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("a build job keeps the system temporary directory in both symlinked layouts")
+        void buildJobKeepsSystemTempInSymlinkedLayouts() throws Exception {
+            var job = new JobId(jobIds(JobId.Kind.BUILD).next());
+            var reachedThroughALink = Files.createDirectories(systemTemp.resolve(words().next()));
+            var linkedRoot = Files.createSymbolicLink(project.resolve(words().next()), reachedThroughALink);
+            var linkedTemp = Files.createSymbolicLink(project.resolve(words().next()), systemTemp);
+
+            var underLinkedRoot = new JobConfinementComposer(base, systemTemp, DEV, bus)
+                    .forJob(ConfinementFixture.enrolment(linkedRoot, null, List.of(), Map.of(), List.of()), job,
+                            List.of(), null, null, false);
+            var underLinkedTemp = new JobConfinementComposer(base, linkedTemp, DEV, bus)
+                    .forJob(ConfinementFixture.enrolment(reachedThroughALink, null, List.of(), Map.of(), List.of()),
+                            job, List.of(), null, null, false);
+
+            assertAll(
+                    () -> assertTrue(underLinkedRoot.writePaths().contains(systemTemp),
+                            "a build job keeps the temp directory of a linked root"),
+                    () -> assertTrue(underLinkedTemp.writePaths().contains(linkedTemp),
+                            "a build job keeps a linked temp directory"));
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("a writer drops a write_paths entry that reaches the linked root through its target")
+        void writerDropsEntryReachingTheLinkedRoot() throws Exception {
+            var job = new JobId(jobIds(JobId.Kind.LLM).next());
+            var realProject = Files.createDirectories(systemTemp.resolve(words().next()));
+            var projectLink = Files.createSymbolicLink(project.resolve(words().next()), realProject);
+            var enrolment = ConfinementFixture.enrolment(projectLink, null,
+                    List.of(cache.toString(), realProject.toString()), Map.of(), List.of());
+
+            var confinement = new JobConfinementComposer(base, workerTemp, DEV, bus)
+                    .forJob(enrolment, job, List.of(), RoleClass.WRITER, null, false);
+
+            assertAll(
+                    () -> assertFalse(confinement.writePaths().contains(realProject),
+                            "the entry containing the real root is dropped"),
+                    () -> assertTrue(confinement.writePaths().contains(cache),
+                            "the unrelated outside-root entry is kept"));
+        }
+
+        @ParameterizedTest(name = "a {0} worker")
+        @EnumSource(value = RoleClass.class, names = {"READ_ONLY", "ZERO_TOOL"})
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("a non-writer drops a write_paths entry inside the linked root and one containing it")
+        void nonWriterDropsEntriesReachingTheLinkedRoot(RoleClass roleClass) throws Exception {
+            var job = new JobId(jobIds(JobId.Kind.LLM).next());
+            var realProject = Files.createDirectories(systemTemp.resolve(words().next()));
+            var projectLink = Files.createSymbolicLink(project.resolve(words().next()), realProject);
+            var insideRealRoot = Files.createDirectories(realProject.resolve(words().next()));
+            var enrolment = ConfinementFixture.enrolment(projectLink, null,
+                    List.of(cache.toString(), insideRealRoot.toString(), realProject.toString()), Map.of(), List.of());
+
+            var confinement = new JobConfinementComposer(base, workerTemp, DEV, bus)
+                    .forJob(enrolment, job, List.of(), roleClass, null, false);
+
+            assertAll(
+                    () -> assertFalse(confinement.writePaths().contains(insideRealRoot),
+                            "the entry inside the real root is dropped"),
+                    () -> assertFalse(confinement.writePaths().contains(realProject),
+                            "the entry containing the real root is dropped"),
+                    () -> assertTrue(confinement.writePaths().contains(cache),
+                            "the unrelated outside-root entry is kept"));
+        }
+
+        @ParameterizedTest(name = "a {0} worker")
+        @EnumSource(value = RoleClass.class, names = {"READ_ONLY", "ZERO_TOOL"})
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("a non-writer drops a not-yet-created write_paths entry below a link into the root")
+        void nonWriterDropsMissingEntryBelowALink(RoleClass roleClass) throws Exception {
+            var job = new JobId(jobIds(JobId.Kind.LLM).next());
+            var realProject = Files.createDirectories(systemTemp.resolve(words().next()));
+            var projectLink = Files.createSymbolicLink(project.resolve(words().next()), realProject);
+            var notYetCreated = projectLink.resolve(words().next());
+            var enrolment = ConfinementFixture.enrolment(realProject, null,
+                    List.of(cache.toString(), notYetCreated.toString()), Map.of(), List.of());
+
+            var confinement = new JobConfinementComposer(base, workerTemp, DEV, bus)
+                    .forJob(enrolment, job, List.of(), roleClass, null, false);
+
+            assertAll(
+                    () -> assertFalse(confinement.writePaths().contains(notYetCreated),
+                            "the missing entry below the link is dropped"),
                     () -> assertTrue(confinement.writePaths().contains(cache),
                             "the unrelated outside-root entry is kept"));
         }

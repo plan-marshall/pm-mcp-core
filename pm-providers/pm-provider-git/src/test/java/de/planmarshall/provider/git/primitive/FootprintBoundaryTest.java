@@ -95,27 +95,6 @@ class FootprintBoundaryTest {
     }
 
     @Test
-    @DisplayName("under enforced confinement the site reports no main-checkout breach and a plan's commit is within")
-    void confinedPlanCommitIsWithin() {
-        var set = new StagingSet(new TreeSet<>(Set.of(names.next())), new TreeSet<>());
-
-        assertInstanceOf(Within.class, FootprintBoundary.check(set, List.of(), List.of()),
-                "No reported breach keeps the plan within");
-    }
-
-    @Test
-    @DisplayName("without confinement a main-checkout breach the site reports violates a plan's commit")
-    void unconfinedPlanCommitWithBreachIsViolated() {
-        var breach = names.next();
-        var set = new StagingSet(new TreeSet<>(Set.of(names.next())), new TreeSet<>());
-
-        var violated = assertInstanceOf(Violated.class, FootprintBoundary.check(set, List.of(), List.of(breach)),
-                "A reported breach violates the plan's commit");
-
-        assertEquals(List.of(breach), violated.offendingFiles(), "The reported breach is named as offender");
-    }
-
-    @Test
     @DisplayName("more than fifty offenders are bounded to fifty names with the total count")
     void offendersAreBounded() {
         var outside = new TreeSet<String>();

@@ -7,7 +7,7 @@ Accepted
 
 == Date
 
-2026-11-27
+2026-11-29
 
 == Context
 
@@ -49,7 +49,9 @@ class of the worker nor the plan worktree it runs in; `WorkerStart` carried neit
   names the system temporary directory. In every other layout every worker's `TMPDIR` is the system temporary
   directory. The condition is derived once (`JobConfinementComposer.projectUnderSystemTemp`) and read by both
   composers: the confinement to leave the directory out, the environment through `JobConfinementComposer.workerTemp`
-  to choose `TMPDIR`. `SubprocessJobRunner.Environment.ofWorker` and `JobEnvironmentComposer.forJob` take the
+  to choose `TMPDIR`. It compares the normalized paths and the real paths, so a project root or a system temporary
+  directory reached through a symbolic link is caught by the path it resolves to, and a path that does not exist falls
+  back to its normalized form. `SubprocessJobRunner.Environment.ofWorker` and `JobEnvironmentComposer.forJob` take the
   worker's `roleClass` for it.
 * A worker job without a role class is refused with `IllegalArgumentException`. A `writer` whose plan worktree is the
   project root or lies outside it is refused the same way, so the root itself cannot enter a writer's write set as its
@@ -84,13 +86,18 @@ class of the worker nor the plan worktree it runs in; `WorkerStart` carried neit
   pull request.
 * A non-writer worker of a project under the system temporary directory has no writable `TMPDIR`; a harness that needs
   a temporary file there fails, which is accepted.
-* A launcher that cannot open a missing `.marshall/local/temp/` refuses a writer's start. Nothing in this repository
-  creates the directory, so whatever lays out the project's workspace has to.
+* A launcher that cannot open a missing `.marshall/local/temp/` skips the grant: the writer starts, and its `TMPDIR`
+  names a path that does not exist. Nothing in this repository creates the directory, so whatever lays out the
+  project's workspace has to.
 * The credential-location filter of the write set (Job Runtime § Worker Read Set) is not part of this decision.
 
 == Source
 
 * Work package: PLAN-V2-193 `worker-write-set-main-checkout-guard`
+* Amended by: PLAN-V2-226 `worker-write-set-closeout-of-193` — the Date is the merge date of the carrying pull
+  request (#653, 2026-11-29, per `doc/adr/template.adoc`); a launcher that cannot open the missing
+  `.marshall/local/temp/` skips the grant rather than refusing the start; and the containment is decided by the real
+  paths as well as the normalized ones.
 * link:../../../../doc/specification/job-runtime/02-confinement-and-environment.adoc[Job Runtime § Linux Filesystem Confinement]
 * link:../../developer/runtime-job.adoc#worker-write-set[Job Runtime Developer Guide § The Write Set of a Worker]
 * `pm-runtime/src/main/java/de/planmarshall/runtime/job/JobConfinementComposer.java`, `JobEnvironmentComposer.java`, `WorkerStart.java`, `SubprocessJobRunner.java`,`pm-runtime/src/main/java/de/planmarshall/runtime/worker/WorkerSupervisor.java`
