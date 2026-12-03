@@ -50,7 +50,8 @@ class LspClientTest {
 
     /**
      * The bound of the instance this class starts: it bounds {@code initialize}, the request that never answers and
-     * the shutdown wait of the server that ignores {@code exit}; a server that dies before {@code initialize} reaches it
+     * the two shutdown waits of the server that ignores {@code exit} (one for the exit, one after {@code destroy()});
+     * a server that dies before {@code initialize} reaches it
      * only as the process exits. The fixture JVM answers the initialize await in
      * 0.3 s to 0.5 s on an idle host and in up to about 1.3 s under load; on a host that runs the module's whole suite
      * beside the build daemon a fixture JVM has been observed taking 2.0 s to 2.7 s, which a 2 s bound failed at the
