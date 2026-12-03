@@ -35,6 +35,10 @@ values that depend on both (the daemon store, the worker's data directory, the j
   worker's role class (a `writer` writes its plan worktree and `.marshall/local/temp/`, a `read_only`, chat or
   `zero_tool` worker no path of the project), see
   link:020-the-worker-write-set-follows-the-role-class.adoc[ADR 020].
+  _Amendment (PLAN-V2-226)_: the system temporary directory is in the write set of every job but a worker whose
+  project root lies under it (a `writer` then writes `.marshall/local/temp/`, a non-writer no writable temporary
+  location), and a probe composes its own set: the system temporary directory, the device nodes, for a script its
+  checkout root and caches, and for a harness probe its writable paths and data directory.
 * `SubprocessJobRunner` composes the confinement for every job and probe it launches and passes it through
   `PmExecLauncher.Launch`. A caller that supplies none keeps today's behaviour (`JobConfinement.none()`).
 * `JobEnvironmentComposer` composes the environment of a job kind from the enrolment and runtime values, and the
@@ -70,6 +74,8 @@ Enforcement is not claimed here: on a platform whose launcher applies no ruleset
 
 == Source
 
+* Amended by: PLAN-V2-226 `worker-write-set-closeout-of-193` — the system temporary directory and the probe set in
+  the Decision (the temporary directory leaves the write set of a worker whose project root lies under it).
 * Work package: PLAN-27 `job-confinement-and-environment`
 * link:../../../../doc/specification/job-runtime/02-confinement-and-environment.adoc[Job Runtime § Linux Filesystem Confinement, Build Daemons, Container Engine, Session Bus, Probe Jobs, Worker Egress Proxy, Job Environment]
 * link:../../developer/runtime-job.adoc#_confinement_and_environment[Job Runtime Developer Guide § Confinement and Job Environment]
