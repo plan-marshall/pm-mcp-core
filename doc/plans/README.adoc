@@ -232,7 +232,7 @@ The status of a package is `open`, `blocked`, `done` or `dropped`; a `dropped` r
 |Milestone 10
 
 |link:domain-extensions-and-architecture.adoc[`domain-extensions-and-architecture`]
-|The four-axis domain descriptors, the provenance-preserving edge and path merges, module discovery with the build map and the `pm://architecture/*` resources, and the `documentation` domain verbs
+|The four-axis domain descriptors, the provenance-preserving edge and path merges, module discovery with the build map and the `pm://architecture/*` resources, the `documentation` domain verbs, and the `domain-detect` detector
 |`open`
 |nothing
 |Milestone 6
@@ -274,7 +274,7 @@ The status of a package is `open`, `blocked`, `done` or `dropped`; a `dropped` r
 |Milestone 9
 
 |link:finalize-pipeline-and-merge.adoc[`finalize-pipeline-and-merge`]
-|The finalize pipeline from re-entry to merge: verdict currency and the step records of a firing, the merge path's states with the gate entry's observation of the pull request and the adoption of a pull request (`finalize.adopt-pr`), the branch-sync-state probes of that path, the landing message, the surfacer and retrospective-aspect selection, the Pre-Merge Review Barrier and its waivable gates, the composite wait, the pull-request author's title, the compiled-in review-bot records, and the phase `sanity-check`
+|The finalize pipeline from re-entry to merge: verdict currency and the step records of a firing, the merge path's states with the gate entry's observation of the pull request and the adoption of a pull request (`finalize.adopt-pr`), the branch-sync-state probes of that path, the landing message, the surfacer and retrospective-aspect selection, the late `ACCEPT` in the landing, the Pre-Merge Review Barrier and its waivable gates, the composite wait, the pull-request author's title, the compiled-in review-bot records, and the phase `sanity-check`
 |`open`
 |`phase-sub-workflows` (the default units as phase sub-workflows, the simplify step); `domain-extensions-and-architecture`; `re-planning` (the `finalize.replan` call and the triggers it consumes); `ci-contract-finalize-operations` (the pull-request observation, `ci.merge`, `ci.enqueue`, the refusal class, `ci.checks` and the CI-wait record); `build-parsers-and-gate-honesty` (the build-neutral freshness derivation); `stall-clocks-and-overdue-waits` (the hold `overdue` of the stall-watched CI and analysis waits)
 |Milestone 10
