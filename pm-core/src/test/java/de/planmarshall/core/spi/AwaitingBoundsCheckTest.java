@@ -358,8 +358,8 @@ class AwaitingBoundsCheckTest {
     }
 
     @Nested
-    @DisplayName("Mixed and adjacent bound references")
-    class MixedAndAdjacentReferences {
+    @DisplayName("Mixed, adjacent and unnamed bound references")
+    class MixedAdjacentAndUnnamedReferences {
 
         @Test
         @DisplayName("a row mixing a named reference without its name and an unnamed source is reported once")

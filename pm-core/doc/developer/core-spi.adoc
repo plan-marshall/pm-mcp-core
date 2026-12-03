@@ -476,8 +476,8 @@ declares, and the builder's defaults.
 link:{test}/SpiVocabularyTest.java[`SpiVocabularyTest`]:: the constants of the closed enums.
 link:{test}/AwaitingBoundsCheckTest.java[`AwaitingBoundsCheckTest`]:: the check's violations by reason, the matched
 controls of an awaiting primitive without a group and of a `NONE` primitive that needs none, the rows no registered
-primitive uses and their order after the registry, the mixed and adjacent bound references, the refused arguments of
-the check, and the table's refusal of two rows for one group.
+primitive uses and their order after the registry, the mixed, adjacent and unnamed bound references, the refused
+arguments of the check, and the table's refusal of two rows for one group.
 link:{test}/CommandTest.java[`CommandTest`], link:{test}/ProvenanceTest.java[`ProvenanceTest`],
 link:{test}/CommandSettlementTest.java[`CommandSettlementTest`]:: the refusal of each missing component, the two wire
 name grammars, the rules of a raised condition, the ordered copy of the facts, the nine trigger wire names, and the
