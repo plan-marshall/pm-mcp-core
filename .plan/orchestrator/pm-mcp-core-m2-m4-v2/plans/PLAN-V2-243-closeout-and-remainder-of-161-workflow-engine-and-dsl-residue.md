@@ -113,7 +113,7 @@ All lines read at `origin/main` `c2cccb11` on 2026-12-02 (the leaf's reading; th
 
 - Depends on: none (PLAN-V2-161 is merged, #698).
 - Overlaps with: the gate decides against the in-flight plans at emit. `doc/Traceability.adoc`, `WorkflowEngine.java`, `workflow-engine.adoc` and `core-service.adoc` are named by several plans (PLAN-V2-237's closeout among them); whichever merges second re-reads its lines.
-- Adjacent to: PLAN-V2-246 (the closeout of 237, `WorkflowEngine.java` stamp sites), PLAN-V2-240 (the closeout of 197, `WorkerCalls`).
+- Adjacent to: PLAN-V2-246 (the closeout of 237, `WorkflowEngine.java` stamp sites), PLAN-V2-254 (the closeout of 197, `WorkerCalls`).
 
 ## Hand-Off Command
 
