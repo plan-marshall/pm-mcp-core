@@ -27,9 +27,9 @@ two. The operator's decision of 2026-12-03 (question put at PLAN-V2-243's outlin
 * `UnitFrontmatterReader` reads `input_default: [a, B]` of a `list<enum[…]>` input as a `CallValue.EnumList` of those
   values: comma-separated, each value an enum member of the declared type and distinct from the others, in the declared
   order.
-* Every existing refusal stays the reader's: a value that is not an enum member (`no list of enum values`), a repeated
-  value (`repeats the value`), an empty list beside a type that admits none, and a bracket form beside a type that is not
-  a list.
+* Every existing refusal stays the reader's: a token that is not an enum value (`no list of enum values`), a repeated
+  value (`repeats the value`), a value of the list outside the declared enum (the `is outside the type` refusal of
+  `fits`), an empty list beside a type that admits none, and a bracket form beside a type that is not a list.
 * `WorkflowPrinter` writes the non-empty default back as `[a, B]`, so the round trip holds without a change.
 * Nothing else of the grammar changes: whether a call may bind a list stays the verifier's and the declaration bounds'.
 
@@ -43,8 +43,9 @@ two. The operator's decision of 2026-12-03 (question put at PLAN-V2-243's outlin
 == Consequences
 
 * `remediation.qgate-findings.pmwf` and the other default units may give a `list<enum[…]>` input a non-empty default.
-* `UnitFrontmatterReaderTest.readsANonEmptyListDefault` pins the accepted form; the refusal table keeps a default outside
-  a long enum type and a repeated value.
+* `UnitFrontmatterReaderTest.readsANonEmptyListDefault` pins the accepted form; the refusal table keeps a repeated
+  value, a token that is not an enum value and a value outside the declared enum, and the standalone
+  `refusesADefaultOutsideALongEnumType` pins the echo cut.
 * The developer guides `workflow-dsl.adoc` and `workflow-ast.adoc` and the specification's grammar part state both
   bracket forms (PLAN-V2-243 deliverable 3(a)).
 

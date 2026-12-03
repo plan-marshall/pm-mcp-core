@@ -131,10 +131,11 @@ public record CompositionRule(String id, Condition when, List<Prune> prunes, Lis
     /**
      * The fact is not set: the configuration does not set the key, or the plan fact is unknown.
      * <p>
-     * Never built for the realized footprint: the parser refuses {@code unset} on it ({@link CompositionRules}), because
-     * a masked or unreadable footprint is indeterminate, not unset — a rule holding there would prune the steps before
-     * realization, and an unreadable footprint keeps the steps. The invariant is the caller's where the record is built
-     * outside the parser.
+     * An absent, empty or unreadable fact reads as unset here — {@link PlanFacts#text} and {@link PlanFacts#list} answer
+     * empty for all three — which is why the parser refuses {@code unset} on the realized footprint
+     * ({@link CompositionRules}): a masked or unreadable footprint would hold, and a rule holding there would prune the
+     * steps before realization, where an unreadable footprint keeps them. The invariant is the caller's where the
+     * record is built outside the parser.
      *
      * @param fact the fact name
      * @since 0.1

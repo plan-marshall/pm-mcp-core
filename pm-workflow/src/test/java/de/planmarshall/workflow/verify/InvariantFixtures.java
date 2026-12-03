@@ -142,6 +142,10 @@ public final class InvariantFixtures {
     static final Mutation INTERFACE_INPUT_DEFAULT = new Mutation("an input given a default", GIT_FILE,
             "input_type: enum[push|no_push]", "input_type: enum[push|no_push]\ninput_default: push");
 
+    /** The project's commit unit gives an input of its default unit a fallback. */
+    static final Mutation INTERFACE_INPUT_FALLBACK = new Mutation("an input given a fallback", GIT_FILE,
+            "input_type: enum[push|no_push]", "input_type: enum[push|no_push]\ninput_fallback: project.push_mode");
+
     /** The project's commit unit adds an input its default unit does not declare. */
     static final Mutation INTERFACE_INPUT_ADDED = new Mutation("an added input", GIT_FILE,
             "input: push_mode\ninput_type: enum[push|no_push]",

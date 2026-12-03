@@ -298,8 +298,9 @@ declaration (link:../adr/workflow-dsl/013-input-type-carries-the-optional-form.a
 
 |`input_default`
 |0..1 per input
-|The compiled default of the input: an enum value of its type, an integer within its range, or `[]` for a `list<enum[…]>`
-input. A value outside the type is refused. It stands below `input_type` and never beside the `?`.
+|The compiled default of the input: an enum value of its type, an integer within its range, or a list for a
+`list<enum[…]>` input — `[]`, or `[a, B]` with distinct values of the enum. A value outside the type is refused. It
+stands below `input_type` and never beside the `?`.
 
 |`input_fallback`
 |0..1 per input

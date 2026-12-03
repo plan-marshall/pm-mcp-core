@@ -617,12 +617,10 @@ class CompiledInvariantsTest {
                             "the input 'push_mode' differs from the input of the default unit"),
                     Arguments.of(InvariantFixtures.INTERFACE_INPUT_DEFAULT,
                             "the input 'push_mode' differs from the input of the default unit"),
+                    Arguments.of(InvariantFixtures.INTERFACE_INPUT_FALLBACK,
+                            "the input 'push_mode' differs from the input of the default unit"),
                     Arguments.of(InvariantFixtures.INTERFACE_INPUT_ADDED,
                             "the input 'extra' is not part of the interface of the default unit"));
-        }
-
-        static Stream<Mutation> reorderedInputs() {
-            return Stream.of(InvariantFixtures.INTERFACE_INPUT_REORDERED);
         }
 
         private static List<InvariantViolation> generalOne(WorkflowDefinition unit) {
@@ -649,10 +647,10 @@ class CompiledInvariantsTest {
                             "the type difference is located at the unit header"));
         }
 
-        @ParameterizedTest(name = "{0}")
-        @MethodSource("reorderedInputs")
+        @Test
         @DisplayName("a project unit declaring its inputs in another order fails INV-GEN-1 naming the order")
-        void refusesReorderedInputs(Mutation mutation) {
+        void refusesReorderedInputs() {
+            var mutation = InvariantFixtures.INTERFACE_INPUT_REORDERED;
             var unit = InvariantFixtures.mutatedUnit(mutation);
 
             var found = generalOne(unit);
