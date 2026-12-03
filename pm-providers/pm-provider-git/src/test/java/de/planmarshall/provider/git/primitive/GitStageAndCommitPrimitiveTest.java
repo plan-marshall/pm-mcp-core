@@ -9,6 +9,7 @@
  */
 package de.planmarshall.provider.git.primitive;
 
+import static org.easymock.EasyMock.expect;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -101,6 +102,24 @@ class GitStageAndCommitPrimitiveTest extends GitStageAndCommitPrimitiveFixtures 
                         Map.of(GitStageAndCommitPrimitive.OFFENDING_FILES_FACT, List.of(outside),
                                 GitStageAndCommitPrimitive.OFFENDING_COUNT_FACT, 1)),
                 () -> assertTrue(untracked().contains(inside), "nothing inside the worktree is staged"));
+    }
+
+    @Test
+    @DisplayName("a main-checkout breach the site reports fails a plan's commit before any git call")
+    void mainCheckoutBreachFailsThePlan() throws Exception {
+        var listed = file();
+        var breach = file();
+        write(listed);
+        expectScope(repo, ScopeType.PLAN, false, List.of(listed), List.of(breach));
+        expect(site.commitIdentity(context)).andReturn(Optional.of(operator)).anyTimes();
+        expect(site.agentIdentity(context)).andReturn(Optional.of(agent)).anyTimes();
+        expectTrailers();
+
+        var result = run(new GitStageAndCommitPrimitive(untouchedGit(), site), new Params(messages.next(), null));
+
+        assertFailed(result, Reason.FOOTPRINT_VIOLATION,
+                Map.of(GitStageAndCommitPrimitive.OFFENDING_FILES_FACT, List.of(breach),
+                        GitStageAndCommitPrimitive.OFFENDING_COUNT_FACT, 1));
     }
 
     @Test

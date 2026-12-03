@@ -5,11 +5,12 @@
 
 Accepted, amended 2026-11-29 by PLAN-V2-204 (the answers that carry generated data route through one shared helper,
 `Routing` of `pm-core:tests`; the Context corrected for the four classes that already keyed on method and target before
-PLAN-V2-93)
+PLAN-V2-93); amended 2026-12-02 by PLAN-V2-228 (the two classes that keep their own dispatcher are named).
 
 == Date
 
-2026-11-07; amended 2026-11-29 (PLAN-V2-204: the shared routing helper and the four classes of the Context).
+2026-11-07; amended 2026-11-29 (PLAN-V2-204: the shared routing helper and the four classes of the Context); amended
+2026-12-02 (PLAN-V2-228: the two classes that keep their own path-rule dispatcher).
 
 == Context
 
@@ -44,6 +45,11 @@ answers.
   `pm-core:tests` carries the package and declares `de.cuioss.test:cui-test-mockwebserver-junit5` in test scope (the
   operator's decision of 2026-11-28), so `pm-runtime`, which depends on the foundation alone, reaches the same helper as
   the provider modules.
+* **Amended 2026-12-02 (PLAN-V2-228).** The two classes whose routing is a path rule rather than an answer keyed on
+  method and full target keep their own `ModuleDispatcherElement`: `GitHubCiProviderTest` answers the repository path by
+  exact equality and the issue and pull-request paths by prefix, and `GitLabCiProviderTest` answers by the exact encoded
+  path; both ignore the query and fall through to the static configuration for every other path — a keying `Routing`
+  (method and full target, exact) does not express.
 * The base URI of the server comes from the injected `URIBuilder`.
 * No test class implements `mockwebserver3.Dispatcher`, and none calls `server.setDispatcher(...)`.
 * Kept from ADR 002: every HTTP call goes through `cui-http`, pinned by the guard test `sendsThroughCuiHttp` in `HttpClientTest`; cross-origin tests address the one mock web server as the literal of the address it bound (`127.0.0.1` or `[::1]`) and as `localhost`, two origins on one machine.
@@ -73,6 +79,10 @@ passing on a catch-all route.
   `pm-core:tests` and tested there, and `pm-core` declares `cui-test-mockwebserver-junit5` in test scope for it.
   `pm-provider-http:tests` keeps its generator-only contents rule; the routing helper is not a generator and does not
   join it.
+* **Amended 2026-12-02 (PLAN-V2-228).** The two classes that keep their own dispatcher are named: `GitHubCiProviderTest`
+  answers the repository path by exact equality and the issue and pull-request paths by prefix, and `GitLabCiProviderTest`
+  answers by the exact encoded path; both ignore the query and fall through to the static configuration for every other
+  path, which a keying on method and full target does not express.
 
 == Source
 
@@ -81,4 +91,5 @@ passing on a catch-all route.
 * Precedent: `GitHubCiProviderTest` and `GitLabCiProviderTest`, PLAN-V2-92
 * The amendment of 2026-11-29 is PLAN-V2-204 (the operator's decision of 2026-11-28, option "2": `pm-core:tests` gains
   `cui-test-mockwebserver-junit5` in test scope so the one routing helper reaches `pm-runtime`)
+* The amendment of 2026-12-02 is PLAN-V2-228 (the two classes that keep their own dispatcher are named)
 * Supersedes ADR link:002-cui-http-and-the-mock-web-server-for-http.adoc[002]

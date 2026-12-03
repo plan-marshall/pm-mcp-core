@@ -9,7 +9,9 @@
  */
 package de.planmarshall.runtime.job;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -77,6 +79,21 @@ class WorkerStartRecordsTest {
                 .build();
 
         assertEquals(constructed, built, "the builder builds the same worker start");
+    }
+
+    @Test
+    @DisplayName("the canonical constructor keeps or leaves absent the plan worktree")
+    void canonicalConstructorCarriesPlanWorktree() {
+        var launch = workerLaunch();
+        // a distinct absolute path, so a constructor that substitutes the launch's working directory is caught
+        var planWorktree = Path.of("/tmp", Generators.letterStrings(1, 20).next());
+
+        var absent = startOf(launch, launch.roleClass(), null);
+        var given = startOf(launch, launch.roleClass(), planWorktree);
+
+        assertAll(
+                () -> assertNull(absent.planWorktree(), "an absent plan worktree stays absent"),
+                () -> assertEquals(planWorktree, given.planWorktree(), "a given plan worktree is kept"));
     }
 
     @Test

@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-V2-161",
+  "slug": "workflow-engine-and-dsl-residue",
+  "workstream": "WS-01",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-v2-161-workflow-engine-and-dsl-residue",
+  "pr": "#698",
+  "landing": "landings/PLAN-V2-161.md",
+  "seq": 149
+}
