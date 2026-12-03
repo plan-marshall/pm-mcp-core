@@ -63,7 +63,7 @@ generation, the task and the attempt; `AuditLogSecurityAudit` writes it under th
   it did not submit ends that attempt `waited_again` and receives the task again as a new attempt; a generation with
   another lease is offered no second task. Otherwise the first queued task of the role is offered: consultation tasks
   first, then work tasks in creation order; a task of a paused plan, a second writer task of a plan whose writer is
-  leased, a task whose consultation is still open and undelivered, and every task of an outdated generation are skipped.
+  leased, a task whose consultation is not yet delivered, and every task of an outdated generation are skipped.
 * `acknowledge`: `offered` → `executing`, with the instant on the lease and the attempt.
 * `submit`: callers pass the complete required-skill list through `submit(TaskCall, List<RoleSkill>, Instant)`; the
   form without the list is for a task that requires no skill. The protocol checks that every supplied skill was

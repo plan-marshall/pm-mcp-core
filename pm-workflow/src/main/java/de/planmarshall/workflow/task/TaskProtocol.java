@@ -289,8 +289,9 @@ public final class TaskProtocol {
 
     /**
      * @param task the task
-     * @return whether one of the task's consultations is still open and undelivered, so the task is not offered again
-     *         until that consultation is delivered or closed
+     * @return whether one of the task's consultations is not yet delivered, so the task is not offered again until the
+     *         answer is delivered; an entry settled without a delivery place holds the task as well, the fail-safe
+     *         direction for the record's invariant
      */
     private static boolean awaitsConsultationDelivery(QueueTaskRecord task) {
         return task.consultations().stream().anyMatch(consultation -> consultation.deliveredAt() == null);

@@ -128,8 +128,9 @@ Guard:: The record half is covered by `TaskProtocolSubmitTest` (`#submitKeepsThe
 `#submitRecordsNoConsultation`, `#submitKeepsTheConsultationAnsweredAfterTheWorkerRead`): the accepted final
 submission's record keeps exactly the consultations delivered to the task, and one that consulted nobody keeps none.
 The window of an undelivered consultation is guarded: `TaskProtocol` offers no task whose `consultations[]` holds an
-entry with `deliveredAt == null`, so a task requeued with an open consultation waits for it
-(`TaskProtocolOfferTest#openConsultationHoldsTheTaskBack`, one case per reason that requeues).
+entry with `deliveredAt == null`, so a task requeued with an undelivered consultation waits for it
+(`TaskProtocolOfferTest#openConsultationHoldsTheTaskBack` per `report` reason, beside a `pausePlan` and an `offTrack`
+case of the same class).
 Remaining: the argument half — a test through the submit path, not of a check alone: a submit with an argument outside
 the link's closed schema refused `invalid_link_args` with a reason the worker can act on and the task left executing,
 and the corrected submit closing it. Not testable yet: `TaskCall` carries only queue task id and generation id and

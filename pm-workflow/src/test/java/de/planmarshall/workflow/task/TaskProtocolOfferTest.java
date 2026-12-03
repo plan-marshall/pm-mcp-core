@@ -41,7 +41,8 @@ import de.planmarshall.core.queue.QueueTaskRecord.Status;
 
 /**
  * The offer rule of the task protocol (Model Work § Offer): the role, the role's current configuration digest, the one
- * writer of a plan, the pause of a plan, the machine's own queue and the order of the queue.
+ * writer of a plan, the pause of a plan, the undelivered consultation, the machine's own queue and the order of the
+ * queue.
  */
 // Every datum in this class is a contract: queue ids in the wire format, store paths and the protocol's own reasons.
 @SuppressWarnings("java:S5778")
@@ -266,8 +267,8 @@ class TaskProtocolOfferTest {
 
     @ParameterizedTest(name = "{0}")
     @EnumSource(value = AttemptEnd.class, names = {"RESTART", "DRAIN", "START_FAILURE", "WORKER_LOST",
-            "WAITED_AGAIN", "BUDGET"})
-    @DisplayName("a requeued task is not offered while its consultation is open and undelivered")
+            "WAITED_AGAIN", "BUDGET", "EXITED_WITHOUT_SUBMIT"})
+    @DisplayName("a requeued task is not offered while its consultation is not yet delivered")
     void openConsultationHoldsTheTaskBack(AttemptEnd reason, @TempDir Path base) {
         var locks = new TestLocks();
         var queue = QueueStore.ofProject(base, "project-a", locks);
@@ -284,6 +285,50 @@ class TaskProtocolOfferTest {
                 () -> assertEquals(Status.QUEUED, reported.task().status(), "the report requeues the asker"),
                 () -> assertEquals(new WaitAnswer.WaitAgain(WaitAnswer.WaitAgainReason.NO_TASK), answer,
                         "the open consultation holds the task back"));
+    }
+
+    @Test
+    @DisplayName("a plan paused while its task consults re-offers nothing until the answer is delivered")
+    void pausePlanHoldsTheTaskBack(@TempDir Path base) {
+        var locks = new TestLocks();
+        var queue = QueueStore.ofProject(base, "project-a", locks);
+        queue.create(asking(openConsultation()));
+        var protocol = protocol(queue, locks);
+
+        var paused = protocol.pausePlan(TaskFixtures.PLAN, TaskFixtures.AT.plusSeconds(2));
+        var answer = protocol.wait(TaskFixtures.waitFor(TaskFixtures.GENERATION), TaskFixtures.AT.plusSeconds(3));
+
+        assertAll(
+                () -> assertEquals(1, paused, "the pause ended the consulting attempt"),
+                () -> assertEquals(Status.QUEUED, queue.records().getFirst().status(), "the pause queues the asker"),
+                () -> assertEquals(new WaitAnswer.WaitAgain(WaitAnswer.WaitAgainReason.NO_TASK), answer,
+                        "the undelivered consultation holds the task back"));
+    }
+
+    @Test
+    @DisplayName("an off-track restart of a consulting task re-offers nothing until the answer is delivered")
+    void offTrackHoldsTheTaskBack(@TempDir Path base) {
+        var locks = new TestLocks();
+        var queue = QueueStore.ofProject(base, "project-a", locks);
+        queue.create(asking(openConsultation()));
+        var protocol = protocol(queue, locks);
+        var signal = OffTrackSignal.builder()
+                .signal(QueueTaskRecord.SignalName.OUTSIDE_FOOTPRINT)
+                .action(QueueTaskRecord.SignalAction.RESTART)
+                .measurement(8)
+                .threshold(7)
+                .build();
+
+        var recorded = assertInstanceOf(CallResult.Accepted.class,
+                protocol.offTrack(new TaskCall(ASKER_ID, TaskFixtures.GENERATION), signal, 3,
+                        TaskFixtures.AT.plusSeconds(2)),
+                "the off-track restart ends the attempt");
+        var answer = protocol.wait(TaskFixtures.waitFor(TaskFixtures.GENERATION), TaskFixtures.AT.plusSeconds(3));
+
+        assertAll(
+                () -> assertEquals(Status.QUEUED, recorded.task().status(), "the restart requeues the asker"),
+                () -> assertEquals(new WaitAnswer.WaitAgain(WaitAnswer.WaitAgainReason.NO_TASK), answer,
+                        "the undelivered consultation holds the task back"));
     }
 
     @Test
