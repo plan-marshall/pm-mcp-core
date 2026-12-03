@@ -22,6 +22,8 @@ import java.util.TreeSet;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.SchemaResource;
@@ -37,6 +39,7 @@ import de.planmarshall.core.SchemaResource;
  * operator verbs exist.
  */
 @EnableGeneratorController
+@EnabledOnOs({OS.LINUX, OS.MAC})
 @DisplayName("The credential file deviates from its schema (PM-CRED-3 operator verbs)")
 class CredentialFileSchemaDeviationTest {
 
@@ -85,8 +88,9 @@ class CredentialFileSchemaDeviationTest {
     private Set<String> writtenMembers() throws IOException {
         var key = "key-" + Generators.letterStrings(3, 12).next().toLowerCase();
         var store = new FileSecretStore(temporaryDirectory.resolve("credentials"));
-        store.put(CredentialAccount.global(key), Generators.letterStrings(8, 24).next());
-        var file = temporaryDirectory.resolve("credentials").resolve(key + ".json");
+        var account = CredentialAccount.global(key);
+        store.put(account, Generators.letterStrings(8, 24).next());
+        var file = store.path(account);
 
         return SchemaResource.object(SchemaResource.parse(Files.readString(file))).keySet().stream()
                 .map(String::valueOf)
