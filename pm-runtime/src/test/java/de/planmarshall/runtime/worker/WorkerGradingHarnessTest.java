@@ -444,7 +444,8 @@ class WorkerGradingHarnessTest {
 
     @Test
     @DisplayName("a refused checkout releases no worktree")
-    void refusedCheckoutReleasesNothing() {        var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 1);
+    void refusedCheckoutReleasesNothing() {
+        var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 1);
         ItemWorktrees worktrees = createMock(ItemWorktrees.class);
         expect(worktrees.checkout(anyObject(URI.class), anyString())).andReturn(Optional.empty());
         replay(worktrees);

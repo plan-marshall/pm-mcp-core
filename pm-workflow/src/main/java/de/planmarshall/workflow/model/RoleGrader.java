@@ -9,7 +9,6 @@
  */
 package de.planmarshall.workflow.model;
 
-import de.cuioss.tools.logging.CuiLogger;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.util.ArrayList;
@@ -21,6 +20,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
+import de.cuioss.tools.logging.CuiLogger;
 import de.planmarshall.core.profile.JsonNode;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.role.corpus.ImportResult;
@@ -187,6 +187,7 @@ public final class RoleGrader {
     private void closeHarness() {
         try {
             harness.close();
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
         } catch (RuntimeException failure) {
             LOGGER.warn(failure, WARN.GRADING_HARNESS_CLOSE_FAILED, failure.getMessage());
         }
