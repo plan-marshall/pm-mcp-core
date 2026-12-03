@@ -174,7 +174,7 @@ class UnreadRuntimeSchemaFilesTest {
 
     @Test
     @DisplayName("the declared ids are unique across every schema file")
-    void idsAreUnique() throws IOException {
+    void idsAreUnique() throws Exception {
         var seen = new HashSet<String>();
         var duplicates = new TreeSet<String>();
         for (var resource : allSchemaFiles()) {
@@ -188,7 +188,7 @@ class UnreadRuntimeSchemaFilesTest {
 
     @Test
     @DisplayName("the table lists every schema file that no test reads")
-    void tableCoversEveryUnreadFile() throws IOException {
+    void tableCoversEveryUnreadFile() throws Exception {
         var shipped = allSchemaFiles();
         var listed = new TreeSet<>(UNREAD.keySet());
         listed.addAll(TESTED);
@@ -200,7 +200,7 @@ class UnreadRuntimeSchemaFilesTest {
 
     @Test
     @DisplayName("every tested file is named by another test class")
-    void testedFilesAreReadByAnotherTestClass() throws IOException {
+    void testedFilesAreReadByAnotherTestClass() throws Exception {
         var sources = testSources();
 
         var missing = TESTED.stream()
@@ -212,7 +212,7 @@ class UnreadRuntimeSchemaFilesTest {
 
     @Test
     @DisplayName("no unread file is named by any test class")
-    void unreadFilesAreNamedByNoTestClass() throws IOException {
+    void unreadFilesAreNamedByNoTestClass() throws Exception {
         var sources = testSources();
 
         var named = UNREAD.keySet().stream()

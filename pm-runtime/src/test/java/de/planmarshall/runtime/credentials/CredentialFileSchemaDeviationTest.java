@@ -12,6 +12,8 @@ package de.planmarshall.runtime.credentials;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -22,8 +24,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import de.cuioss.test.generator.Generators;
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.SchemaResource;
 
 /**
@@ -54,7 +54,7 @@ class CredentialFileSchemaDeviationTest {
 
     @Test
     @DisplayName("the slice does not write the required members (PM-CRED-3 operator verbs)")
-    void sliceDoesNotWriteTheRequiredMembers() throws IOException {
+    void sliceDoesNotWriteTheRequiredMembers() throws Exception {
         var written = writtenMembers();
 
         assertEquals(NOT_YET_WRITTEN, difference(requiredMembers(), written),
@@ -63,7 +63,7 @@ class CredentialFileSchemaDeviationTest {
 
     @Test
     @DisplayName("the slice writes the member the schema does not declare (PM-CRED-3 operator verbs)")
-    void sliceWritesAnUndeclaredMember() throws IOException {
+    void sliceWritesAnUndeclaredMember() throws Exception {
         var written = writtenMembers();
 
         assertEquals(UNDECLARED_IN_SCHEMA, difference(written, declaredMembers()),
