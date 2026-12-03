@@ -37,6 +37,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.log.CoreLogMessages;
 import de.planmarshall.core.role.corpus.CorpusImport;
 import de.planmarshall.core.role.corpus.CorpusValidator;
@@ -97,6 +98,8 @@ class JGitSourceRepositoryTest {
     private final Map<String, byte[]> objects = new HashMap<>();
     private String csv;
     private String changedCsv;
+    private String csvQuestion;
+    private String csvOptionA;
     private byte[] jsonl;
     private LocalDate created;
     private String alphaCommit;
@@ -138,9 +141,10 @@ class JGitSourceRepositoryTest {
 
     @BeforeEach
     void fixtureRepositories() throws IOException {
-        var question = text();
-        csv = csvRow(question, text(), text());
-        changedCsv = csvRow(question + text(), text(), text());
+        csvQuestion = text();
+        csvOptionA = text();
+        csv = csvRow(csvQuestion, csvOptionA, text());
+        changedCsv = csvRow(csvQuestion + text(), text(), text());
         jsonl = ("{\"diff\":\"" + jsonString(text()) + "\"}\n").getBytes(UTF_8);
         created = LocalDate.of(Generators.integers(2000, 2100).next(), Generators.integers(1, 12).next(),
                 Generators.integers(1, 28).next());
@@ -235,6 +239,9 @@ class JGitSourceRepositoryTest {
         var result = run();
 
         var violations = new CorpusValidator(corpus).validate(cache);
+        var betaItem = SchemaResource.object(SchemaResource.parse(
+                Files.readString(cache.resolve(CorpusImport.ITEMS).resolve("screening/beta/q-1.json"))));
+        var betaInput = SchemaResource.object(betaItem.get("input"));
         assertAll(
                 () -> assertEquals(Verdict.COMPLETE, result.verdict(), "the import of both sources is complete"),
                 () -> assertEquals(List.of(new CoveredSource(ALPHA, 1), new CoveredSource(BETA, 1)),
@@ -242,6 +249,10 @@ class JGitSourceRepositoryTest {
                 () -> assertEquals(List.of("review/alpha/d-1.json", "screening/beta/q-1.json"), itemFiles(),
                         "one item file is generated per source"),
                 () -> assertEquals(List.of(), violations, "the validator accepts the generated items"),
+                () -> assertEquals(csvQuestion, betaInput.get("question"),
+                        "the imported question keeps the drawn text"),
+                () -> assertEquals(csvOptionA, SchemaResource.object(betaItem.get("target")).get("answer"),
+                        "the imported answer keeps the drawn option"),
                 () -> assertTrue(Files.isDirectory(cache.resolve(JGitSourceRepository.REPOSITORIES)
                         .resolve("alpha.git").resolve("objects")), "the source's cache repository is created"));
     }
