@@ -775,6 +775,27 @@ class UnitFrontmatterReaderTest {
         }
 
         @Test
+        @DisplayName("refuses a default outside a long enum type and echoes the type cut at the bound")
+        void refusesADefaultOutsideALongEnumType() {
+            // The echo bound is the contract (unit-limits.properties): the refusal never carries the whole type.
+            var values = new ArrayList<String>();
+            for (var index = 0; index < 12; index++) {
+                values.add("value" + index);
+            }
+            var type = "enum[" + String.join("|", values) + "]";
+
+            var diagnostic = refuse(unit(inserted("input: a", "input_type: " + type, "input_default: outside")));
+
+            assertAll(
+                    () -> assertRefused(diagnostic, 12, 16),
+                    () -> assertTrue(diagnostic.message().contains(
+                                    type.substring(0, UnitFrontmatterReader.MAX_ECHO_LENGTH) + "..."),
+                            "the echoed type is cut at the bound"),
+                    () -> assertFalse(diagnostic.message().contains(type),
+                            "the whole type is not echoed"));
+        }
+
+        @Test
         @DisplayName("refuses an input whose input_type is missing at the closing delimiter")
         void refusesAMissingTypeAtTheClosingDelimiter() {
             var diagnostic = refuse(unit(appended("input: a")));

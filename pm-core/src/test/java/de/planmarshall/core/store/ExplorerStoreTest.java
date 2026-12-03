@@ -278,6 +278,23 @@ class ExplorerStoreTest {
     }
 
     @Test
+    @DisplayName("Should count the activity window back from the day it is read at")
+    void countsTheWindowBackFromTheReadDay() {
+        var inside = id();
+        var outside = id();
+        var today = LocalDate.parse("2026-12-03");
+        var snapshot = new ExplorerStore.Snapshot(List.of(), Map.of(
+                inside, new ExplorerStore.Activity(NOW, Map.of(today.minusDays(29).toString(), 1L)),
+                outside, new ExplorerStore.Activity(NOW, Map.of(today.minusDays(30).toString(), 5L))), 0);
+
+        assertAll(
+                () -> assertEquals(List.of(inside, outside), snapshot.mostUsed(2, today),
+                        "day 29 of the window is in and day 30 is out"),
+                () -> assertEquals(List.of(outside, inside), snapshot.mostUsed(2, today.minusDays(1)),
+                        "read one day earlier, the same acts swap sides"));
+    }
+
+    @Test
     @DisplayName("Should drop a favourite of an unenrolled project on an activity write too")
     void dropsAFavouriteOnAnActivityWrite() {
         var gone = id();

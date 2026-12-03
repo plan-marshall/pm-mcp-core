@@ -30,6 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -76,6 +77,7 @@ import de.planmarshall.workflow.plan.InstanceUnits;
 import de.planmarshall.workflow.plan.PlanInstance;
 import de.planmarshall.workflow.plan.PlanInstanceComposer;
 import de.planmarshall.workflow.plan.PlanInstanceHeader;
+import de.planmarshall.workflow.plan.PlanInstanceStore;
 import de.planmarshall.workflow.plan.UnitReference;
 
 /**
@@ -110,6 +112,7 @@ class InstanceVersionEngineTest {
     void createScope() throws IOException {
         scope = JournalScope.plan(base, "pm-mcp-core", PLAN_ID);
         Files.createDirectories(scope.journalFile().getParent());
+        Files.createDirectories(scope.resolve(PlanInstanceStore.COMPOSITION_LOG).getParent());
         history = new PlanHistory(scope);
         store = new WorkflowStatusStore(scope);
     }
@@ -286,16 +289,6 @@ class InstanceVersionEngineTest {
         return step[0];
     }
 
-    /** Runs a step in a transaction that is closed without committing, for a step that writes nothing. */
-    private EngineStep uncommittedStep(Function<ScopeTransaction, EngineStep> writing) {
-        try (var lock = EngineFixtures.holdingEverything()) {
-            var transaction = ScopeTransaction.open(lock, scope, event -> {
-                // no audit record is owed
-            }, Clock.fixed(T0, ZoneOffset.UTC));
-            return writing.apply(transaction);
-        }
-    }
-
     private WorkflowEngine.OperatorComposition committedOperator(WorkflowEngine engine, WorkflowStatus status,
             CompositionEvent event) {
         var result = new WorkflowEngine.OperatorComposition[1];
@@ -332,7 +325,11 @@ class InstanceVersionEngineTest {
             }
         }
         composition.recordOutcome(anyObject(ScopeTransaction.class), capture(recorded));
-        expectLastCall().anyTimes();
+        expectLastCall().andAnswer(() -> {
+            var composing = (ScopeTransaction) getCurrentArguments()[0];
+            composing.append(PlanInstanceStore.COMPOSITION_LOG, "{}\n".getBytes(StandardCharsets.UTF_8));
+            return null;
+        }).anyTimes();
         expect(composition.unitsOf(anyObject(CompositionResult.Composed.class))).andAnswer(
                 () -> composedUnits.get(((CompositionResult.Composed) getCurrentArguments()[0]).instance().version()))
                 .anyTimes();
@@ -539,7 +536,7 @@ class InstanceVersionEngineTest {
             var composition = composition(Map.of(), refusal);
             var engine = fixtures.engine(builtUnit(), fixtures.instancePorts(composition, units(Map.of(), Map.of())));
 
-            var step = uncommittedStep(transaction -> engine.start(JournalScopeType.PLAN, PLAN_ID, store, transaction,
+            var step = committedStep(transaction -> engine.start(JournalScopeType.PLAN, PLAN_ID, store, transaction,
                     history));
             var raised = assertInstanceOf(EngineStep.ConditionRaised.class, step,
                     "the refused creation is returned as a value");
@@ -549,7 +546,11 @@ class InstanceVersionEngineTest {
                     () -> assertTrue(raised.facts().contains("position_not_contained"),
                             "the condition carries the refusal reason"),
                     () -> assertTrue(store.read().isEmpty(), "no plan status was written"),
-                    () -> assertEquals(1, recorded().size(), "the refused attempt was recorded"));
+                    () -> assertEquals(List.of(), history.read().records(),
+                            "the committed transaction wrote no history line"),
+                    () -> assertEquals(1, Files.readAllLines(scope.resolve(PlanInstanceStore.COMPOSITION_LOG)).size(),
+                            "only the composition log line was committed"),
+                    () -> assertEquals(1, recorded().size(), "only the refused attempt was recorded"));
         }
 
         @Test
