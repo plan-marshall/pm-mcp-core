@@ -105,17 +105,17 @@ class PendingEntryRecordsSweepTest {
     /** Fixture: the refusal of the audit sink that stops a run after its removal transaction. */
     private static final String AUDIT_FAULT = "the audit record cannot be appended";
 
-    private final String releaseFault = Generators.letterStrings(10, 40).next();
+    private String releaseFault;
 
     @TempDir
     Path base;
 
-    private final Instant now = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 2_000_000_000L).next());
-    private final Clock clock = Clock.fixed(now, ZoneOffset.UTC);
-    private final String projectId = "project-" + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+    private Instant now;
+    private Clock clock;
+    private String projectId;
     private final Set<EntryId> drawn = new HashSet<>();
-    private final EntryId openEntry = entryId();
-    private final EntryId residue = entryId();
+    private EntryId openEntry;
+    private EntryId residue;
     private final Capture<AuditEvent> auditEvents = newCapture(CaptureType.ALL);
     private final AuditSink auditSink = AuditSinkDoubles.capturing(auditEvents);
 
@@ -126,6 +126,12 @@ class PendingEntryRecordsSweepTest {
 
     @BeforeEach
     void createWorkspace() throws IOException {
+        releaseFault = Generators.letterStrings(10, 40).next();
+        now = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 2_000_000_000L).next());
+        clock = Clock.fixed(now, ZoneOffset.UTC);
+        projectId = "project-" + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+        openEntry = entryId();
+        residue = entryId();
         lockManager = new FileLockManager(auditSink);
         workspace = JournalScope.workspace(base, projectId);
         Files.createDirectories(workspace.journalFile().getParent());

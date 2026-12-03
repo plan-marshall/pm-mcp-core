@@ -47,6 +47,7 @@ class EndpointHarnessReadinessTest {
     }
 
     private static int closedPort() throws IOException {
+        // The port is bound and closed again; a process re-binding it before the check is the accepted race (ADR 017)
         try (var socket = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
             return socket.getLocalPort();
         }

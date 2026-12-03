@@ -9,7 +9,6 @@
  */
 package de.planmarshall.runtime.start;
 
-import static de.planmarshall.runtime.start.RecoveryStepFixtures.COPY_RULE;
 import static de.planmarshall.runtime.start.RecoveryStepFixtures.PROJECT_A;
 import static de.planmarshall.runtime.start.RecoveryStepFixtures.STORE;
 import static org.easymock.EasyMock.newCapture;
@@ -67,7 +66,7 @@ class CrossScopeReconciliationStepTest {
     private final Capture<AuditEvent> auditEvents = newCapture(CaptureType.ALL);
     private final AuditSink auditSink = AuditSinkDoubles.capturing(auditEvents);
     private final List<String> calls = new CopyOnWriteArrayList<>();
-    private final byte[] content = ("{\"state\":\"" + name() + "\"}").getBytes(StandardCharsets.UTF_8);
+    private byte[] content;
 
     private FileLockManager lockManager;
     private JournalScope authoritative;
@@ -79,6 +78,7 @@ class CrossScopeReconciliationStepTest {
 
     @BeforeEach
     void createScopes() {
+        content = ("{\"state\":\"" + name() + "\"}").getBytes(StandardCharsets.UTF_8);
         lockManager = new FileLockManager(auditSink);
         authoritative = JournalScope.plan(base, PROJECT_A, "plan-" + name());
         derived = JournalScope.plan(base, PROJECT_A, "derived-" + name());
@@ -130,10 +130,11 @@ class CrossScopeReconciliationStepTest {
             RecoveryStepFixtures.replace(transaction, authoritative, content, auditSink, null);
         }
 
-        var outcome = step(new CopyReconciler(authoritative, derived, calls)).run(PROJECT_A);
+        var reconciler = new CopyReconciler(authoritative, derived, calls);
+        var outcome = step(reconciler).run(PROJECT_A);
 
         assertAll(
-                () -> assertEquals(new Outcome.Done("1 reconciliations applied: " + COPY_RULE + " in "
+                () -> assertEquals(new Outcome.Done("1 reconciliations applied: " + reconciler.rule() + " in "
                         + derived.resolve(STORE)), outcome, "the outcome must name the reconciliation"),
                 () -> assertEquals(List.of(RECONCILED), AuditSinkDoubles.eventNames(auditEvents),
                         "one reconciled record must reach the sink"));

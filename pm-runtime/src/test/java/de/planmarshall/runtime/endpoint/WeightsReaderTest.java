@@ -66,7 +66,7 @@ class WeightsReaderTest {
         var reading = new WeightsReader().read(profile(new EndpointProfile.WeightsProbe("models_listing", "/digest",
                 null, null)), "mid", listing);
 
-        assertAll(
+        assertAll(reading.detail(),
                 () -> assertTrue(reading.isRead(), "the listing pointer is read"),
                 () -> assertEquals("mid", reading.model(), "the reading names the model"),
                 () -> assertEquals(weightsId, reading.weightsId(),
@@ -117,7 +117,7 @@ class WeightsReaderTest {
 
         var reading = new WeightsReader().read(profile(probe), "mid", null);
 
-        assertAll(
+        assertAll(reading.detail(),
                 () -> assertTrue(reading.isRead(), "the argv probe reads the weights identity"),
                 () -> assertEquals(weightsId, reading.weightsId(),
                         "the argv probe reports the identity"));

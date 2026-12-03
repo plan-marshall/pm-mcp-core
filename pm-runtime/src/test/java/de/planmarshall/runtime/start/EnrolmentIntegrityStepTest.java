@@ -74,8 +74,8 @@ class EnrolmentIntegrityStepTest {
     @TempDir
     Path base;
 
-    private final String project = "project-" + name();
-    private final String other = "other-" + name();
+    private String project;
+    private String other;
     private EnrolmentFixture fixture;
     private EnrolmentIntegrityStep step;
     private byte[] oldFile;
@@ -90,6 +90,8 @@ class EnrolmentIntegrityStepTest {
     /** Enrols both projects; keeps the bytes of the old and of a new pair of the project, the old one in place. */
     @BeforeEach
     void enrol() throws IOException {
+        project = "project-" + name();
+        other = "other-" + name();
         fixture = new EnrolmentFixture(base);
         step = new EnrolmentIntegrityStep(fixture.store, fixture.check, fixture.locks);
         fixture.enrol(project, true);

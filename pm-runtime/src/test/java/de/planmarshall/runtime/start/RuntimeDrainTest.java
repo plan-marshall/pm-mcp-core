@@ -62,17 +62,17 @@ import de.planmarshall.runtime.test.TestBases;
 @DisplayName("Runtime drain")
 class RuntimeDrainTest {
 
-    private final Instant now = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 2_000_000_000L).next());
-    private final Clock clock = Clock.fixed(now, ZoneOffset.UTC);
-    private final Duration timeout = Duration.ofSeconds(Generators.longs(1, DrainTimeout.DEFAULT_SECONDS * 10).next());
-    private final String jobs = "jobs-" + name();
+    private Instant now;
+    private Clock clock;
+    private Duration timeout;
+    private String jobs;
     /** The web name sorts before the jobs name, so a drain that sorted its participants is detected. */
-    private final String web = "aweb-" + name();
-    private final String lsp = "lsp-" + name();
-    private final String workers = "workers-" + name();
-    private final String job1 = "job-" + name();
-    private final String job2 = "job2-" + name();
-    private final String failure = Generators.letterStrings(3, 30).next();
+    private String web;
+    private String lsp;
+    private String workers;
+    private String job1;
+    private String job2;
+    private String failure;
 
     private final List<String> calls = new CopyOnWriteArrayList<>();
 
@@ -81,6 +81,16 @@ class RuntimeDrainTest {
 
     @BeforeEach
     void start() throws IOException {
+        now = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 2_000_000_000L).next());
+        clock = Clock.fixed(now, ZoneOffset.UTC);
+        timeout = Duration.ofSeconds(Generators.longs(1, DrainTimeout.DEFAULT_SECONDS * 10).next());
+        jobs = "jobs-" + name();
+        web = "aweb-" + name();
+        lsp = "lsp-" + name();
+        workers = "workers-" + name();
+        job1 = "job-" + name();
+        job2 = "job2-" + name();
+        failure = Generators.letterStrings(3, 30).next();
         // Fixture path: the prefix of the test base
         paths = new MachinePaths(TestBases.create("pmd"), MachinePaths.Os.current());
         var ready = (StartupSequence.Outcome.Ready) new StartupSequence(paths, System.getProperty("user.name"),

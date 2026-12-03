@@ -12,7 +12,6 @@ package de.planmarshall.provider.git;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.net.URI;
 import org.eclipse.jgit.transport.URIish;
 import org.junit.jupiter.api.DisplayName;
@@ -24,7 +23,6 @@ import org.junit.jupiter.params.provider.CsvSource;
  * The remote policy of the git transport. Every remote URL below is a literal by design: the scheme, host, port and
  * spelling of each is the remote-policy grammar under test, and each row states the verdict that grammar assigns it.
  */
-@EnableGeneratorController
 @DisplayName("RemotePolicy")
 class RemotePolicyTest {
 
