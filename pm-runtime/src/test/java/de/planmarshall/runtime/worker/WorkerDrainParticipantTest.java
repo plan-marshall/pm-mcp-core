@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -44,6 +45,7 @@ import de.planmarshall.runtime.worker.WorkerSupervisor.StartOutcome;
  * cause and the supervisor's cancel cause. The project, plan, sha and generation ids are the fixture's draws, not
  * contracts.
  */
+@EnableGeneratorController
 @DisplayName("Worker drain participant")
 class WorkerDrainParticipantTest {
 
