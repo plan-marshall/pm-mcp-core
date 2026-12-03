@@ -31,8 +31,10 @@ import de.planmarshall.core.spi.BoundViolation.Reason;
  * group and no row; the other primitives of the registry are the authority on which rows are needed.
  * <p>
  * A row's own shape is checked once per group however many primitives share it, so one row without a source is one
- * violation. The check is the one the assembly runs over its registered primitives; what it does not do is know the rows
- * themselves — those are the assembly's declaration.
+ * violation. Every row of the table is checked, whether a registered primitive uses it or not: a well-formed row no
+ * primitive uses stays no violation, and the rows the registry does not use are checked after the registry's
+ * primitives, in the order the rows were passed. The check is the one the assembly runs over its registered
+ * primitives; what it does not do is know the rows themselves — those are the assembly's declaration.
  *
  * @since 0.1
  */
@@ -44,7 +46,8 @@ public class AwaitingBoundsCheck {
      * @param table the bounds of the awaiting primitives of that assembly
      * @param groupByPrimitiveId the group each registered primitive belongs to
      * @return the violations, in the order of the registry, the row's own violations before the primitive's event check;
-     *         empty when every awaiting primitive is bounded
+     *         then the rows no registered primitive uses, in the order the rows were passed; empty when every row is
+     *         well formed and every awaiting primitive is bounded
      */
     public static List<BoundViolation> check(PrimitiveRegistry registry, AwaitingBoundsTable table,
             Map<String, String> groupByPrimitiveId) {
@@ -55,6 +58,13 @@ public class AwaitingBoundsCheck {
         var inspectedGroups = new HashSet<String>();
         for (String id : registry.ids()) {
             violations.addAll(violationsOf(id, registry, table, groupByPrimitiveId, inspectedGroups));
+        }
+        for (String group : table.groups()) {
+            if (!inspectedGroups.contains(group)) {
+                addRowViolations(violations, group, table.find(group)
+                        .orElseThrow(() -> new IllegalStateException("the table lists the group '" + group
+                                + "' and holds no row for it")));
+            }
         }
         return List.copyOf(violations);
     }

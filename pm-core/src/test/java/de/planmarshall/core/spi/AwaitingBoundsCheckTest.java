@@ -251,6 +251,202 @@ class AwaitingBoundsCheckTest {
     }
 
     @Nested
+    @DisplayName("Rows the registry does not use")
+    class SpareRows {
+
+        private final PrimitiveRegistry registry = new PrimitiveRegistry(TestPrimitives.wellFormed());
+
+        @Test
+        @DisplayName("a spare row without a source is reported")
+        void spareRowWithoutSourceIsReported() {
+            var group = name();
+            var table = new AwaitingBoundsTable(List.of(row(group, Set.of(AwaitedEvent.TIME), List.of())));
+
+            var violations = AwaitingBoundsCheck.check(registry, table, Map.of());
+
+            assertEquals(List.of(new BoundViolation(group, Reason.ROW_WITHOUT_SOURCE)), violations,
+                    "a spare row without a source is reported");
+        }
+
+        @Test
+        @DisplayName("a spare stall-watched row without a hold is reported")
+        void spareStallWatchedRowWithoutHoldIsReported() {
+            var group = name();
+            var blankGroup = name();
+            var nullHoldTable = new AwaitingBoundsTable(List.of(row(group, Set.of(AwaitedEvent.JOB_SETTLED),
+                    List.of(new AwaitingBound(BoundSource.STALL_WATCHED)))));
+            var blankHoldTable = new AwaitingBoundsTable(List.of(AwaitingBounds.builder().group(blankGroup)
+                    .awaitedEvents(Set.of(AwaitedEvent.JOB_SETTLED))
+                    .bounds(List.of(new AwaitingBound(BoundSource.STALL_WATCHED))).hold(" ").atBound(atBound()).build()));
+
+            var nullHoldViolations = AwaitingBoundsCheck.check(registry, nullHoldTable, Map.of());
+            var blankHoldViolations = AwaitingBoundsCheck.check(registry, blankHoldTable, Map.of());
+
+            assertAll("spare stall-watched rows",
+                    () -> assertEquals(List.of(new BoundViolation(group, Reason.STALL_WATCHED_WITHOUT_HOLD)),
+                            nullHoldViolations, "a spare stall-watched row without a hold is reported"),
+                    () -> assertEquals(List.of(new BoundViolation(blankGroup, Reason.STALL_WATCHED_WITHOUT_HOLD)),
+                            blankHoldViolations, "a spare stall-watched row with a blank hold is reported"));
+        }
+
+        @Test
+        @DisplayName("a spare row with a named source without a name is reported")
+        void spareNamedSourceWithoutNameIsReported() {
+            var counterGroup = name();
+            var deadlineGroup = name();
+            var counterTable = new AwaitingBoundsTable(List.of(row(counterGroup, Set.of(AwaitedEvent.TIME),
+                    List.of(new AwaitingBound(BoundSource.COUNTER)))));
+            var deadlineTable = new AwaitingBoundsTable(List.of(row(deadlineGroup, Set.of(AwaitedEvent.TIME),
+                    List.of(new AwaitingBound(BoundSource.DEADLINE)))));
+
+            var counterViolations = AwaitingBoundsCheck.check(registry, counterTable, Map.of());
+            var deadlineViolations = AwaitingBoundsCheck.check(registry, deadlineTable, Map.of());
+
+            assertAll("spare named sources",
+                    () -> assertEquals(List.of(new BoundViolation(counterGroup, Reason.NAMED_SOURCE_WITHOUT_NAME)),
+                            counterViolations, "a spare counter reference without a name is reported"),
+                    () -> assertEquals(List.of(new BoundViolation(deadlineGroup, Reason.NAMED_SOURCE_WITHOUT_NAME)),
+                            deadlineViolations, "a spare deadline reference without a name is reported"));
+        }
+
+        @Test
+        @DisplayName("matched control: a well-formed spare row is no violation")
+        void wellFormedSpareRowIsNoViolation() {
+            var group = name();
+            var table = new AwaitingBoundsTable(List.of(row(group, Set.of(AwaitedEvent.TIME),
+                    List.of(new AwaitingBound(BoundSource.JOB_BUDGET)))));
+
+            var violations = AwaitingBoundsCheck.check(registry, table, Map.of());
+
+            assertTrue(violations.isEmpty(), "a well-formed spare row is no violation");
+        }
+
+        @Test
+        @DisplayName("the spare rows follow the registry violations in the order the rows were passed")
+        void spareRowsFollowTheRegistryInRowOrder() {
+            var usedGroup = name();
+            var firstSpare = name();
+            var secondSpare = name();
+            var awaitingRegistry = new PrimitiveRegistry(
+                    List.of(awaiting(AwaitedEvent.JOB_SETTLED, "test.start-job")));
+            var table = new AwaitingBoundsTable(List.of(
+                    row(usedGroup, Set.of(AwaitedEvent.JOB_SETTLED), List.of(new AwaitingBound(BoundSource.JOB_BUDGET))),
+                    row(firstSpare, Set.of(AwaitedEvent.TIME), List.of()),
+                    row(secondSpare, Set.of(AwaitedEvent.TIME), List.of())));
+
+            var violations = AwaitingBoundsCheck.check(awaitingRegistry, table, Map.of("test.start-job", usedGroup));
+
+            assertEquals(List.of(new BoundViolation(firstSpare, Reason.ROW_WITHOUT_SOURCE),
+                    new BoundViolation(secondSpare, Reason.ROW_WITHOUT_SOURCE)), violations,
+                    "the spare rows follow the registry in row order");
+        }
+
+        @Test
+        @DisplayName("two primitives sharing one defective row yield exactly one row violation")
+        void twoPrimitivesSharingOneDefectiveRowYieldOneViolation() {
+            var group = name();
+            var sharedRegistry = new PrimitiveRegistry(List.of(awaiting(AwaitedEvent.JOB_SETTLED, "test.start-job"),
+                    awaiting(AwaitedEvent.JOB_SETTLED, "test.ci-wait")));
+            var table = new AwaitingBoundsTable(List.of(row(group, Set.of(AwaitedEvent.JOB_SETTLED), List.of())));
+
+            var violations = AwaitingBoundsCheck.check(sharedRegistry, table,
+                    Map.of("test.start-job", group, "test.ci-wait", group));
+
+            assertEquals(List.of(new BoundViolation(group, Reason.ROW_WITHOUT_SOURCE)), violations,
+                    "one defective row shared twice is one violation");
+        }
+    }
+
+    @Nested
+    @DisplayName("The surviving mutants")
+    class SurvivingMutants {
+
+        @Test
+        @DisplayName("a row mixing a named reference without its name and an unnamed source is reported once")
+        void rowMixingANamedAndAnUnnamedReferenceIsReported() {
+            var group = name();
+            var registry = new PrimitiveRegistry(List.of(awaiting(AwaitedEvent.TIME, "test.retry-wait")));
+            var withoutName = new AwaitingBoundsTable(List.of(row(group, Set.of(AwaitedEvent.TIME),
+                    List.of(new AwaitingBound(BoundSource.COUNTER), new AwaitingBound(BoundSource.OPERATOR)))));
+            var withName = new AwaitingBoundsTable(List.of(row(group, Set.of(AwaitedEvent.TIME),
+                    List.of(new AwaitingBound(BoundSource.COUNTER, name()),
+                            new AwaitingBound(BoundSource.OPERATOR)))));
+
+            var withoutNameViolations = AwaitingBoundsCheck.check(registry, withoutName,
+                    Map.of("test.retry-wait", group));
+            var withNameViolations = AwaitingBoundsCheck.check(registry, withName, Map.of("test.retry-wait", group));
+
+            assertAll("a row of the shape of the specification's rows 7 and 10",
+                    () -> assertEquals(List.of(new BoundViolation(group, Reason.NAMED_SOURCE_WITHOUT_NAME)),
+                            withoutNameViolations, "the named source without its name is reported"),
+                    () -> assertTrue(withNameViolations.isEmpty(), "the same row with its name is no violation"));
+        }
+
+        @Test
+        @DisplayName("a stall-watched row beside another source still needs its hold")
+        void stallWatchedRowBesideAnotherSourceNeedsItsHold() {
+            var group = name();
+            var registry = new PrimitiveRegistry(List.of(awaiting(AwaitedEvent.JOB_SETTLED, "test.ci-wait")));
+            var withoutHold = new AwaitingBoundsTable(List.of(row(group, Set.of(AwaitedEvent.JOB_SETTLED),
+                    List.of(new AwaitingBound(BoundSource.JOB_BUDGET), new AwaitingBound(BoundSource.STALL_WATCHED)))));
+            var withHold = new AwaitingBoundsTable(List.of(AwaitingBounds.builder().group(group)
+                    .awaitedEvents(Set.of(AwaitedEvent.JOB_SETTLED))
+                    .bounds(List.of(new AwaitingBound(BoundSource.JOB_BUDGET),
+                            new AwaitingBound(BoundSource.STALL_WATCHED)))
+                    .hold(name()).atBound(atBound()).build()));
+
+            var withoutHoldViolations = AwaitingBoundsCheck.check(registry, withoutHold,
+                    Map.of("test.ci-wait", group));
+            var withHoldViolations = AwaitingBoundsCheck.check(registry, withHold, Map.of("test.ci-wait", group));
+
+            assertAll("a stall-watched source beside another",
+                    () -> assertEquals(List.of(new BoundViolation(group, Reason.STALL_WATCHED_WITHOUT_HOLD)),
+                            withoutHoldViolations, "the stall-watched source still needs its hold"),
+                    () -> assertTrue(withHoldViolations.isEmpty(), "the same row with its hold is no violation"));
+        }
+
+        @Test
+        @DisplayName("a holder-lease reference takes no name")
+        void holderLeaseReferenceTakesNoName() {
+            var group = name();
+            var registry = new PrimitiveRegistry(List.of(awaiting(AwaitedEvent.JOB_SETTLED, "test.ci-wait")));
+            var table = new AwaitingBoundsTable(List.of(row(group, Set.of(AwaitedEvent.JOB_SETTLED),
+                    List.of(new AwaitingBound(BoundSource.HOLDER_LEASE)))));
+
+            var violations = AwaitingBoundsCheck.check(registry, table, Map.of("test.ci-wait", group));
+
+            assertTrue(violations.isEmpty(), "a holder lease reference takes no name");
+        }
+    }
+
+    @Nested
+    @DisplayName("The arguments of the check")
+    class CheckArguments {
+
+        @Test
+        @DisplayName("the check refuses an absent registry, table or group map")
+        void checkRefusesAbsentArguments() {
+            var registry = new PrimitiveRegistry(TestPrimitives.wellFormed());
+            var table = new AwaitingBoundsTable(List.of());
+            var groups = Map.<String, String>of();
+
+            assertAll("the arguments of the check",
+                    () -> assertEquals("registry", assertThrows(NullPointerException.class,
+                            () -> AwaitingBoundsCheck.check(null, table, groups),
+                            "the check refuses an absent registry").getMessage(),
+                            "the refusal names the registry"),
+                    () -> assertEquals("table", assertThrows(NullPointerException.class,
+                            () -> AwaitingBoundsCheck.check(registry, null, groups),
+                            "the check refuses an absent table").getMessage(),
+                            "the refusal names the table"),
+                    () -> assertEquals("groupByPrimitiveId", assertThrows(NullPointerException.class,
+                            () -> AwaitingBoundsCheck.check(registry, table, null),
+                            "the check refuses an absent group map").getMessage(),
+                            "the refusal names the group map"));
+        }
+    }
+
+    @Nested
     @DisplayName("The table")
     class Table {
 
