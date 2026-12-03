@@ -92,6 +92,18 @@ public final class WorkflowLogMessages {
                 .identifier(101)
                 .template("Composition '%s' of plan '%s' refused with '%s', the version in force is kept")
                 .build();
+
+        /**
+         * Logged when the grading harness could not be closed after the run's forms were graded or one of them was
+         * refused ({@code PM-WORK-6}). The failure is the harness port's implementation, which lives in the assembly;
+         * it is reported here and never replaces the grading outcome the run is about to write, or the refusal that
+         * ended the run. The component is {@code RoleGrader}.
+         */
+        public static final LogRecord GRADING_HARNESS_CLOSE_FAILED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(102)
+                .template("The grading harness could not be closed, the grading outcome stands: %s")
+                .build();
     }
 
     /** ERROR level messages. */

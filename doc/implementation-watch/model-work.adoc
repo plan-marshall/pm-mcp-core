@@ -69,6 +69,9 @@ closed `lost`, are ungraded and re-graded by the next run.
 The engine side holds: `ClosingReason` names the six reasons, both ports answer a sealed result that carries the close,
 and `RoleGraderTest` tables the guard with its control. The item stays open because the assembly's `ItemTaskOffers`
 must map the protocol's outcome and lost reason onto `ClosingReason`; until it does, the guard is unproven.
+Owed outside this repository (owner-register E33): the assembly `plan-marshall-mcp` implements `ItemTaskOffers.offer`'s
+`Result`, `ItemWorktrees.release`, `ClosingReason`, `GradingWorkers` and the named `answerDelivered`, and runs its build
+against the deployed `SNAPSHOT` of this repository.
 Source:: design review.
 
 [#PM-WATCH-DISP-57]

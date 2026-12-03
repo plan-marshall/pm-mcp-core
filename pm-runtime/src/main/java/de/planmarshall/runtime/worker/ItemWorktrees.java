@@ -27,6 +27,10 @@ import java.util.Optional;
  * the plan-worktree form with it as its write root; the adapter releases such a checkout of a writer-class role again and
  * leaves the item ungraded rather than start a worker under a root the confinement refuses. A source that created a
  * checkout removes it in {@link #release(Path)} when the item is done, so no checkout of a run outlives the run.
+ * <p>
+ * A source may answer the same path for two checkouts — two items of one project commit are common — and the adapter then
+ * releases the path once per checkout it took, so a source that hands one directory to two items must answer
+ * {@link #checkout(URI, String)} with that path each time.
  *
  * @since 0.1
  */
