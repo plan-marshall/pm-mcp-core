@@ -18,14 +18,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.cuioss.test.mockwebserver.dispatcher.CombinedDispatcher;
 import de.cuioss.test.mockwebserver.dispatcher.HttpMethodMapper;
-import de.cuioss.test.mockwebserver.dispatcher.ModuleDispatcherElement;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
-import mockwebserver3.MockResponse;
 import mockwebserver3.RecordedRequest;
 import okhttp3.Headers;
 import okhttp3.HttpUrl;
@@ -56,18 +54,6 @@ class RoutingTest {
         return Generators.letterStrings(4, 16).next().toLowerCase(Locale.ROOT);
     }
 
-    /** @return the answer of the element for the given method, as the library dispatches it */
-    private static Optional<MockResponse> handle(ModuleDispatcherElement dispatcher, HttpMethodMapper method,
-            RecordedRequest request) {
-        return switch (method) {
-            case GET -> dispatcher.handleGet(request);
-            case POST -> dispatcher.handlePost(request);
-            case PUT -> dispatcher.handlePut(request);
-            case DELETE -> dispatcher.handleDelete(request);
-            default -> throw new IllegalArgumentException("the four answered methods only: " + method);
-        };
-    }
-
     @Test
     @DisplayName("serves a primed answer once, in the order primed, then leaves the target unanswered")
     void servesQueuedAnswersInOrder() {
@@ -94,8 +80,9 @@ class RoutingTest {
     void answersABranchFromTheRequest() {
         var routing = new Routing();
         var target = "/" + word();
+        // Both words are derived from one draw, so no draw can make them equal
         var accepted = word();
-        var refused = word();
+        var refused = accepted + "-refused";
         routing.on("POST", target, request -> {
             if (accepted.equals(request.getBody().utf8())) {
                 return Routing.json(201, "{}");
@@ -121,7 +108,7 @@ class RoutingTest {
         routing.on("GET", target, Routing.json(200, "{}"));
         var dispatcher = routing.dispatcher("/", HttpMethodMapper.GET);
 
-        assertTrue(dispatcher.handleGet(request("GET", "/" + word(), "")).isEmpty(),
+        assertTrue(dispatcher.handleGet(request("GET", target + "-other", "")).isEmpty(),
                 "another target gets no answer");
     }
 
@@ -224,20 +211,20 @@ class RoutingTest {
                         "a given body is carried unchanged"));
     }
 
-    @ParameterizedTest(name = "serves {0} through its dispatcher method")
+    @ParameterizedTest(name = "serves {0} through the library's method dispatch")
     @EnumSource(value = HttpMethodMapper.class, names = {"GET", "POST", "PUT", "DELETE"})
-    @DisplayName("serves the four methods the element answers through the dispatcher")
+    @DisplayName("serves the four methods through the dispatcher the library builds")
     void servesTheFourMethods(HttpMethodMapper method) {
         var routing = new Routing();
         var target = "/" + word();
         var primed = Routing.json(200, "{}");
         routing.on(method.name(), target, primed);
-        var dispatcher = routing.dispatcher("/", HttpMethodMapper.GET, HttpMethodMapper.POST, HttpMethodMapper.PUT,
-                HttpMethodMapper.DELETE);
+        var dispatcher = new CombinedDispatcher(routing.dispatcher("/", HttpMethodMapper.GET, HttpMethodMapper.POST,
+                HttpMethodMapper.PUT, HttpMethodMapper.DELETE));
 
-        var answer = handle(dispatcher, method, request(method.name(), target, ""));
+        var answer = dispatcher.dispatch(request(method.name(), target, ""));
 
-        assertSame(primed, answer.orElseThrow(), "the primed answer is served for the method");
+        assertSame(primed, answer, "the primed answer is served for the method");
     }
 
     @Test
