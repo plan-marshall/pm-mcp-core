@@ -17,14 +17,24 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
 import java.util.HashSet;
+import java.util.List;
 
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
+import de.cuioss.test.generator.Generators;
 import de.planmarshall.core.queue.QueueStore;
 import de.planmarshall.core.queue.QueueTaskRecord;
+import de.planmarshall.core.queue.QueueTaskRecord.Attempt;
+import de.planmarshall.core.queue.QueueTaskRecord.AttemptEnd;
+import de.planmarshall.core.queue.QueueTaskRecord.Consultation;
+import de.planmarshall.core.queue.QueueTaskRecord.ConsultationStatus;
+import de.planmarshall.core.queue.QueueTaskRecord.DeliveredTo;
+import de.planmarshall.core.queue.QueueTaskRecord.Lease;
 import de.planmarshall.core.queue.QueueTaskRecord.Scope;
 import de.planmarshall.core.queue.QueueTaskRecord.ScopeType;
 import de.planmarshall.core.queue.QueueTaskRecord.Status;
@@ -195,5 +205,103 @@ class TaskProtocolOfferTest {
                 () -> assertEquals(new WaitAnswer.End(WaitAnswer.EndReason.FENCED), answer,
                         "a fenced generation is answered end"),
                 () -> assertNull(queue.records().getFirst().lease(), "the fenced task keeps no lease"));
+    }
+
+    // The consultation id is the wire format; the answer, the role and the instants are the fixture's contract.
+    private static final String CONSULTATION_ID = "qt-c000000000000001";
+    private static final String ASKER_ID = "qt-0000000000000001";
+
+    private static Consultation openConsultation() {
+        return Consultation.builder()
+                .consultationId(CONSULTATION_ID)
+                .role(TaskFixtures.REVIEWER)
+                .askedBy(TaskFixtures.GENERATION)
+                .askedAt(TaskFixtures.AT)
+                .status(ConsultationStatus.OPEN)
+                .answer(null)
+                .closedAt(null)
+                .deliveredAt(null)
+                .deliveredTo(null)
+                .build();
+    }
+
+    private static Consultation deliveredConsultation() {
+        return Consultation.builder()
+                .consultationId(CONSULTATION_ID)
+                .role(TaskFixtures.REVIEWER)
+                .askedBy(TaskFixtures.GENERATION)
+                .askedAt(TaskFixtures.AT)
+                .status(ConsultationStatus.ANSWERED)
+                .answer(Generators.letterStrings(10, 20).next())
+                .closedAt(TaskFixtures.AT.plusSeconds(1))
+                .deliveredAt(TaskFixtures.AT.plusSeconds(1))
+                .deliveredTo(DeliveredTo.WAIT)
+                .build();
+    }
+
+    /** @return the asking task of a consultation, leased to its generation and in the status the consultation left it */
+    private static QueueTaskRecord asking(Consultation consultation) {
+        return TaskFixtures.queued(ASKER_ID, TaskFixtures.ROLE)
+                .status(Status.CONSULTING)
+                .lease(Lease.builder()
+                        .generationId(TaskFixtures.GENERATION)
+                        .jobId(TaskFixtures.GENERATION)
+                        .leasedAt(TaskFixtures.AT)
+                        .acknowledgedAt(TaskFixtures.AT)
+                        .build())
+                .attempts(List.of(Attempt.builder()
+                        .attempt(1)
+                        .generationId(TaskFixtures.GENERATION)
+                        .jobId(TaskFixtures.GENERATION)
+                        .configurationDigest(TaskFixtures.DIGEST)
+                        .offeredAt(TaskFixtures.AT)
+                        .acknowledgedAt(TaskFixtures.AT)
+                        .endedAt(null)
+                        .end(null)
+                        .counts(false)
+                        .build()))
+                .consultations(List.of(consultation))
+                .build();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(value = AttemptEnd.class, names = {"RESTART", "DRAIN", "START_FAILURE", "WORKER_LOST",
+            "WAITED_AGAIN", "BUDGET"})
+    @DisplayName("a requeued task is not offered while its consultation is open and undelivered")
+    void openConsultationHoldsTheTaskBack(AttemptEnd reason, @TempDir Path base) {
+        var locks = new TestLocks();
+        var queue = QueueStore.ofProject(base, "project-a", locks);
+        queue.create(asking(openConsultation()));
+        var protocol = protocol(queue, locks);
+
+        var reported = assertInstanceOf(CallResult.Accepted.class,
+                protocol.report(new TaskCall(ASKER_ID, TaskFixtures.GENERATION), reason, 3,
+                        TaskFixtures.AT.plusSeconds(2)),
+                "the report requeues the asking task");
+        var answer = protocol.wait(TaskFixtures.waitFor(TaskFixtures.GENERATION), TaskFixtures.AT.plusSeconds(3));
+
+        assertAll(
+                () -> assertEquals(Status.QUEUED, reported.task().status(), "the report requeues the asker"),
+                () -> assertEquals(new WaitAnswer.WaitAgain(WaitAnswer.WaitAgainReason.NO_TASK), answer,
+                        "the open consultation holds the task back"));
+    }
+
+    @Test
+    @DisplayName("a requeued task whose consultation was delivered is offered again")
+    void deliveredConsultationKeepsTheTaskOfferable(@TempDir Path base) {
+        var locks = new TestLocks();
+        var queue = QueueStore.ofProject(base, "project-a", locks);
+        queue.create(asking(deliveredConsultation()));
+        var protocol = protocol(queue, locks);
+
+        protocol.report(new TaskCall(ASKER_ID, TaskFixtures.GENERATION), AttemptEnd.RESTART, 3,
+                TaskFixtures.AT.plusSeconds(2));
+        var answer = protocol.wait(TaskFixtures.waitFor(TaskFixtures.GENERATION), TaskFixtures.AT.plusSeconds(3));
+
+        assertAll(
+                () -> assertInstanceOf(WaitAnswer.Offered.class, answer,
+                        "a delivered consultation keeps the task offerable"),
+                () -> assertEquals(ASKER_ID, TaskFixtures.task(answer).queueTaskId(),
+                        "the requeued asker is the task offered"));
     }
 }
