@@ -213,8 +213,9 @@ anchor, alias or merge key is ever resolved
   `text`, `commit_message`, `path` and `list<path>` for a value that arrives at the bind (<<slots-and-fills>>), each with
   the trailing `?` of the optional form
   (link:../adr/workflow-dsl/013-input-type-carries-the-optional-form.adoc[ADR 013]); a default or a fallback beside the
-  `?` is refused as two ways to say the same. `input_default: []` is the empty list of a `list<enum[…]>` input, the one
-  bracket form the reader admits at the start of a value, and a typed input takes no `input_default`.
+  `?` is refused as two ways to say the same. `input_default: []` and `input_default: [a, B]` are the list of a
+  `list<enum[…]>` input — the empty one and a comma-separated one whose values are distinct and of the declared enum —
+  the bracket forms the reader admits at the start of a value, and a typed input takes no `input_default`.
 * *Order*: apart from the descriptions and the input sub-keys, the order of the lines is free. The printer writes the
   order of the field table below.
 * *The ranges and the caps*: `text`, `commit_message` and `list<path>` declare their range (`text[1..2000]`,
@@ -674,3 +675,5 @@ _Requirements: link:{docs}/requirements/14-implementation.adoc#PM-IMPL-5[PM-IMPL
   `fills` clause between the `facts` clause and the body, from a submission argument or a link's free parameter.
 * link:../adr/workflow-dsl/016-literal-text-stays-out-of-the-grammar.adoc[ADR 016]: no text or path literal enters the
   grammar; a typed input is bound from a slot only.
+* link:../adr/workflow-dsl/018-a-non-empty-enum-list-default-is-admitted.adoc[ADR 018]: a `list<enum[…]>` input takes a
+  non-empty `input_default: [a, B]` beside the empty `[]`, its values distinct and of the enum.

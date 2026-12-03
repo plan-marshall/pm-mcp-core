@@ -929,3 +929,5 @@ _Requirements: link:{docs}/Requirements.adoc#PM-WF-1[PM-WF-1], link:{docs}/Requi
   settlement are not persisted.
 * link:../adr/workflow-engine/027-the-settlement-carries-the-raw-facts.adoc[ADR 027]: the settlement carries the raw
   facts.
+* link:../adr/workflow-engine/028-the-bind-validates-the-arguments.adoc[ADR 028]: the bind validates the call's
+  arguments against the callee's inputs and refuses a missing or mistyped one as `precondition_unmet`.

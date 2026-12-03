@@ -827,7 +827,9 @@ link:../pm-workflow/doc/developer/workflow-engine.adoc#_entering_a_callee_throug
 link:../pm-workflow/doc/developer/workflow-ast.adoc[Workflow AST Developer Guide],
 link:../pm-workflow/doc/developer/workflow-verify.adoc[Workflow Verification Developer Guide],
 link:../pm-workflow/doc/developer/workflow-verify.adoc#interface-rules[Workflow Verification Developer Guide § Interface Rules and Unit Types],
-link:../pm-core/doc/developer/core-store.adoc#_the_call_stack[Scope Stores Developer Guide § The Call Stack]
+link:../pm-core/doc/developer/core-store.adoc#_the_call_stack[Scope Stores Developer Guide § The Call Stack],
+link:../pm-workflow/doc/adr/workflow-engine/018-the-bind-lives-in-the-call.adoc[ADR workflow-engine/018],
+link:../pm-workflow/doc/adr/workflow-engine/028-the-bind-validates-the-arguments.adoc[ADR workflow-engine/028]
 
 Implementation (the reason of a primitive's result inside a called unit: a reason that maps to a condition raises it on the callee's state with the call stack unchanged, and a reason never enters the result a sub-workflow returns to its caller): link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/WorkflowEngine.java[WorkflowEngine]
 
