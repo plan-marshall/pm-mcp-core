@@ -102,13 +102,38 @@ class JGitSourceRepositoryTest {
     private String alphaCommit;
     private String betaCommit;
 
-    /** @return generated text with punctuation that survives a CSV cell and a JSON string */
+    /** The letters a drawn text begins and ends with, so it can never be all spaces or padded with one. */
+    private static final String LETTERS = "abcdefghijklmnopqrstuvwxyz0123456789";
+
+    /** The characters the round trip must survive in a CSV cell and a JSON string: the comma and the double quote. */
+    private static final String SURVIVORS = ",\"";
+
+    /** The punctuation and spaces a drawn text carries between its letters. */
+    private static final String INNER = "abcdefghijklmnopqrstuvwxyz0123456789 .:;_-()[]";
+
+    /**
+     * @return generated text that always carries a comma and a double quote — the two characters a CSV cell and a JSON
+     *         string must escape — and never begins or ends with a space. A backslash and a line break are left out
+     *         because the same draw also names the path segment of {@code data/&lt;text&gt;.absent}, and the commit-path
+     *         rule refuses a backslash and a control character.
+     */
     private static String text() {
-        return Generators.strings("abcdefghijklmnopqrstuvwxyz0123456789 .:;_-()[]", 3, 20).next();
+        return Generators.strings(LETTERS, 1, 6).next() + SURVIVORS + Generators.strings(INNER, 1, 8).next()
+                + Generators.strings(LETTERS, 1, 6).next();
+    }
+
+    /** @return the value as an RFC 4180 quoted cell, so its comma and its quote stay in one field */
+    private static String csvCell(String value) {
+        return "\"" + value.replace("\"", "\"\"") + "\"";
+    }
+
+    /** @return the value as a JSON string body, so its quote stays in the document */
+    private static String jsonString(String value) {
+        return value.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 
     private static String csvRow(String question, String optionA, String optionB) {
-        return CSV_HEADER + "q-1," + question + "," + optionA + "," + optionB + "\n";
+        return CSV_HEADER + "q-1," + csvCell(question) + "," + csvCell(optionA) + "," + csvCell(optionB) + "\n";
     }
 
     @BeforeEach
@@ -116,7 +141,7 @@ class JGitSourceRepositoryTest {
         var question = text();
         csv = csvRow(question, text(), text());
         changedCsv = csvRow(question + text(), text(), text());
-        jsonl = ("{\"diff\":\"" + text() + "\"}\n").getBytes(UTF_8);
+        jsonl = ("{\"diff\":\"" + jsonString(text()) + "\"}\n").getBytes(UTF_8);
         created = LocalDate.of(Generators.integers(2000, 2100).next(), Generators.integers(1, 12).next(),
                 Generators.integers(1, 28).next());
         git = new JGitOperations(RemotePolicy.localOnly());

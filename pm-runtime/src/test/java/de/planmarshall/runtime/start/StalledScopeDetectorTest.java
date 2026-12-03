@@ -85,6 +85,13 @@ import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
  * The threshold boundary, the record name, its detail keys, the cause and the report are the specified contract; the
  * project, the scope ids, the instant of the last progress, the idle spans past the threshold and the failure
  * messages are generated.
+ * <p>
+ * The rows of {@code awaitedEvents} and {@code instanceVersions} fix their {@code updatedAt} to 2020-01-01 instead of
+ * deriving it from {@code lastProgress}: an instant before any drawn progress keeps such a row far over the threshold
+ * whatever the seed, so the row's verdict turns on the awaited, paused, held or ended predicate alone. The detector
+ * reads that instant only as the anchor of the idle span — the absolute date never matters, only its distance from the
+ * read's {@code now} — so a relative instant would test the threshold instead of the predicate without changing what
+ * either row asserts.
  */
 @EnableGeneratorController
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
