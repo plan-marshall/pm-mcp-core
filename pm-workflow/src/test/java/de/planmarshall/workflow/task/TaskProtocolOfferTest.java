@@ -211,7 +211,7 @@ class TaskProtocolOfferTest {
                 () -> assertNull(queue.records().getFirst().lease(), "the fenced task keeps no lease"));
     }
 
-    // The consultation id is the wire format; the answer, the role and the instants are the fixture's contract.
+    // The consultation id and the instants are the fixture's contract; the answer and the role are generated.
     private static final String CONSULTATION_ID = "qt-c000000000000001";
     private static final String ASKER_ID = "qt-0000000000000001";
 

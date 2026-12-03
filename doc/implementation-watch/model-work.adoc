@@ -130,7 +130,8 @@ submission's record keeps exactly the consultations delivered to the task, and o
 The window of an undelivered consultation is guarded: `TaskProtocol` offers no task whose `consultations[]` holds an
 entry with `deliveredAt == null`, so a task requeued with an undelivered consultation waits for it
 (`TaskProtocolOfferTest#openConsultationHoldsTheTaskBack` per reason of `report` that requeues, beside a `pausePlan`
-and an `offTrack` case of the same class).
+and an `offTrack` case of the same class); control: a requeued task whose consultation was delivered is offered again
+(`#deliveredConsultationKeepsTheTaskOfferable`).
 Remaining: the argument half — a test through the submit path, not of a check alone: a submit with an argument outside
 the link's closed schema refused `invalid_link_args` with a reason the worker can act on and the task left executing,
 and the corrected submit closing it. Not testable yet: `TaskCall` carries only queue task id and generation id and
@@ -176,7 +177,9 @@ undelivered consultation), although a later task is free: the worker waits idle 
 Guard:: Scenario test over one role's queue: the first is a `writer` task whose plan holds another leased `writer` task,
 the second is of a paused plan, the third in another working directory, the fourth free; a warm caller is answered
 with the fourth, and the three stay `queued` in order; control: once the barring lease is released, the next wait is
-answered with the first. A queue whose barred tasks exceed one scan's batch still offers the free task behind them.
+answered with the first. A queue whose barred tasks exceed one scan's batch still offers the free task behind them. The
+undelivered-consultation bar is proved in the task protocol's own test:
+`TaskProtocolOfferTest#openConsultationHoldsTheTaskBack`.
 Source:: Repository analysis `beads` of plan-marshall-documentation.
 
 [#PM-WATCH-DISP-62]
