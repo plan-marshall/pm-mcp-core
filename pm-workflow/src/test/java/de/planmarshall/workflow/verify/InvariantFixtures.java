@@ -134,6 +134,26 @@ public final class InvariantFixtures {
     static final Mutation INTERFACE_PATH_LIST_WEAKENED = new Mutation("a path list weakened to a path", GIT_FILE,
             "input: files\ninput_type: list<path>[0..500]?", "input: files\ninput_type: path?");
 
+    /** The project's commit unit makes an input of its default unit optional. */
+    static final Mutation INTERFACE_INPUT_OPTIONAL = new Mutation("an input made optional", GIT_FILE,
+            "input_type: enum[push|no_push]", "input_type: enum[push|no_push]?");
+
+    /** The project's commit unit gives an input of its default unit a default. */
+    static final Mutation INTERFACE_INPUT_DEFAULT = new Mutation("an input given a default", GIT_FILE,
+            "input_type: enum[push|no_push]", "input_type: enum[push|no_push]\ninput_default: push");
+
+    /** The project's commit unit adds an input its default unit does not declare. */
+    static final Mutation INTERFACE_INPUT_ADDED = new Mutation("an added input", GIT_FILE,
+            "input: push_mode\ninput_type: enum[push|no_push]",
+            "input: push_mode\ninput_type: enum[push|no_push]\ninput: extra\ninput_type: int");
+
+    /** The project's commit unit reorders two inputs of its default unit. */
+    static final Mutation INTERFACE_INPUT_REORDERED = new Mutation("a reordered input list", GIT_FILE,
+            "input: push_mode\ninput_type: enum[push|no_push]\ninput: message_mode\n"
+                    + "input_type: enum[step_or_fallback|auto_deliverable|interactive|none_assert_clean]",
+            "input: message_mode\ninput_type: enum[step_or_fallback|auto_deliverable|interactive|none_assert_clean]\n"
+                    + "input: push_mode\ninput_type: enum[push|no_push]");
+
     /** The phase file of the init phase, which holds the split of the lanes at {@code init.ready}. */
     public static final String INIT_FILE = "init.pmwf";
 

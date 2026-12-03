@@ -612,7 +612,17 @@ class CompiledInvariantsTest {
                     Arguments.of(InvariantFixtures.INTERFACE_PATH_LIST_WEAKENED,
                             "the input 'files' differs from the input of the default unit"),
                     Arguments.of(InvariantFixtures.INTERFACE_INPUT_MISSING,
-                            "the input 'push_mode' of the default unit is missing"));
+                            "the input 'push_mode' of the default unit is missing"),
+                    Arguments.of(InvariantFixtures.INTERFACE_INPUT_OPTIONAL,
+                            "the input 'push_mode' differs from the input of the default unit"),
+                    Arguments.of(InvariantFixtures.INTERFACE_INPUT_DEFAULT,
+                            "the input 'push_mode' differs from the input of the default unit"),
+                    Arguments.of(InvariantFixtures.INTERFACE_INPUT_ADDED,
+                            "the input 'extra' is not part of the interface of the default unit"));
+        }
+
+        static Stream<Mutation> reorderedInputs() {
+            return Stream.of(InvariantFixtures.INTERFACE_INPUT_REORDERED);
         }
 
         private static List<InvariantViolation> generalOne(WorkflowDefinition unit) {
@@ -637,6 +647,19 @@ class CompiledInvariantsTest {
                                     InvariantFixtures.lineOf(mutation.applied(), "workflow " + unit.id())),
                             InvariantLocation.of(matching.getFirst()),
                             "the type difference is located at the unit header"));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("reorderedInputs")
+        @DisplayName("a project unit declaring its inputs in another order fails INV-GEN-1 naming the order")
+        void refusesReorderedInputs(Mutation mutation) {
+            var unit = InvariantFixtures.mutatedUnit(mutation);
+
+            var found = generalOne(unit);
+
+            assertTrue(found.stream().anyMatch(violation -> violation.message()
+                            .contains("are declared in another order")),
+                    "the reordered inputs are refused in their order");
         }
 
         @Test
