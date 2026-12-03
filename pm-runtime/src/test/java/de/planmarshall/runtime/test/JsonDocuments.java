@@ -10,6 +10,7 @@
 package de.planmarshall.runtime.test;
 
 import java.nio.charset.StandardCharsets;
+import lombok.experimental.UtilityClass;
 
 import de.planmarshall.core.profile.JsonDocument;
 import de.planmarshall.core.profile.JsonNode;
@@ -18,10 +19,8 @@ import de.planmarshall.core.profile.JsonNode;
  * JSON documents for the tests of the launch: a JSON schema a test writes as text, parsed into its node, shared so
  * that no test class copies the parse.
  */
-public final class JsonDocuments {
-
-    private JsonDocuments() {
-    }
+@UtilityClass
+public class JsonDocuments {
 
     /**
      * @param document the JSON schema document as text

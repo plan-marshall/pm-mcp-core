@@ -98,6 +98,10 @@ fakes there:
 - `pm-workflow:tests` and `pm-runtime:tests` — consumable by the assembly `plan-marshall-mcp` only, because neither
   may depend on the other and the rules forbid `pm-runtime` and the providers to depend on the engine.
 
+A consumer of `pm-runtime:tests` declares `de.cuioss.test:cui-test-generator` in its own test scope as well:
+`TestBases` draws the random suffix of its directory names from `Generators`, and a test scope is not inherited through
+a test JAR, so without the dependency `TestBases.create(String)` fails with a missing class.
+
 The two provider artifacts `pm-provider-ci:tests` and `pm-provider-git:tests` are the operator's decision of
 2026-11-06 (PLAN-V2-92): a provider module that needs a generator for its own type in two or more of its own test
 classes publishes it.

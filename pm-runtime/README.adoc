@@ -58,10 +58,11 @@ The architecture rules of the runtime (`OutboundCallsArchTest`: no class opens a
 The test scope is published as the `pm-runtime:tests` test JAR (the `tests` classifier, built by `verify` and
 deployed with the `SNAPSHOT`). It holds the fixtures the tests of the assembly share (`TestBases`, `FakeBus`,
 `FakeSecretService` and `FakePmExec`, the test launcher of the job runtime) and, beside them, the package
-`de.planmarshall.runtime.testing.generators` with one `TypedGenerator<T>` per runtime type the assembly builds by
-hand (`ResolvedSkill`) and the `RuntimeGenerators` factory that registers it. Unlike the other three artifacts, this
-one keeps the whole test scope, because the assembly already consumes `TestBases` and the fakes there. The assembly
-`plan-marshall-mcp` is the only consumer of this artifact.
+`de.planmarshall.runtime.testing.generators` with the eleven factory methods of `RuntimeGenerators`, each returning
+one `TypedGenerator<T>`: resolved skills, words and short words, plan, project, job, queue-task and question ids,
+SHA-256 digests, HMAC keys and the exit codes of a failed process. Unlike the five generator
+artifacts, this one keeps the whole test scope, because the assembly already consumes `TestBases` and the
+fakes there. The assembly `plan-marshall-mcp` is the only consumer of this artifact.
 
 `TestBases` draws the random suffix of its directory names from `cui-test-generator` (`Generators`). The test scope of
 a module is not inherited through its test JAR, so a consumer of `pm-runtime:tests` must declare
@@ -128,13 +129,17 @@ a `SNAPSHOT` that carries this suffix. The signatures `create(String)` and `dele
   harness verification before every spawn, the start through the job runner, the model-slot admission, the events stage
   and the usage report kept with an enrolment.
 * link:doc/adr/runtime-lock/[`doc/adr/runtime-lock/`]: the lock manager and the stale lease sweep.
-* link:doc/adr/runtime-lsp/[`doc/adr/runtime-lsp/`]: the language-server client; ADR 001 waits for a document's
-  diagnostics on a condition.
+* link:doc/adr/runtime-lsp/[`doc/adr/runtime-lsp/`]: the language-server client:
+** link:doc/adr/runtime-lsp/001-diagnostics-arrival-waited-on-a-condition.adoc[ADR 001] a document's diagnostics are
+   waited for on a condition;
+** link:doc/adr/runtime-lsp/002-one-waited-bound-for-initialize-and-requests.adoc[ADR 002] one waited bound serves the
+   initialize await and the waited request.
 * link:doc/adr/runtime-question/[`doc/adr/runtime-question/`]: the question record reader: the scope it resolves from
   the request, the whole log judged, and the lock-free, confined, read-only read.
 * link:doc/adr/runtime-start/[`doc/adr/runtime-start/`]: the start sequence and the lifecycle of the runtime;
   link:doc/adr/runtime-start/013-jobs-recovery-step-worker-part-a-seam.adoc[ADR 013] the jobs part of recovery step 3,
-  its worker part a seam.
+  its worker part a seam; link:doc/adr/runtime-start/025-the-stalled-threshold-is-read-through-a-test-seam.adoc[ADR 025]
+  the stalled threshold read through a package-private test seam.
 * link:doc/adr/runtime-web/[`doc/adr/runtime-web/`]: the activity served from a cursor and a pull stream.
 * link:doc/adr/runtime-worker/[`doc/adr/runtime-worker/`]: the worker supervisor: one per project and role, the protocol
   adapter, the worker state in the job record, the deadlines, the verification-record gate, idle, the activity recorder,
