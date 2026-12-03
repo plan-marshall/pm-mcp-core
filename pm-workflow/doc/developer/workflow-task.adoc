@@ -38,8 +38,11 @@ A call names the task and the caller's generation. The result is `Accepted` (the
 with a `TaskRefusal`; the refusals, in the order the checks run, are the values of
 link:../../src/main/java/de/planmarshall/workflow/task/TaskRefusal.java[`TaskRefusal`].
 This package refuses `invalid_link_args` only for an off-track signal already held for the attempt with another action;
-the arguments of a link against its closed schema are validated by the entity representation. That representation is the
-assembly's submit wire, where the closed-schema check lives; this repository does not build it yet
+the arguments of a link against its closed schema are validated by the entity representation. What this repository
+does check is the free parameters of an operator act: `WorkflowEngine.linkOf` refuses a link that declares none but is
+handed parameters, and one that declares them but is handed none
+(link:../../src/main/java/de/planmarshall/workflow/engine/WorkflowEngine.java[`WorkflowEngine`]). A
+closed-schema check of a worker submit is not built here
 (link:../../../doc/implementation-watch/model-work.adoc#PM-WATCH-DISP-78[PM-WATCH-DISP-78]).
 
 `SkillDelivery`::

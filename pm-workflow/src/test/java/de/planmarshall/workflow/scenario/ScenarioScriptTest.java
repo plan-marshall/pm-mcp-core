@@ -85,6 +85,15 @@ class ScenarioScriptTest {
                 "worker_do reviewer submit:change {\"consultation_ids\":\"qt-0000000000000002\"}");
     }
 
+    /** @return one valid line per JSON-reading directive, each naming a misspelled consultation_id besides its own */
+    static Stream<String> misspelledMemberLines() {
+        return Stream.of(
+                "complete_job b-0000000000000001 {\"outcome\":\"succeeded\",\"consultation_id\":\"qt-0000000000000002\"}",
+                "answer_question Q-001 web {\"branch_key\":\"approve\",\"consultation_id\":\"qt-0000000000000002\"}",
+                "operator_do choose cli {\"note\":\"go\",\"consultation_id\":\"qt-0000000000000002\"}",
+                "worker_do reviewer submit:change {\"consultation_id\":\"qt-0000000000000002\"}");
+    }
+
     static Stream<Arguments> malformedLines() {
         return Stream.of(
                 Arguments.of("assert_state", "missing argument"),
@@ -530,6 +539,25 @@ class ScenarioScriptTest {
                             "the refusal names the member's line"),
                     () -> assertTrue(refused.getMessage().contains("'consultation_ids' is retired"),
                             "the refusal calls the member retired"));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("de.planmarshall.workflow.scenario.ScenarioScriptTest#misspelledMemberLines")
+        @DisplayName("Should accept a misspelled consultation_id silently in every JSON-reading directive")
+        void shouldAcceptMisspelledMemberForEveryJsonDirective(String line) {
+            var text = """
+                    scenario misspelled-member
+                    worker_wait reviewer
+                    start plan plan-a
+                    %s
+                    assert_state completed
+                    """.formatted(line);
+
+            var script = assertDoesNotThrow(() -> ScenarioScript.read(text),
+                    "a misspelled member is accepted and not used");
+
+            assertEquals(1, script.directives().stream().filter(directive -> directive.line() == 4).count(),
+                    "the directive with the misspelled member is read");
         }
 
         @Test
