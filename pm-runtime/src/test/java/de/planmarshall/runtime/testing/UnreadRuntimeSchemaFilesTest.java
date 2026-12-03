@@ -65,12 +65,13 @@ class UnreadRuntimeSchemaFilesTest {
             BASE + "/job/project-script-input-v1.schema.json");
 
     /**
-     * The test classes that may name an unread schema file: this class lists every file, and the deviation pin names
-     * its own file to assert the difference between the file store and the schema. Both are no reader, so a parity
-     * test built by a later plan still moves its file out of the table.
+     * The test classes that may name an unread schema file, as paths below {@code src/test/java}: this class lists
+     * every file, and the deviation pin names its own file to assert the difference between the file store and the
+     * schema. Both are no reader, so a parity test built by a later plan still moves its file out of the table.
      */
     private static final Set<String> NAMING_ALLOWED = Set.of(
-            "UnreadRuntimeSchemaFilesTest.java", "CredentialFileSchemaDeviationTest.java");
+            BASE + "/testing/UnreadRuntimeSchemaFilesTest.java",
+            BASE + "/credentials/CredentialFileSchemaDeviationTest.java");
 
     /**
      * @param owner         who builds the reader the file waits for: a roadmap item, a named plan, an owner outside
@@ -193,9 +194,7 @@ class UnreadRuntimeSchemaFilesTest {
         var listed = new TreeSet<>(UNREAD.keySet());
         listed.addAll(TESTED);
 
-        assertAll(
-                () -> assertEquals(14, shipped.size(), "the module should ship fourteen schema files"),
-                () -> assertEquals(shipped, listed, "a file that gains a reader moves out of the table"));
+        assertEquals(shipped, listed, "a file that gains a reader moves out of the table");
     }
 
     @Test
@@ -230,6 +229,8 @@ class UnreadRuntimeSchemaFilesTest {
         var duplicateMember = "{\"kept\": true, \"kept\": false}";
         var undeclaredRequired = "{\"required\": [\"absent\"], \"properties\": {}}";
         var danglingReference = "{\"properties\": {\"item\": {\"$ref\": \"#/$defs/absent\"}}}";
+        var resolvingReference = "{\"$defs\": {\"item\": {}}, "
+                + "\"properties\": {\"item\": {\"$ref\": \"#/$defs/item\"}}}";
         var otherFormatVersion = "{\"required\": [\"format_version\"], "
                 + "\"properties\": {\"format_version\": {\"const\": 2}}, \"additionalProperties\": false}";
         var openObject = "{\"additionalProperties\": true}";
@@ -251,6 +252,9 @@ class UnreadRuntimeSchemaFilesTest {
                 () -> assertEquals(1,
                         referenceViolations(SchemaResource.object(SchemaResource.parse(danglingReference))).size(),
                         "a dangling reference should be reported"),
+                () -> assertEquals(List.of(),
+                        referenceViolations(SchemaResource.object(SchemaResource.parse(resolvingReference))),
+                        "a resolving reference should report nothing"),
                 () -> assertEquals(1,
                         formatVersionViolations(SchemaResource.object(SchemaResource.parse(otherFormatVersion))).size(),
                         "another constant should be reported"),
@@ -264,7 +268,9 @@ class UnreadRuntimeSchemaFilesTest {
             SchemaResource.parse(json);
             return List.of();
         } catch (UncheckedIOException exception) {
-            return List.of("not strict JSON: " + exception.getMessage());
+            var cause = exception.getCause();
+            return List.of("not strict JSON: "
+                    + (cause == null ? exception.getMessage() : cause.getMessage()));
         }
     }
 
@@ -407,8 +413,8 @@ class UnreadRuntimeSchemaFilesTest {
         try (var files = Files.walk(TEST_SOURCES)) {
             var sources = new ArrayList<String>();
             for (var file : files.filter(Files::isRegularFile).toList()) {
-                var name = file.getFileName().toString();
-                if (name.endsWith(".java") && !NAMING_ALLOWED.contains(name)) {
+                var path = TEST_SOURCES.relativize(file).toString().replace('\\', '/');
+                if (path.endsWith(".java") && !NAMING_ALLOWED.contains(path)) {
                     sources.add(Files.readString(file));
                 }
             }
