@@ -1,11 +1,11 @@
 {
-  "id": "PLAN-V2-228",
-  "slug": "closeout-of-204-http-test-routing",
+  "id": "PLAN-V2-248",
+  "slug": "closeout-of-228-routing-test-residue",
   "workstream": "WS-11",
-  "status": "running",
+  "status": "staged",
   "lane": "runbook",
   "plan_marshall_plan_id": "",
   "pr": "",
   "landing": "",
-  "seq": 216
+  "seq": 236
 }
