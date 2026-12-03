@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-V2-205",
+  "slug": "test-statements-draws-and-pairs",
+  "workstream": "WS-11",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "v2-205-test-statements-draws-and-pairs",
+  "pr": "709",
+  "landing": "landings/PLAN-V2-205.md",
+  "seq": 193
+}

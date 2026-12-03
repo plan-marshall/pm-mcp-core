@@ -2,7 +2,7 @@
   "id": "PLAN-V2-240",
   "slug": "closeout-of-197-worker-port-changes",
   "workstream": "WS-06",
-  "status": "staged",
+  "status": "superseded",
   "lane": "runbook",
   "plan_marshall_plan_id": "",
   "pr": "",
