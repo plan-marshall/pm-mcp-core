@@ -60,7 +60,8 @@ public final class Routing {
     }
 
     /**
-     * Primes a branch that answers every request of the given method and target, deciding from the request itself.
+     * Primes a branch that answers every request of the given method and target, deciding from the request itself. A
+     * second branch for the same method and target replaces the first.
      *
      * @param method the HTTP method the request must carry, for example {@code POST}
      * @param target the request target the request must carry, the path with its query
@@ -71,15 +72,15 @@ public final class Routing {
     }
 
     /**
-     * @return the requests the routing answered, in arrival order; the list is a read-only snapshot
+     * @return the requests the routing saw, in arrival order; the list is a read-only snapshot
      */
     public List<RecordedRequest> requests() {
         return List.copyOf(requests);
     }
 
     /**
-     * Drops every primed answer and the request log, so a test instance shared across invocations starts clean. The
-     * dispatcher element keeps serving the same routing, so a class that returns it once from
+     * Drops every primed answer, the branches and the request log, so a test instance shared across invocations starts
+     * clean. The dispatcher element keeps serving the same routing, so a class that returns it once from
      * {@code getModuleDispatcher()} keeps working.
      */
     public void reset() {

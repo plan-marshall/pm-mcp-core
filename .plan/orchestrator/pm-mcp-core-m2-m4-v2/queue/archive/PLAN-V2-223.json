@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-V2-223",
+  "slug": "slot-release-on-end-fate",
+  "workstream": "WS-10",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-v2-223-slot-release-on-end-fate-model-and-build",
+  "pr": "#704",
+  "landing": "landings/PLAN-V2-223.md",
+  "seq": 210
+}

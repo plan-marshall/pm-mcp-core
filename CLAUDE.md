@@ -98,6 +98,10 @@ fakes there:
 - `pm-workflow:tests` and `pm-runtime:tests` — consumable by the assembly `plan-marshall-mcp` only, because neither
   may depend on the other and the rules forbid `pm-runtime` and the providers to depend on the engine.
 
+A consumer of `pm-runtime:tests` declares `de.cuioss.test:cui-test-generator` in its own test scope as well:
+`TestBases` draws the random suffix of its directory names from `Generators`, and a test scope is not inherited through
+a test JAR, so without the dependency `TestBases.create(String)` fails with a missing class.
+
 The two provider artifacts `pm-provider-ci:tests` and `pm-provider-git:tests` are the operator's decision of
 2026-11-06 (PLAN-V2-92): a provider module that needs a generator for its own type in two or more of its own test
 classes publishes it.
@@ -123,9 +127,10 @@ convention and the consumers of each artifact are recorded in
   `de.cuioss.test:cui-test-generator` (test), `de.cuioss.test:cui-test-value-objects` (test),
   `org.jspecify:jspecify` (compile), `org.projectlombok:lombok` (provided and annotation processor) in
   `pm-workflow` and `pm-provider-sonar`, and `org.easymock:easymock` (test). `de.cuioss.test:cui-test-mockwebserver-junit5`
-  (test) in `pm-provider-sonar` and, for the shared routing helper of `pm-core:tests`, in `pm-core` is the R04
-  dependency (operator decision 2026-10-09; the `pm-core` half is the operator's word of 2026-11-28). Their versions come from the
-  parent POM; a module POM carries no version literal.
+  (test) in `pm-runtime`, `pm-provider-http`, `pm-provider-github`, `pm-provider-gitlab` and `pm-provider-sonar` is the
+  R04 dependency (operator decision 2026-10-09), and in `pm-core`, for the shared routing helper of `pm-core:tests`, it
+  is the operator's word of 2026-11-28. Their versions come from the parent POM; a module POM carries no version
+  literal.
 - `com.tngtech.archunit:archunit-junit5` (test) in `pm-runtime` and in `pm-core`, the version from the parent POM. In
   `pm-runtime` it carries the architecture guard `OutboundCallsArchTest`, for which the operator gave the word on
   2026-10-29 (decision A1 of the spec of PLAN-V2-53; ADR `doc/adr/023`). `pm-core` has carried it for its `*ArchTest`

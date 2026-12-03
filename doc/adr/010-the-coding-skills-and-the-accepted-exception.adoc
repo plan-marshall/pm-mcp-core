@@ -3,11 +3,13 @@
 
 == Status
 
-Accepted
+Accepted, amended 2026-12-02 by PLAN-V2-228 (the six modules that carry the mock web server dependency, and the
+static answers that cannot name a generated path and stay in `Routing`).
 
 == Date
 
-2026-10-30
+2026-10-30; amended 2026-12-02 (PLAN-V2-228: the mock web server dependency list and the static answers that stay in
+`Routing`).
 
 == Context
 
@@ -53,8 +55,10 @@ The five dependencies the 2026-10-30 answer allows, with the scope in which this
 * `org.projectlombok:lombok` (provided and annotation processor) in `pm-workflow` and `pm-provider-sonar`.
 * `org.easymock:easymock` (test).
 
-`de.cuioss.test:cui-test-mockwebserver-junit5` (test) in `pm-provider-sonar` is the HTTP-test dependency that R04
-already authorises (operator decision 2026-10-09); it is not part of the 2026-10-30 answer.
+`de.cuioss.test:cui-test-mockwebserver-junit5` (test) in `pm-runtime`, `pm-provider-http`, `pm-provider-github`,
+`pm-provider-gitlab` and `pm-provider-sonar` is the HTTP-test dependency that R04 already authorises (operator
+decision 2026-10-09), and in `pm-core`, for the shared routing helper of `pm-core:tests`, it is the operator's word
+of 2026-11-28; it is not part of the 2026-10-30 answer.
 
 Their versions come from the parent POM `de.planmarshall:pm-mcp-parent`; a module POM carries no version literal. A
 version the parent does not manage is a finding for the parent, never a literal here.
@@ -93,8 +97,9 @@ The annotation-based HTTP test rule replaces ADR link:002-cui-http-and-the-mock-
 allowed a hand-written dispatcher. ADR 002 is superseded by ADR
 link:017-http-tests-through-mock-response-config-and-module-dispatcher.adoc[017] (PLAN-V2-93), which migrated the twelve
 existing HTTP test classes to `@MockResponseConfig` / `@ModuleDispatcher` with an injected `URIBuilder`; PLAN-V2-204
-completed the migration, moving every static answer to `@MockResponseConfig` and the remaining routing into the shared
-helper `Routing` of `pm-core:tests`. This ADR records the rule; the plans carried the migration.
+completed the migration, moving the static answers that name a fixed path to `@MockResponseConfig` and keeping in the
+shared helper `Routing` of `pm-core:tests` the ones whose request path carries a generated value, which the annotation
+cannot name. This ADR records the rule; the plans carried the migration.
 
 == Alternatives Considered
 
@@ -131,4 +136,6 @@ The operator's decision of 2026-10-30, quoted above from the epic's decision log
 `skills-audit-2026-10-30.md` §§ 1, 4 and 5; the standing rules of the epic, revision r4, R20; the plan spec
 `+.plan/orchestrator/pm-mcp-core-m2-m4-v2/plans/PLAN-V2-83-skills-conformance-foundation.md+`; the parent POM
 `de.planmarshall:pm-mcp-parent` for the managed versions; ADR
-link:002-cui-http-and-the-mock-web-server-for-http.adoc[002] for the HTTP test style that PLAN-V2-93 superseded.
+link:002-cui-http-and-the-mock-web-server-for-http.adoc[002] for the HTTP test style that PLAN-V2-93 superseded. The
+amendment of 2026-12-02 is PLAN-V2-228 (the six modules that carry the mock web server dependency, and the static
+answers that stay in `Routing`).

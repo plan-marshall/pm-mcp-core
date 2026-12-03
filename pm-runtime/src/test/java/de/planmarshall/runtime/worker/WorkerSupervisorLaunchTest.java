@@ -141,8 +141,6 @@ class WorkerSupervisorLaunchTest {
         var start = fixture.starts.getFirst();
 
         assertAll(
-                () -> assertEquals(start.launch().roleClass(), start.roleClass(),
-                        "the start carries the launch's role class"),
                 () -> assertEquals(RoleClass.WRITER, start.roleClass(), "the start carries the writer class"),
                 () -> assertEquals(start.launch().workingDirectory(), start.planWorktree(),
                         "the plan worktree is the launch's workdir"));

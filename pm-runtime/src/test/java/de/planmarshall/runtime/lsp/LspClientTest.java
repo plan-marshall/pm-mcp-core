@@ -49,12 +49,19 @@ class LspClientTest {
     private static final Duration TIMEOUT = Duration.ofSeconds(30);
 
     /**
-     * The bound of the tests that wait it out: a request that never answers, a server that ignores {@code exit} and a
-     * server that dies before {@code initialize}. It also bounds {@code initialize}, which the fixture JVM answers in
+     * The bound of the instance this class starts: it bounds {@code initialize}, the request that never answers and
+     * the two shutdown waits of the server that ignores {@code exit} (one for the exit, one after {@code destroy()});
+     * a server that dies before {@code initialize} reaches it
+     * only as the process exits. The fixture JVM answers the initialize await in
      * 0.3 s to 0.5 s on an idle host and in up to about 1.3 s under load; on a host that runs the module's whole suite
      * beside the build daemon a fixture JVM has been observed taking 2.0 s to 2.7 s, which a 2 s bound failed at the
      * start rather than at the assertion. The bound is therefore 5 s: wide enough for that start, and still a bound the
      * assertions below it demonstrate.
+     * <p>
+     * One bound serves both roles, the initialize await and the waited request, because {@code LspClient.start} takes
+     * one timeout for the whole instance (initialize, every request and the shutdown of {@code close}). That is the
+     * client's contract, and a second bound would be a production change no test needs: the 5 s is a bound both roles
+     * satisfy, and the two tests assert the refusal {@code Kind.TIMEOUT} and the terminated process, not the value.
      */
     private static final Duration WAITED_BOUND = Duration.ofSeconds(5);
 
