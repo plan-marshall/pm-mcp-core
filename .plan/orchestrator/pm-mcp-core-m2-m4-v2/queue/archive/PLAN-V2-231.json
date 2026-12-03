@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-V2-231",
+  "slug": "runtime-schema-files-without-a-reader",
+  "workstream": "WS-12",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "v2-231-runtime-schema-files-without-a-reader",
+  "pr": "716",
+  "landing": "landings/PLAN-V2-231.md",
+  "seq": 219
+}
