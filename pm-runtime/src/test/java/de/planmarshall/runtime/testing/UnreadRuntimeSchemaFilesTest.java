@@ -210,7 +210,7 @@ class UnreadRuntimeSchemaFilesTest {
     }
 
     @Test
-    @DisplayName("no unread file is named by any test class")
+    @DisplayName("no unread file is named by any other test class")
     void unreadFilesAreNamedByNoTestClass() throws Exception {
         var sources = testSources();
 
@@ -218,7 +218,7 @@ class UnreadRuntimeSchemaFilesTest {
                 .filter(resource -> occursIn(sources, fileName(resource)))
                 .collect(toCollection(TreeSet::new));
 
-        assertEquals(Set.of(), named, "an unread file should occur in no test class");
+        assertEquals(Set.of(), named, "an unread file should occur in no other test class");
     }
 
     @Test
