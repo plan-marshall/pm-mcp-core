@@ -46,9 +46,10 @@ answers.
   operator's decision of 2026-11-28), so `pm-runtime`, which depends on the foundation alone, reaches the same helper as
   the provider modules.
 * **Amended 2026-12-02 (PLAN-V2-228).** The two classes whose routing is a path rule rather than an answer keyed on
-  method and full target keep their own `ModuleDispatcherElement`: `GitHubCiProviderTest` answers by the encoded path
-  prefix and `GitLabCiProviderTest` by the exact encoded path, both ignoring the query and falling through to the static
-  configuration for every other path — a keying `Routing` (method and full target, exact) does not express.
+  method and full target keep their own `ModuleDispatcherElement`: `GitHubCiProviderTest` answers the repository path by
+  exact equality and the issue and pull-request paths by prefix, and `GitLabCiProviderTest` answers by the exact encoded
+  path; both ignore the query and fall through to the static configuration for every other path — a keying `Routing`
+  (method and full target, exact) does not express.
 * The base URI of the server comes from the injected `URIBuilder`.
 * No test class implements `mockwebserver3.Dispatcher`, and none calls `server.setDispatcher(...)`.
 * Kept from ADR 002: every HTTP call goes through `cui-http`, pinned by the guard test `sendsThroughCuiHttp` in `HttpClientTest`; cross-origin tests address the one mock web server as the literal of the address it bound (`127.0.0.1` or `[::1]`) and as `localhost`, two origins on one machine.
@@ -79,9 +80,9 @@ passing on a catch-all route.
   `pm-provider-http:tests` keeps its generator-only contents rule; the routing helper is not a generator and does not
   join it.
 * **Amended 2026-12-02 (PLAN-V2-228).** The two classes that keep their own dispatcher are named: `GitHubCiProviderTest`
-  answers by the encoded path prefix and `GitLabCiProviderTest` by the exact encoded path, both ignoring the query and
-  falling through to the static configuration for every other path, which a keying on method and full target does not
-  express.
+  answers the repository path by exact equality and the issue and pull-request paths by prefix, and `GitLabCiProviderTest`
+  answers by the exact encoded path; both ignore the query and fall through to the static configuration for every other
+  path, which a keying on method and full target does not express.
 
 == Source
 
