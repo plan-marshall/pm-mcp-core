@@ -45,6 +45,13 @@ start lock is held, and no worker call takes it.
 * The three release sites pass the generation id: `WorkerEnding.end` releases the turn of the generation it ends,
   `SupervisorCalls.firstCall` releases the turn of the generation that called, and the supervisor's refused-spawn path
   releases the turn of the generation it refused.
+* The spacing's clock is injectable: the production constructors keep `System::nanoTime`, and the package-private
+  `HarnessStartSpacing(Duration, LongSupplier)` lets a test advance time instead of waiting against the real bound. The
+  wait re-reads the clock at most every 25 ms.
+* The registration must not throw: it builds the generation from the launch, the request and the job id the start already
+  holds. A throw after the spawn leaves the started worker running with its model slot held until its process ends and
+  registers no generation; the settling `finally` records no `Started` outcome and therefore declines the probe the
+  running worker owns.
 
 The lock order is: the start lock and the calls monitor are the outer locks; a thread holding either takes the
 supervisor's registry monitor, and under it the start-failure guard's monitor and the job runtime's start path; the
