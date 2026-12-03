@@ -330,15 +330,16 @@ class AwaitingBoundsCheckTest {
             var awaitingRegistry = new PrimitiveRegistry(
                     List.of(awaiting(AwaitedEvent.JOB_SETTLED, "test.start-job")));
             var table = new AwaitingBoundsTable(List.of(
-                    row(usedGroup, Set.of(AwaitedEvent.JOB_SETTLED), List.of(new AwaitingBound(BoundSource.JOB_BUDGET))),
+                    row(usedGroup, Set.of(AwaitedEvent.TASK_SETTLED), List.of(new AwaitingBound(BoundSource.JOB_BUDGET))),
                     row(firstSpare, Set.of(AwaitedEvent.TIME), List.of()),
                     row(secondSpare, Set.of(AwaitedEvent.TIME), List.of())));
 
             var violations = AwaitingBoundsCheck.check(awaitingRegistry, table, Map.of("test.start-job", usedGroup));
 
-            assertEquals(List.of(new BoundViolation(firstSpare, Reason.ROW_WITHOUT_SOURCE),
+            assertEquals(List.of(new BoundViolation("test.start-job", Reason.EVENT_OUTSIDE_ROW),
+                    new BoundViolation(firstSpare, Reason.ROW_WITHOUT_SOURCE),
                     new BoundViolation(secondSpare, Reason.ROW_WITHOUT_SOURCE)), violations,
-                    "the spare rows follow the registry in row order");
+                    "the registry violation precedes the spare rows");
         }
 
         @Test
