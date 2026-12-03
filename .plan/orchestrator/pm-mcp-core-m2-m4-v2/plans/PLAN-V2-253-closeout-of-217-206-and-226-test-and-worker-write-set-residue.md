@@ -46,7 +46,7 @@ All references are read at `d78e883b` (`origin/main` after #703) and re-read at 
 
 Part B (deliverables 5 to 7): All references are read at `9f26cdea` (`origin/main` after #710) and re-read at the head of `main` before editing; drop what a merge since then settled (PLAN-V2-245 and 246 edit `pm-runtime/start`, `StalledScopeDetector` among them) and name the commit.
 
-Part B (deliverables 8 to 10): All references are read at `de590ba5` (`origin/main` after #707) and re-read at the head of `main` before editing; drop what a merge since then settled (PLAN-V2-252 and 246 also edit `pm-runtime/job` and `start` and are staged) and name the commit.
+Part B (deliverables 8 to 10): All references are read at `de590ba5` (`origin/main` after #707) and re-read at the head of `main` before editing; drop what a merge since then settled (PLAN-V2-260 also edits `pm-runtime/job` and `start` and are staged) and name the commit.
 
 1. **The pinned and unpinned refusals (D6 of PLAN-V2-217).** (a) `RunningJob(latest)` exists (`SubprocessJobRunner.java:1910`, `Objects.requireNonNull(latest, "latest")`) and is pinned since PLAN-V2-158 B by `SubprocessJobRunnerTest.refusesMissingRecord` (`:1790`): run the scratch mutation that removes the `requireNonNull`, record the failing run (a log id) and say in the landing message that the lane's "does not exist" was a search of `pm-core` and `pm-workflow` only. (b) The `OutlineCodec` document-level undeclared-member refusal (`pm-core/src/main/java/de/planmarshall/core/store/OutlineCodec.java`) and the `RoleAssignmentValue` model-length refusal (`pm-core/src/main/java/de/planmarshall/core/config/RoleAssignmentValue.java`): read both at the head, run the mutation that removes each refusal over the `pm-core` suite (the lane says both passed), and add the test that fails on it, asserting the reason and not only the type. (c) `DerivedFactStoreLockTest` `planLockAndConcurrentRefresh` (the `LOCK_ORDER_VIOLATION` half): run once with the lock order broken so the run fails at the assertion and not at the leaf's own lock acquisition, record the failing run; if the assertion cannot be reached by that mutation, say why in the landing message and pin the violation by a cell that can. (d) `LockHolderProcess.modeOf` is pinned (`FileLockManagerTwoProcessIT.java:378-389`) but `main()` is not and the cell runs only under `-Pintegration-tests`: a cell of the default `verify` pins `modeOf` (the helper is package-private in the test tree), and the IT keeps the process-level case.
    - Skills: pm-dev-java:junit-core, pm-dev-java:java-core
@@ -200,13 +200,13 @@ All lines read at `origin/main` `de590ba5` on 2026-12-03 (the leaf's reading; th
 **Part B (from PLAN-V2-249).**
 
 - Depends on: none (PLAN-V2-206 is merged, #710).
-- Overlaps with: the gate decides against the in-flight plans at emit. `StalledScopeDetector` is named by the closeout PLAN-V2-246 (stall clocks) and `CLAUDE.md` by PLAN-V2-248; whichever merges second re-reads its lines.
+- Overlaps with: the gate decides against the in-flight plans at emit. `StalledScopeDetector` is named by the closeout PLAN-V2-260 (stall clocks) and `CLAUDE.md` by PLAN-V2-248; whichever merges second re-reads its lines.
 - Adjacent to: PLAN-V2-125 and PLAN-V2-126 (convert the remaining hand-written doubles), Part A of this plan (the test residue of 217).
 
 **Part B (from PLAN-V2-247).**
 
 - Depends on: none (PLAN-V2-226 is merged, #707).
-- Overlaps with: the gate decides against the in-flight plans at emit. `SubprocessJobRunner` is also edited by the closeouts PLAN-V2-252 (slot release) and PLAN-V2-246 (stall clocks); whichever merges second re-reads its lines.
+- Overlaps with: the gate decides against the in-flight plans at emit. `SubprocessJobRunner` is also edited by the closeout PLAN-V2-260 (slot release, stall clocks); whichever merges second re-reads its lines.
 - Adjacent to: owner-register E28 (the assembly creates the writer's `TMPDIR`).
 
 ## Hand-Off Command
