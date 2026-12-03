@@ -1832,8 +1832,9 @@ class PlanInstanceComposerTest {
             var expected = Set.of(CompositionEvent.WAIVER, CompositionEvent.REPLAN, CompositionEvent.PLAN,
                     CompositionEvent.EMPTY_HARVEST, CompositionEvent.FALLBACK, CompositionEvent.OUTLINE,
                     CompositionEvent.REALIZED);
+            var actual = PlanInstanceComposer.LANDING_IMMUNE;
 
-            assertEquals(expected, PlanInstanceComposer.LANDING_IMMUNE, "the immune set is the recorded decision");
+            assertEquals(expected, actual, "the immune set is the recorded decision");
         }
     }
 
