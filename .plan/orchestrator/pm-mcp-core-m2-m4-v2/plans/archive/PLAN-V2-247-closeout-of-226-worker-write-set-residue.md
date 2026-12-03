@@ -26,7 +26,7 @@ PLAN-V2-226 stated the temp exception in every passage its sweep found and made 
 
 ## Deliverables
 
-All references are read at `de590ba5` (`origin/main` after #707) and re-read at the head of `main` before editing; drop what a merge since then settled (PLAN-V2-245 and 246 also edit `pm-runtime/job` and `start` and are staged) and name the commit.
+All references are read at `de590ba5` (`origin/main` after #707) and re-read at the head of `main` before editing; drop what a merge since then settled (PLAN-V2-252 and 246 also edit `pm-runtime/job` and `start` and are staged) and name the commit.
 
 1. **The sentences the sweep missed, and the Javadoc that describes the caller.** (a) `doc/specification/workflow-dsl/05-primitives.adoc:81` ("under confinement the worker's write set holds only its plan worktree and `.marshall/local/temp/`") omits the `write_paths` entries inside the root that `02-confinement-and-environment.adoc:18`, `02-planning-lanes-phases-3-4.adoc:241` and `06-reusable-sub-workflows.adoc` now state; `doc/specification/state-catalogue/01-conventions-generic-conditions.adoc:240` ("Under confinement a worker cannot write the main checkout, so neither check reads it") is the absolute claim `02-confinement-and-environment.adoc:18` carried before #707; `doc/implementation-watch/phase-workflows.adoc:225` ("a `writer` worker's write to the main checkout is refused by its write set") has the same shape. Run the sweep again with the patterns `cannot write the main checkout`, `refused by its write`, `holds only its plan worktree`, `write set` beside `main checkout`, record the patterns and the hit count with an outcome per hit, and correct each sentence that gives the main checkout to no worker without the `write_paths` exception. (b) The Javadoc of `JobConfinementComposer.forJob` says a probe "composes its own set (`forProbe`) and does not reach this method"; the method still has a `case PROBE` branch (`JobConfinementComposer.java:235-238`) that no caller reaches (`SubprocessJobRunner.java:625` and `:1031` never pass the probe kind). Either the branch goes and the method refuses a probe kind with an `IllegalArgumentException` that names `forProbe`, or the Javadoc says the branch exists for the kind switch and is unreached; the outline names which, and a cell pins the choice.
    - Skills: pm-documents:ref-asciidoc, pm-dev-java:javadoc, pm-dev-java:java-core
@@ -77,7 +77,7 @@ All lines read at `origin/main` `de590ba5` on 2026-12-03 (the leaf's reading; th
 ## Dependencies and Sequencing
 
 - Depends on: none (PLAN-V2-226 is merged, #707).
-- Overlaps with: the gate decides against the in-flight plans at emit. `SubprocessJobRunner` is also edited by the closeouts PLAN-V2-245 (slot release) and PLAN-V2-246 (stall clocks); whichever merges second re-reads its lines.
+- Overlaps with: the gate decides against the in-flight plans at emit. `SubprocessJobRunner` is also edited by the closeouts PLAN-V2-252 (slot release) and PLAN-V2-246 (stall clocks); whichever merges second re-reads its lines.
 - Adjacent to: owner-register E28 (the assembly creates the writer's `TMPDIR`).
 
 ## Hand-Off Command

@@ -77,7 +77,7 @@ All lines read at `origin/main` `b5c964c3` on 2026-12-03 (the leaf's reading; th
 ## Dependencies and Sequencing
 
 - Depends on: none (PLAN-V2-228 is merged, #708).
-- Overlaps with: the gate decides against the in-flight plans at emit. `CLAUDE.md` is also edited by PLAN-V2-249 (the Lombok statement), and `doc/adr/README.adoc` by every plan that adds an ADR; whichever merges second re-reads its lines.
+- Overlaps with: the gate decides against the in-flight plans at emit. `CLAUDE.md` is also edited by PLAN-V2-253 (the Lombok statement), and `doc/adr/README.adoc` by every plan that adds an ADR; whichever merges second re-reads its lines.
 - Adjacent to: PLAN-V2-125 (consumes the routing helper).
 
 ## Hand-Off Command
