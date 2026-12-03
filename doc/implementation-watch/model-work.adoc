@@ -172,7 +172,7 @@ although a later task is free: the worker waits idle while work is ready.
 Guard:: Scenario test over one role's queue: the first is a `writer` task whose plan holds another leased `writer` task,
 the second is of a paused plan, the third in another working directory, the fourth free; a warm caller is answered
 with the fourth, and the three stay `queued` in order; control: once the barring lease is released, the next wait is
-answered with the first.
+answered with the first. A queue whose barred tasks exceed one scan's batch still offers the free task behind them.
 Source:: Repository analysis `beads` of plan-marshall-documentation.
 
 [#PM-WATCH-DISP-62]
