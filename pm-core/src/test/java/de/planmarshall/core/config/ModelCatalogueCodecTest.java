@@ -47,14 +47,18 @@ class ModelCatalogueCodecTest {
 
     private Path file;
 
-    private final String harness = "h-" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
-    private final String model = "m-" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
-    private final long revision = Generators.longs(1, 1_000_000).next();
-    private final Instant recordedAt = Instant.ofEpochSecond(
-            Generators.longs(1_600_000_000L, 1_900_000_000L).next());
+    private String harness;
+    private String model;
+    private long revision;
+    private Instant recordedAt;
 
     @BeforeEach
     void createFile() {
+        harness = "h-" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+        model = "m-" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+        revision = Generators.longs(1, 1_000_000).next();
+        recordedAt = Instant.ofEpochSecond(
+                Generators.longs(1_600_000_000L, 1_900_000_000L).next());
         file = base.resolve("model-catalogue.json");
     }
 
