@@ -82,7 +82,7 @@ class GitHubClientTest {
         return routing.dispatcher("/", HttpMethodMapper.GET, HttpMethodMapper.POST);
     }
 
-    /** @return the requests the routing answered, in arrival order */
+    /** @return the requests the routing saw, in arrival order */
     private List<RecordedRequest> requests() {
         return routing.requests();
     }
