@@ -33,8 +33,8 @@ import de.planmarshall.core.spi.BoundViolation.Reason;
  * A row's own shape is checked once per group however many primitives share it, so one row without a source is one
  * violation. Every row of the table is checked, whether a registered primitive uses it or not: a well-formed row no
  * primitive uses stays no violation, and the rows the registry does not use are checked after the registry's
- * primitives, in the order the rows were passed. The check is the one the assembly runs over its registered
- * primitives; what it does not do is know the rows themselves — those are the assembly's declaration.
+ * primitives, in the order the rows were passed. The check is the one the assembly owes as a registry test over its
+ * registered primitives; what it does not do is know the rows themselves — those are the assembly's declaration.
  *
  * @since 0.1
  */
