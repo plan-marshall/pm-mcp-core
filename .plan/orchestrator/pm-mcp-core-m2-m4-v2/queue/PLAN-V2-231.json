@@ -2,7 +2,7 @@
   "id": "PLAN-V2-231",
   "slug": "runtime-schema-files-without-a-reader",
   "workstream": "WS-12",
-  "status": "staged",
+  "status": "running",
   "lane": "runbook",
   "plan_marshall_plan_id": "",
   "pr": "",
