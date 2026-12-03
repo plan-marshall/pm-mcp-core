@@ -108,6 +108,7 @@ class RoutingTest {
         routing.on("GET", target, Routing.json(200, "{}"));
         var dispatcher = routing.dispatcher("/", HttpMethodMapper.GET);
 
+        // the suffix is the contract: a target the routing never primed
         assertTrue(dispatcher.handleGet(request("GET", target + "-other", "")).isEmpty(),
                 "another target gets no answer");
     }
@@ -213,7 +214,7 @@ class RoutingTest {
 
     @ParameterizedTest(name = "serves {0} through the library's method dispatch")
     @EnumSource(value = HttpMethodMapper.class, names = {"GET", "POST", "PUT", "DELETE"})
-    @DisplayName("serves the four methods through the dispatcher the library builds")
+    @DisplayName("serves the four methods through the library's method mapping")
     void servesTheFourMethods(HttpMethodMapper method) {
         var routing = new Routing();
         var target = "/" + word();

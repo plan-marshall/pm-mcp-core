@@ -64,8 +64,8 @@ public final class Routing {
     /**
      * Primes a branch that answers the requests of the given method and target once the queued answers of that key are
      * consumed, deciding from the request itself. A queued answer primed for the same method and target is served
-     * first, one per request; the branch answers every later request, so the queue empties before the branch answers. A
-     * second branch for the same method and target replaces the first.
+     * first, one per request; the branch answers every request for which no queued answer remains. A second branch for
+     * the same method and target replaces the first.
      *
      * @param method the HTTP method the request must carry, for example {@code POST}
      * @param target the request target the request must carry, the path with its query
