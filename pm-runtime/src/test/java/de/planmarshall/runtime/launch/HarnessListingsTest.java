@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.Function;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -44,71 +45,83 @@ import de.planmarshall.runtime.launch.HarnessEnrolment.UsageSource;
 @DisplayName("Harness list from the enrolments")
 class HarnessListingsTest {
 
-    private static final String AAA_ID = "h-aaa" + Generators.letterStrings(2, 4).next().toLowerCase(Locale.ROOT);
-    private static final String BBB_ID = "h-bbb" + Generators.letterStrings(2, 4).next().toLowerCase(Locale.ROOT);
-    private static final String HINT = "install " + Generators.letterStrings(4, 8).next();
-    private static final String VERSION = Generators.integers(1, 9).next() + ".0.0";
-    private static final String OTHER_VERSION = VERSION + "-other";
-    private static final String ORPHAN_ID = "h-zzz" + Generators.letterStrings(2, 4).next().toLowerCase(Locale.ROOT);
-    private static final String MODEL = Generators.letterStrings(5, 12).next();
-    private static final Long START_TOKENS = Generators.longs(1_000, 9_000).next();
+    private String aaaId;
+    private String bbbId;
+    private String hint;
+    private String version;
+    private String otherVersion;
+    private String orphanId;
+    private String model;
+    private Long startTokens;
+
+    @BeforeEach
+    void draw() {
+        aaaId = "h-aaa" + Generators.letterStrings(2, 4).next().toLowerCase(Locale.ROOT);
+        bbbId = "h-bbb" + Generators.letterStrings(2, 4).next().toLowerCase(Locale.ROOT);
+        hint = "install " + Generators.letterStrings(4, 8).next();
+        version = Generators.integers(1, 9).next() + ".0.0";
+        otherVersion = version + "-other";
+        orphanId = "h-zzz" + Generators.letterStrings(2, 4).next().toLowerCase(Locale.ROOT);
+        model = Generators.letterStrings(5, 12).next();
+        startTokens = Generators.longs(1_000, 9_000).next();
+    }
 
     @Test
     @DisplayName("the enrolment's report becomes the row's coverage")
     void enrolmentReportBecomesTheRowsCoverage() {
-        var list = HarnessListings.of(scan(), Map.of(AAA_ID, enrolment(VERSION, complete())), false);
+        var list = HarnessListings.of(scan(), Map.of(aaaId, enrolment(version, complete())), false);
 
         assertAll(
-                () -> assertEquals(HarnessUsageCoverage.Status.COMPLETE, row(list, AAA_ID).usage().status(),
+                () -> assertEquals(HarnessUsageCoverage.Status.COMPLETE, row(list, aaaId).usage().status(),
                         "The verified harness shows its recorded coverage"),
-                () -> assertEquals(List.of(new ProfileStages.StartContext("writer", MODEL, START_TOKENS)),
-                        row(list, AAA_ID).usage().startContext(), "The start context crosses over"),
-                () -> assertEquals(HarnessUsageCoverage.Status.NOT_REPORTED, row(list, BBB_ID).usage().status(),
+                () -> assertEquals(List.of(new ProfileStages.StartContext("writer", model, startTokens)),
+                        row(list, aaaId).usage().startContext(), "The start context crosses over"),
+                () -> assertEquals(HarnessUsageCoverage.Status.NOT_REPORTED, row(list, bbbId).usage().status(),
                         "A harness without an enrolment is not reported"));
     }
 
     @Test
     @DisplayName("a partial report names the missing figure in the schema's vocabulary")
     void partialReportNamesTheMissingFigure() {
-        var list = HarnessListings.of(scan(), Map.of(AAA_ID, enrolment(VERSION, partial("input_tokens"))), false);
+        var list = HarnessListings.of(scan(), Map.of(aaaId, enrolment(version, partial("input_tokens"))), false);
 
-        assertEquals(List.of("input_tokens"), row(list, AAA_ID).usage().missingFigures(),
+        assertEquals(List.of("input_tokens"), row(list, aaaId).usage().missingFigures(),
                 "The store's figure name is mapped back to the profile's");
     }
 
     @Test
     @DisplayName("a coverage recorded for another version is not shown")
     void coverageOfAnotherVersionIsNotShown() {
-        var list = HarnessListings.of(scan(), Map.of(AAA_ID, enrolment(OTHER_VERSION, complete())), false);
+        var list = HarnessListings.of(scan(), Map.of(aaaId, enrolment(otherVersion, complete())), false);
 
-        assertEquals(HarnessUsageCoverage.Status.NOT_REPORTED, row(list, AAA_ID).usage().status(),
+        assertEquals(HarnessUsageCoverage.Status.NOT_REPORTED, row(list, aaaId).usage().status(),
                 "The other version's coverage is not shown");
     }
 
     @Test
     @DisplayName("an enrolled harness the scan did not find is shown as missing")
     void enrolledHarnessMissingFromTheScanIsShown() {
-        var list = HarnessListings.of(scan(), Map.of(ORPHAN_ID, orphan()), false);
-        var orphan = list.entries().stream().filter(entry -> ORPHAN_ID.equals(entry.harnessId())).findFirst();
+        var list = HarnessListings.of(scan(), Map.of(orphanId, orphan()), false);
+        var orphan = list.entries().stream().filter(entry -> orphanId.equals(entry.harnessId())).findFirst();
 
         assertAll(
                 () -> assertTrue(orphan.isPresent(), "The enrolled harness stays in the list"),
                 () -> assertFalse(orphan.orElseThrow().selectable(), "A harness nothing found is never selectable"),
-                () -> assertEquals(VERSION, orphan.orElseThrow().version(), "The row keeps the enrolled version"));
+                () -> assertEquals(version, orphan.orElseThrow().version(), "The row keeps the enrolled version"));
     }
 
     @Test
     @DisplayName("a missing row keeps the scan's harness-id order")
     void missingRowKeepsTheOrder() {
-        var list = HarnessListings.of(scanMissing(AAA_ID), Map.of(AAA_ID, enrolment(VERSION, complete())), false);
+        var list = HarnessListings.of(scanMissing(aaaId), Map.of(aaaId, enrolment(version, complete())), false);
 
-        assertEquals(List.of(AAA_ID, BBB_ID), list.harnessIds(), "the rows stay in harness-id order");
+        assertEquals(List.of(aaaId, bbbId), list.harnessIds(), "the rows stay in harness-id order");
     }
 
     @Test
     @DisplayName("an unreadable store shows the refusal at every row")
     void unreadableStoreShowsTheRefusalAtEveryRow() {
-        var list = HarnessListings.of(scan(), Map.of(AAA_ID, enrolment(VERSION, complete())), true);
+        var list = HarnessListings.of(scan(), Map.of(aaaId, enrolment(version, complete())), true);
 
         assertTrue(list.entries().stream().allMatch(entry -> entry.usage().unreadableStore()),
                 "Every row shows the store refusal");
@@ -117,10 +130,10 @@ class HarnessListingsTest {
     @Test
     @DisplayName("an accepted self-update drops the report measured on the old build")
     void selfUpdateDropsTheOldReport() {
-        var updated = enrolment(VERSION, complete())
-                .updated(OTHER_VERSION, "1".repeat(64), Instant.parse("2026-11-13T11:00:00Z"));
-        var list = HarnessListings.of(scan(OTHER_VERSION), Map.of(AAA_ID, updated), false);
-        var status = row(list, AAA_ID).usage().status();
+        var updated = enrolment(version, complete())
+                .updated(otherVersion, "1".repeat(64), Instant.parse("2026-11-13T11:00:00Z"));
+        var list = HarnessListings.of(scan(otherVersion), Map.of(aaaId, updated), false);
+        var status = row(list, aaaId).usage().status();
 
         assertEquals(HarnessUsageCoverage.Status.NOT_REPORTED, status,
                 "The new build shows no report of the old one");
@@ -129,12 +142,12 @@ class HarnessListingsTest {
     @Test
     @DisplayName("an enrolled harness whose executable is no longer found is shown as missing")
     void enrolledHarnessNoLongerFoundIsShownAsMissing() {
-        var list = HarnessListings.of(scanMissing(AAA_ID), Map.of(AAA_ID, enrolment(VERSION, complete())), false);
-        var rows = list.entries().stream().filter(entry -> AAA_ID.equals(entry.harnessId())).toList();
+        var list = HarnessListings.of(scanMissing(aaaId), Map.of(aaaId, enrolment(version, complete())), false);
+        var rows = list.entries().stream().filter(entry -> aaaId.equals(entry.harnessId())).toList();
 
         assertAll(
                 () -> assertEquals(1, rows.size(), "The enrolled harness takes exactly one row"),
-                () -> assertEquals(VERSION, rows.getFirst().version(), "The row keeps the enrolled version"),
+                () -> assertEquals(version, rows.getFirst().version(), "The row keeps the enrolled version"),
                 () -> assertFalse(rows.getFirst().selectable(), "A harness no longer found is not selectable"),
                 () -> assertEquals("install the harness again, or remove its enrolment",
                         rows.getFirst().installHint(), "The row offers the removal"));
@@ -150,40 +163,40 @@ class HarnessListingsTest {
     @Test
     @DisplayName("a report whose every figure is missing reads as not_reported")
     void everyFigureMissingReadsAsNotReported() {
-        var list = HarnessListings.of(scan(), Map.of(AAA_ID, enrolment(VERSION, partialEveryFigure())), false);
+        var list = HarnessListings.of(scan(), Map.of(aaaId, enrolment(version, partialEveryFigure())), false);
 
-        assertEquals(HarnessUsageCoverage.Status.NOT_REPORTED, row(list, AAA_ID).usage().status(),
+        assertEquals(HarnessUsageCoverage.Status.NOT_REPORTED, row(list, aaaId).usage().status(),
                 "A report that names nothing is not reported");
     }
 
     @Test
     @DisplayName("an accepted self-update keeps a declared report and drops only a verified one")
     void selfUpdateKeepsTheDeclaredReport() {
-        var updated = enrolment(VERSION, declared())
-                .updated(OTHER_VERSION, "1".repeat(64), Instant.parse("2026-11-13T11:00:00Z"));
-        var list = HarnessListings.of(scan(OTHER_VERSION), Map.of(AAA_ID, updated), false);
+        var updated = enrolment(version, declared())
+                .updated(otherVersion, "1".repeat(64), Instant.parse("2026-11-13T11:00:00Z"));
+        var list = HarnessListings.of(scan(otherVersion), Map.of(aaaId, updated), false);
 
-        assertEquals(HarnessUsageCoverage.Status.COMPLETE, row(list, AAA_ID).usage().status(),
+        assertEquals(HarnessUsageCoverage.Status.COMPLETE, row(list, aaaId).usage().status(),
                 "The profile's own declaration survives the new build");
     }
 
-    private static HarnessListEntry row(HarnessList list, String harnessId) {
+    private HarnessListEntry row(HarnessList list, String harnessId) {
         return list.entries().stream().filter(entry -> entry.harnessId().equals(harnessId)).findFirst().orElseThrow();
     }
 
-    private static HarnessScan scan() {
-        return scan(VERSION);
+    private HarnessScan scan() {
+        return scan(version);
     }
 
-    private static HarnessScan scan(String version) {
-        return new HarnessScan(List.of(candidate(AAA_ID, version), candidate(BBB_ID, version)));
+    private HarnessScan scan(String version) {
+        return new HarnessScan(List.of(candidate(aaaId, version), candidate(bbbId, version)));
     }
 
-    private static HarnessScan scanMissing(String harnessId) {
-        return new HarnessScan(List.of(notFoundCandidate(harnessId), candidate(BBB_ID, VERSION)));
+    private HarnessScan scanMissing(String harnessId) {
+        return new HarnessScan(List.of(notFoundCandidate(harnessId), candidate(bbbId, version)));
     }
 
-    private static HarnessCandidate notFoundCandidate(String harnessId) {
+    private HarnessCandidate notFoundCandidate(String harnessId) {
         return HarnessCandidate.builder()
                 .harnessId(harnessId)
                 .displayName("Harness " + harnessId)
@@ -192,11 +205,11 @@ class HarnessListingsTest {
                 .executablePath(null)
                 .supported(false)
                 .workerEligible(false)
-                .installHint(HINT)
+                .installHint(hint)
                 .build();
     }
 
-    private static HarnessCandidate candidate(String harnessId, String version) {
+    private HarnessCandidate candidate(String harnessId, String version) {
         return HarnessCandidate.builder()
                 .harnessId(harnessId)
                 .displayName("Harness " + harnessId)
@@ -205,19 +218,19 @@ class HarnessListingsTest {
                 .executablePath("/opt/" + harnessId + "/bin/run")
                 .supported(true)
                 .workerEligible(true)
-                .installHint(HINT)
+                .installHint(hint)
                 .build();
     }
 
-    private static HarnessEnrolment enrolment(String version, UsageReport report) {
-        return enrolment(AAA_ID, version, report);
+    private HarnessEnrolment enrolment(String version, UsageReport report) {
+        return enrolment(aaaId, version, report);
     }
 
-    private static HarnessEnrolment orphan() {
-        return enrolment(ORPHAN_ID, VERSION, complete());
+    private HarnessEnrolment orphan() {
+        return enrolment(orphanId, version, complete());
     }
 
-    private static HarnessEnrolment enrolment(String harnessId, String version, UsageReport report) {
+    private HarnessEnrolment enrolment(String harnessId, String version, UsageReport report) {
         var now = Instant.parse("2026-11-13T10:00:00Z");
         return HarnessEnrolment.builder()
                 .harnessId(harnessId)
@@ -232,28 +245,28 @@ class HarnessListingsTest {
                 .build();
     }
 
-    private static UsageReport complete() {
+    private UsageReport complete() {
         return report(figure -> "reported");
     }
 
-    private static UsageReport partial(String missing) {
+    private UsageReport partial(String missing) {
         return report(figure -> figure.equals(missing) ? "missing" : "reported");
     }
 
-    private static UsageReport partialEveryFigure() {
+    private UsageReport partialEveryFigure() {
         return report(figure -> "missing");
     }
 
-    private static UsageReport declared() {
+    private UsageReport declared() {
         var figures = new LinkedHashMap<String, String>();
         ProfileStages.REPORT_FIGURES.forEach(figure -> figures.put(figure, "reported"));
         return UsageReport.of(UsageSource.DECLARED, figures, List.of());
     }
 
-    private static UsageReport report(Function<String, String> status) {
+    private UsageReport report(Function<String, String> status) {
         var figures = new LinkedHashMap<String, String>();
         ProfileStages.REPORT_FIGURES.forEach(figure -> figures.put(figure, status.apply(figure)));
         return UsageReport.of(UsageSource.VERIFIED, figures,
-                List.of(new UsageReport.StartContext("writer", MODEL, START_TOKENS)));
+                List.of(new UsageReport.StartContext("writer", model, startTokens)));
     }
 }

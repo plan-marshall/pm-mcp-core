@@ -76,7 +76,8 @@ class GitIdentityTest {
 
     private CommitInfo commit() {
         var result = git.commit(new CommitInput(repo, Generators.letterStrings(3, 30).next(), author, agent, List.of()));
-        assertEquals(GitOutcome.OK, result.outcome(), "the fixture commit is recorded");
+        assertAll(result.detail(),
+                () -> assertEquals(GitOutcome.OK, result.outcome(), "the fixture commit is recorded"));
         return result.value();
     }
 
@@ -224,6 +225,8 @@ class GitIdentityTest {
 
         var result = git.log(repo, initial.id(), 10);
 
-        assertEquals(GitOutcome.GIT_IDENTITY_AMBIGUOUS, result.outcome(), "a log of an ambiguous name is refused");
+        assertAll(result.detail(),
+                () -> assertEquals(GitOutcome.GIT_IDENTITY_AMBIGUOUS, result.outcome(),
+                        "a log of an ambiguous name is refused"));
     }
 }

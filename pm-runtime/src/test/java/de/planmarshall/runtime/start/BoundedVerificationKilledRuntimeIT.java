@@ -15,7 +15,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -40,7 +39,6 @@ import de.planmarshall.runtime.test.TestBases;
  * The modes and markers are the protocol with the child ({@link RuntimeChildProcess}); the token length is the
  * specified form of the token. The test holds no other data: the token itself is created by the startup.
  */
-@EnableGeneratorController
 @Timeout(value = 120, unit = TimeUnit.SECONDS)
 @DisplayName("Bounded verification with a killed runtime")
 class BoundedVerificationKilledRuntimeIT {

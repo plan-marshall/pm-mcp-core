@@ -12,7 +12,6 @@ package de.planmarshall.runtime.start;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -36,7 +35,6 @@ import de.planmarshall.runtime.test.TestBases;
  * The test holds no data of its own: the versions are the protocol with the child ({@link RuntimeChildProcess}), which
  * must record the same ones as this JVM, and the record line is the format of its file-backed sink.
  */
-@EnableGeneratorController
 @Timeout(value = 120, unit = TimeUnit.SECONDS)
 @DisplayName("Relay version-mismatch detection with a killed runtime")
 class RelayVersionCheckKilledRuntimeIT {

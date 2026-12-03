@@ -95,12 +95,12 @@ class CredentialStoreMoveResumeTest {
     private final SecureRandom random = new SecureRandom();
     private final List<AuditEvent> events = new ArrayList<>();
     private final InMemoryOsStore osStore = new InMemoryOsStore();
-    private final CredentialAccount github = CredentialAccount.global("token-" + name());
-    private final CredentialAccount sonar = CredentialAccount.project("project-" + name(), "token-" + name());
-    private final String githubSecret = secret();
-    private final String sonarSecret = secret();
-    private final Instant started = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 2_000_000_000L).next());
-    private final TransactionId transaction = transactionId();
+    private CredentialAccount github;
+    private CredentialAccount sonar;
+    private String githubSecret;
+    private String sonarSecret;
+    private Instant started;
+    private TransactionId transaction;
     private FileLockManager locks;
     private CredentialStoreChoice choice;
     private FileSecretStore fileStore;
@@ -126,6 +126,12 @@ class CredentialStoreMoveResumeTest {
 
     @BeforeEach
     void setUp() throws IOException {
+        github = CredentialAccount.global("token-" + name());
+        sonar = CredentialAccount.project("project-" + name(), "token-" + name());
+        githubSecret = secret();
+        sonarSecret = secret();
+        started = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 2_000_000_000L).next());
+        transaction = transactionId();
         // Contract literals: the directory names the runtime prescribes below the base
         stateDirectory = Files.createDirectories(base.resolve("state"));
         Files.createDirectories(new EnrolmentStore(base).directory());

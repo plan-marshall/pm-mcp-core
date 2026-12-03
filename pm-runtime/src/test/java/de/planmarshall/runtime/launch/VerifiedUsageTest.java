@@ -20,6 +20,7 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
 import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -38,13 +39,19 @@ import de.planmarshall.runtime.launch.HarnessEnrolment.UsageReport;
 @DisplayName("Verified usage handed to the enrolment")
 class VerifiedUsageTest {
 
-    private static final String MODEL = Generators.letterStrings(5, 12).next();
-    private static final Long START_TOKENS = Generators.longs(1_000, 9_000).next();
+    private String model;
+    private Long startTokens;
+
+    @BeforeEach
+    void draw() {
+        model = Generators.letterStrings(5, 12).next();
+        startTokens = Generators.longs(1_000, 9_000).next();
+    }
 
     @Test
     @DisplayName("the install path maps the stage figures and carries the start context")
     void installMapsFiguresAndStartContext() {
-        var context = new StartContext("writer", MODEL, START_TOKENS);
+        var context = new StartContext("writer", model, startTokens);
         var report = VerifiedUsage.install(List.of(result(UsageStatus.REPORTED, context),
                 result(UsageStatus.REPORTED, context), result(UsageStatus.REPORTED, context)));
 
@@ -52,7 +59,7 @@ class VerifiedUsageTest {
                 () -> assertEquals("reported", report.figures().get("input"), "the input figure is reported"),
                 () -> assertEquals("reported", report.figures().get("output"), "the output figure is reported"),
                 () -> assertFalse(report.figures().containsKey("cost_usd"), "the cost is never part of the report"),
-                () -> assertEquals(List.of(new UsageReport.StartContext("writer", MODEL, START_TOKENS)),
+                () -> assertEquals(List.of(new UsageReport.StartContext("writer", model, startTokens)),
                         report.startContext(), "the start context crosses the seam"),
                 () -> assertEquals(HarnessEnrolment.UsageSource.VERIFIED, report.source(),
                         "a verified report names its source"));
@@ -61,7 +68,7 @@ class VerifiedUsageTest {
     @Test
     @DisplayName("a single evaluation is not trusted yet")
     void singleEvaluationIsNotTrusted() {
-        var single = List.of(result(UsageStatus.REPORTED, new StartContext("writer", MODEL, START_TOKENS)));
+        var single = List.of(result(UsageStatus.REPORTED, new StartContext("writer", model, startTokens)));
 
         assertAll(
                 () -> assertFalse(VerifiedUsage.trusted(single), "One run trusts no figure"),
@@ -74,7 +81,7 @@ class VerifiedUsageTest {
     @Test
     @DisplayName("two agreeing evaluations make the figures trusted")
     void twoAgreeingEvaluationsAreTrusted() {
-        var context = new StartContext("writer", MODEL, START_TOKENS);
+        var context = new StartContext("writer", model, startTokens);
         var evaluations = List.of(result(UsageStatus.REPORTED, context), result(UsageStatus.REPORTED, context));
 
         assertAll(
@@ -86,8 +93,8 @@ class VerifiedUsageTest {
     @Test
     @DisplayName("two disagreeing evaluations leave the figures untrusted")
     void twoDisagreeingEvaluationsAreRefused() {
-        var evaluations = List.of(result(UsageStatus.REPORTED, new StartContext("writer", MODEL, START_TOKENS)),
-                result(UsageStatus.MISSING, new StartContext("writer", MODEL, START_TOKENS)));
+        var evaluations = List.of(result(UsageStatus.REPORTED, new StartContext("writer", model, startTokens)),
+                result(UsageStatus.MISSING, new StartContext("writer", model, startTokens)));
 
         assertAll(
                 () -> assertFalse(VerifiedUsage.trusted(evaluations), "Disagreeing runs trust no figure"),
@@ -100,8 +107,8 @@ class VerifiedUsageTest {
     @Test
     @DisplayName("a start context one run measured is not a repeated measurement")
     void startContextMustAgree() {
-        var evaluations = List.of(result(UsageStatus.REPORTED, new StartContext("writer", MODEL, START_TOKENS)),
-                result(UsageStatus.REPORTED, new StartContext("writer", MODEL, null)));
+        var evaluations = List.of(result(UsageStatus.REPORTED, new StartContext("writer", model, startTokens)),
+                result(UsageStatus.REPORTED, new StartContext("writer", model, null)));
 
         assertFalse(VerifiedUsage.trusted(evaluations), "A once-measured start context is not trusted");
     }

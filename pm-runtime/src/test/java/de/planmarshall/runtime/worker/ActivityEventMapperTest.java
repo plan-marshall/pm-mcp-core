@@ -33,8 +33,8 @@ import de.planmarshall.core.queue.ActivityEventMapping;
  * The runtime maps a line of a worker's output stream onto the closed activity kinds through the harness's pointers and
  * never keeps a tool result's content or a whole argument list (Client Profiles § What a Worker Does).
  * <p>
- * The text samples and the file path are generated; the pointer document, the event kinds, the tool names and the
- * measured usage numbers are the wire contract the mapper reads.
+ * The text samples, the file path, the tool names, the command and the argument value are generated; the pointer
+ * document, the event kinds and the measured usage numbers are the wire contract the mapper reads.
  */
 @EnableGeneratorController
 @DisplayName("Activity event mapper")

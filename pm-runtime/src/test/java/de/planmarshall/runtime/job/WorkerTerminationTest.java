@@ -20,6 +20,7 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -50,7 +51,12 @@ class WorkerTerminationTest {
 
     private static final Instant ENDED_AT = CONNECTED_AT.plusSeconds(60);
 
-    private final JobId jobId = new JobId(RuntimeGenerators.jobIds(JobId.Kind.LLM).next());
+    private JobId jobId;
+
+    @BeforeEach
+    void draw() {
+        jobId = new JobId(RuntimeGenerators.jobIds(JobId.Kind.LLM).next());
+    }
 
     @Test
     @DisplayName("a succeeded exit of a connected worker is a served task")

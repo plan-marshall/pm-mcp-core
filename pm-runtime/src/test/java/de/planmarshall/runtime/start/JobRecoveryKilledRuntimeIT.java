@@ -78,7 +78,7 @@ class JobRecoveryKilledRuntimeIT {
     /** Contract literal: the row of the outcome table of a job killed by a runtime restart. */
     private static final int KILLED_OUTCOME_ROW = 4;
 
-    private final Instant now = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 2_000_000_000L).next());
+    private Instant now;
     private final KilledRuntimeFixture fixture = new KilledRuntimeFixture();
     private final Capture<AuditEvent> auditEvents = newCapture(CaptureType.ALL);
     private final AuditSink auditSink = AuditSinkDoubles.capturing(auditEvents);
@@ -89,6 +89,7 @@ class JobRecoveryKilledRuntimeIT {
 
     @BeforeEach
     void createBase() throws IOException {
+        now = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 2_000_000_000L).next());
         // A fixture argument, the prefix of the base directory, not test data
         base = Files.createDirectory(TestBases.create("pmjr"));
         lockManager = new FileLockManager(auditSink);

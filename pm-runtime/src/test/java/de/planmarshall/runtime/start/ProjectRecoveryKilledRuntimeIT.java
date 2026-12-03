@@ -14,7 +14,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -36,7 +35,6 @@ import de.planmarshall.runtime.test.TestBases;
  * The test holds no data of its own: the mode, the marker and the recovered project are the protocol with the child
  * ({@link RuntimeChildProcess}).
  */
-@EnableGeneratorController
 @Timeout(value = 120, unit = TimeUnit.SECONDS)
 @DisplayName("Per-project recovery with a killed runtime")
 class ProjectRecoveryKilledRuntimeIT {

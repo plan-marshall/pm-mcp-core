@@ -114,7 +114,8 @@ class JGitCacheRepositoryTest {
         Files.writeString(root.resolve(CSV_PATH), csv, UTF_8);
         Files.writeString(root.resolve(POINTER_PATH), pointer, UTF_8);
         var committed = git.commit(new CommitInput(root, Generators.letterStrings(3, 30).next(), author, author, List.of()));
-        assertEquals(GitOutcome.OK, committed.outcome(), "the source repository's commit is made");
+        assertAll(committed.detail(),
+                () -> assertEquals(GitOutcome.OK, committed.outcome(), "the source repository's commit is made"));
         try (Git jgit = Git.open(root.toFile())) {
             var config = jgit.getRepository().getConfig();
             // the configuration key by which a remote serves any commit by its id
@@ -157,7 +158,7 @@ class JGitCacheRepositoryTest {
             var first = git.initCache(cache);
             var second = git.initCache(cache);
 
-            assertAll(
+            assertAll(first.detail(),
                     () -> assertEquals(GitOutcome.OK, first.outcome(), "the first initCache creates the cache"),
                     () -> assertEquals(first, second, "a second initCache returns the same result"),
                     () -> assertEquals(cache.toRealPath(), first.value(),
@@ -191,7 +192,9 @@ class JGitCacheRepositoryTest {
 
             var result = git.initCache(file.resolve("alpha.git"));
 
-            assertEquals(GitOutcome.FAILED, result.outcome(), "a cache below a regular file cannot be made");
+            assertAll(result.detail(),
+                    () -> assertEquals(GitOutcome.FAILED, result.outcome(),
+                            "a cache below a regular file cannot be made"));
         }
     }
 
@@ -212,7 +215,7 @@ class JGitCacheRepositoryTest {
             var file = read(commit, CSV_PATH);
             var lfs = read(commit, POINTER_PATH);
 
-            assertAll(
+            assertAll(fetched.detail(),
                     () -> assertEquals(GitOutcome.OK, fetched.outcome(), "the pinned commit is fetched by its id"),
                     () -> assertEquals(commit, fetched.value(), "the fetch returns the pinned commit id"),
                     () -> assertArrayEquals(csv.getBytes(UTF_8), file.value(),
@@ -229,7 +232,7 @@ class JGitCacheRepositoryTest {
 
             var again = fetch(url(), commit, RemotePolicy.localOnly());
 
-            assertAll(
+            assertAll(again.detail(),
                     () -> assertEquals(GitOutcome.OK, again.outcome(), "a cached commit needs no remote"),
                     () -> assertTrue(read(commit, CSV_PATH).isOk(), "the cached commit's file is readable"));
         }
@@ -239,7 +242,9 @@ class JGitCacheRepositoryTest {
         void unknownCommit() {
             var fetched = fetch(url(), commitId(), RemotePolicy.localOnly());
 
-            assertEquals(GitOutcome.UNKNOWN_REVISION, fetched.outcome(), "an unserved commit is an unknown revision");
+            assertAll(fetched.detail(),
+                    () -> assertEquals(GitOutcome.UNKNOWN_REVISION, fetched.outcome(),
+                            "an unserved commit is an unknown revision"));
         }
 
         @Test
@@ -247,7 +252,9 @@ class JGitCacheRepositoryTest {
         void abbreviatedCommit() {
             var fetched = fetch(url(), commit.substring(0, ABBREVIATED), RemotePolicy.localOnly());
 
-            assertEquals(GitOutcome.UNKNOWN_REVISION, fetched.outcome(), "an abbreviated id is an unknown revision");
+            assertAll(fetched.detail(),
+                    () -> assertEquals(GitOutcome.UNKNOWN_REVISION, fetched.outcome(),
+                            "an abbreviated id is an unknown revision"));
         }
 
         @Test
@@ -255,7 +262,9 @@ class JGitCacheRepositoryTest {
         void missingRemote() {
             var fetched = fetch(temp.resolve("gone").toUri().toString(), commit, RemotePolicy.localOnly());
 
-            assertEquals(GitOutcome.FAILED, fetched.outcome(), "a remote that does not answer is a failure");
+            assertAll(fetched.detail(),
+                    () -> assertEquals(GitOutcome.FAILED, fetched.outcome(),
+                            "a remote that does not answer is a failure"));
         }
 
         @Test
@@ -305,7 +314,9 @@ class JGitCacheRepositoryTest {
 
             var result = read(cached.name(), fileName);
 
-            assertEquals(GitOutcome.FAILED, result.outcome(), "a lost object is a failure, not a missing path");
+            assertAll(result.detail(),
+                    () -> assertEquals(GitOutcome.FAILED, result.outcome(),
+                            "a lost object is a failure, not a missing path"));
         }
 
         @Test
@@ -346,7 +357,7 @@ class JGitCacheRepositoryTest {
 
         var fetched = fetch(url, commit, policy);
 
-        assertAll(
+        assertAll(fetched.detail(),
                 () -> assertEquals(GitOutcome.REMOTE_ORIGIN_MISMATCH, fetched.outcome(),
                         "a remote outside the policy is refused"),
                 () -> assertEquals(GitOutcome.UNKNOWN_REVISION, read(commit, CSV_PATH).outcome(),

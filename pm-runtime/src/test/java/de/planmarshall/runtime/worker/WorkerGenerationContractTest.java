@@ -14,7 +14,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.cuioss.test.valueobjects.junit5.contracts.ShouldHandleObjectContracts;
 import java.io.Serializable;
@@ -76,8 +75,8 @@ class WorkerGenerationContractTest implements ShouldHandleObjectContracts<Worker
     @DisplayName("two snapshots of one generation are equal whatever state each records")
     void equalityIgnoresTheRecordedState() {
         var starting = generation(WorkerLifecycle.STARTING, List.of(), 0L, null);
-        var executing = generation(WorkerLifecycle.EXECUTING, List.of("qt-" + Generators.integers(1, 99).next()), 4L,
-                "qt-" + Generators.integers(1, 99).next());
+        var executing = generation(WorkerLifecycle.EXECUTING, List.of(RuntimeGenerators.queueTaskIds().next()), 4L,
+                RuntimeGenerators.queueTaskIds().next());
 
         assertAll(
                 () -> assertEquals(starting, executing, "one generation is equal to its later snapshot"),

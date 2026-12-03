@@ -63,11 +63,13 @@ class FileSecretStoreTest {
         store = new FileSecretStore(directory);
         projectId = RuntimeGenerators.projectIds().next();
         otherProject = projectId + "-other";
-        secretOne = Generators.letterStrings(1, 20).next();
-        secretTwo = Generators.letterStrings(1, 20).next();
-        globalValue = Generators.letterStrings(1, 20).next();
-        projectValue = Generators.letterStrings(1, 20).next();
-        storedValue = Generators.letterStrings(1, 20).next();
+        var secret = Generators.letterStrings(1, 20).next();
+        secretOne = secret;
+        secretTwo = secret + "-second";
+        var value = Generators.letterStrings(1, 20).next();
+        globalValue = value;
+        projectValue = value + "-project";
+        storedValue = value + "-stored";
     }
 
     private static String mode(Path path) throws IOException {

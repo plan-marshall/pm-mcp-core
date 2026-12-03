@@ -46,6 +46,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiFunction;
 import java.util.function.Predicate;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -66,17 +67,27 @@ import de.planmarshall.runtime.start.RecoveryStep.Outcome;
 @DisplayName("Periodic sweep")
 class PeriodicSweepTest {
 
-    private final Instant now = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 2_000_000_000L).next());
-    private final Clock clock = Clock.fixed(now, ZoneOffset.UTC);
-    private final String p1 = "first-" + name();
-    private final String p2 = "second-" + name();
-    private final String p3 = "third-" + name();
-    private final String reason = Generators.letterStrings(3, 30).next();
+    private Instant now;
+    private Clock clock;
+    private String p1;
+    private String p2;
+    private String p3;
+    private String reason;
     private final AtomicLong awake = new AtomicLong();
     private final RuntimeSelfWatch selfWatch = new RuntimeSelfWatch(ticker());
 
     private final List<String> calls = new CopyOnWriteArrayList<>();
     private final CapturingExecutor executor = new CapturingExecutor();
+
+    @BeforeEach
+    void draw() {
+        now = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 2_000_000_000L).next());
+        clock = Clock.fixed(now, ZoneOffset.UTC);
+        p1 = "first-" + name();
+        p2 = "second-" + name();
+        p3 = "third-" + name();
+        reason = Generators.letterStrings(3, 30).next();
+    }
 
     @AfterEach
     void stopExecutor() {

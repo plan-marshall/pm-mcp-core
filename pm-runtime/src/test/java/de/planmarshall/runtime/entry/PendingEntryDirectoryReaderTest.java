@@ -61,10 +61,10 @@ class PendingEntryDirectoryReaderTest {
     @TempDir
     Path base;
 
-    private final Instant at = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 2_000_000_000L).next());
-    private final Clock clock = Clock.fixed(at, ZoneOffset.UTC);
-    private final String projectId = "project-" + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
-    private final EntryId entryId = new EntryId("ent-" + Generators.strings("0123456789abcdef", 16, 16).next());
+    private Instant at;
+    private Clock clock;
+    private String projectId;
+    private EntryId entryId;
     private final Capture<AuditEvent> events = newCapture(CaptureType.ALL);
     private final AuditSink auditSink = AuditSinkDoubles.capturing(events);
 
@@ -75,6 +75,10 @@ class PendingEntryDirectoryReaderTest {
 
     @BeforeEach
     void createWorkspace() throws IOException {
+        at = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 2_000_000_000L).next());
+        clock = Clock.fixed(at, ZoneOffset.UTC);
+        projectId = "project-" + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+        entryId = new EntryId("ent-" + Generators.strings("0123456789abcdef", 16, 16).next());
         lockManager = new FileLockManager(auditSink);
         workspace = JournalScope.workspace(base, projectId);
         Files.createDirectories(workspace.journalFile().getParent());

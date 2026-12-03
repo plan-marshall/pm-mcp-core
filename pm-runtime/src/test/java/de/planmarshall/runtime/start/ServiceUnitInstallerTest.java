@@ -36,6 +36,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.BooleanSupplier;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -79,12 +80,19 @@ class ServiceUnitInstallerTest {
     @TempDir
     Path home;
 
-    private final long uid = Generators.integers(500, 60_000).next();
-    private final List<String> bootout = List.of("launchctl", "bootout", "gui/" + uid + "/de.planmarshall.mcpd");
-    private final String previousUnit = content();
+    private long uid;
+    private List<String> bootout;
+    private String previousUnit;
 
     /** The calls of the EasyMock process call, in order; a fresh list per test instance. */
     private final List<Call> calls = new ArrayList<>();
+
+    @BeforeEach
+    void draw() {
+        uid = Generators.integers(500, 60_000).next();
+        bootout = List.of("launchctl", "bootout", "gui/" + uid + "/de.planmarshall.mcpd");
+        previousUnit = content();
+    }
 
     private ProcessCall call(Path watched, ProcessCallDoubles.Answer... answers) {
         return ProcessCallDoubles.create(watched, calls, answers);

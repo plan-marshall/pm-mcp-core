@@ -110,10 +110,10 @@ class LeaseRecoveryStepTest {
     @TempDir
     Path base;
 
-    private final Instant now = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 2_000_000_000L).next());
-    private final Clock clock = Clock.fixed(now, ZoneOffset.UTC);
-    private final String plan = "plan-" + name();
-    private final Scope planScope = new Scope(Scope.Type.PLAN, plan);
+    private Instant now;
+    private Clock clock;
+    private String plan;
+    private Scope planScope;
     private final Scope workerScope = new Scope(Scope.Type.PROJECT, null);
 
     private Capture<AuditEvent> auditEvents;
@@ -126,6 +126,10 @@ class LeaseRecoveryStepTest {
 
     @BeforeEach
     void createStores() throws IOException {
+        now = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 2_000_000_000L).next());
+        clock = Clock.fixed(now, ZoneOffset.UTC);
+        plan = "plan-" + name();
+        planScope = new Scope(Scope.Type.PLAN, plan);
         auditEvents = newCapture(CaptureType.ALL);
         audit = AuditSinkDoubles.capturing(auditEvents);
         lockManager = new FileLockManager(audit);

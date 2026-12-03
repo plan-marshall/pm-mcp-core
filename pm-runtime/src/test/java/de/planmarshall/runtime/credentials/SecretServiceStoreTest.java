@@ -65,10 +65,12 @@ class SecretServiceStoreTest {
         projectId = RuntimeGenerators.projectIds().next();
         otherProject = projectId + "-other";
         projectGithub = CredentialAccount.project(projectId, "github");
-        firstSecret = Generators.letterStrings(1, 20).next();
-        secondSecret = Generators.letterStrings(1, 20).next();
-        projectSecret = Generators.letterStrings(1, 20).next();
-        globalSecret = Generators.letterStrings(1, 20).next();
+        var secret = Generators.letterStrings(1, 20).next();
+        firstSecret = secret;
+        secondSecret = secret + "-second";
+        var value = Generators.letterStrings(1, 20).next();
+        projectSecret = value;
+        globalSecret = value + "-global";
         bus = new FakeBus(temp.resolve("bus"), UID, secrets);
         store = new SecretServiceStore(temp.resolve("bus"), UID, SERVICE, Duration.ofSeconds(5));
     }

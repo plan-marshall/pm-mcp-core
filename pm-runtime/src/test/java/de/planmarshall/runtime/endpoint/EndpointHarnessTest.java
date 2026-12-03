@@ -196,7 +196,7 @@ class EndpointHarnessTest {
 
         assertNotNull(recorded, "a request reached the mock web server");
         var body = recorded.getBody().utf8();
-        assertAll("the accepted answer",
+        assertAll(outcome.detail(),
                 () -> assertEquals(EndpointOutcome.Fate.ANSWERED, outcome.fate(), "the enrolled program ANSWERED"),
                 () -> assertEquals(content(), outcome.content(), "the content of the answer is delivered"),
                 () -> assertEquals(promptTokens + completionTokens, outcome.usage().totalTokens().orElseThrow(),

@@ -88,9 +88,16 @@ class ProjectRecoveryTest {
     private final List<String> runs = new CopyOnWriteArrayList<>();
     private final CountDownLatch gate = new CountDownLatch(1);
     private final ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor();
-    private final String p1 = "first-" + name();
-    private final String p2 = "second-" + name();
-    private final String task = "task-" + name();
+    private String p1;
+    private String p2;
+    private String task;
+
+    @BeforeEach
+    void draw() {
+        p1 = "first-" + name();
+        p2 = "second-" + name();
+        task = "task-" + name();
+    }
 
     @AfterEach
     void releaseAndStop() {
@@ -599,13 +606,16 @@ class ProjectRecoveryTest {
         @TempDir
         Path base;
 
-        private final String clean = "clean-" + name();
-        private final String tampered = "tampered-" + name();
-        private final String owing = "owing-" + name();
+        private String clean;
+        private String tampered;
+        private String owing;
         private EnrolmentFixture fixture;
 
         @BeforeEach
         void enrolThreeProjects() throws IOException {
+            clean = "clean-" + name();
+            tampered = "tampered-" + name();
+            owing = "owing-" + name();
             fixture = new EnrolmentFixture(base);
             fixture.enrol(clean, false);
             fixture.enrol(tampered, false);

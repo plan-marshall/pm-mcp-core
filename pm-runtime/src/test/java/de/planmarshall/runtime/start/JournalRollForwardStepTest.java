@@ -56,9 +56,9 @@ class JournalRollForwardStepTest {
 
     private final Capture<AuditEvent> auditEvents = newCapture(CaptureType.ALL);
     private final AuditSink auditSink = AuditSinkDoubles.capturing(auditEvents);
-    private final byte[] content = ("{\"state\":\"" + name() + "\"}").getBytes(StandardCharsets.UTF_8);
-    private final String planAId = "plan-" + name();
-    private final String planBId = "other-" + name();
+    private byte[] content;
+    private String planAId;
+    private String planBId;
 
     private FileLockManager lockManager;
     private JournalScope planA;
@@ -70,6 +70,9 @@ class JournalRollForwardStepTest {
 
     @BeforeEach
     void createScopes() {
+        content = ("{\"state\":\"" + name() + "\"}").getBytes(StandardCharsets.UTF_8);
+        planAId = "plan-" + name();
+        planBId = "other-" + name();
         lockManager = new FileLockManager(auditSink);
         planA = JournalScope.plan(base, PROJECT_A, planAId);
         planB = JournalScope.plan(base, PROJECT_A, planBId);

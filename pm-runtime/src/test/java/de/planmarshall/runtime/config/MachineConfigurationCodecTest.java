@@ -47,11 +47,13 @@ class MachineConfigurationCodecTest {
 
     private Path file;
 
-    private final long revision = Generators.longs(1, 1_000_000).next();
-    private final String harness = Generators.letterStrings(3, 12).next().toLowerCase();
+    private long revision;
+    private String harness;
 
     @BeforeEach
     void createFile() {
+        revision = Generators.longs(1, 1_000_000).next();
+        harness = Generators.letterStrings(3, 12).next().toLowerCase();
         file = base.resolve(MachineConfigurationStore.FILE_NAME);
     }
 

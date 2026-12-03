@@ -66,10 +66,12 @@ class KeychainSecretStoreTest {
         store = new KeychainSecretStore(service);
         projectId = RuntimeGenerators.projectIds().next();
         otherProject = projectId + "-other";
-        firstSecret = Generators.letterStrings(1, 20).next();
-        secondSecret = Generators.letterStrings(1, 20).next();
-        globalSecret = Generators.letterStrings(1, 20).next();
-        projectSecret = Generators.letterStrings(1, 20).next();
+        var secret = Generators.letterStrings(1, 20).next();
+        firstSecret = secret;
+        secondSecret = secret + "-second";
+        var value = Generators.letterStrings(1, 20).next();
+        globalSecret = value;
+        projectSecret = value + "-project";
         global = CredentialAccount.global("github");
         project = CredentialAccount.project(projectId, "github");
     }
