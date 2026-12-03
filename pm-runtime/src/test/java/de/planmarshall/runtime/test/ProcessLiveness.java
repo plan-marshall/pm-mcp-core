@@ -10,18 +10,17 @@
 package de.planmarshall.runtime.test;
 
 import java.time.Duration;
+import lombok.experimental.UtilityClass;
 
 /**
  * The liveness of a process for the tests that start real descendants: whether a PID is alive, and a bounded wait
  * until it is not, shared so that no test class copies them.
  */
-public final class ProcessLiveness {
+@UtilityClass
+public class ProcessLiveness {
 
     /** How long {@link #awaitDead(long)} waits before it fails. */
     private static final Duration DEATH_TIMEOUT = Duration.ofSeconds(10);
-
-    private ProcessLiveness() {
-    }
 
     /**
      * Waits until a PID is no longer alive, so a killed process is not seen as a zombie for one instant.

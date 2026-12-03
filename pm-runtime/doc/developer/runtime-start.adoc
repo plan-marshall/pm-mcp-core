@@ -856,7 +856,9 @@ link:{test}/PeriodicSweepTest.java[`PeriodicSweepTest`]:: The schedule, the skip
 with recording steps.
 link:{test}/StalledScopeDetectorTest.java[`StalledScopeDetectorTest`]:: The threshold from one second below to past it,
 every awaited event, a pause, an operator wait and another hold, one record per episode, the release by itself, the
-`needs_operator` count, the untouched status document, and the threshold read from the module's limits resource.
+`needs_operator` count, the untouched status document, the threshold seam reading the resource it is given, and the
+class loaded under an alternate limits resource, whose `THRESHOLD` carries that resource's value — the check a constant
+hard-coded to its current value fails.
 link:{test}/ServiceUnitInstallerTest.java[`ServiceUnitInstallerTest`]:: Install, uninstall and the restore of a failed
 load over the recording fake of the service manager: a failed load after replacing a unit leaves the previous bytes in
 place and loaded, at the first and at the second command of the load, a failed load on a machine without a unit leaves
