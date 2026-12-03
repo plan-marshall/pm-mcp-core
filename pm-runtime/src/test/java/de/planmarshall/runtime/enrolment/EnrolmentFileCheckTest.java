@@ -78,13 +78,14 @@ class EnrolmentFileCheckTest {
 
     @BeforeEach
     void create() throws IOException {
-        absentName = Generators.letterStrings(3, 12).next() + ".json";
-        linkName = Generators.letterStrings(3, 12).next() + ".json";
-        danglingName = Generators.letterStrings(3, 12).next() + ".json";
-        otherName = Generators.letterStrings(3, 12).next() + ".json";
+        var base = Generators.letterStrings(3, 12).next();
+        absentName = base + "-absent.json";
+        linkName = base + "-link.json";
+        danglingName = base + "-dangling.json";
+        otherName = base + "-other.json";
         otherContent = "{\"" + Generators.letterStrings(3, 12).next() + "\": true}";
-        validName = Generators.letterStrings(3, 12).next() + ".json";
-        swapName = Generators.letterStrings(3, 12).next() + ".json";
+        validName = base + "-valid.json";
+        swapName = base + "-swap.json";
         foreignUser = USER + "-" + Generators.letterStrings(3, 12).next();
         file = Files.writeString(directory.resolve("pm-mcp-core.json"), CONTENT);
         check = new EnrolmentFileCheck(USER);
