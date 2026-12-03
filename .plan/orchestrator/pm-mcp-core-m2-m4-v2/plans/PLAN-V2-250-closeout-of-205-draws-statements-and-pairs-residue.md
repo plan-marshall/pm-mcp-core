@@ -53,7 +53,7 @@ All references are read at `ad349079` (`origin/main` after #709) and re-read at 
 - **Read every cited line at the head first** and drop what a merge settled.
 - **Work to the Done-when.**
 - **Not reopened:** the 23 statement files that still say "every datum" and name contracts or fixture literals, the four GitHub/GitLab `OWNER` sites (the settled contract of the static `@MockResponseConfig` paths), `JobLogTest`, the audit torn-line literals and `EndpointFixtures` (each decided "no change" and supported), the credential-store pair constructions.
-- **Not this plan's:** production code of any module; `StalledScopeDetectorTest` structure beyond 3(c) (PLAN-V2-249 owns the 1301-line class and `AlternateLimitsLoader`).
+- **Not this plan's:** production code of any module; `StalledScopeDetectorTest` structure beyond 3(c) (PLAN-V2-253 owns the 1301-line class and `AlternateLimitsLoader`).
 - **No dependency or plugin is added.** No more than 100 files per pull request.
 - **Sonar:** an open finding is fixed in a pushed commit, or dismissed ONLY ON THE OPERATOR'S SELECTION through `plan-marshall:workflow-integration-sonar:sonar_rest transition --issue-key {key} --transition {falsepositive|wontfix}`.
 - **Tests that can fail.** A changed test fails on the code it guards (a failing run or a mutation, by log id); a test of a refusal asserts the reason, not only the type (`CLAUDE.md`, R20).
@@ -80,7 +80,7 @@ All lines read at `origin/main` `ad349079` on 2026-12-03 (the leaf's reading; th
 ## Dependencies and Sequencing
 
 - Depends on: none (PLAN-V2-205 is merged, #709).
-- Overlaps with: the gate decides against the in-flight plans at emit. `StalledScopeDetectorTest` is also edited by PLAN-V2-249 and PLAN-V2-230; whichever merges second re-reads its lines.
+- Overlaps with: the gate decides against the in-flight plans at emit. `StalledScopeDetectorTest` is also edited by PLAN-V2-253 and PLAN-V2-230; whichever merges second re-reads its lines.
 - Adjacent to: PLAN-V2-125 and PLAN-V2-126 (the hand-written doubles), PLAN-V2-248 (the routing tests).
 
 ## Hand-Off Command

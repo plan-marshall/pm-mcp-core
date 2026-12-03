@@ -10,7 +10,10 @@ Accepted
 2026-11-07; amended 2026-11-25 (PLAN-V2-188: the assessment record is deleted with the assessment store, so the table
 lists 26 files and nine of them have no codec of their own — `plan-overrides` gained `PlanOverridesCodec` after the
 decision date (PLAN-V2-43) and the assessment record is gone. The Context's "27 blocks" and "Eleven blocks" are the
-numbers at the decision date, and the decision is unchanged)
+numbers at the decision date, and the decision is unchanged); amended 2026-12-03 (PLAN-V2-231: the rule of the
+Consequences now also covers the schema files of `pm-runtime` that no codec and no parity test reads, which
+`UnreadRuntimeSchemaFilesTest` pins, and the file store's deviation from `credential-file.schema.json`, which
+`CredentialFileSchemaDeviationTest` pins)
 
 == Context
 
@@ -84,6 +87,9 @@ The placement of the 26 files, which this decision rests on:
    separate the schema from the codec that writes the record, which ADR 016 rules out.
 2. *A shared directory for the schemas without a codec.* Rejected: a record without a codec is still held by a store
    that has one, and the schema belongs beside that store's codec, where a later codec of its own finds it.
+3. *Move or retire a schema whose codec lies outside this repository* (`start/runtime.schema.json`, written by the
+   assembly and read by the client binary). Rejected: the specification includes the file, and moving it would separate
+   the schema from the lifecycle it documents without putting a codec beside it.
 
 == Consequences
 
@@ -95,6 +101,22 @@ The placement of the 26 files, which this decision rests on:
   `PlanSchemaFilesTest` read them through `SchemaResource` of `pm-core:tests`, as ADR 016 provides.
 * When a later package builds a codec for a record of the table, it writes the codec in the package the file already
   lies in, and the file stays.
+* The schema files of `pm-runtime` that no codec and no parity test reads stay until their owner builds the codec and
+  writes the parity test beside the file. `UnreadRuntimeSchemaFilesTest` names each of them with its owner and the
+  specification lines that state the store, and derives the list from the directory, so a schema file nothing reads
+  cannot go unlisted and a file that gains a parity test leaves the list.
+* One of them has its codec outside this repository: `start/runtime.schema.json` is written by the assembly `pm-mcpd`
+  (`SocketBinding` of `pm-mcp-server`) and read by the client binary (`RuntimeRecord` of `pm-api`). The file stays in
+  `pm-runtime` beside the lifecycle, the specification includes it, and this repository's test pins its structure until
+  a codec lies beside it.
+* `credentials/credential-file.schema.json` disagrees with its writer: `FileSecretStore` writes
+  `{"format_version":1,"value":"<secret>"}`, narrower than the schema, which requires the members the operator verbs of
+  PM-CRED-3 write. `CredentialFileSchemaDeviationTest` pins both differences — the required members the store does not
+  write and the member it writes that the schema does not declare — and the operator verbs of PM-CRED-3 widen the
+  written entry; the pin then fails and is replaced by the parity test beside the file.
+* No run-time validator reads these files: the schema files serve the tests, and no run-time validation of a stored
+  record is planned (the decision of 2026-11-08,
+  link:../implementation-watch/store-schemas.adoc#PM-WATCH-STORE-62[PM-WATCH-STORE-62]).
 
 == Source
 
