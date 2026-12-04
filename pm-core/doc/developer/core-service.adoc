@@ -158,9 +158,10 @@ _Requirements: link:{docs}/Requirements.adoc#PM-IMPL-7[PM-IMPL-7]_
 keys. The factories of `AuditEvent` are the one source of an event's name and detail keys; an enrolment write, a lock
 order violation, a store mutation and a roll-forward each have their factory, and a caller never builds a record by
 hand. The stall record's factory `planStalled` takes the scope, the stall and the scope's position — the call path it
-walks and its instance version — with the correlation ids the scope's status names, and writes each of those details
-only where the scope has it. Its `transaction_id` is the record's own id in the audit log, never the hold's transaction
-of the scope's last transition, because the reader of the log drops a record whose id it has seen; the hold's `job_id`,
+walks and its instance version — with the correlation ids `job_id`, `queue_task_id` and `generation_id` that the scope's
+status names, and writes each of those details only where the scope has it. The record's own `transaction_id`, when the
+caller issues one, is separate: it is the record's id in the audit log, never the hold's transaction of the scope's last
+transition, because the reader of the log drops a record whose id it has seen; the hold's `job_id`,
 `queue_task_id` and `generation_id` are the details of the same names, and its `transaction_id` is not written to the
 record.
 
