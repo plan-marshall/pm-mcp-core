@@ -125,11 +125,12 @@ convention and the consumers of each artifact are recorded in
   POM; a change to it is a pull request there, and its merge deploys the `SNAPSHOT` this repository builds against.
 - The coding-skill dependencies are allowed (operator decision 2026-10-30; ADR `doc/adr/010`):
   `de.cuioss.test:cui-test-generator` (test), `de.cuioss.test:cui-test-value-objects` (test),
-  `org.jspecify:jspecify` (compile), `org.projectlombok:lombok` (provided and annotation processor) in every module
-  that declares it — `pm-core`, `pm-workflow`, `pm-runtime`, `pm-provider-sonar`, `pm-provider-http`,
-  `pm-provider-ci`, `pm-provider-git`, `pm-provider-github` and `pm-provider-gitlab` — of which the operator's word
-  of 2026-10-30 covers `pm-core`, `pm-workflow`, `pm-runtime` and `pm-provider-sonar`, and `org.easymock:easymock`
-  (test). `de.cuioss.test:cui-test-mockwebserver-junit5`
+  `org.jspecify:jspecify` (compile), `org.projectlombok:lombok` (provided and annotation processor), and
+  `org.easymock:easymock` (test). The modules that declare Lombok are `pm-core`, `pm-workflow`, `pm-runtime`,
+  `pm-provider-sonar`, `pm-provider-http`, `pm-provider-ci`, `pm-provider-git`, `pm-provider-github` and
+  `pm-provider-gitlab`; the operator's word of 2026-10-30 covers `pm-core`, `pm-workflow`, `pm-runtime` and
+  `pm-provider-sonar`, and the other five carry it as a fact of their POMs that this plan did not add.
+  `de.cuioss.test:cui-test-mockwebserver-junit5`
   (test) in `pm-runtime`, `pm-provider-http`, `pm-provider-github`, `pm-provider-gitlab` and `pm-provider-sonar` is the
   R04 dependency (operator decision 2026-10-09), and in `pm-core`, for the shared routing helper of `pm-core:tests`, it
   is the operator's word of 2026-11-28. Their versions come from the parent POM; a module POM carries no version
