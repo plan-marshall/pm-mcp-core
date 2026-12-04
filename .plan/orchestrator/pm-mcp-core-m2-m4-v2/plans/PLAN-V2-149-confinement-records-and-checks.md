@@ -65,15 +65,15 @@ Five deliverables, one commit each, in this order.
 All lines read at `origin/main` `77f2a83d` through the grounding of 2026-11-14; the outline re-reads each before it acts.
 
 - OBSERVED: `WorkerEgressProxy` matches lower-cased text (`pm-runtime/.../job/WorkerEgressProxy.java:158-159`) and connects with `new InetSocketAddress(host, port)` (`:205`); `AuditEvent.egressRefused` has no reason.
-  - verdict: corroborated | checked_at: 515630b4cb6ec3baf5bdd3aa73b9f6f47bd6c5e2 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: WorkerEgressProxy.java:73 and :158 toLowerCase(Locale.ROOT), :205 remote.connect(new InetSocketAddress(host, port)); AuditEvent.java:425 egressRefused(generationId, destination) has no reason
+  - verdict: corroborated | checked_at: c5f1627a51691cab784f3db5cd629b7216deb7ae | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: WorkerEgressProxy.java:158 lower-cases the destination; :205 connect; AuditEvent.egressRefused at AuditEvent.java:429 has no reason
 - OBSERVED: `Confinement` has `PARTIAL_ABI_1` only (`JobRecord.java:238`); `job-record.schema.json:84` has no `abi=2`; the record has no `seccomp`, `egress` or `git_metadata` member.
-  - verdict: contradicted | checked_at: 515630b4cb6ec3baf5bdd3aa73b9f6f47bd6c5e2 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: JobRecord.java:244 Confinement has six values (PARTIAL_ABI_1 :248); record has egress :101 (enum :285) and gitMetadata (enum :318), schema job-record.schema.json:92-93; no seccomp/abi=2; spec absorbs
+  - verdict: contradicted | checked_at: c5f1627a51691cab784f3db5cd629b7216deb7ae | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: JobRecord lives in pm-core store; egress and gitMetadata already carried (JobRecord.java:101); only seccomp and abi=2 absent; restated in the record of 2026-12-04
 - OBSERVED: the real `pm-exec` report `{"pm_exec":"launched",...,"no_new_privs":b}` (`pm-mcp-clients` `Launcher.java:79-81`) against `LaunchReport.parse` (`:164`, refuses undeclared members) and `FakePmExec`.
-  - verdict: corroborated | checked_at: 515630b4cb6ec3baf5bdd3aa73b9f6f47bd6c5e2 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: origin/main pm-exec Launcher.java:79-81 prints pm_exec and no_new_privs; LaunchReport.java:171 default -> StrictJson.undeclared; FakePmExec has no such member
+  - verdict: corroborated | checked_at: c5f1627a51691cab784f3db5cd629b7216deb7ae | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: pm-mcp-clients Launcher.java:79-81 prints pm_exec and no_new_privs; LaunchReport.parse now :152 (sibling checkout at local origin/main)
 - OBSERVED: no self-check code (no grep hit); the JGit identity exists in `pm-provider-git` (`GitIdentity`, `GitOperations`), the CLI variant does not.
-  - verdict: corroborated | checked_at: 515630b4cb6ec3baf5bdd3aa73b9f6f47bd6c5e2 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: git grep self-check|self_check in pm-*/src/main is empty; pm-provider-git has GitIdentity.java:37, GitOperations, JGitOperations; no CLI git identity code (no GIT_AUTHOR_*/user.name hits)
+  - verdict: corroborated | checked_at: c5f1627a51691cab784f3db5cd629b7216deb7ae | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: No self-check hit in main trees; GitIdentity, GitOperations, JGitOperations exist; JobEnvironmentComposer.java:253-258 can set GIT_COMMITTER_*, production passes null (:113,:121)
 - HYPOTHESIS: PLAN-V2-59 and PLAN-V2-134 will have delivered the `egress` and `git_metadata` members before this plan is emitted; verify-first by reading their landing records; deliver only the difference.
-  - verdict: corroborated | checked_at: 515630b4cb6ec3baf5bdd3aa73b9f6f47bd6c5e2 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: JobRecord.java:101 carries egress and gitMetadata (Egress :285, GitMetadata :318); job-record.schema.json:92 egress, :93 git_metadata, required list :6, if/then :196
+  - verdict: corroborated | checked_at: c5f1627a51691cab784f3db5cd629b7216deb7ae | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: JobRecord.java:101 carries egress and gitMetadata; job-record.schema.json:92-93; landing records not read
 
 ## Expected Surface
 
@@ -164,3 +164,10 @@ Read by read-only leaves (R21) from the head; each contradicted claim is absorbe
 Read by a read-only leaf (R21) from the head; each contradicted claim above is absorbed here (`rescoped: yes`); the claim bullets are not rewritten. Where a claim above and this record disagree, the record is what is true at the head.
 
 - idx1: Confinement (JobRecord.java:244) now has six values: CONFINED, PARTIAL_ABI_1 (:248), PARTIAL_CONTAINER_ENGINE, SEATBELT, UNAVAILABLE, NOT_APPLICABLE; job-record.schema.json:84 pattern lists them and has no abi=2; JobRecord already has the members egress and git_metadata (JobRecord.java:101, schema :92-93, #487 and #469, requireWorker :662); only seccomp is still absent. A lane must deliver only the difference (abi=2, seccomp), not egress or git_metadata.
+
+
+
+## Re-Ground Record of 2026-12-04 (cleanup, sixty-fourth run, at `c5f1627a5`, BINDING over any contradicting older text of this spec)
+
+One claim was contradicted by the head and the deliverable changes (already recorded in the older binding records): `JobRecord` lives in `pm-core` `store`, not in `pm-runtime`; `JobRecord.java:101` already carries `egress` and `gitMetadata`, `Confinement` (`:244`) has six values with `PARTIAL_ABI_1` at `:248`, the schema carries them at `:84`, `:92-93`. Only `seccomp` and `abi=2` are absent, so deliverable 2 delivers just that difference. Note: `AuditEvent.egressRefused(generationId, destination)` is at `AuditEvent.java:429` and has no reason; `LaunchReport.parse` is now at `:152` of `pm-mcp-clients`.
+
