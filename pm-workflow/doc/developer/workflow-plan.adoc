@@ -258,7 +258,10 @@ event changed another axis and the variant stayed the same. `PlanInstanceCompose
 before anything is composed and refuses the version with that reason. The compositions of a running plan that cannot
 change the variant (`outline`, `realized`, `plan`, `waiver`, `replan`, `empty_harvest`, `fallback`) skip it
 and keep the variant the plan admitted, so a base branch that became protected after the plan began does not refuse a
-waiver, a replan, the plan's own outline or its realized change
+waiver, a replan, the plan's own outline or its realized change. `outline` and `realized` make that keeping true in the
+code: `PlanInstanceComposer.previousLandingVariant` reads the variant the version in force calls and pins the landing
+axis to it before anything is composed, so a caller whose facts carry a changed project- or machine-level variant cannot
+rebind it (a version that binds no landing variant has none to keep)
 (link:../adr/workflow-plan/021-the-landing-variant-is-checked-where-the-composition-binds-it.adoc[ADR 021]).
 The bound variant is the nearest level that set it, so a machine default that does not fit the project is refused for that
 project at its start exactly like a project's own choice — the caller resolves the level, and the reason names the

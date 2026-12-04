@@ -13,30 +13,33 @@ Accepted
 
 The reader admitted exactly one bracket form as the `input_default` of a `list<enum[…]>` input, the empty list `[]`
 (`UnitFrontmatterReader.inputDefault`, the bracket branch of `enumListDefault`), and a value that named an enum member,
-an integer or `[]` was the whole closed set of defaults. The call grammar has carried a non-empty enum list as
-`enum_list` since ADR 006 admitted `[]` beside it, the *at a call* counterpart: a call site binds a non-empty list, and
-the specification's `call_value` rule admits both forms. So a `list<enum[…]>` input could not be given a default the
-call sites could bind — a default that names one of its enum's members was unwritable — and the shipped units had to
-leave such an input to `input_fallback` or to a call argument.
+an integer or `[]` was the whole closed set of defaults. The grammar rule `call_value` has carried a non-empty enum list
+since before ADR 006, which added `[]` beside it, the *at a call* counterpart: a call site binds a non-empty list, and
+the specification's `call_value` rule admits both forms inline (`01-grammar.adoc`). So a `list<enum[…]>` input could not
+be given a default the call sites could bind — a default that names one of its enum's members was unwritable — and the
+shipped units had to leave such an input to `input_fallback` or to a call argument.
 
 PLAN-V2-161 carried item 34(d) asked which asymmetry was intended: the reader's one bracket form, or the call grammar's
-two. The operator's decision of 2026-12-03 (question put at PLAN-V2-243's outline) admits the non-empty enum-list default.
+two. The operator's answer to the ask-at-refine question of PLAN-V2-161 (one of the eight answers that plan records)
+admits the non-empty enum-list default; the reader and printer behaviour has been on `main` since #698.
 
 == Decision
 
-* `UnitFrontmatterReader` reads `input_default: [a, B]` of a `list<enum[…]>` input as a `CallValue.EnumList` of those
-  values: comma-separated, each value an enum member of the declared type and distinct from the others, in the declared
-  order.
+* `UnitFrontmatterReader` reads `input_default: [a, b]` of a `list<enum[…]>` input as a `CallValue.EnumList` of those
+  values: comma-separated, each value an enum member of the declared type and distinct from the others, in the source
+  order the unit writes (the reader keeps that order and does not require the enum's order).
 * Every existing refusal stays the reader's: a token that is not an enum value (`no list of enum values`), a repeated
   value (`repeats the value`), a value of the list outside the declared enum (the `is outside the type` refusal of
   `fits`), an empty list beside a type that admits none, and a bracket form beside a type that is not a list.
-* `WorkflowPrinter` writes the non-empty default back as `[a, B]`, so the round trip holds without a change.
+* `WorkflowPrinter` writes the non-empty default back double-quoted, `input_default: "[a, b]"`: the value starts with
+  `[`, which `UnitFrontmatterReader.isPlain` refuses, so it takes the quoted form; the reader accepts both spellings, so
+  the round trip holds without a change.
 * Nothing else of the grammar changes: whether a call may bind a list stays the verifier's and the declaration bounds'.
 
 == Alternatives Considered
 
 1. *Keep the empty list as the only bracket form.* _Rejected_ by the operator's decision: it left a `list<enum[…]>`
-   default that names a member unwritable while the call grammar had carried that form since ADR 006.
+   default that names a member unwritable while the call grammar had carried that form before ADR 006.
 2. *Refuse every list default and leave the input to `input_fallback`.* _Rejected_ for the same reason: it narrows the
    grammar the verification corpus already exercises, and no specification text asks for the narrowing.
 
@@ -46,6 +49,8 @@ two. The operator's decision of 2026-12-03 (question put at PLAN-V2-243's outlin
 * `UnitFrontmatterReaderTest.readsANonEmptyListDefault` pins the accepted form; the refusal table keeps a repeated
   value, a token that is not an enum value and a value outside the declared enum, and the standalone
   `refusesADefaultOutsideALongEnumType` pins the echo cut.
+* `WorkflowPrinterTest.printsANonEmptyEnumListDefault` shows the round trip of the double-quoted spelling
+  `input_default: "[a, b]"`.
 * The developer guides `workflow-dsl.adoc` and `workflow-ast.adoc` and the specification's grammar part state both
   bracket forms (PLAN-V2-243 deliverable 3(a)).
 

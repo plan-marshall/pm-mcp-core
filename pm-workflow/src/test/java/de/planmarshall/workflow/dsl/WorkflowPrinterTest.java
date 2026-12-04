@@ -291,8 +291,11 @@ class WorkflowPrinterTest {
         var printed = WorkflowPrinter.print(definition);
         var reparsed = parse("demo.inputs.pmwf", printed);
 
-        assertEquals(parse("demo.inputs.pmwf", source), reparsed,
-                "the printed list default reads back");
+        assertAll(
+                () -> assertTrue(printed.contains("input_default: \"[a, b]\""),
+                        "the non-empty list default prints double-quoted"),
+                () -> assertEquals(parse("demo.inputs.pmwf", source), reparsed,
+                        "the printed list default reads back"));
     }
 
     private static WorkflowDefinition parse(String resource, String source) {

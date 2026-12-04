@@ -245,6 +245,28 @@ Map<String, Map<String, CallValue>> declarations) {
     }
 
     /**
+     * Binds an axis to a variant whatever level set it before, so a caller's changed project- or machine-level variant
+     * cannot rebind it. The composer uses it at the two server events of a running plan, {@code outline} and
+     * {@code realized}, to keep the landing variant the previous version binds (ADR {@code workflow-plan/021}).
+     *
+     * @param axis    the axis
+     * @param variant the variant to bind, one of the axis's closed list
+     * @return these facts with the axis set at the plan level to the variant; every other fact unchanged
+     * @throws IllegalArgumentException if the variant is no variant of the axis
+     */
+    public PlanFacts withBoundVariant(Axis axis, String variant) {
+        var replaced = new EnumMap<Axis, Map<Level, String>>(Axis.class);
+        axes.forEach((key, levels) -> {
+            var copy = new EnumMap<Level, String>(Level.class);
+            copy.putAll(levels);
+            replaced.put(key, copy);
+        });
+        replaced.computeIfAbsent(axis, key -> new EnumMap<>(Level.class)).put(Level.PLAN, variant);
+        return new PlanFacts(lane, posture, postRun, realizedFootprint, configuration, steps, tasks, replaced,
+                overrides, declarations);
+    }
+
+    /**
      * The masked form of these facts the composer reads at an event that reads no realized footprint.
      *
      * @return these facts with the realized footprint absent; every other fact unchanged

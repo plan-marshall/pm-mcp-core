@@ -1109,4 +1109,50 @@ class ScenarioReplayRunnerTest {
                             "both replays wrote the same bytes per step"));
         }
     }
+
+    @Nested
+    @DisplayName("The seeded queue-task counter")
+    class SeededSequence {
+
+        @Test
+        @DisplayName("Should continue above a seeded id whose high bit is set")
+        void shouldContinueAboveAHighBitSeed() {
+            var low = workRecord("qt-0000000000000005");
+            var high = workRecord("qt-8000000000000000");
+
+            var sequence = ScenarioFixtures.QueueTasks.seedSequence(List.of(low, high));
+
+            assertEquals("qt-8000000000000001", "qt-%016x".formatted(sequence + 1),
+                    "the counter continues above the unsigned maximum");
+        }
+
+        /**
+         * A work record whose id is the seeded value; the id is the contract, and every other member is the record's
+         * required fixture shape (role grammar, entity pattern, scope) and the replay's fixed start instant.
+         */
+        private static QueueTaskRecord workRecord(String id) {
+            return QueueTaskRecord.builder()
+                    .queueTaskId(id)
+                    .kind(QueueTaskRecord.Kind.WORK)
+                    .role("writer")
+                    .taskClass(QueueTaskRecord.TaskClass.WRITER)
+                    .scope(new QueueTaskRecord.Scope(QueueTaskRecord.ScopeType.PLAN, "scenario"))
+                    .entity("entity")
+                    .stateId("state")
+                    .formDowngraded(false)
+                    .status(QueueTaskRecord.Status.QUEUED)
+                    .continuation(null)
+                    .lease(null)
+                    .attempts(List.of())
+                    .signals(List.of())
+                    .consultations(List.of())
+                    .consultationOf(null)
+                    .outcome(null)
+                    .reason(null)
+                    .questionId(null)
+                    .createdAt(ScenarioFixtures.T0)
+                    .closedAt(null)
+                    .build();
+        }
+    }
 }
