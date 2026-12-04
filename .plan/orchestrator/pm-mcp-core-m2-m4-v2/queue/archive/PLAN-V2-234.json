@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-V2-234",
+  "slug": "closeout-of-227-consultation-window-and-wording",
+  "workstream": "WS-06",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "v2-234-closeout-of-227-consultation-window-and-wording",
+  "pr": "728",
+  "landing": "landings/PLAN-V2-234.md",
+  "seq": 222
+}
