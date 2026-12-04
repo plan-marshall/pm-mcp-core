@@ -160,6 +160,31 @@ The shape of the `usage` block is validated here; its meaning (including the
 rule that `input_tokens`, `output_tokens` and `tool_uses` are never `not_applicable`, stated in the
 `headless.usage` schema under Harness Profiles § Tokens, Not Money) belongs to `ProfileStages` and to the stage `usage`.
 
+[[credential-locations]]
+== Readable Paths and the Credential-Location Rule
+
+_Requirements:_ link:{docs}/Requirements.adoc#PM-SEC-5[PM-SEC-5]
+
+`headless.readable_paths` names the sub-paths below the home a headless harness must read to run beyond its
+installation, its writable paths and the files its bundle manifest manages. The validator accepts the member and
+validates it like `writable_paths` (a home-relative path, 0 to 64 entries, no `.` or `..` segment), but it does not
+require it yet: the five shipped documents of `pm-api` cannot carry it until that repository ships it, so
+`ProfileValidator.HEADLESS_OPTIONAL_UNTIL_API_SHIPS` holds the deviation and `HarnessProfileSchemaParityTest` pins it
+until it flips (link:../../adr/core-profile/021-the-credential-locations-are-a-closed-list.adoc[ADR core-profile/021]).
+
+`CredentialLocations` is the closed list of the Job Runtime Specification (Worker Read Set, *Credential locations are
+never granted*): `~/.ssh`, `~/.gnupg`, `~/.aws`, `~/.azure`, `~/.config/gcloud`, `~/.kube`, `~/.docker`, `~/.netrc`,
+`~/.git-credentials`, `~/.npmrc`, `~/.pypirc`, `~/.m2/settings.xml`, `~/.m2/settings-security.xml`,
+`~/.gradle/gradle.properties`, `~/.config/gh`, `~/.config/glab-cli` and `~/Library/Keychains`. The class reads the
+list in two forms: `refusesHomeRelative(entry)` for a profile entry, and `refuses(candidate, home)` for an absolute path,
+which also refuses the home itself. Both compare the normalized paths and the paths their longest existing ancestors
+resolve to, so a symbolic link into a location is caught like the location.
+
+The validator refuses a `readable_paths` or a `writable_paths` entry that is the home or that equals, contains or lies
+inside a location; a refused entry refuses the whole document, with the JSON Pointer of the entry. The two other rules
+of the writable paths remain writable-only: a harness home as a whole and a path covering a bundle-managed file.
+The runtime applies the same list to a worker's read set (link:../../../pm-runtime/doc/developer/runtime-job.adoc#worker-read-set[Job Runtime Developer Guide, The Read Set and the Socket List of a Worker]).
+
 == Resolution, Record and Sidecar
 
 `ProfileLoader` reads the shipped map first, then the machine directory, then the project directory, and places a

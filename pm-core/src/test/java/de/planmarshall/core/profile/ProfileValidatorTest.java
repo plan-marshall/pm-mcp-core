@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.Generators;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -830,7 +831,7 @@ class ProfileValidatorTest {
 
         /** @return a generated file or directory name below a contract-literal credential location */
         private static String leaf() {
-            return de.cuioss.test.generator.Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);
+            return Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);
         }
 
         private static Stream<Arguments> refusedEntries() {

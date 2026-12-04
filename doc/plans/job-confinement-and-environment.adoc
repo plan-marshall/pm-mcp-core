@@ -28,7 +28,7 @@ The specification sections named are the single statement of what each task buil
 . *The git identity check* in both variants: link:../specification/job-runtime/01-pipeline-and-subprocesses.adoc#git-identities[Job Runtime § Git Identities].
 . *The concept _Job Confinement_* in link:../../../plan-marshall-documentation/doc/concepts/[`doc/concepts/`] of `plan-marshall-documentation`, written from the sections above (the open network of `build` jobs until the task *Build Egress and Build Read Set* builds link:../specification/job-runtime/02-confinement-and-environment.adoc#build-egress[Build Egress & Build Read Set]).
 
-Left out: the `pm-exec` packages `exec-listed-read-set` and `exec-hardening` of `pm-mcp-clients`.
+Left out: the `pm-exec` packages `exec-listed-read-set`, `exec-socket-list` and `exec-hardening` of `pm-mcp-clients`.
 
 == Remaining outside this repository
 
@@ -55,6 +55,21 @@ package leaves:
 
 The decisions behind the two delivered parts are link:../../pm-core/doc/adr/core-store/072-the-job-record-egress-is-a-nullable-enumeration.adoc[ADR core-store/072]
 and link:../../pm-core/doc/adr/core-queue/010-the-refused-destination-is-an-activity-entry-kind.adoc[ADR core-queue/010].
+
+== Remaining
+
+PLAN-V2-146 delivered the composition of the listed worker read set with the credential rule, the socket list, the probe
+residue and the profile's `readable_paths`; the row stays `open`. What is left:
+
+* *Task 1* in its `abi=2` form (the ABI-2 rule set and its floor), *Task 3*'s gaps, *Task 8*, and *Tasks 9 to 12*:
+  staged as PLAN-V2-149.
+* *Task 13*, the concept _Job Confinement_: owed in `plan-marshall-documentation`
+  (link:../../../plan-marshall-documentation/doc/concepts/[`doc/concepts/`]).
+* *The enforcement*, `pm-exec` in `pm-mcp-clients`: the listed read mode (`exec-listed-read-set`), the socket list
+  (`exec-socket-list`), the system call filter, the self-check mode, the namespaces and the macOS Seatbelt
+  (`exec-hardening`). The runtime composes `--listed-read` and `--socket`; the launcher does not yet parse them.
+* *The assembly* `plan-marshall-mcp` fills `ProbeRequest`'s `toolchainCaches`, `harnessWritablePaths` and
+  `capturedEnvironment`, and `JobRequest.runRepositoryHooks`; the runtime passes them through.
 
 == Trace
 

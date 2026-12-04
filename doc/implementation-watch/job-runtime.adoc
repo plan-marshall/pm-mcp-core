@@ -264,6 +264,12 @@ writable path that is the home directory or holds a credential location. Matched
 project still reads a file directly in the home directory.
 Source:: design review; doc/articles/abliterated-models-backdoor.adoc (plan-marshall-documentation).
 
+_State after PLAN-V2-146:_ The listed read set, its credential rule and the profile's readable paths are composed and
+proven at the argument level (`WorkerReadSetTest`, `JobConfinementComposerTest.ListedReadSet`,
+`WorkerJobTest.launchedWithListedReadSet`); the probe write set is composed from the probe start request
+(`ProbeJobTest.writeSetOfTheRequestPerKind`). The fixture that reads the decoy files in a confined kernel run remains
+owed, because `pm-exec`'s listed read mode is `pm-mcp-clients`' (`exec-listed-read-set`).
+
 [#PM-WATCH-JOB-40]
 === PM-WATCH-JOB-40: A name lookup is a route out
 
@@ -439,6 +445,12 @@ connect.
 Source:: link:../../../plan-marshall-documentation/doc/specification/evaluation.adoc#results[Evaluation Reference], Gate 3;
 link:../../../plan-marshall-documentation/doc/articles/ghostty-creator-rex.adoc[Ghostty's Creator Returns with Rex]
 (the multiplexer's socket in `/tmp`).
+
+_State after PLAN-V2-146 (the checked part):_ The runtime composes the socket list per kind — a worker's runtime socket,
+a `git` job's SSH and GPG agent sockets, the daemon store of the jobs that use it, and a `build` job's engine sockets
+under the opt-in — and the session bus is on no list (`JobConfinementComposerTest.SocketList`, `JobConfinementTest`,
+`WorkerJobTest`). The kernel check above remains owed: `pm-exec`'s socket list is `pm-mcp-clients`'
+(`exec-socket-list`), and the ABI-9 refusal has to be verified on a kernel that offers it.
 
 == Native Build Output Parsers
 

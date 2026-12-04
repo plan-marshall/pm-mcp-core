@@ -1,0 +1,67 @@
+= ADR runtime-job/021: A worker reads only its listed set, with links resolved before the prefix is reduced
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-04
+
+== Context
+
+Since PLAN-V2-27 the runtime composes a worker's write set by role class and leaves the read set to the launcher's
+enumeration of the filesystem minus `<PM_MCP_BASE>`. The Job Runtime Specification (Worker Read Set) requires the
+opposite for a worker of kind `llm`: the read set is a list of grants, and nothing outside the list and the write set is
+readable, because whatever a worker reads enters its conversation and reaches its model provider. The composer had no
+such mode, `JobConfinement` knew only `--write`, `--read`, `--read-only` and `--deny-read`, and the worker's read set
+was the enumeration.
+
+== Decision
+
+`WorkerReadSet` composes a worker's read set: the platform's compiled system locations (Linux `/usr`, `/bin`, `/sbin`,
+`/lib`, `/lib32`, `/lib64`, `/etc`, `/opt`, `/proc`, `/sys`; macOS `/System`, `/usr`, `/bin`, `/sbin`, `/Library`,
+`/private/etc`, `/opt`; a location that does not exist is omitted), the installation of every enrolled executable, the
+bundle-managed files, the profile's `headless.readable_paths` and a read-only cross-project grant. An executable is
+granted with the installation prefix above its directory; the prefix is reduced to the executable's directory when it is
+the home, contains the home or contains a credential location. Symbolic links are resolved before that reduction and
+before the credential comparison, so a prefix that is a link into `~/.ssh` cannot escape the rule.
+
+`JobConfinement` carries a `listedReadSet` flag and renders it as `--listed-read` (the option name is this plan's
+provisional definition; `pm-mcp-clients` follows with its `exec-listed-read-set` row). A listed read set is refused
+together with a `--deny-read` path, because nothing is enumerated that a denial could subtract. `JobConfinementComposer`
+composes the listed mode for `case LLM` of `forJob`, with the job-private directory and the runtime socket as `--read`
+paths, and leaves every other kind's enumerated read set unchanged. `SubprocessJobRunner.startWorker` builds the read
+set from `WorkerStart.readablePaths` and the launch's executable; `WorkerSupervisor` fills the profile's paths from the
+`HeadlessBlock`.
+
+== Alternatives Considered
+
+Keep the enumeration and deny the credential locations:: Rejected. Denial is a subtractive rule over a set that changes
+with every file the operator creates; a worker would still read every project, cache and dot-file the enumeration
+reaches. The specification requires the additive list.
+
+Reduce a prefix that lies inside the home:: Rejected. Most installations live below the home (`~/.sdkman/...`,
+`~/.local/share/...`) and are the normal case; only a prefix that *is* the home, contains it or reaches a credential
+location is reduced, and the executable's directory is always granted.
+
+Name the option after an existing launcher flag:: Rejected. `--read` alone cannot express "build no rule on `/`"; the
+distinct flag makes the mode visible in the argument vector and refused together with `--deny-read`, so no launch can
+carry both a list and a denial.
+
+== Consequences
+
+A worker no longer reads anything the runtime did not name, and a run whose harness needs a file the profile did not
+declare fails at once instead of silently reading it. The credential rule is applied a second time, to absolute paths,
+and a refused entry is logged (`PM_RUNTIME-158`) and left out rather than failing the start. `pm-mcp-clients` has to
+implement the flag and the kernel enforcement; until it does, the argument vector carries a mode the real launcher does
+not yet honour, which is the owed part of the `exec-listed-read-set` row. Every other job kind keeps the enumerated set,
+so the change is confined to `llm`.
+
+== Source
+
+Work package link:../../../doc/plans/job-confinement-and-environment.adoc[`job-confinement-and-environment`], plan
+PLAN-V2-146 (Deliverable 2);
+link:../../../../doc/specification/job-runtime/02-confinement-and-environment.adoc#worker-read-set[Job Runtime § Worker Read Set];
+link:../../../../doc/specification/harness-profiles/01-profile-schema.adoc#headless-readable-paths[Harness Profiles § Readable Paths].

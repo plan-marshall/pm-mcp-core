@@ -11,6 +11,8 @@ package de.planmarshall.runtime.job;
 
 import static de.planmarshall.runtime.testing.generators.RuntimeGenerators.words;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
@@ -86,11 +88,11 @@ class JobConfinementTest {
     void listedWithDeniedRefused() {
         var denied = Path.of("/" + words().next());
 
-        var refusal = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+        var refusal = assertThrows(IllegalArgumentException.class,
                 () -> new JobConfinement(List.of(), List.of(), List.of(), List.of(denied), true),
                 "the launcher refuses a listed read set with a denial");
 
-        org.junit.jupiter.api.Assertions.assertTrue(refusal.getMessage().contains(JobConfinement.DENY_READ),
+        assertTrue(refusal.getMessage().contains(JobConfinement.DENY_READ),
                 "the refusal names the deny-read option");
     }
 }

@@ -37,6 +37,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 
 import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.store.JobId;
+import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.core.store.ProjectEnrolment.ContainerEngine;
 
@@ -447,8 +448,8 @@ class JobEnvironmentComposerTest {
                     .executable(new ProbeCandidate.DigestedFile(executable, "0".repeat(64)))
                     .arguments(List.of())
                     .successExitCodes(Set.of(0))
-                    .scope(new de.planmarshall.core.store.JobRecord.Scope(
-                            de.planmarshall.core.store.JobRecord.Scope.Type.MACHINE, null))
+                    .scope(new JobRecord.Scope(
+                            JobRecord.Scope.Type.MACHINE, null))
                     .workingDirectory(new ProbeCandidate.JobPrivate())
                     .build();
         }

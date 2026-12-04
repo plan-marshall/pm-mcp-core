@@ -70,6 +70,8 @@ A worker runs what its model asks for through its harness's shell, and nothing t
 * *Built at every start*: the runtime composes the list at every worker start from the profile, the bundle manifest, the project's enrolment, and the plan's grants, like the write set, so a changed enrolment or grant takes effect for the next worker.
 * *Platforms*: the macOS sandbox profile grants a worker exactly this read set (link:https://github.com/plan-marshall/pm-mcp-clients/blob/main/doc/specification/job-runtime/02-confinement-and-environment.adoc#macos-confinement[Job Runtime Specification, macOS Confinement (Seatbelt)]). Where the platform confines no job (`confinement: unavailable`), nothing restricts what a worker reads.
 
+How the runtime composes the list, resolves the installation prefix and applies the credential rule is described in the link:../../../pm-runtime/doc/developer/runtime-job.adoc#worker-read-set[Job Runtime Developer Guide, The Read Set and the Socket List of a Worker].
+
 [#build-daemons]
 === Build Daemons
 _Implementation watch: link:../../implementation-watch/job-runtime.adoc#PM-WATCH-JOB-34[PM-WATCH-JOB-34]_

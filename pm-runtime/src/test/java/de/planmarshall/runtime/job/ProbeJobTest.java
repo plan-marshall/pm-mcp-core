@@ -443,7 +443,8 @@ class ProbeJobTest {
                     local.startProbe(new JobRunner.ProbeRequest<>(onMachine(Set.of(0), "version"), true, List.of(),
                             List.of(), captured)), "the probe should be started").jobId();
             local.awaitSettled(jobId, SETTLE_TIMEOUT);
-            EasyMock.verify(probeEnvironment);        } finally {
+            EasyMock.verify(probeEnvironment);
+        } finally {
             for (var running : local.runningJobs()) {
                 local.cancel(running, CancelCause.ENGINE_CANCEL);
                 local.awaitSettled(running, SETTLE_TIMEOUT);

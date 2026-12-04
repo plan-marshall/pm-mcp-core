@@ -50,7 +50,7 @@ import de.planmarshall.core.profile.CredentialLocations;
  */
 @Builder
 public record WorkerReadSet(Path home, List<Path> executables, List<Path> bundleManagedFiles,
-        List<Path> profileReadablePaths, List<Path> crossProjectGrants, @Nullable String operatingSystem) {
+List<Path> profileReadablePaths, List<Path> crossProjectGrants, @Nullable String operatingSystem) {
 
     /** The compiled read locations of Linux, in the order the specification names them. */
     public static final List<String> LINUX_SYSTEM_LOCATIONS = List.of(

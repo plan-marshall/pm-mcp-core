@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -93,7 +94,7 @@ class HeadlessBlockRecordsTest {
     @Test
     @DisplayName("the readable paths resolve against the home like the writable paths")
     void readablePathsResolveAgainstHome() {
-        var home = java.nio.file.Path.of("/home", Generators.letterStrings(3, 8).next());
+        var home = Path.of("/home", Generators.letterStrings(3, 8).next());
         var leaf = Generators.letterStrings(3, 8).next();
         var block = builderWithReadablePaths(List.of("~/.config/" + leaf));
 
