@@ -33,11 +33,12 @@ grading must measure the role as it is deployed, with its item checkout as the d
 The adapter reads generations through a narrow port. `GradingWorkers` declares `generations()`, `generation(id)` and
 `start(request, endedGenerationIds)`; `WorkerSupervisor` implements it. A start names the generations the run already
 asked to end, and both the port's admission and the adapter's own `room()` treat those ids as holding no place of the
-role's `count`, so a replacement for a following item starts in the same call. The item that forces the rotation is
-still left ungraded, because `room()` is computed before the rotation and its checkout may be the one the rotation
-releases; a later item of the run is the one the replacement serves. The adapter records an ended generation when it
-asks it to end and never waits for the registry to catch up; the supervisor still receives the exit through the
-supervision pass and registers the terminal state as before.
+role's `count`, so a replacement for a following item starts in the same call. When the role's `count` still has room,
+the adapter rotates and starts the replacement for the item that forced the rotation, so that item is graded. When the
+count is spent (`room() < 1`), the item that forces the rotation is left ungraded, because its room was computed before
+the rotation; a later item of the run gets the replacement, which `laterItemStartsAfterTheEndedWorker` pins. The adapter
+records an ended generation when it asks it to end and never waits for the registry to catch up; the supervisor still
+receives the exit through the supervision pass and registers the terminal state as before.
 
 A fresh role's worker is not added to that ended set by the adapter: the run never tracks the exit of a worker it did not
 ask to end. At the role's `count` a fresh role therefore declines the next item while an earlier fresh generation is
