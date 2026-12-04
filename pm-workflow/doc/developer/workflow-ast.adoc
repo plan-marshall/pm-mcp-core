@@ -169,7 +169,7 @@ optional `description` and the location of its `input` line. `required()` is the
 must bind the input: it is false for the optional form, a default or a fallback. `InputType` is the sealed type of the
 seven closed forms: `Enumeration(List<String> values)` (`enum[…]`), `IntRange(@Nullable Integer min, @Nullable Integer
 max)` (`int` with its optional range, both bounds or none), `EnumList(List<String> values)` (`list<enum[…]>`, a list of
-distinct members; the empty list is admitted as an `input_default`, and a call site binds a non-empty one), and the four
+distinct members; a list is admitted as an `input_default` — empty or not — and a call site binds a non-empty one), and the four
 types of the call-time channel (<<_slots_and_the_typed_inputs>>).
 
 `InputType.sourceText()` is the source form the printer writes, so the type has one spelling in the tree and in the

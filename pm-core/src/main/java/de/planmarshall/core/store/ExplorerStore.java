@@ -209,11 +209,16 @@ public final class ExplorerStore {
 
     /**
      * Writes the operator's favourites in their order, dropping a favourite of a project that is no longer enrolled.
+     * <p>
+     * An empty enrolled set is refused beside a favourite, because that call would drop the operator's stored
+     * favourites and activity unnoticed. Beside an empty favourite list it is the deliberate prune of the last
+     * un-enrolled project, and it is written.
      *
      * @param favourites the project ids in the operator's order
      * @param enrolled   the projects enrolled on the machine now
      * @param revision   the revision the caller read
-     * @throws IllegalArgumentException if a favourite is not a project id or names a project twice
+     * @throws IllegalArgumentException if a favourite is not a project id, names a project twice, or is written beside
+     *                                  an empty enrolled set
      * @throws SettingsConflict         if the document holds another revision than {@code revision}, carrying the current
      *                                  snapshot as its current value
      * @throws StoreRefusal             if the document is unreadable or has another format version
@@ -223,10 +228,6 @@ public final class ExplorerStore {
     public void setFavourites(List<String> favourites, Set<String> enrolled, long revision) {
         Objects.requireNonNull(favourites, "favourites");
         Objects.requireNonNull(enrolled, "enrolled");
-        if (enrolled.isEmpty()) {
-            throw new IllegalArgumentException(
-                    "An empty enrolled set is refused: it would wipe every favourite and act");
-        }
         var unique = new LinkedHashSet<String>();
         for (var projectId : favourites) {
             requireProjectId(projectId);
@@ -234,8 +235,14 @@ public final class ExplorerStore {
                 throw new IllegalArgumentException("A favourite names a project once: " + projectId);
             }
         }
-        var kept = unique.stream().filter(enrolled::contains).toList();
-        mutate(revision, current -> new Snapshot(kept, prune(current.activity(), enrolled, today()), current.revision()));
+        mutate(revision, current -> {
+            if (enrolled.isEmpty() && !unique.isEmpty()) {
+                throw new IllegalArgumentException("An empty enrolled set is refused beside a favourite: it would drop "
+                        + "every favourite and act");
+            }
+            var kept = unique.stream().filter(enrolled::contains).toList();
+            return new Snapshot(kept, prune(current.activity(), enrolled, today()), current.revision());
+        });
     }
 
     /**

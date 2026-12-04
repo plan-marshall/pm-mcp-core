@@ -360,8 +360,8 @@ public final class WorkflowEngine {
         var before = initialStatus(scopeType, scopeId);
         var run = new Run(before, history, transaction, Provenance.of(Trigger.START));
         var refused = run.composeStart();
-        if (refused != null) {
-            return EngineStep.ConditionRaised.raise(before, PRECONDITION_UNMET, refused, clock.now());
+        if (refused.isPresent()) {
+            return EngineStep.ConditionRaised.raise(before, PRECONDITION_UNMET, refused.orElseThrow(), clock.now());
         }
         return persisted(before, run.chain(startStateOf(run.unitOf(CallStack.empty())).id()), store, transaction);
     }
@@ -1568,14 +1568,14 @@ public final class WorkflowEngine {
          * Composes version 1 of a plan in its creation transaction: {@code start} is the creation's event, so a refused
          * creation composition creates no plan and is returned as a value.
          *
-         * @return the facts of a refused creation composition, which {@code start} returns as a raised condition;
-         *         {@code null} when it composed or composes nothing
+         * @return the facts of a refused creation composition, which {@code start} returns as a raised condition; empty
+         *         when it composed or composes nothing
          */
-        private @Nullable Map<String, String> composeStart() {
+        private Optional<Map<String, String>> composeStart() {
             if (composition == null || status.scopeType() != JournalScopeType.PLAN) {
-                return null;
+                return Optional.empty();
             }
-            return composeAndTakeForce(CompositionEvent.START);
+            return Optional.ofNullable(composeAndTakeForce(CompositionEvent.START));
         }
 
         /**

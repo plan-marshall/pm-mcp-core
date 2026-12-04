@@ -612,7 +612,15 @@ class CompiledInvariantsTest {
                     Arguments.of(InvariantFixtures.INTERFACE_PATH_LIST_WEAKENED,
                             "the input 'files' differs from the input of the default unit"),
                     Arguments.of(InvariantFixtures.INTERFACE_INPUT_MISSING,
-                            "the input 'push_mode' of the default unit is missing"));
+                            "the input 'push_mode' of the default unit is missing"),
+                    Arguments.of(InvariantFixtures.INTERFACE_INPUT_OPTIONAL,
+                            "the input 'push_mode' differs from the input of the default unit"),
+                    Arguments.of(InvariantFixtures.INTERFACE_INPUT_DEFAULT,
+                            "the input 'push_mode' differs from the input of the default unit"),
+                    Arguments.of(InvariantFixtures.INTERFACE_INPUT_FALLBACK,
+                            "the input 'push_mode' differs from the input of the default unit"),
+                    Arguments.of(InvariantFixtures.INTERFACE_INPUT_ADDED,
+                            "the input 'extra' is not part of the interface of the default unit"));
         }
 
         private static List<InvariantViolation> generalOne(WorkflowDefinition unit) {
@@ -637,6 +645,49 @@ class CompiledInvariantsTest {
                                     InvariantFixtures.lineOf(mutation.applied(), "workflow " + unit.id())),
                             InvariantLocation.of(matching.getFirst()),
                             "the type difference is located at the unit header"));
+        }
+
+        @Test
+        @DisplayName("a project unit declaring its inputs in another order fails INV-GEN-1 naming the order")
+        void refusesReorderedInputs() {
+            var unit = InvariantFixtures.parse(InvariantFixtures.GIT_FILE,
+                    swapDeclarations(InvariantFixtures.read(InvariantFixtures.GIT_FILE), "push_mode", "message_mode"),
+                    UnitOrigin.PROJECT);
+
+            var found = generalOne(unit);
+
+            assertTrue(found.stream().anyMatch(violation -> violation.message()
+                            .contains("are declared in another order")),
+                    "the reordered inputs are refused in their order");
+        }
+
+        /**
+         * @param source the text of the unit
+         * @param first  the name of the input declared first
+         * @param second the name of the input declared second
+         * @return the text with the two declarations swapped, each block taken from the source itself
+         */
+        private static String swapDeclarations(String source, String first, String second) {
+            var lines = new ArrayList<>(List.of(source.split("\n", -1)));
+            var firstAt = declarationOf(lines, first);
+            var secondAt = declarationOf(lines, second);
+            var firstBlock = new ArrayList<>(lines.subList(firstAt, firstAt + 2));
+            var secondBlock = new ArrayList<>(lines.subList(secondAt, secondAt + 2));
+            lines.set(firstAt, secondBlock.get(0));
+            lines.set(firstAt + 1, secondBlock.get(1));
+            lines.set(secondAt, firstBlock.get(0));
+            lines.set(secondAt + 1, firstBlock.get(1));
+            return String.join("\n", lines);
+        }
+
+        /** @return the line of the {@code input: <name>} declaration of an input */
+        private static int declarationOf(List<String> lines, String name) {
+            for (var index = 0; index < lines.size(); index++) {
+                if (lines.get(index).strip().equals("input: " + name)) {
+                    return index;
+                }
+            }
+            throw new IllegalArgumentException("the unit declares no input '" + name + "'");
         }
 
         @Test

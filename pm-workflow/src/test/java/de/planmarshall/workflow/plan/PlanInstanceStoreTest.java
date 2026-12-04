@@ -244,8 +244,13 @@ class PlanInstanceStoreTest {
                 assertThrows(IllegalArgumentException.class,
                         () -> store.recordComposed(transaction, changedText, texts, changedRecord),
                         "a text the composer did not print is refused");
-                assertEquals(Optional.empty(), store.readVersion(1),
-                        "nothing was written for a version without its mark");
+                store.recordAttempt(transaction, attempt(CompositionRecord.Result.REFUSED, null));
+                transaction.commit();
+                assertAll(
+                        () -> assertEquals(Optional.empty(), store.readVersion(1),
+                                "nothing was written for a version without its mark"),
+                        () -> assertEquals(1, logLines().size(),
+                                "the committed transaction wrote only its log line"));
             }
         }
 

@@ -747,7 +747,7 @@ final class ScenarioFixtures {
         private final Function<String, RoleClass> roleClasses;
         private final List<CreateRequest> requests = new ArrayList<>();
         private QueueTaskRecord.Scope scope = new QueueTaskRecord.Scope(QueueTaskRecord.ScopeType.PLAN, "scenario");
-        private int sequence;
+        private long sequence;
 
         QueueTasks(QueueStore queue, WorkflowClock clock, Function<String, RoleClass> roleClasses) {
             this.queue = Objects.requireNonNull(queue, "queue");
@@ -755,8 +755,8 @@ final class ScenarioFixtures {
             this.roleClasses = Objects.requireNonNull(roleClasses, "roleClasses");
             this.sequence = queue.records().stream()
                     .filter(entry -> entry.kind() == QueueTaskRecord.Kind.WORK)
-                    .mapToInt(entry -> Integer.parseInt(entry.queueTaskId().substring("qt-".length()), 16))
-                    .max().orElse(0);
+                    .mapToLong(entry -> Long.parseUnsignedLong(entry.queueTaskId().substring("qt-".length()), 16))
+                    .max().orElse(0L);
         }
 
         /**

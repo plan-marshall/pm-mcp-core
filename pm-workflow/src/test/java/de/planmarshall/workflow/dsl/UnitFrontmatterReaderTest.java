@@ -737,6 +737,19 @@ class UnitFrontmatterReaderTest {
                             List.of("input: a", "input_type: int?", "input_default: 1"), 12, 16),
                     Arguments.of("a fallback beside the optional form",
                             List.of("input: a", "input_type: int?", "input_fallback: project.a"), 12, 17),
+                    Arguments.of("a repeated value in a list default",
+                            List.of("input: a", "input_type: list<enum[x|y]>", "input_default: [x,x]"), 12, 16),
+                    Arguments.of("a list default with a token that is not an enum value",
+                            List.of("input: a", "input_type: list<enum[x|y]>", "input_default: [1]"), 12, 16),
+                    Arguments.of("a list default outside the declared enum",
+                            List.of("input: a", "input_type: list<enum[x|y]>", "input_default: [z]"), 12, 16),
+                    Arguments.of("an unclosed enum", List.of("input: a", "input_type: enum[x"), 11, 13),
+                    Arguments.of("an unclosed list of enums", List.of("input: a", "input_type: list<enum[x"), 11, 13),
+                    Arguments.of("a typed form without its range", List.of("input: a", "input_type: text"), 11, 13),
+                    Arguments.of("an empty input_default", List.of("input: a", "input_type: int", "input_default: "),
+                            12, 15),
+                    Arguments.of("an empty input_description",
+                            List.of("input: a", "input_type: int", "input_description: "), 12, 19),
                     Arguments.of("an enum value twice",
                             List.of("input: a", "input_type: enum[x|x]"), 11, 13),
                     Arguments.of("an empty enum",
@@ -772,6 +785,27 @@ class UnitFrontmatterReaderTest {
             var diagnostic = refuse(unit(inserted(lines.toArray(String[]::new))));
 
             assertRefused(diagnostic, line, column);
+        }
+
+        @Test
+        @DisplayName("refuses a default outside a long enum type and echoes the type cut at the bound")
+        void refusesADefaultOutsideALongEnumType() {
+            // The echo bound is the contract (unit-limits.properties): the refusal never carries the whole type.
+            var values = new ArrayList<String>();
+            for (var index = 0; index < 12; index++) {
+                values.add("value" + index);
+            }
+            var type = "enum[" + String.join("|", values) + "]";
+
+            var diagnostic = refuse(unit(inserted("input: a", "input_type: " + type, "input_default: outside")));
+
+            assertAll(
+                    () -> assertRefused(diagnostic, 12, 16),
+                    () -> assertTrue(diagnostic.message().contains(
+                                    type.substring(0, UnitFrontmatterReader.MAX_ECHO_LENGTH) + "..."),
+                            "the echoed type is cut at the bound"),
+                    () -> assertFalse(diagnostic.message().contains(type),
+                            "the whole type is not echoed"));
         }
 
         @Test

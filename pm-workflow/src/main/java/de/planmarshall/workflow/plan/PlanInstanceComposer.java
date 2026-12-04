@@ -77,11 +77,12 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * A caller that names what the project provides has the bound landing variant validated before anything is composed
  * ({@link LandingVariantValidation}), and a variant that does not fit the project is refused with the reason; a caller
- * with no project known composes without that check. The check runs for every composition event that can change the
- * landing variant — {@code start}, {@code outline}, {@code realized}, {@code override} and {@code config_adopted} —
- * and is skipped for the events that cannot ({@code waiver}, {@code replan}, {@code plan}, {@code empty_harvest} and
- * {@code fallback}), so an override or an adopted configuration that binds a variant onto a protected base branch is
- * refused while a post-run form is not (ADR {@code workflow-plan/021}).
+ * with no project known composes without that check. The check runs where the composition can bind the landing
+ * variant: {@code start}, {@code override} and {@code config_adopted}; it is skipped for the events that cannot
+ * change it ({@code waiver}, {@code replan}, {@code plan}, {@code empty_harvest}, {@code fallback}, {@code outline} and
+ * {@code realized}), so an override or an adopted configuration that binds a variant onto a protected base branch is
+ * refused while a running plan's own {@code outline} or {@code realized} composition is not (ADR
+ * {@code workflow-plan/021}).
  * <p>
  * The version is kept only if it passes every check, and is otherwise refused as a {@link CompositionResult.Refused}
  * value, the version in force staying:
@@ -153,9 +154,16 @@ public final class PlanInstanceComposer {
      * The composition events that cannot change the landing variant: they carry no override of the {@code LANDING} axis
      * and adopt no configuration that could. Every other event runs the landing check, so an {@code override} or
      * {@code config_adopted} that binds a variant onto a protected base branch is refused.
+     * <p>
+     * The two server events of a running plan, {@code outline} and {@code realized}, are immune too: both read the
+     * bound variant the plan was admitted with ({@code facts.bound(Axis.LANDING)}), and the composer reads no store, so
+     * neither can change it. Checking them would refuse a plan its own {@code outline} or {@code realized} composition
+     * once its base branch became protected, which is work the plan was admitted to do (operator decision of
+     * 2026-12-03).
      */
-    private static final Set<CompositionEvent> LANDING_IMMUNE = Set.of(CompositionEvent.WAIVER,
-            CompositionEvent.REPLAN, CompositionEvent.PLAN, CompositionEvent.EMPTY_HARVEST, CompositionEvent.FALLBACK);
+    static final Set<CompositionEvent> LANDING_IMMUNE = Set.of(CompositionEvent.WAIVER,
+            CompositionEvent.REPLAN, CompositionEvent.PLAN, CompositionEvent.EMPTY_HARVEST, CompositionEvent.FALLBACK,
+            CompositionEvent.OUTLINE, CompositionEvent.REALIZED);
 
     private static @Nullable String landingViolation(PlanFacts facts, LandingVariantValidation.@Nullable Project project,
             CompositionEvent event) {

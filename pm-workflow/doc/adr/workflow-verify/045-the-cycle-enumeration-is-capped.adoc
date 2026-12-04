@@ -1,4 +1,4 @@
-= ADR workflow-verify 041: The Cycle Enumeration Is Capped and a Unit Above the Cap Is Refused by Rule 11
+= ADR workflow-verify 045: The Cycle Enumeration Is Capped and a Unit Above the Cap Is Refused by Rule 11
 :nofooter:
 
 == Status
