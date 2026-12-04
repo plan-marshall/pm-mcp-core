@@ -204,6 +204,9 @@ class ForgeUrlTest {
                 () -> assertEquals(ForgeUrl.Kind.PULL_REQUEST,
                         ForgeUrl.resolve(nestedMergeRequest(19)).url().orElseThrow().kind(),
                         "a 23-segment path keeps its tab below the segment cap"),
+                () -> assertEquals(ForgeUrl.Kind.PULL_REQUEST,
+                        ForgeUrl.resolve(nestedMergeRequest(22)).url().orElseThrow().kind(),
+                        "a 26-segment path keeps its tab at the segment cap"),
                 () -> assertEquals(ForgeUrl.Outcome.INVALID,
                         ForgeUrl.resolve(nestedMergeRequest(23)).outcome(),
                         "a path above the segment cap is refused"));

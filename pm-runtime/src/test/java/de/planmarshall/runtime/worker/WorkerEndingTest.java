@@ -48,7 +48,6 @@ import de.planmarshall.core.service.JobRunner;
 import de.planmarshall.core.store.WorkerState;
 import de.planmarshall.runtime.job.TerminationProtocol;
 import de.planmarshall.runtime.log.RuntimeLogMessages.INFO;
-import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 import de.planmarshall.runtime.worker.WorkerSupervisor.StartOutcome;
 
 /**
@@ -325,8 +324,6 @@ class WorkerEndingTest {
         assertThrows(IllegalStateException.class, () -> ending.exited(generation),
                 "the failed slot release fails the end");
         var writesAfterTheFailure = fixture.writes.size();
-        // Clears the revocation the failed end recorded, so a revoke the retry repeats becomes visible again
-        fixture.jobTokens.register(generation.generationId(), RuntimeGenerators.sha256Digests().next());
 
         var terminal = ending.exited(generation);
 
@@ -334,8 +331,7 @@ class WorkerEndingTest {
                 () -> assertTrue(terminal.terminal(), "the retry completes the end"),
                 () -> assertEquals(List.of(generation.generationId()), fixture.fences,
                         "the retry fences the generation no second time"),
-                // The revocation was cleared after the failed end, so a second one the retry ran would show again
-                () -> assertFalse(fixture.jobTokens.revoked(generation.generationId()),
+                () -> assertEquals(List.of(generation.generationId()), fixture.revokes,
                         "the retry revokes the token no second time"),
                 () -> assertEquals(List.of(new ModelSlots.Lease(generation.generationId(), generation.role())),
                         released, "the retry completes the failed slot release"),

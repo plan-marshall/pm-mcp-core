@@ -13,6 +13,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import lombok.experimental.UtilityClass;
 
 import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.core.store.ProjectEnrolment.Build;
@@ -28,10 +29,8 @@ import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
  * call from the generator artifacts of {@code pm-core} and {@code pm-runtime}; a test that needs the project id reads
  * it from the enrolment. No file is written and no key is created.
  */
+@UtilityClass
 final class ConfinementFixture {
-
-    private ConfinementFixture() {
-    }
 
     /**
      * @param root       the project root

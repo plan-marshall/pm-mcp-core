@@ -276,6 +276,27 @@ class OutlineRecordTest {
                 "another format version should be refused");
     }
 
+    @DisplayName("The reader refuses a document-level member the schema does not declare, naming it")
+    @Test
+    void refusesUndeclaredDocumentMember() {
+        var store = OutlineStore.first(revision(1, valid()));
+        var written = new String(OutlineCodec.write(store), StandardCharsets.UTF_8);
+        // contract: the member name and the refusal text are the wire contract of the document reader
+        var member = "undeclared_" + text().toLowerCase(Locale.ROOT);
+        var document = written.replace("\"format_version\":",
+                "\"" + member + "\":1,\"format_version\":")
+                .getBytes(StandardCharsets.UTF_8);
+
+        var refusal = assertThrows(StoreRefusal.class, () -> OutlineCodec.read(FILE, document),
+                "an undeclared document-level member should be refused");
+
+        assertAll(
+                () -> assertEquals(StoreRefusal.Outcome.UNREADABLE, refusal.outcome(),
+                        "the refusal is unreadable, not a type mismatch"),
+                () -> assertTrue(refusal.getMessage().contains("undeclared field '" + member + "'"),
+                        "the refusal names the undeclared member"));
+    }
+
     @DisplayName("A null summary and a null deliverable list are refused")
     @Test
     void refusesNullMembers() {
