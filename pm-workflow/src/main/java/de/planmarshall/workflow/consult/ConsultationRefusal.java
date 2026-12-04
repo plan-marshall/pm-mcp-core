@@ -10,9 +10,10 @@
 package de.planmarshall.workflow.consult;
 
 /**
- * Why following a consultation link was refused. The names are the ones the server reports (MCP Tools § Errors); the
- * first four are the task protocol's own names, and {@code class_mismatch} is the composition check's, because a
- * consultation is a task of the consulted role and shares their call contract.
+ * Why following a consultation link, answering a consultation task or closing one lost was refused. The names are the
+ * ones the server reports (MCP Tools § Errors); the first four are the task protocol's own names, and
+ * {@code class_mismatch} is the composition check's, because a consultation is a task of the consulted role and shares
+ * their call contract.
  *
  * @since 0.1
  */

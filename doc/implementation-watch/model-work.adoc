@@ -115,6 +115,11 @@ do not match the link's closed schema closes the task and reaches the return eva
 Guard:: The record half is covered by `TaskProtocolSubmitTest` (`#submitKeepsTheDeliveredConsultation`,
 `#submitRecordsNoConsultation`, `#submitKeepsTheConsultationAnsweredAfterTheWorkerRead`): the accepted final
 submission's record keeps exactly the consultations delivered to the task, and one that consulted nobody keeps none.
+The window of an undelivered consultation is guarded: `TaskProtocol` offers no task whose `consultations[]` holds an
+entry with `deliveredAt == null`, so a task requeued with an undelivered consultation waits for it
+(`TaskProtocolOfferTest#openConsultationHoldsTheTaskBack` per reason of `report` that requeues, beside a `pausePlan`
+and an `offTrack` case of the same class); control: a requeued task whose consultation was delivered is offered again
+(`#deliveredConsultationKeepsTheTaskOfferable`).
 Remaining: the argument half — a test through the submit path, not of a check alone: a submit with an argument outside
 the link's closed schema refused `invalid_link_args` with a reason the worker can act on and the task left executing,
 and the corrected submit closing it. Not testable yet: `TaskCall` carries only queue task id and generation id and
@@ -155,12 +160,14 @@ Source:: design review.
 Anchor:: link:../specification/model-work/02-task-protocol.adoc#offer[Model Work § Offer],
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WORK-2[PM-WORK-2]
 Hazard:: The offer looks only at the role's first queued task, or a bounded head of its queue, and answers the wait
-with nothing when that task is barred for the caller (a `writer` lease, a paused plan, another working directory),
-although a later task is free: the worker waits idle while work is ready.
+with nothing when that task is barred for the caller (a `writer` lease, a paused plan, another working directory, an
+undelivered consultation), although a later task is free: the worker waits idle while work is ready.
 Guard:: Scenario test over one role's queue: the first is a `writer` task whose plan holds another leased `writer` task,
 the second is of a paused plan, the third in another working directory, the fourth free; a warm caller is answered
 with the fourth, and the three stay `queued` in order; control: once the barring lease is released, the next wait is
-answered with the first. A queue whose barred tasks exceed one scan's batch still offers the free task behind them.
+answered with the first. A queue whose barred tasks exceed one scan's batch still offers the free task behind them. The
+undelivered-consultation bar is proved in the task protocol's own test:
+`TaskProtocolOfferTest#openConsultationHoldsTheTaskBack`.
 Source:: `beads`.
 
 [#PM-WATCH-DISP-62]
@@ -388,7 +395,7 @@ and passes the validator; the working directory is the process working directory
 field is validated by the model.
 Fixture:: `display_detail: "execution-context: WORKTREE must be a repo-relative path"`, `missing_field: "invalid
 WORKTREE"`.
-Source:: module-budget-campaign.
+Source:: module-budget-campaign-completion-006.
 
 [#PM-WATCH-DISP-32]
 === PM-WATCH-DISP-32: A task that ended without its submits raises `job_incomplete`
@@ -408,7 +415,7 @@ Anchor:: link:../specification/model-work/09-completion-usage-and-spend.adoc#ret
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-5[PM-WF-5]
 Hazard:: Two envelopes in flight share one worktree and one chain-tail commit; a return that is both a chain tail and
 carries a question is routed by whichever check runs first.
-Guard:: Scenario tests: while a `writer` task of a plan is leased, no second `writer` task of that plan is offered and no second `writer` worker of that plan runs; `execute.evaluate-envelope-return`, at the envelope task's end over returns carrying several conditions, settles in the order `question_pending`, `infeasible_pending`, `chain_tail`, `remediation_chain_tail`, `continue`, `all_complete` (table test); a return with unplanned changes records them and settles by the same precedence (no `deviations`).
+Guard:: Scenario tests: while a `writer` task of a plan is leased, no second `writer` task of that plan is offered and no second `writer` worker of that plan runs or waits for a slot; `execute.evaluate-envelope-return`, at the envelope task's end over returns carrying several conditions, settles in the order `question_pending`, `infeasible_pending`, `chain_tail`, `remediation_chain_tail`, `continue`, `all_complete` (table test over every combination); a return with unplanned changes records them and settles by the same precedence (no `deviations` outcome).
 Source:: design review.
 
 [#PM-WATCH-DISP-28]
@@ -471,8 +478,8 @@ Anchor:: link:../specification/model-work/11-decision-records.adoc#decision-reco
 link:../specification/model-work/11-decision-records.adoc#corpus-export[§ Corpus Export],
 link:../specification/store-schemas/18-decision-records.adoc#decision-record[Store Schemas § Decision-Log Record],
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-19[PM-WF-19]
-Hazard:: A store that keeps one current object per decision loses the original decision, its decider and its confidence, and the threshold can no longer be calibrated; the export reads the question's `recommended` option or the first `choice`, teaching the model the recommendation the operator overruled or the decision a re-planning reverted, and an operator waiver read as a correction turns a policy override into a reference.
-Guard:: Scenario: a plan whose outline question the operator answers against the asker's recommendation, whose finding group is triaged `ACCEPT` then `FIX`, whose re-planning names the change-type decision in `corrects`, and whose blocking Q-Gate verdict is waived: `decision-log.jsonl` holds every `decided` line byte-identical, one `corrected` line per departure (causes `reverted`, `replanned`, `overridden`); the export takes the operator's `branch_key`, the triage `FIX`, no change-type item (skipped `corrected_without_choice`), and the Q-Gate item with the task's own verdict and the waiver only in `review.notes`; no item's input carries `recommended`, `recommendation_confidence`, the asker's rationale or the choice. Matched control: a decision without a correction keeps its choice.
+Hazard:: A store that keeps one current object per decision updates its `choice` when a later decision departs from it, so the original decision, its decider, and its confidence are lost and the threshold it was taken against can no longer be calibrated; or the export reads the question record's `recommended` option, or the decision's first `choice`, as the reference, so an item teaches the model the recommendation the operator overruled or the decision a re-planning reverted, and an operator waiver read as a correction turns a policy override into a reference.
+Guard:: Scenario: a plan whose outline question the operator answers against the asker's recommendation, whose finding group is triaged `ACCEPT` then `FIX`, whose re-planning names the change-type decision in `corrects`, and whose blocking Q-Gate verdict is waived: `decision-log.jsonl` holds every `decided` line byte-identical, one `corrected` line per departure (causes `reverted`, `replanned`, `overridden`); the export takes the operator's `branch_key`, the triage `FIX`, no change-type item (skipped `corrected_without_choice`), and the Q-Gate item with the task's own verdict and the waiver only in `review.notes`; no item's input carries `recommended`, `recommendation_confidence`, the asker's rationale or the choice. Matched control: a decision without a correction is exported with its own choice and an unchanged line.
 Source:: design review.
 
 [#PM-WATCH-DISP-69]
@@ -576,7 +583,7 @@ Anchor:: link:../specification/model-work/07-untrusted-text-screening.adoc#scree
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SEC-1[PM-SEC-1]
 Hazard:: A model that reads untrusted content while holding a tool can be steered by that content to read local files
 and carry them out.
-Guard:: A launch-vector test per profile proves the `screener` launch of every harness whose `headless.classes.zero_tool` is non-null holds zero tools, no MCP configuration, settings off and the empty, unwritable `cwd/` as working directory, which it cannot write; a launch-vector test per profile fails on any tool, MCP entry, or loaded project setting; a `zero_tool` role artifact naming a harness without one is invalid at load (`role_undefined`), never a screener with a tool; the verdict is validated fail-closed, a missing, extra or unparseable item counting as `suspicious`.
+Guard:: For every harness profile whose `headless.classes.zero_tool` is non-null, the composed launch of a `screener` worker has zero tools, no MCP configuration, project and user settings off, and the empty `cwd/` subdirectory of its job-private directory as working directory, which it cannot write; a launch-vector test per profile fails on any tool, MCP entry, or loaded project setting; a role artifact of class `zero_tool` that names a harness whose `zero_tool` entry is `null` is invalid when the role set loads (`role_undefined`), never a screener with a tool; the verdict is validated fail-closed (a missing, extra, or unparseable item counts as `suspicious`).
 Source:: design review.
 
 [#PM-WATCH-DISP-35]
@@ -607,7 +614,7 @@ Source:: design review.
 [#PM-WATCH-CLI-1]
 === PM-WATCH-CLI-1: A plan started from its epic row is linked to its epic
 
-Anchor:: link:../specification/model-work/08-epic-coordination.adoc#server-started-plans[Model Work § Server-Started Plans]
+Anchor:: link:../specification/model-work/08-epic-coordination.adoc#server-started-plans[Model Work § Server-Started Plans] (Start transaction, Single Epic Pointer)
 Hazard:: A plan started from a staged spec of its epic was detected as epic-linked by one probe and `not_epic_pointer`
 by every transition probe.
 Guard:: Linkage test of a `source-epic-row` start: `origin.epic_id` is set by the start transaction alone, and every
@@ -666,7 +673,7 @@ Fixture:: 95 of 581 sibling-epic-spec candidates across 25 epics plus one plan-m
 emission;
 94 indeterminate candidates, about half from a self-collision; 12 of 62 case-variant headings → 0 overlaps (69
 after the fix); 154 table claims parsed to 0; partition 104 / 0 / 26 / 201 = 331.
-Source:: PLAN-11 D3; D10-D13.
+Source:: PLAN-11 D3; code-intelligence D10-D13.
 
 [#PM-WATCH-DISP-18]
 === PM-WATCH-DISP-18: Citations are verified when written

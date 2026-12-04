@@ -46,7 +46,7 @@ rules.
    id it has already seen, so a stall record that repeated the transition's id would be dropped with it. The hold's
    `transaction_id` is the transaction of the scope's last transition, so it is not written to the record at all; the
    hold's `job_id`, `queue_task_id` and `generation_id` are the record's details of the same names (amended 2026-12-03
-   by PLAN-V2-230).
+   by PLAN-V2-230; amended 2026-12-03 by PLAN-V2-257).
 3. The `awaited` shape and the correlation ids are two records of `runtime.start` shared with the hold `overdue` of the
    same package: `Awaited` (its kind `job`, `task`, `wait` or `lease`, the one id that kind gives an object to, the
    instant the wait began, the bound or the expected duration and the last observed change) and `CorrelationIds` (the
