@@ -594,4 +594,94 @@ final class PlanFixtures {
                 replaced, request.facts(), request.configHash(), request.providersDigest(), request.waivers(),
                 request.position(), request.previous(), request.verificationSteps(), request.finalizeSteps());
     }
+
+    /** The call site of the landing axis in the template the immunity tests compose. */
+    static final String LANDING_SITE = "finalize.land-axis";
+
+    /** The template's merge-queue exit as the fixture writes it, straight to the landing step. */
+    private static final String LANDING_AUTO = """
+            state finalize.merge-queue-exit
+                auto test.proceed
+                    done -> finalize.land
+            """;
+
+    /** The same exit through a call of the landing axis, so a composition binds one of its variants. */
+    private static final String LANDING_CALL = """
+            state finalize.merge-queue-exit
+                auto test.proceed
+                    done -> finalize.land-axis
+
+            state finalize.land-axis
+                call landing.pull-request
+                    done -> finalize.land
+                    stepped_out -> finalize.hand-back
+            """;
+
+    /**
+     * @param event    the composition event
+     * @param facts    the facts of the plan
+     * @param previous the version in force, {@code null} for the start event
+     * @param position the position of the plan
+     * @return the request over the template whose landing step calls the landing axis, with the three landing variants
+     *         among its sub-units
+     */
+    static CompositionRequest landingRequest(CompositionEvent event, PlanFacts facts,
+            @Nullable PlanInstance previous, InstancePosition position) {
+        var text = read(TEMPLATE_FILE).replace(LANDING_AUTO, LANDING_CALL);
+        var template = parse(TEMPLATE_FILE, text, UnitOrigin.PROJECT);
+        var subUnits = new ArrayList<>(subUnits());
+        PlanFacts.Axis.LANDING.variants()
+                .forEach(variant -> subUnits.add(subUnit(variant.replace('.', '-') + ".pmwf", landingVariant(variant))));
+        return new CompositionRequest(PLAN_ID, event, template,
+                List.of(new UnitReference("plan", TEMPLATE_FILE, PlanFacts.sha256(text), UnitOrigin.PROJECT)),
+                subUnits, facts, PlanFacts.sha256("effective configuration"), null, List.of(), position, previous,
+                VERIFICATION_STEPS, FINALIZE_STEPS);
+    }
+
+    /**
+     * @return a composer whose default units are the template with the landing call and its sub-units, the three
+     *         landing variants among them
+     */
+    static PlanInstanceComposer landingComposer() {
+        var defaults = new ArrayList<WorkflowDefinition>();
+        defaults.add(parse(TEMPLATE_FILE, read(TEMPLATE_FILE).replace(LANDING_AUTO, LANDING_CALL), UnitOrigin.DEFAULT));
+        subUnits().forEach(subUnit -> defaults.add(subUnit.definition()));
+        PlanFacts.Axis.LANDING.variants().forEach(variant -> defaults
+                .add(parse(variant.replace('.', '-') + ".pmwf", landingVariant(variant), UnitOrigin.DEFAULT)));
+        return new PlanInstanceComposer(context(), defaults, InvariantFixtures.defaultRoster(),
+                ((CompositionRules.Loaded) CompositionRules.shipped()).rules(), CompositionChecks.NONE,
+                Clock.fixed(COMPOSED_AT, ZoneOffset.UTC));
+    }
+
+    /**
+     * A landing variant written for the composer tests: one pass state and its {@code done} exit.
+     *
+     * @param id the identifier of the variant
+     * @return its text
+     */
+    private static String landingVariant(String id) {
+        var prefix = id.replace('.', '-');
+        return """
+                ---
+                name: %1$s
+                description: A landing variant written for the composer tests.
+                type: subworkflow
+                icon: workflow.default
+                entry: main
+                exit: done
+                modification_date: 2026-01-15
+                version: 0.1.0
+                author: plan-marshall
+                ---
+                workflow %1$s version 1 format 1
+                scope subworkflow
+                entry main -> %2$s.pass
+
+                state %2$s.pass
+                    auto test.proceed
+                        done -> %2$s.done
+
+                state %2$s.done terminal done success
+                """.formatted(id, prefix);
+    }
 }

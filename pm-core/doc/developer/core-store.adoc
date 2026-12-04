@@ -2966,27 +2966,38 @@ UTC day of the window. `LockKey.explorer` guards it below `locks/explorer.lock`;
 a write with the same content produces the same bytes.
 
 A favourite is set, moved or removed by writing the whole ordered list (`setFavourites`), so the operator's order is the
-document's order and never a derived one. `recordActivity` counts one act on the UTC day of the store's clock, and a
-`Snapshot` answers `mostUsed(limit, today)` and `recent(limit)` from the window: a tie in `mostUsed` goes to the more recent act,
-and then to the project id, so the order is total and repeatable.
+document's order and never a derived one. A `setFavourites` that asks for a favourite beside an empty enrolled set is
+refused, because it would drop every requested favourite and the stored activity; beside an empty requested list it is
+the deliberate prune of the last un-enrolled project and is written. The refusal is raised inside the write, after the
+revision check, so a stale revision beside an empty enrolled set and a requested favourite is a `SettingsConflict`, not
+the refusal. `recordActivity` counts one act on the UTC day of the store's clock. A `Snapshot` answers
+`mostUsed(limit, today)` and `recent(limit)`: `mostUsed` counts the window back from the day the read is taken
+(`today`), so after more than 30 idle days every count is zero and the tie-break on the last act decides, not the
+counts of a write long past; a tie in `mostUsed` goes to the more recent act, and then to the project id, so the order
+is total and repeatable, while `recent` orders by the last act.
 
 *Invariants*: the window is the compiled `ACTIVITY_WINDOW_DAYS` (30), so a day older than `today - 29` is dropped by the
-next write while the project's last act stays, so `recent` never loses a project that merely went quiet; an entry, and a
-favourite, of a project no longer enrolled is dropped by the next write, whichever of the two writes comes first; an act
-of a project that is not enrolled is refused instead of recorded; the day counts are `long` and a count or a revision that
-cannot advance is refused rather than wrapped; a write happens only under the document's lock and only while the caller's
-revision is the document's, and a change against an older one is a `SettingsConflict` carrying the current snapshot; the
-store is operator data only and never reaches a model.
+next write and excluded from a read counted at `today`, while the project's last act stays, so `recent` never loses a
+project that merely went quiet; an entry, and a favourite, of a project no longer enrolled is dropped by the next write,
+whichever of the two writes comes first; an act of a project that is not enrolled is refused instead of recorded; a
+`setFavourites` that requests a favourite beside an empty enrolled set is refused, raised after the revision check, so a
+stale revision is the `SettingsConflict` first; the day counts are `long` and a count or a revision that cannot advance
+is refused rather than wrapped; a write happens only under the document's lock and only while the caller's revision is
+the document's, and a change against an older one is a `SettingsConflict` carrying the current snapshot; the store is
+operator data only and never reaches a model.
 
 *Failure modes*: a document of another `format_version` is refused as outdated or newer, while one that does not parse,
 content after the document, a member the schema does not name, a project id outside the identifier grammar, a day that is
 no UTC date and a count below one are refused as unreadable rather than read as an empty store; a duplicate favourite and
-a duplicate day are refused.
+a duplicate day are refused; a stale revision beside an empty enrolled set and a requested favourite is a
+`SettingsConflict`, not the empty-enrolled refusal.
 
 Tested by `ExplorerStoreTest`: the absent document, the order of the favourites, a move and a removal, the drop of an
-unenrolled project's favourite (on the favourites write and on an activity write) and of its activity, the stale revision,
-the UTC day's count, the window's drop with the idle project's last act kept, the refused act of an unenrolled project, the
-invalid input, an exhausted revision and an exhausted day count, `mostUsed`/`recent`, and an undeclared member.
+un-enrolled project's favourite (on the favourites write and on an activity write) and of its activity, the refused empty
+enrolled set beside a requested favourite, the `SettingsConflict` a stale revision raises before that refusal, the stale
+revision, the UTC day's count, the window's drop with the idle project's last act kept, the window counted from the read
+day, the refused act of an unenrolled project, the invalid input, an exhausted revision and an exhausted day count,
+`mostUsed`/`recent`, and an undeclared member.
 `ExplorerCodecTest` states the reader's refusals: content after the document, another format version as outdated or newer,
 a root that is no object, a missing member, a negative revision, a repeated or invalid favourite, a day that is no date or
 named twice, and a count below one.

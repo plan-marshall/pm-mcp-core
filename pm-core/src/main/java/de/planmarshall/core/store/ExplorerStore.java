@@ -210,17 +210,19 @@ public final class ExplorerStore {
     /**
      * Writes the operator's favourites in their order, dropping a favourite of a project that is no longer enrolled.
      * <p>
-     * An empty enrolled set is refused beside a favourite, because that call would drop the operator's stored
-     * favourites and activity unnoticed. Beside an empty favourite list it is the deliberate prune of the last
-     * un-enrolled project, and it is written.
+     * An empty enrolled set is refused beside a REQUESTED favourite, because that call would drop every requested
+     * favourite and the stored activity unnoticed. Beside an empty requested list it is the deliberate prune of the last
+     * un-enrolled project, and it is written. The refusal is raised inside the write, after the document's revision is
+     * checked: a stale revision beside an empty enrolled set and a requested favourite is a {@link SettingsConflict},
+     * not an {@link IllegalArgumentException}.
      *
      * @param favourites the project ids in the operator's order
      * @param enrolled   the projects enrolled on the machine now
      * @param revision   the revision the caller read
      * @throws IllegalArgumentException if a favourite is not a project id, names a project twice, or is written beside
-     *                                  an empty enrolled set
+     *                                  an empty enrolled set at the caller's revision
      * @throws SettingsConflict         if the document holds another revision than {@code revision}, carrying the current
-     *                                  snapshot as its current value
+     *                                  snapshot as its current value; raised before the empty-enrolled refusal
      * @throws StoreRefusal             if the document is unreadable or has another format version
      * @throws UncheckedIOException     if the document cannot be read or written
      * @throws InternalFaultException   if the lock of the document must not be acquired by the transaction

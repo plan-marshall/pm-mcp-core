@@ -5,11 +5,12 @@
 
 Accepted; amended 2026-11-21 (PLAN-V2-163, carried item 36(a)), 2026-12-01 (PLAN-V2-161, carried item 80(c)) and
 2026-12-03 (PLAN-V2-243, question 1): the check runs where the composition can bind the variant (`start`, `override`,
-`config_adopted`)
+`config_adopted`); corrected 2026-12-04 (PLAN-V2-263): `outline` and `realized` pin the landing axis to the variant the
+previous version binds, so neither can change it
 
 == Date
 
-2026-11-16 (amended 2026-11-21, 2026-12-01 and 2026-12-03)
+2026-11-16 (amended 2026-11-21, 2026-12-01, 2026-12-03 and 2026-12-04)
 
 == Context
 
@@ -40,10 +41,13 @@ calls on its own, leaving the composition free to bind a variant no check had se
   that can change the variant (`start`, `outline`, `realized`, `override`, `config_adopted`) and is skipped only for the
   events that cannot (`waiver`, `replan`, `plan`, `empty_harvest`, `fallback`), so the variant a plan keeps is the one its
   last binding event admitted.
-* *Amendment of 2026-12-03:* `outline` and `realized` join the skipped events. Both are server compositions of a running
-  plan, both read the bound variant the plan was admitted with (`PlanFacts.bound(Axis.LANDING)`), and the composer reads
-  no store, so neither can change the variant: the 2026-12-01 form could only refuse a plan its own `outline` or
-  `realized` composition once its base branch became protected, work the plan was already admitted to do. The set is
+* *Amendment of 2026-12-03 (corrected 2026-12-04):* `outline` and `realized` join the skipped events. Both are
+  server compositions of a running plan, and both pin the landing axis to the variant the previous version binds:
+  `PlanInstanceComposer` reads the variant the version in force calls (`previousLandingVariant`) and rebinds the axis
+  to it before anything is composed, so a caller whose facts carry a changed project- or machine-level variant cannot
+  rebind it. A version that binds no landing variant has none to keep, and the composition uses the facts'
+  variant unchanged. The check is skipped for them because the kept variant is the one the plan was admitted with, and a
+  base branch that became protected since the start would otherwise refuse a plan work it was admitted to do. The set is
   `waiver`, `replan`, `plan`, `empty_harvest`, `fallback`, `outline` and `realized`; the check runs for `start`,
   `override` and `config_adopted`, the events that bind the axis.
 * The `Project` value is passed per call, not stored in `CompositionRequest`: the record's facts stay the values the
@@ -75,8 +79,10 @@ calls on its own, leaving the composition free to bind a variant no check had se
 * The composer stays a value in, value out: the check reads no store and writes nothing.
 * `LandingVariantValidationTest` holds the table of variants; `PlanInstanceComposerTest` holds the refusal, the control
   that a fitting project composes the same text as no project at all, the `landing.main` refusal on a protected branch
-  at the start and at an `override` and a `config_adopted`, and that a running plan's own `outline`, `realized`, `plan`
-  and post-run compositions are not refused by a protection that came after its start.
+  at the start and at an `override` and a `config_adopted`, that a running plan's own `outline`, `realized`, `plan`
+  and post-run compositions are not refused by a protection that came after its start, and that an `outline` or
+  `realized` composition keeps the landing variant the previous version binds whatever the facts bind
+  (`landingImmuneKeepsTheAdmittedVariant`).
 
 == Source
 

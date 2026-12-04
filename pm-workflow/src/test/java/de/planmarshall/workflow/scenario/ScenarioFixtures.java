@@ -753,10 +753,19 @@ final class ScenarioFixtures {
             this.queue = Objects.requireNonNull(queue, "queue");
             this.clock = Objects.requireNonNull(clock, "clock");
             this.roleClasses = Objects.requireNonNull(roleClasses, "roleClasses");
-            this.sequence = queue.records().stream()
+            this.sequence = seedSequence(queue.records());
+        }
+
+        /**
+         * @param records the queue's records
+         * @return the greatest {@code qt-} id of the work records, compared unsigned so a seeded id whose high bit is
+         *         set is not read as negative, or {@code 0} when there is none
+         */
+        static long seedSequence(List<QueueTaskRecord> records) {
+            return records.stream()
                     .filter(entry -> entry.kind() == QueueTaskRecord.Kind.WORK)
                     .mapToLong(entry -> Long.parseUnsignedLong(entry.queueTaskId().substring("qt-".length()), 16))
-                    .max().orElse(0L);
+                    .reduce(0L, (left, right) -> Long.compareUnsigned(left, right) >= 0 ? left : right);
         }
 
         /**
@@ -774,7 +783,7 @@ final class ScenarioFixtures {
         @Override
         public Created create(CreateRequest request) {
             Objects.requireNonNull(request, "request");
-            var queueTaskId = "qt-%016x".formatted(++sequence);
+            var queueTaskId = nextFreeTaskId();
             requests.add(request);
             queue.create(QueueTaskRecord.builder()
                     .queueTaskId(queueTaskId)
@@ -799,6 +808,18 @@ final class ScenarioFixtures {
                     .closedAt(null)
                     .build());
             return new Created(queueTaskId);
+        }
+
+        /**
+         * @return the next {@code qt-} id the queue does not hold; a seed at the top of the unsigned range wraps to
+         *         zero, and an id the queue already holds is skipped
+         */
+        private String nextFreeTaskId() {
+            String candidate;
+            do {
+                candidate = "qt-%016x".formatted(++sequence);
+            } while (queue.read(candidate).isPresent());
+            return candidate;
         }
 
         private QueueTaskRecord.TaskClass taskClass(String role) {

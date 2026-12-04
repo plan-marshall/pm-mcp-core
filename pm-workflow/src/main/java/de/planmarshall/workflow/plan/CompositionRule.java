@@ -113,8 +113,9 @@ public record CompositionRule(String id, Condition when, List<Prune> prunes, Lis
      * The fact is known and empty: an empty text or an empty list. An absent or unreadable fact is never empty, so the
      * condition never holds over a masked fact.
      * <p>
-     * Never built for the realized footprint: the parser refuses {@code empty} on it ({@link CompositionRules}), because
-     * before the plan's change is realized the fact is masked, not empty.
+     * The parser refuses {@code empty} on the realized footprint ({@link CompositionRules}), because before the plan's
+     * change is realized the fact is masked, not empty. The invariant is the caller's where the record is built outside
+     * the parser.
      *
      * @param fact the fact name
      * @since 0.1
