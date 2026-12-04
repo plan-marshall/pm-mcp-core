@@ -205,12 +205,12 @@ class JobConfinementComposerTest {
         @DisplayName("a probe's toolchain cache at or under the base is refused")
         void probeCacheUnderBaseRefused() {
             var job = new JobId(jobIds(JobId.Kind.PROBE).next());
-            var cache = base.resolve(words().next());
+            var probeCache = base.resolve(words().next());
 
-            var confinement = composer().forProbe(job, project, List.of(cache), false, List.of());
+            var confinement = composer().forProbe(job, project, List.of(probeCache), false, List.of());
 
             assertAll(
-                    () -> assertFalse(confinement.writePaths().contains(cache),
+                    () -> assertFalse(confinement.writePaths().contains(probeCache),
                             "the cache under the base is not writable"),
                     () -> LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
                             RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED.resolveIdentifierString()));

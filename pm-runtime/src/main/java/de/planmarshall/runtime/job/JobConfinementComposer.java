@@ -275,15 +275,7 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
             case PROBE -> throw new IllegalArgumentException(
                     "A probe composes its own confinement through forProbe");
             case LLM -> {
-                for (var path : harnessWritablePaths) {
-                    // a writable path that resolves into a credential location is refused, as the read set refuses
-                    // every grant that does: profile validation is lexical, the runtime resolves the links
-                    if (CredentialLocations.refuses(path, workerReadSet.home())) {
-                        LOGGER.warn(RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED, jobId, List.of(path));
-                    } else {
-                        write.add(path);
-                    }
-                }
+                addHarnessWritablePaths(write, jobId, harnessWritablePaths, workerReadSet.home());
                 write.add(jobPrivate.resolve(DATA));
                 read.add(jobPrivate);
                 // the project root with its worktrees is what the worker works on, readable for every role class
@@ -297,6 +289,21 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
         }
         var denied = listed ? List.<Path>of() : denied(enrolment);
         return new JobConfinement(write, read, readOnly, denied, listed, sockets);
+    }
+
+    /**
+     * Adds a worker's harness writable paths to its write set, less every path that resolves into a credential location:
+     * profile validation is lexical, and the runtime resolves the links of the absolute paths it composes.
+     */
+    private static void addHarnessWritablePaths(List<Path> write, JobId jobId, List<Path> harnessWritablePaths,
+            Path home) {
+        for (var path : harnessWritablePaths) {
+            if (CredentialLocations.refuses(path, home)) {
+                LOGGER.warn(RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED, jobId, List.of(path));
+            } else {
+                write.add(path);
+            }
+        }
     }
 
     /**
