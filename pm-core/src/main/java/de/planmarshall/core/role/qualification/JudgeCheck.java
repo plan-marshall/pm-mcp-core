@@ -99,13 +99,30 @@ public final class JudgeCheck {
         }
 
         /**
-         * @param digest         the judge's current qualification digest
-         * @param corpusRevision the shipped corpus revision
+         * @param digest the judge's current qualification digest
+         * @param corpus the shipped corpus revision
          * @return whether the record is bound to this judge and corpus: its digest and revision are current, so the
          *         record — with or without a verdict — speaks for this grading
          */
-        public boolean current(String digest, String corpusRevision) {
-            return qualificationDigest().equals(digest) && corpusRevision().equals(corpusRevision);
+        public boolean current(String digest, String corpus) {
+            return staleness(digest, corpus).isEmpty();
+        }
+
+        /**
+         * @param digest the judge's current qualification digest
+         * @param corpus the shipped corpus revision
+         * @return the staleness reasons of the record, empty when it is current; the one source of the reasons
+         *         {@link Verdict#of} reports and of the answer {@link #current(String, String)} gives
+         */
+        private List<String> staleness(String digest, String corpus) {
+            var reasons = new ArrayList<String>();
+            if (!qualificationDigest().equals(digest)) {
+                reasons.add("stale_digest");
+            }
+            if (!corpusRevision().equals(corpus)) {
+                reasons.add("stale_corpus");
+            }
+            return reasons;
         }
 
         private static void require(BigDecimal value, String field) {
@@ -234,14 +251,8 @@ public final class JudgeCheck {
          */
         public static Verdict of(Record entry, String digest, String corpusRevision) {
             Objects.requireNonNull(entry, "entry");
-            var reasons = new ArrayList<String>();
-            if (!entry.qualificationDigest().equals(digest)) {
-                reasons.add("stale_digest");
-            }
-            if (!entry.corpusRevision().equals(corpusRevision)) {
-                reasons.add("stale_corpus");
-            }
-            if (entry.unscored() > 0) {
+            var reasons = new ArrayList<>(entry.staleness(digest, corpusRevision));
+            if (!entry.hasVerdict()) {
                 reasons.add("unscored");
             }
             var margin = BigDecimal.valueOf(QualificationCheck.MARGIN);

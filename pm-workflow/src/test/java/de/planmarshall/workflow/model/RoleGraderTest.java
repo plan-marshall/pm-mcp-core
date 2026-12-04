@@ -277,6 +277,39 @@ class RoleGraderTest {
         }
 
         @Test
+        @DisplayName("a measured check without a verdict refuses the grading and is never stored")
+        void measuredVerdictlessCheckRefusesWithoutAStore() {
+            var fixtures = new Fixtures();
+            fixtures.judge.scores(prompt -> Optional.empty());
+            var plan = plan(fixtures, GraderFixtures.complete());
+            var before = fixtures.judge.prompts().size();
+
+            var refused = assertInstanceOf(GradingOutcome.Refused.class,
+                    fixtures.grader.grade(plan, GradingConsent.GRANTED),
+                    "a measured check without a verdict refuses the run");
+            var afterFirst = fixtures.judge.prompts().size();
+            var again = assertInstanceOf(GradingOutcome.Refused.class,
+                    fixtures.grader.grade(plan, GradingConsent.GRANTED),
+                    "the next grading measures the check again");
+            var afterSecond = fixtures.judge.prompts().size();
+
+            assertAll(
+                    () -> assertEquals(GradingOutcome.Refused.JUDGE_UNFIT, refused.reason(),
+                            "the refusal names the unfit judge"),
+                    () -> assertTrue(refused.detail().contains("no verdict"),
+                            "the detail names the missing verdict"),
+                    () -> assertTrue(fixtures.harness.offered().isEmpty(), "a refused run offers no item"),
+                    () -> assertEquals(Optional.empty(), fixtures.store.lookup(GraderFixtures.ROLE),
+                            "a refused run writes no qualification record"),
+                    () -> assertEquals(0, fixtures.judgeChecks.writes(),
+                            "the verdict-less check is not stored"),
+                    () -> assertTrue(afterFirst > before, "the first grading measured the check"),
+                    () -> assertEquals(GradingOutcome.Refused.JUDGE_UNFIT, again.reason(),
+                            "the second grading is refused again"),
+                    () -> assertTrue(afterSecond > afterFirst, "the second grading measured again"));
+        }
+
+        @Test
         @DisplayName("the caller's new check lets the next grading proceed once it carries a verdict")
         void judgeCheckLiftedByANewCheck() {
             var fixtures = new Fixtures();

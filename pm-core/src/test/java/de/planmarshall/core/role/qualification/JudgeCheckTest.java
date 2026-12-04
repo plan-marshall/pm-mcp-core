@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.role.qualification;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -29,11 +30,14 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.role.EffectiveRole;
 import de.planmarshall.core.role.RoleClass;
@@ -147,6 +151,59 @@ class JudgeCheckTest {
 
         assertFalse(withoutVerdict.hasVerdict(), "an unscored answer leaves the check without a verdict");
         assertTrue(withVerdict.hasVerdict(), "every answer scored gives the check a verdict");
+    }
+
+    static Stream<Arguments> recordsOfEveryReason() {
+        var passing = new Runner(JudgeCheckTest::followsReference).run();
+        var digest = passing.qualificationDigest();
+        var margin = BigDecimal.valueOf(QualificationCheck.MARGIN);
+        var atBaseline = passing.constantBaseline();
+        var atBlindPlusMargin = passing.blindAccuracy().add(margin);
+        return Stream.of(
+                Arguments.of("current", recordOf(passing, digest, CORPUS, 0, passing.oracleAccuracy(),
+                        passing.blindAccuracy()), digest, CORPUS),
+                Arguments.of("stale digest", recordOf(passing, OTHER_DIGEST, CORPUS, 0, passing.oracleAccuracy(),
+                        passing.blindAccuracy()), digest, CORPUS),
+                Arguments.of("stale corpus", recordOf(passing, digest, OTHER_CORPUS, 0, passing.oracleAccuracy(),
+                        passing.blindAccuracy()), digest, CORPUS),
+                Arguments.of("both stale", recordOf(passing, OTHER_DIGEST, OTHER_CORPUS, 0,
+                        passing.oracleAccuracy(), passing.blindAccuracy()), digest, CORPUS),
+                Arguments.of("unscored", recordOf(passing, digest, CORPUS, 1, passing.oracleAccuracy(),
+                        passing.blindAccuracy()), digest, CORPUS),
+                Arguments.of("oracle at the baseline", recordOf(passing, digest, CORPUS, 0, atBaseline,
+                        BigDecimal.ZERO), digest, CORPUS),
+                Arguments.of("oracle at the blind plus the margin", recordOf(passing, digest, CORPUS, 0,
+                        atBlindPlusMargin, passing.blindAccuracy()), digest, CORPUS));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("recordsOfEveryReason")
+    @DisplayName("current and hasVerdict hold exactly when Verdict.of reports no staleness and no unscored answer")
+    void predicatesAgreeWithTheVerdict(String caseName, JudgeCheck.Record entry, String digest, String corpus) {
+        var verdict = JudgeCheck.Verdict.of(entry, digest, corpus);
+
+        assertAll("The predicates agree with the verdict's reasons",
+                () -> assertEquals(
+                        !verdict.reasons().contains("stale_digest") && !verdict.reasons().contains("stale_corpus"),
+                        entry.current(digest, corpus), "current is the absence of both staleness reasons"),
+                () -> assertEquals(!verdict.reasons().contains("unscored"), entry.hasVerdict(),
+                        "hasVerdict is the absence of the unscored reason"));
+    }
+
+    private static JudgeCheck.Record recordOf(JudgeCheck.Record base, String digest, String corpus, int unscored,
+            BigDecimal oracle, BigDecimal blind) {
+        return JudgeCheck.Record.builder()
+                .qualificationDigest(digest)
+                .harness(base.harness())
+                .model(base.model())
+                .corpusRevision(corpus)
+                .oracleAccuracy(oracle)
+                .blindAccuracy(blind)
+                .constantBaseline(base.constantBaseline())
+                .unscored(unscored)
+                .checkedAt(base.checkedAt())
+                .items(base.items())
+                .build();
     }
 
     @Test
