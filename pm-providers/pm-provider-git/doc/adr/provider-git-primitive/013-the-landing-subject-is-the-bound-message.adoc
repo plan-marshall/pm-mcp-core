@@ -7,7 +7,8 @@ Accepted
 
 == Date
 
-2026-11-30
+2026-11-30; amended 2026-12-04 (PLAN-V2-262: the body's leading line breaks are stripped beside the subject's trailing
+ones, the three causes of the one refusal are named, and the Consequences state what the test pins).
 
 == Context
 
@@ -51,9 +52,16 @@ message and the server sections would have been dropped.
 * The assembly must bind `message` (the `finalize.land-message` slot) and no longer pass a title; that binding is the
   companion change outside this repository.
 * The server sections are appended only by `finalize.land-main`; a bound body never completes another call site's
-  message.
-* `GitResolveMessagePrimitiveCallSiteTest` pins the composition with and without the body, the refused and the absent
-  subject, the body-append of no other call site, and the closed `Params` input list that holds no title.
+  message. The subject's trailing and the body's leading line breaks are stripped before the composition; a bound message
+  that uses CRLF keeps its line breaks, because a commit message is delimited by line feeds.
+* Three causes — no bound subject, a refused subject and a refused composition — are the one outcome
+  `needs_interactive` with no reason. The composing task re-validates the message it writes, so it reads the cause
+  itself.
+* `GitResolveMessagePrimitiveCallSiteTest` pins the composition with and without the body (a body's leading line break
+  stripped, a `Co-Authored-By:` body and a body past the 2000 code points refused, an empty body harmless), the refused
+  and the absent subject, and the CRLF of a bound message kept. A bound body of another call site is exercised by the
+  `LAND_SETUP` case alone (`boundMessageWins`), which shows that call site ignoring it. The `Params` component named
+  `title` is the deliverable's title: no component is named for a pull-request title.
 * The other eight call sites and their fixed messages answer as before.
 
 == Source

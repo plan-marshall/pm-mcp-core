@@ -198,7 +198,11 @@ public final class GitResolveMessagePrimitive
         /**
          * The bound landing subject as the first line and the bound server sections, if any, as the body, separated by
          * one blank line of line feeds. Reads the bound {@code message} and {@code body}, never a pull-request title;
-         * a call without a bound subject has no message of its own and goes to the composing task.
+         * a call without a bound subject has no message of its own and goes to the composing task. The subject's trailing
+         * and the body's leading line breaks are stripped before the composition. A bound message that uses CRLF keeps
+         * its line breaks, because a commit message is delimited by line feeds. Three causes — no bound subject, a
+         * refused subject and a refused composition — are the one outcome {@code NEEDS_INTERACTIVE} with no reason: the
+         * composing task re-validates the message it writes, so it reads the cause itself.
          */
         FINALIZE_LAND_MAIN("finalize.land-main") {
 
@@ -210,8 +214,13 @@ public final class GitResolveMessagePrimitive
             @Override
             Optional<String> withBoundMessage(Params parameters, String message) {
                 var body = parameters.body();
-                // The slot admits a line break; a trailing one would leave two blank lines before the body.
-                return Optional.of(body == null ? message : message.stripTrailing() + "\n\n" + body);
+                if (body == null) {
+                    // No body: the bound message is returned as it is; withTrailer strips its trailing line breaks again.
+                    return Optional.of(message);
+                }
+                // The subject's trailing and the body's leading line breaks are stripped, so exactly one blank line of
+                // line feeds separates them.
+                return Optional.of(message.stripTrailing() + "\n\n" + body.replaceFirst("^[\\r\\n]+", ""));
             }
         },
         /**

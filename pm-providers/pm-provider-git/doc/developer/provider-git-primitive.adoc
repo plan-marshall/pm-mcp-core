@@ -198,8 +198,12 @@ staging set as `nothing_to_commit` before a message is read. A bound `message` a
 `GitResolveMessagePrimitive.CallSite` is the closed set of the call sites of Stage 3, bound by the assembly with the
 inputs their message reads; the primitive reads no store:
 `finalize.settle-commit` (`stepId`), `finalize.land-main` (the bound `message` as the subject and the optional `body`
-for the server sections, appended after one blank line; it has no fixed message, so a call without a bound subject
-goes to `needs_interactive`),
+for the server sections, appended after one blank line; the subject's trailing and the body's leading line breaks are
+stripped before the composition, and a bound message that uses CRLF keeps its line breaks because a commit message is
+delimited by line feeds; it has no fixed message, so a call without a bound subject goes to `needs_interactive`, as do a
+refused subject and a refused composition — a body that starts with a line break is stripped, not refused, while a body
+that carries a `Co-Authored-By:` line or takes the message past 2000 code points is — and the three causes are the one
+outcome with no reason, which the composing task reads from the message it re-validates),
 `epic.commit-ledger` (`epicId`, `archiving`), `decomposition.commit` (`epicId`), `git.land-removal`, `git.land-unit`
 (`unitId`, `removing`), `git.land-setup`, `finalize.hand-back` and `adr-renumbering` (`baseBranch`), the ADR renumbering
 of the landing. The landing's subject is the bound message, never a recorded pull-request title
@@ -342,7 +346,10 @@ link:{test}/FootprintBoundaryTest.java[`FootprintBoundaryTest`]:: The three chec
 link:{test}/GitResolveMessagePrimitiveTest.java[`GitResolveMessagePrimitiveTest`]:: A case per mode and per presence of
 `message` and the clean-tree route; every `ready` message passes `CommitMessages.validate`.
 link:{test}/GitResolveMessagePrimitiveCallSiteTest.java[`GitResolveMessagePrimitiveCallSiteTest`]:: The fixed message of
-every call site, its variants, a call site without its input and the name of the state it carries.
+every call site, its variants, a call site without its input and the name of the state it carries; the landing
+composition with and without the body (a body's leading line break stripped, a `Co-Authored-By:` body and a body past
+2000 code points refused, an empty body harmless), the absent and the refused subject, the CRLF of a bound message kept,
+and that no `Params` component is named for a pull-request title.
 link:{test}/GitTemplateMessagePrimitiveTest.java[`GitTemplateMessagePrimitiveTest`]:: The type priority over a
 generator-driven set of summaries.
 link:{test}/CommitMessageEvaluatePrimitiveTest.java[`CommitMessageEvaluatePrimitiveTest`]:: The outcome `valid` with the
@@ -386,4 +393,5 @@ link:{adr}/009-an-absent-message-is-the-primitives-clean-tree-route.adoc[ADR 009
 link:{adr}/010-the-specification-follows-the-closed-reason-of-the-missing-identity.adoc[ADR 010],
 link:{adr}/011-the-host-path-introducer-is-the-complement-of-the-path-name-characters.adoc[ADR 011],
 link:{adr}/012-the-main-checkout-check-holds-only-without-confinement.adoc[ADR 012],
+link:{adr}/013-the-landing-subject-is-the-bound-message.adoc[ADR 013],
 link:../../../../pm-workflow/doc/adr/workflow-verify/043-the-commit-message-kind-is-a-single-submit-default.adoc[ADR workflow-verify 043]
