@@ -172,6 +172,29 @@ class ChangeLedgerTest {
         }
 
         @Test
+        @DisplayName("a build row carries the head, the dirty paths, the test files and the failed tests")
+        void buildRowDerivedFacts() {
+            var testPath = "pm-core/src/test/java/" + Generators.letterStrings(3, 10).next() + ".java";
+            var dirtyPath = "pm-core/src/main/java/" + Generators.letterStrings(3, 10).next() + ".java";
+            var failedTest = Generators.letterStrings(3, 12).next();
+            var testFile = new ChangeLedgerRecord.TestFile(testPath, "c".repeat(64));
+            var row = ChangeLedgerRecord.builder().kind(Kind.BUILD).worktreeSha(DIGEST).worktreeShaVersion(1)
+                    .gateKind("verify").outcome(Outcome.SUCCEEDED).head(COMMIT)
+                    .dirtyPaths(List.of(dirtyPath)).testFiles(List.of(testFile))
+                    .failedTests(List.of(failedTest)).recordedAt(recordedAt).build();
+
+            append(row);
+
+            var read = value(ledger.read().getFirst());
+            assertAll("The build row carries the facts the gate derives from",
+                    () -> assertEquals(COMMIT, read.head(), "the head should round-trip"),
+                    () -> assertEquals(List.of(dirtyPath), read.dirtyPaths(), "the dirty paths should round-trip"),
+                    () -> assertEquals(List.of(testFile), read.testFiles(), "the test files should round-trip"),
+                    () -> assertEquals(List.of(failedTest), read.failedTests(), "the failed tests should round-trip"),
+                    () -> assertEquals(row, read, "the build row should read back equal"));
+        }
+
+        @Test
         @DisplayName("a baseline-red row carries its proof and its expectation")
         void baselineRedRow() {
             var baseline = new ChangeLedgerRecord.Baseline("verify", COMMIT, COMMIT,
@@ -317,6 +340,53 @@ class ChangeLedgerTest {
                             "A negative duration is refused"),
                     () -> assertThrows(IllegalArgumentException.class, baselineOnAnotherKind::build,
                             "Only a baseline-red row may carry a baseline"));
+        }
+
+        @Test
+        @DisplayName("refuses a head that is no commit and a test-file digest that is no SHA-256")
+        @SuppressWarnings("java:S5778")
+        // each assertThrows lambda builds the value under test, by design
+        void derivedFactRefusals() {
+            var testPath = Generators.letterStrings(3, 10).next() + ".java";
+            assertAll("A malformed derived fact is refused",
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> ChangeLedgerRecord.builder().kind(Kind.BUILD).worktreeSha(DIGEST)
+                                    .worktreeShaVersion(1).head("abc").recordedAt(recordedAt).build(),
+                            "A head that is no commit is refused"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> ChangeLedgerRecord.builder().kind(Kind.BUILD).worktreeSha(DIGEST)
+                                    .worktreeShaVersion(1)
+                                    .testFiles(List.of(new ChangeLedgerRecord.TestFile(testPath, "d".repeat(63))))
+                                    .recordedAt(recordedAt).build(),
+                            "A test-file digest that is no SHA-256 is refused"));
+        }
+
+        @Test
+        @DisplayName("the codec refuses a test file without its digest and one with an undeclared member")
+        @SuppressWarnings("java:S5778")
+        // each assertThrows lambda invokes the codec under test, by design
+        void malformedTestFileDocument() {
+            var testPath = Generators.letterStrings(3, 10).next() + ".java";
+            var written = new String(ChangeLedgerCodec.write(ChangeLedgerRecord.builder().kind(Kind.BUILD)
+                    .worktreeSha(DIGEST).worktreeShaVersion(1)
+                    .testFiles(List.of(new ChangeLedgerRecord.TestFile(testPath, "c".repeat(64))))
+                    .recordedAt(recordedAt).build()), UTF_8);
+            var withoutDigest = written.replace(",\"diff_digest\":\"" + "c".repeat(64) + "\"", "");
+            var undeclared = written.replace("\"diff_digest\":", "\"extra\":null,\"diff_digest\":");
+
+            assertAll("A malformed test file is refused by the codec",
+                    () -> assertEquals(StoreRefusal.Outcome.UNREADABLE,
+                            assertThrows(StoreRefusal.class,
+                                    () -> ChangeLedgerCodec.read(Path.of("change-ledger.jsonl"),
+                                            withoutDigest.getBytes(UTF_8)),
+                                    "a test file without its digest should be refused").outcome(),
+                            "a test file without its digest is refused"),
+                    () -> assertEquals(StoreRefusal.Outcome.UNREADABLE,
+                            assertThrows(StoreRefusal.class,
+                                    () -> ChangeLedgerCodec.read(Path.of("change-ledger.jsonl"),
+                                            undeclared.getBytes(UTF_8)),
+                                    "an undeclared test-file member should be refused").outcome(),
+                            "an undeclared member of a test file is refused"));
         }
 
         @Test

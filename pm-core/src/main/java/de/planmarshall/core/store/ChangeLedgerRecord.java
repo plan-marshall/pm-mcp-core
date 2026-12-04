@@ -44,6 +44,10 @@ import org.jspecify.annotations.Nullable;
  * @param changeOrigin       where a change came from, or {@code null}
  * @param expect             the {@code pm_build expect} parameter, or {@code null}
  * @param expectResult       how the expectation was met, or {@code null}
+ * @param head               the commit a build row ran at, or {@code null}
+ * @param dirtyPaths         the paths dirty when a build row ran
+ * @param testFiles          the test files a build row's plan changed, with their diff digests
+ * @param failedTests        the identities of the failed tests of a build row
  * @param baseline           the baseline proof of a {@code baseline_red} row; {@code null} for every other kind
  * @param deliverableId      the deliverable a row belongs to, or {@code null}
  * @param taskId             the task of a {@code task_diff} row, or {@code null}
@@ -55,6 +59,7 @@ public record ChangeLedgerRecord(Kind kind, String worktreeSha, int worktreeShaV
 @Nullable WorktreeShaFailure worktreeShaFailure, @Nullable String gateKind, @Nullable Outcome outcome,
 @Nullable Long durationMs, @Nullable String jobId, @Nullable String commitSha, List<String> changedPaths,
 @Nullable ChangeOrigin changeOrigin, @Nullable Expect expect, @Nullable ExpectResult expectResult,
+@Nullable String head, List<String> dirtyPaths, List<TestFile> testFiles, List<String> failedTests,
 @Nullable Baseline baseline, @Nullable String deliverableId, @Nullable String taskId, Instant recordedAt) {
 
     /** The format version of a change-ledger record that is read and written. */
@@ -347,6 +352,25 @@ public record ChangeLedgerRecord(Kind kind, String worktreeSha, int worktreeShaV
     }
 
     /**
+     * One test file a plan changed against its base, with the digest of the plan's own diff of it.
+     *
+     * @param path       the path of the test file
+     * @param diffDigest the SHA-256 digest of the plan's diff of the file
+     * @since 0.1
+     */
+    public record TestFile(String path, String diffDigest) {
+
+        /**
+         * @throws NullPointerException     if a component is {@code null}
+         * @throws IllegalArgumentException if the digest is no SHA-256
+         */
+        public TestFile {
+            Objects.requireNonNull(path, "test_files.path");
+            requirePattern(diffDigest, SHA256, "test_files.diff_digest");
+        }
+    }
+
+    /**
      * @throws NullPointerException     if a required component is {@code null}
      * @throws IllegalArgumentException if a value breaks its grammar or the combination breaks a rule of the schema
      */
@@ -376,6 +400,12 @@ public record ChangeLedgerRecord(Kind kind, String worktreeSha, int worktreeShaV
         if (commitSha != null) {
             requirePattern(commitSha, SHA1, "commit_sha");
         }
+        if (head != null) {
+            requirePattern(head, SHA1, "head");
+        }
+        dirtyPaths = dirtyPaths == null ? List.of() : List.copyOf(dirtyPaths);
+        testFiles = testFiles == null ? List.of() : List.copyOf(testFiles);
+        failedTests = failedTests == null ? List.of() : List.copyOf(failedTests);
         if (durationMs != null && durationMs < 0) {
             throw new IllegalArgumentException("'duration_ms' must not be negative: " + durationMs);
         }
