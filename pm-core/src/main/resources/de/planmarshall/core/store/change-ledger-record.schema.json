@@ -90,7 +90,7 @@
     },
     "test_files": {
       "type": "array",
-      "description": "For kind == 'build': every test file the plan changed against base_ref, each with the SHA-256 digest of the plan's own diff of it; empty otherwise. The freshness gate derives build-neutrality from these identities.",
+      "description": "For kind == 'build': every test file the plan changed against base_ref, each with the SHA-256 digest of the plan's own diff of it; empty otherwise. The sanity check's fix-proof finds a criterion's red run in these identities (Phase Workflows, Sanity Check, fix-proof).",
       "items": {
         "type": "object",
         "required": ["path", "diff_digest"],

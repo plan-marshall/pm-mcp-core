@@ -105,7 +105,7 @@ class DeletedMemberRefusalTest {
 
     @ParameterizedTest(name = "a record that still carries {0} is refused whole")
     @MethodSource("deletedMembers")
-    @DisplayName("a member PLAN-V2-129 or PLAN-V2-189 deleted is refused and named")
+    @DisplayName("a member PLAN-V2-129, PLAN-V2-189 or PLAN-V2-192 deleted is refused and named")
     void deletedMemberRefused(String member, byte[] written, String anchor, Function<byte[], ?> reader, Path file) {
         var text = new String(written, StandardCharsets.UTF_8);
         assertTrue(text.contains(anchor), "the written document holds the anchor");

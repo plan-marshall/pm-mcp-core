@@ -353,7 +353,36 @@ class ChangeLedgerTest {
                                     .worktreeShaVersion(1)
                                     .testFiles(List.of(new ChangeLedgerRecord.TestFile("A.java", "d".repeat(63))))
                                     .recordedAt(recordedAt).build(),
-                            "A test-file digest that is no SHA-256 is refused"));
+                            "A test-file digest that is no SHA-256 is refused"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> ChangeLedgerRecord.builder().kind(Kind.BUILD).worktreeSha(DIGEST)
+                                    .worktreeShaVersion(1)
+                                    .testFiles(List.of(new ChangeLedgerRecord.TestFile(" ", "d".repeat(64))))
+                                    .recordedAt(recordedAt).build(),
+                            "A blank test-file path is refused"));
+        }
+
+        @Test
+        @DisplayName("the codec refuses a test file without its digest and one with an undeclared member")
+        void malformedTestFileDocument() {
+            var written = new String(ChangeLedgerCodec.write(ChangeLedgerRecord.builder().kind(Kind.BUILD)
+                    .worktreeSha(DIGEST).worktreeShaVersion(1)
+                    .testFiles(List.of(new ChangeLedgerRecord.TestFile("A.java", "c".repeat(64))))
+                    .recordedAt(recordedAt).build()), UTF_8);
+            var withoutDigest = written.replace(",\"diff_digest\":\"" + "c".repeat(64) + "\"", "");
+            var undeclared = written.replace("\"diff_digest\":", "\"extra\":null,\"diff_digest\":");
+
+            assertAll("A malformed test file is refused by the codec",
+                    () -> assertEquals(StoreRefusal.Outcome.UNREADABLE,
+                            assertThrows(StoreRefusal.class,
+                                    () -> ChangeLedgerCodec.read(Path.of("change-ledger.jsonl"),
+                                            withoutDigest.getBytes(UTF_8))).outcome(),
+                            "a test file without its digest is refused"),
+                    () -> assertEquals(StoreRefusal.Outcome.UNREADABLE,
+                            assertThrows(StoreRefusal.class,
+                                    () -> ChangeLedgerCodec.read(Path.of("change-ledger.jsonl"),
+                                            undeclared.getBytes(UTF_8))).outcome(),
+                            "an undeclared member of a test file is refused"));
         }
 
         @Test
