@@ -326,8 +326,9 @@ class StartSpacingInterleavingTest {
      *         so the scenario advances the clock only after the start captured its deadline
      */
     private long nanoTime() {
+        var now = nanos.get();
         awaitingEntry.countDown();
-        return nanos.get();
+        return now;
     }
 
     /**
