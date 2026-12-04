@@ -1127,12 +1127,14 @@ class JobConfinementComposerTest {
             var toBase = Files.createSymbolicLink(project.resolve("to-base-" + words().next()), base);
             var intoBase = Files.createSymbolicLink(project.resolve("into-base-" + words().next()), inside);
             var toAncestor = Files.createSymbolicLink(project.resolve("ancestor-" + words().next()), base.getParent());
+            var confinementComposer = composer();
 
-            assertAll(Stream.of(toBase, intoBase, toAncestor).map(link -> () -> assertThrows(
-                    IllegalArgumentException.class,
-                    () -> composer().forJob(ConfinementFixture.enrolment(link, null, List.of(), Map.of(),
-                            List.of()), job, List.of(), null, null, false),
-                    "a linked project root is refused")));
+            for (var link : List.of(toBase, intoBase, toAncestor)) {
+                var enrolment = ConfinementFixture.enrolment(link, null, List.of(), Map.of(), List.of());
+                assertThrows(IllegalArgumentException.class,
+                        () -> confinementComposer.forJob(enrolment, job, List.of(), null, null, false),
+                        "a linked project root is refused");
+            }
         }
 
         @Test

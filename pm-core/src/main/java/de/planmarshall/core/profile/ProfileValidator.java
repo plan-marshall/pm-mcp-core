@@ -1122,26 +1122,30 @@ public class ProfileValidator {
         private void homeRelativePaths(JsonNode paths, String pointer, String name, boolean writable) {
             var elements = list(paths, pointer, name, 0, 64);
             for (var index = 0; index < elements.size(); index++) {
-                var path = text(elements.get(index), pointer + '/' + index, name + "[" + index + "]", 256);
-                if (!HOME_PATH.matcher(path).matches()) {
-                    throw invalid(pointer + "/" + index, "not a home-relative path: '%s'".formatted(path));
-                }
-                noTraversal(path, pointer + "/" + index, name);
-                if (CredentialLocations.refusesHomeRelative(path)) {
-                    throw invalid(pointer + "/" + index,
-                            "the %s entry '%s' is the home or a credential location, which is never granted".formatted(
-                                    name, path));
-                }
-                if (writable && rules.harnessHomes().contains(path)) {
-                    throw invalid(pointer + "/" + index,
-                            "a harness home is never a writable path as a whole: '%s'".formatted(path));
-                }
-                if (writable) {
-                    for (var managed : rules.managedBundlePaths()) {
-                        if (covers(path, managed)) {
-                            throw invalid(pointer + "/" + index,
-                                    "the writable path '%s' covers the managed file '%s'".formatted(path, managed));
-                        }
+                var entryPointer = pointer + "/" + index;
+                homeRelativePath(text(elements.get(index), entryPointer, name + "[" + index + "]", 256), entryPointer,
+                        name, writable);
+            }
+        }
+
+        private void homeRelativePath(String path, String pointer, String name, boolean writable) {
+            if (!HOME_PATH.matcher(path).matches()) {
+                throw invalid(pointer, "not a home-relative path: '%s'".formatted(path));
+            }
+            noTraversal(path, pointer, name);
+            if (CredentialLocations.refusesHomeRelative(path)) {
+                throw invalid(pointer,
+                        "the %s entry '%s' is the home or a credential location, which is never granted".formatted(name,
+                                path));
+            }
+            if (writable && rules.harnessHomes().contains(path)) {
+                throw invalid(pointer, "a harness home is never a writable path as a whole: '%s'".formatted(path));
+            }
+            if (writable) {
+                for (var managed : rules.managedBundlePaths()) {
+                    if (covers(path, managed)) {
+                        throw invalid(pointer,
+                                "the writable path '%s' covers the managed file '%s'".formatted(path, managed));
                     }
                 }
             }

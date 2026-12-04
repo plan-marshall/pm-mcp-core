@@ -36,9 +36,10 @@ import org.junit.jupiter.params.provider.MethodSource;
 /**
  * The client profile validator refuses every value that breaks the schema or a hardening rule, as a whole, with the
  * document and the JSON Pointer of the failing value (PM-CLIENT-5).
+ * <p>
+ * Every literal datum in this class is a contract (a schema name, a rule-triggering value, a bound, a refusal pointer);
+ * the credential rule draws the file names below its locations from the generator.
  */
-// Every literal datum in this class is a contract: schema names, rule-triggering values, bounds and refusal pointers;
-// the credential rule draws the file names below its locations from the generator.
 @EnableGeneratorController
 @DisplayName("Client profile validation")
 class ProfileValidatorTest {
@@ -849,10 +850,10 @@ class ProfileValidatorTest {
         @ParameterizedTest(name = "{1} is refused as a readable path")
         @MethodSource("refusedEntries")
         void readableCredentialEntryRefused(String entry, String description) {
-            var fixture = ProfileFixtures.valid().set(READABLE, new ArrayList<>(List.of(entry)));
+            var document = ProfileFixtures.valid().set(READABLE, new ArrayList<>(List.of(entry))).bytes();
 
             var refusal = assertThrows(ProfileRefusal.class,
-                    () -> ProfileValidator.validate(fixture.bytes(), DOCUMENT, ProfileRules.none()),
+                    () -> ProfileValidator.validate(document, DOCUMENT, ProfileRules.none()),
                     "a readable credential location is refused");
 
             assertEquals("/headless/readable_paths/0", refusal.pointer(), "the refusal names the entry");
@@ -861,10 +862,10 @@ class ProfileValidatorTest {
         @ParameterizedTest(name = "{1} is refused as a writable path")
         @MethodSource("refusedEntries")
         void writableCredentialEntryRefused(String entry, String description) {
-            var fixture = ProfileFixtures.valid().set(WRITABLE, entry);
+            var document = ProfileFixtures.valid().set(WRITABLE, entry).bytes();
 
             var refusal = assertThrows(ProfileRefusal.class,
-                    () -> ProfileValidator.validate(fixture.bytes(), DOCUMENT, ProfileRules.none()),
+                    () -> ProfileValidator.validate(document, DOCUMENT, ProfileRules.none()),
                     "a writable credential location is refused");
 
             assertEquals(WRITABLE, refusal.pointer(), "the refusal names the entry");
@@ -873,15 +874,15 @@ class ProfileValidatorTest {
         @Test
         @DisplayName("the home itself is never a readable or a writable path")
         void homeItselfRefused() {
-            var readable = ProfileFixtures.valid().set(READABLE, new ArrayList<>(List.of("~")));
-            var writable = ProfileFixtures.valid().set(WRITABLE, "~");
+            var readable = ProfileFixtures.valid().set(READABLE, new ArrayList<>(List.of("~"))).bytes();
+            var writable = ProfileFixtures.valid().set(WRITABLE, "~").bytes();
 
             assertAll(
                     () -> assertThrows(ProfileRefusal.class,
-                            () -> ProfileValidator.validate(readable.bytes(), DOCUMENT, ProfileRules.none()),
+                            () -> ProfileValidator.validate(readable, DOCUMENT, ProfileRules.none()),
                             "the home is refused as a readable path"),
                     () -> assertThrows(ProfileRefusal.class,
-                            () -> ProfileValidator.validate(writable.bytes(), DOCUMENT, ProfileRules.none()),
+                            () -> ProfileValidator.validate(writable, DOCUMENT, ProfileRules.none()),
                             "the home is refused as a writable path"));
         }
 
@@ -889,31 +890,30 @@ class ProfileValidatorTest {
         @DisplayName("an ordinary cache below the home is accepted as a readable path")
         void controlAccepted() {
             var entry = "~/.cache/" + leaf();
-            var fixture = ProfileFixtures.valid().set(READABLE, new ArrayList<>(List.of(entry)));
-            var document = fixture.bytes();
+            var readable = ProfileFixtures.valid().set(READABLE, new ArrayList<>(List.of(entry))).bytes();
+            var writable = ProfileFixtures.valid().set(WRITABLE, "~/.cache/" + leaf()).bytes();
 
             assertAll(
                     () -> assertDoesNotThrow(
-                            () -> ProfileValidator.validate(document, DOCUMENT, ProfileRules.none()),
+                            () -> ProfileValidator.validate(readable, DOCUMENT, ProfileRules.none()),
                             "a non-credential cache path is accepted"),
-                    () -> assertDoesNotThrow(() -> ProfileValidator.validate(
-                                    ProfileFixtures.valid().set(WRITABLE, "~/.cache/" + leaf()).bytes(), DOCUMENT,
-                                    ProfileRules.none()),
+                    () -> assertDoesNotThrow(
+                            () -> ProfileValidator.validate(writable, DOCUMENT, ProfileRules.none()),
                             "a non-credential cache path is writable"));
         }
 
         @Test
         @DisplayName("readable paths are home-relative and traverse with no dot segment")
         void readablePathsAreHomeRelative() {
-            var absolute = ProfileFixtures.valid().set(READABLE, new ArrayList<>(List.of("/var/cache/acme")));
-            var traversal = ProfileFixtures.valid().set(READABLE, new ArrayList<>(List.of("~/.cache/../x")));
+            var absolute = ProfileFixtures.valid().set(READABLE, new ArrayList<>(List.of("/var/cache/acme"))).bytes();
+            var traversal = ProfileFixtures.valid().set(READABLE, new ArrayList<>(List.of("~/.cache/../x"))).bytes();
 
             assertAll(
                     () -> assertThrows(ProfileRefusal.class,
-                            () -> ProfileValidator.validate(absolute.bytes(), DOCUMENT, ProfileRules.none()),
+                            () -> ProfileValidator.validate(absolute, DOCUMENT, ProfileRules.none()),
                             "an absolute readable path is refused"),
                     () -> assertThrows(ProfileRefusal.class,
-                            () -> ProfileValidator.validate(traversal.bytes(), DOCUMENT, ProfileRules.none()),
+                            () -> ProfileValidator.validate(traversal, DOCUMENT, ProfileRules.none()),
                             "a traversing readable path is refused"));
         }
 

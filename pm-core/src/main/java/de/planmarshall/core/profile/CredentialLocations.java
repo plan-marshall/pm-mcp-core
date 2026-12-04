@@ -111,8 +111,14 @@ public class CredentialLocations {
      * @return its path segments below the home
      */
     private static List<String> segments(String entry) {
-        var withoutHome = "~".equals(entry) ? "" : entry.startsWith(HOME_PREFIX) ? entry.substring(HOME_PREFIX.length())
-                : entry;
+        String withoutHome;
+        if ("~".equals(entry)) {
+            withoutHome = "";
+        } else if (entry.startsWith(HOME_PREFIX)) {
+            withoutHome = entry.substring(HOME_PREFIX.length());
+        } else {
+            withoutHome = entry;
+        }
         var segments = new ArrayList<String>();
         for (var segment : withoutHome.split("/", -1)) {
             if (!segment.isEmpty() && !".".equals(segment)) {

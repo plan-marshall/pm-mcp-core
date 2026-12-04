@@ -87,6 +87,9 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
     /** The directory of the job-private directories below the base. */
     public static final String RUN_JOBS = "run/jobs";
 
+    /** The system property naming the user's home directory. */
+    private static final String USER_HOME = "user.home";
+
     /** The subdirectory of a job-private directory a harness may write. */
     public static final String DATA = "data";
 
@@ -190,7 +193,7 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
     @SuppressWarnings("java:S6916")
     public JobConfinement forJob(ProjectEnrolment enrolment, JobId jobId, List<Path> harnessWritablePaths,
             @Nullable RoleClass roleClass, @Nullable Path planWorktree, boolean runRepositoryHooks) {
-        return forJob(enrolment, jobId, WorkerReadSet.of(Path.of(System.getProperty("user.home"))),
+        return forJob(enrolment, jobId, WorkerReadSet.of(Path.of(System.getProperty(USER_HOME))),
                 harnessWritablePaths, roleClass, planWorktree, runRepositoryHooks);
     }
 
@@ -275,26 +278,36 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
                 write.add(jobPrivate.resolve(DATA));
                 read.add(jobPrivate);
                 sockets.add(base.resolve(RUNTIME_SOCKET));
-                var composition = workerReadSet.compose();
-                var refused = new ArrayList<Path>(composition.refused());
-                for (var path : composition.readPaths()) {
-                    // the base directory is never granted, whatever an installation prefix or a bundle path names: a
-                    // grant that equals, contains or lies inside it would expose the token, the stores and other jobs
-                    if (contains(path, base) || contains(base, path)) {
-                        refused.add(path);
-                    } else {
-                        read.add(path);
-                    }
-                }
-                if (!refused.isEmpty()) {
-                    LOGGER.warn(RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED, jobId, refused);
-                }
+                read.addAll(workerReadPaths(jobId, workerReadSet));
                 readOnly.addAll(gitMetadataInside(projectRoot, write));
                 listed = true;
             }
         }
         var denied = listed ? List.<Path>of() : denied(enrolment);
         return new JobConfinement(write, read, readOnly, denied, listed, sockets);
+    }
+
+    /**
+     * The listed read paths of a worker: the composition's grants, less every grant that equals, contains or lies inside
+     * the base, which is logged with the credential refusals.
+     */
+    private List<Path> workerReadPaths(JobId jobId, WorkerReadSet workerReadSet) {
+        var composition = workerReadSet.compose();
+        var read = new ArrayList<Path>();
+        var refused = new ArrayList<Path>(composition.refused());
+        for (var path : composition.readPaths()) {
+            // the base directory is never granted, whatever an installation prefix or a bundle path names: a grant that
+            // equals, contains or lies inside it would expose the token, the stores and other jobs' records
+            if (contains(path, base) || contains(base, path)) {
+                refused.add(path);
+            } else {
+                read.add(path);
+            }
+        }
+        if (!refused.isEmpty()) {
+            LOGGER.warn(RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED, jobId, refused);
+        }
+        return List.copyOf(read);
     }
 
     /**
@@ -333,7 +346,7 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
         var environment = enrolment.buildEnvironment();
         addIfAbsolute(sockets, environment.get("SSH_AUTH_SOCK"));
         if (namesGpgAgent(environment)) {
-            var defaultHome = Path.of(System.getProperty("user.home"), ".gnupg");
+            var defaultHome = Path.of(System.getProperty(USER_HOME), ".gnupg");
             var named = environment.get("GNUPGHOME");
             var gnupgHome = named == null ? defaultHome
                     : optionalAbsolute(named).orElse(defaultHome);

@@ -87,9 +87,11 @@ class JobConfinementTest {
     @DisplayName("a listed read set beside a denied path is refused")
     void listedWithDeniedRefused() {
         var denied = Path.of("/" + words().next());
+        var none = List.<Path>of();
+        var deniedPaths = List.<Path>of(denied);
 
         var refusal = assertThrows(IllegalArgumentException.class,
-                () -> new JobConfinement(List.of(), List.of(), List.of(), List.of(denied), true),
+                () -> new JobConfinement(none, none, none, deniedPaths, true),
                 "the launcher refuses a listed read set with a denial");
 
         assertTrue(refusal.getMessage().contains(JobConfinement.DENY_READ),
