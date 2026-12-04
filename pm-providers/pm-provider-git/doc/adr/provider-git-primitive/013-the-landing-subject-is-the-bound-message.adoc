@@ -55,8 +55,8 @@ message and the server sections would have been dropped.
   message. The subject's trailing and the body's leading line breaks are stripped before the composition; a bound message
   that uses CRLF keeps its line breaks, because a commit message is delimited by line feeds.
 * Three causes — no bound subject, a refused subject and a refused composition — are the one outcome
-  `needs_interactive` with no reason. The composing task re-validates the message it writes, so it reads the cause
-  itself.
+  `needs_interactive` with no reason. The composing task receives its `git.diff-summary` facts, not the cause. It
+  re-validates only the message it writes.
 * `GitResolveMessagePrimitiveCallSiteTest` pins the composition with and without the body (a body's leading line break
   stripped, a `Co-Authored-By:` body and a body past the 2000 code points refused, an empty body harmless), the refused
   and the absent subject, and the CRLF of a bound message kept. A bound body of another call site is exercised by the

@@ -243,7 +243,7 @@ The graph the invariants are decided over is the *call-resolved graph of the com
 
 |`INV-FIN-6`
 |`finalize`, `landing.*`
-|Branch cleanup, fallback, and landing: every `merged` or `pr_merged` transition completes `branch-cleanup` (`70`) `done`; a late call of `execute` or `finalize` that steps out targets `finalize.hand-back`; a delivery terminal is entered only through `archive-plan`; and `emit-landing` (`1000`) is completed by a transition.
+|Branch cleanup, fallback, and landing: every `merged` or `pr_merged` transition outside `finalize.archive-plan` completes `branch-cleanup` (`70`) `done`; a late call of `execute` or `finalize` that steps out targets `finalize.hand-back`; a delivery terminal is entered only through `archive-plan`; and `emit-landing` (`1000`) is completed by a transition.
 
 |`INV-ADJ-1`
 |`adjudicate.decisions`

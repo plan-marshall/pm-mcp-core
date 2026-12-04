@@ -73,9 +73,10 @@ item of the role is offered and before its qualification record is written:
   non-passing record refuses the grading of every role graded against that judge configuration and corpus revision, not
   only of the role the next grading was asked for.
 * A measured check without a verdict is refused and not stored (the answer to the open question left by the 2026-11-28
-  decision): the check store holds no record after that grading, and the next grading measures the check again, one
-  measurement per attempt. A stored verdict-less record, as an earlier build left behind, still refuses the grading
-  without measuring, so the settled decision of 2026-11-28 stands for it.
+  decision): the check store holds no new record after that grading, and the next grading measures the check again, one
+  measurement per attempt. A stale record the store held before stays, so the next grading measures the check as stale.
+  A stored verdict-less record, as an earlier build left behind, still refuses the grading without measuring, so the
+  settled decision of 2026-11-28 stands for it.
 * The escape from a STORED verdict-less refusal is a caller-side act: something outside the grading has to run the check
   and store its result. This repository exposes no such surface today except a changed judge configuration or corpus
   revision, which makes the stored record stale and lets the next grading measure it. That is a specification gap, not a

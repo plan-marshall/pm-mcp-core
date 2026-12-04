@@ -202,7 +202,7 @@ public final class GitResolveMessagePrimitive
          * and the body's leading line breaks are stripped before the composition. A bound message that uses CRLF keeps
          * its line breaks, because a commit message is delimited by line feeds. Three causes — no bound subject, a
          * refused subject and a refused composition — are the one outcome {@code NEEDS_INTERACTIVE} with no reason: the
-         * composing task re-validates the message it writes, so it reads the cause itself.
+         * composing task receives its facts, not the cause, and validates only the message it writes.
          */
         FINALIZE_LAND_MAIN("finalize.land-main") {
 

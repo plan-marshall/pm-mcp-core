@@ -203,7 +203,7 @@ stripped before the composition, and a bound message that uses CRLF keeps its li
 delimited by line feeds; it has no fixed message, so a call without a bound subject goes to `needs_interactive`, as do a
 refused subject and a refused composition — a body that starts with a line break is stripped, not refused, while a body
 that carries a `Co-Authored-By:` line or takes the message past 2000 code points is — and the three causes are the one
-outcome with no reason, which the composing task reads from the message it re-validates),
+outcome with no reason: the composing task receives its facts, not the cause, and validates the message it writes),
 `epic.commit-ledger` (`epicId`, `archiving`), `decomposition.commit` (`epicId`), `git.land-removal`, `git.land-unit`
 (`unitId`, `removing`), `git.land-setup`, `finalize.hand-back` and `adr-renumbering` (`baseBranch`), the ADR renumbering
 of the landing. The landing's subject is the bound message, never a recorded pull-request title
