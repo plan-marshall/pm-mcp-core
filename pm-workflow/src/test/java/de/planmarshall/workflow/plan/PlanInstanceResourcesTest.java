@@ -191,7 +191,7 @@ class PlanInstanceResourcesTest {
 
         @Test
         @DisplayName("whose text is not the one its digest names reads as empty")
-        void mismatchedTextReadsEmpty() throws IOException {
+        void mismatchedTextReadsEmpty() throws Exception {
             var digest = PlanFacts.sha256("the text the digest names");
             var path = scope.resolve(PlanInstanceStore.subUnitPath(digest));
             Files.createDirectories(path.getParent());
