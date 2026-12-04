@@ -85,8 +85,8 @@ class ScenarioScriptTest {
                 "worker_do reviewer submit:change {\"consultation_ids\":\"qt-0000000000000002\"}");
     }
 
-    /** @return per JSON-reading directive, its line with a misspelled consultation_id and the directive the line reads */
-    static Stream<Arguments> misspelledMemberLines() {
+    /** @return per JSON-reading directive, its line with an extra consultation_id member and the directive it reads */
+    static Stream<Arguments> extraMemberLines() {
         return Stream.of(
                 Arguments.of(
                         "complete_job b-0000000000000001 {\"outcome\":\"succeeded\",\"consultation_id\":\"qt-0000000000000002\"}",
@@ -550,9 +550,9 @@ class ScenarioScriptTest {
         }
 
         @ParameterizedTest(name = "{0}")
-        @MethodSource("de.planmarshall.workflow.scenario.ScenarioScriptTest#misspelledMemberLines")
-        @DisplayName("Should accept a misspelled consultation_id silently in every JSON-reading directive")
-        void shouldAcceptMisspelledMemberForEveryJsonDirective(String line, Class<?> directiveType) {
+        @MethodSource("de.planmarshall.workflow.scenario.ScenarioScriptTest#extraMemberLines")
+        @DisplayName("Should accept an extra consultation_id member in complete_job, answer_question, operator_do and worker_do")
+        void shouldAcceptExtraMemberInTheFourJsonReadingDirectives(String line, Class<?> directiveType) {
             var read = assertDoesNotThrow(() -> ScenarioScript.read(scriptWith(line)),
                     "a misspelled member is accepted");
 
