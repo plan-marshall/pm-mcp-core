@@ -92,6 +92,16 @@ class CompiledInvariantsTest {
         return PLAN_UNIT.equals(unit.id()) ? FinalizePipelineValidator.validate(roster) : List.of();
     }
 
+    private static List<InvariantViolation> violationsOf(Map<String, WorkflowDefinition> units) {
+        var found = new ArrayList<InvariantViolation>();
+        for (var unit : units.values()) {
+            var rules = InvariantFixtures.validator().verify(unit);
+            found.addAll(InvariantFixtures.invariants().check(unit, units.values(), rules,
+                    pipelineOf(unit, InvariantFixtures.defaultRoster()), UNKNOWN_LANE));
+        }
+        return found;
+    }
+
     @Nested
     @DisplayName("Passing units")
     class PassingUnits {
@@ -313,6 +323,55 @@ class CompiledInvariantsTest {
             assertTrue(found.stream().anyMatch(violation -> violation.id() == InvariantId.INV_REM_1
                             && violation.message().contains("retry_budget")),
                     "the optional budget is refused by INV-REM-1");
+        }
+
+        @Test
+        @DisplayName("a unit without init.options is refused by INV-INIT-1")
+        void missingOperatorWaitRefused() {
+            var units = InvariantFixtures.mutatedUnits(UnitOrigin.PROJECT, List.of(new Mutation(
+                    "without the operator wait of the init phase", INIT_FILE, """
+                            state init.classify
+                                auto test.classify
+                                    proceed -> init.stamp
+                                    unclear -> init.options
+
+                            state init.options
+                                question clarification
+                                    answered -> init.classify
+                            """, """
+                            state init.classify
+                                auto test.classify
+                                    proceed -> init.stamp
+                                    unclear -> init.stamp
+                            """)));
+
+            var found = violationsOf(units);
+
+            assertTrue(found.stream().anyMatch(violation -> violation.id() == InvariantId.INV_INIT_1
+                            && violation.message().contains("the state 'init.options' of the default unit is missing")),
+                    "the missing operator wait is refused by INV-INIT-1");
+        }
+
+        @Test
+        @DisplayName("an init.options outside a question state is refused by INV-INIT-1")
+        void operatorWaitOutsideAQuestionStateRefused() {
+            var units = InvariantFixtures.mutatedUnits(UnitOrigin.PROJECT, List.of(new Mutation(
+                    "the operator wait as an operator link", INIT_FILE, """
+                            state init.options
+                                question clarification
+                                    answered -> init.classify
+                            """, """
+                            state init.options
+                                link next proceed ()
+                                    do test.proceed
+                                        set -> init.stamp
+                            """)));
+
+            var found = violationsOf(units);
+
+            assertTrue(found.stream().anyMatch(violation -> violation.id() == InvariantId.INV_INIT_1
+                            && violation.message().contains("routes 'set' to 'init.stamp'")),
+                    "the operator link's route is refused by INV-INIT-1");
         }
 
         @Test
