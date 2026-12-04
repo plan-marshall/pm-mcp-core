@@ -184,4 +184,39 @@ class PlanInstanceResourcesTest {
                 () -> assertEquals(Optional.empty(), resources.diagram(1, null), "no diagram is rendered for it"),
                 () -> assertEquals(Optional.empty(), resources.status(1), "the status of no version is read"));
     }
+
+    @Nested
+    @DisplayName("A stored sub-unit")
+    class SubUnits {
+
+        @Test
+        @DisplayName("whose text is not the one its digest names reads as empty")
+        void mismatchedTextReadsEmpty() throws Exception {
+            var digest = PlanFacts.sha256("the text the digest names");
+            var path = scope.resolve(PlanInstanceStore.subUnitPath(digest));
+            Files.createDirectories(path.getParent());
+            // A valid unit, so only the digest comparison can refuse it.
+            Files.writeString(path, """
+                    ---
+                    name: ghost
+                    description: A valid unit its digest does not name.
+                    type: subworkflow
+                    icon: workflow.default
+                    entry: main
+                    exit: done
+                    modification_date: 2026-01-15
+                    version: 0.1.0
+                    author: plan-marshall
+                    ---
+                    workflow ghost version 1 format 1
+                    scope subworkflow
+                    entry main -> ghost.done
+
+                    state ghost.done terminal done success
+                    """);
+            var versions = new PlanInstanceVersions(store);
+
+            assertTrue(versions.subUnit(digest).isEmpty(), "a text its digest does not cover is refused");
+        }
+    }
 }

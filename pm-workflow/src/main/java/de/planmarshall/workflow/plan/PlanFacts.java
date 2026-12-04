@@ -246,8 +246,14 @@ Map<String, Map<String, CallValue>> declarations) {
 
     /**
      * Binds an axis to a variant whatever level set it before, so a caller's changed project- or machine-level variant
-     * cannot rebind it. The composer uses it at the two server events of a running plan, {@code outline} and
-     * {@code realized}, to keep the landing variant the previous version binds (ADR {@code workflow-plan/021}).
+     * cannot rebind it. The composer uses it at every event of the landing-immune set (ADR {@code workflow-plan/021}),
+     * to keep the landing variant the previous version binds.
+     * <p>
+     * The pin sets the axis at the plan level, so the source fact of a {@code plan_default} prune record becomes
+     * {@code plan.axes.<axis>} whatever level the caller's facts set it at, and a {@code DiffSummary} can show that
+     * source fact change although no project-, machine- or shipped-level value changed. It also changes the facts digest
+     * the header records, from the caller's facts to the pinned ones. Both are stated in the specification (§ Plan
+     * Behaviour Axes, item 3), ADR {@code workflow-plan/021} and the guide.
      *
      * @param axis    the axis
      * @param variant the variant to bind, one of the axis's closed list

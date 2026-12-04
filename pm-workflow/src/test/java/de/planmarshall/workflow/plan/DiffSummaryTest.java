@@ -315,6 +315,19 @@ class DiffSummaryTest {
         }
 
         @Test
+        @DisplayName("a nested ceiling that changes nothing names its unit in the refusal")
+        void unchangedNestedCeilingNamesItsUnit() {
+            var three = new CallValue.IntValue(3);
+
+            var refused = assertThrows(IllegalArgumentException.class,
+                    () -> new CeilingChange(REMEDIATION_SITE, "fix_budget", three, three, "phase-6-finalize"),
+                    "a nested ceiling that changes nothing is refused");
+
+            assertTrue(refused.getMessage().contains("in unit 'phase-6-finalize'"),
+                    "the refusal names the unit that holds the call");
+        }
+
+        @Test
         @DisplayName("a ceiling that binds the argument in neither version is refused")
         void unboundOnBothSides() {
             var refused = assertThrows(IllegalArgumentException.class,

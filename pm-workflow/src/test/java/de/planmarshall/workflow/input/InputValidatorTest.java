@@ -190,6 +190,24 @@ class InputValidatorTest {
         }
 
         @Test
+        @DisplayName("a lone carriage return in the body is refused as input.commit-control")
+        void loneCarriageReturnRefused() {
+            var refusal = refusal(InputValidator.validateText(COMMIT_MESSAGE,
+                    "feat: a subject\n\nA body with\ra carriage return."));
+
+            assertEquals("input.commit-control", refusal.ruleId(),
+                    "a lone carriage return is a control character");
+        }
+
+        @Test
+        @DisplayName("a CRLF line break in the body is accepted")
+        void crlfBodyAccepted() {
+            assertTrue(InputValidator.validateText(COMMIT_MESSAGE,
+                            "feat: a subject\r\n\r\nA body with a CRLF break.\r\nSecond line.").isEmpty(),
+                    "a CRLF line break is the line break");
+        }
+
+        @Test
         @DisplayName("the same body without the tab is accepted")
         void bodyWithoutTabAccepted() {
             assertTrue(InputValidator.validateText(COMMIT_MESSAGE,
