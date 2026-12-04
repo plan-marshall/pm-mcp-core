@@ -58,4 +58,27 @@ class JobConfinementTest {
     void none() {
         assertEquals(List.of(), JobConfinement.none().launcherArguments(), "the empty confinement passes nothing");
     }
+
+    @Test
+    @DisplayName("a listed read set names its mode once and no denied path")
+    void listedReadSet() {
+        var read = "/" + words().next();
+        var confinement = new JobConfinement(List.of(), List.of(Path.of(read)), List.of(), List.of(), true);
+
+        assertEquals(List.of("--listed-read", "--read", read), confinement.launcherArguments(),
+                "the listed mode precedes the read paths");
+    }
+
+    @Test
+    @DisplayName("a listed read set beside a denied path is refused")
+    void listedWithDeniedRefused() {
+        var denied = Path.of("/" + words().next());
+
+        var refusal = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> new JobConfinement(List.of(), List.of(), List.of(), List.of(denied), true),
+                "the launcher refuses a listed read set with a denial");
+
+        org.junit.jupiter.api.Assertions.assertTrue(refusal.getMessage().contains(JobConfinement.DENY_READ),
+                "the refusal names the deny-read option");
+    }
 }

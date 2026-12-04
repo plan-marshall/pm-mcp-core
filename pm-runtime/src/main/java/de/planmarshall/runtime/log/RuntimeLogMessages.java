@@ -1334,6 +1334,19 @@ public final class RuntimeLogMessages {
                 .identifier(157)
                 .template("The self-watch check failed, the next tick checks again: %s")
                 .build();
+
+        /**
+         * Logged when the listed read set of a worker leaves out an entry that is the home or a credential location: the
+         * worker runs without the entry, which is the recorded refusal of a grant that would have exposed a credential.
+         * <p>
+         * The component is {@code JobConfinementComposer} of the job package, composing the read set of
+         * {@code WorkerReadSet}.
+         */
+        public static final LogRecord WORKER_READ_SET_ENTRY_REFUSED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(158)
+                .template("The read set of job '%s' leaves out the credential location(s) %s")
+                .build();
     }
 
     /** ERROR level messages. */

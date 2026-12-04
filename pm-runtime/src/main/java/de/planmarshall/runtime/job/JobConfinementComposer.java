@@ -184,8 +184,33 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
     @SuppressWarnings("java:S6916")
     public JobConfinement forJob(ProjectEnrolment enrolment, JobId jobId, List<Path> harnessWritablePaths,
             @Nullable RoleClass roleClass, @Nullable Path planWorktree, boolean runRepositoryHooks) {
+        return forJob(enrolment, jobId, WorkerReadSet.of(Path.of(System.getProperty("user.home"))),
+                harnessWritablePaths, roleClass, planWorktree, runRepositoryHooks);
+    }
+
+    /**
+     * Composes the confinement of a job, with the listed read set a worker is granted.
+     * <p>
+     * The worker's read set is the composition of {@code workerReadSet} plus its job-private directory and the runtime
+     * socket ({@link WorkerReadSet}); its {@code --deny-read} list is empty, because nothing is enumerated that a denial
+     * could subtract, and the launcher refuses that combination. Every other kind keeps the enumerated read set.
+     *
+     * @param enrolment           the verified enrolment of the job's project
+     * @param jobId               the id of the job
+     * @param workerReadSet       the inputs the listed read set of a worker is composed from
+     * @param harnessWritablePaths the sub-paths a worker's harness profile declares writable; empty for other kinds
+     * @param roleClass           the role class of a worker; {@code null} for every other kind
+     * @param planWorktree        the plan worktree a worker runs in; {@code null} for a worker that runs elsewhere and
+     *                            for every other kind
+     * @param runRepositoryHooks  whether a {@code git} job runs repository hooks
+     * @return the confinement
+     */
+    public JobConfinement forJob(ProjectEnrolment enrolment, JobId jobId, WorkerReadSet workerReadSet,
+            List<Path> harnessWritablePaths, @Nullable RoleClass roleClass, @Nullable Path planWorktree,
+            boolean runRepositoryHooks) {
         Objects.requireNonNull(enrolment, "enrolment");
         Objects.requireNonNull(jobId, "jobId");
+        Objects.requireNonNull(workerReadSet, "workerReadSet");
         var planMarshall = Path.of(System.getProperty("user.home"), ".plan-marshall").toAbsolutePath().normalize();
         var projectRoot = Path.of(enrolment.projectRoot()).toAbsolutePath().normalize();
         requireOutside(projectRoot, planMarshall, "project_root");
@@ -216,6 +241,7 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
         write.add(deviceRoot);
         var read = new ArrayList<Path>();
         var readOnly = new ArrayList<Path>();
+        var listed = false;
         var jobPrivate = jobPrivate(jobId);
         switch (jobId.kind()) {
             case BUILD, PROJECT_SCRIPT -> addDaemonStore(write, enrolment);
@@ -232,10 +258,17 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
                 write.add(jobPrivate.resolve(DATA));
                 read.add(jobPrivate);
                 read.add(base.resolve(RUNTIME_SOCKET));
+                var composition = workerReadSet.compose();
+                if (!composition.refused().isEmpty()) {
+                    LOGGER.warn(RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED, jobId, composition.refused());
+                }
+                read.addAll(composition.readPaths());
                 readOnly.addAll(gitMetadataInside(projectRoot, write));
+                listed = true;
             }
         }
-        return new JobConfinement(write, read, readOnly, denied(enrolment));
+        var denied = listed ? List.<Path>of() : denied(enrolment);
+        return new JobConfinement(write, read, readOnly, denied, listed);
     }
 
     /**

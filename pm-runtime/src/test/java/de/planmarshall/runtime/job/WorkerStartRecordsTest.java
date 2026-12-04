@@ -59,12 +59,13 @@ class WorkerStartRecordsTest {
         var budgetSeconds = Generators.longs(1, 86_400).next();
         var budgetDerivation = new JobRecord.BudgetDerivation(JobRecord.BudgetDerivation.Kind.FLOOR_DEFAULT, null);
         var writablePaths = List.of(Path.of("/tmp", Generators.letterStrings(1, 20).next()));
+        var readablePaths = List.of(Path.of("/usr", Generators.letterStrings(1, 20).next()));
         var egressProxy = "http://127.0.0.1:" + Generators.integers(1024, 65_535).next();
         var roleClass = launch.roleClass();
         var planWorktree = launch.workingDirectory();
 
         var constructed = new WorkerStart(launch, enrolment, scope, budgetKey, budgetSeconds, budgetDerivation,
-                writablePaths, egressProxy, roleClass, planWorktree);
+                writablePaths, readablePaths, egressProxy, roleClass, planWorktree);
         var built = WorkerStart.builder()
                 .launch(launch)
                 .enrolment(enrolment)
@@ -73,6 +74,7 @@ class WorkerStartRecordsTest {
                 .budgetSeconds(budgetSeconds)
                 .budgetDerivation(budgetDerivation)
                 .writablePaths(writablePaths)
+                .readablePaths(readablePaths)
                 .egressProxy(egressProxy)
                 .roleClass(roleClass)
                 .planWorktree(planWorktree)

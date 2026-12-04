@@ -622,8 +622,13 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                         null, request.egressProxy(), request.roleClass()))
                 .stdin(null)
                 .log(log)
-                .confinement(confinementComposer.forJob(request.enrolment(), jobId, request.writablePaths(),
-                        request.roleClass(), request.planWorktree(), false))
+                .confinement(confinementComposer.forJob(request.enrolment(), jobId,
+                        WorkerReadSet.builder()
+                                .home(Path.of(System.getProperty("user.home")))
+                                .executables(List.of(Path.of(launch.argv().getFirst())))
+                                .profileReadablePaths(request.readablePaths())
+                                .build(),
+                        request.writablePaths(), request.roleClass(), request.planWorktree(), false))
                 .build());
     }
 

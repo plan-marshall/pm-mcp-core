@@ -174,6 +174,24 @@ class WorkerJobTest {
     }
 
     @Test
+    @DisplayName("a worker is launched with the listed read set of its installation prefix")
+    void launchedWithListedReadSet() throws Exception {
+        FakePmExec.install(home, FakePmExec.Mode.REPORT_ARGV);
+
+        var result = runner.startWorker(start("ok"));
+        var jobId = assertInstanceOf(JobRunner.StartResult.Started.class, result, "the worker should be started")
+                .jobId();
+        runner.awaitSettled(jobId, SETTLE_TIMEOUT).orElseThrow();
+
+        var log = Files.readString(JobRecordStore.ofProject(fixture.base, fixture.project).logPath(jobId));
+        assertAll(
+                () -> assertTrue(log.contains("ARGV:--listed-read "), "the listed mode is the first option"),
+                () -> assertTrue(log.contains("--read " + script.getParent().getParent() + " "),
+                        "the installation prefix is a read path"),
+                () -> assertFalse(log.contains("--deny-read"), "a listed read set carries no denied path"));
+    }
+
+    @Test
     @DisplayName("a descendant that left the process group is ended with the worker")
     void descendantOutsideTheGroupIsEnded() throws Exception {
         var pidFile = fixture.base.resolve("detached.pid");

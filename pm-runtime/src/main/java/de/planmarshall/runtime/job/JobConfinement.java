@@ -22,9 +22,12 @@ import lombok.Builder;
  * paths and the paths excluded from the read set, as the {@code pm-exec} launcher takes them.
  * <p>
  * The launcher builds the read set as an enumeration of the filesystem at job start, less every {@code --deny-read}
- * path, and grants write access only to the {@code --write} paths. Every {@code --read} path is granted in addition to
- * the enumerated read set; it is how the runtime names the job-private directory of a worker or a probe and the runtime
- * socket of a worker, which lie inside the denied base directory. Every {@code --read-only} path is made unwritable for
+ * path, and grants write access only to the {@code --write} paths. A worker's read set is not that enumeration but the
+ * list this value names ({@link #LISTED_READ}): the launcher then builds no read rule on {@code /}, enumerates nothing
+ * and grants exactly the {@code --read} paths, so a denied path is never part of it. Every {@code --read} path is
+ * granted in addition to the enumerated read set; it is how the runtime names the job-private directory of a worker or a
+ * probe, the runtime socket of a worker and, in the listed mode, the whole read set of a worker, which lies outside the
+ * denied base directory. Every {@code --read-only} path is made unwritable for
  * the job: on Linux a read-only mount in the job's own mount namespace, on macOS a sandbox deny of writes; it is how the
  * runtime hides the git metadata of a project from a worker. The composer names the git metadata under the project
  * root, so for a worker whose write set no longer holds the project root some of these paths lie outside the write set.
@@ -40,11 +43,13 @@ import lombok.Builder;
  * @param readPaths     the paths granted read access in addition to the enumerated read set
  * @param readOnlyPaths the paths the launcher makes unwritable for the job
  * @param deniedPaths   the paths excluded from the read set
+ * @param listedReadSet whether the read set is the listed one of a worker rather than the enumeration of the filesystem;
+ *                      the launcher then builds no rule on {@code /} and enumerates nothing
  * @since 0.1
  */
 @Builder
 public record JobConfinement(List<Path> writePaths, List<Path> readPaths, List<Path> readOnlyPaths,
-List<Path> deniedPaths) {
+List<Path> deniedPaths, boolean listedReadSet) {
 
     /** The option adding a path to the write set, as {@code pm-exec} parses it. */
     public static final String WRITE = "--write";
@@ -58,6 +63,9 @@ List<Path> deniedPaths) {
     /** The option excluding a path from the read set, as {@code pm-exec} parses it. */
     public static final String DENY_READ = "--deny-read";
 
+    /** The option that makes the read set the listed one of a worker, as {@code pm-exec} parses it. */
+    public static final String LISTED_READ = "--listed-read";
+
     /** The end of the options of {@code pm-exec}. */
     public static final String END_OF_OPTIONS = "--";
 
@@ -69,6 +77,23 @@ List<Path> deniedPaths) {
         readPaths = sorted(readPaths, "readPaths");
         readOnlyPaths = sorted(readOnlyPaths, "readOnlyPaths");
         deniedPaths = sorted(deniedPaths, "deniedPaths");
+        if (listedReadSet && !deniedPaths.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "A listed read set is never combined with " + DENY_READ + ": " + deniedPaths);
+        }
+    }
+
+    /**
+     * A confinement with the enumerated read set of the other job kinds.
+     *
+     * @param writePaths    the write set
+     * @param readPaths     the extra read paths
+     * @param readOnlyPaths the paths made unwritable for the job
+     * @param deniedPaths   the paths excluded from the enumerated read set
+     */
+    public JobConfinement(List<Path> writePaths, List<Path> readPaths, List<Path> readOnlyPaths,
+            List<Path> deniedPaths) {
+        this(writePaths, readPaths, readOnlyPaths, deniedPaths, false);
     }
 
     /** @return a confinement that grants nothing, makes nothing read-only and denies nothing */
@@ -84,7 +109,10 @@ List<Path> deniedPaths) {
      */
     public List<String> launcherArguments() {
         var arguments = new ArrayList<String>(
-                (writePaths.size() + readPaths.size() + readOnlyPaths.size() + deniedPaths.size()) * 2);
+                (writePaths.size() + readPaths.size() + readOnlyPaths.size() + deniedPaths.size()) * 2 + 1);
+        if (listedReadSet) {
+            arguments.add(LISTED_READ);
+        }
         append(arguments, WRITE, writePaths);
         append(arguments, READ, readPaths);
         append(arguments, READ_ONLY, readOnlyPaths);

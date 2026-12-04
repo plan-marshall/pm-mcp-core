@@ -800,6 +800,67 @@ class JobConfinementComposerTest {
     }
 
     @Nested
+    @DisplayName("the listed read set of a worker")
+    class ListedReadSet {
+
+        @Test
+        @DisplayName("a worker is listed: it has no denied path and names its read paths")
+        void workerIsListed() {
+            var job = new JobId(jobIds(JobId.Kind.LLM).next());
+            var home = absolute();
+
+            var confinement = composer().forJob(enrolment(null, Map.of()), job,
+                    WorkerReadSet.builder().home(home).build(), List.of(), RoleClass.WRITER, planWorktree(), false);
+
+            assertAll(
+                    () -> assertTrue(confinement.listedReadSet(), "the worker's read set is the listed one"),
+                    () -> assertEquals(List.of(), confinement.deniedPaths(), "a listed read set denies nothing"),
+                    () -> assertTrue(confinement.launcherArguments().contains("--listed-read"),
+                            "the launcher argument names the listed mode"),
+                    () -> assertTrue(confinement.readPaths().contains(base.resolve("run/runtime.sock")),
+                            "the runtime socket is a read path"));
+        }
+
+        @Test
+        @DisplayName("a worker never reads the home, a build job still writes the toolchain cache")
+        void gradleCacheIsAWorkerNoReadAndABuildWrite() {
+            var worker = new JobId(jobIds(JobId.Kind.LLM).next());
+            var build = new JobId(jobIds(JobId.Kind.BUILD).next());
+            var home = absolute();
+            var gradle = home.resolve(".gradle");
+            var enrolment = ConfinementFixture.enrolment(project, null, List.of(gradle.toString()), Map.of(),
+                    List.of());
+
+            var workerConfinement = workerComposer().forJob(enrolment, worker,
+                    WorkerReadSet.builder().home(home).profileReadablePaths(List.of(gradle)).build(), List.of(),
+                    RoleClass.WRITER, planWorktree(), false);
+            var buildConfinement = composer().forJob(enrolment, build, List.of(), null, null, false);
+
+            assertAll(
+                    () -> assertFalse(workerConfinement.readPaths().contains(gradle),
+                            "the gradle cache is no read path of a worker"),
+                    () -> assertFalse(workerConfinement.readPaths().contains(home),
+                            "the home is no read path of a worker"),
+                    () -> assertTrue(buildConfinement.writePaths().contains(gradle),
+                            "a build job writes the enrolled toolchain cache"));
+        }
+
+        @Test
+        @DisplayName("a build job keeps the enumerated read set and denies the base")
+        void buildJobStaysEnumerated() {
+            var job = new JobId(jobIds(JobId.Kind.BUILD).next());
+
+            var confinement = composer().forJob(enrolment(null, Map.of()), job, List.of(), null, null, false);
+
+            assertAll(
+                    () -> assertFalse(confinement.listedReadSet(), "a build job's read set is enumerated"),
+                    () -> assertTrue(confinement.deniedPaths().contains(base), "the runtime base is denied"),
+                    () -> assertFalse(confinement.launcherArguments().contains("--listed-read"),
+                            "a build job passes no listed mode"));
+        }
+    }
+
+    @Nested
     @DisplayName("the container engine")
     class Container {
 
