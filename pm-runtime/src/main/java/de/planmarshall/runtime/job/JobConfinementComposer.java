@@ -186,9 +186,6 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
             @Nullable RoleClass roleClass, @Nullable Path planWorktree, boolean runRepositoryHooks) {
         Objects.requireNonNull(enrolment, "enrolment");
         Objects.requireNonNull(jobId, "jobId");
-        if (jobId.kind() == JobId.Kind.PROBE) {
-            throw new IllegalArgumentException("A probe composes its own confinement through forProbe");
-        }
         var planMarshall = Path.of(System.getProperty("user.home"), ".plan-marshall").toAbsolutePath().normalize();
         var projectRoot = Path.of(enrolment.projectRoot()).toAbsolutePath().normalize();
         requireOutside(projectRoot, planMarshall, "project_root");
@@ -228,6 +225,8 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
                 }
             }
             case CI -> write.addAll(cliConfigDirectories(enrolment.buildEnvironment()));
+            case PROBE -> throw new IllegalArgumentException(
+                    "A probe composes its own confinement through forProbe");
             case LLM -> {
                 write.addAll(harnessWritablePaths);
                 write.add(jobPrivate.resolve(DATA));

@@ -227,9 +227,10 @@ class JobConfinementComposerTest {
         @DisplayName("a probe job is refused by forJob, naming forProbe")
         void probeRefusedByForJob() {
             var job = new JobId(jobIds(JobId.Kind.PROBE).next());
+            var confinementComposer = composer();
 
             var refusal = assertThrows(IllegalArgumentException.class,
-                    () -> composer().forJob(enrolment(null, Map.of()), job, List.of(), null, null, false),
+                    () -> confinementComposer.forJob(enrolment(null, Map.of()), job, List.of(), null, null, false),
                     "a probe job must be refused by forJob");
 
             assertTrue(refusal.getMessage().contains("forProbe"), "the refusal names forProbe");
@@ -888,9 +889,10 @@ class JobConfinementComposerTest {
             var link = Files.createSymbolicLink(project.resolve(words().next()), base);
             var enrolment = ConfinementFixture.enrolment(project, null, List.of(link.toString()), Map.of(),
                     List.of());
+            var confinementComposer = composer();
 
             assertThrows(IllegalArgumentException.class,
-                    () -> composer().forJob(enrolment, job, List.of(), null, null, false),
+                    () -> confinementComposer.forJob(enrolment, job, List.of(), null, null, false),
                     "a write path linked to the base is refused");
         }
 

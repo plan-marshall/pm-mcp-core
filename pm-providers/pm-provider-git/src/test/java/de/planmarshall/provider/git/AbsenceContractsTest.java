@@ -43,7 +43,7 @@ class AbsenceContractsTest extends JGitOperationsFixtures {
 
     @Test
     @DisplayName("a failed git result carries no value (the production path), and a local-only policy no origin")
-    void failedGitResultAndLocalOnlyPolicy() throws Exception {
+    void failedGitResultAndLocalOnlyPolicy() {
         var missing = temp.resolve(names.next());
         var result = git.worktreeRemove(repo, missing);
 
