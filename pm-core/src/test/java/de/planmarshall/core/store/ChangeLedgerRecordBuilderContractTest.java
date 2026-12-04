@@ -13,6 +13,8 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -22,6 +24,7 @@ import org.junit.jupiter.api.Test;
  * The builders of {@link ChangeLedgerRecord} and of its nested records build the values the canonical constructors
  * build, and an absent required component is refused with the same refusal.
  */
+@EnableGeneratorController
 @DisplayName("Change ledger record builders")
 class ChangeLedgerRecordBuilderContractTest {
 
@@ -32,10 +35,12 @@ class ChangeLedgerRecordBuilderContractTest {
     @SuppressWarnings("java:S5778")
     // the assertThrows lambda builds the value under test, by design
     void shouldBuildRecordLikeTheConstructorAndRefuseAnAbsentKind() {
+        var testPath = Generators.letterStrings(3, 10).next() + ".java";
+        var failedTest = Generators.letterStrings(3, 12).next();
         var canonical = new ChangeLedgerRecord(ChangeLedgerRecord.Kind.BUILD, "a".repeat(64),
                 ChangeLedgerRecord.WORKTREE_SHA_VERSION, null, "compile", ChangeLedgerRecord.Outcome.SUCCEEDED, 1_500L,
                 "b-0123456789abcdef", null, List.of("pom.xml"), null, null, null, "e".repeat(40), List.of("pom.xml"),
-                List.of(new ChangeLedgerRecord.TestFile("A.java", "f".repeat(64))), List.of("A.shouldX"), null, null,
+                List.of(new ChangeLedgerRecord.TestFile(testPath, "f".repeat(64))), List.of(failedTest), null, null,
                 null, RECORDED_AT);
         var built = ChangeLedgerRecord.builder().kind(canonical.kind()).worktreeSha(canonical.worktreeSha())
                 .worktreeShaVersion(canonical.worktreeShaVersion())
@@ -54,13 +59,13 @@ class ChangeLedgerRecordBuilderContractTest {
                 () -> {
                     var worktreeSha = "a".repeat(64);
                     List<String> changedPaths = List.of();
-                    var testFile = new ChangeLedgerRecord.TestFile("A.java", "f".repeat(64));
+                    var testFile = new ChangeLedgerRecord.TestFile(testPath, "f".repeat(64));
                     var fromConstructor = assertThrows(NullPointerException.class,
                             () -> new ChangeLedgerRecord(null, worktreeSha,
                                     ChangeLedgerRecord.WORKTREE_SHA_VERSION, null, "compile",
                                     ChangeLedgerRecord.Outcome.SUCCEEDED, 1_500L, null, null, changedPaths, null,
                                     null, null, null, List.of(),
-                                    List.of(testFile), List.of("A"),
+                                    List.of(testFile), List.of(failedTest),
                                     null, null, null, RECORDED_AT),
                             "the constructor refuses a null kind");
                     var incomplete = ChangeLedgerRecord.builder().worktreeSha("a".repeat(64))

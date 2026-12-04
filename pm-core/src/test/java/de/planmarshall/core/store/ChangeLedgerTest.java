@@ -347,6 +347,7 @@ class ChangeLedgerTest {
         @SuppressWarnings("java:S5778")
         // each assertThrows lambda builds the value under test, by design
         void derivedFactRefusals() {
+            var testPath = Generators.letterStrings(3, 10).next() + ".java";
             assertAll("A malformed derived fact is refused",
                     () -> assertThrows(IllegalArgumentException.class,
                             () -> ChangeLedgerRecord.builder().kind(Kind.BUILD).worktreeSha(DIGEST)
@@ -355,7 +356,7 @@ class ChangeLedgerTest {
                     () -> assertThrows(IllegalArgumentException.class,
                             () -> ChangeLedgerRecord.builder().kind(Kind.BUILD).worktreeSha(DIGEST)
                                     .worktreeShaVersion(1)
-                                    .testFiles(List.of(new ChangeLedgerRecord.TestFile("A.java", "d".repeat(63))))
+                                    .testFiles(List.of(new ChangeLedgerRecord.TestFile(testPath, "d".repeat(63))))
                                     .recordedAt(recordedAt).build(),
                             "A test-file digest that is no SHA-256 is refused"));
         }
@@ -365,9 +366,10 @@ class ChangeLedgerTest {
         @SuppressWarnings("java:S5778")
         // each assertThrows lambda invokes the codec under test, by design
         void malformedTestFileDocument() {
+            var testPath = Generators.letterStrings(3, 10).next() + ".java";
             var written = new String(ChangeLedgerCodec.write(ChangeLedgerRecord.builder().kind(Kind.BUILD)
                     .worktreeSha(DIGEST).worktreeShaVersion(1)
-                    .testFiles(List.of(new ChangeLedgerRecord.TestFile("A.java", "c".repeat(64))))
+                    .testFiles(List.of(new ChangeLedgerRecord.TestFile(testPath, "c".repeat(64))))
                     .recordedAt(recordedAt).build()), UTF_8);
             var withoutDigest = written.replace(",\"diff_digest\":\"" + "c".repeat(64) + "\"", "");
             var undeclared = written.replace("\"diff_digest\":", "\"extra\":null,\"diff_digest\":");
