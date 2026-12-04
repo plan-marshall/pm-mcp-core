@@ -1080,3 +1080,19 @@ plan, then draws _draft again_ with an instruction naming neither; the new task'
 byte-identical and not the dropped plan. Matched control: an instruction naming the edited row accepts the task's change
 of it.
 Source:: Article analysis `vibe-coding-companion-blurt` of plan-marshall-documentation.
+
+[#PM-WATCH-DISP-87]
+=== PM-WATCH-DISP-87: A verdict-less refusal names no rerun actor and leaves no figures to show
+
+Anchor:: link:../specification/model-work/01-roles-and-configuration.adoc#judge-instrument-check[Model Work § Judge Instrument Check],
+link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WORK-4[PM-WORK-4]
+Hazard:: The specification says a check without a verdict refuses the grading "until the check is run again" but names no
+actor that reruns it, and names no distinct reason code for the verdict-less refusal; item 5 also says both clients show
+the oracle, blind and baseline figures beside the check result, while a refused grading writes no qualification record and
+a freshly measured verdict-less check is not stored, so the refusal leaves no record to show the figures beside.
+Guard:: `RoleGraderTest.judgeCheckWithoutVerdict` and `measuredVerdictlessCheckRefusesWithoutAStore` pin the two refusals
+(a stored verdict-less check refuses without measuring; a measured one refuses and is not stored), and
+`JudgeCheckTest.predicatesAgreeWithTheVerdict` pins the reasons of the verdict. No surface of this repository reruns the
+check, and no client figure exists for a refusal; this item is a specification gap, not a defect of the code.
+Source:: work package `PLAN-V2-262` of the epic `pm-mcp-core-m2-m4-v2`, deliverables 2(c) and 4(d); ADR
+`pm-core/doc/adr/core-role/008-the-judge-check-gates-the-grading.adoc`.

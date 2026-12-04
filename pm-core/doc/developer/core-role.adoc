@@ -247,9 +247,13 @@ the blind prompt — and records the two accuracies and the baseline; `JudgeChec
 oracle exceeds the baseline and the blind accuracy by the margin and nothing is unscored. While the corpus holds the
 topic `judge/` the check gates the grading: a check that failed, and one without a verdict (an answer left unscored,
 `JudgeCheck.Record.hasVerdict()`), refuse it with `GradingOutcome.Refused.JUDGE_UNFIT` and write no qualification
-record; the grading never runs such a check again, the caller does. A stored check that is stale for the judge's digest
+record. A stored check refuses without measuring, and the grading never runs such a check again; the caller the
+specification names does. A measured check without a verdict is refused and not stored, so the next grading measures it
+again, one measurement per attempt, never two inside one. A stored check that is stale for the judge's digest
 or the corpus revision is measured by the next grading, and a corpus without a `judge/` item runs no check and records no
-result at all. The conformance harness keeps its own `judge_unchecked` refusal.
+result at all. The record is project-set wide, so a current non-passing record refuses the grading of every role graded
+against that judge configuration and corpus revision (link:../adr/core-role/008-the-judge-check-gates-the-grading.adoc[ADR
+core-role/008]). The conformance harness keeps its own `judge_unchecked` refusal.
 
 == Invariants and Failure Modes
 
@@ -342,4 +346,8 @@ a harness that declares no tool
 * link:../adr/core-role/002-two-digests-over-the-effective-values.adoc[ADR core-role/002]
 * link:../adr/core-role/003-qualification-measurements-decided-at-every-check.adoc[ADR core-role/003]
 * link:../adr/core-role/004-grading-through-ports-not-a-worker-runtime.adoc[ADR core-role/004]
+* link:../adr/core-role/005-token-total-carries-the-split.adoc[ADR core-role/005]
+* link:../adr/core-role/006-grading-records-persist-the-total-only.adoc[ADR core-role/006]
+* link:../adr/core-role/007-the-grading-adapter-offers-through-ports.adoc[ADR core-role/007]
+* link:../adr/core-role/008-the-judge-check-gates-the-grading.adoc[ADR core-role/008]
 * link:../../../pm-workflow/doc/developer/workflow-model.adoc[The One Model Caller (`workflow.model`) Developer Guide]

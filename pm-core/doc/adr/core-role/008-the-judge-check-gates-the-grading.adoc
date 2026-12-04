@@ -20,9 +20,12 @@ leaves its answer unscored, and a record with an unscored answer has no verdict.
 Until this decision the check blocked no grading. `RoleGrader` recorded `JudgeCheckResult.PASSED` or `FAILED` beside the
 measurements, so the record could carry `judge_check: failed`, which the schema now forbids.
 
-The check is run by one caller only, `RoleGrader`. `JudgeCheck.Verdict.of` decides from a stored record whether it
+The check is run by `RoleGrader` alone in this repository; the specification's "caller" that runs a verdict-less check
+again is the gap the Consequences name once. `JudgeCheck.Verdict.of` decides from a stored record whether it
 passes for the current judge qualification digest and corpus revision, and reports `unscored` among its reasons when an
-answer is missing.
+answer is missing. The judge-check record is project-set wide: one `qualification/judge-check.json` serves every role, so
+a current record that does not pass refuses the grading of every role graded against that judge configuration and corpus
+revision.
 
 == Decision
 
@@ -32,9 +35,11 @@ item of the role is offered and before its qualification record is written:
 * A stored check that is current for the judge's digest and the corpus revision decides the grading
   (`JudgeCheck.Record.current`). A passing one is recorded as `passed`; one that does not pass — a measured failure, and
   one without a verdict because an answer is unscored — refuses the grading, and the grading never runs such a check
-  again; the caller runs the check again and stores its result (operator decision 2026-11-28).
+  again; the caller the specification names runs the check again and stores its result (operator decision 2026-11-28).
 * Only a check record that is absent, or stale for the judge's digest or the corpus revision, is measured by the
-  grading, which then writes the project set's `judge-check.json` and decides on it.
+  grading, which then stores the project set's `judge-check.json` when the measurement carries a verdict and decides on
+  it. A measured record without a verdict refuses the grading and is not stored, so the next grading measures again —
+  one measurement per attempt, never two inside one.
 * One reason code covers both refusals. The specification names `judge_unfit` only for the failed check; it names no
   reason for the verdict-less one, and none is invented. The refusal's detail tells the two causes apart, from the
   oracle, blind and constant-baseline figures of a failure or the count of unscored answers.
@@ -63,11 +68,18 @@ item of the role is offered and before its qualification record is written:
 
 * A refused grading writes no qualification record — the check record is written where the check runs — so a role that
   holds no valid record stays unqualified and the conservative fallback applies to it exactly as to any unqualified role;
-  a valid record an earlier grading wrote still qualifies its role.
-* The escape from a verdict-less refusal is a caller-side act: something outside the grading has to run the check and
-  store its result. This repository exposes no such surface today except a changed judge configuration or corpus
+  a valid record an earlier grading wrote still qualifies its role. The record is project-set wide, so a current
+  non-passing record refuses the grading of every role graded against that judge configuration and corpus revision, not
+  only of the role the next grading was asked for.
+* A measured check without a verdict is refused and not stored (the answer to the open question left by the 2026-11-28
+  decision): the check store holds no record after that grading, and the next grading measures the check again, one
+  measurement per attempt. A stored verdict-less record, as an earlier build left behind, still refuses the grading
+  without measuring, so the settled decision of 2026-11-28 stands for it.
+* The escape from a STORED verdict-less refusal is a caller-side act: something outside the grading has to run the check
+  and store its result. This repository exposes no such surface today except a changed judge configuration or corpus
   revision, which makes the stored record stale and lets the next grading measure it. That is a specification gap, not a
-  decision of this ADR: § Judge Instrument Check says "until the check is run again" without naming who runs it.
+  decision of this ADR: § Judge Instrument Check says "until the check is run again" without naming who runs it. A
+  MEASURED verdict-less record needs no such caller: the next grading measures it again.
 * A changed judge configuration or corpus revision makes the stored check stale, so the next grading runs it again.
 * The qualification record carries `passed` or nothing. A document an older build wrote with `failed` is refused at its
   next read rather than migrated (pre-1.0, R13).

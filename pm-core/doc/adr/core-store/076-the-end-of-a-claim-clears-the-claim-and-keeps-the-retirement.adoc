@@ -39,6 +39,9 @@ lesson's `claim` is exactly "a plan is applying it now".
 * `claims()` lists only the lessons a plan is applying; a retired lesson is never among them.
 * The end also accepts an unclaimed lesson, so a handed-back plan whose pull request was observed merged retires the
   lesson `applied` even though its release cleared the claim at the hand-back; a claim of another plan still refuses.
+  The reason stays one text, `LessonStore.END_OF_CLAIM_REASON` (`the plan landed its changes`), for both ends — the plan
+  that landed its changes and the handed-back plan whose pull request was observed merged; a second text or a field
+  would be a stored format change (R13).
 * Reach is computed from `retired.by` with the verdict `applied`, which the end writes and never rewrites: a repeated end
   reports the retirement without writing.
 * A reader that wants "the plan that applied this lesson" reads `retired.by`; a reader that wants "who holds it now" reads
