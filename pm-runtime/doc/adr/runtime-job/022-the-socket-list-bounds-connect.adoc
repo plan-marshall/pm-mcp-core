@@ -55,11 +55,12 @@ readable is not thereby connectable, and a socket that is connectable need not b
 
 == Consequences
 
-A job reaches only the sockets its kind names, and the session bus is on no list. The GPG agent sockets are listed only
-where the login environment captured `GNUPGHOME`: a repository that signs with the default `~/.gnupg` needs that
-capture, which is the one configuration fact the composer cannot derive. JSON and other sockets the composer does not
-name stay reachable below Landlock ABI 8, which is the accepted residual risk of the specification, recorded with the
-job's `landlock_abi`. The enforcement is `pm-mcp-clients`' (`exec-socket-list`); the runtime composes the arguments.
+A job reaches only the sockets its kind names, and the session bus is on no list. The GPG agent sockets are listed where the
+login environment names a GPG agent: below a captured `GNUPGHOME`, otherwise below the default `~/.gnupg`; a repository
+that signs through an agent the login does not name at all is the residue above. JSON and other sockets the composer
+does not name stay reachable below Landlock ABI 8, which is the accepted residual risk of the specification, recorded
+with the job's `landlock_abi`. The enforcement is `pm-mcp-clients`' (`exec-socket-list`); the runtime composes the
+arguments.
 
 == Source
 

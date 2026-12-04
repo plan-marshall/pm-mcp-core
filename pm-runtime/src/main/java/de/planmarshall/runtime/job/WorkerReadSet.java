@@ -91,7 +91,7 @@ List<Path> profileReadablePaths, List<Path> crossProjectGrants, @Nullable String
      * The composition of the listed read set.
      *
      * @param readPaths the paths the worker may read, absolute, normalized, sorted and without duplicates
-     * @param refused   the paths the credential rule or the base rule left out, logged by the composer for the job
+     * @param refused   the paths the credential-location rule left out, logged by the composer for the job
      * @since 0.1
      */
     public record Composition(List<Path> readPaths, List<Path> refused) {

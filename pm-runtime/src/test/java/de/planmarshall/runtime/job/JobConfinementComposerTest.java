@@ -50,10 +50,10 @@ import de.planmarshall.runtime.log.RuntimeLogMessages;
  * project root, the enrolled caches, the temporary directory and the device nodes; a worker's project writes follow its
  * role class (a writer's plan worktree and {@code .marshall/local/temp/}, nothing of the project for a read-only or
  * zero-tool worker), and a worker leaves out a system temporary directory that equals or contains the project root; the
- * runtime base directory is never writable, never a worker's read path, and appears in the write set only as the
- * project's daemon store or a worker's data directory; a worker's read set is the listed one, whose socket list carries
- * its runtime socket; the session bus and, without the opt-in, the container engine's sockets are denied for the
- * enumerated kinds and on no job's socket list.
+ * runtime base directory is never writable, never a worker's read path apart from its job-private directory, and
+ * appears in the write set only as the project's daemon store or a worker's or a probe's data directory; a worker's
+ * read set is the listed one, whose socket list carries its runtime socket; the session bus and, without the opt-in, the
+ * container engine's sockets are denied for the enumerated kinds and on no job's socket list.
  * <p>
  * Contract literals that stay: the host directories {@code /tmp} and {@code /dev}, the well-known Docker sockets, the
  * layout of the runtime base ({@code projects}, {@code daemons}, {@code run/jobs}, {@code data},
@@ -840,7 +840,7 @@ class JobConfinementComposerTest {
 
             var confinement = workerComposer().forJob(enrolment(null, Map.of()), job,
                     WorkerReadSet.builder().home(home).executables(List.of(executable))
-                            .crossProjectGrants(List.of(base.getParent())).build(), List.of(),
+                            .crossProjectGrants(List.of(base, base.getParent())).build(), List.of(),
                     RoleClass.WRITER, planWorktree(), false);
 
             var jobPrivate = base.resolve("run/jobs").resolve(job.value());
@@ -849,6 +849,8 @@ class JobConfinementComposerTest {
                                     .filter(path -> under(base, path) || under(path, base))
                                     .allMatch(jobPrivate::equals),
                             "only the job-private directory lies inside the base"),
+                    () -> assertFalse(confinement.readPaths().contains(base),
+                            "a grant equal to the base is dropped"),
                     () -> assertFalse(confinement.readPaths().contains(base.getParent()),
                             "a grant that contains the base is dropped"),
                     () -> LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,

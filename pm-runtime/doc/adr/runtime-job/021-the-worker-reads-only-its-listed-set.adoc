@@ -47,8 +47,9 @@ provisional definition; `pm-mcp-clients` follows with its `exec-listed-read-set`
 together with a `--deny-read` path, because nothing is enumerated that a denial could subtract. `JobConfinementComposer`
 composes the listed mode for `case LLM` of `forJob`, with the job-private directory as the one `--read` path and the
 runtime socket on the socket list, and leaves every other kind's enumerated read set unchanged. `SubprocessJobRunner.startWorker` builds the read
-set from `WorkerStart.readablePaths` and the launch's executable; `WorkerSupervisor` fills the profile's paths from the
-`HeadlessBlock`.
+set from the harness executable, every enrolled host tool and its interpreter, `WorkerStart.readablePaths`,
+`WorkerStart.bundleManagedFiles` and `WorkerStart.crossProjectGrants`; `WorkerSupervisor` fills the profile's paths and
+leaves the last two empty for the assembly's decorating `WorkerStarter`.
 
 == Alternatives Considered
 

@@ -403,10 +403,15 @@ class ProbeJobTest {
                 candidate(ProbeCandidate.Kind.LOGIN, Set.of(0), MACHINE, new JobPrivate(), "version"),
                 true, List.of(cache), List.of(profilePath), new TreeMap<>()));
         settled(loginJob);
+        var versionJob = started(new JobRunner.ProbeRequest<>(
+                candidate(ProbeCandidate.Kind.VERSION, Set.of(0), MACHINE, new JobPrivate(), "version"),
+                true, List.of(cache), List.of(profilePath), new TreeMap<>()));
+        settled(versionJob);
 
         var scriptLog = Files.readString(
                 JobRecordStore.ofEntry(fixture.base, entryId).logPath(scriptJob));
         var loginLog = Files.readString(JobRecordStore.ofMachine(fixture.base).logPath(loginJob));
+        var versionLog = Files.readString(JobRecordStore.ofMachine(fixture.base).logPath(versionJob));
         assertAll(
                 () -> assertTrue(scriptLog.contains("--write " + cache + " "),
                         "a script probe writes its toolchain cache"),
@@ -416,6 +421,10 @@ class ProbeJobTest {
                         "a login probe writes its profile path"),
                 () -> assertFalse(loginLog.contains("--write " + cache + " "),
                         "a login probe writes no toolchain cache"),
+                () -> assertTrue(versionLog.contains("--write " + profilePath + " "),
+                        "a version probe of a harness writes its profile path"),
+                () -> assertFalse(versionLog.contains("--write " + cache + " "),
+                        "a version probe writes no toolchain cache"),
                 () -> assertTrue(loginLog.contains("--write " + Path.of("/tmp") + " "),
                         "every probe writes the system temporary directory"),
                 () -> assertTrue(loginLog.contains("--write " + Path.of("/dev") + " "),

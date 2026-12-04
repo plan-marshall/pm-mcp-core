@@ -233,6 +233,10 @@ class WorkerJobTest {
     }
 
     private WorkerStart start(String mode) {
+        return start(mode, List.of(), List.of());
+    }
+
+    private WorkerStart start(String mode, List<Path> bundleManagedFiles, List<Path> crossProjectGrants) {
         var promptText = Generators.letterStrings(8, 64).next();
         var prompt = new LaunchPrompt(promptText, ResolvedSkill.sha256(promptText), List.of(),
                 promptText.getBytes(StandardCharsets.UTF_8).length);
@@ -244,7 +248,29 @@ class WorkerJobTest {
                 JsonDocument.parse(workerBlock().getBytes(StandardCharsets.UTF_8), "worker"));
         return new WorkerStart(launch, fixture.enrolment(), PROJECT, "worker:" + role, budgetSeconds,
                 new JobRecord.BudgetDerivation(JobRecord.BudgetDerivation.Kind.FLOOR_DEFAULT, null), List.of(),
-                null, RoleClass.WRITER, planWorktree);
+                List.of(), bundleManagedFiles, crossProjectGrants, null, RoleClass.WRITER, planWorktree);
+    }
+
+    @Test
+    @DisplayName("a worker's bundle-managed files and cross-project grant are read paths")
+    void bundleAndGrantAreReadPaths() throws Exception {
+        FakePmExec.install(home, FakePmExec.Mode.REPORT_ARGV);
+        var bundleFile = Files.createDirectories(fixture.root.resolve("bundle"))
+                .resolve(Generators.letterStrings(3, 8).next() + ".json");
+        Files.writeString(bundleFile, "{}");
+        var grant = Files.createDirectories(fixture.root.resolve("grant-" + Generators.letterStrings(3, 8).next()));
+
+        var result = runner.startWorker(start("ok", List.of(bundleFile), List.of(grant)));
+        var jobId = assertInstanceOf(JobRunner.StartResult.Started.class, result, "the worker should be started")
+                .jobId();
+        runner.awaitSettled(jobId, SETTLE_TIMEOUT).orElseThrow();
+
+        var log = Files.readString(JobRecordStore.ofProject(fixture.base, fixture.project).logPath(jobId));
+        assertAll(
+                () -> assertTrue(log.contains("--read " + bundleFile + " "),
+                        "the bundle-managed file is a read path"),
+                () -> assertTrue(log.contains("--read " + grant + " "),
+                        "the cross-project grant is a read path"));
     }
 
     /** @return a generated version of the form major.minor.patch */
