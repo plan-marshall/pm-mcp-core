@@ -342,6 +342,8 @@ class ChangeLedgerTest {
 
         @Test
         @DisplayName("refuses a bad head, a bad test-file digest and a blank test path")
+        @SuppressWarnings("java:S5778")
+        // each assertThrows lambda builds the value under test, by design
         void derivedFactRefusals() {
             assertAll("A malformed derived fact is refused",
                     () -> assertThrows(IllegalArgumentException.class,
@@ -364,6 +366,8 @@ class ChangeLedgerTest {
 
         @Test
         @DisplayName("the codec refuses a test file without its digest and one with an undeclared member")
+        @SuppressWarnings("java:S5778")
+        // each assertThrows lambda invokes the codec under test, by design
         void malformedTestFileDocument() {
             var written = new String(ChangeLedgerCodec.write(ChangeLedgerRecord.builder().kind(Kind.BUILD)
                     .worktreeSha(DIGEST).worktreeShaVersion(1)
