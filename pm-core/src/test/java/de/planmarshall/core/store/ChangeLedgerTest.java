@@ -376,12 +376,14 @@ class ChangeLedgerTest {
                     () -> assertEquals(StoreRefusal.Outcome.UNREADABLE,
                             assertThrows(StoreRefusal.class,
                                     () -> ChangeLedgerCodec.read(Path.of("change-ledger.jsonl"),
-                                            withoutDigest.getBytes(UTF_8))).outcome(),
+                                            withoutDigest.getBytes(UTF_8)),
+                                    "a test file without its digest should be refused").outcome(),
                             "a test file without its digest is refused"),
                     () -> assertEquals(StoreRefusal.Outcome.UNREADABLE,
                             assertThrows(StoreRefusal.class,
                                     () -> ChangeLedgerCodec.read(Path.of("change-ledger.jsonl"),
-                                            undeclared.getBytes(UTF_8))).outcome(),
+                                            undeclared.getBytes(UTF_8)),
+                                    "an undeclared test-file member should be refused").outcome(),
                             "an undeclared member of a test file is refused"));
         }
 
