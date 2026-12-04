@@ -215,8 +215,8 @@ class OffTrackDetectorTest {
     }
 
     @Test
-    @DisplayName("failing_again stops at another signature, a success, expect-red, the same digest and unparsed")
-    void failingAgainControls() {
+    @DisplayName("failing_again stops at another failure signature or a succeeded build")
+    void failingAgainStopsAtSignatureAndSuccess() {
         var sha1 = "1".repeat(64);
         var sha2 = "2".repeat(64);
         var sha3 = "3".repeat(64);
@@ -229,6 +229,21 @@ class OffTrackDetectorTest {
         var succeeded = List.of(build(sha1, ChangeLedgerRecord.Outcome.FAILED, null, one),
                 build(sha2, ChangeLedgerRecord.Outcome.SUCCEEDED, null, one),
                 build(sha3, ChangeLedgerRecord.Outcome.FAILED, null, one));
+
+        assertAll(
+                () -> assertTrue(OffTrackDetector.failingAgain(otherSignature) < 3,
+                        "another signature stops the count"),
+                () -> assertTrue(OffTrackDetector.failingAgain(succeeded) < 3,
+                        "a succeeded build stops the count"));
+    }
+
+    @Test
+    @DisplayName("failing_again stops at expect-red, the same digest and an unparsed failure")
+    void failingAgainStopsAtRedDigestAndUnparsed() {
+        var sha1 = "1".repeat(64);
+        var sha2 = "2".repeat(64);
+        var sha3 = "3".repeat(64);
+        var one = "src/A.java#testA";
         var expectedRed = List.of(build(sha1, ChangeLedgerRecord.Outcome.FAILED, null, one),
                 build(sha2, ChangeLedgerRecord.Outcome.FAILED, ChangeLedgerRecord.Expect.RED, one),
                 build(sha3, ChangeLedgerRecord.Outcome.FAILED, null, one));
@@ -240,10 +255,6 @@ class OffTrackDetectorTest {
                 build(sha3, ChangeLedgerRecord.Outcome.FAILED, null, one));
 
         assertAll(
-                () -> assertTrue(OffTrackDetector.failingAgain(otherSignature) < 3,
-                        "another signature stops the count"),
-                () -> assertTrue(OffTrackDetector.failingAgain(succeeded) < 3,
-                        "a succeeded build stops the count"),
                 () -> assertTrue(OffTrackDetector.failingAgain(expectedRed) < 3,
                         "an expect-red run starts the counting again"),
                 () -> assertTrue(OffTrackDetector.failingAgain(sameDigest) < 3,

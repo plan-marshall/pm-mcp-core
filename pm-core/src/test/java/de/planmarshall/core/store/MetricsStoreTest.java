@@ -654,8 +654,8 @@ class MetricsStoreTest {
                      "duration_ms":null,"duration_basis":"process","queued_ms":null,"consultation_of":null,
                      "recorded_at":"2026-10-22T10:00:00Z"}]}""".formatted(shape);
             var bytes = document.getBytes(UTF_8);
-            var file = Path.of("metrics.json");
-            assertThrows(StoreRefusal.class, () -> MetricsCodec.read(file, bytes),
+            var metricsFile = Path.of("metrics.json");
+            assertThrows(StoreRefusal.class, () -> MetricsCodec.read(metricsFile, bytes),
                     "the served_models shape is refused");
         }
 
