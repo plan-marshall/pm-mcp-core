@@ -167,8 +167,8 @@ public class AssertionMessages {
     }
 
     /**
-     * Reads the allow-list of a module: every line is one entry, {@code {path} {assertion}: {reason}}, and a blank
-     * line or a line opening with {@code #} is a comment. The reason is what the ratchet keeps beside the entry: the
+     * Reads the allow-list of a module: every line is one entry, {@code {path} {assertion} {shape}: {reason}}, and a
+     * blank line or a line opening with {@code #} is a comment. The reason is what the ratchet keeps beside the entry: the
      * message is accepted without measuring because of it, so the list is the record the pull-request bodies used to
      * carry.
      *
@@ -186,8 +186,8 @@ public class AssertionMessages {
     }
 
     /**
-     * @param entry an allow-list entry, {@code {path} {assertion}: {reason}}
-     * @return its key, {@code path assertion}, without its reason
+     * @param entry an allow-list entry, {@code {path} {assertion} {shape}: {reason}}
+     * @return its key, {@code path assertion shape}, without its reason
      * @throws IllegalArgumentException when the entry carries no {@code ": "} separator or a blank reason, because an
      *                                  entry without a reason records no limit
      */
@@ -235,7 +235,7 @@ public class AssertionMessages {
     /** The prefix of an allow-list entry the scan no longer finds. */
     private static final String STALE_ENTRY = "no assertion found: ";
 
-    /** @return the key of an unmeasured scan entry, {@code path assertion}, without its line and its shape */
+    /** @return the key of an unmeasured scan entry, {@code path assertion shape}, without its line */
     private static String unmeasuredKey(String entry) {
         var colon = entry.indexOf(':');
         if (colon < 0) {
@@ -249,7 +249,12 @@ public class AssertionMessages {
         rest = rest.substring(index).stripLeading();
         var space = rest.indexOf(' ');
         var name = (space < 0 ? rest : rest.substring(0, space)).replace(":", "");
-        return name.isEmpty() ? entry.substring(0, colon) : entry.substring(0, colon) + " " + name;
+        if (name.isEmpty()) {
+            return entry.substring(0, colon);
+        }
+        var shape = space < 0 ? "" : rest.substring(space + 1).strip();
+        var key = entry.substring(0, colon) + " " + name;
+        return shape.isEmpty() ? key : key + " " + shape;
     }
 
     /**

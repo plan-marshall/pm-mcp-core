@@ -24,7 +24,6 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.cuioss.tools.concurrent.Ticker;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.lang.reflect.RecordComponent;
 import java.time.Duration;
@@ -34,7 +33,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
-import java.util.Set;
 import java.util.concurrent.BrokenBarrierException;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -930,6 +928,7 @@ class StalledScopeDetectorTest {
     @Test
     @DisplayName("an alternate resource yields its own value, never a fixed one")
     void readsAnAlternateResource() {
+        // contract: 42 and alternate-limits.properties are the fixture's own values
         var alternate = "/de/planmarshall/runtime/start/alternate-limits.properties";
 
         assertEquals(42, LimitProperties.read(alternate, StalledScopeDetector.THRESHOLD_KEY),
@@ -970,6 +969,7 @@ class StalledScopeDetectorTest {
     @Test
     @DisplayName("the seam reads the threshold of the resource it is given")
     void theSeamReadsTheResourceItIsGiven() {
+        // contract: 42 and alternate-limits.properties are the fixture's own values
         var alternate = "/de/planmarshall/runtime/start/alternate-limits.properties";
 
         assertEquals(Duration.ofSeconds(42), StalledScopeDetector.threshold(alternate),
@@ -979,13 +979,14 @@ class StalledScopeDetectorTest {
     @Test
     @DisplayName("the threshold constant follows the resource the class loads, never a fixed number")
     void theThresholdConstantFollowsTheLoadedResource() throws Exception {
+        // contract: 42 and alternate-limits.properties are the fixture's own values
         var alternate = "/de/planmarshall/runtime/start/alternate-limits.properties";
         var loader = new AlternateLimitsLoader(getClass().getClassLoader(), StalledScopeDetector.LIMITS, alternate);
 
         var loaded = Class.forName(StalledScopeDetector.class.getName(), true, loader);
         var threshold = (Duration) loaded.getField("THRESHOLD").get(null);
 
-        assertEquals(Duration.ofSeconds(42), threshold, "the constant must carry the alternate value");
+        assertEquals(Duration.ofSeconds(42), threshold, "the constant follows the loader, not the 600 default");
     }
 
     @Test
@@ -1294,64 +1295,5 @@ class StalledScopeDetectorTest {
                 () -> assertNotNull(fromTwo.hold(), "the two-argument constructor must detect"),
                 () -> assertNotNull(fromThree.hold(), "the three-argument constructor must detect"));
     }
-
-    /**
-     * Loads the detector and the limit reader itself, so the reader resolves a limits resource through this loader. An
-     * alternate resource therefore reaches {@code THRESHOLD} when the class initializes, which is what a hard-coded
-     * constant cannot follow.
-     */
-    private static final class AlternateLimitsLoader extends ClassLoader {
-
-        private static final Set<String> ISOLATED = Set.of(
-                "de.planmarshall.runtime.start.StalledScopeDetector",
-                "de.planmarshall.core.config.LimitProperties");
-
-        private final String resource;
-        private final String alternate;
-
-        /**
-         * @param parent    the loader every non-isolated class resolves through
-         * @param resource  the resource the class reads
-         * @param alternate the resource the class must be given instead
-         */
-        AlternateLimitsLoader(ClassLoader parent, String resource, String alternate) {
-            super(parent);
-            this.resource = absolute(resource);
-            this.alternate = absolute(alternate);
-        }
-
-        private static String absolute(String name) {
-            return name.startsWith("/") ? name.substring(1) : name;
-        }
-
-        @Override
-        protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
-            if (!ISOLATED.contains(name)) {
-                return super.loadClass(name, resolve);
-            }
-            synchronized (getClassLoadingLock(name)) {
-                var loaded = findLoadedClass(name);
-                if (loaded == null) {
-                    try (InputStream in = getParent().getResourceAsStream(name.replace('.', '/') + ".class")) {
-                        if (in == null) {
-                            throw new ClassNotFoundException(name);
-                        }
-                        var bytes = in.readAllBytes();
-                        loaded = defineClass(name, bytes, 0, bytes.length);
-                    } catch (IOException e) {
-                        throw new ClassNotFoundException(name, e);
-                    }
-                }
-                if (resolve) {
-                    resolveClass(loaded);
-                }
-                return loaded;
-            }
-        }
-
-        @Override
-        public InputStream getResourceAsStream(String name) {
-            return super.getResourceAsStream(resource.equals(name) ? alternate : name);
-        }
-    }
 }
+

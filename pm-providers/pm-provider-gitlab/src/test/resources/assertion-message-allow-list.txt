@@ -1,6 +1,6 @@
 # The messages the assertion-message scan of pm-provider-gitlab accepts without measuring: one entry per message, and
 # the reason says why the rule does not reach it.
 #
-# Format: {path below src/test/java} {assertion}: {reason}
-de/planmarshall/provider/gitlab/testing/AssertionMessageScanTest.java fail: the message is the scanner's own failure report, built by AssertionMessages.failureMessage
-de/planmarshall/provider/gitlab/testing/AssertionMessageScanTest.java fail: the message is the ratchet's own failure report, built by AssertionMessages.growthMessage
+# Format: {path below src/test/java} {assertion} {shape}: {reason}
+de/planmarshall/provider/gitlab/testing/AssertionMessageScanTest.java fail supplier: the message is the scanner's own failure report, built by AssertionMessages.failureMessage
+de/planmarshall/provider/gitlab/testing/AssertionMessageScanTest.java fail supplier: the message is the ratchet's own failure report, built by AssertionMessages.growthMessage

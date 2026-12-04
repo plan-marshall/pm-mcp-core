@@ -11,6 +11,7 @@ package de.planmarshall.runtime.start;
 
 import java.time.Duration;
 import java.util.List;
+import lombok.experimental.UtilityClass;
 
 /**
  * The verdict of the {@code PM-TECH-3} guard of {@link StartupColdStartIT}: whether two populations of cold start
@@ -22,13 +23,11 @@ import java.util.List;
  * quartiles must lie within the relative tolerance of the larger one plus the absolute tolerance. The medians are
  * reported beside it, because the documented JVM figure is a median.
  */
+@UtilityClass
 final class ColdStartComparison {
 
     /** The quantile of each population that is compared: the fastest quartile. */
     static final double QUANTILE = 0.25;
-
-    private ColdStartComparison() {
-    }
 
     /**
      * The outcome of a comparison, with every number it rests on.

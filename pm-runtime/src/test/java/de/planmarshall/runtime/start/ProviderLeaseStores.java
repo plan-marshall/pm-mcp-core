@@ -17,6 +17,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import lombok.experimental.UtilityClass;
 
 import de.planmarshall.core.store.AtomicStoreFile;
 import de.planmarshall.core.store.HolderInstance;
@@ -31,10 +32,8 @@ import de.planmarshall.runtime.lock.FileLockManager;
  * lease of a live holder. A drain leaves them in place (PM-WATCH-RUN-6): {@link #assertUnchanged(Map)} compares them
  * byte for byte with what {@link #seed(Path)} wrote.
  */
+@UtilityClass
 final class ProviderLeaseStores {
-
-    private ProviderLeaseStores() {
-    }
 
     /**
      * Claims one generated lease, served by this process and without a time bound, in each provider lease store of the

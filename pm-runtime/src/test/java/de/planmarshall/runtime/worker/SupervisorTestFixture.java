@@ -179,7 +179,16 @@ final class SupervisorTestFixture {
     /** The terminal-state writes, in order. */
     final List<Write> writes = new CopyOnWriteArrayList<>();
 
-    final JobTokenStore jobTokens = new JobTokenStore();
+    /** The generations the end path asked the store to revoke, in order. */
+    final List<String> revokes = new CopyOnWriteArrayList<>();
+
+    final JobTokenStore jobTokens = new JobTokenStore() {
+        @Override
+        public void revoke(String generationId) {
+            revokes.add(generationId);
+            super.revoke(generationId);
+        }
+    };
 
     final Capture<AuditEvent> events = newCapture(CaptureType.ALL);
 

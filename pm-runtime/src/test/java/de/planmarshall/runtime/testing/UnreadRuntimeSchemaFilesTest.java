@@ -252,6 +252,8 @@ class UnreadRuntimeSchemaFilesTest {
         var hostlessId = "{\"$id\": \"https:opaque\"}";
         var noId = "{}";
         var requiredlessFormatVersion = "{\"properties\": {\"format_version\": {\"const\": 1}}}";
+        var requiredOmitsFormatVersion = "{\"required\": [\"other\"], "
+                + "\"properties\": {\"format_version\": {\"const\": 1}}}";
 
         assertAll("the matched control",
                 () -> assertEquals(List.of(),
@@ -294,6 +296,10 @@ class UnreadRuntimeSchemaFilesTest {
                 () -> assertEquals(List.of("#/required"),
                         formatVersionViolations(SchemaResource.object(SchemaResource.parse(requiredlessFormatVersion))),
                         "the top-level required omits format_version"),
+                () -> assertEquals(List.of("#/required"),
+                        formatVersionViolations(
+                                SchemaResource.object(SchemaResource.parse(requiredOmitsFormatVersion))),
+                        "a required list that omits format_version is reported"),
                 () -> assertEquals(1,
                         formatVersionViolations(SchemaResource.object(SchemaResource.parse(otherFormatVersion))).size(),
                         "another constant should be reported"),

@@ -27,7 +27,7 @@ import de.planmarshall.runtime.security.JobTokens;
  *
  * @since 0.1
  */
-public final class JobTokenStore implements JobTokenRegistry {
+public class JobTokenStore implements JobTokenRegistry {
 
     private static final String GENERATION_ID = "generationId";
 
