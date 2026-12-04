@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-V2-250",
+  "slug": "closeout-of-205-draws-statements-and-pairs-residue",
+  "workstream": "WS-11",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "v2-250-closeout-of-205-draws-statements-and-pairs-residue",
+  "pr": "730",
+  "landing": "landings/PLAN-V2-250.md",
+  "seq": 238
+}
