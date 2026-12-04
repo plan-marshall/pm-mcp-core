@@ -210,6 +210,26 @@ class CompiledInvariantsTest {
         }
 
         @Test
+        @DisplayName("a merge transition on merged that does not complete the cleanup is reported")
+        void mergedWithoutTheCleanupIsReported() {
+            var mutation = new Mutation("the merged outcome without the cleanup", FINALIZE_FILE,
+                    "\n        merged -> finalize.land\n" + CLEANUP_COMPLETION,
+                    "\n        merged -> finalize.land");
+            var unit = InvariantFixtures.mutatedUnit(mutation);
+            var rules = InvariantFixtures.validator().verify(unit);
+            var expectedLine = InvariantFixtures.lineOf(mutation.applied(),
+                    "        merged -> finalize.land\n        pr_merged");
+
+            var found = InvariantFixtures.invariants().check(unit, rules, List.of(), UNKNOWN_LANE);
+
+            assertAll("the merged outcome owes the cleanup",
+                    () -> assertTrue(found.stream().anyMatch(violation -> violation.id() == InvariantId.INV_FIN_6
+                                    && "finalize.merge".equals(violation.stateId())
+                                    && violation.location().line() == expectedLine),
+                            "INV-FIN-6 reports the merged transition"));
+        }
+
+        @Test
         @DisplayName("a merge transition on pr_merged that completes the cleanup passes beside the merged one")
         void prMergedWithTheCleanupPasses() {
             var unit = InvariantFixtures.defaultUnits().get("phase-6-finalize");
