@@ -16,7 +16,7 @@ Model Work § A Worker Off Track names five off-track signals: `repeating`, `no_
 `outside_footprint` and `agent_started`: `over_size` measured the attempt's tokens against the plan task's
 `predicted_cost_tokens` and `outside_footprint` the unplanned changed files, and both depended on plan-task figures the
 runtime reads through the `WorkerTaskActivity` port. The specification also names the compiled threshold and the floor
-of `failing_again` (3, floor 2) and `edit_churn` (8, floor 3) (link:../../../doc/specification/timeouts/01-job-budgets-and-waits.adoc#off-track-thresholds[Timeouts
+of `failing_again` (3, floor 2) and `edit_churn` (8, floor 3) (link:../../../../doc/specification/timeouts/01-job-budgets-and-waits.adoc#off-track-thresholds[Timeouts
 § Off-track signal thresholds]).
 
 == Decision
@@ -49,6 +49,6 @@ removed signals are deleted with the schema. A later change that measures `faili
 == Source
 
 Pull request of PLAN-V2-150; work package `doc/plans/worker-activity.adoc` (tasks 4 and 5);
-link:../../../doc/specification/model-work/03-supervision-and-recycling.adoc#worker-off-track[Model Work § A Worker Off
-Track]; link:../../../doc/specification/timeouts/01-job-budgets-and-waits.adoc#off-track-thresholds[Timeouts § Off-track
+link:../../../../doc/specification/model-work/03-supervision-and-recycling.adoc#worker-off-track[Model Work § A Worker Off
+Track]; link:../../../../doc/specification/timeouts/01-job-budgets-and-waits.adoc#off-track-thresholds[Timeouts § Off-track
 signal thresholds].

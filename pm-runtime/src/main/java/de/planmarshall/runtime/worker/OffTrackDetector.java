@@ -156,8 +156,10 @@ public final class OffTrackDetector {
         for (var entry : entries) {
             if (entry.kind() == ActivityEntry.Kind.LINK && entry.link().rel() == LinkRelation.YIELD) {
                 changes.clear();
+                most = 0;
             } else if (entry.kind() == ActivityEntry.Kind.TOOL_CALL && isPmBuild(entry.tool().name())) {
                 changes.clear();
+                most = 0;
             } else if (entry.kind() == ActivityEntry.Kind.FILE_CHANGED && entry.path() != null) {
                 var count = changes.merge(entry.path(), 1, Integer::sum);
                 most = Math.max(most, count);

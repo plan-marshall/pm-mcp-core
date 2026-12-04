@@ -13,11 +13,11 @@ Accepted.
 
 The runtime observes the files a worker changes itself by running `git status --porcelain --untracked-files=all` in
 the worker's git work tree at the attempt's start and after every `tool_result` entry
-(link:../../../doc/specification/harness-profiles/01-profile-schema.adoc#observed-file-changes[Harness Profiles § File
+(link:../../../../doc/specification/harness-profiles/01-profile-schema.adoc#observed-file-changes[Harness Profiles § File
 Changes the Runtime Observes Itself]). That tree is writable by the worker. A worker that writes the git directory can
 make the runtime start a `core.fsmonitor` program, a hook, a filter driver or an external diff, all of which run
 outside every confinement, and the metadata digest is compared only at the worker's end and before a `git` job
-(link:../../../doc/specification/job-runtime/02-confinement-and-environment.adoc#git-metadata[Job Runtime § Git
+(link:../../../../doc/specification/job-runtime/02-confinement-and-environment.adoc#git-metadata[Job Runtime § Git
 Metadata], `PM-WATCH-JOB-48`). The specification names `core.fsmonitor=false` and no filter driver, external diff or
 textconv, and leaves the hook path, the optional locks and the environment open. The operator decided the invocation
 on 2026-12-04 (option (a) of the spec's ask-at-refine).
@@ -25,12 +25,17 @@ on 2026-12-04 (option (a) of the spec's ask-at-refine).
 == Decision
 
 `GitWorkTreeStatus` runs `git -c core.fsmonitor=false -c core.hooksPath=<empty directory> -c diff.external=
---no-optional-locks status --porcelain --untracked-files=all` with `GIT_CONFIG_GLOBAL` and `GIT_CONFIG_SYSTEM` empty
-and `GIT_OPTIONAL_LOCKS=0`, and only after the caller's git-metadata check reports the metadata unchanged. The empty
-hooks path is a fresh temporary directory, so no hook the worker writes can be found. A refused metadata check or a
-failed git answers no observation, never an invented one. `FileChangeObserver.forWorker` builds the observation for a
-worker whose role is not `zero_tool` and whose working directory is a git work tree; the assembly supplies the check
-and the working directory.
+--no-optional-locks status --porcelain --untracked-files=all` with `GIT_CONFIG_GLOBAL` and `GIT_CONFIG_SYSTEM` empty,
+`GIT_OPTIONAL_LOCKS=0`, `GIT_ATTR_NOSYSTEM=1`, the git repository-location variables (`GIT_DIR`, `GIT_WORK_TREE`,
+`GIT_INDEX_FILE`, `GIT_COMMON_DIR`, `GIT_OBJECT_DIRECTORY`) removed, and only after the caller's git-metadata check
+reports the metadata unchanged. The empty hooks path is a fresh temporary directory, so no hook the worker writes can
+be found. Before the status it reads the local configuration's filter drivers and passes
+`-c filter.<driver>.clean=cat`, `-c filter.<driver>.smudge=cat` and `-c filter.<driver>.process=` for every one, so a
+`.gitattributes` the worker writes can select a driver but the worker's program never runs (the runtime's passthrough
+does); a configuration it cannot read refuses the observation. A refused metadata
+check or a failed git answers no observation, never an invented one. `FileChangeObserver.forWorker` builds the
+observation for a worker whose role is not `zero_tool` and whose working directory is a git work tree; the assembly
+supplies the check and the working directory.
 
 == Alternatives Considered
 
@@ -41,8 +46,10 @@ and the working directory.
 
 == Consequences
 
-No program the worker writes into the git directory can start during an observation; the tests pin the argument list
-and the environment at the constructed process, and a hostile `.git` with a `core.fsmonitor` leaves no canary. The
+No program the worker writes into the git directory can start during an observation — including a clean filter a
+`.gitattributes` selects; the tests pin the argument list and the environment at the constructed process, a hostile
+`.git` with a `core.fsmonitor` and a hook leaves no canary, and a real repository with a configured clean filter leaves
+its canary absent. The
 invocation is only as safe as the git binary the runtime resolves: a worker that can replace the `git` on the
 runtime's `PATH` is a separate hazard, and a later change must not widen the argument list or the environment. The
 observation still runs `git` while the worker is alive, so it must stay ordered after the metadata check and must
@@ -51,6 +58,6 @@ never hold the worker.
 == Source
 
 Pull request of PLAN-V2-150; work package `doc/plans/worker-activity.adoc` (task 3);
-link:../../../doc/specification/harness-profiles/01-profile-schema.adoc#observed-file-changes[Harness Profiles § File
-Changes the Runtime Observes Itself]; link:../../../doc/specification/job-runtime/02-confinement-and-environment.adoc#git-metadata[Job
+link:../../../../doc/specification/harness-profiles/01-profile-schema.adoc#observed-file-changes[Harness Profiles § File
+Changes the Runtime Observes Itself]; link:../../../../doc/specification/job-runtime/02-confinement-and-environment.adoc#git-metadata[Job
 Runtime § Git Metadata].

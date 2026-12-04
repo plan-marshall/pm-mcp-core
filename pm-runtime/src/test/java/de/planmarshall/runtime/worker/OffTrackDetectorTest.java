@@ -295,11 +295,12 @@ class OffTrackDetectorTest {
         spread.addAll(List.of(fileChanged(4, ActivityEntry.Source.RUNTIME, other),
                 fileChanged(5, ActivityEntry.Source.RUNTIME, other),
                 fileChanged(6, ActivityEntry.Source.RUNTIME, other)));
-        var yielded = new ArrayList<>(three);
-        yielded.add(yieldLink(4, submittedTask));
-        yielded.addAll(List.of(fileChanged(5, ActivityEntry.Source.RUNTIME, target),
-                fileChanged(6, ActivityEntry.Source.RUNTIME, target),
-                fileChanged(7, ActivityEntry.Source.RUNTIME, target)));
+        // Four changes before the yield reach the threshold: the reset must clear the maximum, not only the counts.
+        var yielded = new ArrayList<>(four);
+        yielded.add(yieldLink(5, submittedTask));
+        yielded.addAll(List.of(fileChanged(6, ActivityEntry.Source.RUNTIME, target),
+                fileChanged(7, ActivityEntry.Source.RUNTIME, target),
+                fileChanged(8, ActivityEntry.Source.RUNTIME, target)));
 
         var holding = detect(four, role);
         assertAll(

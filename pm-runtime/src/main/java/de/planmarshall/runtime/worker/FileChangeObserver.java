@@ -112,6 +112,13 @@ public final class FileChangeObserver {
             harnessReported.clear();
             return List.of();
         }
+        // A path whose git status row disappeared may still be present with unchanged content (the change was
+        // committed). Ask the worktree for its digest before it counts as a removal; a real deletion digests empty.
+        for (var path : previous.keySet()) {
+            if (!current.containsKey(path)) {
+                current.put(path, status.digest(path));
+            }
+        }
         var changed = new TreeSet<String>();
         var paths = new TreeSet<>(previous.keySet());
         paths.addAll(current.keySet());
@@ -156,14 +163,30 @@ public final class FileChangeObserver {
             return List.of();
         }
         var raw = line.substring(3);
-        if ((line.charAt(0) == 'R' || line.charAt(0) == 'C') && raw.contains(" -> ")) {
-            var parts = raw.split(" -> ", 2);
+        var separator = separator(raw);
+        if ((line.charAt(0) == 'R' || line.charAt(0) == 'C') && separator >= 0) {
             var paths = new ArrayList<String>(2);
-            paths.add(unquote(parts[0]));
-            paths.add(unquote(parts[1]));
+            paths.add(unquote(raw.substring(0, separator)));
+            paths.add(unquote(raw.substring(separator + 4)));
             return paths;
         }
         return List.of(unquote(raw));
+    }
+
+    /**
+     * @return the index of the rename separator {@code " -> "} outside a quoted path, or -1
+     */
+    private static int separator(String raw) {
+        var quoted = false;
+        for (var index = 0; index < raw.length(); index++) {
+            var current = raw.charAt(index);
+            if (current == '"' && (index == 0 || raw.charAt(index - 1) != '\\')) {
+                quoted = !quoted;
+            } else if (!quoted && raw.startsWith(" -> ", index)) {
+                return index;
+            }
+        }
+        return -1;
     }
 
     /**

@@ -47,6 +47,7 @@ import de.planmarshall.core.queue.ActivityEventMapping;
 import de.planmarshall.core.queue.ActivityJournal;
 import de.planmarshall.core.queue.QueueTaskRecord;
 import de.planmarshall.core.role.RoleArtifact;
+import de.planmarshall.core.store.ChangeLedgerRecord;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.runtime.job.JobLog;
 import de.planmarshall.runtime.lock.FileLockManager;
@@ -152,14 +153,19 @@ class OffTrackScenarioTest {
      * @return the observed reports
      */
     private Observed replay(List<String> stream, RoleArtifact role) {
+        return replay(stream, role, List.of());
+    }
+
+    private Observed replay(List<String> stream, RoleArtifact role, List<ChangeLedgerRecord> builds) {
         try {
-            return replayOrFail(stream, role);
+            return replayOrFail(stream, role, builds);
         } catch (IOException e) {
             throw new UncheckedIOException("The fixture harness cannot be started", e);
         }
     }
 
-    private Observed replayOrFail(List<String> stream, RoleArtifact role) throws IOException {
+    private Observed replayOrFail(List<String> stream, RoleArtifact role, List<ChangeLedgerRecord> builds)
+            throws IOException {
         var directory = Files.createTempDirectory(base, "scenario");
         var journal = ActivityJournal.ofScope(directory, project,
                 new QueueTaskRecord.Scope(QueueTaskRecord.ScopeType.PLAN, plan),
@@ -168,7 +174,7 @@ class OffTrackScenarioTest {
         var fences = new ArrayList<String>();
         var closed = new ArrayList<String>();
         var protocol = protocol(reports, fences, closed);
-        WorkerTaskActivity tasks = _ -> Optional.of(new WorkerTaskActivity.TaskActivity(1, role, Set.of(), List.of()));
+        WorkerTaskActivity tasks = _ -> Optional.of(new WorkerTaskActivity.TaskActivity(1, role, Set.of(), builds));
         var recorder = new ActivityRecorder(journal, tasks, protocol, new OffTrackDetector(), InstantSource.fixed(AT));
         var mapper = new ActivityEventMapper(ActivityEventMapping.of(
                 JsonDocument.parse(EVENTS.getBytes(StandardCharsets.UTF_8), "events")).orElseThrow(), USAGE);
@@ -246,6 +252,40 @@ class OffTrackScenarioTest {
                 () -> assertEquals(40.0, observed.reports().getFirst().measurement(),
                         "the measurement is the fortieth turn"),
                 () -> assertNothingEndedThePlanOrWaitedForTheOperator(observed));
+    }
+
+    @Test
+    @DisplayName("failing_again is raised at its threshold from the build rows")
+    void failingAgainAtItsThreshold() {
+        var role = role(RoleArtifact.OffTrackSignal.FAILING_AGAIN, RoleArtifact.OffTrackAction.SHOW);
+        var one = "src/A.java#testA";
+        var builds = List.of(
+                build("1".repeat(64), one),
+                build("2".repeat(64), one),
+                build("3".repeat(64), one));
+
+        var observed = replay(List.of("{\"type\":\"result\",\"stop_reason\":\"end_turn\"}"), role, builds);
+
+        assertAll(
+                () -> assertEquals(1, observed.reports().size(), "the three builds raise the signal"),
+                () -> assertEquals("failing_again", observed.reports().getFirst().signal(),
+                        "the reported signal is failing_again"),
+                () -> assertEquals(3.0, observed.reports().getFirst().measurement(),
+                        "the measurement is three failed builds"),
+                () -> assertEquals(3.0, observed.reports().getFirst().threshold(),
+                        "the threshold is three failed builds"),
+                () -> assertNothingEndedThePlanOrWaitedForTheOperator(observed));
+    }
+
+    private static ChangeLedgerRecord build(String worktreeSha, String failedTest) {
+        return ChangeLedgerRecord.builder()
+                .kind(ChangeLedgerRecord.Kind.BUILD)
+                .worktreeSha(worktreeSha)
+                .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION)
+                .outcome(ChangeLedgerRecord.Outcome.FAILED)
+                .failedTests(List.of(failedTest))
+                .recordedAt(AT)
+                .build();
     }
 
     @Test

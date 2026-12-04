@@ -379,6 +379,50 @@ class FileChangeObserverTest {
     }
 
     @Test
+    @DisplayName("a configured clean filter cannot run during the real git status")
+    void cleanFilterCannotRun(@TempDir Path base) throws Exception {
+        var worktree = Files.createDirectories(base.resolve("tree"));
+        var canary = base.resolve("filter-canary");
+        var script = executable(base.resolve("clean.sh"), "#!/bin/sh\necho ran >> " + canary + "\ncat\n");
+        run(worktree, "init");
+        run(worktree, "config", "filter.probe.clean", script.toString());
+        Files.writeString(worktree.resolve(".gitattributes"), "*.txt filter=probe\n", StandardCharsets.UTF_8);
+        Files.writeString(worktree.resolve("a.txt"), "one\n", StandardCharsets.UTF_8);
+        run(worktree, "add", "a.txt");
+        run(worktree, "-c", "user.name=pm-test", "-c", "user.email=pm-test@example.com",
+                "commit", "-m", "init");
+        Files.deleteIfExists(canary);
+        Files.writeString(worktree.resolve("a.txt"), "two\n", StandardCharsets.UTF_8);
+        var status = GitWorkTreeStatus.forWorkingDirectory(worktree, () -> true).orElseThrow();
+
+        var lines = status.porcelainLines().orElseThrow();
+
+        assertAll(
+                () -> assertTrue(lines.stream().anyMatch(line -> line.endsWith("a.txt")),
+                        "the modified file is observed"),
+                () -> assertFalse(Files.exists(canary), "the clean filter did not run"));
+    }
+
+    @Test
+    @DisplayName("eight real writes of one file are observed one by one")
+    void eightRealWritesAreObserved(@TempDir Path base) throws Exception {
+        var worktree = Files.createDirectories(base.resolve("tree"));
+        run(worktree, "init");
+        var file = worktree.resolve("churn.txt");
+        Files.writeString(file, "0\n", StandardCharsets.UTF_8);
+        var status = GitWorkTreeStatus.forWorkingDirectory(worktree, () -> true).orElseThrow();
+        var observer = new FileChangeObserver(status);
+        observer.beginAttempt();
+        var observed = 0;
+        for (var index = 1; index <= 8; index++) {
+            Files.writeString(file, index + "\n", StandardCharsets.UTF_8);
+            observed += observer.afterToolResult().size();
+        }
+
+        assertEquals(8, observed, "each real write is one observation");
+    }
+
+    @Test
     @DisplayName("an ignored path is not observed by the real git status")
     void ignoredPathNotObserved(@TempDir Path base) throws Exception {
         var worktree = Files.createDirectories(base.resolve("tree"));
@@ -420,6 +464,7 @@ class FileChangeObserverTest {
         var bin = Files.createDirectories(base.resolve("bin"));
         var script = """
                 #!/bin/sh
+                if [ "$1" = "config" ]; then exit 0; fi
                 printf '%%s\\n' "$@" > "%s"
                 printf '%%s|%%s|%%s' "$GIT_CONFIG_GLOBAL" "$GIT_CONFIG_SYSTEM" "$GIT_OPTIONAL_LOCKS" > "%s"
                 disabled=0
@@ -438,6 +483,14 @@ class FileChangeObserverTest {
                 cat "%s" 2>/dev/null
                 """.formatted(recordFile, base.resolve("environment"), porcelain);
         return executable(bin.resolve("git"), script);
+    }
+
+    private static void run(Path directory, String... command) throws Exception {
+        var arguments = new java.util.ArrayList<String>();
+        arguments.add("git");
+        arguments.addAll(java.util.List.of(command));
+        var process = new ProcessBuilder(arguments).directory(directory.toFile()).redirectErrorStream(true).start();
+        process.waitFor();
     }
 
     private static Path executable(Path file, String content) throws IOException {

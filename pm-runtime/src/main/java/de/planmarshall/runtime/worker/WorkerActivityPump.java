@@ -223,9 +223,10 @@ public final class WorkerActivityPump {
                 recorder.append(queueTaskId, generationId, builder(mapped.get()));
                 if (mapped.get().kind() == ActivityEntry.Kind.FILE_CHANGED) {
                     observerReported(mapped.get().path());
-                } else if (mapped.get().kind() == ActivityEntry.Kind.TOOL_RESULT) {
-                    appended += observe(queueTaskId, generationId);
                 }
+            }
+            if (mapped.get().kind() == ActivityEntry.Kind.TOOL_RESULT) {
+                appended += observe(queueTaskId, generationId, attempt, closed);
             }
             appended++;
         }
@@ -248,16 +249,21 @@ public final class WorkerActivityPump {
      *
      * @return the number of entries appended
      */
-    private int observe(String queueTaskId, String generationId) {
+    private int observe(String queueTaskId, String generationId, int attempt, boolean closed) {
         if (observer == null) {
             return 0;
         }
         var observed = 0;
         for (var path : observer.afterToolResult()) {
-            recorder.append(queueTaskId, generationId, ActivityEntry.builder()
+            var entry = ActivityEntry.builder()
                     .source(ActivityEntry.Source.RUNTIME)
                     .kind(ActivityEntry.Kind.FILE_CHANGED)
-                    .path(path));
+                    .path(path);
+            if (closed) {
+                recorder.appendClosed(queueTaskId, attempt, entry);
+            } else {
+                recorder.append(queueTaskId, generationId, entry);
+            }
             observed++;
         }
         return observed;

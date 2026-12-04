@@ -13,7 +13,7 @@ Accepted.
 
 A harness reports a write only through the tools its mapping names, never one a command it runs makes, and a harness
 without a mapping reports none, so the runtime observes the worker's work tree itself and appends a `file_changed`
-entry for each changed path (link:../../../doc/specification/harness-profiles/01-profile-schema.adoc#observed-file-changes[Harness
+entry for each changed path (link:../../../../doc/specification/harness-profiles/01-profile-schema.adoc#observed-file-changes[Harness
 Profiles § File Changes the Runtime Observes Itself]). `ActivityEntry.Kind.FILE_CHANGED` was a harness kind with
 `Source.HARNESS`, and the entry's `source` member is the closed pair `harness`/`server`. A reader has to tell a write
 the harness reported from one the runtime observed: they are different evidence, and the dedup that keeps one write one
@@ -45,6 +45,6 @@ kinds and now see the runtime's `file_changed` separately.
 == Source
 
 Pull request of PLAN-V2-150; work package `doc/plans/worker-activity.adoc` (task 3);
-link:../../../doc/specification/harness-profiles/01-profile-schema.adoc#observed-file-changes[Harness Profiles § File
-Changes the Runtime Observes Itself]; link:../../../doc/specification/store-schemas/16-task-queue.adoc#activity-journal[Store
+link:../../../../doc/specification/harness-profiles/01-profile-schema.adoc#observed-file-changes[Harness Profiles § File
+Changes the Runtime Observes Itself]; link:../../../../doc/specification/store-schemas/16-task-queue.adoc#activity-journal[Store
 Schemas § Activity Journal].

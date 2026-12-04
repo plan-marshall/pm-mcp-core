@@ -924,7 +924,7 @@ The threshold is the compiled one of `core.role.RoleArtifact.OffTrackSignal`, wh
 raise; the action is the artifact's, `show` when it names none. A signal already on the attempt's record, or already
 reported by the recorder for that attempt, is not raised again. A signal whose value cannot be measured is not
 evaluated, never zero (link:../adr/runtime-worker/010-the-activity-recorder-evaluates-signals-at-the-entry.adoc[ADR 010],
-link:../../../../pm-core/doc/adr/core-queue/012-the-signal-set-is-repeating-no-progress-failing-again-edit-churn-and-agent-started.adoc[ADR
+link:../../../pm-core/doc/adr/core-queue/012-the-signal-set-is-repeating-no-progress-failing-again-edit-churn-and-agent-started.adoc[ADR
 core-queue 012]).
 
 `WorkerTaskActivity` is the boundary that supplies the attempt, the role, the signals already raised and the build rows
