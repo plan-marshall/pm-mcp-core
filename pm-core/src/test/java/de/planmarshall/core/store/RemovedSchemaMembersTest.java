@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.SchemaResource;
+import de.planmarshall.core.SchemaValidation;
 
 /**
  * The members and enumeration values the merged specification dropped are absent from their schema files, and the
@@ -465,6 +466,36 @@ class RemovedSchemaMembersTest {
                             "the downstream limit trigger should be absent"),
                     () -> assertEquals(List.of("infeasible", "merge_conflict", "ceiling"), kinds,
                             "the three kept trigger kinds are declared in order"));
+        }
+
+        @Test
+        @DisplayName("the validator refuses a removed trigger kind and accepts a record of a kept kind")
+        void removedTriggerKindsAreRefusedByTheValidator() {
+            var replan = SchemaValidation.compile(SchemaResource.text(STORE + "replan-record.schema.json"));
+
+            var baseAdvanced = SchemaValidation.validate(replan, replanRecord("base_advanced"));
+            var downstreamLimit = SchemaValidation.validate(replan, replanRecord("downstream_limit"));
+            var mergeConflict = SchemaValidation.validate(replan, replanRecord("merge_conflict"));
+
+            assertAll("The validator reads the trigger kind of a document",
+                    () -> assertFalse(baseAdvanced.isEmpty(),
+                            "the base advance trigger should be refused"),
+                    () -> assertFalse(downstreamLimit.isEmpty(),
+                            "the downstream limit trigger should be refused"),
+                    () -> assertEquals(List.of(), mergeConflict,
+                            "the merge conflict record should be valid"));
+        }
+
+        /**
+         * @param kind a trigger kind
+         * @return a replan record valid in every member but its trigger kind (the schema's own contract)
+         */
+        private static String replanRecord(String kind) {
+            return """
+                    {"replan_id":"RP-1","trigger":{"kind":"%s","evidence_key":"the base commit and HEAD",
+                    "checkpoint":"finalize.merge-sync","phase":"finalize","raised_at":"2026-01-01T00:00:00Z"},
+                    "decided_by":"task","action":"continue","recorded_at":"2026-01-01T00:00:00Z"}"""
+                    .formatted(kind);
         }
     }
 

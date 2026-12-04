@@ -300,7 +300,7 @@ _Implementation watch: link:../../implementation-watch/workflow-dsl.adoc#PM-WATC
 
 Every call site routes the exit contract `done` / `stepped_out` (Rule 6); a site whose continuation depends on the result branches with a result guard.
 
-A call site that replaces its fixed commit message (Stage 3) binds `message = slot.<name>` beside `message_mode` and `push_mode`; a call site that commits only part of its staging set binds `files = slot.files`. Both slots are declared and filled in the caller's unit. The rule applies to every row below. No call site in the table binds `message` or `files`.
+A call site that replaces its fixed commit message (Stage 3) binds `message = slot.<name>` beside `message_mode` and `push_mode`; a call site that commits only part of its staging set binds `files = slot.files`. Both slots are declared and filled in the caller's unit. The rule applies to every row below. Only `finalize.land-main` binds `message` (`message = slot.landing_message`), and no call site of the table binds `files`.
 
 [cols="2,2,2,2,3"]
 |===
