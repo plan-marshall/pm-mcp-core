@@ -406,9 +406,9 @@ _Requirements: link:{docs}/Requirements.adoc#PM-TEST-4[PM-TEST-4]_
 |`ScenarioScriptTest` |Every supported directive and the worker declaration read with arguments and lines; every
 refused directive refused by name and line with its package; malformed lines refused with their line; a protocol call
 or assertion of a role the script never waits for refused when it is read; `assert_refused` refused without a
-`worker_do` before it; each JSON-reading directive (`complete_job`, `answer_question`, `operator_do`, `worker_do`)
-accepting an extra `consultation_id` member silently and refusing the retired `consultation_ids` with its line, as
-"retired"; the refusal set derived from `TaskRefusal`
+`worker_do` before it; every directive of `ScenarioScript.JSON_SHAPED_ARGUMENT` accepting an extra `consultation_id`
+member silently (a guard test holds the fixture set to that declaration) and refusing the retired `consultation_ids`
+with its line, as "retired"; the refusal set derived from `TaskRefusal`
 |`ScenarioReplayRunnerTest` |A replay to the unit's terminal with every directive; each assertion failing at its line
 with the expected and actual value; an unaccepted event failing, never skipped; the direct worker settling
 `submitted`, `infeasible` and `lost`; a missing worker, an `asked` task and a surplus outcome failing with the role;

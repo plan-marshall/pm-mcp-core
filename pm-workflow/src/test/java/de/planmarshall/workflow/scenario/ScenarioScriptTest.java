@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Stream;
 
@@ -85,21 +86,31 @@ class ScenarioScriptTest {
                 "worker_do reviewer submit:change {\"consultation_ids\":\"qt-0000000000000002\"}");
     }
 
-    /** @return per JSON-reading directive, its line with an extra consultation_id member and the directive it reads */
+    /**
+     * The line with an extra {@code consultation_id} member and the directive it reads, per JSON-reading directive the
+     * scenario format declares; the guard below holds the two sets together.
+     */
+    private static final Map<String, Arguments> EXTRA_MEMBER_FIXTURES = Map.of(
+            "complete_job", Arguments.of(
+                    "complete_job b-0000000000000001 {\"outcome\":\"succeeded\",\"consultation_id\":\"qt-0000000000000002\"}",
+                    CompleteJob.class),
+            "answer_question", Arguments.of(
+                    "answer_question Q-001 web {\"branch_key\":\"approve\",\"consultation_id\":\"qt-0000000000000002\"}",
+                    AnswerQuestion.class),
+            "operator_do", Arguments.of(
+                    "operator_do choose cli {\"note\":\"go\",\"consultation_id\":\"qt-0000000000000002\"}",
+                    OperatorDo.class),
+            "worker_do", Arguments.of(
+                    "worker_do reviewer submit:change {\"consultation_id\":\"qt-0000000000000002\"}",
+                    WorkerDo.class));
+
+    /** @return the fixture of every JSON-reading directive the scenario format declares */
     static Stream<Arguments> extraMemberLines() {
-        return Stream.of(
-                Arguments.of(
-                        "complete_job b-0000000000000001 {\"outcome\":\"succeeded\",\"consultation_id\":\"qt-0000000000000002\"}",
-                        CompleteJob.class),
-                Arguments.of(
-                        "answer_question Q-001 web {\"branch_key\":\"approve\",\"consultation_id\":\"qt-0000000000000002\"}",
-                        AnswerQuestion.class),
-                Arguments.of(
-                        "operator_do choose cli {\"note\":\"go\",\"consultation_id\":\"qt-0000000000000002\"}",
-                        OperatorDo.class),
-                Arguments.of(
-                        "worker_do reviewer submit:change {\"consultation_id\":\"qt-0000000000000002\"}",
-                        WorkerDo.class));
+        return ScenarioScript.JSON_SHAPED_ARGUMENT.stream()
+                .map(word -> Objects.requireNonNull(EXTRA_MEMBER_FIXTURES.get(word),
+                        () -> "no fixture for the JSON-reading directive " + word))
+                .toList()
+                .stream();
     }
 
     static Stream<Arguments> malformedLines() {
@@ -549,10 +560,17 @@ class ScenarioScriptTest {
                             "the refusal calls the member retired"));
         }
 
+        @Test
+        @DisplayName("Should carry a fixture for every JSON-reading directive the script declares")
+        void shouldCoverEveryJsonReadingDirective() {
+            assertEquals(ScenarioScript.JSON_SHAPED_ARGUMENT, EXTRA_MEMBER_FIXTURES.keySet(),
+                    "the fixtures and the declared directives agree");
+        }
+
         @ParameterizedTest(name = "{0}")
         @MethodSource("de.planmarshall.workflow.scenario.ScenarioScriptTest#extraMemberLines")
-        @DisplayName("Should accept an extra consultation_id member in complete_job, answer_question, operator_do and worker_do")
-        void shouldAcceptExtraMemberInTheFourJsonReadingDirectives(String line, Class<?> directiveType) {
+        @DisplayName("Should accept an extra consultation_id member in every declared JSON-reading directive")
+        void shouldAcceptExtraMemberInEveryDeclaredJsonReadingDirective(String line, Class<?> directiveType) {
             var read = assertDoesNotThrow(() -> ScenarioScript.read(scriptWith(line)),
                     "a misspelled member is accepted");
 
