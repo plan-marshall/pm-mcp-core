@@ -336,9 +336,9 @@ class QuestionRecordCodecTest {
         members.remove("plan_task_id");
         members.put("class", "\"review\"");
 
-        var record = QuestionRecordCodec.read(FILE, document(members));
+        var question = QuestionRecordCodec.read(FILE, document(members));
 
-        assertEquals(QuestionClass.REVIEW, record.questionClass(),
+        assertEquals(QuestionClass.REVIEW, question.questionClass(),
                 "the review class should read without a plan task");
     }
 }
