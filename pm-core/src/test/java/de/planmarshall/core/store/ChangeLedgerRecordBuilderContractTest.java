@@ -29,6 +29,8 @@ class ChangeLedgerRecordBuilderContractTest {
 
     @Test
     @DisplayName("the record builder builds the constructor's value and refuses an absent kind")
+    @SuppressWarnings("java:S5778")
+    // the assertThrows lambda builds the value under test, by design
     void shouldBuildRecordLikeTheConstructorAndRefuseAnAbsentKind() {
         var canonical = new ChangeLedgerRecord(ChangeLedgerRecord.Kind.BUILD, "a".repeat(64),
                 ChangeLedgerRecord.WORKTREE_SHA_VERSION, null, "compile", ChangeLedgerRecord.Outcome.SUCCEEDED, 1_500L,
