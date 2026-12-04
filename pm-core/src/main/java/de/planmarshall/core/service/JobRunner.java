@@ -9,8 +9,13 @@
  */
 package de.planmarshall.core.service;
 
+import java.nio.file.Path;
+import java.util.Collections;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.SortedMap;
+import java.util.TreeMap;
 import java.util.regex.Pattern;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
@@ -129,17 +134,40 @@ public interface JobRunner<R, C> {
     /**
      * What a probe start asks for.
      *
-     * @param candidate the candidate record of the probe
-     * @param consented whether the operator consented to probes of its kind; a probe without that consent is never
-     *                  started
-     * @param <C>       the candidate record of a probe
+     * @param candidate            the candidate record of the probe
+     * @param consented            whether the operator consented to probes of its kind; a probe without that consent is
+     *                             never started
+     * @param toolchainCaches      the build write set of a checkout's script; empty otherwise
+     * @param harnessWritablePaths the sub-paths the harness profile declares writable; empty for a script probe
+     * @param capturedEnvironment  the enrolment rows of the login environment the terminal client captured and sent;
+     *                             empty when none was sent
+     * @param <C>                  the candidate record of a probe
      * @since 0.1
      */
-    record ProbeRequest<C>(C candidate, boolean consented) {
+    @Builder
+    record ProbeRequest<C>(C candidate, boolean consented, List<Path> toolchainCaches, List<Path> harnessWritablePaths,
+    SortedMap<String, String> capturedEnvironment) {
 
-        /** @throws NullPointerException if the candidate is {@code null} */
+        /**
+         * A probe start without a write set of its own and without a captured login environment.
+         *
+         * @param candidate the candidate record of the probe
+         * @param consented whether the operator consented to probes of its kind
+         */
+        public ProbeRequest(C candidate, boolean consented) {
+            this(candidate, consented, List.of(), List.of(), new TreeMap<>());
+        }
+
+        /**
+         * @throws NullPointerException if a component or an element is {@code null}
+         */
         public ProbeRequest {
             Objects.requireNonNull(candidate, "candidate");
+            toolchainCaches = List.copyOf(Objects.requireNonNull(toolchainCaches, "toolchainCaches"));
+            harnessWritablePaths = List.copyOf(
+                    Objects.requireNonNull(harnessWritablePaths, "harnessWritablePaths"));
+            capturedEnvironment = Collections.unmodifiableSortedMap(
+                    new TreeMap<>(Objects.requireNonNull(capturedEnvironment, "capturedEnvironment")));
         }
     }
 

@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -55,12 +56,13 @@ class HeadlessBlockRecordsTest {
         var versionProbeArgv = List.of("--version");
         var versionPattern = "version ([0-9.]+)";
         var writablePaths = List.of("~/.claude.json");
+        var readablePaths = List.of("~/.config/" + Generators.letterStrings(3, 8).next());
         var usagePointers = Map.of("input_tokens", "/usage/input_tokens");
 
         var constructed = new HeadlessBlock(executable, argv, classArgs, agentMode, mcpConfig, env, outputFormat,
                 modelTiers, modelEfforts, resourceTools, dataHome, sessionResidue, resumeArgv, capabilities,
-                updateEvidence, supportedVersions, versionProbeArgv, versionPattern, writablePaths, usagePointers,
-                null);
+                updateEvidence, supportedVersions, versionProbeArgv, versionPattern, writablePaths, readablePaths,
+                usagePointers, null);
         var built = HeadlessBlock.builder()
                 .executable(executable)
                 .argv(argv)
@@ -81,11 +83,52 @@ class HeadlessBlockRecordsTest {
                 .versionProbeArgv(versionProbeArgv)
                 .versionPattern(versionPattern)
                 .writablePaths(writablePaths)
+                .readablePaths(readablePaths)
                 .usagePointers(usagePointers)
                 .events(null)
                 .build();
 
         assertEquals(constructed, built, "the builder builds the same headless block");
+    }
+
+    @Test
+    @DisplayName("the readable paths resolve against the home like the writable paths")
+    void readablePathsResolveAgainstHome() {
+        var home = Path.of("/home", Generators.letterStrings(3, 8).next());
+        var leaf = Generators.letterStrings(3, 8).next();
+        var block = builderWithReadablePaths(List.of("~/.config/" + leaf));
+
+        assertEquals(List.of(home.resolve(".config").resolve(leaf)),
+                block.readablePaths(home), "a home-relative readable path resolves below the home");
+    }
+
+    private static HeadlessBlock builderWithReadablePaths(List<String> readablePaths) {
+        var classArgs = Map.<RoleClass, List<String>>of();
+        return HeadlessBlock.builder()
+                .executable(Generators.letterStrings(1, 20).next())
+                .argv(List.of())
+                .classArgs(classArgs)
+                .agentMode(HeadlessBlock.AgentMode.FLAGS)
+                .mcpConfig(new HeadlessBlock.McpConfig(HeadlessBlock.McpDelivery.SLOT, null, false))
+                .env(Map.of())
+                .outputFormat(HeadlessBlock.OutputFormat.JSON)
+                .modelTiers(Map.of())
+                .modelEfforts(Map.of())
+                .resourceTools(List.of())
+                .dataHome(null)
+                .sessionResidue(HeadlessBlock.SessionResidue.PERSISTED)
+                .resumeArgv(List.of())
+                .capabilities(Set.of())
+                .updateEvidence(new HeadlessBlock.UpdateEvidence(HeadlessBlock.EvidenceMethod.NONE, null))
+                .supportedVersions(SupportedVersions.parse(">=1.0.0 <2.0.0", "profile",
+                        "/headless/supported_versions"))
+                .versionProbeArgv(List.of())
+                .versionPattern(null)
+                .writablePaths(List.of())
+                .readablePaths(readablePaths)
+                .usagePointers(Map.of())
+                .events(null)
+                .build();
     }
 
     @Test

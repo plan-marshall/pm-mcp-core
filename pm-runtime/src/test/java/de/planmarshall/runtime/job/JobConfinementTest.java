@@ -11,6 +11,8 @@ package de.planmarshall.runtime.job;
 
 import static de.planmarshall.runtime.testing.generators.RuntimeGenerators.words;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
@@ -57,5 +59,42 @@ class JobConfinementTest {
     @DisplayName("the empty confinement passes no option")
     void none() {
         assertEquals(List.of(), JobConfinement.none().launcherArguments(), "the empty confinement passes nothing");
+    }
+
+    @Test
+    @DisplayName("a listed read set names its mode once and no denied path")
+    void listedReadSet() {
+        var read = "/" + words().next();
+        var confinement = new JobConfinement(List.of(), List.of(Path.of(read)), List.of(), List.of(), true);
+
+        assertEquals(List.of("--listed-read", "--read", read), confinement.launcherArguments(),
+                "the listed mode precedes the read paths");
+    }
+
+    @Test
+    @DisplayName("a socket list is the --socket options of its sorted paths")
+    void socketList() {
+        var first = "/a-" + words().next();
+        var second = "/b-" + words().next() + "/" + words().next();
+        var confinement = new JobConfinement(List.of(), List.of(), List.of(), List.of(), false,
+                List.of(Path.of(second), Path.of(first)));
+
+        assertEquals(List.of("--socket", first, "--socket", second), confinement.launcherArguments(),
+                "the socket list is passed as --socket options");
+    }
+
+    @Test
+    @DisplayName("a listed read set beside a denied path is refused")
+    void listedWithDeniedRefused() {
+        var denied = Path.of("/" + words().next());
+        var none = List.<Path>of();
+        var deniedPaths = List.<Path>of(denied);
+
+        var refusal = assertThrows(IllegalArgumentException.class,
+                () -> new JobConfinement(none, none, none, deniedPaths, true),
+                "the launcher refuses a listed read set with a denial");
+
+        assertTrue(refusal.getMessage().contains(JobConfinement.DENY_READ),
+                "the refusal names the deny-read option");
     }
 }

@@ -50,9 +50,9 @@ class of the worker nor the plan worktree it runs in; `WorkerStart` carried neit
   directory. The condition is derived once (`JobConfinementComposer.projectUnderSystemTemp`) and read by both
   composers: the confinement to leave the directory out, the environment through `JobConfinementComposer.workerTemp`
   to choose `TMPDIR`. It compares the normalized paths and the real paths, so a project root or a system temporary
-  directory reached through a symbolic link is caught by the path it resolves to, and a path that does not exist falls
-  back to its normalized form. `SubprocessJobRunner.Environment.ofWorker` and `JobEnvironmentComposer.forJob` take the
-  worker's `roleClass` for it.
+  directory reached through a symbolic link is caught by the path it resolves to, and only a path whose links cannot be
+  read falls back to its normalized form. `SubprocessJobRunner.Environment.ofWorker` and `JobEnvironmentComposer.forJob`
+  take the worker's `roleClass` for it.
 * A worker job without a role class is refused with `IllegalArgumentException`. A `writer` whose plan worktree is the
   project root or lies outside it is refused the same way, so the root itself cannot enter a writer's write set as its
   plan worktree. A plan worktree below the root is taken as given: the composer cannot tell it from another directory of

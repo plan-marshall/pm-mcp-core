@@ -32,6 +32,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
+import org.easymock.EasyMock;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -148,6 +150,11 @@ class ProbeJobTest {
 
     private JobId started(ProbeCandidate candidate) {
         var result = runner.startProbe(new JobRunner.ProbeRequest<>(candidate, true));
+        return assertInstanceOf(JobRunner.StartResult.Started.class, result, "the probe should be started").jobId();
+    }
+
+    private JobId started(JobRunner.ProbeRequest<ProbeCandidate> request) {
+        var result = runner.startProbe(request);
         return assertInstanceOf(JobRunner.StartResult.Started.class, result, "the probe should be started").jobId();
     }
 
@@ -375,6 +382,84 @@ class ProbeJobTest {
                 () -> assertEquals(1L, settled.budgetSeconds(), "the record carries the lowered budget"),
                 () -> assertEquals(List.of(settled), records, "one record: the probe was not started again"),
                 () -> assertTrue(runner.runningJobs().isEmpty(), "no job is left running"));
+    }
+
+    @Test
+    @DisplayName("a script probe writes its caches, a login probe its profile paths, each without the other")
+    void writeSetOfTheRequestPerKind() throws Exception {
+        FakePmExec.install(home, FakePmExec.Mode.REPORT_ARGV);
+        var cache = Files.createDirectories(fixture.root.resolve("cache-" + words().next()));
+        var profilePath = Files.createDirectories(fixture.root.resolve("profile-" + words().next()));
+        var entryId = "entry-" + words().next();
+        var checkout = Files.createDirectories(fixture.root.resolve("checkout"));
+        Files.createDirectories(checkout.resolve(ProbeVerification.GIT));
+
+        var scriptJob = started(new JobRunner.ProbeRequest<>(
+                candidate(ProbeCandidate.Kind.SCRIPT, Set.of(0), new Scope(Scope.Type.ENTRY, entryId),
+                        new CheckoutRoot(checkout), "pwd"),
+                true, List.of(cache), List.of(profilePath), new TreeMap<>()));
+        settled(scriptJob);
+        var loginJob = started(new JobRunner.ProbeRequest<>(
+                candidate(ProbeCandidate.Kind.LOGIN, Set.of(0), MACHINE, new JobPrivate(), "version"),
+                true, List.of(cache), List.of(profilePath), new TreeMap<>()));
+        settled(loginJob);
+        var versionJob = started(new JobRunner.ProbeRequest<>(
+                candidate(ProbeCandidate.Kind.VERSION, Set.of(0), MACHINE, new JobPrivate(), "version"),
+                true, List.of(cache), List.of(profilePath), new TreeMap<>()));
+        settled(versionJob);
+
+        var scriptLog = Files.readString(
+                JobRecordStore.ofEntry(fixture.base, entryId).logPath(scriptJob));
+        var loginLog = Files.readString(JobRecordStore.ofMachine(fixture.base).logPath(loginJob));
+        var versionLog = Files.readString(JobRecordStore.ofMachine(fixture.base).logPath(versionJob));
+        assertAll(
+                () -> assertTrue(scriptLog.contains("--write " + cache + " "),
+                        "a script probe writes its toolchain cache"),
+                () -> assertFalse(scriptLog.contains("--write " + profilePath + " "),
+                        "a script probe writes no harness profile path"),
+                () -> assertTrue(loginLog.contains("--write " + profilePath + " "),
+                        "a login probe writes its profile path"),
+                () -> assertFalse(loginLog.contains("--write " + cache + " "),
+                        "a login probe writes no toolchain cache"),
+                () -> assertTrue(versionLog.contains("--write " + profilePath + " "),
+                        "a version probe of a harness writes its profile path"),
+                () -> assertFalse(versionLog.contains("--write " + cache + " "),
+                        "a version probe writes no toolchain cache"),
+                () -> assertTrue(loginLog.contains("--write " + Path.of("/tmp") + " "),
+                        "every probe writes the system temporary directory"),
+                () -> assertTrue(loginLog.contains("--write " + Path.of("/dev") + " "),
+                        "every probe writes the device nodes"));
+    }
+
+    @Test
+    @DisplayName("a probe start passes the captured login environment to the probe's environment")
+    void capturedEnvironmentReachesTheEnvironment() {
+        var captured = new TreeMap<String, String>();
+        captured.put("LC_ALL", "de_DE.UTF-8");
+        SubprocessJobRunner.ProbeEnvironment probeEnvironment =
+                EasyMock.createMock(SubprocessJobRunner.ProbeEnvironment.class);
+        EasyMock.expect(probeEnvironment.of(EasyMock.anyObject(), EasyMock.anyObject(), EasyMock.eq(captured)))
+                .andReturn(environment);
+        EasyMock.replay(probeEnvironment);
+        var local = SubprocessJobRunner.builder().base(fixture.base).lockManager(fixture.locks)
+                .pipeline(fixture.pipeline()).launcher(new PmExecLauncher(home))
+                .termination(new TerminationProtocol(ProcessGroupSignals.system()))
+                .environment((job, jobId) -> environment).probeEnvironment(probeEnvironment)
+                .parser((kind, output, cut) -> {
+                    throw new AssertionError("the output of a probe is left to the step that asked for it");
+                }).primitives(request -> Optional.empty()).build();
+        try {
+            var jobId = assertInstanceOf(JobRunner.StartResult.Started.class,
+                    local.startProbe(new JobRunner.ProbeRequest<>(onMachine(Set.of(0), "version"), true, List.of(),
+                            List.of(), captured)), "the probe should be started").jobId();
+            local.awaitSettled(jobId, SETTLE_TIMEOUT);
+            EasyMock.verify(probeEnvironment);
+        } finally {
+            for (var running : local.runningJobs()) {
+                local.cancel(running, CancelCause.ENGINE_CANCEL);
+                local.awaitSettled(running, SETTLE_TIMEOUT);
+            }
+        }
     }
 
     @Test

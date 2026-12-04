@@ -58,6 +58,8 @@ import de.planmarshall.core.role.RoleClass;
  * @param versionProbeArgv   the argument vector of the version probe; empty when the profile declares none
  * @param versionPattern     the pattern that reads the version out of the probe's output; {@code null} when none
  * @param writablePaths      the sub-paths the harness must write to run, as the profile declares them
+ * @param readablePaths      the sub-paths the harness must read to run beyond its installation, as the profile declares
+ *                           them
  * @param usagePointers      the JSON pointer of each usage column; a column absent is not reported
  * @param events             the mapping of an output line onto the activity kinds; {@code null} for a harness without
  *                           an event stream
@@ -69,8 +71,8 @@ AgentMode agentMode, McpConfig mcpConfig, Map<String, String> env, OutputFormat 
 Map<String, String> modelTiers, Map<String, List<String>> modelEfforts, List<String> resourceTools,
 @Nullable DataHome dataHome, SessionResidue sessionResidue, List<String> resumeArgv, Set<String> capabilities,
 UpdateEvidence updateEvidence, SupportedVersions supportedVersions, List<String> versionProbeArgv,
-@Nullable String versionPattern, List<String> writablePaths, Map<String, String> usagePointers,
-@Nullable ActivityEventMapping events) {
+@Nullable String versionPattern, List<String> writablePaths, List<String> readablePaths,
+Map<String, String> usagePointers, @Nullable ActivityEventMapping events) {
 
     /** Copies the collections. */
     public HeadlessBlock {
@@ -95,6 +97,7 @@ UpdateEvidence updateEvidence, SupportedVersions supportedVersions, List<String>
         Objects.requireNonNull(supportedVersions, "supportedVersions");
         versionProbeArgv = List.copyOf(Objects.requireNonNull(versionProbeArgv, "versionProbeArgv"));
         writablePaths = List.copyOf(Objects.requireNonNull(writablePaths, "writablePaths"));
+        readablePaths = List.copyOf(Objects.requireNonNull(readablePaths, "readablePaths"));
         usagePointers = Collections.unmodifiableMap(new LinkedHashMap<>(Objects.requireNonNull(usagePointers,
                 "usagePointers")));
     }
@@ -132,8 +135,17 @@ UpdateEvidence updateEvidence, SupportedVersions supportedVersions, List<String>
                 text(profile.document().member("identity").orElse(JsonNode.nullValue()), "version_pattern")
                         .orElse(null),
                 strings(headless.member("writable_paths").orElse(JsonNode.nullValue())),
+                strings(headless.member("readable_paths").orElse(JsonNode.nullValue())),
                 usagePointers(headless.member("usage").orElse(JsonNode.nullValue())),
                 ActivityEventMapping.of(headless.member("events").orElse(JsonNode.nullValue())).orElse(null));
+    }
+
+    /**
+     * @param home the user home the profile's {@code ~} stands for
+     * @return the readable sub-paths as absolute paths
+     */
+    public List<Path> readablePaths(Path home) {
+        return absolute(readablePaths, home);
     }
 
     /**
@@ -141,7 +153,11 @@ UpdateEvidence updateEvidence, SupportedVersions supportedVersions, List<String>
      * @return the writable sub-paths as absolute paths
      */
     public List<Path> writablePaths(Path home) {
-        return writablePaths.stream().map(path -> path.startsWith("~")
+        return absolute(writablePaths, home);
+    }
+
+    private static List<Path> absolute(List<String> paths, Path home) {
+        return paths.stream().map(path -> path.startsWith("~")
                 ? home.resolve(path.substring(1).replaceFirst("^/", "")).toAbsolutePath().normalize()
                 : Path.of(path).toAbsolutePath().normalize()).toList();
     }

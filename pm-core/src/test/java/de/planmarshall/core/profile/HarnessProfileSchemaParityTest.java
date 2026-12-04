@@ -34,8 +34,10 @@ import de.planmarshall.core.SchemaResource;
  * file is {@code harness-profile-v1.schema.json} in {@code pm-core/src/main/resources/de/planmarshall/core/profile/},
  * read through {@link SchemaResource}. The deviations are pinned, each with its owner:
  * {@code headless.inline_settings} and {@code headless.loaded} (owned by the {@code client-profile-measured-values}
- * package) and {@code headless.readable_paths} (owned by the
- * {@code job-confinement-and-environment} package).
+ * package) are required by the file and not implemented. {@code headless.readable_paths} is implemented: the validator
+ * accepts and validates it, but does not require it until the five shipped documents of {@code pm-api} can carry it, so
+ * the deviation is a requiredness one (owned by the {@code job-confinement-and-environment} package; flip the pin when
+ * that repository ships the member).
  * {@code headless.usage.accumulation} is implemented (PLAN-V2-147), and the deviation that remains in the usage block is a
  * requiredness one: the file requires {@code accumulation} and the validator accepts a document without it, because the
  * five shipped documents of {@code pm-api} omit it (ADR core-profile/020). The
@@ -57,7 +59,9 @@ class HarnessProfileSchemaParityTest {
     private static final String SCHEMA = "de/planmarshall/core/profile/harness-profile-v1.schema.json";
     private static final String ID_MEMBER = "harness_id";
     private static final String READER_ID_MEMBER = "client_id";
-    private static final Set<String> UNIMPLEMENTED_HEADLESS = Set.of("inline_settings", "loaded", "readable_paths");
+    private static final Set<String> UNIMPLEMENTED_HEADLESS = Set.of("inline_settings", "loaded");
+    /** Required by the file, accepted but not required by the validator until the shipped pm-api profiles carry it. */
+    private static final Set<String> OPTIONAL_UNTIL_API_SHIPS = Set.of("readable_paths");
     private static final Set<String> UNIMPLEMENTED_USAGE = Set.of();
 
     @Test
@@ -117,10 +121,12 @@ class HarnessProfileSchemaParityTest {
         missing.removeAll(names(fixture.keySet()));
         var undeclared = new TreeSet<>(names(fixture.keySet()));
         undeclared.removeAll(names(declared.keySet()));
+        var pinned = new TreeSet<>(UNIMPLEMENTED_HEADLESS);
+        pinned.addAll(OPTIONAL_UNTIL_API_SHIPS);
 
         assertAll(
-                () -> assertEquals(UNIMPLEMENTED_HEADLESS, Set.copyOf(missing),
-                        "The unimplemented headless members are the pinned three"),
+                () -> assertEquals(Set.copyOf(pinned), Set.copyOf(missing),
+                        "The omitted required members are the pinned ones"),
                 () -> assertEquals(Set.of(), undeclared, "Every fixture member is declared in the file"));
     }
 

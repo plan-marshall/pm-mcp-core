@@ -34,6 +34,9 @@ import de.planmarshall.runtime.launch.WorkerLaunch;
  * @param budgetSeconds the worker budget of its role in seconds
  * @param budgetDerivation how the budget was derived
  * @param writablePaths the sub-paths the harness's profile declares writable
+ * @param readablePaths the sub-paths the harness's profile declares readable
+ * @param bundleManagedFiles the files and directories the client's bundle manifest manages for the harness
+ * @param crossProjectGrants the roots of other enrolled projects the plan holds a read grant for
  * @param egressProxy   the loopback URL of the worker's egress proxy; {@code null} when none
  * @param roleClass     the role class of the launched role; it must equal the role class of the launch, and the worker's
  *                      write set follows it
@@ -43,8 +46,30 @@ import de.planmarshall.runtime.launch.WorkerLaunch;
  */
 @Builder
 public record WorkerStart(WorkerLaunch launch, ProjectEnrolment enrolment, JobRecord.Scope scope, String budgetKey,
-long budgetSeconds, JobRecord.BudgetDerivation budgetDerivation, List<Path> writablePaths,
-@Nullable String egressProxy, RoleClass roleClass, @Nullable Path planWorktree) {
+long budgetSeconds, JobRecord.BudgetDerivation budgetDerivation, List<Path> writablePaths, List<Path> readablePaths,
+List<Path> bundleManagedFiles, List<Path> crossProjectGrants, @Nullable String egressProxy, RoleClass roleClass,
+@Nullable Path planWorktree) {
+
+    /**
+     * A start whose harness declares no readable path and whose plan holds no grant.
+     *
+     * @param launch the composed launch
+     * @param enrolment the verified enrolment of the project
+     * @param scope the scope of the worker
+     * @param budgetKey the budget key of the worker
+     * @param budgetSeconds the worker budget of its role in seconds
+     * @param budgetDerivation how the budget was derived
+     * @param writablePaths the sub-paths the harness's profile declares writable
+     * @param egressProxy the loopback URL of the worker's egress proxy; {@code null} when none
+     * @param roleClass the role class of the launched role
+     * @param planWorktree the plan worktree the worker runs in; {@code null} when none
+     */
+    public WorkerStart(WorkerLaunch launch, ProjectEnrolment enrolment, JobRecord.Scope scope, String budgetKey,
+            long budgetSeconds, JobRecord.BudgetDerivation budgetDerivation, List<Path> writablePaths,
+            @Nullable String egressProxy, RoleClass roleClass, @Nullable Path planWorktree) {
+        this(launch, enrolment, scope, budgetKey, budgetSeconds, budgetDerivation, writablePaths, List.of(),
+                List.of(), List.of(), egressProxy, roleClass, planWorktree);
+    }
 
     /**
      * Copies the writable paths and validates the scope of a worker.
@@ -70,6 +95,9 @@ long budgetSeconds, JobRecord.BudgetDerivation budgetDerivation, List<Path> writ
             throw new IllegalArgumentException("planWorktree must be absolute: " + planWorktree);
         }
         writablePaths = List.copyOf(Objects.requireNonNull(writablePaths, "writablePaths"));
+        readablePaths = readablePaths == null ? List.of() : List.copyOf(readablePaths);
+        bundleManagedFiles = bundleManagedFiles == null ? List.of() : List.copyOf(bundleManagedFiles);
+        crossProjectGrants = crossProjectGrants == null ? List.of() : List.copyOf(crossProjectGrants);
     }
 
     /**
