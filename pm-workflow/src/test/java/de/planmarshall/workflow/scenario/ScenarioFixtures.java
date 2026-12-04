@@ -783,7 +783,7 @@ final class ScenarioFixtures {
         @Override
         public Created create(CreateRequest request) {
             Objects.requireNonNull(request, "request");
-            var queueTaskId = "qt-%016x".formatted(++sequence);
+            var queueTaskId = nextFreeTaskId();
             requests.add(request);
             queue.create(QueueTaskRecord.builder()
                     .queueTaskId(queueTaskId)
@@ -808,6 +808,18 @@ final class ScenarioFixtures {
                     .closedAt(null)
                     .build());
             return new Created(queueTaskId);
+        }
+
+        /**
+         * @return the next {@code qt-} id the queue does not hold; a seed at the top of the unsigned range wraps to
+         *         zero, and an id the queue already holds is skipped
+         */
+        private String nextFreeTaskId() {
+            String candidate;
+            do {
+                candidate = "qt-%016x".formatted(++sequence);
+            } while (queue.read(candidate).isPresent());
+            return candidate;
         }
 
         private QueueTaskRecord.TaskClass taskClass(String role) {
