@@ -31,8 +31,8 @@ import de.planmarshall.core.queue.QueueTaskRecord;
 import de.planmarshall.core.role.EffortValue;
 import de.planmarshall.core.role.RoleArtifact;
 import de.planmarshall.core.role.RoleClass;
-import de.planmarshall.core.store.ChangeLedgerRecord;
 import de.planmarshall.core.role.RoleForm;
+import de.planmarshall.core.store.ChangeLedgerRecord;
 import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
 /**
