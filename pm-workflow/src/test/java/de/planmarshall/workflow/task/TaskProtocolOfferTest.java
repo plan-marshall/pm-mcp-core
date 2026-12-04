@@ -17,25 +17,39 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
 import java.util.HashSet;
+import java.util.List;
 
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.queue.QueueStore;
 import de.planmarshall.core.queue.QueueTaskRecord;
+import de.planmarshall.core.queue.QueueTaskRecord.Attempt;
+import de.planmarshall.core.queue.QueueTaskRecord.AttemptEnd;
+import de.planmarshall.core.queue.QueueTaskRecord.Consultation;
+import de.planmarshall.core.queue.QueueTaskRecord.ConsultationStatus;
+import de.planmarshall.core.queue.QueueTaskRecord.DeliveredTo;
+import de.planmarshall.core.queue.QueueTaskRecord.Lease;
 import de.planmarshall.core.queue.QueueTaskRecord.Scope;
 import de.planmarshall.core.queue.QueueTaskRecord.ScopeType;
 import de.planmarshall.core.queue.QueueTaskRecord.Status;
 
 /**
  * The offer rule of the task protocol (Model Work § Offer): the role, the role's current configuration digest, the one
- * writer of a plan, the pause of a plan, the machine's own queue and the order of the queue.
+ * writer of a plan, the pause of a plan, the undelivered consultation, the machine's own queue and the order of the
+ * queue.
  */
-// Every datum in this class is a contract: queue ids in the wire format, store paths and the protocol's own reasons.
+// Queue ids, store paths, digests, the plan and the instants are the fixture's contract; roles, entities, states and
+// the consultation answer are generated.
 @SuppressWarnings("java:S5778")
 // the refusal cases call one throwing method per case, by design
+@EnableGeneratorController
 @DisplayName("Task protocol offers")
 class TaskProtocolOfferTest {
 
@@ -195,5 +209,150 @@ class TaskProtocolOfferTest {
                 () -> assertEquals(new WaitAnswer.End(WaitAnswer.EndReason.FENCED), answer,
                         "a fenced generation is answered end"),
                 () -> assertNull(queue.records().getFirst().lease(), "the fenced task keeps no lease"));
+    }
+
+    // The consultation id and the instants are the fixture's contract; the answer and the role are generated.
+    private static final String CONSULTATION_ID = "qt-c000000000000001";
+    private static final String ASKER_ID = "qt-0000000000000001";
+
+    private static Consultation openConsultation() {
+        return Consultation.builder()
+                .consultationId(CONSULTATION_ID)
+                .role(TaskFixtures.REVIEWER)
+                .askedBy(TaskFixtures.GENERATION)
+                .askedAt(TaskFixtures.AT)
+                .status(ConsultationStatus.OPEN)
+                .answer(null)
+                .closedAt(null)
+                .deliveredAt(null)
+                .deliveredTo(null)
+                .build();
+    }
+
+    private static Consultation deliveredConsultation() {
+        return Consultation.builder()
+                .consultationId(CONSULTATION_ID)
+                .role(TaskFixtures.REVIEWER)
+                .askedBy(TaskFixtures.GENERATION)
+                .askedAt(TaskFixtures.AT)
+                .status(ConsultationStatus.ANSWERED)
+                .answer(Generators.letterStrings(10, 20).next())
+                .closedAt(TaskFixtures.AT.plusSeconds(1))
+                .deliveredAt(TaskFixtures.AT.plusSeconds(1))
+                .deliveredTo(DeliveredTo.WAIT)
+                .build();
+    }
+
+    /**
+     * @param consultation the consultation the asker carries
+     * @return the asking task, leased to its generation, in the status the consultation left it
+     */
+    private static QueueTaskRecord asking(Consultation consultation) {
+        return TaskFixtures.queued(ASKER_ID, TaskFixtures.ROLE)
+                .status(consultation.deliveredTo() == DeliveredTo.WAIT ? Status.EXECUTING : Status.CONSULTING)
+                .lease(Lease.builder()
+                        .generationId(TaskFixtures.GENERATION)
+                        .jobId(TaskFixtures.GENERATION)
+                        .leasedAt(TaskFixtures.AT)
+                        .acknowledgedAt(TaskFixtures.AT)
+                        .build())
+                .attempts(List.of(Attempt.builder()
+                        .attempt(1)
+                        .generationId(TaskFixtures.GENERATION)
+                        .jobId(TaskFixtures.GENERATION)
+                        .configurationDigest(TaskFixtures.DIGEST)
+                        .offeredAt(TaskFixtures.AT)
+                        .acknowledgedAt(TaskFixtures.AT)
+                        .endedAt(null)
+                        .end(null)
+                        .counts(false)
+                        .build()))
+                .consultations(List.of(consultation))
+                .build();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(value = AttemptEnd.class, names = {"RESTART", "DRAIN", "START_FAILURE", "WORKER_LOST",
+            "WAITED_AGAIN", "BUDGET", "EXITED_WITHOUT_SUBMIT"})
+    @DisplayName("a requeued task is not offered while its consultation is not yet delivered")
+    void openConsultationHoldsTheTaskBack(AttemptEnd reason, @TempDir Path base) {
+        var locks = new TestLocks();
+        var queue = QueueStore.ofProject(base, "project-a", locks);
+        queue.create(asking(openConsultation()));
+        var protocol = protocol(queue, locks);
+
+        var reported = assertInstanceOf(CallResult.Accepted.class,
+                protocol.report(new TaskCall(ASKER_ID, TaskFixtures.GENERATION), reason, 3,
+                        TaskFixtures.AT.plusSeconds(2)),
+                "the report requeues the asking task");
+        var answer = protocol.wait(TaskFixtures.waitFor(TaskFixtures.GENERATION), TaskFixtures.AT.plusSeconds(3));
+
+        assertAll(
+                () -> assertEquals(Status.QUEUED, reported.task().status(), "the report requeues the asker"),
+                () -> assertEquals(new WaitAnswer.WaitAgain(WaitAnswer.WaitAgainReason.NO_TASK), answer,
+                        "the open consultation holds the task back"));
+    }
+
+    @Test
+    @DisplayName("a plan paused while its task consults re-offers nothing until the answer is delivered")
+    void pausePlanHoldsTheTaskBack(@TempDir Path base) {
+        var locks = new TestLocks();
+        var queue = QueueStore.ofProject(base, "project-a", locks);
+        queue.create(asking(openConsultation()));
+        var protocol = protocol(queue, locks);
+
+        var paused = protocol.pausePlan(TaskFixtures.PLAN, TaskFixtures.AT.plusSeconds(2));
+        var answer = protocol.wait(TaskFixtures.waitFor(TaskFixtures.GENERATION), TaskFixtures.AT.plusSeconds(3));
+
+        assertAll(
+                () -> assertEquals(1, paused, "the pause ended the consulting attempt"),
+                () -> assertEquals(Status.QUEUED, queue.records().getFirst().status(), "the pause queues the asker"),
+                () -> assertEquals(new WaitAnswer.WaitAgain(WaitAnswer.WaitAgainReason.NO_TASK), answer,
+                        "the undelivered consultation holds the task back"));
+    }
+
+    @Test
+    @DisplayName("an off-track restart of a consulting task re-offers nothing until the answer is delivered")
+    void offTrackHoldsTheTaskBack(@TempDir Path base) {
+        var locks = new TestLocks();
+        var queue = QueueStore.ofProject(base, "project-a", locks);
+        queue.create(asking(openConsultation()));
+        var protocol = protocol(queue, locks);
+        var signal = OffTrackSignal.builder()
+                .signal(QueueTaskRecord.SignalName.OUTSIDE_FOOTPRINT)
+                .action(QueueTaskRecord.SignalAction.RESTART)
+                .measurement(8)
+                .threshold(7)
+                .build();
+
+        var recorded = assertInstanceOf(CallResult.Accepted.class,
+                protocol.offTrack(new TaskCall(ASKER_ID, TaskFixtures.GENERATION), signal, 3,
+                        TaskFixtures.AT.plusSeconds(2)),
+                "the off-track restart ends the attempt");
+        var answer = protocol.wait(TaskFixtures.waitFor(TaskFixtures.GENERATION), TaskFixtures.AT.plusSeconds(3));
+
+        assertAll(
+                () -> assertEquals(Status.QUEUED, recorded.task().status(), "the restart requeues the asker"),
+                () -> assertEquals(new WaitAnswer.WaitAgain(WaitAnswer.WaitAgainReason.NO_TASK), answer,
+                        "the undelivered consultation holds the task back"));
+    }
+
+    @Test
+    @DisplayName("a requeued task whose consultation was delivered is offered again")
+    void deliveredConsultationKeepsTheTaskOfferable(@TempDir Path base) {
+        var locks = new TestLocks();
+        var queue = QueueStore.ofProject(base, "project-a", locks);
+        queue.create(asking(deliveredConsultation()));
+        var protocol = protocol(queue, locks);
+
+        protocol.report(new TaskCall(ASKER_ID, TaskFixtures.GENERATION), AttemptEnd.RESTART, 3,
+                TaskFixtures.AT.plusSeconds(2));
+        var answer = protocol.wait(TaskFixtures.waitFor(TaskFixtures.GENERATION), TaskFixtures.AT.plusSeconds(3));
+
+        assertAll(
+                () -> assertInstanceOf(WaitAnswer.Offered.class, answer,
+                        "a delivered consultation keeps the task offerable"),
+                () -> assertEquals(ASKER_ID, TaskFixtures.task(answer).queueTaskId(),
+                        "the requeued asker is the task offered"));
     }
 }

@@ -283,7 +283,18 @@ public final class TaskProtocol {
                 .filter(request::matchesRole)
                 .filter(task -> !isPaused(task))
                 .filter(task -> writerAllowed(records, task))
+                .filter(task -> !awaitsConsultationDelivery(task))
                 .min(OFFER_ORDER);
+    }
+
+    /**
+     * @param task the task
+     * @return whether one of the task's consultations is not yet delivered, so the task is not offered again until the
+     *         answer or the loss is delivered; an entry the record permits without a delivery place holds it too, the
+     *         fail-safe direction for the record's invariant
+     */
+    private static boolean awaitsConsultationDelivery(QueueTaskRecord task) {
+        return task.consultations().stream().anyMatch(consultation -> consultation.deliveredAt() == null);
     }
 
     /**

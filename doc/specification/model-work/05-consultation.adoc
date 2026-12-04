@@ -53,7 +53,7 @@ The asker waits in `pm_wait`, which holds the call open, so a consulting worker 
 === The Result Refers to the Consultation
 _Implementation watch: link:../../implementation-watch/model-work.adoc#PM-WATCH-DISP-78[PM-WATCH-DISP-78]_
 
-When the server accepts the task's final submission, it records with the result the consultations it delivered to the task (each `consultation_id` with its role), so the decision and the judgment it rested on stay linked. The worker names no consultation in its submission: the server knows what it delivered (xref:02-task-protocol.adoc#execute-submit[Execute & Submit]).
+When the server accepts the task's final submission, it records with the result the consultations it delivered to the task (each `consultation_id` with its role) — a task whose consultation is not yet delivered is not offered again — so the decision and the judgment it rested on stay linked. The worker names no consultation in its submission: the server knows what it delivered (xref:02-task-protocol.adoc#execute-submit[Execute & Submit]).
 
 [#consult-accounting]
 === Accounting
