@@ -154,10 +154,7 @@ public final class PlanAxisLevels {
          * @param values the raw values; {@code null} for a level that records none
          * @return the validated values by key, in the order of the document
          */
-        private static Map<String, String> validate(PlanFacts.Level level, @Nullable Map<String, String> values) {
-            if (values == null) {
-                return Map.of();
-            }
+        private static Map<String, String> validate(PlanFacts.Level level, Map<String, String> values) {
             var validated = new LinkedHashMap<String, String>();
             values.forEach((key, value) -> {
                 Objects.requireNonNull(value, () -> "the '%s' value of '%s'".formatted(key, level.wireName()));
@@ -171,10 +168,6 @@ public final class PlanAxisLevels {
                     if (!axis.variants().contains(value)) {
                         throw new IllegalArgumentException(("'%s' is no value of the axis '%s', one of %s, recorded at"
                                 + " the level '%s'").formatted(value, key, axis.variants(), level.wireName()));
-                    }
-                    if (!key.equals(axis.wireName())) {
-                        throw new IllegalArgumentException("'%s' is no key of the axis '%s', recorded at the level '%s'"
-                                .formatted(key, axis.wireName(), level.wireName()));
                     }
                 }
                 validated.put(key, value);

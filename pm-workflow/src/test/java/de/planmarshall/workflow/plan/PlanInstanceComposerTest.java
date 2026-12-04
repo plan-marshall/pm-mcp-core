@@ -121,6 +121,12 @@ class PlanInstanceComposerTest {
                 "the asking call site composes as a call state").subWorkflowId();
     }
 
+    private static String landingCallee(PlanInstance instance) {
+        return assertInstanceOf(StateBehavior.SubWorkflowCall.class,
+                instance.unit().states().get(PlanFixtures.LANDING_SITE).behavior(),
+                "the landing call site composes as a call state").subWorkflowId();
+    }
+
     private static PrunedElement planDefault(String variant, String sourceFact) {
         return new PrunedElement(Kind.CALL, ASK_SITE + "/" + variant, PruneReason.PLAN_DEFAULT, sourceFact);
     }
@@ -1835,6 +1841,67 @@ class PlanInstanceComposerTest {
             var actual = PlanInstanceComposer.LANDING_IMMUNE;
 
             assertEquals(expected, actual, "the immune set is the recorded decision");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(value = CompositionEvent.class, names = {"WAIVER", "REPLAN", "PLAN", "EMPTY_HARVEST",
+                "FALLBACK", "OUTLINE", "REALIZED"})
+        @DisplayName("every immune event keeps the landing variant the previous version binds")
+        void landingImmuneKeepsTheAdmittedVariant(CompositionEvent event) {
+            var admitted = composed(PlanFixtures.landingComposer().compose(PlanFixtures.landingRequest(
+                    CompositionEvent.START,
+                    facts().axis(PlanFacts.Axis.LANDING, PlanFacts.Level.PLAN, "landing.main").build(),
+                    null, AT_START)));
+            // The literal seven events are the contract, not the production set: dropping one from LANDING_IMMUNE
+            // leaves its case here and fails it.
+            var laterFacts = PlanFixtures.facts(event)
+                    .axis(PlanFacts.Axis.LANDING, PlanFacts.Level.PLAN, "landing.pull-request").build();
+
+            var next = composed(PlanFixtures.landingComposer().compose(PlanFixtures.landingRequest(event,
+                    laterFacts, admitted, AT_START), new LandingVariantValidation.Project(false, true)));
+
+            var pinned = laterFacts.withBoundVariant(PlanFacts.Axis.LANDING, "landing.main");
+            assertAll(
+                    () -> assertEquals("landing.main", landingCallee(next),
+                            "the admitted variant is kept, not the facts' one"),
+                    () -> assertEquals(pinned.digest(), next.header().inputs().planFactsDigest(),
+                            "the header digests the pinned landing variant"),
+                    () -> assertNotEquals(laterFacts.digest(), next.header().inputs().planFactsDigest(),
+                            "the header does not digest the facts' variant"));
+        }
+
+        @Test
+        @DisplayName("a version whose plan unit calls no landing variant reads it from a composed file")
+        void previousLandingVariantReadsComposedFiles() {
+            var planUnit = PlanFixtures.template();
+            var composedTree = PlanFixtures.parse("phase-landing.pmwf", """
+                    ---
+                    name: phase-landing
+                    description: A phase that calls a landing variant.
+                    type: subworkflow
+                    icon: workflow.default
+                    entry: main
+                    exit: done
+                    modification_date: 2026-01-15
+                    version: 0.1.0
+                    author: plan-marshall
+                    ---
+                    workflow phase-landing version 1 format 1
+                    scope subworkflow
+                    entry main -> phase-landing.pass
+
+                    state phase-landing.pass
+                        call landing.main
+                            done -> phase-landing.done
+
+                    state phase-landing.done terminal done success
+                    """, UnitOrigin.PROJECT);
+            var previous = new PlanInstance(planUnit.version(), version1().header(), planUnit,
+                    PlanFixtures.read(TEMPLATE_FILE), List.of(ComposedUnit.of(composedTree.id(), composedTree)), null);
+
+            var variant = PlanInstanceComposer.previousLandingVariant(previous);
+
+            assertEquals(Optional.of("landing.main"), variant, "the composed file's landing call is read");
         }
     }
 

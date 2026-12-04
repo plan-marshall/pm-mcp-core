@@ -268,6 +268,32 @@ class InputBindingTest {
             state sub.stepped-out terminal stepped_out stepped_out
             """;
 
+    /** A callee with two commit-message inputs. */
+    private static final String SUB_MESSAGE_TWO = """
+            ---
+            name: sub.message-two
+            description: A unit written for the tests of pm-workflow.
+            type: subworkflow
+            icon: workflow.default
+            entry: main
+            exit: done
+            input: first
+            input_type: commit_message[1..2000]
+            input: second
+            input_type: commit_message[1..2000]
+            modification_date: 2026-01-15
+            version: 0.1.0
+            author: plan-marshall
+            ---
+            workflow sub.message-two version 1 format 1
+            scope subworkflow
+            entry main -> sub.message-two.done
+
+            state sub.message-two.done terminal done success
+
+            state sub.message-two.stepped-out terminal stepped_out stepped_out
+            """;
+
     /** A callee with one path input. */
     private static final String SUB_PATH = """
             ---
@@ -357,6 +383,43 @@ class InputBindingTest {
                 call sub.commit(message = slot.message)
                     done -> completed
                     stepped_out -> plan.return
+            """;
+
+    /** A plan that binds the same slot to two inputs of one call; Rule 6 refuses the shape statically. */
+    private static final String FILL_AND_CALL_SAME_SLOT_TWICE = """
+            state execute.fill
+                fills slot.message from message
+                job llm change role reviewer
+                    approved -> execute.invoke
+                    lost -> handed_back
+
+            state execute.invoke
+                call sub.message-two(first = slot.message, second = slot.message)
+                    done -> completed
+                    stepped_out -> plan.return
+            """;
+
+    /** A plan that calls nothing, so the engine can be built and verified with it beside a callee it never names. */
+    private static final String NO_CALL = """
+            ---
+            name: plan
+            description: A unit written for the tests of pm-workflow.
+            type: workflow
+            icon: workflow.default
+            modification_date: 2026-01-15
+            version: 0.1.0
+            author: plan-marshall
+            ---
+            workflow plan version 1 format 1
+            scope plan
+            start execute.only
+
+            state execute.only
+                auto test.proceed
+                    done -> plan.done
+                    failed -> plan.done
+
+            state plan.done terminal done success
             """;
 
     /** A plan that fills the path-list slot, rests, and binds it in a later advance. */
@@ -898,6 +961,27 @@ class InputBindingTest {
                     () -> assertTrue(step.status().slots().containsKey("plan:message"),
                             "the first input's slot stays filled"),
                     () -> assertTrue(step.status().callStack().isEmpty(), "the refused call pushes no frame"));
+        }
+
+        @Test
+        @DisplayName("Should refuse one slot bound to two inputs and keep the slot filled")
+        void shouldRefuseOneSlotBoundTwice() {
+            // Rule 6 refuses this shape statically; the bind is the run-time safety net here, so the version in force
+            // carries the two-read unit and the engine is built and verified with the clean one.
+            var callee = parse("sub.message-two.pmwf", SUB_MESSAGE_TWO);
+            var engine = versioned(parse("clean.pmwf", NO_CALL), slotPlan(FILL_AND_CALL_SAME_SLOT_TWICE), callee);
+            var message = generatedMessage();
+            var atTask = engine.advance(EngineFixtures.planStatus("phase-1-init", "execute.fill", 1));
+
+            var step = engine.advance(atTask.status(), submitted("message", message));
+
+            var facts = refusalFacts(step);
+            assertAll(
+                    () -> assertEquals("precondition_unmet", facts.get("kind"), "the second read refuses"),
+                    () -> assertTrue(facts.get("facts").contains("\"reason\":\"input_unbound\""),
+                            "the consumed slot is no value"),
+                    () -> assertTrue(step.status().slots().containsKey("plan:message"),
+                            "the slot stays filled after the refusal"));
         }
 
         private WorkflowEngine bindEngine(EngineFixtures fixtures, String planStates, String callee,

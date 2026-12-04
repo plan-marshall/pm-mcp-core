@@ -38,12 +38,14 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.queue.QueueStore;
 import de.planmarshall.core.queue.QueueTaskRecord;
 import de.planmarshall.core.queue.QueueTaskRecord.Attempt;
 import de.planmarshall.core.queue.QueueTaskRecord.AttemptEnd;
 import de.planmarshall.core.queue.QueueTaskRecord.LostReason;
 import de.planmarshall.core.queue.QueueTaskRecord.Outcome;
 import de.planmarshall.core.queue.QueueTaskRecord.Status;
+import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.spi.QueueTaskCreator;
 import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.WorkflowStatusStore;
@@ -1107,6 +1109,80 @@ class ScenarioReplayRunnerTest {
                     () -> assertFalse(first.snapshots().isEmpty(), "the replay kept a snapshot per step"),
                     () -> assertEquals(first.snapshots(), second.snapshots(),
                             "both replays wrote the same bytes per step"));
+        }
+    }
+
+    @Nested
+    @DisplayName("The seeded queue-task counter")
+    class SeededSequence {
+
+        @Test
+        @DisplayName("Should continue above a seeded id whose high bit is set")
+        void shouldContinueAboveAHighBitSeed() {
+            var low = workRecord("qt-0000000000000005");
+            var high = workRecord("qt-8000000000000000");
+
+            var sequence = ScenarioFixtures.QueueTasks.seedSequence(List.of(low, high));
+
+            assertEquals("qt-8000000000000001", "qt-%016x".formatted(sequence + 1),
+                    "the counter continues above the unsigned maximum");
+        }
+
+        @Test
+        @DisplayName("Should skip an id the queue already holds")
+        void shouldSkipAnOccupiedId() {
+            var queue = QueueStore.ofProject(directory, ScenarioFixtures.PROJECT, new ScenarioFixtures.Locks());
+            queue.create(workRecord("qt-0000000000000005"));
+            var tasks = new ScenarioFixtures.QueueTasks(queue,
+                    new ScenarioFixtures.ManualClock(ScenarioFixtures.T0), role -> RoleClass.WRITER);
+            // An id the queue already holds is skipped, so the counter continues past it.
+            queue.create(workRecord("qt-0000000000000006"));
+
+            var created = tasks.create(new QueueTaskCreator.CreateRequest(null, "execute.review", "entity", "writer"));
+
+            assertEquals("qt-0000000000000007", created.queueTaskId(), "the counter skips the occupied id");
+        }
+
+        @Test
+        @DisplayName("Should wrap to zero above the unsigned top")
+        void shouldWrapAboveTheUnsignedTop() {
+            var queue = QueueStore.ofProject(directory, ScenarioFixtures.PROJECT, new ScenarioFixtures.Locks());
+            queue.create(workRecord("qt-ffffffffffffffff"));
+            var tasks = new ScenarioFixtures.QueueTasks(queue,
+                    new ScenarioFixtures.ManualClock(ScenarioFixtures.T0), role -> RoleClass.WRITER);
+
+            var created = tasks.create(new QueueTaskCreator.CreateRequest(null, "execute.review", "entity", "writer"));
+
+            assertEquals("qt-0000000000000000", created.queueTaskId(), "the counter wraps at the unsigned top");
+        }
+
+        /**
+         * A work record whose id is the seeded value; the id is the contract, and every other member is the record's
+         * required fixture shape (role grammar, entity pattern, scope) and the replay's fixed start instant.
+         */
+        private static QueueTaskRecord workRecord(String id) {
+            return QueueTaskRecord.builder()
+                    .queueTaskId(id)
+                    .kind(QueueTaskRecord.Kind.WORK)
+                    .role("writer")
+                    .taskClass(QueueTaskRecord.TaskClass.WRITER)
+                    .scope(new QueueTaskRecord.Scope(QueueTaskRecord.ScopeType.PLAN, "scenario"))
+                    .entity("entity")
+                    .stateId("state")
+                    .formDowngraded(false)
+                    .status(QueueTaskRecord.Status.QUEUED)
+                    .continuation(null)
+                    .lease(null)
+                    .attempts(List.of())
+                    .signals(List.of())
+                    .consultations(List.of())
+                    .consultationOf(null)
+                    .outcome(null)
+                    .reason(null)
+                    .questionId(null)
+                    .createdAt(ScenarioFixtures.T0)
+                    .closedAt(null)
+                    .build();
         }
     }
 }

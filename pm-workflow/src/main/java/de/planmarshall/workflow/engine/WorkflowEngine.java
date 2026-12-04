@@ -747,7 +747,7 @@ public final class WorkflowEngine {
                 var facts = new LinkedHashMap<String, String>();
                 facts.put("question_id", resolved.questionId());
                 facts.put("reason", reason);
-                yield raise(status, "precondition_unmet", facts);
+                yield raise(status, PRECONDITION_UNMET, facts);
             }
         };
     }

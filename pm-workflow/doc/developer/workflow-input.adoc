@@ -81,7 +81,8 @@ A refusal names the rule that rejected the value, so a caller can show or group 
 |A path that occurs twice in one list.
 
 |`input.surrogate`, `input.commit-control`
-|A text that carries a lone surrogate; a commit message whose body carries a control character, ESC or NUL.
+|A text that carries a lone surrogate; a commit message whose body carries a control character, ESC or NUL. The line break
+is the one admitted control-character sequence, as LF or the CRLF pair; a lone CR is refused like the tab.
 
 |`input.enum`, `input.range`, `input.malformed`
 |A value outside a closed enumeration, an integer outside its range, or a slot or link text the type cannot parse.

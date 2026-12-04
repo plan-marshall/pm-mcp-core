@@ -20,7 +20,7 @@
         "templates": { "type": "array", "items": { "$ref": "#/$defs/unit_ref" }, "description": "The plan unit, the phase sub-workflows, and the bound axis variants the instance was composed from, each with its composed file of the version." },
         "sub_units": { "type": "array", "items": { "$ref": "#/$defs/unit_ref" }, "description": "Every sub-unit a call site of the composed units calls, other than the composed phases and variants." },
         "composition_rules": { "type": "object", "required": ["revision", "digest"], "additionalProperties": false, "properties": { "revision": { "type": "string" }, "digest": { "type": "string", "pattern": "^[0-9a-f]{64}$" } } },
-        "plan_facts_digest": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "Digest over the plan facts read (lane, posture, deliverables, tasks, realized footprint, waivers.jsonl up to the composing event, overrides.json in force)." },
+        "plan_facts_digest": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "Digest over the plan facts the composition read (lane, posture, deliverables, tasks, realized footprint, waivers.jsonl up to the composing event, overrides.json in force). At a landing-immune event (outline, realized, plan, replan, waiver, empty_harvest, fallback) the landing axis is pinned to the variant the previous version binds, so the digest covers the pinned facts and not the facts the caller supplied." },
         "realized_footprint_digest": { "type": ["string", "null"] },
         "providers_digest": { "type": ["string", "null"] }
       }

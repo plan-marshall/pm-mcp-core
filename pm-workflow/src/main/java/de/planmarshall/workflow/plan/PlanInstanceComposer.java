@@ -73,16 +73,20 @@ import org.jspecify.annotations.Nullable;
  * {@code workflow-plan/029}): {@code realized} reads it as supplied, the operator and post-run events carry it where
  * the previous version read one, and {@code start}, {@code outline}, {@code plan} and {@code replan} mask it, so the
  * prunes that read the plan's change hold from {@code realized} on only. The header's {@code plan_facts_digest} and
- * {@code realized_footprint_digest} are computed from the facts the composition read.
+ * {@code realized_footprint_digest} are computed from the facts the composition read, after the landing axis of an
+ * immune event has been pinned (so the digest covers the pinned variant, not the caller's).
  * <p>
  * A caller that names what the project provides has the bound landing variant validated before anything is composed
  * ({@link LandingVariantValidation}), and a variant that does not fit the project is refused with the reason; a caller
  * with no project known composes without that check. The check runs where the composition can bind the landing
- * variant: {@code start}, {@code override} and {@code config_adopted}; it is skipped for the events that cannot
+ * variant: {@code start}, {@code override} and {@code config_adopted}. It is skipped for the events that cannot
  * change it ({@code waiver}, {@code replan}, {@code plan}, {@code empty_harvest}, {@code fallback}, {@code outline} and
  * {@code realized}), so an override or an adopted configuration that binds a variant onto a protected base branch is
- * refused while a running plan's own {@code outline} or {@code realized} composition is not (ADR
- * {@code workflow-plan/021}).
+ * refused while a running plan's own compositions are not (ADR {@code workflow-plan/021}); every one of those seven
+ * events instead pins the landing axis to the variant the previous version binds, so a caller's changed variant cannot
+ * rebind it ({@link #previousLandingVariant(PlanInstance)}). The pin sets the axis at the plan level, which is visible
+ * in the header's {@code source_fact} of a {@code plan_default} prune record and in the facts digest; ADR 021 and the
+ * guide state both.
  * <p>
  * The version is kept only if it passes every check, and is otherwise refused as a {@link CompositionResult.Refused}
  * value, the version in force staying:
@@ -155,11 +159,14 @@ public final class PlanInstanceComposer {
      * and adopt no configuration that could. Every other event runs the landing check, so an {@code override} or
      * {@code config_adopted} that binds a variant onto a protected base branch is refused.
      * <p>
-     * The two server events of a running plan, {@code outline} and {@code realized}, are immune too: both read the
-     * bound variant the plan was admitted with ({@code facts.bound(Axis.LANDING)}), and the composer reads no store, so
-     * neither can change it. Checking them would refuse a plan its own {@code outline} or {@code realized} composition
-     * once its base branch became protected, which is work the plan was admitted to do (operator decision of
-     * 2026-12-03).
+     * The composer pins the landing axis of every event of this set to the variant the previous version binds
+     * ({@link #previousLandingVariant(PlanInstance)}), so a caller whose facts carry a changed project- or machine-level
+     * variant cannot rebind it ({@link #landingImmuneFacts(CompositionRequest, PlanFacts)}). The landing check is
+     * skipped for them because the kept variant is the one the plan was admitted with, and a base branch that became
+     * protected since the start would otherwise refuse the plan work it was admitted to do. The pin covers all seven
+     * events: {@code outline} and {@code realized} from the operator decision of 2026-12-03, the other five from the
+     * operator's answer (A) of 2026-12-04 (PLAN-V2-264, question 1). A version that binds no landing variant has none to
+     * keep, and the composition uses the facts' variant unchanged.
      */
     static final Set<CompositionEvent> LANDING_IMMUNE = Set.of(CompositionEvent.WAIVER,
             CompositionEvent.REPLAN, CompositionEvent.PLAN, CompositionEvent.EMPTY_HARVEST, CompositionEvent.FALLBACK,
@@ -196,7 +203,9 @@ public final class PlanInstanceComposer {
     /**
      * Composes and verifies the version the request asks for, validating the bound landing variant against the project
      * where one is known (Workflow DSL § Plan Behaviour Axes, item 3); the check runs for the events that can change the
-     * variant and is skipped for the ones that cannot ({@link #LANDING_IMMUNE}).
+     * variant and is skipped for the ones that cannot ({@link #LANDING_IMMUNE}). At every immune event the landing axis
+     * is pinned to the variant the previous version binds before anything is composed
+     * ({@link #landingImmuneFacts(CompositionRequest, PlanFacts)}), so a caller's changed variant cannot rebind it.
      *
      * @param request what the composition reads
      * @param project what the project provides for the landing check; {@code null} where no project is known, which
@@ -208,7 +217,7 @@ public final class PlanInstanceComposer {
             LandingVariantValidation.@Nullable Project project) {
         Objects.requireNonNull(request, "request");
         var read = factsRead(request);
-        var facts = withVariantDeclarations(read, request.subUnits());
+        var facts = withVariantDeclarations(landingImmuneFacts(request, read), request.subUnits());
         var effects = CompositionRuleEvaluator.evaluate(rules, facts);
         var bound = Arrays.stream(PlanFacts.Axis.values()).map(facts::bound).toList();
         var landingViolation = landingViolation(facts, project, request.event());
@@ -241,7 +250,7 @@ public final class PlanInstanceComposer {
                 .version(version)
                 .event(request.event())
                 .composedAt(clock.instant())
-                .inputs(inputs(request, read, composed, version))
+                .inputs(inputs(request, facts, composed, version))
                 .lane(facts.lane())
                 .posture(facts.posture())
                 .steps(pruned.steps())
@@ -454,6 +463,62 @@ public final class PlanInstanceComposer {
     }
 
     /**
+     * The facts the immunity of the events that cannot change the landing variant binds to: at every event of
+     * {@link #LANDING_IMMUNE} the landing axis is pinned to the variant the previous version binds, so a caller's
+     * changed project- or machine-level variant cannot rebind it. Every other event, and a previous version without a
+     * landing call site, leaves the facts unchanged (ADR {@code workflow-plan/021}).
+     * <p>
+     * The pin sets the axis at {@link PlanFacts.Level#PLAN}, so the digest of the facts and the source fact of a
+     * {@code plan_default} prune record are those of the pinned facts, not of the facts the caller supplied; the guide,
+     * the specification and ADR 021 state both side effects.
+     *
+     * @param request what the composition reads
+     * @param facts   the facts the composition read
+     * @return the facts with the landing axis pinned at an immune event, else the facts unchanged
+     */
+    private static PlanFacts landingImmuneFacts(CompositionRequest request, PlanFacts facts) {
+        if (!LANDING_IMMUNE.contains(request.event())) {
+            return facts;
+        }
+        var previous = request.previous();
+        if (previous == null) {
+            return facts;
+        }
+        return previousLandingVariant(previous)
+                .map(variant -> facts.withBoundVariant(PlanFacts.Axis.LANDING, variant))
+                .orElse(facts);
+    }
+
+    /**
+     * @param previous the version in force
+     * @return the landing variant its plan unit or a composed file binds, or empty when the version calls no landing
+     *         variant
+     */
+    static Optional<String> previousLandingVariant(PlanInstance previous) {
+        var inThePlan = landingVariantIn(previous.unit());
+        if (inThePlan.isPresent()) {
+            return inThePlan;
+        }
+        for (var composed : previous.units()) {
+            var inTheFile = landingVariantIn(composed.definition());
+            if (inTheFile.isPresent()) {
+                return inTheFile;
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<String> landingVariantIn(WorkflowDefinition unit) {
+        for (var state : unit.states().values()) {
+            if (state.behavior() instanceof StateBehavior.SubWorkflowCall call
+                    && PlanFacts.Axis.LANDING.variants().contains(call.subWorkflowId())) {
+                return Optional.of(call.subWorkflowId());
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
      * @return the facts with the declarations of every axis variant among the sub-units, as its tree declares them
      */
     private static PlanFacts withVariantDeclarations(PlanFacts facts, List<CompositionRequest.SubUnit> subUnits) {
@@ -475,7 +540,7 @@ public final class PlanInstanceComposer {
      *         request supplies it, which no call site calls because the engine runs it for the decisions of the version;
      *         the plan facts digest and the realized footprint digest are those of the facts the composition read
      */
-    private CompositionInputs inputs(CompositionRequest request, PlanFacts read, Composed composed, int version) {
+    private CompositionInputs inputs(CompositionRequest request, PlanFacts facts, Composed composed, int version) {
         var composedIds = new LinkedHashSet<String>();
         composed.units().forEach(unit -> composedIds.add(unit.unit()));
         var templates = new ArrayList<UnitReference>();
@@ -508,8 +573,8 @@ public final class PlanInstanceComposer {
                 .subUnits(subUnits)
                 .compositionRulesRevision(rules.revision())
                 .compositionRulesDigest(rules.digest())
-                .planFactsDigest(read.digest())
-                .realizedFootprintDigest(read.realizedFootprintDigest().orElse(null))
+                .planFactsDigest(facts.digest())
+                .realizedFootprintDigest(facts.realizedFootprintDigest().orElse(null))
                 .providersDigest(request.providersDigest())
                 .build();
     }

@@ -128,7 +128,8 @@ class CommitAttemptCounterTest {
     class Hazard {
 
         @Test
-        @DisplayName("a fix that changes the staged tree resets the change set but the frame cap still ends the loop")
+        @DisplayName("a fix that changes the staged tree resets the change set but the frame cap, read after"
+                + " hook_failed, ends the loop")
         void frameCapBoundsAResetChangeSet() {
             var frame = frameId();
 
@@ -144,7 +145,8 @@ class CommitAttemptCounterTest {
         }
 
         @Test
-        @DisplayName("a fix that changes only the staged tree resets the change set and the frame cap still ends it")
+        @DisplayName("a fix that changes only the staged tree resets the change set and the frame cap, read after"
+                + " hook_failed, ends it")
         void frameCapBoundsATreeOnlyReset() {
             var frame = frameId();
             var digest = messageDigest();
