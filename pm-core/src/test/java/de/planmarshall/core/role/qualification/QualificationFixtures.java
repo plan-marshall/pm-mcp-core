@@ -112,6 +112,7 @@ final class QualificationFixtures {
         private ImportedItem.GradingMethod method = ImportedItem.GradingMethod.EXACT_CHOICE;
         private ImportedItem.ReviewStatus status = ImportedItem.ReviewStatus.CONFIRMED;
         private URI repository = DATASET;
+        // Drawn at construction: the fixture has no controller of its own; the consuming tests hold it
         private String commit = "%040x".formatted(Generators.longs().next());
         private List<String> choices;
         private String denominator = Generators.letterStrings(2, 5).next();
