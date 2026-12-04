@@ -284,7 +284,7 @@ class OutlineRecordTest {
         // contract: the member name and the refusal text are the wire contract of the document reader
         var member = "undeclared_" + text().toLowerCase(Locale.ROOT);
         var document = written.replace("\"format_version\":",
-                        "\"" + member + "\":1,\"format_version\":")
+                "\"" + member + "\":1,\"format_version\":")
                 .getBytes(StandardCharsets.UTF_8);
 
         var refusal = assertThrows(StoreRefusal.class, () -> OutlineCodec.read(FILE, document),

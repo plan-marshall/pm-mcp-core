@@ -69,7 +69,7 @@ class RoleAssignmentValueBuilderContractTest {
         // contract: the refusal text of the model bound
         assertAll(
                 () -> assertEquals(accepted, new RoleAssignmentValue(harness, accepted,
-                                EffortSetting.INHERIT, null, null).model(),
+                        EffortSetting.INHERIT, null, null).model(),
                         "a 128-character model is accepted"),
                 () -> assertTrue(tooLong.getMessage().startsWith("A role assignment names a model of 1 to 128"),
                         "the refusal names the model bound"),

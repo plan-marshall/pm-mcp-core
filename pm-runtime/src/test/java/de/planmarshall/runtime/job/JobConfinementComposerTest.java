@@ -214,11 +214,11 @@ class JobConfinementComposerTest {
 
             assertAll(
                     () -> assertTrue(script.writePaths().containsAll(List.of(TMP, DEV, project)),
-                            "a script probe writes the system temp, the device nodes and its root"),
+                            "a script probe writes its root and no cache"),
                     () -> assertEquals(3, script.writePaths().size(),
                             "the runner supplies no toolchain cache to a script probe"),
                     () -> assertTrue(harness.writePaths().containsAll(List.of(TMP, DEV, data)),
-                            "a harness probe writes the system temp, the device nodes and its data"),
+                            "a harness probe writes its data and no profile path"),
                     () -> assertEquals(3, harness.writePaths().size(),
                             "the runner supplies no harness profile path to a probe"));
         }
