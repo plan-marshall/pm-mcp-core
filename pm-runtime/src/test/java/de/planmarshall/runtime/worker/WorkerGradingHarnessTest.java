@@ -43,6 +43,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.role.EffectiveRole;
 import de.planmarshall.core.role.RoleClass;
@@ -602,21 +604,92 @@ class WorkerGradingHarnessTest {
         verify(worktrees);
     }
 
-    @Test
-    @DisplayName("a choice carrying the enum separators leaves the item ungraded before a checkout is taken")
-    void aChoiceWithTheEnumSeparatorsIsRefused() {
+    @ParameterizedTest(name = "a choice ''{0}'' outside the enum grammar")
+    @ValueSource(strings = {"with space", "1digit", "An[swer", "an.swer", "an|swer", "an]swer"})
+    @DisplayName("a choice outside the enum value grammar leaves the item ungraded before a checkout is taken")
+    void aChoiceOutsideTheEnumGrammarIsRefused(String choice) {
         var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 1);
         ItemWorktrees worktrees = createMock(ItemWorktrees.class);
         replay(worktrees);
         var harness = harness(role, worktrees);
 
-        var answer = harness.answer(offered(item(FIRST, null, List.of("clean", "defective]"), null),
+        var answer = harness.answer(offered(item(FIRST, null, List.of("clean", choice), null),
                 RoleForm.FRESH, Checkout.ITEM_COMMIT));
 
         assertAll(
                 () -> assertTrue(answer.isEmpty(), "the inexpressible answer leaves the item ungraded"),
                 () -> assertTrue(fixture.starts.isEmpty(), "no worker starts for a refused answer type"),
                 () -> assertTrue(tasks.isEmpty(), "no task is offered for a refused answer type"));
+        verify(worktrees);
+    }
+
+    @Test
+    @DisplayName("a warm form grades a choice the enum grammar would refuse, because it renders no enum")
+    void warmFormGradesAnInexpressibleChoice() {
+        var role = fixture.role(RoleClass.WRITER, RoleForm.WARM, 1);
+        var harness = harness(role, ItemWorktrees.none());
+
+        var answer = harness.answer(offered(item(FIRST, null, List.of("clean", "with space"), null), RoleForm.WARM));
+
+        assertAll(
+                () -> assertTrue(answer.isPresent(), "a warm form renders no enum and grades the item"),
+                () -> assertEquals(1, fixture.starts.size(), "the warm worker is started"));
+    }
+
+    @Test
+    @DisplayName("a zero-tool form grades a choice the enum grammar would refuse, because it renders no enum")
+    void zeroToolGradesAnInexpressibleChoice() {
+        var role = fixture.role(RoleClass.ZERO_TOOL, RoleForm.FRESH, 1);
+        var harness = harness(role, ItemWorktrees.none());
+
+        var answer = harness.answer(offered(item(FIRST, null, List.of("clean", "with space"), null), RoleForm.FRESH));
+
+        assertAll(
+                () -> assertTrue(answer.isPresent(), "a zero-tool form renders no enum and grades the item"),
+                () -> assertEquals(1, fixture.starts.size(), "the zero-tool worker is started"));
+    }
+
+    @Test
+    @DisplayName("a throwing start releases the fresh item's worktree")
+    void aThrowingFreshStartReleasesTheWorktree() {
+        var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 1);
+        var worktree = fixture.workdir.resolve("item-commit");
+        ItemWorktrees worktrees = createMock(ItemWorktrees.class);
+        expect(worktrees.checkout(anyObject(URI.class), anyString())).andReturn(Optional.of(worktree));
+        worktrees.release(worktree);
+        replay(worktrees);
+        fixture.startFailure = new IllegalStateException("the fresh start failed");
+        var harness = harness(role, worktrees);
+        var offeredItem = offered(item(FIRST, null), RoleForm.FRESH, Checkout.ITEM_COMMIT);
+
+        var thrown = assertThrows(IllegalStateException.class, () -> harness.answer(offeredItem),
+                "the start's failure propagates");
+
+        assertAll(
+                () -> assertEquals(fixture.startFailure, thrown, "the start's own failure is thrown"),
+                () -> assertTrue(tasks.isEmpty(), "no task is offered for a failed start"));
+        verify(worktrees);
+    }
+
+    @Test
+    @DisplayName("a throwing start releases the warm item's worktree")
+    void aThrowingWarmStartReleasesTheWorktree() {
+        var role = fixture.role(RoleClass.WRITER, RoleForm.WARM, 1);
+        var worktree = fixture.workdir.resolve("item-commit");
+        ItemWorktrees worktrees = createMock(ItemWorktrees.class);
+        expect(worktrees.checkout(anyObject(URI.class), anyString())).andReturn(Optional.of(worktree));
+        worktrees.release(worktree);
+        replay(worktrees);
+        fixture.startFailure = new IllegalStateException("the warm start failed");
+        var harness = harness(role, worktrees);
+        var offeredItem = offered(item(FIRST, null), RoleForm.WARM, Checkout.ITEM_COMMIT);
+
+        var thrown = assertThrows(IllegalStateException.class, () -> harness.answer(offeredItem),
+                "the start's failure propagates");
+
+        assertAll(
+                () -> assertEquals(fixture.startFailure, thrown, "the start's own failure is thrown"),
+                () -> assertTrue(tasks.isEmpty(), "no task is offered for a failed start"));
         verify(worktrees);
     }
 
