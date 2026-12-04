@@ -1,0 +1,51 @@
+= ADR 012: The signal set is repeating, no_progress, failing_again, edit_churn and agent_started
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-04.
+
+== Context
+
+Model Work § A Worker Off Track names five off-track signals: `repeating`, `no_progress`, `failing_again`,
+`edit_churn` and `agent_started`. The code carried the earlier set `repeating`, `no_progress`, `over_size`,
+`outside_footprint` and `agent_started`: `over_size` measured the attempt's tokens against the plan task's
+`predicted_cost_tokens` and `outside_footprint` the unplanned changed files, and both depended on plan-task figures the
+runtime reads through the `WorkerTaskActivity` port. The specification also names the compiled threshold and the floor
+of `failing_again` (3, floor 2) and `edit_churn` (8, floor 3) (link:../../../doc/specification/timeouts/01-job-budgets-and-waits.adoc#off-track-thresholds[Timeouts
+§ Off-track signal thresholds]).
+
+== Decision
+
+`RoleArtifact.OffTrackSignal` and `QueueTaskRecord.SignalName` carry the five names above, the three schema files that
+name a signal (`queue-task.schema.json`, `activity-entry.schema.json` and `role-artifact-v1.schema.json`) carry the same
+set, and their parity tests hold code and schema together. `over_size` and `outside_footprint` are removed without a
+read shim: a stored `signals[]` entry or `off_track` member of either name is refused as an unknown value that names
+it. `predicted_cost_tokens` stays a packing input of the task record and the envelope packer; `CheckReason.OUTSIDE_FOOTPRINT`
+of `pm-workflow` is a different enum and stays. `failing_again` takes the compiled threshold 3 with floor 2 and
+`edit_churn` 8 with floor 3; `edit_churn` is evaluated from the `file_changed` entries of the current plan task, and
+`failing_again` is not evaluated until its data path, the failed-test identities of the change-ledger build rows, lands
+with PLAN-V2-192.
+
+== Alternatives Considered
+
+Keeping `over_size` and `outside_footprint` as deprecated names: rejected because no version is released, the
+specification no longer names them, and a read shim would keep two vocabularies alive.
+
+== Consequences
+
+`WorkerTaskActivity.TaskActivity` loses `predictedCostTokens` and `unplannedChanges` and keeps `attempt`, `role` and
+`alreadyRaised`; the assembly's adapter supplies only those. A stored record of the removed names fails to load, which
+is the intended refusal, and the tests that pinned the removed signals are deleted with the schema. A later change that
+gives `failing_again` its data path extends `OffTrackDetector` without adding a name to the closed set.
+
+== Source
+
+Pull request of PLAN-V2-150; work package `doc/plans/worker-activity.adoc` (tasks 4 and 5);
+link:../../../doc/specification/model-work/03-supervision-and-recycling.adoc#worker-off-track[Model Work § A Worker Off
+Track]; link:../../../doc/specification/timeouts/01-job-budgets-and-waits.adoc#off-track-thresholds[Timeouts § Off-track
+signal thresholds].

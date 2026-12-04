@@ -979,7 +979,9 @@ Hazard:: `failing_again` compares failure messages, so a run whose message carri
 new signature every time and the loop is never counted, or an expected-red run or a run against an unchanged tree counts
 as a failure in a row. `edit_churn` reads only the harness's `file_changed` entries, so a shell write or a harness that
 maps none (the shipped `claude` declaration maps none) counts as nothing, while the runtime's own observation can count
-one write twice.
+one write twice. The observation's own `git status` runs in a tree the worker can write, so a `core.fsmonitor` program,
+a hook or a filter driver in the git directory would run outside every confinement
+(link:job-runtime.adoc#PM-WATCH-JOB-48[PM-WATCH-JOB-48]).
 Guard:: Scenarios over scripted output streams and build results: three failed builds with equal `(file, rule_or_test)`
 pairs and different messages raise `failing_again` once; controls: one pair more or less, an `expect: red` run, a
 succeeded build and a run against the same digest each restart the count. Eight `file_changed` entries of one path
@@ -987,6 +989,10 @@ without a `pm_build` call raise `edit_churn`, and a `pm_build` after the seventh
 tree, eight shell writes of one file with no harness `file_changed` line raise `edit_churn` from the runtime's
 observation; controls: a reported write yields one entry, an ignored path and a call that writes nothing yield none. The
 compiled threshold is checked against recorded envelope tasks before the shipped roles choose an action other than `show`.
+Kept after PLAN-V2-150: the observation scenarios and the `edit_churn` guard are covered by `FileChangeObserverTest`,
+`EditChurnGuardScenarioTest`, `OffTrackScenarioTest` and `OffTrackDetectorTest`, but the `failing_again` guard stays open
+until the failed-test identities of the change-ledger build rows land (PLAN-V2-192), and the compiled threshold has not
+yet been checked against recorded envelope tasks.
 Source:: Repository analyses `claude-code-bill-tokeneconomizer` and `orkas` of plan-marshall-documentation.
 
 [#PM-WATCH-DISP-72]

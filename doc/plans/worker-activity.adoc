@@ -31,6 +31,14 @@ The starting set of the trace matrix of the project skill `traced-implementation
 * Specification: the sections the tasks name; link:../../pm-runtime/doc/developer/runtime-worker.adoc[`runtime.worker` developer guide] (the supervisor's `agent_started`)
 * Watch: link:../implementation-watch/model-work.adoc[Model Work]; link:../implementation-watch/harness-profiles.adoc[Harness Profiles]
 
+== Remaining
+
+The package stays `open` for tasks 6 and 7: the activity served to the clients from a cursor and as a live stream
+(PLAN-V2-148's stage `events` covers the recorded-output fixtures), and the stage `events` of the profile verification
+with a recorded output fixture per shipped harness version. Beside them: the data path of `failing_again` (the
+failed-test identities of the change-ledger build rows, PLAN-V2-192) and the check of the compiled thresholds against
+recorded envelope tasks (`PM-WATCH-DISP-68`).
+
 == Done When
 
 * Watch: link:../implementation-watch/model-work.adoc#PM-WATCH-DISP-68[PM-WATCH-DISP-68]; the trace matrix names any other it finds.

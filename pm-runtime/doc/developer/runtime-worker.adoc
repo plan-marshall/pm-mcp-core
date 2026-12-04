@@ -626,8 +626,9 @@ end cause (`lost`); the loss reason (`ack_missed` or `silence`) is not recorded 
 What the package does not do itself: the transport that implements `WorkerProtocol` and forwards `SupervisorCalls`,
 the scheduling of `SupervisionPass.run()` and the construction of the pump, the recorder and the mapper per role are the
 assembly's (`pm-mcp-server` in `plan-marshall-mcp`), and so are the HTTP routes and the process leaf links of the
-activity, the plan-task boundary of the `over_size` and `outside_footprint` signals (the assembly's adapter of the
-`WorkerTaskActivity` port), the three hold entries of `WorkerCalls` called from its transport, the
+activity, the construction of the observation (`FileChangeObserver.forWorker` with the worker's work tree and the
+git-metadata check) and of the `WorkerTaskActivity` port, the three hold entries of `WorkerCalls` called from its
+transport, the
 `WorkerProtocol.holdEnded` notification ADR `runtime-worker/016` names (implemented as `TaskProtocol.suspend` where
 `QuestionContinuation` allows the resume and `fallback` otherwise) and the `WorkerTaskActivity` the `WorkerRecycling`
 constructor takes. No class of this package writes the `events` stage into the verification record and the harness
@@ -769,11 +770,17 @@ deadline, with an acknowledging worker as the matched control).
 link:{test}/OffTrackScenarioTest.java[`OffTrackScenarioTest`]:: The off-track scenarios of Model Work § A Worker Off
 Track ("Verified by scenarios"): the harness prints a scripted output stream that the test reads back, writes to the
 worker's log in its step order, and hands to the real `WorkerActivityPump`, `ActivityRecorder` and `OffTrackDetector` —
-one scenario per signal raised at its threshold and never one entry before it (the `outside_footprint` signal reads the
-task's recorded unplanned changes beside the stream), each scenario replayed twice to the same reports, and one
-scenario per action recorded with its signal, its measured value and its threshold. An action never fences a
-generation or closes a task on the runtime's side, and it raises no operator wait: the runtime reports the signal and
-the task protocol takes the action, `show`, `nudge`, `yield` or `restart`.
+one scenario per signal raised at its threshold and never one entry before it, each scenario replayed twice to the
+same reports, and one scenario per action recorded with its signal, its measured value and its threshold. An action
+never fences a generation or closes a task on the runtime's side, and it raises no operator wait: the runtime reports
+the signal and the task protocol takes the action, `show`, `nudge`, `yield` or `restart`.
+link:{test}/EditChurnGuardScenarioTest.java[`EditChurnGuardScenarioTest`]:: The guard scenarios of `PM-WATCH-DISP-68`
+over the observer, the journal and the signal together: eight shell writes of one file with no harness line raise
+`edit_churn`; a harness line of the same path dedups the runtime entry so the write counts once; an ignored path and a
+call that writes nothing raise nothing.
+link:{test}/FileChangeObserverTest.java[`FileChangeObserverTest`]:: The observation itself: the per-path comparison,
+the dedup, the no-observation cases, the sanitised `git` argument list and environment at the constructed process, and
+a hostile `.git` whose `core.fsmonitor` would write a canary — the canary stays absent.
 
 The unit tests bound each collaborator: link:{test}/WorkerLossDetectionTest.java[`WorkerLossDetectionTest`],
 link:{test}/WorkerEndingTest.java[`WorkerEndingTest`], link:{test}/WorkerDrainParticipantTest.java[`WorkerDrainParticipantTest`],
@@ -889,25 +896,37 @@ and it reports each to `WorkerProtocol.offTrack` after the lock (the task protoc
 including the `signal` entry) (link:../adr/runtime-worker/010-the-activity-recorder-evaluates-signals-at-the-entry.adoc[ADR
 010]).
 
-link:{src}/OffTrackDetector.java[`OffTrackDetector`] computes the four activity signals from the journal:
+link:{src}/FileChangeObserver.java[`FileChangeObserver`], over the `WorkTreeStatus` port, is the runtime's own
+observation of the work tree (link:../adr/runtime-worker/028-the-observation-runs-a-sanitised-git-in-a-worker-writable-tree.adoc[ADR
+028]): it takes a baseline at the attempt's start and again after every `tool_result` entry, compares each path's
+presence and digest, and returns the paths a runtime `file_changed` entry is owed for. A path the harness reported
+since the previous take is deduplicated, so one write is one entry; an ignored path never reaches the observer because
+`git status` lists none; a `zero_tool` worker or a directory without a git work tree has no observation.
+`GitWorkTreeStatus` runs the sanitised `git status` the ADR names after the git-metadata check.
+
+link:{src}/OffTrackDetector.java[`OffTrackDetector`] computes the activity signals from the journal:
 
 [cols="1,3"]
 |===
 |Signal |Measured from
 
-|`repeating` |The longest run of one tool call with one target; a write of the target or a failed result ends the run.
+|`repeating` |The longest run of one tool call with one target; a write of the target — harness- or runtime-sourced — or a failed result ends the run.
 |`no_progress` |The turns since the last link of the task, or since the attempt began.
-|`over_size` |The `total_tokens` of the attempt's turns over the plan task's `predicted_cost_tokens`.
-|`outside_footprint` |The unplanned changed files the task's records report for the current plan task.
+|`edit_churn` |The changes of one path of the current plan task since its last `yield` and since the last `pm_build` call.
 |===
+
+`failing_again` is in the closed signal set but not evaluated yet: its data path, the failed-test identities of the
+change-ledger build rows, lands with PLAN-V2-192.
 
 The threshold is the compiled one of `core.role.RoleArtifact.OffTrackSignal`, which the role artifact may lower and never
 raise; the action is the artifact's, `show` when it names none. A signal already on the attempt's record, or already
 reported by the recorder for that attempt, is not raised again. A signal whose value cannot be measured is not
-evaluated: `over_size` without a predicted cost and `outside_footprint` outside an envelope task are absent, never zero.
+evaluated, never zero (link:../adr/runtime-worker/010-the-activity-recorder-evaluates-signals-at-the-entry.adoc[ADR 010],
+link:../../../../pm-core/doc/adr/core-queue/012-the-signal-set-is-repeating-no-progress-failing-again-edit-churn-and-agent-started.adoc[ADR
+core-queue 012]).
 
-`WorkerTaskActivity` is the boundary that supplies the attempt, the role and the two plan-task figures; the assembly
-adapts it from the queue record and the envelope. The runtime reads neither.
+`WorkerTaskActivity` is the boundary that supplies the attempt, the role and the signals already raised; the assembly
+adapts it from the queue record. The runtime reads no queue record.
 
 == Specification Tracing
 
