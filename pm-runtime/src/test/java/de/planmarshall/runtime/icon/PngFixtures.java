@@ -12,16 +12,15 @@ package de.planmarshall.runtime.icon;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.zip.CRC32;
+import lombok.experimental.UtilityClass;
 
 /**
  * Minimal PNG documents for the icon tests: the signature, an {@code IHDR}, one {@code IDAT}, optional further chunks
  * and an {@code IEND}, each chunk with its CRC. The documents are the wire format the sanitiser judges, so they are
  * built from the format's rules rather than from a fixture file.
  */
+@UtilityClass
 final class PngFixtures {
-
-    private PngFixtures() {
-    }
 
     /**
      * @param extraChunks chunks written between {@code IDAT} and {@code IEND}

@@ -19,6 +19,7 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.lang.reflect.RecordComponent;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -116,7 +117,7 @@ class GitResolveMessagePrimitiveCallSiteTest extends GitResolveMessagePrimitiveF
     }
 
     @Test
-    @DisplayName("finalize.land-main without a bound subject goes to the composing task")
+    @DisplayName("finalize.land-main without a bound subject (a lane fault) goes to the composing task")
     void landMainWithoutSubject() {
         // A valid commit message as the body, so a fallback onto the body would resolve as ready.
         var parameters = Params.builder().messageMode(MessageMode.STEP_OR_FALLBACK)
@@ -126,7 +127,7 @@ class GitResolveMessagePrimitiveCallSiteTest extends GitResolveMessagePrimitiveF
     }
 
     @Test
-    @DisplayName("a bound subject the validator refuses goes to the composing task")
+    @DisplayName("a bound subject the validator refuses (a refused subject) goes to the composing task")
     void refusedBoundSubject() {
         // No type before the colon is the header form the validator refuses.
         var parameters = Params.builder().messageMode(MessageMode.STEP_OR_FALLBACK)
@@ -136,15 +137,75 @@ class GitResolveMessagePrimitiveCallSiteTest extends GitResolveMessagePrimitiveF
     }
 
     @Test
-    @DisplayName("Params carries its bound inputs and no pull-request title")
+    @DisplayName("a body that starts with a line break (a refused composition) is stripped, not refused")
+    void bodyWithLeadingLineBreak() {
+        var subject = messages.next().lines().findFirst().orElseThrow();
+        var body = titles.next();
+        var parameters = Params.builder().messageMode(MessageMode.STEP_OR_FALLBACK)
+                .callSite(CallSite.FINALIZE_LAND_MAIN).message(subject).body("\n" + body).build();
+
+        assertEquals(subject + "\n\n" + body, readyMessage(run(parameters)),
+                "The body's leading line break is stripped");
+    }
+
+    @Test
+    @DisplayName("a body carrying a Co-Authored-By line (a refused composition) goes to the composing task")
+    void bodyCarryingACoAuthorLine() {
+        var subject = messages.next().lines().findFirst().orElseThrow();
+        var parameters = Params.builder().messageMode(MessageMode.STEP_OR_FALLBACK)
+                .callSite(CallSite.FINALIZE_LAND_MAIN).message(subject)
+                .body("details\n\nCo-Authored-By: someone <someone@example.org>").build();
+
+        assertNeedsInteractive(run(parameters));
+    }
+
+    @Test
+    @DisplayName("a composition over the 2000 code points (a refused composition) goes to the composing task")
+    void compositionOverTheLength() {
+        var subject = messages.next().lines().findFirst().orElseThrow();
+        // The 2000-code-point bound is the contract (CommitMessages.MAX_LENGTH); the body alone reaches it.
+        var body = "x".repeat(CommitMessages.MAX_LENGTH);
+        var parameters = Params.builder().messageMode(MessageMode.STEP_OR_FALLBACK)
+                .callSite(CallSite.FINALIZE_LAND_MAIN).message(subject).body(body).build();
+
+        assertNeedsInteractive(run(parameters));
+    }
+
+    @Test
+    @DisplayName("an empty-string body (a valid composition) is harmless")
+    void emptyStringBody() {
+        var subject = messages.next().lines().findFirst().orElseThrow();
+        var parameters = Params.builder().messageMode(MessageMode.STEP_OR_FALLBACK)
+                .callSite(CallSite.FINALIZE_LAND_MAIN).message(subject).body("").build();
+
+        assertEquals(subject + "\n\n", readyMessage(run(parameters)),
+                "An empty body leaves the trailing blank line");
+    }
+
+    @Test
+    @DisplayName("a CRLF bound message keeps its line breaks beside the line-feed composition")
+    void crlfBoundMessageKeepsItsLineBreaks() {
+        var body = titles.next();
+        var parameters = Params.builder().messageMode(MessageMode.STEP_OR_FALLBACK)
+                .callSite(CallSite.FINALIZE_LAND_MAIN).message("feat: x\r\n\r\ndetails").body(body).build();
+
+        assertEquals("feat: x\r\n\r\ndetails\n\n" + body, readyMessage(run(parameters)),
+                "The CRLF is kept; the composition uses line feeds");
+    }
+
+    @Test
+    @DisplayName("Params names no component for a pull-request title")
     void noPullRequestTitle() {
         assertTrue(Params.class.isRecord(), "Params stays a record with its components");
         var components = Arrays.stream(Params.class.getRecordComponents()).map(RecordComponent::getName).toList();
+        // No component may be named for a pull-request title: a name holding `title` beside another word fails here,
+        // while the deliverable's own `title` component is no pull-request title.
+        var titleNamed = components.stream().filter(name -> name.toLowerCase(Locale.ROOT).contains("title"))
+                .filter(name -> !"title".equals(name)).toList();
 
-        // The closed input list of Stage 3; a title input under any name fails here.
-        assertEquals(List.of("messageMode", "message", "callSite", "deliverable", "module", "title", "stepId",
-                        "epicId", "archiving", "unitId", "removing", "body", "baseBranch"), components,
-                "The landing subject is bound, not the title");
+        assertAll("Params names no pull-request title",
+                () -> assertEquals(List.of(), titleNamed, "No component names a pull-request title"),
+                () -> assertTrue(components.contains("title"), "The deliverable title stays a component"));
     }
 
     @ParameterizedTest(name = "{0}")

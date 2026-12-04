@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.OptionalInt;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -428,9 +429,15 @@ class LeaseCodecTest {
     @DisplayName("records")
     class Records {
 
-        private final HolderInstance holder = new HolderInstance(Generators.longs(1, Long.MAX_VALUE).next(),
-                Instant.ofEpochMilli(Generators.longs(0, 1_700_000_000_000L).next()));
-        private final String project = "pm-" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+        private HolderInstance holder;
+        private String project;
+
+        @BeforeEach
+        void drawRecords() {
+            holder = new HolderInstance(Generators.longs(1, Long.MAX_VALUE).next(),
+                    Instant.ofEpochMilli(Generators.longs(0, 1_700_000_000_000L).next()));
+            project = "pm-" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+        }
 
         @Test
         @DisplayName("a holder needs a process id of at least 1 and a start instant")

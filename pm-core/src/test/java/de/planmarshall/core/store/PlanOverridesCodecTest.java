@@ -23,6 +23,7 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -56,8 +57,12 @@ class PlanOverridesCodecTest {
     private final String model = "deepseek-v4.1-flash";
     private final String effort = "high";
     private final String baseBranch = scripted("release/");
-    private final Instant updatedAt = Instant.ofEpochSecond(
-            Generators.longs(1_600_000_000L, 1_900_000_000L).next());
+    private Instant updatedAt;
+
+    @BeforeEach
+    void drawUpdatedAt() {
+        updatedAt = Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
+    }
 
     private static String scripted(String prefix) {
         return prefix + Generators.letterStrings(3, 12).next();

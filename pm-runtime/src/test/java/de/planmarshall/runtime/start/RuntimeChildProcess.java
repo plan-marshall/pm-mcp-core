@@ -27,6 +27,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import lombok.experimental.UtilityClass;
 
 import de.planmarshall.api.MachinePaths;
 import de.planmarshall.core.service.AuditSink;
@@ -88,6 +89,7 @@ import de.planmarshall.runtime.lock.FileLockManager;
  * step 3.</li>
  * </ul>
  */
+@UtilityClass
 final class RuntimeChildProcess {
 
     // Contract literals: the modes, the markers, the projects, plans, versions and content below are the protocol with
@@ -165,10 +167,6 @@ final class RuntimeChildProcess {
     private static final String BEFORE = "before";
     private static final String INSIDE = "inside";
     private static final String READY = "ready";
-
-    private RuntimeChildProcess() {
-        // entry point only
-    }
 
     /**
      * @param mode the mode

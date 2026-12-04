@@ -5,11 +5,13 @@
 
 Accepted. Superseded in part by ADR `core-role/007`: the adapter now exists, it offers its items through the task protocol's
 port and runs them through the runtime's supervisor, and a role grading records the judge instrument check's result instead
-of refusing `judge_unchecked`.
+of refusing `judge_unchecked`. Superseded in the part `core-role/008` decides: the check gates the grading, so a current
+non-passing or verdict-less check refuses it with `judge_unfit` and no `judge_check` result is written.
 
 == Date
 
-2026-10-26
+2026-10-26; amended 2026-12-04 (PLAN-V2-262: the Status points to `core-role/008`, which makes the judge check gate
+the grading and leave `judge_unchecked` to the conformance harness).
 
 == Context
 
@@ -41,6 +43,8 @@ harness and judge of the tests are implementations of the two ports.
   caller's domain and belongs in `workflow.model` (ADR `workflow-model/002`); `core.role` owns the record and its rules.
 * *Skip the judge instrument check until the worker runtime is wired.* Refused: the refusal `judge_unchecked` is a
   precondition of a grading, and the check is a pure function of the judge's answers, which a scripted judge provides.
+  `core-role/008` later makes a non-passing or verdict-less current check refuse the grading with `judge_unfit` and
+  leaves `judge_unchecked` to the conformance harness.
 
 == Consequences
 

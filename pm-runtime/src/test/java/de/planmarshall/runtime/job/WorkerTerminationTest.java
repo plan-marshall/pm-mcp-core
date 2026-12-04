@@ -19,6 +19,7 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -113,30 +114,28 @@ class WorkerTerminationTest {
     /**
      * The supervisor's reason, its end cause, the fate the forced end settles with and the recorded end reason are the
      * contract values of ADR runtime-worker/021: the record keeps the coarse end reason of the fate, and the row's
-     * reason is bound to the end cause it belongs to ({@link #reasonNamesTheCause}).
+     * reason is bound to the end cause it belongs to ({@link #ownerOf}).
      */
-    @ParameterizedTest(name = "{0} is forced as {1}, settles {2} and records {3}")
+    @ParameterizedTest(name = "{0} belongs to {1}, is forced as {2} and records {3}")
     @CsvSource({
-            "idle_recycle, recycle, cancelled, withdrawn",
-            "silence, lost, cancelled, withdrawn",
-            "ack_missed, lost, cancelled, withdrawn",
-            "off_track, off_track, cancelled, withdrawn"
+            "idle_recycle, RECYCLE, cancelled, withdrawn",
+            "silence, LOST, cancelled, withdrawn",
+            "ack_missed, LOST, cancelled, withdrawn",
+            "off_track, OFF_TRACK, cancelled, withdrawn"
     })
     @DisplayName("contract values: a forced end records the coarse end reason of its fate")
     void aForcedEndRecordsTheCoarseMappingOfItsFate(String reason, String cause, String fate, String endReason) {
-        var endCause = Arrays.stream(EndCause.values()).filter(value -> value.wireName().equals(cause)).findFirst()
-                .orElseThrow();
+        var endCause = ownerOf(reason);
         var forced = OutcomeDerivation.derive(JobEvidence.ProcessEnded.builder().kind(JobId.Kind.LLM)
                 .termination(JobEvidence.Termination.SUPERVISOR_END).waitStatus(new JobEvidence.Signalled("SIGTERM"))
                 .log(JobEvidence.LogState.READABLE).parse(JobEvidence.ParseResult.NOTHING)
                 .declaredExitCodes(Set.of()).exitReliable(true).build());
 
         var terminal = WorkerTermination.terminal(worker(WorkerState.RoleClass.WRITER, CONNECTED_AT),
-                settled(forced.fate()));
+                settled(JobRecord.Fate.valueOf(fate.toUpperCase(Locale.ROOT))));
 
         assertAll(reason,
-                () -> assertTrue(reasonNamesTheCause(reason, endCause),
-                        "the supervisor's reason belongs to its end cause"),
+                () -> assertEquals(EndCause.valueOf(cause), endCause, "the reason belongs to the named end cause"),
                 () -> assertEquals(JobRunner.CancelCause.SUPERVISOR_END, endCause.cancelCause(),
                         "the reason's end reaches the runner as its end"),
                 () -> assertEquals(fate, forced.fate().wireName(), "the supervisor's forced end settles the fate"),
@@ -146,13 +145,16 @@ class WorkerTerminationTest {
 
     /**
      * @param reason the supervisor's reason
-     * @param cause  the end cause the reason belongs to
-     * @return whether the reason is the cause's own name, the end reason's, or a loss that ends through it
+     * @return the end cause whose production wire names own the reason
      */
-    private static boolean reasonNamesTheCause(String reason, EndCause cause) {
-        return cause.wireName().equals(reason) || cause.endReason().wireName().equals(reason)
-                || Arrays.stream(LossReason.values())
-                .anyMatch(loss -> cause == EndCause.LOST && loss.wireName().equals(reason));
+    private static EndCause ownerOf(String reason) {
+        return Arrays.stream(EndCause.values())
+                .filter(cause -> cause.wireName().equals(reason)
+                        || cause.endReason().wireName().equals(reason)
+                        || cause == EndCause.LOST && Arrays.stream(LossReason.values())
+                        .anyMatch(loss -> loss.wireName().equals(reason)))
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("no end cause owns the reason: " + reason));
     }
 
     private static WorkerState.EndReason expected(JobRecord.Fate fate) {

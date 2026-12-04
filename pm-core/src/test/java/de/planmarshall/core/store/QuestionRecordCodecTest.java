@@ -321,10 +321,24 @@ class QuestionRecordCodecTest {
     @DisplayName("refuses a stored question line of the removed class init, naming the class (wire contract)")
     void removedQuestionClassInit() {
         var members = askedMembers();
+        members.remove("plan_task_id");
         members.put("class", "\"init\"");
 
         var refusal = assertRefused(members);
 
         assertTrue(refusal.getMessage().contains("init"), "the refusal should name the removed class");
+    }
+
+    @Test
+    @DisplayName("reads the same line with the class review, which needs no plan task (wire contract)")
+    void anotherClassWithoutPlanTaskReads() {
+        var members = askedMembers();
+        members.remove("plan_task_id");
+        members.put("class", "\"review\"");
+
+        var question = QuestionRecordCodec.read(FILE, document(members));
+
+        assertEquals(QuestionClass.REVIEW, question.questionClass(),
+                "the review class should read without a plan task");
     }
 }
