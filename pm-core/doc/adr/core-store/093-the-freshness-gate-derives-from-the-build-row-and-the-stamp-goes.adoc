@@ -1,0 +1,76 @@
+= ADR 093: The Freshness Gate Derives from the Build Row, and the Freshness Stamp Goes
+:nofooter:
+
+== Status
+
+Accepted. Supersedes link:089-the-freshness-reconcile-stamp-is-typed-through-the-status-codec.adoc[ADR 089].
+
+== Date
+
+2026-12-04
+
+== Context
+
+The `build` row of `change-ledger.jsonl` recorded a gate and an outcome but not what a freshness gate needs to decide
+whether the tree changed since the build in a way a build can see. Two members stood in its place, `criterion` and
+`red_tests`, and neither carried what the gate reads: `criterion` named a fix proof's criterion, and `red_tests` listed
+test files by an opaque `blob` with no digest of the plan's own diff. The freshness rule stated in the corpus review of
+2026-11-24 derives the build-neutral delta from the build row's `head`: the paths of `git diff --name-only <head>..HEAD`,
+the paths dirty now and the paths dirty at the build (Phase Workflows § Finalize Commit Instrumentation, item 3). The
+`freshness_reconcile` status member and its typed carrier `FreshnessReconcile` (ADR 089) were the earlier answer to the
+same need; their rule is superseded, no writer or reader is wired, and they duplicate a derivation the gate now takes
+from the ledger.
+
+== Decision
+
+The build row records, beside its `worktree_sha`, what the gate derives from:
+
+* `head` — the commit the build ran at (40-digit digest), or `null` for another kind;
+* `dirty_paths` — the worktree paths that were dirty when the build ran, empty for a clean worktree or another kind;
+* `test_files` — every test file the plan changed against `base_ref`, each a `path` with its `diff_digest`, the SHA-256
+  of the plan's own diff of that file;
+* `failed_tests` — the identities of the failed tests of the parsed result.
+
+The members are build-only by description, like `expect` and `expect_result` before them; the schema adds no
+`kind == build` conditional, as the existing build-only members carry none. `ChangeLedgerRecord` gains the four
+components and a nested `TestFile(path, diffDigest)`, and `ChangeLedgerCodec` writes and reads them once; the members
+the freedom of the build row cost — `criterion` and `red_tests` — are deleted, and the strict reader refuses a stored
+row that still carries either, naming the member. The parity test becomes an exact member match.
+
+`freshness_reconcile` is removed from `status.schema.json`, `WorkflowStatus`, `WorkflowStatusCodec` and the package
+documentation, and `FreshnessReconcile` with its test is deleted. The freshness gate derives from the latest succeeded
+build row and records nothing of its own.
+
+The format version stays `1`; both shapes change in place, with no reader for an older version (R13).
+
+== Alternatives Considered
+
+1. *Keep `criterion` and `red_tests` beside the new members.*
+   _Rejected_: `criterion` is the intent record's, not the build's, and `red_tests` carries an opaque `blob`; keeping
+   either leaves two spellings of the same facts and a reader that must choose.
+2. *Keep the `freshness_reconcile` stamp as the record of the delta.*
+   _Rejected_: the derivation is deterministic from the build row's `head`, `dirty_paths` and `test_files`, so a second
+   record can only disagree with it; the stamp had no writer and no reader.
+3. *A `kind == build` conditional for the new members.*
+   _Rejected_: the existing build-only members carry description-only rules, and a conditional would refuse the rows a
+   reader already tolerates without deciding anything the gate uses.
+
+== Consequences
+
+* A gate decides freshness from a measurement (the build row) rather than a stamp a writer must keep in step.
+* A stored build row that still carries `criterion` or `red_tests` is refused whole, naming the member; there is no
+  tolerant reader and no migration.
+* `doc/Traceability.adoc` no longer lists the `freshness_reconcile` carrier or its test, and ADR 089 is superseded.
+* The owner of the writer (the job runner side) and of the gate's derivation (`build-parsers-and-gate-honesty`) is not
+  this decision: this record and its codec are delivered here, the writer and the derivation elsewhere.
+
+== Source
+
+* Operator decision of 2026-11-28 (the wire names `dirty_paths`, `test_files[{path, diff_digest}]` and `failed_tests[]`
+  fixed at this plan's outline; PLAN-V2-55 stays parked and this plan goes first)
+* link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc#_change_ledger_record_change_ledger_jsonl[Store Schemas § Change Ledger Record]
+* link:../../../../doc/specification/phase-workflows/09-sanity-check.adoc#sanity-step-fix-proof[Phase Workflows Specification, Sanity Check, `fix-proof`]
+* `pm-core/src/main/java/de/planmarshall/core/store/ChangeLedgerRecord.java`,
+  `pm-core/src/main/java/de/planmarshall/core/store/ChangeLedgerCodec.java`,
+  `pm-core/src/main/resources/de/planmarshall/core/store/change-ledger-record.schema.json`,
+  `pm-core/src/main/resources/de/planmarshall/core/store/status.schema.json`

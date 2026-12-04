@@ -3,7 +3,7 @@
 
 == Status
 
-Accepted
+Accepted. Superseded by link:093-the-freshness-gate-derives-from-the-build-row-and-the-stamp-goes.adoc[ADR 093].
 
 == Date
 
