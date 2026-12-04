@@ -272,7 +272,7 @@ class UnitGraphCycleScaleTest {
         var result = assertTimeoutPreemptively(LIMIT, () -> validator.verify(unit),
                 "the verification stops inside the limit");
 
-        // The message is the contract of the refusal (ADR workflow-verify 041).
+        // The message is the contract of the refusal (ADR workflow-verify 045).
         var refusals = result.violations().stream()
                 .filter(violation -> violation.rule() == VerificationRule.CYCLE_AWAITED_EVENT).toList();
         assertEquals(1, refusals.size(), "Rule 11 reports the unit once");

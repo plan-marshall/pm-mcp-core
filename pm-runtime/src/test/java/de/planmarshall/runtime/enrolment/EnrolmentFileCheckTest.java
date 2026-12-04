@@ -237,13 +237,13 @@ class EnrolmentFileCheckTest {
                     () -> assertFalse(snapshot.isAbsent(), "a refused link is not an absent one"));
         }
 
-        @ParameterizedTest(name = "mode {0}, expected owner {1}")
-        @CsvSource({"rw-r--r--, ", "rwx------, ", "rw-------, someone-else"})
+        @ParameterizedTest(name = "mode {0}, foreign owner {1}")
+        @CsvSource({"rw-r--r--, false", "rwx------, false", "rw-------, true"})
         @DisplayName("a broader mode or a foreign owner is refused with the reason of the violation")
-        void aBroaderModeOrAForeignOwnerIsRefusedWithTheReasonOfViolation(String permissions, String owner)
+        void aBroaderModeOrAForeignOwnerIsRefusedWithTheReasonOfViolation(String permissions, boolean foreignOwner)
                 throws Exception {
             mode(permissions);
-            var ownerCheck = new EnrolmentFileCheck(owner == null ? USER : owner);
+            var ownerCheck = new EnrolmentFileCheck(foreignOwner ? foreignUser : USER);
             var expected = ownerCheck.violation(file).orElseThrow();
 
             var snapshot = ownerCheck.snapshot(file);

@@ -15,26 +15,36 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.workflow.ast.InputType;
 
 /**
  * The registry of the closed configuration: its map key and the key of the value it holds are one, so {@code find} and
  * {@code contains} never disagree with the value's own key.
  */
+@EnableGeneratorController
 @DisplayName("The configuration key registry")
 class ConfigKeyRegistryTest {
+
+    /** @return a dotted configuration key whose segments are generated, as the registry stores arbitrary keys */
+    private static String key() {
+        return "project." + Generators.letterStrings(1, 8).next().toLowerCase(Locale.ROOT);
+    }
 
     @Test
     @DisplayName("refuses a map whose key differs from the key of its value")
     void refusesAMismatchedMapKey() {
-        var value = new ConfigKeyRegistry.ConfigKey("project.mode", null, false);
-        var mismatched = Map.of("project.other", value);
+        var key = key();
+        var value = new ConfigKeyRegistry.ConfigKey(key, null, false);
+        var mismatched = Map.of(key + "x", value);
 
         assertThrows(IllegalArgumentException.class, () -> new ConfigKeyRegistry(mismatched),
                 "the registry refuses a mismatched map key");
@@ -43,14 +53,15 @@ class ConfigKeyRegistryTest {
     @Test
     @DisplayName("of derives the keys from the values and refuses a duplicate")
     void ofDerivesTheKeys() {
-        var first = new ConfigKeyRegistry.ConfigKey("project.mode", null, false);
-        var second = new ConfigKeyRegistry.ConfigKey("project.mode", new InputType.Enumeration(List.of("a")), true);
+        var key = key();
+        var first = new ConfigKeyRegistry.ConfigKey(key, null, false);
+        var second = new ConfigKeyRegistry.ConfigKey(key, new InputType.Enumeration(List.of("a")), true);
         var duplicates = List.of(first, second);
         var registry = ConfigKeyRegistry.of(List.of(first));
 
         assertAll(
-                () -> assertTrue(registry.contains("project.mode"), "the key is registered by its value's key"),
-                () -> assertSame(first, registry.find("project.mode").orElseThrow(),
+                () -> assertTrue(registry.contains(key), "the key is registered by its value's key"),
+                () -> assertSame(first, registry.find(key).orElseThrow(),
                         "the value is found by its key"),
                 () -> assertThrows(IllegalArgumentException.class, () -> ConfigKeyRegistry.of(duplicates),
                         "a key registered twice is refused"));

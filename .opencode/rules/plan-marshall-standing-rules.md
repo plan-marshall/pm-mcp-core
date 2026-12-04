@@ -1,7 +1,7 @@
 # Plan Marshall standing rules (OpenCode bridge bridge-version: 1)
 
 source: CLAUDE.md
-source-sha256: ef205657d4522bba014d1dc40aa3db7c65637c04dd8d5d49ca80c92c3b82f5da
+source-sha256: 48651e3fa1402d803a1dda97ceb71eae20658833e6f072754d4aed489c23d5df
 
 <!-- Generated from CLAUDE.md; edit the baseline, not this file. -->
 
@@ -105,6 +105,10 @@ fakes there:
 - `pm-workflow:tests` and `pm-runtime:tests` — consumable by the assembly `plan-marshall-mcp` only, because neither
   may depend on the other and the rules forbid `pm-runtime` and the providers to depend on the engine.
 
+A consumer of `pm-runtime:tests` declares `de.cuioss.test:cui-test-generator` in its own test scope as well:
+`TestBases` draws the random suffix of its directory names from `Generators`, and a test scope is not inherited through
+a test JAR, so without the dependency `TestBases.create(String)` fails with a missing class.
+
 The two provider artifacts `pm-provider-ci:tests` and `pm-provider-git:tests` are the operator's decision of
 2026-11-06 (PLAN-V2-92): a provider module that needs a generator for its own type in two or more of its own test
 classes publishes it.
@@ -134,12 +138,14 @@ convention and the consumers of each artifact are recorded in
   R04 dependency (operator decision 2026-10-09), and in `pm-core`, for the shared routing helper of `pm-core:tests`, it
   is the operator's word of 2026-11-28. Their versions come from the parent POM; a module POM carries no version
   literal.
-- Never add a dependency or a plugin without asking the user first. The six above are the operator's answers — the
-  five of 2026-10-30 and the R04 dependency of 2026-10-09 — for the coding-skill conformance family (PLAN-V2-83 to
-  PLAN-V2-108); anything else still needs a decision.
-- `com.tngtech.archunit:archunit-junit5` (test) in `pm-runtime` and in `pm-core`: the architecture guards
-  `OutboundCallsArchTest` of `pm-runtime` and the `*ArchTest` classes of `pm-core`. The operator gave the word for it on
-  2026-10-29 (decision A1 of the spec of PLAN-V2-53); the version comes from the parent POM.
+- `com.tngtech.archunit:archunit-junit5` (test) in `pm-runtime` and in `pm-core`, the version from the parent POM. In
+  `pm-runtime` it carries the architecture guard `OutboundCallsArchTest`, for which the operator gave the word on
+  2026-10-29 (decision A1 of the spec of PLAN-V2-53; ADR `doc/adr/023`). `pm-core` has carried it for its `*ArchTest`
+  classes since #31 (2026-10-11), before that word; that is a fact of the build, not an authorisation.
+- Never add a dependency or a plugin without asking the user first. The six coding-skill dependencies above are the
+  operator's answers — the five of 2026-10-30 and the R04 dependency of 2026-10-09 — for the coding-skill conformance
+  family (PLAN-V2-83 to PLAN-V2-108), and ArchUnit's word is the one of 2026-10-29 its bullet names; anything else
+  still needs a decision.
 - Pre-1.0: no deprecation cycles, no backward-compatibility shims.
 
 ## Dependency Rules (enforced by the build)
@@ -206,7 +212,8 @@ them with a fixture project below `src/guard-controls`:
   module's artifact.
 - A class with a hand-written `equals`/`hashCode` (not a record or an enum) has a contract test through
   `ShouldHandleObjectContracts` (`cui-test-value-objects`).
-- Every assertion carries a message of 20 to 60 characters that says what is checked (`junit-core`).
+- Every assertion carries a message of 20 to 60 characters that says what is checked (`junit-core`). The heading of
+  an `assertAll` is exempt: it labels a group whose assertions carry their own messages (ADR `doc/adr/012`).
 - Every `LogRecord` a class logs is asserted by its constant with `LogAsserts` (`@EnableTestLogger`); no hand-made
   log handler.
 - HTTP tests use `@EnableMockWebServer` with `@MockResponseConfig` or `@ModuleDispatcher` and an injected

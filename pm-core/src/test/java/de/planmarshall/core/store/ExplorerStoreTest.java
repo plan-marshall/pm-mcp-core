@@ -13,6 +13,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.time.temporal.ChronoUnit.DAYS;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -255,10 +256,31 @@ class ExplorerStoreTest {
     }
 
     @Test
-    @DisplayName("Should refuse an empty enrolled set that would wipe every favourite")
-    void refusesAnEmptyEnrolledSet() {
-        assertThrows(IllegalArgumentException.class, () -> store.setFavourites(List.of(), Set.of(), 0),
-                "an empty enrolled set is refused");
+    @DisplayName("Should refuse an empty enrolled set beside a favourite and write the deliberate prune")
+    void refusesAnEmptyEnrolledSetBesideAFavourite() {
+        var favourite = id();
+        var favourites = List.of(favourite);
+        var enrolled = Set.of(favourite);
+        var noneEnrolled = Set.<String>of();
+        var noFavourites = List.<String>of();
+        store.setFavourites(favourites, enrolled, 0);
+        store.recordActivity(favourite, enrolled, 1);
+        var revision = store.read().revision();
+
+        var refused = assertThrows(IllegalArgumentException.class,
+                () -> store.setFavourites(favourites, noneEnrolled, revision),
+                "an empty enrolled set beside a favourite is refused");
+        assertAll(
+                () -> assertEquals("An empty enrolled set is refused beside a favourite: it would drop every favourite"
+                        + " and act", refused.getMessage(), "the refusal states what the call would drop"),
+                () -> assertEquals(favourites, store.read().favourites(), "the refused call leaves the favourite"),
+                () -> assertFalse(store.read().activity().isEmpty(), "the refused call leaves the act"));
+
+        store.setFavourites(noFavourites, noneEnrolled, revision);
+
+        assertAll(
+                () -> assertEquals(noFavourites, store.read().favourites(), "the deliberate prune drops every favourite"),
+                () -> assertTrue(store.read().activity().isEmpty(), "the deliberate prune drops every act"));
     }
 
     @Test
@@ -275,6 +297,23 @@ class ExplorerStoreTest {
                         "The most used project comes first"),
                 () -> assertEquals(List.of(recently, often), snapshot.recent(2),
                         "The most recent project comes first"));
+    }
+
+    @Test
+    @DisplayName("Should count the activity window back from the day it is read at")
+    void countsTheWindowBackFromTheReadDay() {
+        var inside = id();
+        var outside = id();
+        var today = LocalDate.parse("2026-12-03");
+        var snapshot = new ExplorerStore.Snapshot(List.of(), Map.of(
+                inside, new ExplorerStore.Activity(NOW, Map.of(today.minusDays(29).toString(), 1L)),
+                outside, new ExplorerStore.Activity(NOW, Map.of(today.minusDays(30).toString(), 5L))), 0);
+
+        assertAll(
+                () -> assertEquals(List.of(inside, outside), snapshot.mostUsed(2, today),
+                        "day 29 of the window is in and day 30 is out"),
+                () -> assertEquals(List.of(outside, inside), snapshot.mostUsed(2, today.minusDays(1)),
+                        "read one day earlier, the same acts swap sides"));
     }
 
     @Test
