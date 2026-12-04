@@ -326,11 +326,11 @@ public final class WorkerSupervisor implements GradingWorkers {
      * Starts one request of an admitted batch: claims the model slot, verifies and composes outside the registry
      * monitor, waits for the harness's turn, then spawns and registers.
      * <p>
-     * `register()` must not throw: it builds the generation from values the start already holds and writes it into the
-     * registry, so a throw would be a defect of this class, not a state the caller can handle. A throw after the spawn
-     * leaves the started worker running with its model slot held until its process ends, and registers no generation
-     * for it; the batch's settling {@code finally} records no {@code Started} outcome and therefore declines the probe
-     * the running worker owns.
+     * `register()` must not throw in a working environment: it reads the environment's clock for the start instant and
+     * the values the start already holds (the launch, the request, the job id and the lease), so a clock failure is the
+     * only runtime failure it can raise. A throw after the spawn leaves the started worker running with its model slot
+     * not released and registers no generation for it; the batch's settling {@code finally} records no {@code Started}
+     * outcome and therefore declines the probe the running worker owns.
      * <p>
      * The lease handoff before the spacing wait cannot leak the lease on an exception: {@link HarnessStartSpacing#awaitTurn}
      * declares only the checked {@link InterruptedException}, which {@link #awaitTurn} consumes and restores the flag
@@ -493,9 +493,9 @@ public final class WorkerSupervisor implements GradingWorkers {
     }
 
     /**
-     * Registers the started generation and logs it. The method must not throw (see {@link #startOne(WorkerStartRequest)}):
-     * it only builds the generation from the launch, the request and the job id the start already holds and puts it into
-     * the registry.
+     * Registers the started generation and logs it. In a working environment the method must not throw (see
+     * {@link #startOne(WorkerStartRequest)}): it reads the clock for the start instant and puts the generation built
+     * from the launch, the request and the job id the start already holds into the registry.
      *
      * @param role    the role the generation belongs to
      * @param request the request the generation was started for

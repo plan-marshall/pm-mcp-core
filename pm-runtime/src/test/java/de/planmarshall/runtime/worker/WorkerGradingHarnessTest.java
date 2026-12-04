@@ -602,19 +602,22 @@ class WorkerGradingHarnessTest {
     }
 
     @Test
-    @DisplayName("a choice carrying the enum separators is refused before a worker starts")
+    @DisplayName("a choice carrying the enum separators is refused before a checkout is taken")
     void aChoiceWithTheEnumSeparatorsIsRefused() {
         var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 1);
-        var harness = harness(role, ItemWorktrees.none());
+        ItemWorktrees worktrees = createMock(ItemWorktrees.class);
+        replay(worktrees);
+        var harness = harness(role, worktrees);
 
         var failure = assertThrows(IllegalArgumentException.class,
                 () -> harness.answer(offered(item(FIRST, null, List.of("clean", "defective]"), null),
-                        RoleForm.FRESH)),
+                        RoleForm.FRESH, Checkout.ITEM_COMMIT)),
                 "a choice with a separator cannot be the enum type");
 
         assertAll(
                 () -> assertTrue(failure.getMessage().contains("defective]"), "the refused choice is named"),
                 () -> assertTrue(fixture.starts.isEmpty(), "no worker starts for a refused answer type"));
+        verify(worktrees);
     }
 
     @Test

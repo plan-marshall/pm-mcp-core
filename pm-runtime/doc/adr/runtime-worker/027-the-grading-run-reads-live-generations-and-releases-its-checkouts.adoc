@@ -49,8 +49,9 @@ item's task, and when a warm worker is rotated or the run closes. The second ope
 longer a functional interface: `none()` becomes an anonymous implementation and the assembly implements both operations,
 so no implementation inherits a silent no-op that leaks every checkout. A release that throws is reported as
 `PM_RUNTIME-154` and never replaces the answer the item already gave, and a worktree the run released once is not
-released a second time unless a later `checkout` returns that same path: two items of one project commit are common, and
-each checkout the source takes is released on its own.
+released a second time unless a later `checkout` returns that same path: two fresh items of one project commit are
+common, and each such checkout is released on its own. A warm worker serves several items from one directory and
+releases that directory once, when it is rotated or the run closes.
 
 A writer-class graded worker of an origin-commit item starts in the plan-worktree form with the item's checkout as its
 working directory and the item id as its plan id, so the supervisor passes the checkout to the confinement as the

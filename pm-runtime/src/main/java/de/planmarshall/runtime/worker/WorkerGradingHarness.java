@@ -96,6 +96,8 @@ public final class WorkerGradingHarness implements GradingHarness {
     @Override
     public Optional<Result> answer(Offered offered) {
         Objects.requireNonNull(offered, "offered");
+        // The answer type is checked before any checkout is taken, so a refused item owes no release.
+        requireExpressibleAnswer(offered.item());
         var directory = directory(offered.checkout(), offered.item());
         if (directory.isEmpty()) {
             return Optional.empty();
@@ -104,6 +106,25 @@ public final class WorkerGradingHarness implements GradingHarness {
         return offered.form() == RoleForm.FRESH
                 ? fresh(offered, directory.get(), worktree)
                 : warm(offered, directory.get(), worktree);
+    }
+
+    /**
+     * Refuses an item whose closed answer cannot be expressed as the enum type, before any checkout is taken.
+     *
+     * @param item the item
+     * @throws IllegalArgumentException if a choice contains {@code |} or {@code ]}
+     */
+    private static void requireExpressibleAnswer(ImportedItem item) {
+        var choices = item.input().choices();
+        if (choices == null) {
+            return;
+        }
+        for (var choice : choices) {
+            if (choice.indexOf('|') >= 0 || choice.indexOf(']') >= 0) {
+                throw new IllegalArgumentException(
+                        "A choice must not contain the enum type's separators: '" + choice + "'");
+            }
+        }
     }
 
     /**
@@ -222,11 +243,12 @@ public final class WorkerGradingHarness implements GradingHarness {
     /**
      * Releases a worktree this run took for one item, so the checkout does not outlive the item it measured. A worktree
      * this run released before is not released again, so a rotation and the item that forced it never release one path
-     * twice; a path {@link ItemWorktrees#checkout(java.net.URI, String)} answered again for a later item is released
-     * again, because that checkout is a second one the source took. A release that fails is reported and never replaces
-     * the answer the item already gave: the run measured the item either way. The catch is the last resort for the port's
-     * implementation, which lives in the assembly and may fail any runtime way (Model Work § Grading; ADR
-     * {@code runtime-worker/027}).
+     * twice. Each checkout a run takes is released when the worker that used it is done: a fresh item's after its
+     * answer, a warm worker's when it is rotated or the run closes, and a warm worker that serves several items releases
+     * its one directory once. A path a later checkout answered again is released again, so a second fresh checkout of
+     * the same path is not skipped. A release that fails is reported and never replaces the answer the item already
+     * gave: the run measured the item either way. The catch is the last resort for the release port, whose implementation
+     * the assembly supplies and which may fail any runtime way (Model Work § Grading; ADR {@code runtime-worker/027}).
      *
      * @param worktree the worktree this run took; {@code null} when the item ran in the project checkout
      */
@@ -296,12 +318,12 @@ public final class WorkerGradingHarness implements GradingHarness {
      * released in a {@code finally}, also when the end itself fails, unless the run keeps it for the worker that replaces
      * it: a replacement starts in its own item's checkout, and a checkout that is the ended worker's own is handed over
      * instead of removed. A failed end is reported and never escapes the rotation; the catch is the last resort for the
-     * end port's implementation, which lives in the assembly and may fail any runtime way (Model Work § Grading; ADR
-     * {@code runtime-worker/027}).
+     * end path's collaborators, which may fail any runtime way, and a failed end never replaces the item's outcome
+     * (Model Work § Grading; ADR {@code runtime-worker/027}).
      *
      * @param retained the directory the replacement starts in; {@code null} when no replacement follows
      */
-    @SuppressWarnings("java:S112") // the end port is the assembly's; a failing end must not replace the outcome
+    @SuppressWarnings("java:S112") // the end path's collaborators may fail any runtime way; the outcome must survive
     private void rotate(@Nullable Path retained) {
         if (warm == null) {
             return;
@@ -417,14 +439,9 @@ public final class WorkerGradingHarness implements GradingHarness {
      * @throws IllegalArgumentException if a choice contains {@code |} or {@code ]}
      */
     private static LinkParameter answerParameter(ImportedItem item) {
+        requireExpressibleAnswer(item);
         var choices = item.input().choices();
         if (choices != null && !choices.isEmpty()) {
-            for (var choice : choices) {
-                if (choice.indexOf('|') >= 0 || choice.indexOf(']') >= 0) {
-                    throw new IllegalArgumentException(
-                            "A choice must not contain the enum type's separators: '" + choice + "'");
-                }
-            }
             return new LinkParameter(ANSWER_PARAMETER, "enum[" + String.join("|", choices) + "]", null);
         }
         var schema = item.input().answerSchema();

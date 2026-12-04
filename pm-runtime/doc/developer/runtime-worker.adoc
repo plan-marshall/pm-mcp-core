@@ -112,9 +112,10 @@ The registration fixes the generation's facts, its `STARTING` lifecycle, its job
 life, uses the budget key `worker:<role>` with the role's floor budget, and logs `WORKER_GENERATION_STARTED` exactly
 once. `WorkerSupervisor.replaced(WorkerGeneration)` publishes a successor snapshot so the next decision sees the new
 lifecycle and terminal state; `generation(id)` and `generations()` read the registry in start order. The registration
-must not throw: it builds the generation from values the start already holds. A throw after the spawn leaves the started
-worker running with its slot held until its process ends and registers no generation, and the settling `finally` then
-declines the probe the running worker owns (ADR `runtime-worker/024`).
+must not throw in a working environment: it reads the clock for the start instant and builds the generation from values
+the start already holds. A throw after the spawn leaves the started worker running with its slot not released and
+registers no generation, and the settling `finally` then declines the probe the running worker owns (ADR
+`runtime-worker/024`).
 
 Starts of one supervisor are serialized by the supervisor's private start lock, so two concurrent callers never start
 the role's workers beyond its count. The registry's monitor is held only for the admission, the launch's preparation,
@@ -349,8 +350,8 @@ lock, so the pending worker's first call reaches the registry while another star
 (ADR `runtime-worker/024`). The instance travels in `SupervisorEnvironment`, so the assembly supplies the one shared
 by every supervisor. Its clock is injectable: the package-private constructor takes a `LongSupplier` of nanoseconds, so
 a test advances time instead of waiting against the real bound, while the production constructors keep
-`System::nanoTime`; an interrupted wait proceeds at once, so the started worker owns no turn and the next start is not
-spaced behind it.
+`System::nanoTime`; the bound is measured from the instant the current owner took the turn. An interrupted wait proceeds
+at once, so the started worker owns no turn and the next start is not spaced behind it.
 
 The guard and the spacing are part of the supervisor's start ownership (ADR 001).
 

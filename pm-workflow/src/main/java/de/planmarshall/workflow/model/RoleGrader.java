@@ -180,10 +180,10 @@ public final class RoleGrader {
     }
 
     /**
-     * Ends the workers the run still holds. The close is the harness port's, implemented in the assembly: a failure of
-     * it is reported and never replaces the outcome the run is about to write, or masks the refusal that ended the run.
+     * Ends the workers the run still holds. The close is the harness port's, so an implementation that throws is
+     * reported and never replaces the outcome the run is about to write, or masks the refusal that ended the run.
      */
-    @SuppressWarnings("java:S112") // the close port is the assembly's; a failing close must not replace the outcome
+    @SuppressWarnings("java:S112") // the harness port may throw; a failed close must not replace the outcome
     private void closeHarness() {
         try {
             harness.close();
