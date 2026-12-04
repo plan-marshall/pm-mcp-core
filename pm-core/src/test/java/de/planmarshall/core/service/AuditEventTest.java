@@ -42,7 +42,7 @@ class AuditEventTest {
     private static final String JOB_ID = "b-" + Generators.strings("0123456789abcdef", 16, 16).next();
     private static final String QUEUE_TASK_ID = "qt-" + Generators.strings("0123456789abcdef", 16, 16).next();
     private static final String GENERATION_ID = Generators.strings("0123456789abcdef", 16, 16).next();
-    /** Fixture: a fixture state name, not a contract value; any state that awaits no event serves. */
+    /** Fixture: a fixture state name, not a contract value. */
     private static final String STATE = "execute.review";
 
     @Test

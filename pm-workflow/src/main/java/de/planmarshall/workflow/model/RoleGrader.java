@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
+import de.cuioss.tools.logging.CuiLogger;
 import de.planmarshall.core.profile.JsonNode;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.role.corpus.ImportResult;
@@ -44,6 +45,7 @@ import de.planmarshall.core.role.qualification.RoleTopics;
 import de.planmarshall.core.role.qualification.Scoring;
 import de.planmarshall.core.role.qualification.TokenTotal;
 import de.planmarshall.core.role.qualification.Topic;
+import de.planmarshall.workflow.log.WorkflowLogMessages.WARN;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -70,6 +72,8 @@ import org.jspecify.annotations.Nullable;
  * @since 0.1
  */
 public final class RoleGrader {
+
+    private static final CuiLogger LOGGER = new CuiLogger(RoleGrader.class);
 
     private final GradingHarness harness;
     private final JudgeScorer scorer;
@@ -156,8 +160,10 @@ public final class RoleGrader {
                 results.addAll(formResults);
             }
         } finally {
-            // The warm worker the run still holds is ended with the run, so no worker of it outlives the grading.
-            harness.close();
+            // The warm worker the run still holds is ended with the run, so no worker of it outlives the grading. The
+            // close is the harness port's; an implementation that throws is reported and never replaces the grading
+            // outcome the run is about to write (Model Work § Grading; ADR core-role/009).
+            closeHarness();
         }
         var entry = QualificationRecord.builder().role(name).qualificationDigest(role.qualificationDigest())
                 .configuration(GradedConfiguration.of(role)).corpusRevision(plan.corpusRevision())
@@ -170,6 +176,20 @@ public final class RoleGrader {
 
     private List<RoleForm> forms(GradingPlan plan) {
         return plan.role().zeroTool() ? List.of(RoleForm.FRESH) : List.of(RoleForm.FRESH, RoleForm.WARM);
+    }
+
+    /**
+     * Ends the workers the run still holds. The close is the harness port's, so an implementation that throws is
+     * reported and never replaces the outcome the run is about to write.
+     */
+    @SuppressWarnings("java:S1181") // the harness port may throw; a failed close must not replace the outcome
+    private void closeHarness() {
+        try {
+            harness.close();
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
+        } catch (RuntimeException failure) {
+            LOGGER.warn(failure, WARN.GRADING_HARNESS_CLOSE_FAILED, failure.getMessage());
+        }
     }
 
     /**

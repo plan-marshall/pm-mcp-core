@@ -23,9 +23,12 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -41,9 +44,10 @@ import de.planmarshall.core.role.RoleForm;
  * on the spacing while it holds the supervisor's monitor, a release must belong to the start that owns the turn, and
  * each of the three release sites must release the turn it owns.
  * <p>
- * No test sleeps. Latches order the two threads of the monitor scenario, and the bound is short so a missed release
- * shows as the wait of the next start rather than as a passed assertion; the bound of a scenario that asserts a release
- * is long, so only a release can let the next start through in the asserted window.
+ * No test sleeps and no test compares an elapsed time with the bound. The spacing reads an injected nanosecond clock,
+ * which a scenario advances to hand the turn over, and latches order the two threads of a scenario; a start that must
+ * proceed after a release is run in a thread and awaited by a latch, so a missing release shows up as the await that
+ * does not return.
  * <p>
  * The failure detail is generated; the harness client id, the role and the profile are the fixture's contracts.
  */
@@ -56,14 +60,26 @@ class StartSpacingInterleavingTest {
     private static final SupervisorEnvironment.EligibilityGate OPEN_GATE =
             SupervisorEnvironment.EligibilityGate.open();
 
-    /** The bound of a scenario that asserts a release: long enough that only a release lets a start through. */
+    /** The bound of every scenario; a scenario advances the injected clock past it instead of waiting for it. */
     private static final Duration LONG_BOUND = Duration.ofSeconds(5);
 
-    /** The bound of a scenario that asserts a wait: short enough to keep the test fast, long enough to observe. */
-    private static final Duration SHORT_BOUND = Duration.ofMillis(300);
+    /** How long a latch waits for a start that a release must have let through. */
+    private static final long RELEASE_WAIT_MILLIS = 500;
+
+    /** How long a latch waits to show that a start is still held. */
+    private static final long HELD_WAIT_MILLIS = 200;
 
     @TempDir
     Path base;
+
+    /** The nanoseconds the spacing reads; a scenario advances this clock instead of waiting a real bound. */
+    private final AtomicLong nanos = new AtomicLong();
+
+    /** Signals that a start reached the spacing and captured its deadline, before a scenario advances the clock. */
+    private volatile CountDownLatch awaitingEntry = new CountDownLatch(0);
+
+    /** The starts this scenario still has in flight, stopped after the test. */
+    private final List<Thread> startedThreads = new CopyOnWriteArrayList<>();
 
     private SupervisorTestFixture fixture;
 
@@ -75,11 +91,19 @@ class StartSpacingInterleavingTest {
         failure = Generators.letterStrings(3, 40).next();
     }
 
+    @AfterEach
+    void stopStartedThreads() throws InterruptedException {
+        for (var thread : startedThreads) {
+            thread.interrupt();
+            thread.join(RELEASE_WAIT_MILLIS);
+        }
+    }
+
     @Test
     @DisplayName("a start waits outside the supervisor monitor, so the pending worker's first call releases it")
     void aStartWaitsOutsideTheSupervisorMonitor() throws Exception {
         var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 2);
-        var supervisor = supervisor(LONG_BOUND);
+        var supervisor = supervisor();
         var calls = calls(supervisor);
         var first = started(supervisor.start(List.of(fixture.freshRequest(role))).getFirst());
 
@@ -90,8 +114,8 @@ class StartSpacingInterleavingTest {
             secondStarted.countDown();
         }, "second-start");
         waitingStart.start();
-        var reachedTheClaim = fixture.claims.await(2, TimeUnit.SECONDS);
-        var finishedBeforeTheCall = secondStarted.await(200, TimeUnit.MILLISECONDS);
+        var reachedTheClaim = fixture.claims.await(RELEASE_WAIT_MILLIS, TimeUnit.MILLISECONDS);
+        var finishedBeforeTheCall = secondStarted.await(HELD_WAIT_MILLIS, TimeUnit.MILLISECONDS);
         var firstCallReturned = new CountDownLatch(1);
         var firstCall = new Thread(() -> {
             calls.callHeartbeat(first.generationId(), fixture.clock.instant());
@@ -103,62 +127,78 @@ class StartSpacingInterleavingTest {
             assertAll(
                     () -> assertTrue(reachedTheClaim, "the waiting start claims its slot first"),
                     () -> assertFalse(finishedBeforeTheCall, "the turn still holds the waiting start"),
-                    () -> assertTrue(firstCallReturned.await(2, TimeUnit.SECONDS),
+                    () -> assertTrue(firstCallReturned.await(RELEASE_WAIT_MILLIS, TimeUnit.MILLISECONDS),
                             "the first call completes while a start waits"),
-                    () -> assertTrue(secondStarted.await(2, TimeUnit.SECONDS),
+                    () -> assertTrue(secondStarted.await(RELEASE_WAIT_MILLIS, TimeUnit.MILLISECONDS),
                             "the first call releases the waiting start"),
                     () -> assertEquals(2, fixture.starts.size(), "both starts spawn a worker"));
         } finally {
-            waitingStart.join(LONG_BOUND.toMillis());
-            firstCall.join(LONG_BOUND.toMillis());
+            waitingStart.join(RELEASE_WAIT_MILLIS);
+            firstCall.join(RELEASE_WAIT_MILLIS);
         }
     }
 
     @Test
     @DisplayName("the end of a generation that is not the pending owner releases nothing")
-    void anEndOfANonOwnerReleasesNothing() {
+    void anEndOfANonOwnerReleasesNothing() throws Exception {
         var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 4);
-        var environment = environment(SHORT_BOUND);
-        var supervisor = new WorkerSupervisor(environment);
+        var supervisor = supervisor();
         var calls = calls(supervisor);
-        var ending = ending(environment);
+        var ending = ending(supervisor.environment());
         var first = started(supervisor.start(List.of(fixture.freshRequest(role))).getFirst());
         calls.callHeartbeat(first.generationId(), fixture.clock.instant());
-
         started(supervisor.start(List.of(fixture.freshRequest(role))).getFirst());
         ending.end(first, EndCause.RECYCLE);
-        var startedAt = System.nanoTime();
-        var third = started(supervisor.start(List.of(fixture.freshRequest(role))).getFirst());
-        var waited = Duration.ofNanos(System.nanoTime() - startedAt);
-        ending.end(third, EndCause.RECYCLE);
-        var waitedAfterTheOwnerEnd = waitedToStart(supervisor, role);
+
+        awaitingEntry = new CountDownLatch(1);
+        var third = startInThread(supervisor, role);
+        assertTrue(awaitingEntry.await(RELEASE_WAIT_MILLIS, TimeUnit.MILLISECONDS),
+                "the third start reached the spacing");
+        var held = !third.finishedWithin(HELD_WAIT_MILLIS);
+        advance(LONG_BOUND.plusSeconds(1));
+        var finishedAfterTheBound = third.finishedWithin(RELEASE_WAIT_MILLIS);
+        ending.end(third.generation(), EndCause.RECYCLE);
+        awaitingEntry = new CountDownLatch(1);
+        var fourth = startInThread(supervisor, role);
+        assertTrue(awaitingEntry.await(RELEASE_WAIT_MILLIS, TimeUnit.MILLISECONDS),
+                "the fourth start reached the spacing");
+        var ownerEndReleased = fourth.finishedWithin(RELEASE_WAIT_MILLIS);
 
         assertAll(
-                () -> assertTrue(waited.compareTo(Duration.ofMillis(200)) >= 0,
-                        "a non-owner's end releases nothing"),
-                () -> assertTrue(waitedAfterTheOwnerEnd.compareTo(Duration.ofMillis(150)) < 0,
-                        "the owner's own end releases at once"),
+                () -> assertTrue(held, "a non-owner's end releases nothing"),
+                () -> assertTrue(finishedAfterTheBound, "past the bound the next start takes the turn"),
+                () -> assertTrue(ownerEndReleased, "the owner's own end releases at once"),
                 () -> assertEquals(4, fixture.starts.size(), "each start of the scenario spawns a worker"));
     }
 
     @Test
-    @DisplayName("after the bound the next start owns the turn and the former owner's late end releases nothing")
-    void theBoundHandsTheTurnToTheNextStart() {
+    @DisplayName("past the bound the next start takes the turn and the former owner's late end releases nothing")
+    void theBoundHandsTheTurnToTheNextStart() throws Exception {
         var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 3);
-        var environment = environment(SHORT_BOUND);
-        var supervisor = new WorkerSupervisor(environment);
-        var ending = ending(environment);
+        var supervisor = supervisor();
+        var ending = ending(supervisor.environment());
         var first = started(supervisor.start(List.of(fixture.freshRequest(role))).getFirst());
-
-        var waitedAtTheBound = waitedToStart(supervisor, role);
+        awaitingEntry = new CountDownLatch(1);
+        var second = startInThread(supervisor, role);
+        assertTrue(awaitingEntry.await(RELEASE_WAIT_MILLIS, TimeUnit.MILLISECONDS),
+                "the second start reached the spacing");
+        var held = !second.finishedWithin(HELD_WAIT_MILLIS);
+        advance(LONG_BOUND.plusSeconds(1));
+        var finishedAtTheBound = second.finishedWithin(RELEASE_WAIT_MILLIS);
         ending.end(first, EndCause.RECYCLE);
-        var waitedAfterTheLateEnd = waitedToStart(supervisor, role);
+        awaitingEntry = new CountDownLatch(1);
+        var third = startInThread(supervisor, role);
+        assertTrue(awaitingEntry.await(RELEASE_WAIT_MILLIS, TimeUnit.MILLISECONDS),
+                "the third start reached the spacing");
+        var lateEndReleasedNothing = !third.finishedWithin(HELD_WAIT_MILLIS);
+        advance(LONG_BOUND.plusSeconds(1));
+        var thirdFinished = third.finishedWithin(RELEASE_WAIT_MILLIS);
 
         assertAll(
-                () -> assertTrue(waitedAtTheBound.compareTo(Duration.ofMillis(150)) >= 0,
-                        "the next start waits its bound for the turn"),
-                () -> assertTrue(waitedAfterTheLateEnd.compareTo(Duration.ofMillis(200)) >= 0,
-                        "the former owner's late end releases nothing"),
+                () -> assertTrue(held, "the next start waits its bound for the turn"),
+                () -> assertTrue(finishedAtTheBound, "past the bound the next start takes the turn"),
+                () -> assertTrue(lateEndReleasedNothing, "the former owner's late end releases nothing"),
+                () -> assertTrue(thirdFinished, "past the second bound the third start takes the turn"),
                 () -> assertEquals(3, fixture.starts.size(), "each start of the scenario spawns a worker"));
     }
 
@@ -166,19 +206,18 @@ class StartSpacingInterleavingTest {
     @DisplayName("a start prepared while the drain begins registers nothing")
     void aStartPreparedWhileTheDrainBeginsRegistersNothing() throws Exception {
         var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 2);
-        var environment = environment(LONG_BOUND);
-        var supervisor = new WorkerSupervisor(environment);
-        var ending = ending(environment);
+        var supervisor = supervisor();
+        var ending = ending(supervisor.environment());
         var first = started(supervisor.start(List.of(fixture.freshRequest(role))).getFirst());
         fixture.claims = new CountDownLatch(1);
         var waiting = new AtomicReference<List<WorkerSupervisor.StartOutcome>>();
         var second = new Thread(() -> waiting.set(supervisor.start(List.of(fixture.freshRequest(role)))),
                 "second-start");
         second.start();
-        var reachedTheClaim = fixture.claims.await(2, TimeUnit.SECONDS);
+        var reachedTheClaim = fixture.claims.await(RELEASE_WAIT_MILLIS, TimeUnit.MILLISECONDS);
         supervisor.stopAdmitting();
         ending.end(first, EndCause.RECYCLE);
-        second.join(LONG_BOUND.toMillis());
+        second.join(RELEASE_WAIT_MILLIS);
 
         assertAll(
                 () -> assertTrue(reachedTheClaim, "the waiting start claims its slot first"),
@@ -192,31 +231,30 @@ class StartSpacingInterleavingTest {
 
     @Test
     @DisplayName("the worker's first call releases the harness's turn")
-    void theFirstCallReleasesTheTurn() {
+    void theFirstCallReleasesTheTurn() throws Exception {
         var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 2);
-        var supervisor = supervisor(LONG_BOUND);
+        var supervisor = supervisor();
         var calls = calls(supervisor);
         var first = started(supervisor.start(List.of(fixture.freshRequest(role))).getFirst());
 
         calls.callHeartbeat(first.generationId(), fixture.clock.instant());
-        var waited = waitedToStart(supervisor, role);
+        var second = startInThread(supervisor, role);
 
-        assertTrue(waited.compareTo(Duration.ofMillis(500)) < 0, "the first call releases the turn at once");
+        assertTrue(second.finishedWithin(RELEASE_WAIT_MILLIS), "the first call releases the turn at once");
     }
 
     @Test
     @DisplayName("the end of the pending worker releases the harness's turn")
-    void theEndOfThePendingWorkerReleasesTheTurn() {
+    void theEndOfThePendingWorkerReleasesTheTurn() throws Exception {
         var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 2);
-        var environment = environment(LONG_BOUND);
-        var supervisor = new WorkerSupervisor(environment);
-        var ending = ending(environment);
+        var supervisor = supervisor();
+        var ending = ending(supervisor.environment());
         var first = started(supervisor.start(List.of(fixture.freshRequest(role))).getFirst());
 
         ending.end(first, EndCause.RECYCLE);
-        var waited = waitedToStart(supervisor, role);
+        var second = startInThread(supervisor, role);
 
-        assertTrue(waited.compareTo(Duration.ofMillis(500)) < 0, "the pending worker's end releases the turn");
+        assertTrue(second.finishedWithin(RELEASE_WAIT_MILLIS), "the pending worker's end releases the turn");
     }
 
     @Test
@@ -224,18 +262,18 @@ class StartSpacingInterleavingTest {
     void aRefusedStartReleasesTheTurn() {
         var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 2);
         fixture.refuseStart = true;
-        var supervisor = supervisor(LONG_BOUND);
-
+        var supervisor = supervisor();
         var refused = supervisor.start(List.of(fixture.freshRequest(role))).getFirst();
         fixture.refuseStart = false;
-        var waited = waitedToStart(supervisor, role);
+
+        var next = startInThread(supervisor, role);
 
         assertAll(
                 () -> assertEquals(WorkerStartRefusal.LAUNCH_REFUSED,
                         assertInstanceOf(WorkerSupervisor.StartOutcome.Declined.class, refused,
                                 "the runner's refusal declines the start").reason(),
                         "a refused runner declines the start"),
-                () -> assertTrue(waited.compareTo(Duration.ofMillis(500)) < 0,
+                () -> assertTrue(next.finishedWithin(RELEASE_WAIT_MILLIS),
                         "the refused start releases the turn at once"));
     }
 
@@ -244,41 +282,32 @@ class StartSpacingInterleavingTest {
     void aThrowingRunnerReleasesTheTurn() {
         var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 2);
         fixture.startFailure = new IllegalStateException(failure);
-        var supervisor = supervisor(SHORT_BOUND);
+        var supervisor = supervisor();
         var requests = List.of(fixture.freshRequest(role));
 
         var thrown = assertThrows(IllegalStateException.class, () -> supervisor.start(requests),
                 "a throwing runner propagates its failure");
         fixture.startFailure = null;
-        var waited = waitedToStart(supervisor, role);
+        var next = startInThread(supervisor, role);
 
         assertAll(
                 () -> assertEquals(failure, thrown.getMessage(), "the runner's own failure propagates"),
-                () -> assertTrue(waited.compareTo(Duration.ofMillis(200)) < 0,
+                () -> assertTrue(next.finishedWithin(RELEASE_WAIT_MILLIS),
                         "the throwing runner releases the turn"));
     }
 
-    /** @return a supervisor over the fixture environment with the given spacing bound */
-    private WorkerSupervisor supervisor(Duration bound) {
-        return new WorkerSupervisor(environment(bound));
-    }
-
-    /** @return the fixture environment with the given spacing bound */
-    private SupervisorEnvironment environment(Duration bound) {
-        fixture.spacing = new HarnessStartSpacing(bound);
-        return fixture.environment(OPEN_GUARD, OPEN_GATE);
+    /** @return a supervisor over the fixture environment with the test's injected clock and the spacing bound */
+    private WorkerSupervisor supervisor() {
+        fixture.spacing = new HarnessStartSpacing(LONG_BOUND, this::nanoTime);
+        return new WorkerSupervisor(fixture.environment(OPEN_GUARD, OPEN_GATE));
     }
 
     /** @return the calls of a supervisor, over the environment the supervisor holds */
     private SupervisorCalls calls(WorkerSupervisor supervisor) {
-        return calls(supervisor.environment(), supervisor);
-    }
-
-    private SupervisorCalls calls(SupervisorEnvironment environment, WorkerSupervisor supervisor) {
         var parameters = new WorkerParameters(true, 270, false, 600, 3, 300, false);
-        var ending = ending(environment);
-        var recycling = new WorkerRecycling(environment, ending, supervisor::generations, _ -> Optional.empty(),
-                fixture.tasks, parameters);
+        var ending = ending(supervisor.environment());
+        var recycling = new WorkerRecycling(supervisor.environment(), ending, supervisor::generations,
+                _ -> Optional.empty(), fixture.tasks, parameters);
         return new SupervisorCalls(supervisor, ending, recycling, parameters, _ -> RoleClass.WRITER);
     }
 
@@ -287,14 +316,73 @@ class StartSpacingInterleavingTest {
         });
     }
 
-    private Duration waitedToStart(WorkerSupervisor supervisor, EffectiveRole role) {
-        var startedAt = System.nanoTime();
-        started(supervisor.start(List.of(fixture.freshRequest(role))).getFirst());
-        return Duration.ofNanos(System.nanoTime() - startedAt);
+    /** @param duration the time the injected spacing clock moves forward */
+    private void advance(Duration duration) {
+        nanos.addAndGet(duration.toNanos());
     }
 
+    /**
+     * @return the spacing's nanosecond clock; the first read of a start counts down the entry latch the scenario set,
+     *         so the scenario advances the clock only after the start captured its deadline
+     */
+    private long nanoTime() {
+        var now = nanos.get();
+        awaitingEntry.countDown();
+        return now;
+    }
+
+    /**
+     * Starts one worker of the role in a thread, so a scenario can show that the spacing held it in place.
+     *
+     * @param supervisor the supervisor
+     * @param role       the role to start
+     * @return the handle a scenario awaits
+     */
+    private ThreadStart startInThread(WorkerSupervisor supervisor, EffectiveRole role) {
+        var handle = new ThreadStart();
+        handle.thread = new Thread(() -> {
+            handle.outcome = supervisor.start(List.of(fixture.freshRequest(role))).getFirst();
+            handle.finished.countDown();
+        }, "spaced-start");
+        startedThreads.add(handle.thread);
+        handle.thread.start();
+        return handle;
+    }
+
+    /**
+     * @param outcome the outcome a start answered
+     * @return the started generation
+     */
     private static WorkerGeneration started(WorkerSupervisor.StartOutcome outcome) {
         return assertInstanceOf(WorkerSupervisor.StartOutcome.Started.class, outcome,
                 "the start is answered with its generation").generation();
+    }
+
+    /** One start running in its own thread. */
+    private static final class ThreadStart {
+
+        private final CountDownLatch finished = new CountDownLatch(1);
+
+        private Thread thread;
+
+        private WorkerSupervisor.StartOutcome outcome;
+
+        /**
+         * @param millis how long to wait for the start to finish
+         * @return whether it finished within that time
+         * @throws InterruptedException if the wait is interrupted
+         */
+        private boolean finishedWithin(long millis) throws InterruptedException {
+            var done = finished.await(millis, TimeUnit.MILLISECONDS);
+            if (done) {
+                thread.join(RELEASE_WAIT_MILLIS);
+            }
+            return done;
+        }
+
+        /** @return the started generation the thread answered */
+        private WorkerGeneration generation() {
+            return started(outcome);
+        }
     }
 }

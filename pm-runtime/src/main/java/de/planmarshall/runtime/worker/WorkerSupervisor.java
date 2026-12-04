@@ -140,13 +140,15 @@ public final class WorkerSupervisor implements GradingWorkers {
      * @param requests the starts one caller asks for, all of one role
      * @return one outcome per request the role's bounds and the guard admitted, in request order; the requests beyond
      *         the role's count, and the requests left after the guard began to hold mid-batch, are not attempted and
-     *         have no outcome
+     *         have no outcome. A call that begins after the drain, and a call with no request, return an empty list.
      * @throws NullPointerException     if the list or an element is {@code null}
      * @throws IllegalArgumentException if the requests name different roles
      * @throws RuntimeException         whatever a start raises — the eligibility gate, the verification, the
      *                                  composition, the refusal write or the spawn; the probe the guard admitted is
      *                                  settled before it propagates, so a throwing start never leaves the guard held
-     *                                  with no future probe
+     *                                  with no future probe. An earlier request of the same call that started a worker
+     *                                  keeps the probe in flight, and it is settled through that worker's own first call
+     *                                  or failure instead.
      */
     public List<StartOutcome> start(List<WorkerStartRequest> requests) {
         return startReplacing(requests, Set.of());
@@ -320,6 +322,24 @@ public final class WorkerSupervisor implements GradingWorkers {
         }
     }
 
+    /**
+     * Starts one request of an admitted batch: claims the model slot, verifies and composes outside the registry
+     * monitor, waits for the harness's turn, then spawns and registers.
+     * <p>
+     * `register()` must not throw in a working environment: it reads the environment's clock for the start instant and
+     * the values the start already holds (the launch, the request, the job id and the lease), so a clock failure is the
+     * only runtime failure it can raise. A throw after the spawn leaves the started worker running with its model slot
+     * not released and registers no generation for it; the batch's settling {@code finally} records no {@code Started}
+     * outcome and therefore declines the probe the running worker owns.
+     * <p>
+     * The lease handoff before the spacing wait cannot leak the lease on an exception: {@link HarnessStartSpacing#awaitTurn}
+     * declares only the checked {@link InterruptedException}, which {@link #awaitTurn} consumes and restores the flag
+     * for, and the spacing's monitor is released while it waits. The second block's {@code try} therefore starts with
+     * the lease accounted for.
+     *
+     * @param request one admitted start request
+     * @return the started generation, or the refusal that declined it
+     */
     private StartOutcome startOne(WorkerStartRequest request) {
         var role = request.role();
         var harness = role.harness();
@@ -424,7 +444,8 @@ public final class WorkerSupervisor implements GradingWorkers {
      * another on the machine, so a start waits until the previous worker of that harness made its first call or ended,
      * at most the spacing's bound. The start lock is held and no worker call takes it, so the pending worker's first
      * call reaches the release. The spacing only ever delays a start and never refuses one, so an interrupted wait
-     * proceeds at once with the thread's flag restored.
+     * proceeds at once with the thread's flag restored; the started worker then owns no turn, and the next start of the
+     * harness is not spaced behind it (ADR {@code runtime-worker/024}).
      */
     private void awaitTurn(String harness, String generationId) {
         try {
@@ -471,6 +492,18 @@ public final class WorkerSupervisor implements GradingWorkers {
         }
     }
 
+    /**
+     * Registers the started generation and logs it. In a working environment the method must not throw (see
+     * {@link #startOne(WorkerStartRequest)}): it reads the clock for the start instant and puts the generation built
+     * from the launch, the request and the job id the start already holds into the registry.
+     *
+     * @param role    the role the generation belongs to
+     * @param request the request the generation was started for
+     * @param launch  the composed launch
+     * @param jobId   the started job's id
+     * @param lease   the model slot the generation holds
+     * @return the registered generation
+     */
     private WorkerGeneration register(EffectiveRole role, WorkerStartRequest request, WorkerLaunch launch, JobId jobId,
             ModelSlots.Lease lease) {
         var generation = WorkerGeneration.builder()

@@ -50,10 +50,10 @@
           "item_id": { "type": "string", "minLength": 1 },
           "form": { "type": "string", "enum": ["fresh", "warm"] },
           "checkout": { "type": "string", "enum": ["item_commit", "current", "corpus_context"], "description": "Where the item ran (model-work/01, Grading): item_commit for an item of the project's own repository run at its origin commit, current for one run in the project checkout, corpus_context for one run in an empty directory with its own context files." },
-          "answer": { "type": ["string", "object", "null"], "description": "The submitted answer; null when the task closed lost." },
+          "answer": { "type": ["string", "object", "null"], "description": "The submitted answer; null when the item task ended without one, for a reason of the model or of the runtime." },
           "score": { "oneOf": [ { "type": "number", "minimum": 0, "maximum": 1 }, { "type": "string", "const": "ungraded" } ], "description": "The grade a task of the judge role gave the answer (model-work/01, Role Qualification); 0 when the item task ended without an answer for a reason of the model; ungraded when that judge task closed lost or the item task ended for a reason of the runtime." },
-          "total_tokens": { "oneOf": [ { "type": "integer", "minimum": 1 }, { "type": "string", "const": "unmeasured" } ], "description": "The tokens the answer used (store-schemas/05, Metrics Store)." },
-          "duration_ms": { "type": ["integer", "null"], "minimum": 0 }
+          "total_tokens": { "oneOf": [ { "type": "integer", "minimum": 1 }, { "type": "string", "const": "unmeasured" } ], "description": "The tokens the answer used; unmeasured when the item task ended without an answer, for a reason of the model or of the runtime, which makes the form's total unmeasured because the tokens an ended task's attempts spent are not recorded." },
+          "duration_ms": { "type": ["integer", "null"], "minimum": 0, "description": "How long the answer took; null when none is measured, which a close without an answer leaves unset." }
         }
       }
     }
