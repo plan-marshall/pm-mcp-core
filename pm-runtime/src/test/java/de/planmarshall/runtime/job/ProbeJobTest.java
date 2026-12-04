@@ -385,7 +385,7 @@ class ProbeJobTest {
     }
 
     @Test
-    @DisplayName("a script probe writes its caches, a version probe its profile paths, each without the other")
+    @DisplayName("a script probe writes its caches, a login probe its profile paths, each without the other")
     void writeSetOfTheRequestPerKind() throws Exception {
         FakePmExec.install(home, FakePmExec.Mode.REPORT_ARGV);
         var cache = Files.createDirectories(fixture.base.resolve("cache-" + words().next()));
@@ -399,25 +399,26 @@ class ProbeJobTest {
                         new CheckoutRoot(checkout), "pwd"),
                 true, List.of(cache), List.of(profilePath), new TreeMap<>()));
         settled(scriptJob);
-        var versionJob = started(new JobRunner.ProbeRequest<>(onMachine(Set.of(0), "version"), true,
-                List.of(cache), List.of(profilePath), new TreeMap<>()));
-        settled(versionJob);
+        var loginJob = started(new JobRunner.ProbeRequest<>(
+                candidate(ProbeCandidate.Kind.LOGIN, Set.of(0), MACHINE, new JobPrivate(), "version"),
+                true, List.of(cache), List.of(profilePath), new TreeMap<>()));
+        settled(loginJob);
 
         var scriptLog = Files.readString(
                 JobRecordStore.ofEntry(fixture.base, entryId).logPath(scriptJob));
-        var versionLog = Files.readString(JobRecordStore.ofMachine(fixture.base).logPath(versionJob));
+        var loginLog = Files.readString(JobRecordStore.ofMachine(fixture.base).logPath(loginJob));
         assertAll(
                 () -> assertTrue(scriptLog.contains("--write " + cache + " "),
                         "a script probe writes its toolchain cache"),
                 () -> assertFalse(scriptLog.contains("--write " + profilePath + " "),
                         "a script probe writes no harness profile path"),
-                () -> assertTrue(versionLog.contains("--write " + profilePath + " "),
-                        "a harness probe writes its profile path"),
-                () -> assertFalse(versionLog.contains("--write " + cache + " "),
-                        "a harness probe writes no toolchain cache"),
-                () -> assertTrue(versionLog.contains("--write " + Path.of("/tmp") + " "),
+                () -> assertTrue(loginLog.contains("--write " + profilePath + " "),
+                        "a login probe writes its profile path"),
+                () -> assertFalse(loginLog.contains("--write " + cache + " "),
+                        "a login probe writes no toolchain cache"),
+                () -> assertTrue(loginLog.contains("--write " + Path.of("/tmp") + " "),
                         "every probe writes the system temporary directory"),
-                () -> assertTrue(versionLog.contains("--write " + Path.of("/dev") + " "),
+                () -> assertTrue(loginLog.contains("--write " + Path.of("/dev") + " "),
                         "every probe writes the device nodes"));
     }
 

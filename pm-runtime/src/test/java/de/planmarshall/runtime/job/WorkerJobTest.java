@@ -108,7 +108,7 @@ class WorkerJobTest {
         token = Generators.letterStrings(16, 32).next();
         role = Generators.letterStrings(4, 16).next().toLowerCase(Locale.ROOT);
         budgetSeconds = Generators.integers(60, 3600).next();
-        script = fixture.base.resolve("worker/run");
+        script = fixture.root.resolve("worker/run");
         Files.createDirectories(script.getParent());
         Files.writeString(script, WORKER_SCRIPT.replace("@SLEEP@", FakePmExec.tool("sleep").toString())
                 .replace("@SETSID@", FakePmExec.tool("setsid").toString()).replace("@PIDFILE@", fixture.base.resolve(
@@ -188,6 +188,8 @@ class WorkerJobTest {
                 () -> assertTrue(log.contains("ARGV:--listed-read "), "the listed mode is the first option"),
                 () -> assertTrue(log.contains("--read " + script.getParent().getParent() + " "),
                         "the installation prefix is a read path"),
+                () -> assertFalse(log.contains("--read " + fixture.base + " "),
+                        "the runtime base is never a read path"),
                 () -> assertTrue(log.contains("--socket " + fixture.base.resolve("run/runtime.sock") + " "),
                         "the runtime socket is on the socket list"),
                 () -> assertFalse(log.contains("--deny-read"), "a listed read set carries no denied path"));

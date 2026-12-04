@@ -43,6 +43,7 @@ class WorkerReadSetTest {
     Path home;
 
     @Test
+    @EnabledOnOs(OS.LINUX)
     @DisplayName("the compiled locations that exist are granted and the absent ones are left out")
     void systemLocationsThatExist() {
         var expected = WorkerReadSet.LINUX_SYSTEM_LOCATIONS.stream().map(Path::of).filter(Files::exists).sorted()

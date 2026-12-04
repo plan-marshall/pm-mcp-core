@@ -43,14 +43,17 @@ import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.core.store.ProjectEnrolment.ContainerEngine;
+import de.planmarshall.runtime.log.RuntimeLogMessages;
 
 /**
  * The composition of a job's confinement (PM-SEC-5): the write set of every kind but a worker and a probe holds the
- * project root, the enrolled caches, the temporary directory and the device nodes; a worker's project writes follow its role class
- * (a writer's plan worktree and {@code .marshall/local/temp/}, nothing of the project for a read-only or zero-tool
- * worker), and a worker leaves out a system temporary directory that equals or contains the project root; the runtime
- * base directory is denied and appears in the write set only as the project's daemon store or a worker's data
- * directory; the session bus and, without the opt-in, the container engine's sockets are denied.
+ * project root, the enrolled caches, the temporary directory and the device nodes; a worker's project writes follow its
+ * role class (a writer's plan worktree and {@code .marshall/local/temp/}, nothing of the project for a read-only or
+ * zero-tool worker), and a worker leaves out a system temporary directory that equals or contains the project root; the
+ * runtime base directory is never writable, never a worker's read path, and appears in the write set only as the
+ * project's daemon store or a worker's data directory; a worker's read set is the listed one, whose socket list carries
+ * its runtime socket; the session bus and, without the opt-in, the container engine's sockets are denied for the
+ * enumerated kinds and on no job's socket list.
  * <p>
  * Contract literals that stay: the host directories {@code /tmp} and {@code /dev}, the well-known Docker sockets, the
  * layout of the runtime base ({@code projects}, {@code daemons}, {@code run/jobs}, {@code data},
@@ -290,8 +293,10 @@ class JobConfinementComposerTest {
                     () -> assertTrue(confinement.writePaths().contains(DEV), "the device nodes are writable"),
                     () -> assertTrue(confinement.readPaths().contains(jobPrivate),
                             "the job-private directory is readable"),
-                    () -> assertTrue(confinement.readPaths().contains(base.resolve("run/runtime.sock")),
-                            "the runtime socket is readable"));
+                    () -> assertTrue(confinement.socketPaths().contains(base.resolve("run/runtime.sock")),
+                            "the runtime socket is on the socket list"),
+                    () -> assertFalse(confinement.readPaths().contains(base.resolve("run/runtime.sock")),
+                            "the runtime socket is no read path"));
         }
 
         @Test
@@ -787,13 +792,16 @@ class JobConfinementComposerTest {
             var confinement = composer().forJob(enrolment(null, Map.of()), job,
                     WorkerReadSet.builder().home(home).build(), List.of(), RoleClass.WRITER, planWorktree(), false);
 
+            var jobPrivate = base.resolve("run/jobs").resolve(job.value());
             assertAll(
                     () -> assertTrue(confinement.listedReadSet(), "the worker's read set is the listed one"),
                     () -> assertEquals(List.of(), confinement.deniedPaths(), "a listed read set denies nothing"),
                     () -> assertTrue(confinement.launcherArguments().contains("--listed-read"),
                             "the launcher argument names the listed mode"),
-                    () -> assertTrue(confinement.readPaths().contains(base.resolve("run/runtime.sock")),
-                            "the runtime socket is a read path"));
+                    () -> assertTrue(confinement.readPaths().contains(jobPrivate),
+                            "the job-private directory is a read path"),
+                    () -> assertTrue(confinement.socketPaths().contains(base.resolve("run/runtime.sock")),
+                            "the runtime socket is on the socket list"));
         }
 
         @Test
@@ -817,7 +825,31 @@ class JobConfinementComposerTest {
                     () -> assertFalse(workerConfinement.readPaths().contains(home),
                             "the home is no read path of a worker"),
                     () -> assertTrue(buildConfinement.writePaths().contains(gradle),
-                            "a build job writes the enrolled toolchain cache"));
+                            "a build job writes the enrolled toolchain cache"),
+                    () -> LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
+                            RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED.resolveIdentifierString()));
+        }
+
+        @Test
+        @DisplayName("a grant that equals, contains or lies inside the base is never a read path")
+        void baseIsNeverGranted() throws Exception {
+            var job = new JobId(jobIds(JobId.Kind.LLM).next());
+            var home = absolute();
+            var insideBase = Files.createDirectories(base.resolve(words().next()));
+            var executable = Files.createFile(insideBase.resolve(words().next()));
+
+            var confinement = workerComposer().forJob(enrolment(null, Map.of()), job,
+                    WorkerReadSet.builder().home(home).executables(List.of(executable)).build(), List.of(),
+                    RoleClass.WRITER, planWorktree(), false);
+
+            var jobPrivate = base.resolve("run/jobs").resolve(job.value());
+            assertAll(
+                    () -> assertTrue(confinement.readPaths().stream()
+                                    .filter(path -> under(base, path) || under(path, base))
+                                    .allMatch(jobPrivate::equals),
+                            "only the job-private directory lies inside the base"),
+                    () -> LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
+                            RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED.resolveIdentifierString()));
         }
 
         @Test
@@ -901,6 +933,18 @@ class JobConfinementComposerTest {
                             "without the opt-in no engine socket is listed"),
                     () -> assertTrue(with.socketPaths().contains(Path.of("/var/run/docker.sock")),
                             "with the opt-in the engine socket is listed"));
+        }
+
+        @Test
+        @DisplayName("a project_script job lists no engine socket, even with the opt-in")
+        void projectScriptListsNoEngineSocket() {
+            var job = new JobId(jobIds(JobId.Kind.PROJECT_SCRIPT).next());
+
+            var confinement = composer().forJob(enrolment(ContainerEngine.DOCKER, Map.of()), job, List.of(), null,
+                    null, false);
+
+            assertFalse(confinement.socketPaths().contains(Path.of("/var/run/docker.sock")),
+                    "the engine socket is a build job's alone");
         }
 
         @Test
@@ -1028,8 +1072,10 @@ class JobConfinementComposerTest {
             assertAll(
                     () -> assertTrue(refusal.getMessage().contains(link.toString()),
                             "the refusal names the entry"),
+                    () -> assertTrue(refusal.getMessage().contains(base.toString()),
+                            "the refusal names the protected tree"),
                     () -> assertTrue(refusal.getMessage().contains("protected runtime tree"),
-                            "the refusal names the protected tree"));
+                            "the refusal names the kind of the tree"));
         }
 
         @Test

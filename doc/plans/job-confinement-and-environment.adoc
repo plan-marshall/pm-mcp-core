@@ -68,8 +68,13 @@ residue and the profile's `readable_paths`; the row stays `open`. What is left:
 * *The enforcement*, `pm-exec` in `pm-mcp-clients`: the listed read mode (`exec-listed-read-set`), the socket list
   (`exec-socket-list`), the system call filter, the self-check mode, the namespaces and the macOS Seatbelt
   (`exec-hardening`). The runtime composes `--listed-read` and `--socket`; the launcher does not yet parse them.
+* *The worker egress proxy's forward socket*: the specification names no path for it; `pm-exec` creates it inside the
+  job's own domain, so no entry is composed. Confirm the entry when `exec-socket-list` lands.
+* *The refused grant's activity entry*: `PM_RUNTIME-158` names each refused path; the activity entry of the worker is
+  owed with the activity journal's producer (the supervision loop).
 * *The assembly* `plan-marshall-mcp` fills `ProbeRequest`'s `toolchainCaches`, `harnessWritablePaths` and
-  `capturedEnvironment`, and `JobRequest.runRepositoryHooks`; the runtime passes them through.
+  `capturedEnvironment`, `JobRequest.runRepositoryHooks`, and `WorkerStart`'s harness and bundle inputs (the
+  bundle-managed files and the cross-project grant of a worker's read set); the runtime passes them through.
 
 == Trace
 

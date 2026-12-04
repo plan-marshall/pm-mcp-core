@@ -35,8 +35,9 @@ import de.planmarshall.core.profile.CredentialLocations;
  * the credential comparison, so a prefix that is a link into a credential location cannot escape the rule.
  * <p>
  * No grant may be the home itself or equal, contain or lie inside a credential location ({@link CredentialLocations}).
- * Such an entry is left out and returned as a refused path, which the caller records as the activity entry of the
- * worker that names it.
+ * Such an entry is left out and returned as a refused path, and the composer logs every refused path by name with the
+ * job ({@code PM_RUNTIME-158}); the worker's activity entry for it is owed with the activity journal's producer, which
+ * this package does not hold.
  * <p>
  * Specification: {@code doc/specification/job-runtime/02-confinement-and-environment.adoc} (Worker Read Set).
  *

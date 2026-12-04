@@ -26,7 +26,14 @@ was the enumeration.
 bundle-managed files, the profile's `headless.readable_paths` and a read-only cross-project grant. An executable is
 granted with the installation prefix above its directory; the prefix is reduced to the executable's directory when it is
 the home, contains the home or contains a credential location. Symbolic links are resolved before that reduction and
-before the credential comparison, so a prefix that is a link into `~/.ssh` cannot escape the rule.
+before the credential comparison, so a prefix that is a link into `~/.ssh` cannot escape the rule. A grant that equals,
+contains or lies inside `<PM_MCP_BASE>` is left out as well: nothing the base holds — the runtime token, the credential
+store, other jobs' records — is ever readable.
+
+`SubprocessJobRunner.startWorker` composes the set from the harness executable, every enrolled host tool and its
+interpreter, and `WorkerStart.readablePaths` (the profile's paths, filled by `WorkerSupervisor` from the
+`HeadlessBlock`). The bundle-managed files and a cross-project grant are `WorkerReadSet` inputs the assembly supplies;
+no caller in this repository does yet.
 
 `JobConfinement` carries a `listedReadSet` flag and renders it as `--listed-read` (the option name is this plan's
 provisional definition; `pm-mcp-clients` follows with its `exec-listed-read-set` row). A listed read set is refused

@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -36,7 +37,9 @@ import org.junit.jupiter.params.provider.MethodSource;
  * The client profile validator refuses every value that breaks the schema or a hardening rule, as a whole, with the
  * document and the JSON Pointer of the failing value (PM-CLIENT-5).
  */
-// Every datum in this class is a contract: schema names, rule-triggering values, bounds and refusal pointers.
+// Every literal datum in this class is a contract: schema names, rule-triggering values, bounds and refusal pointers;
+// the credential rule draws the file names below its locations from the generator.
+@EnableGeneratorController
 @DisplayName("Client profile validation")
 class ProfileValidatorTest {
 

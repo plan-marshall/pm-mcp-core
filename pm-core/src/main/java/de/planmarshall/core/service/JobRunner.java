@@ -144,6 +144,7 @@ public interface JobRunner<R, C> {
      * @param <C>                  the candidate record of a probe
      * @since 0.1
      */
+    @Builder
     record ProbeRequest<C>(C candidate, boolean consented, List<Path> toolchainCaches, List<Path> harnessWritablePaths,
     SortedMap<String, String> capturedEnvironment) {
 

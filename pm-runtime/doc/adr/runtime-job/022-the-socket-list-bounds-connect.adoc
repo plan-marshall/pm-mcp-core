@@ -29,11 +29,17 @@ daemon creates after the job started.
 
 `JobConfinementComposer` composes the list per kind: a worker's runtime socket `<base>/run/runtime.sock`; a `git` job's
 `SSH_AUTH_SOCK` where the captured environment names one, and the GPG agent sockets `S.gpg-agent` and
-`S.gpg-agent.extra` below a captured `GNUPGHOME`; the project's daemon store for a `build` or `project_script` job and
+`S.gpg-agent.extra` where that environment names a GPG agent (`GNUPGHOME`, `GPG_AGENT_INFO` or `GPG_TTY`), below the
+captured `GNUPGHOME` or the default `~/.gnupg`; the project's daemon store for a `build` or `project_script` job and
 for a `git` job that runs repository hooks; the container engine's sockets for a `build` job of a project whose
 enrolment opts in (the well-known paths, the rootless one below the session-bus directory, and the path of a captured
 `unix:` `DOCKER_HOST`). The user's session bus socket is on no list, and no job receives `DBUS_SESSION_BUS_ADDRESS` or
 `XDG_RUNTIME_DIR`.
+
+Two entries are residues, named so they are not mistaken for delivered: the socket over which `pm-exec` forwards a
+worker's egress proxy, because the specification names no path for it and the launcher creates it inside the job's own
+domain (a socket the job's domain created needs no rule); and a `git` job that signs with a GPG agent whose login names
+none of the three variables above, for which the composer has no fact that says a signature is due.
 
 == Alternatives Considered
 

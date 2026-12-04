@@ -22,6 +22,7 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.SortedMap;
+import java.util.stream.Stream;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
@@ -49,8 +50,13 @@ import de.planmarshall.runtime.log.RuntimeLogMessages;
  * <p>
  * The read set is the filesystem enumerated at job start, less the runtime base directory, the session bus socket and,
  * without the
- * container-engine opt-in, the container engine's sockets. The job-private directory of a worker or a probe and the
- * runtime socket of a worker are named as explicit read paths, because they lie inside the denied base directory.
+ * container-engine opt-in, the container engine's sockets. A worker's read set is not that enumeration but the listed one
+ * ({@link WorkerReadSet}): the launcher builds no rule on {@code /} and denies nothing, and the job-private directory of
+ * the worker is the one read path that lies inside the base directory. The job-private directory of a probe is named the
+ * same way, because it lies inside the denied base directory.
+ * <p>
+ * A socket is reachable through the job's socket list alone, never because the read or the write set holds its path
+ * ({@link JobConfinement#SOCKET}); the user's session bus socket is on no list.
  * <p>
  * A worker's confinement names the project's git directory and the {@code .git} link file of every linked worktree that
  * lies inside the project root as read-only paths ({@link GitMetadataPaths}), so a launcher that can apply the set
@@ -250,7 +256,9 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
             case BUILD, PROJECT_SCRIPT -> {
                 addDaemonStore(write, enrolment);
                 addDaemonSockets(sockets, enrolment);
-                addEngineSockets(sockets, enrolment);
+                if (jobId.kind() == JobId.Kind.BUILD) {
+                    addEngineSockets(sockets, enrolment);
+                }
             }
             case GIT -> {
                 if (runRepositoryHooks) {
@@ -266,13 +274,21 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
                 write.addAll(harnessWritablePaths);
                 write.add(jobPrivate.resolve(DATA));
                 read.add(jobPrivate);
-                read.add(base.resolve(RUNTIME_SOCKET));
                 sockets.add(base.resolve(RUNTIME_SOCKET));
                 var composition = workerReadSet.compose();
-                if (!composition.refused().isEmpty()) {
-                    LOGGER.warn(RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED, jobId, composition.refused());
+                var refused = new ArrayList<Path>(composition.refused());
+                for (var path : composition.readPaths()) {
+                    // the base directory is never granted, whatever an installation prefix or a bundle path names: a
+                    // grant that equals, contains or lies inside it would expose the token, the stores and other jobs
+                    if (contains(path, base) || contains(base, path)) {
+                        refused.add(path);
+                    } else {
+                        read.add(path);
+                    }
                 }
-                read.addAll(composition.readPaths());
+                if (!refused.isEmpty()) {
+                    LOGGER.warn(RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED, jobId, refused);
+                }
                 readOnly.addAll(gitMetadataInside(projectRoot, write));
                 listed = true;
             }
@@ -307,20 +323,26 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
     }
 
     /**
-     * Adds the agent sockets of a {@code git} job: the SSH agent's socket where the job receives {@code SSH_AUTH_SOCK},
-     * and the GPG agent's sockets where the captured login environment names {@code GNUPGHOME}. A repository that signs
-     * with the default {@code ~/.gnupg} needs that capture; the list carries no entry for it otherwise.
+     * Adds the agent sockets of a {@code git} job: the SSH agent's socket the captured login environment names, and the
+     * GPG agent's sockets where that environment names a GPG agent ({@code GNUPGHOME}, {@code GPG_AGENT_INFO} or
+     * {@code GPG_TTY}), below the captured {@code GNUPGHOME} or the default {@code ~/.gnupg}. A repository that signs
+     * through an agent the login does not name is the named residue of ADR runtime-job/022; the composer has no other
+     * fact that says whether a repository signs.
      */
     private void addAgentSockets(List<Path> sockets, ProjectEnrolment enrolment) {
         var environment = enrolment.buildEnvironment();
         addIfAbsolute(sockets, environment.get("SSH_AUTH_SOCK"));
-        var gnupgHome = environment.get("GNUPGHOME");
-        if (gnupgHome != null && !gnupgHome.isEmpty()) {
-            optionalAbsolute(gnupgHome).ifPresent(directory -> {
-                sockets.add(directory.resolve("S.gpg-agent"));
-                sockets.add(directory.resolve("S.gpg-agent.extra"));
-            });
+        if (namesGpgAgent(environment)) {
+            var gnupgHome = optionalAbsolute(environment.get("GNUPGHOME"))
+                    .orElseGet(() -> Path.of(System.getProperty("user.home"), ".gnupg"));
+            sockets.add(gnupgHome.resolve("S.gpg-agent"));
+            sockets.add(gnupgHome.resolve("S.gpg-agent.extra"));
         }
+    }
+
+    private static boolean namesGpgAgent(SortedMap<String, String> environment) {
+        return Stream.of("GNUPGHOME", "GPG_AGENT_INFO", "GPG_TTY")
+                .anyMatch(name -> environment.get(name) != null && !environment.get(name).isEmpty());
     }
 
     /**
@@ -494,7 +516,7 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
         if (contains(normalizedRoot, normalizedPath) || contains(normalizedPath, normalizedRoot)
                 || danglingTargetOverlaps(normalizedPath, normalizedRoot)) {
             throw new IllegalArgumentException(
-                    "A " + name + " entry overlaps a protected runtime tree: " + path);
+                    "A " + name + " entry overlaps the protected runtime tree '" + root + "': " + path);
         }
     }
 

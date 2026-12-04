@@ -640,6 +640,17 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             jobTokens.register(jobId.value(), launch.jobTokenSha256());
         }
         @Nullable String token = launch.jobToken().isEmpty() ? null : launch.jobToken();
+        var executables = new ArrayList<Path>();
+        executables.add(Path.of(launch.argv().getFirst()));
+        for (var tool : request.enrolment().hostTools()) {
+            executables.add(Path.of(tool.executablePath()));
+            if (tool.interpreter() != null) {
+                request.enrolment().hostTools().stream()
+                        .filter(candidate -> candidate.name().wireName().equals(tool.interpreter().wireName()))
+                        .map(candidate -> Path.of(candidate.executablePath()))
+                        .forEach(executables::add);
+            }
+        }
         return run(job.get(), log -> Launch.builder()
                 .workingDirectory(launch.workingDirectory())
                 .argv(launch.argv())
@@ -650,7 +661,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                 .confinement(confinementComposer.forJob(request.enrolment(), jobId,
                         WorkerReadSet.builder()
                                 .home(Path.of(System.getProperty("user.home")))
-                                .executables(List.of(Path.of(launch.argv().getFirst())))
+                                .executables(executables)
                                 .profileReadablePaths(request.readablePaths())
                                 .build(),
                         request.writablePaths(), request.roleClass(), request.planWorktree(), false))
@@ -799,7 +810,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                 .log(log)
                 .confinement(confinementComposer.forProbe(first.jobId(), checkoutRoot,
                         candidate.kind() == ProbeCandidate.Kind.SCRIPT ? request.toolchainCaches() : List.of(),
-                        candidate.kind() != ProbeCandidate.Kind.SCRIPT, request.harnessWritablePaths()))
+                        candidate.kind() != ProbeCandidate.Kind.SCRIPT,
+                        candidate.kind() == ProbeCandidate.Kind.LOGIN ? request.harnessWritablePaths() : List.of()))
                 .build());
     }
 

@@ -45,7 +45,8 @@ import lombok.Builder;
  * Confinement, Read set, Git Metadata, Build Daemons, Container Engine, Session Bus, Probe Jobs).
  *
  * @param writePaths    the write set; absolute, normalized, sorted, without duplicates
- * @param readPaths     the paths granted read access in addition to the enumerated read set
+ * @param readPaths     the paths granted read access; in the listed mode of a worker they are its whole read set, in
+ *                      every other kind they are granted in addition to the enumerated read set
  * @param readOnlyPaths the paths the launcher makes unwritable for the job
  * @param deniedPaths   the paths excluded from the read set
  * @param listedReadSet whether the read set is the listed one of a worker rather than the enumeration of the filesystem;
