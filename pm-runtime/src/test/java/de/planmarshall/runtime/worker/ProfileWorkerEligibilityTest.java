@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.io.InputStream;
@@ -23,6 +24,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -68,6 +70,16 @@ class ProfileWorkerEligibilityTest {
     private static final String ENFORCED_WRITER = "\"writer\": {\"tool_set\": \"enforced\"}";
 
     private static final String ADVISORY_WRITER = "\"writer\": {\"tool_set\": \"advisory\"}";
+
+    /** The profile's {@code headless.resumability} with neither form declared: the wire shape the gate reads. */
+    private static final String NO_FORM = "\"resumability\": {\"hold\": null, \"resume\": null}";
+
+    /** The profile's {@code headless.resumability} with the hold form declared: the wire shape the gate reads. */
+    private static final String HOLD_FORM = "\"resumability\": {\"hold\": {}, \"resume\": null}";
+
+    /** A non-empty {@code headless.env}: the wire shape the gate reads, its one entry generated. */
+    private static final String ENV = "\"env\": {\"%s\": \"1\"}"
+            .formatted("PM_" + Generators.letterStrings(3, 10).next().toUpperCase(Locale.ROOT));
 
     private String executableDigest;
 
@@ -410,13 +422,51 @@ class ProfileWorkerEligibilityTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"events", "settings", "resumability"})
-    @DisplayName("a not_run stage that settles no claim of the gate is eligible")
+    @DisplayName("a not_run stage that settles no claim of the gate is eligible (a resumability object without a form)")
     void aNotRunOptionalStageIsEligible(String stage) {
-        var profile = machine(recordFor("").conforming().stage(stage, "not_run"));
+        var profile = machine(withHeadless(NO_FORM).conforming().stage(stage, "not_run"));
 
         var verdict = ProfileWorkerEligibility.of(profile, THIS_PLATFORM).verdict();
 
         assertTrue(verdict.isEligible(), "an optional stage did not run");
+    }
+
+    @Test
+    @DisplayName("a not_run resumability stage refuses a profile that declares a hold form")
+    void aDeclaredResumabilityFormRefusesANotRunStage() {
+        var profile = machine(withHeadless(HOLD_FORM).conforming().stage("resumability", "not_run"));
+
+        var refusal = refusalOf(profile);
+
+        assertAll(
+                () -> assertEquals(EligibilityRefusal.Reason.STAGE_NOT_RUN, refusal.reason(),
+                        "a declared form requires the stage to run"),
+                () -> assertEquals("resumability", refusal.stage(), "the refusal names the resumability stage"));
+    }
+
+    @Test
+    @DisplayName("a shipped profile with a non-empty headless.env and a not_run settings stage is eligible")
+    void aShippedProfileWithEnvAndNotRunSettingsIsEligible() {
+        var builder = withHeadless(ENV);
+        builder.conforming().stage("settings", "not_run");
+
+        var verdict = ProfileWorkerEligibility.of(loaded(ProfileSetKind.SHIPPED, builder.document, builder.build()),
+                THIS_PLATFORM).verdict();
+
+        assertTrue(verdict.isEligible(), "the release compiled the shipped profile");
+    }
+
+    @Test
+    @DisplayName("a claimed profile with a non-empty headless.env and a not_run settings stage refuses")
+    void aClaimedProfileWithEnvAndNotRunSettingsRefuses() {
+        var profile = machine(withHeadless(ENV).conforming().stage("settings", "not_run"));
+
+        var refusal = refusalOf(profile);
+
+        assertAll(
+                () -> assertEquals(EligibilityRefusal.Reason.STAGE_NOT_RUN, refusal.reason(),
+                        "an environment requires the settings stage"),
+                () -> assertEquals("settings", refusal.stage(), "the refusal names the settings stage"));
     }
 
     @ParameterizedTest
@@ -474,6 +524,14 @@ class ProfileWorkerEligibilityTest {
 
     private RecordBuilder recordFor(String classes) {
         return new RecordBuilder(document(true, classes));
+    }
+
+    /** An eligible document whose {@code headless} carries the given members beside its empty classes. */
+    private RecordBuilder withHeadless(String members) {
+        var bytes = new String(document(true, ""), StandardCharsets.UTF_8)
+                .replace("\"headless\": {\"classes\": {}}", "\"headless\": {\"classes\": {}, " + members + "}")
+                .getBytes(StandardCharsets.UTF_8);
+        return new RecordBuilder(bytes);
     }
 
     private static LoadedProfile withFixture(boolean eligible, String classes, String name) {

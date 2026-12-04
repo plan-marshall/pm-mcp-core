@@ -106,9 +106,35 @@ or removed.
 The Decision's sentence that the stage model owns the closed vocabulary, and the Consequences' sentence that it is the
 single place a new code is added, are read with these additions.
 
+== Amendment (2026-12-05): The Gate's Optional-Stage Exemption as the Code Reads It
+
+`PLAN-V2-261` (deliverable 3) states three things the Decision left open or reported short.
+
+* *The resumability reading.* The specification runs `resumability` "only for a harness whose draft declares a form". A
+  profile declares a form when at least one of `headless.resumability.hold` and `headless.resumability.resume` is
+  non-null; a `resumability` object whose two forms are both `null` declares none. `ProfileWorkerEligibility` read the
+  object itself, so a profile with an empty `resumability` object was refused for the `not_run` the specification
+  itself records. The gate now reads the two forms, and exempts a `not_run` `resumability` only when neither is
+  declared.
+* *The gate edit is a relaxation of a security gate.* The Decision's third paragraph describes the incidental-loop
+  exemption as a fix of a refused `settings` example. It is more: `ProfileWorkerEligibility` is a security gate of
+  `pm-runtime` (PM-SEC-8), and `PLAN-V2-147` relaxed it for four stages — `events`, `settings`, `paths` and
+  `resumability` — on its own authority, where its specification recommended `settings` alone. The relaxation stands,
+  because each of the four is a stage the specification may skip, and the gate exempts a `not_run` only where the
+  profile declares nothing the stage would run on; a failed stage, a claimed stage and a declared input still refuse.
+  The `settings` input keeps the fail-closed reading of `headless.env`: any entry requires the stage, because the
+  vocabulary of the switches that set an inline-settings mechanism is not defined, so a claimed machine or project
+  profile with a non-empty `headless.env` and a `not_run` `settings` stage is refused.
+* *The default of an absent egress enforcement is not settled here.* An `egress` stage that states no `enforcement` is
+  read as the specification's plain `passed`, that is as enforced
+  (`ProfileWorkerEligibility.unenforced`, ADR `runtime-worker/015`). Whether a record may omit the result at all is
+  the writer's question; it is left to `PLAN-V2-148`, whose verification runner writes the `egress` result.
+
+The developer guide of `runtime.worker` states the exemption as the code reads it.
+
 == Source
 
-PLAN-V2-147 deliverables 1 and 2; PLAN-V2-261 deliverable 2 (the amendment);
+PLAN-V2-147 deliverables 1 and 2; PLAN-V2-261 deliverables 2 and 3 (the amendments);
 `doc/specification/harness-profiles/01-profile-schema.adoc#profile-verification`;
 `pm-core/src/main/resources/de/planmarshall/core/profile/harness-profile-v1.schema.json`;
 `pm-runtime/src/main/java/de/planmarshall/runtime/worker/ProfileWorkerEligibility.java`.

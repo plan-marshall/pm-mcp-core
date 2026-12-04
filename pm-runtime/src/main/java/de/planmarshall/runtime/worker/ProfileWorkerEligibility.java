@@ -102,7 +102,8 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
     /**
      * The stages the specification may record as {@code not_run} for a draft that declares nothing to run them on: the
      * stage {@code events} only for a draft whose {@code headless.events} is null, {@code settings} only for a draft
-     * without inline settings or a harness switch, {@code resumability} only for a draft that declares no form, and
+     * without inline settings or a harness switch, {@code resumability} only for a draft that declares no form (neither
+     * {@code headless.resumability.hold} nor {@code headless.resumability.resume} is non-null), and
      * {@code paths} only where the platform confines jobs. In the incidental loop — a stage the record carries beside the
      * claim — a {@code not_run} of one of them is not a refusal, because the specification itself skipped the stage
      * (ADR core-profile/018). A claimed stage is still refused when it did not run ({@code paths} is a claimed stage of an
@@ -314,7 +315,7 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
         return switch (name) {
             case EVENTS_STAGE -> declared(profile, "/events");
             case SETTINGS_STAGE -> declared(profile, "/inline_settings") || envDeclared(profile);
-            case RESUMABILITY_STAGE -> declared(profile, "/resumability");
+            case RESUMABILITY_STAGE -> formDeclared(profile);
             case PATHS_STAGE -> pathsExpected;
             default -> true;
         };
@@ -322,9 +323,25 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
 
     /**
      * @param profile the profile under test
+     * @return whether the profile declares a resumability form: at least one of {@code headless.resumability.hold} and
+     *         {@code headless.resumability.resume} is non-null. A {@code resumability} object whose two forms are both
+     *         {@code null} declares none, so the specification skips the stage for it.
+     */
+    private static boolean formDeclared(LoadedProfile profile) {
+        return profile.document().member("headless")
+                .flatMap(headless -> headless.member("resumability"))
+                .filter(resumability -> Stream.of("hold", "resume")
+                        .anyMatch(form -> resumability.member(form).filter(value -> !value.isNull()).isPresent()))
+                .isPresent();
+    }
+
+    /**
+     * @param profile the profile under test
      * @return whether {@code headless.env} names a switch at all. The switch vocabulary that sets an inline-settings
      *         mechanism is not defined yet, so the fail-closed reading holds: an environment the launch sets makes the
-     *         stage {@code settings} required.
+     *         stage {@code settings} required. The consequence: a claimed machine or project profile with a non-empty
+     *         {@code headless.env} whose record carries {@code settings} as {@code not_run} is refused, while a shipped
+     *         profile is never examined.
      */
     private static boolean envDeclared(LoadedProfile profile) {
         return profile.document().member("headless")
