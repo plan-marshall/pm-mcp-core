@@ -54,8 +54,8 @@ public final class HarnessStartSpacing {
 
     private final Object monitor = new Object();
 
-    /** The owner of each harness's turn, with the instant it took the turn. */
-    private final Map<String, Turn> pending = new HashMap<>();
+    /** The owner of each harness's turn: the start that took it and has not made its first call or ended. */
+    private final Map<String, String> pending = new HashMap<>();
 
     /** The spacing of the production runtime: the compiled {@link #SPACING_BOUND} and the system's nano time. */
     public HarnessStartSpacing() {
@@ -88,19 +88,18 @@ public final class HarnessStartSpacing {
     }
 
     /**
-     * Waits until the previous start of the harness made its first call or ended, at most the bound measured from the
-     * instant that start took the turn, and then records the turn as this owner's. A harness with no pending start
-     * proceeds at once; a turn this owner already holds is not waited for again. Past the bound the caller proceeds and
-     * becomes the turn's owner, so the former owner's later release is a no-op. The wait releases the spacing's monitor,
-     * so the pending worker's first call — which needs the callers' own monitors, not this one — releases it. The wait
-     * re-reads the clock at most every 25 ms, so an injected clock can hand the turn over without a real wait of the
-     * bound.
+     * Waits until the previous start of the harness made its first call or ended, at most the bound measured from this
+     * call's entry, and then records the turn as this owner's. A harness with no pending start proceeds at once; a turn
+     * this owner already holds is not waited for again. Past the bound the caller proceeds and becomes the turn's
+     * owner, so the former owner's later release is a no-op. The wait releases the spacing's monitor, so the pending
+     * worker's first call — which needs the callers' own monitors, not this one — releases it. The wait re-reads the
+     * clock at most every 25 ms, so an injected clock can hand the turn over without a real wait of the bound.
      * <p>
      * An interrupt during the wait records no turn for the caller: the previous owner's marker stays in place and the
      * caller's own later release is a no-op, so an interrupted start never owns the turn it gave up on. The supervisor's
      * own {@code awaitTurn} restores the interrupt flag and proceeds, so the started worker owns no turn and the next
-     * start of the harness is not spaced behind it; that is the stated behaviour of ADR {@code runtime-worker/024}, not
-     * an accident.
+     * start of the harness is not spaced behind it; ADR {@code runtime-worker/024} records that as the intended,
+     * unchanged behaviour.
      *
      * @param harness the harness id of the harness the worker starts on
      * @param owner   the id of the start that takes the turn, its generation id
@@ -111,18 +110,19 @@ public final class HarnessStartSpacing {
         Objects.requireNonNull(harness, "harness");
         Objects.requireNonNull(owner, "owner");
         synchronized (monitor) {
+            var deadline = nanoTime.getAsLong() + bound.toNanos();
             while (true) {
-                var turn = pending.get(harness);
-                if (turn == null || turn.owner().equals(owner)) {
+                var current = pending.get(harness);
+                if (current == null || current.equals(owner)) {
                     break;
                 }
-                var remaining = turn.claimedAt() + bound.toNanos() - nanoTime.getAsLong();
+                var remaining = deadline - nanoTime.getAsLong();
                 if (remaining <= 0) {
                     break;
                 }
                 TimeUnit.NANOSECONDS.timedWait(monitor, Math.min(remaining, WAIT_SLICE_NANOS));
             }
-            pending.put(harness, new Turn(owner, nanoTime.getAsLong()));
+            pending.put(harness, owner);
         }
     }
 
@@ -155,20 +155,10 @@ public final class HarnessStartSpacing {
         Objects.requireNonNull(harness, "harness");
         Objects.requireNonNull(owner, "owner");
         synchronized (monitor) {
-            var turn = pending.get(harness);
-            if (turn != null && turn.owner().equals(owner)) {
+            if (owner.equals(pending.get(harness))) {
                 pending.remove(harness);
                 monitor.notifyAll();
             }
         }
-    }
-
-    /**
-     * The holder of one harness's turn, with the instant it took it.
-     *
-     * @param owner     the id of the start that took the turn
-     * @param claimedAt the nano time at which the turn was taken
-     */
-    private record Turn(String owner, long claimedAt) {
     }
 }

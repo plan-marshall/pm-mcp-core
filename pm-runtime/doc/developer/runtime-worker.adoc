@@ -350,8 +350,9 @@ lock, so the pending worker's first call reaches the registry while another star
 (ADR `runtime-worker/024`). The instance travels in `SupervisorEnvironment`, so the assembly supplies the one shared
 by every supervisor. Its clock is injectable: the package-private constructor takes a `LongSupplier` of nanoseconds, so
 a test advances time instead of waiting against the real bound, while the production constructors keep
-`System::nanoTime`; the bound is measured from the instant the current owner took the turn. An interrupted wait proceeds
-at once, so the started worker owns no turn and the next start is not spaced behind it.
+`System::nanoTime`; the bound stays measured from the waiting start's entry. An interrupted wait proceeds at once, so the
+started worker owns no turn and the next start is not spaced behind it (ADR `runtime-worker/024` records this as the
+intended, unchanged behaviour).
 
 The guard and the spacing are part of the supervisor's start ownership (ADR 001).
 

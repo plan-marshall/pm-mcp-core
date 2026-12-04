@@ -161,9 +161,8 @@ public final class RoleGrader {
             }
         } finally {
             // The warm worker the run still holds is ended with the run, so no worker of it outlives the grading. The
-            // close is the port's; its implementation lives in the assembly, so a failure of it is reported and never
-            // replaces the grading outcome or masks the refusal that ended the run (Model Work § Grading; ADR
-            // core-role/009).
+            // close is the harness port's; an implementation that throws is reported and never replaces the grading
+            // outcome the run is about to write (Model Work § Grading; ADR core-role/009).
             closeHarness();
         }
         var entry = QualificationRecord.builder().role(name).qualificationDigest(role.qualificationDigest())
@@ -181,7 +180,7 @@ public final class RoleGrader {
 
     /**
      * Ends the workers the run still holds. The close is the harness port's, so an implementation that throws is
-     * reported and never replaces the outcome the run is about to write, or masks the refusal that ended the run.
+     * reported and never replaces the outcome the run is about to write.
      */
     @SuppressWarnings("java:S112") // the harness port may throw; a failed close must not replace the outcome
     private void closeHarness() {
