@@ -109,8 +109,14 @@ final class GitWorkTreeStatus implements WorkTreeStatus {
         processEnvironment.put("GIT_CONFIG_GLOBAL", "");
         processEnvironment.put("GIT_CONFIG_SYSTEM", "");
         processEnvironment.put("GIT_OPTIONAL_LOCKS", "0");
+        Process process;
         try {
-            var process = builder.start();
+            process = builder.start();
+        } catch (IOException e) {
+            LOGGER.warn(e, RuntimeLogMessages.WARN.OBSERVATION_GIT_FAILED);
+            return Optional.empty();
+        }
+        try {
             var reader = new FutureTask<byte[]>(
                     () -> process.getInputStream().readNBytes(MAX_OUTPUT_BYTES + 1));
             Thread.ofVirtual().start(reader);
@@ -128,14 +134,15 @@ final class GitWorkTreeStatus implements WorkTreeStatus {
             }
             return Optional.of(porcelain(new String(output, StandardCharsets.UTF_8)));
         } catch (TimeoutException e) {
+            // A git that does not answer inside the bound is ended here, so it is not left running for the daemon.
+            process.destroyForcibly();
             return Optional.empty();
         } catch (ExecutionException e) {
-            LOGGER.warn(e, RuntimeLogMessages.WARN.OBSERVATION_GIT_FAILED);
-            return Optional.empty();
-        } catch (IOException e) {
+            process.destroyForcibly();
             LOGGER.warn(e, RuntimeLogMessages.WARN.OBSERVATION_GIT_FAILED);
             return Optional.empty();
         } catch (InterruptedException e) {
+            process.destroyForcibly();
             Thread.currentThread().interrupt();
             return Optional.empty();
         }
