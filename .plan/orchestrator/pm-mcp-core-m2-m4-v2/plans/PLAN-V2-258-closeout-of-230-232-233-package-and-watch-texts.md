@@ -88,6 +88,10 @@ Part B (deliverables 8 to 10): All references are read at `5a526202` (`origin/ma
    - Skills: pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: module-tester
 
+11. **The 404 of the routing guide.** `pm-runtime/doc/developer/runtime-corpus.adoc:107` says "each answering one request, anything else 404", while the routing library's `CombinedDispatcher` answers 418 when nothing handles a request (the flag `endWithTeapot` is set in both constructors; 404 only if it is turned off). Read first whether the live `@EnableMockWebServer` server wires the dispatcher with the default flag (the analysis of PLAN-V2-248 read the library's bytecode, not the wiring), then the sentence says what the server answers, or the landing message names why it stays. Pre-existing, outside PLAN-V2-248's surface (`landings/PLAN-V2-248.md`).
+   - Skills: pm-documents:ref-asciidoc, pm-documents:ref-documentation
+   - Persona: documenter
+
 **Done when:**
 - Deliverables 1 to 3 hold at the head of `main`; the answer to question 1 is recorded in the landing message and the pull request.
 - Every clause of a package text named in 1 is satisfiable by that package (no deletion waits on a producer nobody owns), and each of 1(b)'s two texts names the other.
@@ -99,7 +103,7 @@ Part B (deliverables 8 to 10): All references are read at `5a526202` (`origin/ma
 - `git grep -n "role_unqualified" doc/implementation-watch/model-work.adoc` finds DISP-45's scenario; DISP-51's guard names the unchanged digest and corpus revision; the DISP-37 guard names both "not started" clauses; `12-machine-stores.adoc:363` has its verb.
 - The watch stays at or below its ceiling as the answer to question 2 sets it; the 70 `[#PM-WATCH-(DISP|CLI)-n]` anchors, the 20 `Fixture::` lines, the twelve test classes and the `PM-*` id sets are unchanged against `382035ee`, shown by command and not by claim.
 - No restored sentence is stronger than the specification it sits beside; every added link and anchor resolves; no leftover tool-call markup in any changed file; `.adoc` files only.
-- Deliverables 8 to 10 hold at the head of `main`.
+- Deliverables 8 to 11 hold at the head of `main`; `runtime-corpus.adoc:107` states the status the live server answers for a request nothing handles, or the landing message says why the sentence stands.
 - The two order tests of 8(a) fail under the swap of the two calls in `violationsOf` and pass without it (reported by log id), and no other test changes outcome; `git diff` of `pm-core/src/main` and `pm-runtime/src/main` shows Javadoc only.
 - `git grep -n '"execute.review"' pm-core/src/test pm-runtime/src/test` shows each remaining literal under a comment that says why it stays or none.
 - Every sentence named in 2 says no more and no less than the code and the specification beside it; every added link and anchor resolves; no leftover tool-call markup; no schema, dependency, POM, stored format or log message changes.
