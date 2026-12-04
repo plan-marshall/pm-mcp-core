@@ -95,8 +95,13 @@ public final class WorkerActivityPump {
             // The previous attempt's tail cannot be read yet: switching now would append its lines to the next task.
             return 0;
         }
-        if (observer != null && (task == null || switching)) {
-            observer.beginAttempt();
+        if (task == null || switching) {
+            // The closing attempt's served models stay readable until the next attempt begins, when the watch starts
+            // over from the launch model (ADR 023, amended 2026-12-04).
+            watch.restart();
+            if (observer != null) {
+                observer.beginAttempt();
+            }
         }
         var read = log.readLines(offset);
         var appended = read instanceof JobLog.Lines lines ? appendLines(queueTaskId, generationId, attempt, lines, false)
@@ -148,7 +153,7 @@ public final class WorkerActivityPump {
         }
         var kept = ended;
         var written = kept != null && kept.queueTaskId().equals(closed) ? kept.entry()
-                : recorder.appendClosed(closed, attempt, ActivityEntry.builder()
+                : recorder.appendClosedEnd(closed, attempt, ActivityEntry.builder()
                 .source(ActivityEntry.Source.SERVER)
                 .kind(ActivityEntry.Kind.ATTEMPT_END)
                 .end(QueueTaskRecord.AttemptEnd.CLOSED.wireName())
@@ -156,7 +161,6 @@ public final class WorkerActivityPump {
         unmapped = 0;
         task = null;
         recorder.forget(closed);
-        watch.restart();
         if (observer != null) {
             observer.forget();
         }
@@ -182,7 +186,7 @@ public final class WorkerActivityPump {
         Objects.requireNonNull(end, "end");
         var kept = ended;
         var written = kept != null && kept.queueTaskId().equals(queueTaskId) ? kept.entry()
-                : recorder.append(queueTaskId, generationId, ActivityEntry.builder()
+                : recorder.appendEnd(queueTaskId, generationId, ActivityEntry.builder()
                 .source(ActivityEntry.Source.SERVER)
                 .kind(ActivityEntry.Kind.ATTEMPT_END)
                 .end(end.wireName())
@@ -190,7 +194,6 @@ public final class WorkerActivityPump {
         unmapped = 0;
         task = null;
         recorder.forget(queueTaskId);
-        watch.restart();
         if (observer != null) {
             observer.forget();
         }
@@ -267,7 +270,13 @@ public final class WorkerActivityPump {
      */
     private boolean appendModelChange(String queueTaskId, String generationId, int attempt, @Nullable String line,
             boolean closed) {
-        var change = mapper.servedModel(line).flatMap(watch::see).orElse(null);
+        var model = mapper.servedModel(line).orElse(null);
+        if (model == null) {
+            // A line that reported no model offers no decision, so it commits none: committing here would advance the
+            // watch past the pending change of an earlier line whose entry write failed.
+            return false;
+        }
+        var change = watch.see(model).orElse(null);
         if (change == null) {
             watch.recorded();
             return false;

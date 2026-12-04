@@ -62,6 +62,14 @@ line, writes the `model_differs` entry ahead of the line's own entry, and commit
 returns. The two-argument constructor delegates with `ServedModelWatch.recordingNothing()`, so no production class of
 this repository wires a watch; the assembly does.
 
+**Amended 2026-12-04 (PLAN-V2-150):** a line that reports no model offers no decision and commits none, so it cannot
+advance the watch past the pending change of an earlier line whose write failed; only a reported model commits. The
+watch restarts at the next attempt's first `pump`, not at the close or the finish, so the closing attempt's `served()`
+is readable by the caller that completes the attempt — the pump hands the attempt's end out with that model list still
+current, and the assembly reads it there before the next attempt begins. The constructor refuses an empty launch model
+and one longer than `ServedModels.MAX_MODEL`, so a model the activity entry refuses cannot make every model-bearing line
+throw.
+
 == Alternatives Considered
 
 Reading the model only on lines mapped as `turn` was rejected: for `claude` the model is on the `assistant` line, which

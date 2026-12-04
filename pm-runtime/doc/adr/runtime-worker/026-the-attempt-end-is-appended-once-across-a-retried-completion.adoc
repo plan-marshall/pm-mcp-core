@@ -20,8 +20,11 @@ and then reports every off-track signal the entry raised through `WorkerProtocol
 end was in the journal while the call failed: the pass reported the generation's failure, the claim stayed unfinished,
 the pump stayed in the pass's map, and the retry called `finish` again, which appended a second `attempt_end`.
 `SupervisionPassTest.aCompletionThatThrowsAfterTheAppendAppendsTheEndOnce` reproduced this before the fix (two ends where
-the journal must hold one). `ActivityRecorder.forget` and `ServedModelWatch` are in-memory steps that do not throw, so the
-signal report is the one step after the commit that can.
+the journal must hold one). The signal report is not the only step after the commit that can throw: the journal writes
+the line inside its lock transaction, whose release can fail after the write, and `SecretRedactor.redact` is a third.
+When the release failed, `ActivityRecorder.append` threw before the `onWritten` consumer ran, so the pump kept no end and
+the retry appended a second one. **Amended 2026-12-04 (PLAN-V2-150):** the operator decided (L9) that a retried attempt
+end reads the journal and compares it with its own.
 
 == Decision
 
@@ -36,6 +39,9 @@ The append is made idempotent per attempt, and the order is not changed:
   (`SupervisionCalls.taskClosed` cleared the lease, so the retry reaches `closeAttempt` instead of `finishAttempt`). It
   still reads the tail, so the log offset leaves no line for the next task, but it appends no `attempt_end` (`closed`)
   of its own, and it clears the kept end with the rest of the close.
+* The committed entry is the authority, not the kept flag: `ActivityRecorder.appendEnd` and `appendClosedEnd` read the
+  journal for an `attempt_end` of the attempt before they append, and answer it when it exists. A retry whose first
+  call threw from the lock release therefore appends no second end, even though the pump never received the entry.
 
 `SupervisionPass.finishAttempt` is unchanged: it reaches the same pump on the retry, because the pump leaves the pass's
 map only after the finish completed. No generic exception is caught anywhere on the path.
@@ -51,15 +57,17 @@ map only after the finish completed. No generic exception is caught anywhere on 
 3. *Catch the report's failure in the pump or the pass.* Not taken: the failure classes of the report and of the
    journal are the same, so a catch could not tell an end in the journal from one that is not, and a generic catch is
    excluded.
-4. *Read the journal for an existing end before the append.* Not taken: the pump holds no journal, and the recorder's
-   append would need a conditional write the journal does not offer.
+4. *Read the journal for an existing end before the append.* Taken on 2026-12-04 (the operator's answer L9): the
+   recorder holds the journal, and `journal.entries(task)` offers the read. It is the only path that survives the lock
+   release's failure after the write, which the kept flag cannot see.
 
 == Consequences
 
 * An attempt carries one `attempt_end` however often its completion is retried, whether the completion failed before or
-  after the end was committed, and whether the retry finishes the attempt or closes it because its task closed first.
+  after the end was committed, whether the failure was the signal report or the lock release, and whether the retry
+  finishes the attempt or closes it because its task closed first.
   `WorkerActivityPumpTest.aCloseAfterAFailedFinishAppendsTheEndOnce` reproduced the close path's second end before the
-  fix.
+  fix; `WorkerActivityPumpTest.aReleaseFailureAfterTheEndAppendsOneEnd` pins the release path.
 * A tail line the close reads after a kept end follows that end in the journal: the line is the attempt's, and leaving
   it unread would attribute it to the next task.
 * The off-track report that failed after the commit is not repeated by the retry: the retry appends no entry, so no

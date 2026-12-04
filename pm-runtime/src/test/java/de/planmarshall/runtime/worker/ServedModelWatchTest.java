@@ -11,6 +11,7 @@ package de.planmarshall.runtime.worker;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -51,6 +52,18 @@ class ServedModelWatchTest {
         var change = watch.see(model);
         watch.recorded();
         return change;
+    }
+
+    @Test
+    @DisplayName("a constructor with an empty or an over-long launch model is refused")
+    void launchModelBounds() {
+        var overLong = Generators.letterStrings(ServedModels.MAX_MODEL + 1, ServedModels.MAX_MODEL + 8).next();
+
+        assertAll(
+                () -> assertThrows(IllegalArgumentException.class, () -> new ServedModelWatch(""),
+                        "an empty launch model is refused"),
+                () -> assertThrows(IllegalArgumentException.class, () -> new ServedModelWatch(overLong),
+                        "an over-long launch model is refused"));
     }
 
     @Test
