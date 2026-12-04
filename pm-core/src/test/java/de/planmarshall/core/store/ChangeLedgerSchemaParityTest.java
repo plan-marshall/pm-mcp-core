@@ -30,13 +30,13 @@ import de.planmarshall.core.store.ChangeLedgerRecord.Kind;
 import de.planmarshall.core.store.ChangeLedgerRecord.Outcome;
 
 /**
- * The change-ledger record keeps parity with {@code store-schemas/04}: its required members are the file's, every
- * enumeration is the file's closed set, and the two negative controls prove the comparison reports a member only one
- * side has.
+ * The change-ledger record keeps parity with {@code store-schemas/04}: the members the codec writes are exactly the
+ * file's members, its required members are the file's, every enumeration is the file's closed set, and the two negative
+ * controls prove the comparison reports a member only one side has.
  * <p>
- * The record deviates from its file in exactly two members: the file declares {@code criterion} and {@code red_tests},
- * which no component of the record carries. The test pins that drift so neither side changes it silently; the landing
- * message reports it.
+ * The match is EXACT: since PLAN-V2-192 the file declares neither {@code criterion} nor {@code red_tests}, and the
+ * build row carries {@code head}, {@code dirty_paths}, {@code test_files} and {@code failed_tests}, so no member drift
+ * is pinned any more.
  */
 @EnableGeneratorController
 @SuppressWarnings("java:S5778")
@@ -55,18 +55,23 @@ class ChangeLedgerSchemaParityTest {
                 .recordedAt(Instant.parse("2026-11-07T10:00:00Z")).build());
     }
 
+    private static byte[] writtenBuildRow() {
+        return ChangeLedgerCodec.write(ChangeLedgerRecord.builder().kind(Kind.BUILD).worktreeSha(DIGEST)
+                .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION).gateKind("quality-gate")
+                .outcome(Outcome.SUCCEEDED).recordedAt(Instant.parse("2026-12-04T10:00:00Z")).build());
+    }
+
     @Test
-    @DisplayName("the record deviates from its file only in the absent criterion and red_tests")
+    @DisplayName("the record's members are exactly its file's members")
     void recordMembers() {
         var schema = SchemaParity.load(RESOURCE);
         var diffs = new TreeSet<>(SchemaParity.memberDiffs(SchemaParity.members(written()), schema));
 
-        assertEquals(new TreeSet<>(List.of("file-only:criterion", "file-only:red_tests")), diffs,
-                "the record's recorded drift should not change silently");
+        assertEquals(new TreeSet<String>(), diffs, "the record's members should equal the file's");
     }
 
     @Test
-    @DisplayName("a commit row carries the file's members with the same recorded drift")
+    @DisplayName("a commit row's members are exactly its file's members")
     void commitRowMembers() {
         var schema = SchemaParity.load(RESOURCE);
         var written = ChangeLedgerCodec.write(ChangeLedgerRecord.builder().kind(Kind.COMMIT).worktreeSha(DIGEST)
@@ -76,8 +81,16 @@ class ChangeLedgerSchemaParityTest {
 
         var diffs = new TreeSet<>(SchemaParity.memberDiffs(SchemaParity.members(written), schema));
 
-        assertEquals(new TreeSet<>(List.of("file-only:criterion", "file-only:red_tests")), diffs,
-                "a commit row should name the file's members");
+        assertEquals(new TreeSet<String>(), diffs, "a commit row should carry exactly the file's members");
+    }
+
+    @Test
+    @DisplayName("a build row's members are exactly its file's members")
+    void buildRowMembers() {
+        var schema = SchemaParity.load(RESOURCE);
+        var diffs = new TreeSet<>(SchemaParity.memberDiffs(SchemaParity.members(writtenBuildRow()), schema));
+
+        assertEquals(new TreeSet<String>(), diffs, "a build row should carry exactly the file's members");
     }
 
     @Test

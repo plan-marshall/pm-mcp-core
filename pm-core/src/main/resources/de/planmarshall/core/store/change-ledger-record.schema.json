@@ -78,22 +78,33 @@
       "enum": ["expected_red", "expected_red_went_green", null],
       "description": "For kind == 'build' with expect == 'red': expected_red when the run failed (the result's expectation: met), expected_red_went_green when it succeeded (expectation: violated); null otherwise."
     },
-    "criterion": {
+    "head": {
       "type": ["string", "null"],
-      "description": "For kind == 'build' with expect == 'red': the pm_build criterion parameter, the fix criterion this run proves red (Phase Workflows, Fix Proof Guard); null otherwise."
+      "pattern": "^[0-9a-f]{40}$",
+      "description": "For kind == 'build': the commit the build ran at; null for every other kind. The freshness gate derives the build-neutral delta from it (job-runtime.adoc, Gate Honesty Verification)."
     },
-    "red_tests": {
-      "type": ["array", "null"],
-      "description": "For a build row with a criterion: the test files the worktree changed against base_ref at this run; null otherwise.",
+    "dirty_paths": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "For kind == 'build': the worktree paths that were dirty when the build ran; empty for every other kind and for a clean worktree. The freshness gate tells a clean build of head from a dirty one by them."
+    },
+    "test_files": {
+      "type": "array",
+      "description": "For kind == 'build': every test file the plan changed against base_ref, each with the SHA-256 digest of the plan's own diff of it; empty otherwise. The freshness gate derives build-neutrality from these identities.",
       "items": {
         "type": "object",
-        "required": ["path", "blob"],
+        "required": ["path", "diff_digest"],
         "additionalProperties": false,
         "properties": {
           "path": { "type": "string" },
-          "blob": { "type": "string" }
+          "diff_digest": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
         }
       }
+    },
+    "failed_tests": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "For kind == 'build': the identities of the failed tests of the parsed result; empty otherwise. A later build row reads them to derive failing_again (PLAN-V2-150)."
     },
     "baseline": {
       "type": ["object", "null"],

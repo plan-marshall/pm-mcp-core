@@ -172,6 +172,27 @@ class ChangeLedgerTest {
         }
 
         @Test
+        @DisplayName("a build row carries the head, the dirty paths, the test files and the failed tests")
+        void buildRowDerivedFacts() {
+            var testFile = new ChangeLedgerRecord.TestFile("pm-core/src/test/java/A.java", "c".repeat(64));
+            var row = ChangeLedgerRecord.builder().kind(Kind.BUILD).worktreeSha(DIGEST).worktreeShaVersion(1)
+                    .gateKind("verify").outcome(Outcome.SUCCEEDED).head(COMMIT)
+                    .dirtyPaths(List.of("pm-core/src/main/java/A.java")).testFiles(List.of(testFile))
+                    .failedTests(List.of("A.shouldX")).recordedAt(recordedAt).build();
+
+            append(row);
+
+            var read = value(ledger.read().getFirst());
+            assertAll("The build row carries the facts the gate derives from",
+                    () -> assertEquals(COMMIT, read.head(), "the head should round-trip"),
+                    () -> assertEquals(List.of("pm-core/src/main/java/A.java"), read.dirtyPaths(),
+                            "the dirty paths should round-trip"),
+                    () -> assertEquals(List.of(testFile), read.testFiles(), "the test files should round-trip"),
+                    () -> assertEquals(List.of("A.shouldX"), read.failedTests(), "the failed tests should round-trip"),
+                    () -> assertEquals(row, read, "the build row should read back equal"));
+        }
+
+        @Test
         @DisplayName("a baseline-red row carries its proof and its expectation")
         void baselineRedRow() {
             var baseline = new ChangeLedgerRecord.Baseline("verify", COMMIT, COMMIT,
@@ -317,6 +338,22 @@ class ChangeLedgerTest {
                             "A negative duration is refused"),
                     () -> assertThrows(IllegalArgumentException.class, baselineOnAnotherKind::build,
                             "Only a baseline-red row may carry a baseline"));
+        }
+
+        @Test
+        @DisplayName("refuses a head that is no commit and a test-file digest that is no SHA-256")
+        void derivedFactRefusals() {
+            assertAll("A malformed derived fact is refused",
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> ChangeLedgerRecord.builder().kind(Kind.BUILD).worktreeSha(DIGEST)
+                                    .worktreeShaVersion(1).head("abc").recordedAt(recordedAt).build(),
+                            "A head that is no commit is refused"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> ChangeLedgerRecord.builder().kind(Kind.BUILD).worktreeSha(DIGEST)
+                                    .worktreeShaVersion(1)
+                                    .testFiles(List.of(new ChangeLedgerRecord.TestFile("A.java", "d".repeat(63))))
+                                    .recordedAt(recordedAt).build(),
+                            "A test-file digest that is no SHA-256 is refused"));
         }
 
         @Test

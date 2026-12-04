@@ -45,6 +45,7 @@ import de.planmarshall.core.store.ChangeLedgerRecord.Expect;
 import de.planmarshall.core.store.ChangeLedgerRecord.ExpectResult;
 import de.planmarshall.core.store.ChangeLedgerRecord.Kind;
 import de.planmarshall.core.store.ChangeLedgerRecord.Outcome;
+import de.planmarshall.core.store.ChangeLedgerRecord.TestFile;
 import de.planmarshall.core.store.ChangeLedgerRecord.WorktreeShaFailure;
 
 /**
@@ -72,6 +73,12 @@ public class ChangeLedgerCodec {
     private static final String FIELD_CHANGE_ORIGIN = "change_origin";
     private static final String FIELD_EXPECT = "expect";
     private static final String FIELD_EXPECT_RESULT = "expect_result";
+    private static final String FIELD_HEAD = "head";
+    private static final String FIELD_DIRTY_PATHS = "dirty_paths";
+    private static final String FIELD_TEST_FILES = "test_files";
+    private static final String FIELD_FAILED_TESTS = "failed_tests";
+    private static final String FIELD_PATH = "path";
+    private static final String FIELD_DIFF_DIGEST = "diff_digest";
     private static final String FIELD_BASELINE = "baseline";
     private static final String FIELD_DELIVERABLE_ID = "deliverable_id";
     private static final String FIELD_TASK_ID = "task_id";
@@ -116,6 +123,25 @@ public class ChangeLedgerCodec {
             writeNullableString(generator, FIELD_EXPECT, row.expect() == null ? null : row.expect().wireName());
             writeNullableString(generator, FIELD_EXPECT_RESULT,
                     row.expectResult() == null ? null : row.expectResult().wireName());
+            writeNullableString(generator, FIELD_HEAD, row.head());
+            generator.writeArrayFieldStart(FIELD_DIRTY_PATHS);
+            for (var path : row.dirtyPaths()) {
+                generator.writeString(path);
+            }
+            generator.writeEndArray();
+            generator.writeArrayFieldStart(FIELD_TEST_FILES);
+            for (var testFile : row.testFiles()) {
+                generator.writeStartObject();
+                generator.writeStringField(FIELD_PATH, testFile.path());
+                generator.writeStringField(FIELD_DIFF_DIGEST, testFile.diffDigest());
+                generator.writeEndObject();
+            }
+            generator.writeEndArray();
+            generator.writeArrayFieldStart(FIELD_FAILED_TESTS);
+            for (var identity : row.failedTests()) {
+                generator.writeString(identity);
+            }
+            generator.writeEndArray();
             writeBaseline(generator, row.baseline());
             writeNullableString(generator, FIELD_DELIVERABLE_ID, row.deliverableId());
             writeNullableString(generator, FIELD_TASK_ID, row.taskId());
@@ -214,6 +240,10 @@ public class ChangeLedgerCodec {
         @Nullable ChangeOrigin changeOrigin = null;
         @Nullable Expect expect = null;
         @Nullable ExpectResult expectResult = null;
+        @Nullable String head = null;
+        List<String> dirtyPaths = List.of();
+        List<TestFile> testFiles = List.of();
+        List<String> failedTests = List.of();
         @Nullable Baseline baseline = null;
         @Nullable String deliverableId = null;
         @Nullable String taskId = null;
@@ -238,6 +268,10 @@ public class ChangeLedgerCodec {
                 case FIELD_EXPECT -> expect = nullableEnum(parser, field, Expect::fromWireName).orElse(null);
                 case FIELD_EXPECT_RESULT -> expectResult = nullableEnum(parser, field, ExpectResult::fromWireName)
                         .orElse(null);
+                case FIELD_HEAD -> head = nullableString(parser, field).orElse(null);
+                case FIELD_DIRTY_PATHS -> dirtyPaths = stringList(parser, field);
+                case FIELD_TEST_FILES -> testFiles = StrictJson.array(parser, field, ChangeLedgerCodec::readTestFile);
+                case FIELD_FAILED_TESTS -> failedTests = stringList(parser, field);
                 case FIELD_BASELINE -> baseline = nullableBaseline(parser, field).orElse(null);
                 case FIELD_DELIVERABLE_ID -> deliverableId = nullableString(parser, field).orElse(null);
                 case FIELD_TASK_ID -> taskId = nullableString(parser, field).orElse(null);
@@ -252,6 +286,7 @@ public class ChangeLedgerCodec {
                     .worktreeShaVersion(worktreeShaVersion).worktreeShaFailure(failure).gateKind(gateKind)
                     .outcome(outcome).durationMs(durationMs).jobId(jobId).commitSha(commitSha)
                     .changedPaths(changedPaths).changeOrigin(changeOrigin).expect(expect).expectResult(expectResult)
+                    .head(head).dirtyPaths(dirtyPaths).testFiles(testFiles).failedTests(failedTests)
                     .baseline(baseline).deliverableId(deliverableId).taskId(taskId).recordedAt(recordedAt).build();
         } catch (IllegalArgumentException e) {
             throw unreadable(e.getMessage(), e);
@@ -311,6 +346,27 @@ public class ChangeLedgerCodec {
         requireFields(seen, field, FIELD_GATE_KIND, FIELD_MERGE_BASE, FIELD_BASE_COMMIT, FIELD_PROOF_SOURCE,
                 FIELD_DIAGNOSTICS_DIGEST, FIELD_FINGERPRINTS);
         return Optional.of(new Baseline(gateKind, mergeBase, baseCommit, proofSource, diagnosticsDigest, fingerprints));
+    }
+
+    private static TestFile readTestFile(JsonParser parser, String name) throws IOException {
+        requireObject(parser, name);
+        @Nullable String path = null;
+        @Nullable String diffDigest = null;
+        var seen = new HashSet<String>();
+        while (parser.nextToken() == JsonToken.FIELD_NAME) {
+            var field = nextField(parser, seen);
+            switch (field) {
+                case FIELD_PATH -> path = string(parser, field);
+                case FIELD_DIFF_DIGEST -> diffDigest = string(parser, field);
+                default -> throw undeclared(field);
+            }
+        }
+        requireFields(seen, name, FIELD_PATH, FIELD_DIFF_DIGEST);
+        try {
+            return new TestFile(path, diffDigest);
+        } catch (IllegalArgumentException e) {
+            throw unreadable(e.getMessage(), e);
+        }
     }
 
     private static Optional<Integer> nullableInteger(JsonParser parser, String field) throws IOException {
