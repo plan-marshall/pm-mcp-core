@@ -63,9 +63,9 @@ public final class StalledScopeDetector {
     public static final String HOLD_RELEASED = "plan.hold_released";
 
     /**
-     * Reads the stalled threshold of a limits resource. It initialises {@link #THRESHOLD} and is the one production
-     * seam the threshold test needs: a class that is loaded under an alternate resource therefore carries that
-     * resource's value, and a constant that stops following the resource fails the test.
+     * Reads the stalled threshold of a limits resource. It initialises {@link #THRESHOLD} and is called directly by
+     * {@code StalledScopeDetectorTest.theSeamReadsTheResourceItIsGiven}; the isolated-loader test of that class proves
+     * the constant follows the resource its class loads without calling this method (ADR runtime-start/025).
      *
      * @param resource the absolute classpath resource that holds the limit
      * @return the threshold of that resource
