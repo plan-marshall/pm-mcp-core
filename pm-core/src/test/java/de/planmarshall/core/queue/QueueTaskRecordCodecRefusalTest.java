@@ -11,6 +11,7 @@ package de.planmarshall.core.queue;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
 import org.junit.jupiter.api.DisplayName;
@@ -76,6 +77,16 @@ class QueueTaskRecordCodecRefusalTest {
     @DisplayName("an unknown enum value is refused")
     void unknownEnum() {
         read(valid().replace("\"status\":\"queued\"", "\"status\":\"sleeping\""));
+    }
+
+    @Test
+    @DisplayName("a stored signal of the removed set is refused, naming it")
+    void removedSignal() {
+        var signals = "[{\"signal\":\"over_size\",\"attempt\":1,\"action\":\"show\",\"measurement\":4,\"threshold\":3,"
+                + "\"at\":\"2026-01-02T03:04:05Z\"}]";
+        var refusal = read(valid().replace("\"signals\":[]", "\"signals\":" + signals));
+
+        assertTrue(refusal.getMessage().contains("over_size"), "the refusal names the removed signal");
     }
 
     @Test

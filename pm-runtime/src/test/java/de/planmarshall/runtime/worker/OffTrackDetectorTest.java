@@ -85,8 +85,20 @@ class OffTrackDetectorTest {
                 .at(AT).build();
     }
 
+    static ActivityEntry fileChanged(int seq, ActivityEntry.Source source, String path) {
+        return ActivityEntry.builder().seq(seq).attempt(1).source(source)
+                .kind(ActivityEntry.Kind.FILE_CHANGED).path(path).at(AT).build();
+    }
+
+    static ActivityEntry yieldLink(int seq, String submittedTask) {
+        return ActivityEntry.builder().seq(seq).attempt(1).source(ActivityEntry.Source.SERVER)
+                .kind(ActivityEntry.Kind.LINK)
+                .link(new ActivityEntry.Link(ActivityEntry.LinkRelation.YIELD, submittedTask))
+                .at(AT).build();
+    }
+
     private List<ActivitySignal> detect(List<ActivityEntry> entries, RoleArtifact role) {
-        return detector.detect(1, entries, role, Set.of(), null, -1);
+        return detector.detect(1, entries, role, Set.of());
     }
 
     @Test
@@ -164,48 +176,52 @@ class OffTrackDetectorTest {
     }
 
     @Test
-    @DisplayName("over_size compares the attempt's tokens with the predicted cost")
-    void overSize() {
-        var role = role(Map.of(RoleArtifact.OffTrackSignal.OVER_SIZE,
-                new RoleArtifact.OffTrackSetting(2.0, RoleArtifact.OffTrackAction.RESTART)));
-        var entries = List.of(turn(1, 60), turn(2, 60));
-
-        var holding = detector.detect(1, entries, role, Set.of(), 50.0, -1);
-        var under = detector.detect(1, entries, role, Set.of(), 100.0, -1);
-
-        assertAll(
-                () -> assertEquals(2.4, holding.getFirst().measurement(),
-                        "the attempt's tokens over the prediction measure 2.4"),
-                () -> assertEquals(RoleArtifact.OffTrackAction.RESTART, holding.getFirst().action(),
-                        "over size action is restart"),
-                () -> assertTrue(under.isEmpty(), "a higher prediction clears the signal"));
-    }
-
-    @Test
-    @DisplayName("over_size is not evaluated without a predicted cost")
-    void overSizeUnmeasured() {
-        var role = role(Map.of());
-        var entries = List.of(turn(1, 60));
-
-        assertTrue(detector.detect(1, entries, role, Set.of(), null, -1).isEmpty(),
-                "no predicted cost means no over size signal");
-        assertTrue(detector.detect(1, entries, role, Set.of(), 0.0, -1).isEmpty(),
-                "a zero predicted cost means no over size signal");
-    }
-
-    @Test
-    @DisplayName("outside_footprint holds at its threshold and not below it")
-    void outsideFootprint() {
-        var role = role(Map.of(RoleArtifact.OffTrackSignal.OUTSIDE_FOOTPRINT,
+    @DisplayName("a runtime-observed write of the target breaks a repeating run too")
+    void runtimeWriteBreaksRepeating() {
+        var role = role(Map.of(RoleArtifact.OffTrackSignal.REPEATING,
                 new RoleArtifact.OffTrackSetting(2.0, RoleArtifact.OffTrackAction.SHOW)));
+        var written = new ArrayList<>(List.of(toolCall(1, tool, target)));
+        written.add(fileChanged(2, ActivityEntry.Source.RUNTIME, target));
+        written.add(toolCall(3, tool, target));
 
+        assertTrue(detect(written, role).isEmpty(), "a runtime-observed write breaks the run");
+    }
+
+    @Test
+    @DisplayName("edit_churn counts one path's changes without a build between them")
+    void editChurn() {
+        var role = role(Map.of(RoleArtifact.OffTrackSignal.EDIT_CHURN,
+                new RoleArtifact.OffTrackSetting(4.0, RoleArtifact.OffTrackAction.SHOW)));
+        var other = Generators.letterStrings(1, 12).next() + ".java";
+        var four = List.of(fileChanged(1, ActivityEntry.Source.RUNTIME, target),
+                fileChanged(2, ActivityEntry.Source.RUNTIME, target),
+                fileChanged(3, ActivityEntry.Source.HARNESS, target),
+                fileChanged(4, ActivityEntry.Source.RUNTIME, target));
+        var three = four.subList(0, 3);
+        var built = new ArrayList<>(three);
+        built.add(toolCall(4, "pm_build", null));
+        built.addAll(List.of(fileChanged(5, ActivityEntry.Source.RUNTIME, target),
+                fileChanged(6, ActivityEntry.Source.RUNTIME, target),
+                fileChanged(7, ActivityEntry.Source.RUNTIME, target)));
+        var spread = new ArrayList<>(three);
+        spread.addAll(List.of(fileChanged(4, ActivityEntry.Source.RUNTIME, other),
+                fileChanged(5, ActivityEntry.Source.RUNTIME, other),
+                fileChanged(6, ActivityEntry.Source.RUNTIME, other)));
+        var yielded = new ArrayList<>(three);
+        yielded.add(yieldLink(4, submittedTask));
+        yielded.addAll(List.of(fileChanged(5, ActivityEntry.Source.RUNTIME, target),
+                fileChanged(6, ActivityEntry.Source.RUNTIME, target),
+                fileChanged(7, ActivityEntry.Source.RUNTIME, target)));
+
+        var holding = detect(four, role);
         assertAll(
-                () -> assertEquals(2.0, detector.detect(1, List.of(turn(1, 1)), role, Set.of(), null, 2)
-                        .getFirst().measurement(), "two paths outside the footprint measure two"),
-                () -> assertTrue(detector.detect(1, List.of(turn(1, 1)), role, Set.of(), null, 1).isEmpty(),
-                        "one path outside stays below the threshold"),
-                () -> assertTrue(detector.detect(1, List.of(turn(1, 1)), role, Set.of(), null, -1).isEmpty(),
-                        "no footprint bound means no outside signal"));
+                () -> assertEquals(4.0, holding.getFirst().measurement(), "four changes of one path measure four"),
+                () -> assertEquals(RoleArtifact.OffTrackSignal.EDIT_CHURN, holding.getFirst().signal(),
+                        "the raised signal is edit_churn"),
+                () -> assertTrue(detect(three, role).isEmpty(), "three changes stay below the threshold"),
+                () -> assertTrue(detect(built, role).isEmpty(), "a pm_build call starts the counting again"),
+                () -> assertTrue(detect(spread, role).isEmpty(), "a different file is counted on its own"),
+                () -> assertTrue(detect(yielded, role).isEmpty(), "another plan task starts the counting again"));
     }
 
     @Test
@@ -215,9 +231,9 @@ class OffTrackDetectorTest {
                 new RoleArtifact.OffTrackSetting(5.0, RoleArtifact.OffTrackAction.SHOW)));
         var entries = List.of(turn(1, 10), turn(2, 10), turn(3, 10), turn(4, 10), turn(5, 10));
 
-        assertTrue(detector.detect(1, entries, role, Set.of(RoleArtifact.OffTrackSignal.NO_PROGRESS), null, -1)
-                .isEmpty(), "a raised signal is not raised on the same attempt");
-        assertTrue(detector.detect(2, entries, role, Set.of(), null, -1).isEmpty(),
+        assertTrue(detector.detect(1, entries, role, Set.of(RoleArtifact.OffTrackSignal.NO_PROGRESS)).isEmpty(),
+                "a raised signal is not raised on the same attempt");
+        assertTrue(detector.detect(2, entries, role, Set.of()).isEmpty(),
                 "a fresh attempt has not raised the signal");
     }
 
@@ -230,7 +246,7 @@ class OffTrackDetectorTest {
             entries.add(turn(index, 1));
         }
 
-        var signals = detector.detect(1, entries, role, Set.of(), null, -1);
+        var signals = detector.detect(1, entries, role, Set.of());
 
         assertAll(
                 () -> assertEquals(RoleArtifact.OffTrackAction.SHOW, signals.getFirst().action(),

@@ -103,24 +103,32 @@ class WorkerActivityPumpTest {
 
     private static WorkerActivityPump pump(ActivityJournal journal, Map<String, String> usagePointers,
             ServedModelWatch watch) {
-        return pump(journal, usagePointers, watch, -1, noSignals());
+        return pump(journal, usagePointers, watch, noSignals());
     }
 
     /**
-     * @param unplannedChanges the unplanned changed files every task reports; {@code -1} outside an envelope task
-     * @param protocol         where the recorder reports an off-track signal
+     * @param protocol where the recorder reports an off-track signal
      */
     private static WorkerActivityPump pump(ActivityJournal journal, Map<String, String> usagePointers,
-            ServedModelWatch watch, int unplannedChanges, WorkerProtocol protocol) {
+            ServedModelWatch watch, WorkerProtocol protocol) {
         var mapping = ActivityEventMapping.of(
                 JsonDocument.parse(EVENTS.getBytes(StandardCharsets.UTF_8), "events")).orElseThrow();
         var mapper = new ActivityEventMapper(mapping, usagePointers);
         var role = OffTrackDetectorTest.role(Map.of());
         WorkerTaskActivity tasks = queueTaskId -> Optional.of(
-                new WorkerTaskActivity.TaskActivity(1, role, Set.of(), null, unplannedChanges));
+                new WorkerTaskActivity.TaskActivity(1, role, Set.of()));
         var recorder = new ActivityRecorder(journal, tasks, protocol, new OffTrackDetector(),
                 InstantSource.fixed(AT));
         return new WorkerActivityPump(mapper, recorder, watch);
+    }
+
+    /** Seeds the journal with the compiled edit-churn threshold of one path, without evaluating a signal. */
+    private static void seedEditChurn(ActivityJournal journal, String task, String path) {
+        for (var index = 1; index <= RoleArtifact.OffTrackSignal.EDIT_CHURN.compiledThreshold(); index++) {
+            journal.appendNext(task, seq -> ActivityEntry.builder().seq(seq).attempt(1)
+                    .source(ActivityEntry.Source.RUNTIME).kind(ActivityEntry.Kind.FILE_CHANGED).path(path)
+                    .at(AT).build());
+        }
     }
 
     /** @return the protocol double whose first off-track report fails, and which takes every later one */
@@ -282,11 +290,10 @@ class WorkerActivityPumpTest {
                 }));
         var failure = Generators.letterStrings(8, 24).next();
         var end = Generators.enumValues(QueueTaskRecord.AttemptEnd.class).next();
-        // At the threshold of outside_footprint, so the end's own append raises the signal and its report throws once
+        // At the threshold of edit_churn, so the end's own append raises the signal and its report throws once
         // — after the journal committed the entry.
-        var unplanned = (int) Math.ceil(RoleArtifact.OffTrackSignal.OUTSIDE_FOOTPRINT.compiledThreshold());
-        var pump = pump(journal, Map.of(), ServedModelWatch.recordingNothing(), unplanned,
-                offTrackFailingOnce(failure));
+        seedEditChurn(journal, task, file);
+        var pump = pump(journal, Map.of(), ServedModelWatch.recordingNothing(), offTrackFailingOnce(failure));
 
         var thrown = assertThrows(IllegalStateException.class, () -> pump.finish(task, generation, end),
                 "the report of the end's signal fails");
@@ -316,11 +323,10 @@ class WorkerActivityPumpTest {
         var log = new JobLog(base.resolve("worker.log"));
         var failure = Generators.letterStrings(8, 24).next();
         var end = Generators.enumValues(QueueTaskRecord.AttemptEnd.class).next();
-        // At the threshold of outside_footprint, so the end's own append raises the signal and its report throws once
+        // At the threshold of edit_churn, so the end's own append raises the signal and its report throws once
         // — after the journal committed the entry.
-        var unplanned = (int) Math.ceil(RoleArtifact.OffTrackSignal.OUTSIDE_FOOTPRINT.compiledThreshold());
-        var pump = pump(journal, Map.of(), ServedModelWatch.recordingNothing(), unplanned,
-                offTrackFailingOnce(failure));
+        seedEditChurn(journal, task, file);
+        var pump = pump(journal, Map.of(), ServedModelWatch.recordingNothing(), offTrackFailingOnce(failure));
         pump.pump(task, generation, 1, log);
 
         var thrown = assertThrows(IllegalStateException.class, () -> pump.finish(task, generation, end),

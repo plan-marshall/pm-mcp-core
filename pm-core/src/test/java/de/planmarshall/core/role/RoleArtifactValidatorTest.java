@@ -180,16 +180,16 @@ class RoleArtifactValidatorTest {
                             "action", "show"))), "a threshold above the compiled repeating threshold"),
                     Arguments.of(RoleFixtures.valid().set("/off_track", map("no_progress", map("threshold", 41,
                             "action", "show"))), "a threshold above the compiled no-progress threshold"),
-                    Arguments.of(RoleFixtures.valid().set("/off_track", map("over_size", map("threshold", 3.5,
-                            "action", "show"))), "a threshold above the compiled over-size threshold"),
-                    Arguments.of(RoleFixtures.valid().set("/off_track", map("outside_footprint", map("threshold", 4,
-                            "action", "show"))), "a threshold above the compiled footprint threshold"),
+                    Arguments.of(RoleFixtures.valid().set("/off_track", map("failing_again", map("threshold", 4,
+                            "action", "show"))), "a threshold above the compiled failing-again threshold"),
+                    Arguments.of(RoleFixtures.valid().set("/off_track", map("edit_churn", map("threshold", 9,
+                            "action", "show"))), "a threshold above the compiled edit-churn threshold"),
                     Arguments.of(RoleFixtures.valid().set("/off_track", map("repeating", map("threshold", 0.5,
                             "action", "show"))), "a threshold below the floor of the signal"),
                     Arguments.of(RoleFixtures.valid().set("/off_track", map("no_progress", map("threshold", 4,
                             "action", "show"))), "a threshold below the no-progress floor"),
-                    Arguments.of(RoleFixtures.valid().set("/off_track", map("over_size", map("threshold", 1.4,
-                            "action", "show"))), "a threshold below the over-size floor"),
+                    Arguments.of(RoleFixtures.valid().set("/off_track", map("failing_again", map("threshold", 1.5,
+                            "action", "show"))), "a threshold below the failing-again floor"),
                     Arguments.of(zeroTool().set("/questions", map("hold_seconds", 0,
                             "resume_within_seconds", 0)), "questions on a zero_tool role"),
                     Arguments.of(zeroTool().set("/off_track", map("repeating", map("action", "show"))),
@@ -204,6 +204,21 @@ class RoleArtifactValidatorTest {
 
             assertEquals(RoleValidationReason.SCHEMA_INVALID, refusal.reason(), "the refusal's reason is schema_invalid");
         }
+    }
+
+    @ParameterizedTest(name = "the removed signal ''{0}''")
+    @ValueSource(strings = {"over_size", "outside_footprint"})
+    @DisplayName("a removed off-track signal is refused as unknown, naming it")
+    void removedSignalIsUnknown(String signal) {
+        var document = RoleFixtures.valid().set("/off_track", map(signal, map("action", "show"))).bytes();
+
+        var refusal = assertThrows(RoleRefusal.class, () -> RoleArtifactValidator.validate(document, "implement"),
+                "the removed off-track signal is refused");
+
+        assertAll(
+                () -> assertEquals(RoleValidationReason.SCHEMA_INVALID, refusal.reason(),
+                        "the removed signal refuses as schema_invalid"),
+                () -> assertTrue(refusal.detail().contains(signal), "the refusal names the removed signal"));
     }
 
     @Test

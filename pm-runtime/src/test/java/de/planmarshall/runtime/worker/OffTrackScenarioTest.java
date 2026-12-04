@@ -16,7 +16,6 @@ import static org.easymock.EasyMock.getCurrentArguments;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -93,8 +92,6 @@ class OffTrackScenarioTest {
     private static final Map<String, String> USAGE = Map.of("input_tokens", "/usage/input_tokens",
             "output_tokens", "/usage/output_tokens");
 
-    private static final String TURN = "{\"type\":\"result\",\"stop_reason\":\"end_turn\"}";
-
     @TempDir
     Path base;
 
@@ -108,7 +105,7 @@ class OffTrackScenarioTest {
 
     private String loopingRead;
 
-    private String outsidePath;
+    private String changedFile;
 
     @BeforeEach
     void draw() {
@@ -118,7 +115,7 @@ class OffTrackScenarioTest {
         plan = RuntimeGenerators.planIds().next();
         var readPath = Generators.letterStrings(1, 12).next() + ".java";
         loopingRead = "{\"type\":\"tool_use\",\"name\":\"read_file\",\"input\":{\"file_path\":\"" + readPath + "\"}}";
-        outsidePath = "outside/" + readPath;
+        changedFile = "{\"type\":\"file\",\"path\":\"" + readPath + "\"}";
     }
 
     /** One signal reported to the task protocol, with the facts it records. */
@@ -150,22 +147,19 @@ class OffTrackScenarioTest {
     /**
      * Replays a scripted output stream through the fixture harness, the pump and the recorder.
      *
-     * @param stream          the lines the harness prints, in order
-     * @param role            the role of the served task, with its off-track settings
-     * @param predictedCost   the plan task's predicted cost, or {@code null} outside an envelope task
-     * @param unplannedChange the unplanned changed files recorded for the plan task, or {@code -1} outside an envelope
+     * @param stream the lines the harness prints, in order
+     * @param role   the role of the served task, with its off-track settings
      * @return the observed reports
      */
-    private Observed replay(List<String> stream, RoleArtifact role, Double predictedCost, int unplannedChange) {
+    private Observed replay(List<String> stream, RoleArtifact role) {
         try {
-            return replayOrFail(stream, role, predictedCost, unplannedChange);
+            return replayOrFail(stream, role);
         } catch (IOException e) {
             throw new UncheckedIOException("The fixture harness cannot be started", e);
         }
     }
 
-    private Observed replayOrFail(List<String> stream, RoleArtifact role, Double predictedCost, int unplannedChange)
-            throws IOException {
+    private Observed replayOrFail(List<String> stream, RoleArtifact role) throws IOException {
         var directory = Files.createTempDirectory(base, "scenario");
         var journal = ActivityJournal.ofScope(directory, project,
                 new QueueTaskRecord.Scope(QueueTaskRecord.ScopeType.PLAN, plan),
@@ -174,8 +168,7 @@ class OffTrackScenarioTest {
         var fences = new ArrayList<String>();
         var closed = new ArrayList<String>();
         var protocol = protocol(reports, fences, closed);
-        WorkerTaskActivity tasks = _ -> Optional.of(
-                new WorkerTaskActivity.TaskActivity(1, role, Set.of(), predictedCost, unplannedChange));
+        WorkerTaskActivity tasks = _ -> Optional.of(new WorkerTaskActivity.TaskActivity(1, role, Set.of()));
         var recorder = new ActivityRecorder(journal, tasks, protocol, new OffTrackDetector(), InstantSource.fixed(AT));
         var mapper = new ActivityEventMapper(ActivityEventMapping.of(
                 JsonDocument.parse(EVENTS.getBytes(StandardCharsets.UTF_8), "events")).orElseThrow(), USAGE);
@@ -224,7 +217,7 @@ class OffTrackScenarioTest {
     void repeatingAtItsThreshold() {
         var role = role(RoleArtifact.OffTrackSignal.REPEATING, RoleArtifact.OffTrackAction.SHOW);
 
-        var observed = replay(repeats(5), role, null, -1);
+        var observed = replay(repeats(5), role);
 
         assertAll(
                 () -> assertEquals(0, observed.reportsAfterEachLine().get(3), "four calls are below the threshold"),
@@ -243,7 +236,7 @@ class OffTrackScenarioTest {
     void noProgressAtItsThreshold() {
         var role = role(RoleArtifact.OffTrackSignal.NO_PROGRESS, RoleArtifact.OffTrackAction.SHOW);
 
-        var observed = replay(turns(40, 1, 1), role, null, -1);
+        var observed = replay(turns(40, 1, 1), role);
 
         assertAll(
                 () -> assertEquals(0, observed.reportsAfterEachLine().get(38), "39 turns are below the threshold"),
@@ -256,43 +249,23 @@ class OffTrackScenarioTest {
     }
 
     @Test
-    @DisplayName("over_size is raised at its threshold and never one turn before it")
-    void overSizeAtItsThreshold() {
-        var role = role(RoleArtifact.OffTrackSignal.OVER_SIZE, RoleArtifact.OffTrackAction.SHOW);
+    @DisplayName("edit_churn is raised at its threshold and never one write before it")
+    void editChurnAtItsThreshold() {
+        var role = role(RoleArtifact.OffTrackSignal.EDIT_CHURN, RoleArtifact.OffTrackAction.SHOW);
+        var stream = Collections.nCopies(8, changedFile);
 
-        var observed = replay(turns(6, 40, 10), role, 100.0, -1);
+        var observed = replay(stream, role);
 
         assertAll(
-                () -> assertEquals(0, observed.reportsAfterEachLine().get(4), "250 tokens of 100 is below 3 times"),
-                () -> assertEquals(1, observed.reportsAfterEachLine().get(5), "300 tokens of 100 is 3 times"),
-                () -> assertEquals("over_size", observed.reports().getFirst().signal(),
-                        "the reported signal is over size"),
-                () -> assertEquals(3.0, observed.reports().getFirst().measurement(),
-                        "the measurement is three times the cost"),
-                () -> assertEquals(3.0, observed.reports().getFirst().threshold(),
-                        "the threshold is three times the cost"),
+                () -> assertEquals(0, observed.reportsAfterEachLine().get(6), "seven writes are below the threshold"),
+                () -> assertEquals(1, observed.reportsAfterEachLine().get(7), "the eighth write raises the signal"),
+                () -> assertEquals("edit_churn", observed.reports().getFirst().signal(),
+                        "the reported signal is edit churn"),
+                () -> assertEquals(8.0, observed.reports().getFirst().measurement(),
+                        "the measurement is eight writes of one path"),
+                () -> assertEquals(8.0, observed.reports().getFirst().threshold(),
+                        "the threshold is eight writes of one path"),
                 () -> assertNothingEndedThePlanOrWaitedForTheOperator(observed));
-    }
-
-    @Test
-    @DisplayName("outside_footprint is raised at its threshold and never one file before it")
-    void outsideFootprintAtItsThreshold() {
-        var role = role(RoleArtifact.OffTrackSignal.OUTSIDE_FOOTPRINT, RoleArtifact.OffTrackAction.SHOW);
-        // outside_footprint is measured on the task's recorded unplanned changes, not on the journal: the stream is the
-        // worker's output, and the recorded footprint is the other half of the task's facts.
-        var stream = List.of(TURN, "{\"type\":\"file\",\"path\":\"" + outsidePath + "\"}");
-
-        var below = replay(stream, role, 100.0, 2);
-        var at = replay(stream, role, 100.0, 3);
-
-        assertAll(
-                () -> assertTrue(below.reports().isEmpty(), "two unplanned files are below the threshold"),
-                () -> assertEquals(1, at.reports().size(), "three unplanned files raise the signal"),
-                () -> assertEquals("outside_footprint", at.reports().getFirst().signal(),
-                        "the reported signal is outside footprint"),
-                () -> assertEquals(3.0, at.reports().getFirst().measurement(),
-                        "the measurement is three unplanned files"),
-                () -> assertNothingEndedThePlanOrWaitedForTheOperator(at));
     }
 
     @Test
@@ -301,7 +274,7 @@ class OffTrackScenarioTest {
         var byAction = new LinkedHashMap<RoleArtifact.OffTrackAction, Observed>();
         for (var action : RoleArtifact.OffTrackAction.values()) {
             var role = role(RoleArtifact.OffTrackSignal.REPEATING, action);
-            byAction.put(action, replay(repeats(5), role, null, -1));
+            byAction.put(action, replay(repeats(5), role));
         }
 
         var assertions = new ArrayList<Executable>();
@@ -325,21 +298,18 @@ class OffTrackScenarioTest {
     @Test
     @DisplayName("each scenario replayed twice reports the same signals and actions in the same order")
     void everyScenarioReplaysTwiceToTheSameReports() {
-        assertReplaysTwice(repeats(5), RoleArtifact.OffTrackSignal.REPEATING, RoleArtifact.OffTrackAction.SHOW,
-                null, -1);
+        assertReplaysTwice(repeats(5), RoleArtifact.OffTrackSignal.REPEATING, RoleArtifact.OffTrackAction.SHOW);
         assertReplaysTwice(turns(40, 1, 1), RoleArtifact.OffTrackSignal.NO_PROGRESS,
-                RoleArtifact.OffTrackAction.NUDGE, null, -1);
-        assertReplaysTwice(turns(6, 40, 10), RoleArtifact.OffTrackSignal.OVER_SIZE,
-                RoleArtifact.OffTrackAction.YIELD, 100.0, -1);
-        assertReplaysTwice(List.of(TURN, "{\"type\":\"file\",\"path\":\"" + outsidePath + "\"}"),
-                RoleArtifact.OffTrackSignal.OUTSIDE_FOOTPRINT, RoleArtifact.OffTrackAction.RESTART, 100.0, 3);
+                RoleArtifact.OffTrackAction.NUDGE);
+        assertReplaysTwice(Collections.nCopies(8, changedFile), RoleArtifact.OffTrackSignal.EDIT_CHURN,
+                RoleArtifact.OffTrackAction.YIELD);
     }
 
     private void assertReplaysTwice(List<String> stream, RoleArtifact.OffTrackSignal signal,
-            RoleArtifact.OffTrackAction action, Double predictedCost, int unplannedChanges) {
+            RoleArtifact.OffTrackAction action) {
         var role = role(signal, action);
-        var once = replay(stream, role, predictedCost, unplannedChanges);
-        var twice = replay(stream, role, predictedCost, unplannedChanges);
+        var once = replay(stream, role);
+        var twice = replay(stream, role);
         assertAll(
                 () -> assertEquals(once.reportsAfterEachLine(), twice.reportsAfterEachLine(),
                         "the replay raises the signal on the same entry"),
@@ -351,7 +321,7 @@ class OffTrackScenarioTest {
     void oneReportPerAttempt() {
         var role = role(RoleArtifact.OffTrackSignal.REPEATING, RoleArtifact.OffTrackAction.NUDGE);
 
-        var observed = replay(repeats(8), role, null, -1);
+        var observed = replay(repeats(8), role);
 
         assertAll(
                 () -> assertEquals(1, observed.reports().size(), "one cause takes its action once"),
