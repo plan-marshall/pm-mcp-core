@@ -72,16 +72,16 @@ class AwaitingBoundsBuilderContractTest {
 
         assertAll("row components",
                 () -> assertEquals("awaitedEvents", assertThrows(NullPointerException.class,
-                        () -> new AwaitingBounds(group, null, bounds, null, atBound),
-                        "the constructor refuses an absent events set").getMessage(),
+                                () -> new AwaitingBounds(group, null, bounds, null, atBound),
+                                "the constructor refuses an absent events set").getMessage(),
                         "the refusal names the events set"),
                 () -> assertEquals("bounds", assertThrows(NullPointerException.class,
-                        () -> new AwaitingBounds(group, awaitedEvents, null, null, atBound),
-                        "the constructor refuses an absent bounds list").getMessage(),
+                                () -> new AwaitingBounds(group, awaitedEvents, null, null, atBound),
+                                "the constructor refuses an absent bounds list").getMessage(),
                         "the refusal names the bounds list"),
                 () -> assertEquals("atBound", assertThrows(NullPointerException.class,
-                        () -> new AwaitingBounds(group, awaitedEvents, bounds, null, null),
-                        "the constructor refuses an absent at-bound text").getMessage(),
+                                () -> new AwaitingBounds(group, awaitedEvents, bounds, null, null),
+                                "the constructor refuses an absent at-bound text").getMessage(),
                         "the refusal names the at-bound text"));
     }
 

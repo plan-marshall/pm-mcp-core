@@ -28,12 +28,11 @@ import org.junit.jupiter.api.Test;
 @DisplayName("Provider default builder")
 class ProviderDefaultBuilderContractTest {
 
-    private final Instant at = Instant.ofEpochSecond(
-            Generators.longs(1_600_000_000L, 1_900_000_000L).next());
-
     @Test
     @DisplayName("the builder builds the constructor's value and refuses alike")
     void shouldBuildLikeTheConstructorAndRefuseAlike() {
+        var at = Instant.ofEpochSecond(
+                Generators.longs(1_600_000_000L, 1_900_000_000L).next());
         var verification = new VerificationResult(true, at,
                 List.of(new VerificationResult.Check("origin", true)));
 

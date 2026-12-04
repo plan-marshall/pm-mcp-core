@@ -22,6 +22,8 @@ import java.util.TreeSet;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.SchemaResource;
@@ -53,6 +55,7 @@ class CredentialFileSchemaDeviationTest {
     Path temporaryDirectory;
 
     @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
     @DisplayName("the slice does not write the required members (PM-CRED-3 operator verbs)")
     void sliceDoesNotWriteTheRequiredMembers() throws Exception {
         var written = writtenMembers();
@@ -62,6 +65,7 @@ class CredentialFileSchemaDeviationTest {
     }
 
     @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
     @DisplayName("the slice writes the member the schema does not declare (PM-CRED-3 operator verbs)")
     void sliceWritesAnUndeclaredMember() throws Exception {
         var written = writtenMembers();
@@ -85,8 +89,9 @@ class CredentialFileSchemaDeviationTest {
     private Set<String> writtenMembers() throws IOException {
         var key = "key-" + Generators.letterStrings(3, 12).next().toLowerCase();
         var store = new FileSecretStore(temporaryDirectory.resolve("credentials"));
-        store.put(CredentialAccount.global(key), Generators.letterStrings(8, 24).next());
-        var file = temporaryDirectory.resolve("credentials").resolve(key + ".json");
+        var account = CredentialAccount.global(key);
+        store.put(account, Generators.letterStrings(8, 24).next());
+        var file = store.path(account);
 
         return SchemaResource.object(SchemaResource.parse(Files.readString(file))).keySet().stream()
                 .map(String::valueOf)

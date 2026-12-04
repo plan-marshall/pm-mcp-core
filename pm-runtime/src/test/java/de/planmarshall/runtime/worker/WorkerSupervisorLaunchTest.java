@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
@@ -44,6 +45,7 @@ import de.planmarshall.runtime.worker.WorkerSupervisor.StartOutcome;
  * composed prompt's heading, the refusal reason code and the role's floor budget. The project, plan, sha and
  * generation ids are the fixture's draws, not contracts.
  */
+@EnableGeneratorController
 @DisplayName("Worker supervisor launch")
 class WorkerSupervisorLaunchTest {
 

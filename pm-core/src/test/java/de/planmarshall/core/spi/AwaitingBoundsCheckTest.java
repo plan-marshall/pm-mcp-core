@@ -337,8 +337,8 @@ class AwaitingBoundsCheckTest {
             var violations = AwaitingBoundsCheck.check(awaitingRegistry, table, Map.of("test.start-job", usedGroup));
 
             assertEquals(List.of(new BoundViolation("test.start-job", Reason.EVENT_OUTSIDE_ROW),
-                    new BoundViolation(firstSpare, Reason.ROW_WITHOUT_SOURCE),
-                    new BoundViolation(secondSpare, Reason.ROW_WITHOUT_SOURCE)), violations,
+                            new BoundViolation(firstSpare, Reason.ROW_WITHOUT_SOURCE),
+                            new BoundViolation(secondSpare, Reason.ROW_WITHOUT_SOURCE)), violations,
                     "the registry violation precedes the spare rows");
         }
 
@@ -433,16 +433,16 @@ class AwaitingBoundsCheckTest {
 
             assertAll("the arguments of the check",
                     () -> assertEquals("registry", assertThrows(NullPointerException.class,
-                            () -> AwaitingBoundsCheck.check(null, table, groups),
-                            "the check refuses an absent registry").getMessage(),
+                                    () -> AwaitingBoundsCheck.check(null, table, groups),
+                                    "the check refuses an absent registry").getMessage(),
                             "the refusal names the registry"),
                     () -> assertEquals("table", assertThrows(NullPointerException.class,
-                            () -> AwaitingBoundsCheck.check(registry, null, groups),
-                            "the check refuses an absent table").getMessage(),
+                                    () -> AwaitingBoundsCheck.check(registry, null, groups),
+                                    "the check refuses an absent table").getMessage(),
                             "the refusal names the table"),
                     () -> assertEquals("groupByPrimitiveId", assertThrows(NullPointerException.class,
-                            () -> AwaitingBoundsCheck.check(registry, table, null),
-                            "the check refuses an absent group map").getMessage(),
+                                    () -> AwaitingBoundsCheck.check(registry, table, null),
+                                    "the check refuses an absent group map").getMessage(),
                             "the refusal names the group map"));
         }
     }
