@@ -197,6 +197,43 @@ class JobConfinementComposerTest {
                     () -> assertTrue(Files.isDirectory(data), "the data directory of the probe exists"),
                     () -> assertTrue(confinement.writePaths().contains(data), "the data directory is writable"));
         }
+
+        /**
+         * The runner calls {@code forProbe} with empty toolchain caches and empty harness profile paths: a script probe
+         * runs with its checkout root alone and a harness probe with its data directory alone. Supplying the rest of the
+         * specification's set later is a decision, and this cell is where it is taken.
+         */
+        @Test
+        @DisplayName("the runner's probe lists are empty: a checkout root or a data directory and nothing more")
+        void probeListsAreEmptyAsTheRunnerPassesThem() {
+            var job = new JobId(jobIds(JobId.Kind.PROBE).next());
+            var data = base.resolve("run/jobs").resolve(job.value()).resolve("data");
+
+            var script = composer().forProbe(job, project, List.of(), false, List.of());
+            var harness = composer().forProbe(job, null, List.of(), true, List.of());
+
+            assertAll(
+                    () -> assertTrue(script.writePaths().containsAll(List.of(TMP, DEV, project)),
+                            "a script probe writes the system temp, the device nodes and its root"),
+                    () -> assertEquals(3, script.writePaths().size(),
+                            "the runner supplies no toolchain cache to a script probe"),
+                    () -> assertTrue(harness.writePaths().containsAll(List.of(TMP, DEV, data)),
+                            "a harness probe writes the system temp, the device nodes and its data"),
+                    () -> assertEquals(3, harness.writePaths().size(),
+                            "the runner supplies no harness profile path to a probe"));
+        }
+
+        @Test
+        @DisplayName("a probe job is refused by forJob, naming forProbe")
+        void probeRefusedByForJob() {
+            var job = new JobId(jobIds(JobId.Kind.PROBE).next());
+
+            var refusal = assertThrows(IllegalArgumentException.class,
+                    () -> composer().forJob(enrolment(null, Map.of()), job, List.of(), null, null, false),
+                    "a probe job must be refused by forJob");
+
+            assertTrue(refusal.getMessage().contains("forProbe"), "the refusal names forProbe");
+        }
     }
 
     @Nested
@@ -488,8 +525,9 @@ class JobConfinementComposerTest {
         void buildJobKeepsSystemTempInSymlinkedLayouts() throws Exception {
             var job = new JobId(jobIds(JobId.Kind.BUILD).next());
             var reachedThroughALink = Files.createDirectories(systemTemp.resolve(words().next()));
-            var linkedRoot = Files.createSymbolicLink(project.resolve(words().next()), reachedThroughALink);
-            var linkedTemp = Files.createSymbolicLink(project.resolve(words().next()), systemTemp);
+            var link = words().next();
+            var linkedRoot = Files.createSymbolicLink(project.resolve("root-" + link), reachedThroughALink);
+            var linkedTemp = Files.createSymbolicLink(project.resolve("temp-" + link), systemTemp);
 
             var underLinkedRoot = new JobConfinementComposer(base, systemTemp, DEV, bus)
                     .forJob(ConfinementFixture.enrolment(linkedRoot, null, List.of(), Map.of(), List.of()), job,
@@ -547,6 +585,27 @@ class JobConfinementComposerTest {
                             "the entry containing the real root is dropped"),
                     () -> assertTrue(confinement.writePaths().contains(cache),
                             "the unrelated outside-root entry is kept"));
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("a project root that does not exist below a link into the temp keeps the temp out")
+        void absentRootBelowALinkIsUnderTheSystemTemp() throws Exception {
+            var job = new JobId(jobIds(JobId.Kind.LLM).next());
+            var realTemp = Files.createDirectories(base.resolve(words().next()));
+            var tempLink = Files.createSymbolicLink(project.resolve(words().next()), realTemp);
+            var absentRoot = tempLink.resolve(words().next());
+            var enrolment = ConfinementFixture.enrolment(absentRoot, null, List.of(), Map.of(), List.of());
+            var confinementComposer = new JobConfinementComposer(base, realTemp, DEV, bus);
+
+            var confinement = confinementComposer.forJob(enrolment, job, List.of(), RoleClass.WRITER, null, false);
+
+            assertAll(
+                    () -> assertFalse(confinement.writePaths().contains(realTemp),
+                            "the temp directory is left out for the absent root"),
+                    () -> assertEquals(absentRoot.resolve(JobConfinementComposer.PROJECT_TEMP),
+                            JobConfinementComposer.workerTemp(absentRoot, realTemp, RoleClass.WRITER),
+                            "the worker temp follows the absent root"));
         }
 
         @ParameterizedTest(name = "a {0} worker")
@@ -640,12 +699,13 @@ class JobConfinementComposerTest {
         }
 
         @Test
-        @DisplayName("the other five kinds name no read-only path")
+        @DisplayName("the other four kinds name no read-only path")
         void otherKindsNameNone() throws Exception {
             gitProject();
             var enrolment = enrolment(null, Map.of());
 
-            assertAll(Stream.of(JobId.Kind.values()).filter(kind -> kind != JobId.Kind.LLM)
+            assertAll(Stream.of(JobId.Kind.values())
+                    .filter(kind -> kind != JobId.Kind.LLM && kind != JobId.Kind.PROBE)
                     .map(kind -> () -> assertTrue(composer()
                                     .forJob(enrolment, new JobId(jobIds(kind).next()), List.of(), null, null, false)
                                     .readOnlyPaths().isEmpty(),
@@ -818,6 +878,20 @@ class JobConfinementComposerTest {
             assertThrows(IllegalArgumentException.class,
                     () -> confinementComposer.forJob(enrolment, job, List.of(), null, null, false),
                     "a traversed base still protects its tree");
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("a write path that is a link to the runtime base is refused")
+        void writePathLinkedToBase() throws Exception {
+            var job = new JobId(jobIds(JobId.Kind.BUILD).next());
+            var link = Files.createSymbolicLink(project.resolve(words().next()), base);
+            var enrolment = ConfinementFixture.enrolment(project, null, List.of(link.toString()), Map.of(),
+                    List.of());
+
+            assertThrows(IllegalArgumentException.class,
+                    () -> composer().forJob(enrolment, job, List.of(), null, null, false),
+                    "a write path linked to the base is refused");
         }
 
         @Test

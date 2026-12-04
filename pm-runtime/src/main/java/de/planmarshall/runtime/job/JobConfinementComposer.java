@@ -160,9 +160,8 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
      * Composes the confinement of a job.
      * <p>
      * The {@code project_root} and every {@code write_paths} entry are validated against the runtime base directory and
-     * {@code ~/.plan-marshall/} for every kind. A job of every kind but a worker and a probe writes the project root
-     * and every {@code write_paths} entry; a probe composes its own set ({@link #forProbe}) and does not reach this
-     * method. A worker's project writes follow its role class: a {@code writer} writes its plan worktree and
+     * {@code ~/.plan-marshall/} for every kind. A job of every kind but a worker writes the project root and every
+     * {@code write_paths} entry; a probe composes its own set ({@link #forProbe}) and is refused here. A worker's project writes follow its role class: a {@code writer} writes its plan worktree and
      * {@code <root>/}{@value #PROJECT_TEMP}, or only the latter without a plan worktree, and every
      * {@code write_paths} entry that does not contain the project root; a {@code read_only} or {@code zero_tool} worker
      * writes no path of the project and keeps only the {@code write_paths} entries outside the project root. Every kind
@@ -186,6 +185,9 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
             @Nullable RoleClass roleClass, @Nullable Path planWorktree, boolean runRepositoryHooks) {
         Objects.requireNonNull(enrolment, "enrolment");
         Objects.requireNonNull(jobId, "jobId");
+        if (jobId.kind() == JobId.Kind.PROBE) {
+            throw new IllegalArgumentException("A probe composes its own confinement through forProbe");
+        }
         var planMarshall = Path.of(System.getProperty("user.home"), ".plan-marshall").toAbsolutePath().normalize();
         var projectRoot = Path.of(enrolment.projectRoot()).toAbsolutePath().normalize();
         requireOutside(projectRoot, planMarshall, "project_root");
@@ -231,10 +233,6 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
                 read.add(jobPrivate);
                 read.add(base.resolve(RUNTIME_SOCKET));
                 readOnly.addAll(gitMetadataInside(projectRoot, write));
-            }
-            case PROBE -> {
-                write.addAll(harnessWritablePaths);
-                read.add(jobPrivate);
             }
         }
         return new JobConfinement(write, read, readOnly, denied(enrolment));
@@ -345,20 +343,8 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
         var normalizedRoot = projectRoot.toAbsolutePath().normalize();
         var normalizedTemp = systemTemp.toAbsolutePath().normalize();
         return normalizedRoot.startsWith(normalizedTemp)
-                || realPathOrNormalized(normalizedRoot).startsWith(realPathOrNormalized(normalizedTemp));
-    }
-
-    /**
-     * @param path a normalized path
-     * @return the path with its symbolic links resolved, or the path itself when it cannot be resolved (it does not
-     *         exist yet, for example)
-     */
-    private static Path realPathOrNormalized(Path path) {
-        try {
-            return path.toRealPath();
-        } catch (IOException _) {
-            return path;
-        }
+                || resolvedThroughExistingAncestor(normalizedRoot).startsWith(
+                resolvedThroughExistingAncestor(normalizedTemp));
     }
 
     /**
@@ -420,7 +406,7 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
     private static void requireOutside(Path path, Path root, String name) {
         var normalizedPath = path.toAbsolutePath().normalize();
         var normalizedRoot = root.toAbsolutePath().normalize();
-        if (normalizedPath.startsWith(normalizedRoot) || normalizedRoot.startsWith(normalizedPath)) {
+        if (contains(normalizedRoot, normalizedPath) || contains(normalizedPath, normalizedRoot)) {
             throw new IllegalArgumentException(
                     "A " + name + " entry overlaps a protected runtime tree: " + path);
         }

@@ -765,6 +765,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                 .environment(probeEnvironment.of(candidate, first.jobId()))
                 .stdin(null)
                 .log(log)
+                // today's set: no toolchain caches and no harness profile paths, pinned by the composer test
                 .confinement(confinementComposer.forProbe(first.jobId(), checkoutRoot, List.of(),
                         candidate.kind() != ProbeCandidate.Kind.SCRIPT, List.of()))
                 .build());
