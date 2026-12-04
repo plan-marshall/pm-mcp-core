@@ -38,15 +38,15 @@ import de.planmarshall.runtime.log.RuntimeLogMessages;
  * system temporary directory and the device nodes; a {@code build} or {@code project_script} job and a {@code git} job
  * that runs repository hooks add the project's daemon store; a {@code ci} job adds the configuration directory of its
  * CLI; a probe composes its own set ({@link #forProbe}): the system temporary directory, the device nodes, the checkout
- * root of a script with its caches and, for a harness probe, its writable paths and data directory. A worker's write set follows its role class: a {@code writer} writes its plan worktree
+ * root of a script with its caches and, for a harness probe, its data directory and the profile's writable paths. A worker's write set follows its role class: a {@code writer} writes its plan worktree
  * and the project's {@value #PROJECT_TEMP} (only the latter without a plan worktree) and every {@code write_paths}
  * entry that does not contain the project root, a {@code read_only}, chat or {@code zero_tool} worker writes no path of the project and keeps only the
  * {@code write_paths} entries that lie outside the project root and do not contain it (both directions by the
  * normalized and the real paths, so a link cannot smuggle the root in); every worker adds the system
  * temporary directory unless it equals or contains the project root (a project below {@code /tmp}, for example), the
  * device nodes, the sub-paths its harness profile declares writable and its own data directory. The write set never
- * contains the runtime base directory, apart from the project's daemon store and a worker's own data directory, and
- * never {@code ~/.plan-marshall/}.
+ * contains the runtime base directory, apart from the project's daemon store, a worker's own data directory and a
+ * probe's data directory, and never {@code ~/.plan-marshall/}.
  * <p>
  * The read set is the filesystem enumerated at job start, less the runtime base directory, the session bus socket and,
  * without the
@@ -90,7 +90,7 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
     /** The subdirectory of a job-private directory a harness may write. */
     public static final String DATA = "data";
 
-    /** The runtime socket, a read path of every worker and of no other job. */
+    /** The runtime socket, on the socket list of every worker and of no other job. */
     public static final String RUNTIME_SOCKET = "run/runtime.sock";
 
     /** The sub-path of the project root a {@code writer} worker writes beside its plan worktree. */
@@ -224,7 +224,7 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
         // in either direction: a root that is a link to the base, into it or to one of its ancestors is refused
         if (contains(projectRoot, base) || contains(base, projectRoot)) {
             throw new IllegalArgumentException(
-                    "A project_root entry overlaps the protected runtime base directory: " + projectRoot);
+                    "A project_root entry overlaps the protected runtime base directory '" + base + "': " + projectRoot);
         }
         var writePaths = new ArrayList<Path>();
         for (var path : enrolment.writePaths()) {
@@ -333,8 +333,10 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
         var environment = enrolment.buildEnvironment();
         addIfAbsolute(sockets, environment.get("SSH_AUTH_SOCK"));
         if (namesGpgAgent(environment)) {
-            var gnupgHome = optionalAbsolute(environment.get("GNUPGHOME"))
-                    .orElseGet(() -> Path.of(System.getProperty("user.home"), ".gnupg"));
+            var defaultHome = Path.of(System.getProperty("user.home"), ".gnupg");
+            var named = environment.get("GNUPGHOME");
+            var gnupgHome = named == null ? defaultHome
+                    : optionalAbsolute(named).orElse(defaultHome);
             sockets.add(gnupgHome.resolve("S.gpg-agent"));
             sockets.add(gnupgHome.resolve("S.gpg-agent.extra"));
         }

@@ -31,15 +31,22 @@ contains or lies inside `<PM_MCP_BASE>` is left out as well: nothing the base ho
 store, other jobs' records — is ever readable.
 
 `SubprocessJobRunner.startWorker` composes the set from the harness executable, every enrolled host tool and its
-interpreter, and `WorkerStart.readablePaths` (the profile's paths, filled by `WorkerSupervisor` from the
-`HeadlessBlock`). The bundle-managed files and a cross-project grant are `WorkerReadSet` inputs the assembly supplies;
-no caller in this repository does yet.
+interpreter, `WorkerStart.readablePaths` (the profile's paths, filled by `WorkerSupervisor` from the
+`HeadlessBlock`), `WorkerStart.bundleManagedFiles` and `WorkerStart.crossProjectGrants`. The supervisor supplies the last
+two empty today: the bundle manifest's managed files and a plan's read grants are the assembly's, and it fills them
+through `SupervisorEnvironment`; the channel exists on `WorkerStart` and `startWorker` so that change needs no signature.
+
+A grant that contains the base is dropped, not split: the base is the operator's placement, and the specification's
+construction for the enumerated read set already walks the path to the base entry by entry. A base below a compiled
+system location (`/opt`, say) is therefore a layout the runtime does not grant — an operator who puts it there gets a
+worker without that location and the refusal in `PM_RUNTIME-158`, which is the accepted consequence of never exposing
+the token, the stores or another job's records.
 
 `JobConfinement` carries a `listedReadSet` flag and renders it as `--listed-read` (the option name is this plan's
 provisional definition; `pm-mcp-clients` follows with its `exec-listed-read-set` row). A listed read set is refused
 together with a `--deny-read` path, because nothing is enumerated that a denial could subtract. `JobConfinementComposer`
-composes the listed mode for `case LLM` of `forJob`, with the job-private directory and the runtime socket as `--read`
-paths, and leaves every other kind's enumerated read set unchanged. `SubprocessJobRunner.startWorker` builds the read
+composes the listed mode for `case LLM` of `forJob`, with the job-private directory as the one `--read` path and the
+runtime socket on the socket list, and leaves every other kind's enumerated read set unchanged. `SubprocessJobRunner.startWorker` builds the read
 set from `WorkerStart.readablePaths` and the launch's executable; `WorkerSupervisor` fills the profile's paths from the
 `HeadlessBlock`.
 

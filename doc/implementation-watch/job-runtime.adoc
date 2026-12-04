@@ -449,8 +449,10 @@ link:../../../plan-marshall-documentation/doc/articles/ghostty-creator-rex.adoc[
 _State after PLAN-V2-146 (the checked part):_ The runtime composes the socket list per kind — a worker's runtime socket,
 a `git` job's SSH and GPG agent sockets, the daemon store of the jobs that use it, and a `build` job's engine sockets
 under the opt-in — and the session bus is on no list (`JobConfinementComposerTest.SocketList`, `JobConfinementTest`,
-`WorkerJobTest`). The kernel check above remains owed: `pm-exec`'s socket list is `pm-mcp-clients`'
-(`exec-socket-list`), and the ABI-9 refusal has to be verified on a kernel that offers it.
+`WorkerJobTest`). Two entries are named residues, not delivered: the egress proxy's forward socket (the specification
+names no path; the launcher creates it inside the job's own domain) and a `git` job that signs with a GPG agent the
+login environment does not name (ADR runtime-job/022). The kernel check above remains owed: `pm-exec`'s socket list is
+`pm-mcp-clients`' (`exec-socket-list`), and the ABI-9 refusal has to be verified on a kernel that offers it.
 
 == Native Build Output Parsers
 

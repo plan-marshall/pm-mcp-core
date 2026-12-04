@@ -1336,8 +1336,9 @@ public final class RuntimeLogMessages {
                 .build();
 
         /**
-         * Logged when the listed read set of a worker leaves out an entry that is the home or a credential location: the
-         * worker runs without the entry, which is the recorded refusal of a grant that would have exposed a credential.
+         * Logged when the listed read set of a worker leaves out an entry: the entry is the home, a credential location
+         * or a path that overlaps the runtime base directory, and the worker runs without it. The log names the job and
+         * the refused paths; the worker's activity entry is produced with the activity journal's producer.
          * <p>
          * The component is {@code JobConfinementComposer} of the job package, composing the read set of
          * {@code WorkerReadSet}.
@@ -1345,7 +1346,7 @@ public final class RuntimeLogMessages {
         public static final LogRecord WORKER_READ_SET_ENTRY_REFUSED = LogRecordModel.builder()
                 .prefix(PREFIX)
                 .identifier(158)
-                .template("The read set of job '%s' leaves out the credential location(s) %s")
+                .template("The read set of job '%s' leaves out the refused path(s) %s")
                 .build();
     }
 

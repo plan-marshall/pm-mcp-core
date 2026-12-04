@@ -371,7 +371,7 @@ public final class JobEnvironmentComposer implements SubprocessJobRunner.Environ
         return String.join(":", directories);
     }
 
-    /** @return the path of the runtime socket, a read path of every worker */
+    /** @return the path of the runtime socket, on the socket list of every worker */
     public Path runtimeSocket() {
         return runtimeSocket;
     }

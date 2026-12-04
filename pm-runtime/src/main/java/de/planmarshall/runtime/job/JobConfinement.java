@@ -26,8 +26,8 @@ import lombok.Builder;
  * list this value names ({@link #LISTED_READ}): the launcher then builds no read rule on {@code /}, enumerates nothing
  * and grants exactly the {@code --read} paths, so a denied path is never part of it. Every {@code --read} path is
  * granted in addition to the enumerated read set; it is how the runtime names the job-private directory of a worker or a
- * probe, the runtime socket of a worker and, in the listed mode, the whole read set of a worker, which lies outside the
- * denied base directory. Every {@code --read-only} path is made unwritable for
+ * probe and, in the listed mode, the whole read set of a worker, which lies outside the denied base directory. Every
+ * {@code --read-only} path is made unwritable for
  * the job: on Linux a read-only mount in the job's own mount namespace, on macOS a sandbox deny of writes; it is how the
  * runtime hides the git metadata of a project from a worker. The composer names the git metadata under the project
  * root, so for a worker whose write set no longer holds the project root some of these paths lie outside the write set.

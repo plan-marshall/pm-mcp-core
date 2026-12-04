@@ -52,6 +52,7 @@ import de.planmarshall.core.store.JobRecord.Scope;
 import de.planmarshall.core.store.JobRecord.Status;
 import de.planmarshall.core.store.JobRecordStore;
 import de.planmarshall.core.store.ProjectEnrolment;
+import de.planmarshall.core.store.ProjectEnrolment.HostToolName;
 import de.planmarshall.runtime.launch.JobTokenStore;
 import de.planmarshall.runtime.launch.LaunchPrompt;
 import de.planmarshall.runtime.launch.LaunchRefusal;
@@ -174,7 +175,7 @@ class WorkerJobTest {
     }
 
     @Test
-    @DisplayName("a worker is launched with the listed read set of its installation prefix")
+    @DisplayName("a worker is launched with the listed read set of its installation prefix and its host tools")
     void launchedWithListedReadSet() throws Exception {
         FakePmExec.install(home, FakePmExec.Mode.REPORT_ARGV);
 
@@ -184,15 +185,20 @@ class WorkerJobTest {
         runner.awaitSettled(jobId, SETTLE_TIMEOUT).orElseThrow();
 
         var log = Files.readString(JobRecordStore.ofProject(fixture.base, fixture.project).logPath(jobId));
+        var tool = fixture.tools.get(HostToolName.GIT);
         assertAll(
                 () -> assertTrue(log.contains("ARGV:--listed-read "), "the listed mode is the first option"),
                 () -> assertTrue(log.contains("--read " + script.getParent().getParent() + " "),
                         "the installation prefix is a read path"),
+                () -> assertTrue(log.contains("--read " + tool + " "),
+                        "an enrolled host tool is a read path"),
+                () -> assertFalse(log.contains("--read " + fixture.base.getParent() + " "),
+                        "the prefix that contains the base is dropped"),
                 () -> assertFalse(log.contains("--read " + fixture.base + " "),
                         "the runtime base is never a read path"),
+                () -> assertFalse(log.contains("--deny-read"), "a listed read set carries no denied path"),
                 () -> assertTrue(log.contains("--socket " + fixture.base.resolve("run/runtime.sock") + " "),
-                        "the runtime socket is on the socket list"),
-                () -> assertFalse(log.contains("--deny-read"), "a listed read set carries no denied path"));
+                        "the runtime socket is on the socket list"));
     }
 
     @Test

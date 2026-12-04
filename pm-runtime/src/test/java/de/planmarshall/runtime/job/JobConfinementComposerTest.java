@@ -839,7 +839,8 @@ class JobConfinementComposerTest {
             var executable = Files.createFile(insideBase.resolve(words().next()));
 
             var confinement = workerComposer().forJob(enrolment(null, Map.of()), job,
-                    WorkerReadSet.builder().home(home).executables(List.of(executable)).build(), List.of(),
+                    WorkerReadSet.builder().home(home).executables(List.of(executable))
+                            .crossProjectGrants(List.of(base.getParent())).build(), List.of(),
                     RoleClass.WRITER, planWorktree(), false);
 
             var jobPrivate = base.resolve("run/jobs").resolve(job.value());
@@ -848,6 +849,8 @@ class JobConfinementComposerTest {
                                     .filter(path -> under(base, path) || under(path, base))
                                     .allMatch(jobPrivate::equals),
                             "only the job-private directory lies inside the base"),
+                    () -> assertFalse(confinement.readPaths().contains(base.getParent()),
+                            "a grant that contains the base is dropped"),
                     () -> LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
                             RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED.resolveIdentifierString()));
         }
@@ -902,6 +905,22 @@ class JobConfinementComposerTest {
                     () -> assertTrue(without.socketPaths().isEmpty(),
                             "a git job without an agent has no socket entry"),
                     () -> assertTrue(with.socketPaths().contains(ssh), "the received SSH agent socket is listed"));
+        }
+
+        @Test
+        @DisplayName("a git job lists the GPG agent socket of the default home where the login names an agent")
+        void gitListsDefaultGpgAgentSockets() {
+            var job = new JobId(jobIds(JobId.Kind.GIT).next());
+
+            var confinement = composer().forJob(enrolment(null, Map.of("GPG_TTY", "/dev/pts/0")), job, List.of(),
+                    null, null, false);
+
+            var gnupg = Path.of(System.getProperty("user.home"), ".gnupg");
+            assertAll(
+                    () -> assertTrue(confinement.socketPaths().contains(gnupg.resolve("S.gpg-agent")),
+                            "the default GPG agent socket is listed"),
+                    () -> assertTrue(confinement.socketPaths().contains(gnupg.resolve("S.gpg-agent.extra")),
+                            "the default GPG extra agent socket is listed"));
         }
 
         @Test
@@ -1145,9 +1164,15 @@ class JobConfinementComposerTest {
             var enrolment = ConfinementFixture.enrolment(containingRoot, null, List.of(), Map.of(), List.of());
             var confinementComposer = composer();
 
-            assertThrows(IllegalArgumentException.class,
+            var refusal = assertThrows(IllegalArgumentException.class,
                     () -> confinementComposer.forJob(enrolment, job, List.of(), null, null, false),
                     "a root containing the base is refused");
+
+            assertAll(
+                    () -> assertTrue(refusal.getMessage().contains(base.toString()),
+                            "the refusal names the base"),
+                    () -> assertTrue(refusal.getMessage().contains(containingRoot.toString()),
+                            "the refusal names the root"));
         }
     }
 }

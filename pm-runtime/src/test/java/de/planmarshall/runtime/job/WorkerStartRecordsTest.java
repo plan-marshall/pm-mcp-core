@@ -60,12 +60,15 @@ class WorkerStartRecordsTest {
         var budgetDerivation = new JobRecord.BudgetDerivation(JobRecord.BudgetDerivation.Kind.FLOOR_DEFAULT, null);
         var writablePaths = List.of(Path.of("/tmp", Generators.letterStrings(1, 20).next()));
         var readablePaths = List.of(Path.of("/usr", Generators.letterStrings(1, 20).next()));
+        var bundleManagedFiles = List.of(Path.of("/etc", Generators.letterStrings(1, 20).next()));
+        var crossProjectGrants = List.of(Path.of("/home", Generators.letterStrings(1, 20).next()));
         var egressProxy = "http://127.0.0.1:" + Generators.integers(1024, 65_535).next();
         var roleClass = launch.roleClass();
         var planWorktree = launch.workingDirectory();
 
         var constructed = new WorkerStart(launch, enrolment, scope, budgetKey, budgetSeconds, budgetDerivation,
-                writablePaths, readablePaths, egressProxy, roleClass, planWorktree);
+                writablePaths, readablePaths, bundleManagedFiles, crossProjectGrants, egressProxy, roleClass,
+                planWorktree);
         var built = WorkerStart.builder()
                 .launch(launch)
                 .enrolment(enrolment)
@@ -75,6 +78,8 @@ class WorkerStartRecordsTest {
                 .budgetDerivation(budgetDerivation)
                 .writablePaths(writablePaths)
                 .readablePaths(readablePaths)
+                .bundleManagedFiles(bundleManagedFiles)
+                .crossProjectGrants(crossProjectGrants)
                 .egressProxy(egressProxy)
                 .roleClass(roleClass)
                 .planWorktree(planWorktree)

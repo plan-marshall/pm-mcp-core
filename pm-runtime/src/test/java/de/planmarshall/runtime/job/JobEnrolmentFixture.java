@@ -165,7 +165,7 @@ final class JobEnrolmentFixture implements AutoCloseable {
 
         beside = Files.createDirectories(base.resolve("beside"));
 
-        var toolDirectory = Files.createDirectories(base.resolve("tools"));
+        var toolDirectory = Files.createDirectories(machine.resolve("tools"));
         for (var name : HostToolName.values()) {
             var tool = toolDirectory.resolve(name.wireName());
             Files.write(tool, randomContent());

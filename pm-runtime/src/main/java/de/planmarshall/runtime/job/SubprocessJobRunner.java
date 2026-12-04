@@ -641,14 +641,13 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         }
         @Nullable String token = launch.jobToken().isEmpty() ? null : launch.jobToken();
         var executables = new ArrayList<Path>();
-        executables.add(Path.of(launch.argv().getFirst()));
+        addAbsolute(executables, launch.argv().getFirst());
         for (var tool : request.enrolment().hostTools()) {
-            executables.add(Path.of(tool.executablePath()));
+            addAbsolute(executables, tool.executablePath());
             if (tool.interpreter() != null) {
                 request.enrolment().hostTools().stream()
                         .filter(candidate -> candidate.name().wireName().equals(tool.interpreter().wireName()))
-                        .map(candidate -> Path.of(candidate.executablePath()))
-                        .forEach(executables::add);
+                        .forEach(interpreter -> addAbsolute(executables, interpreter.executablePath()));
             }
         }
         return run(job.get(), log -> Launch.builder()
@@ -662,7 +661,9 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                         WorkerReadSet.builder()
                                 .home(Path.of(System.getProperty("user.home")))
                                 .executables(executables)
+                                .bundleManagedFiles(request.bundleManagedFiles())
                                 .profileReadablePaths(request.readablePaths())
+                                .crossProjectGrants(request.crossProjectGrants())
                                 .build(),
                         request.writablePaths(), request.roleClass(), request.planWorktree(), false))
                 .build());
@@ -695,6 +696,14 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         remember(settled);
         LOGGER.info(INFO.JOB_SETTLED, settled.jobId(), settled.fate().wireName(), settled.outcomeRow());
         return jobId;
+    }
+
+    /** Adds the path when it is absolute; a path that is not is left out rather than resolved against the CWD. */
+    private static void addAbsolute(List<Path> paths, String value) {
+        var path = Path.of(value);
+        if (path.isAbsolute()) {
+            paths.add(path);
+        }
     }
 
     private static JobId workerId(String generationId) {
@@ -811,7 +820,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                 .confinement(confinementComposer.forProbe(first.jobId(), checkoutRoot,
                         candidate.kind() == ProbeCandidate.Kind.SCRIPT ? request.toolchainCaches() : List.of(),
                         candidate.kind() != ProbeCandidate.Kind.SCRIPT,
-                        candidate.kind() == ProbeCandidate.Kind.LOGIN ? request.harnessWritablePaths() : List.of()))
+                        candidate.kind() == ProbeCandidate.Kind.SCRIPT ? List.of() : request.harnessWritablePaths()))
                 .build());
     }
 

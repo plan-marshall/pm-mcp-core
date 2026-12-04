@@ -73,8 +73,9 @@ residue and the profile's `readable_paths`; the row stays `open`. What is left:
 * *The refused grant's activity entry*: `PM_RUNTIME-158` names each refused path; the activity entry of the worker is
   owed with the activity journal's producer (the supervision loop).
 * *The assembly* `plan-marshall-mcp` fills `ProbeRequest`'s `toolchainCaches`, `harnessWritablePaths` and
-  `capturedEnvironment`, `JobRequest.runRepositoryHooks`, and `WorkerStart`'s harness and bundle inputs (the
-  bundle-managed files and the cross-project grant of a worker's read set); the runtime passes them through.
+  `capturedEnvironment`, `JobRequest.runRepositoryHooks`, and, through `SupervisorEnvironment`, `WorkerStart`'s
+  `bundleManagedFiles` and `crossProjectGrants`; the runtime passes them through and the supervisor supplies them empty
+  until then.
 
 == Trace
 
