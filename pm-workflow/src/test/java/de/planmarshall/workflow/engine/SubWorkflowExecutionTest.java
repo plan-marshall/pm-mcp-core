@@ -24,7 +24,6 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -627,7 +626,7 @@ class SubWorkflowExecutionTest {
 
         @Test
         @DisplayName("Should persist the step-out through the transactional overload")
-        void shouldPersistTheStepOutThroughTheTransactionalOverload() throws IOException {
+        void shouldPersistTheStepOutThroughTheTransactionalOverload() throws Exception {
             var engine = nestedEngine();
             var choosing = engine.start(JournalScopeType.PLAN, PLAN_ID).status();
             var scope = JournalScope.plan(base, "pm-mcp-core", PLAN_ID);

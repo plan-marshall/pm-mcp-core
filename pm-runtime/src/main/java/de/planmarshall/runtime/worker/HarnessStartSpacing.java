@@ -14,6 +14,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
+import java.util.function.LongSupplier;
 
 /**
  * The machine-wide start spacing of one harness (PM-WORK-3, Starts of One Harness): concurrent starts of the same
@@ -44,14 +45,19 @@ public final class HarnessStartSpacing {
     /** The compiled cap on the wait for the previous worker of the harness. */
     public static final Duration SPACING_BOUND = Duration.ofSeconds(30);
 
+    /** The longest real wait between two reads of the clock, so an injected clock can hand the turn over at once. */
+    private static final long WAIT_SLICE_NANOS = Duration.ofMillis(25).toNanos();
+
     private final Duration bound;
+
+    private final LongSupplier nanoTime;
 
     private final Object monitor = new Object();
 
-    /** The owner of each harness's turn: the harnesses whose worker was started and has not made its first call or ended. */
+    /** The owner of each harness's turn: the start that took it and has not made its first call or ended. */
     private final Map<String, String> pending = new HashMap<>();
 
-    /** The spacing of the production runtime: the compiled {@link #SPACING_BOUND}. */
+    /** The spacing of the production runtime: the compiled {@link #SPACING_BOUND} and the system's nano time. */
     public HarnessStartSpacing() {
         this(SPACING_BOUND);
     }
@@ -63,20 +69,37 @@ public final class HarnessStartSpacing {
      * @throws IllegalArgumentException if the bound is not positive
      */
     public HarnessStartSpacing(Duration bound) {
+        this(bound, System::nanoTime);
+    }
+
+    /**
+     * @param bound    the cap on the wait for the previous worker
+     * @param nanoTime the nanos of the clock the bound is measured against; a test advances it instead of waiting, and
+     *                 the production constructor supplies {@code System::nanoTime}
+     * @throws NullPointerException     if the bound or the clock is {@code null}
+     * @throws IllegalArgumentException if the bound is not positive
+     */
+    HarnessStartSpacing(Duration bound, LongSupplier nanoTime) {
         this.bound = Objects.requireNonNull(bound, "bound");
+        this.nanoTime = Objects.requireNonNull(nanoTime, "nanoTime");
         if (bound.isZero() || bound.isNegative()) {
             throw new IllegalArgumentException("'bound' must be positive: " + bound);
         }
     }
 
     /**
-     * Waits until the previous start of the harness made its first call or ended, at most the bound, and then records
-     * the turn as this owner's. A harness with no pending start proceeds at once; a turn this owner already holds is
-     * not waited for again. Past the bound the caller proceeds and becomes the turn's owner, so the former owner's
-     * later release is a no-op. The wait releases the spacing's monitor, so the pending worker's first call — which
-     * needs the callers' own monitors, not this one — releases it. An interrupt during the wait records no turn for
-     * the caller: the previous owner's marker stays in place and the caller's own later release is a no-op, so an
-     * interrupted start never owns the turn it gave up on.
+     * Waits until the previous start of the harness made its first call or ended, at most the bound measured from this
+     * call's entry, and then records the turn as this owner's. A harness with no pending start proceeds at once; a turn
+     * this owner already holds is not waited for again. Past the bound the caller proceeds and becomes the turn's
+     * owner, so the former owner's later release is a no-op. The wait releases the spacing's monitor, so the pending
+     * worker's first call — which needs the callers' own monitors, not this one — releases it. The wait re-reads the
+     * clock at most every 25 ms, so an injected clock can hand the turn over without a real wait of the bound.
+     * <p>
+     * An interrupt during the wait records no turn for the caller: the previous owner's marker stays in place and the
+     * caller's own later release is a no-op, so an interrupted start never owns the turn it gave up on. The supervisor's
+     * own {@code awaitTurn} restores the interrupt flag and proceeds, so the started worker owns no turn and the next
+     * start of the harness is not spaced behind it; ADR {@code runtime-worker/024} records that as the intended,
+     * unchanged behaviour.
      *
      * @param harness the harness id of the harness the worker starts on
      * @param owner   the id of the start that takes the turn, its generation id
@@ -87,13 +110,15 @@ public final class HarnessStartSpacing {
         Objects.requireNonNull(harness, "harness");
         Objects.requireNonNull(owner, "owner");
         synchronized (monitor) {
-            var deadline = System.nanoTime() + bound.toNanos();
-            while (heldByAnother(harness, owner)) {
-                var remaining = deadline - System.nanoTime();
+            var deadline = nanoTime.getAsLong() + bound.toNanos();
+            var current = pending.get(harness);
+            while (current != null && !current.equals(owner)) {
+                var remaining = deadline - nanoTime.getAsLong();
                 if (remaining <= 0) {
                     break;
                 }
-                TimeUnit.NANOSECONDS.timedWait(monitor, remaining);
+                TimeUnit.NANOSECONDS.timedWait(monitor, Math.min(remaining, WAIT_SLICE_NANOS));
+                current = pending.get(harness);
             }
             pending.put(harness, owner);
         }
@@ -122,11 +147,6 @@ public final class HarnessStartSpacing {
      */
     public void ended(String harness, String owner) {
         release(harness, owner);
-    }
-
-    private boolean heldByAnother(String harness, String owner) {
-        var current = pending.get(harness);
-        return current != null && !current.equals(owner);
     }
 
     private void release(String harness, String owner) {

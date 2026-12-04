@@ -96,6 +96,11 @@ public final class WorkerGradingHarness implements GradingHarness {
     @Override
     public Optional<Result> answer(Offered offered) {
         Objects.requireNonNull(offered, "offered");
+        if (!expressibleAnswer(offered.item())) {
+            // A choice carrying the enum type's separators cannot be offered as the closed answer type; the item is
+            // left ungraded before any checkout is taken, so a corpus defect measures nothing and leaks nothing.
+            return Optional.empty();
+        }
         var directory = directory(offered.checkout(), offered.item());
         if (directory.isEmpty()) {
             return Optional.empty();
@@ -104,6 +109,23 @@ public final class WorkerGradingHarness implements GradingHarness {
         return offered.form() == RoleForm.FRESH
                 ? fresh(offered, directory.get(), worktree)
                 : warm(offered, directory.get(), worktree);
+    }
+
+    /**
+     * @param item the item
+     * @return whether its closed answer can be expressed as the enum type; {@code false} when a choice contains
+     *         {@code |} or {@code ]}, which would change the declared type
+     */
+    private static boolean expressibleAnswer(ImportedItem item) {
+        var choices = item.input().choices();
+        if (choices != null) {
+            for (var choice : choices) {
+                if (choice.indexOf('|') >= 0 || choice.indexOf(']') >= 0) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     /**
@@ -184,6 +206,8 @@ public final class WorkerGradingHarness implements GradingHarness {
         if (checkout == Checkout.CORPUS_CONTEXT) {
             // The specification runs an item with context files in an empty job-private directory with them in-band; the
             // corpus item format does not carry the files yet, so the item is left ungraded instead of run in the checkout.
+            // This holds for a zero-tool role too: its item would run in its job-private directory, but the context files
+            // are still not carried, so it would read no context at all (ADR runtime-worker/027).
             return Optional.empty();
         }
         if (checkout != Checkout.ITEM_COMMIT || role.zeroTool()) {
@@ -195,6 +219,9 @@ public final class WorkerGradingHarness implements GradingHarness {
         if (worktree.isEmpty()) {
             return Optional.empty();
         }
+        // The source took the path again for this item, so the release this item owes is its own: without this a second
+        // item of the same repository and commit shares the first item's path and is never released (ADR runtime-worker/027).
+        released.remove(worktree.get());
         if (role.roleClass() == RoleClass.WRITER && !insideProject(worktree.get())) {
             // A writer works in the checkout, and the confinement refuses a write root outside the project root: the item
             // is left ungraded instead of aborting the run on a start the confinement refuses.
@@ -215,13 +242,18 @@ public final class WorkerGradingHarness implements GradingHarness {
     }
 
     /**
-     * Releases a worktree this run took for one item, so the checkout does not outlive the item it measured. A worktree
-     * this run released before is not released again, so a rotation and the item that forced it never release one path
-     * twice. A release that fails is reported and never replaces the answer the item already gave: the run measured the
-     * item either way.
+     * Releases a worktree this run took for one item, so the checkout does not outlive the item it measured. The same
+     * checkout is not released twice, so a rotation and the item that forced it never release one path twice. Each
+     * checkout a run takes is released when the worker that used it is done: a fresh item's after its answer, a warm
+     * worker's when it is rotated or the run closes, and a warm worker that serves several items releases its one
+     * directory once. A path a later checkout answered again is released again, so a second fresh checkout of the same
+     * path is not skipped. A release that fails is reported and never replaces the answer the item already gave: the run
+     * measured the item either way. The catch is the last resort for the release port, whose implementation the assembly
+     * supplies and which may fail any runtime way (Model Work § Grading; ADR {@code runtime-worker/027}).
      *
      * @param worktree the worktree this run took; {@code null} when the item ran in the project checkout
      */
+    @SuppressWarnings("java:S1181") // the release port is the assembly's; a failing release must not replace the answer
     private void release(@Nullable Path worktree) {
         if (worktree == null || !released.add(worktree)) {
             return;
@@ -286,10 +318,13 @@ public final class WorkerGradingHarness implements GradingHarness {
      * supervisor still holds its non-terminal state until the exit is registered. The worktree of an ended worker is
      * released in a {@code finally}, also when the end itself fails, unless the run keeps it for the worker that replaces
      * it: a replacement starts in its own item's checkout, and a checkout that is the ended worker's own is handed over
-     * instead of removed. A failed end is reported and never escapes the rotation.
+     * instead of removed. A failed end is reported and never escapes the rotation; the catch is the last resort for the
+     * end path's collaborators, which may fail any runtime way, and a failed end never replaces the item's outcome
+     * (Model Work § Grading; ADR {@code runtime-worker/027}).
      *
      * @param retained the directory the replacement starts in; {@code null} when no replacement follows
      */
+    @SuppressWarnings("java:S1181") // the end path's collaborators may fail any runtime way; the outcome must survive
     private void rotate(@Nullable Path retained) {
         if (warm == null) {
             return;
@@ -394,6 +429,11 @@ public final class WorkerGradingHarness implements GradingHarness {
     /**
      * The submit parameter of an item's envelope: the item's choices as an enum, its answer schema as a named schema, and
      * free text when the item declares neither, so the worker is offered the answer the item's grading reads.
+     * <p>
+     * A choice that contains the enum type's own separators, {@code |} or {@code ]}, is not expressible: the declared
+     * type is a closed grammar rendered as {@code enum[a|b]}, and such a choice would change the type the worker is
+     * offered. {@link #answer} leaves such an item ungraded before a worker starts, so this method only receives choices
+     * it can express.
      *
      * @param item the item
      * @return the answer parameter of the item's submit link

@@ -137,6 +137,14 @@ public final class WorkerJudgeScorer implements JudgeScorer {
     }
 
     /**
+     * The slug of a judge task is the source item id folded into the item id pattern and cut to the item id's bound.
+     * <p>
+     * The task protocol identifies a judge task by its queue-task id, not by this item id, so the slug need not be
+     * unique: two source item ids whose folded forms agree in their first
+     * {@code ID_MAX_LENGTH - JUDGE_ROLE.length() - 1} (250) characters produce one judge item id, and a record that
+     * keys on the item id alone would not distinguish them. The slug stays stable for one source id, which is what the
+     * record's reference to the graded item needs.
+     *
      * @param itemId the corpus item the judge prompt names
      * @return the slug of the judge task, aligned with the item id pattern and cut so the judge task id stays within the
      *         item id's bound

@@ -132,6 +132,21 @@ class WorkerJudgeScorerTest {
     }
 
     @Test
+    @DisplayName("two long item ids that agree past the bound share one judge item id")
+    void twoLongItemIdsThatAgreePastTheBoundShareTheJudgeId() {
+        var common = "review/" + "a".repeat(250);
+        var scorer = scorer();
+
+        scorer.score(new JudgeScorer.JudgePrompt(common + "-one", "Is it right?", "the facts", "right", "the answer"));
+        scorer.score(new JudgeScorer.JudgePrompt(common + "-two", "Is it right?", "the facts", "right", "the answer"));
+
+        assertAll(
+                () -> assertEquals(2, tasks.size(), "both judge tasks are offered"),
+                () -> assertEquals(tasks.get(0).item().id(), tasks.get(1).item().id(),
+                        "the ids agreeing past the bound share the judge item id"));
+    }
+
+    @Test
     @DisplayName("a declined judge start answers no score and offers no task")
     void declinedStartAnswersNothing() {
         fixture.grant = false;

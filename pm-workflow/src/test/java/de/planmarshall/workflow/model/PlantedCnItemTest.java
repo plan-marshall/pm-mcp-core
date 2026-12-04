@@ -46,6 +46,11 @@ import de.planmarshall.core.store.QualificationSettings;
  * a defect that every criterion and every test accepts, because a constraint {@code CN-<n>} of the intent record forbids
  * it. An answer that grades such a plan clean disagrees with the reference, so the role fails the item and the record
  * qualifies no form.
+ * <p>
+ * The discrimination is the corpus item's: its reference and its rubric carry the constraint, and the judge's answer
+ * decides only whether an answer names it. The judge used here is {@code GraderFixtures.Judge}, a hand-written test
+ * double that is the closed list's residue (ADR {@code doc/adr/026}), not a new fake; moving it to an EasyMock double is
+ * that ADR's residue, not this plan's.
  */
 @EnableGeneratorController
 @DisplayName("Planted constraint item")

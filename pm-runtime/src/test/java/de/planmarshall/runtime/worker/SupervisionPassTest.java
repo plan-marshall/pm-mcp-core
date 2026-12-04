@@ -189,6 +189,24 @@ class SupervisionPassTest {
         return ((WorkerSupervisor.StartOutcome.Started) outcomes.getFirst()).generation();
     }
 
+    /**
+     * Rebuilds the environment and the generation over the production spacing bound: a scenario that asserts the turn
+     * was released must fail as a wait when it was not, which the fixture's short default cannot show.
+     */
+    private void useProductionSpacing() {
+        fixture.spacing = new HarnessStartSpacing(HarnessStartSpacing.SPACING_BOUND);
+        environment = fixture.environment(SupervisorEnvironment.StartGuard.open(),
+                SupervisorEnvironment.EligibilityGate.open());
+        ending = new WorkerEnding(environment, () -> false, () -> {
+        });
+        supervisor = new WorkerSupervisor(environment);
+        recycling = new WorkerRecycling(environment, ending, supervisor::generations,
+                _ -> Optional.of(new RoleArtifact.Recycling(null, 20_000, null)), taskId -> tasks.facts(taskId),
+                parameters);
+        calls = new SupervisorCalls(supervisor, ending, recycling, parameters, _ -> RoleClass.WRITER);
+        generation = started(supervisor);
+    }
+
     /** @return the {@code WorkerTaskActivity} double: the facts of the open tasks, by the attempt the test records */
     private WorkerTaskActivity tasks() {
         return tasks(-1);
@@ -1206,6 +1224,7 @@ class SupervisionPassTest {
     @Test
     @DisplayName("an exit before the first call is settled as a start failure, and no wait runs for the start spacing")
     void anExitBeforeTheFirstCallIsSettledWithoutASpacingWait() {
+        useProductionSpacing();
         // A tenth of the compiled bound: a run that waited for the spacing could not finish inside it.
         var margin = HarnessStartSpacing.SPACING_BOUND.dividedBy(10);
         var outcome = assertTimeoutPreemptively(margin, () -> settleAsExitBeforeTheFirstCall(generation),

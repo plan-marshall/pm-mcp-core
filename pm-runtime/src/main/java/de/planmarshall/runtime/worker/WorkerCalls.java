@@ -91,6 +91,9 @@ public interface WorkerCalls {
      * from the answer, and the acknowledgement is due within the host's deadline (Model Work § Answer acknowledgement;
      * ADR {@code runtime-worker/012}). Only the task the hold keeps owes the acknowledgement: a stray, a late or a
      * wrong-task answer arms nothing and leaves the state as it is.
+     * <p>
+     * The transport delivers the answer while the generation is {@link WorkerLifecycle#HOLDING}, before
+     * {@link #holdClosed}; a call after the hold closed is late and is ignored, so the assembly's order is load-bearing.
      *
      * @param generationId the worker's generation
      * @param queueTaskId  the task the hold keeps

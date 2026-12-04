@@ -33,16 +33,26 @@ grading must measure the role as it is deployed, with its item checkout as the d
 The adapter reads generations through a narrow port. `GradingWorkers` declares `generations()`, `generation(id)` and
 `start(request, endedGenerationIds)`; `WorkerSupervisor` implements it. A start names the generations the run already
 asked to end, and both the port's admission and the adapter's own `room()` treat those ids as holding no place of the
-role's `count`, so a replacement starts in the same call and the later item is graded. The adapter records an ended
-generation when it asks it to end and never waits for the registry to catch up; the supervisor still receives the exit
-through the supervision pass and registers the terminal state as before.
+role's `count`, so a replacement for a following item starts in the same call. When the role's `count` still has room,
+the adapter rotates and starts the replacement for the item that forced the rotation, so that item is graded. When the
+count is spent (`room() < 1`), the item that forces the rotation is left ungraded, because its room was computed before
+the rotation; a later item of the run gets the replacement, which `laterItemStartsAfterTheEndedWorker` pins. The adapter
+records an ended generation when it asks it to end and never waits for the registry to catch up; the supervisor still
+receives the exit through the supervision pass and registers the terminal state as before.
+
+A fresh role's worker is not added to that ended set by the adapter: the run never tracks the exit of a worker it did not
+ask to end. At the role's `count` a fresh role therefore declines the next item while an earlier fresh generation is
+still non-terminal — until the supervision pass registers that worker's exit — and the item stays ungraded for that run,
+which the next run offers again. This is the live-registry behaviour the port reads, not a second count.
 
 `ItemWorktrees` gains `release(Path)`, which the adapter calls when an item's worktree is done with it: after a fresh
 item's task, and when a warm worker is rotated or the run closes. The second operation is mandatory, so the port is no
 longer a functional interface: `none()` becomes an anonymous implementation and the assembly implements both operations,
 so no implementation inherits a silent no-op that leaks every checkout. A release that throws is reported as
-`PM_RUNTIME-154` and never replaces the answer the item already gave, and a worktree the run released once is never
-released a second time.
+`PM_RUNTIME-154` and never replaces the answer the item already gave, and a worktree the run released once is not
+released a second time unless a later `checkout` returns that same path: two fresh items of one project commit are
+common, and each such checkout is released on its own. A warm worker serves several items from one directory and
+releases that directory once, when it is rotated or the run closes.
 
 A writer-class graded worker of an origin-commit item starts in the plan-worktree form with the item's checkout as its
 working directory and the item id as its plan id, so the supervisor passes the checkout to the confinement as the
@@ -54,7 +64,8 @@ whole run with an `IllegalArgumentException` from the confinement.
 
 An item whose checkout is `corpus_context` is left ungraded: the specification runs it in an empty job-private directory
 with its context files in-band, and the corpus item format does not carry those files yet, so running it in the checkout
-would measure something the record does not claim.
+would measure something the record does not claim. A `zero_tool` role's item is left ungraded for the same reason even
+though it would run in its job-private directory: the context files are still not carried, so it would read no context.
 
 The last warm worker is ended by `GradingHarness.close()`, which the engine calls when its forms are graded (ADR
 `core-role/009`). A failure of that end is reported as `PM_RUNTIME-155` and never replaces the grading outcome, and a
@@ -81,9 +92,11 @@ removed.
   as it was, and a checkout outside the project root leaves the item ungraded instead of aborting the run.
 * The assembly's `ItemWorktrees` implementation returns a checkout inside the project root and removes it in `release`;
   the port's two operations are both mandatory.
-* A checkout is released without waiting for the ended worker's exit: the directory is disposable, the ended generation
-  serves no item, and removing a live process's working directory is safe on the platforms the runtime supports. Waiting
-  for the exit was rejected as a start condition (Alternatives) and is not made a release condition either.
+* A checkout is released without waiting for the ended worker's exit: the directory is disposable, the ended
+  generation serves no item, and the release removes it while the process may still be exiting. What the harness relies
+  on is the exit path, not the directory: the supervisor reads the generation and the job record to settle the worker,
+  not the working directory. That a live process keeps operating after its working directory is removed is an operating
+  system's behaviour, which no test here shows; the harness neither waits for the exit nor reads the directory again.
 * The item id is the start's plan id, so the machine's one-writer-per-plan rule groups a repeated run of the same item
   with the run that ended: while the ended writer still holds its slot, a same-item replacement is declined with
   `NO_MODEL_SLOT` and the item stays ungraded, which the next run re-offers. A different item has a different plan id and

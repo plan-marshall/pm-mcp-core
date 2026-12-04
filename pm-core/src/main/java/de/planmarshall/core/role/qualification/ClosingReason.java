@@ -15,11 +15,17 @@ import java.util.Optional;
 /**
  * Why an offered item task closed without an answer (Model Work § Grading, An Item without an Answer; PM-WATCH-DISP-77).
  * <p>
- * The reason decides whether the close measured the configuration or the runtime. A reason of the model — a refusal, an
- * answer that never validated until its re-offers were spent ({@link #ATTEMPTS_SPENT}), {@code infeasible},
- * {@code asked}, {@code input_too_large} — is the configuration's own failure and the item is scored {@code 0} and
- * counted as not agreeing. A reason of the runtime — {@link #ROLE_UNAVAILABLE}, {@link #WITHDRAWN} — measured nothing
- * about it, and the item stays ungraded.
+ * The reason decides whether the close measured the configuration or the runtime. The enum carries exactly the six
+ * reasons a grading weighs. A reason of the model — {@link #ATTEMPTS_SPENT}, {@link #INFEASIBLE}, {@link #ASKED},
+ * {@link #INPUT_TOO_LARGE} — is the configuration's own failure and the item is scored {@code 0} and counted as not
+ * agreeing. A reason of the runtime — {@link #ROLE_UNAVAILABLE}, {@link #WITHDRAWN} — measured nothing about it, and the
+ * item stays ungraded.
+ * <p>
+ * The task protocol's other lost reasons — {@code role_undefined}, {@code class_mismatch}, {@code role_unqualified},
+ * {@code deadline_expired} — have no member here: a grading item's close runs under a qualified role and no deadline. The
+ * assembly's {@code ItemTaskOffers} implementation maps the protocol's outcome and lost reason onto these six
+ * (owner-register E33); it decides what a reason outside them becomes, and no such decision is a grading close of this
+ * enum.
  *
  * @since 0.1
  */
