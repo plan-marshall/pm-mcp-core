@@ -251,7 +251,7 @@
     },
     "commit_attempt_caps": {
       "type": ["object", "null"],
-      "description": "The attempts of the two caps of the git.commit-fix loop (timeouts/01, Commit Sub-Process Attempt Caps; state-catalogue/05, git.stage-and-commit): change_set counts the failed commit attempts per identical staged change set (the staged tree id and the message digest), reset when either changes; frame counts the git.commit-fix tasks of one call frame, reset by a new call. Whichever is spent first ends the loop. null before the first counted event.",
+      "description": "The attempts of the two caps of the git.commit-fix loop (timeouts/01, Commit Sub-Process Attempt Caps; state-catalogue/05, git.stage-and-commit): change_set counts the failed commit attempts per identical staged change set (the staged tree id and the message digest), reset when either changes; frame counts the git.commit-fix tasks of one call frame, reset by a new call. A cap is spent, not ending: the caller ends the loop when it reads the cap after a hook_failed outcome. null before the first counted event.",
       "additionalProperties": false,
       "required": ["change_set", "frame"],
       "properties": {

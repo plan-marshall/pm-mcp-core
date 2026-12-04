@@ -627,7 +627,7 @@ Every blocking condition of a plan has a bounded server retry and then a defined
 |link:../workflow-dsl/04-ast-node-model.adoc[Workflow DSL Specification] (Rule 11); link:../state-catalogue.adoc[State Catalogue]
 
 |[[commit-attempt-caps]]Commit sub-process attempt caps
-|`3` attempts of each task loop inside one call of `git.commit_and_push`: the freshness-blocked loop (`freshness-blocked` / `freshness-build-running`), the artifact review (`artifact-review` with prohibited artifacts remaining), conflict resolution (`resolve-conflicts`), the sync loop (`sync-required` -> verify -> push rejected), and the commit-fix loop (`git.commit-fix` tasks); counted per call frame, reset by a new call. Beside it, the <<commit-fix-change-set-cap>> stays a counter of its own; whichever is spent first, the caller ends the loop when it reads the cap after a `hook_failed` outcome.
+|`3` attempts of each task loop inside one call of `git.commit_and_push`: the freshness-blocked loop (`freshness-blocked` / `freshness-build-running`), the artifact review (`artifact-review` with prohibited artifacts remaining), conflict resolution (`resolve-conflicts`), the sync loop (`sync-required` -> verify -> push rejected), and the commit-fix loop (`git.commit-fix` tasks); counted per call frame, reset by a new call. Beside it, the <<commit-fix-change-set-cap>> stays a counter of its own; whichever is spent first, the caller ends the loop when it reads the cap after a `hook_failed` outcome. The commit attempt after the third `git.commit-fix` task runs, and no fourth fix task is taken.
 |fixed
 |—
 |`git.commit_and_push`

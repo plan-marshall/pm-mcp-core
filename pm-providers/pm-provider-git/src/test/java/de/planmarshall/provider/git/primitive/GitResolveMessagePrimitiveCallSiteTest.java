@@ -198,7 +198,8 @@ class GitResolveMessagePrimitiveCallSiteTest extends GitResolveMessagePrimitiveF
     void noPullRequestTitle() {
         assertTrue(Params.class.isRecord(), "Params stays a record with its components");
         var components = Arrays.stream(Params.class.getRecordComponents()).map(RecordComponent::getName).toList();
-        // A title input under any name fails here; the deliverable's own `title` component is no pull-request title.
+        // No component may be named for a pull-request title: a name holding `title` beside another word fails here,
+        // while the deliverable's own `title` component is no pull-request title.
         var titleNamed = components.stream().filter(name -> name.toLowerCase(Locale.ROOT).contains("title"))
                 .filter(name -> !"title".equals(name)).toList();
 

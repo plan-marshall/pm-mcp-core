@@ -471,7 +471,7 @@ hand-back route and the delivery-terminal entry. Neither route is named in a ver
 on either and the invariant passes. The `INV-FIN-6` row was narrowed to what the check enforces by `PLAN-V2-262`; this
 item keeps the two routes the specification still describes.
 Guard:: Owed: one mutation row per route, each failing when the enforcement is removed. Until the check enforces them,
-`FinalizeInvariantsTest` and the specification's row state only the three routes the check reads.
+`CompiledInvariantsTest` and the specification's row state only the three routes the check reads.
 Source:: work package `PLAN-V2-262` of the epic `pm-mcp-core-m2-m4-v2`, deliverable 4(d).
 
 == Reusable Compound Sub-Workflows & Call-Stack Execution

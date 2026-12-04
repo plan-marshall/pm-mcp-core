@@ -10,7 +10,8 @@ non-passing or verdict-less check refuses it with `judge_unfit` and no `judge_ch
 
 == Date
 
-2026-10-26
+2026-10-26; amended 2026-12-04 (PLAN-V2-262: the Status points to `core-role/008`, which makes the judge check gate
+the grading and leave `judge_unchecked` to the conformance harness).
 
 == Context
 

@@ -243,7 +243,7 @@ The graph the invariants are decided over is the *call-resolved graph of the com
 
 |`INV-FIN-6`
 |`finalize`, `landing.*`
-|Branch cleanup, fallback, and landing: `branch-cleanup` (`70`) removes the worktree in the transaction that clears `worktree_path`, and every `merged` or `pr_merged` transition completes it `done`; `finalize.hand-back` is the only fallback state after Phase 4 and enters the post-run band; `emit-landing` (`1000`) runs for every plan and is never pruned for an epic plan; `archive-plan` (`1100`) is the last step and the only path to `completed`, `handed_back`, and `returned`.
+|Branch cleanup, fallback, and landing: every `merged` or `pr_merged` transition completes `branch-cleanup` (`70`) `done`; a late call of `execute` or `finalize` that steps out targets `finalize.hand-back`; a delivery terminal is entered only through `archive-plan`; and `emit-landing` (`1000`) is completed by a transition.
 
 |`INV-ADJ-1`
 |`adjudicate.decisions`

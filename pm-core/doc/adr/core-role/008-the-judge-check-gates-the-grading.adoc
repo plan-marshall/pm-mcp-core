@@ -7,7 +7,8 @@ Accepted
 
 == Date
 
-2026-11-28
+2026-11-28; amended 2026-12-04 (PLAN-V2-262: the check's one-source verdict, the unpersisted verdict-less
+measurement, and the project-set-wide record are stated once).
 
 == Context
 

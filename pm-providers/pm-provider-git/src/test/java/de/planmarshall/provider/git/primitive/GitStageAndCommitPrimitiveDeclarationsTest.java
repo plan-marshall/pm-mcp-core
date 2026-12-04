@@ -266,7 +266,7 @@ class GitStageAndCommitPrimitiveDeclarationsTest extends GitStageAndCommitPrimit
     void longerNameEndingInABmpNameCharacterIsKept(String message) {
         var result = GitStageAndCommitPrimitive.map(GitResult.of(GitOutcome.FAILED, message), repo);
 
-        assertAll("starting supplementary name " + message,
+        assertAll("longer name " + message,
                 () -> assertEquals(Outcome.FAILED, result.outcome(), "The refused name fails the commit"),
                 () -> assertEquals(Reason.COMMIT_FAILED, result.reason(), "The refusal carries commit_failed"),
                 () -> assertEquals(message,

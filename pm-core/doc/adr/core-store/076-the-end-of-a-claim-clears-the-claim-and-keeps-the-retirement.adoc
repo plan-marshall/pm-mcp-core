@@ -8,7 +8,8 @@ Accepted
 == Date
 
 2026-11-02; amended 2026-11-28 (PLAN-V2-212: the end accepts an unclaimed lesson, so the epic queue's reconciliation of
-a handed-back plan retires it `applied`; the decision to clear the claim and keep `retired.by` is unchanged).
+a handed-back plan retires it `applied`; the decision to clear the claim and keep `retired.by` is unchanged). Amended
+2026-12-04 (PLAN-V2-262: the one end-of-claim reason covers both ends).
 
 == Context
 

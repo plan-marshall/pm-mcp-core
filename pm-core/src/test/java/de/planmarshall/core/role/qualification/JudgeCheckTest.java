@@ -158,35 +158,40 @@ class JudgeCheckTest {
         var digest = passing.qualificationDigest();
         var margin = BigDecimal.valueOf(QualificationCheck.MARGIN);
         var atBaseline = passing.constantBaseline();
-        var atBlindPlusMargin = passing.blindAccuracy().add(margin);
+        var aboveBaselineBelowBlind = passing.constantBaseline().add(margin.multiply(BigDecimal.valueOf(1.5)));
+        var blindJustAboveTheMargin = aboveBaselineBelowBlind.subtract(margin.divide(BigDecimal.valueOf(2)));
         return Stream.of(
                 Arguments.of("current", recordOf(passing, digest, CORPUS, 0, passing.oracleAccuracy(),
-                        passing.blindAccuracy()), digest, CORPUS),
+                        passing.blindAccuracy()), List.of(), digest, CORPUS),
                 Arguments.of("stale digest", recordOf(passing, OTHER_DIGEST, CORPUS, 0, passing.oracleAccuracy(),
-                        passing.blindAccuracy()), digest, CORPUS),
+                        passing.blindAccuracy()), List.of("stale_digest"), digest, CORPUS),
                 Arguments.of("stale corpus", recordOf(passing, digest, OTHER_CORPUS, 0, passing.oracleAccuracy(),
-                        passing.blindAccuracy()), digest, CORPUS),
+                        passing.blindAccuracy()), List.of("stale_corpus"), digest, CORPUS),
                 Arguments.of("both stale", recordOf(passing, OTHER_DIGEST, OTHER_CORPUS, 0,
-                        passing.oracleAccuracy(), passing.blindAccuracy()), digest, CORPUS),
+                        passing.oracleAccuracy(), passing.blindAccuracy()),
+                        List.of("stale_digest", "stale_corpus"), digest, CORPUS),
                 Arguments.of("unscored", recordOf(passing, digest, CORPUS, 1, passing.oracleAccuracy(),
-                        passing.blindAccuracy()), digest, CORPUS),
+                        passing.blindAccuracy()), List.of("unscored"), digest, CORPUS),
                 Arguments.of("oracle at the baseline", recordOf(passing, digest, CORPUS, 0, atBaseline,
-                        BigDecimal.ZERO), digest, CORPUS),
-                Arguments.of("oracle at the blind plus the margin", recordOf(passing, digest, CORPUS, 0,
-                        atBlindPlusMargin, passing.blindAccuracy()), digest, CORPUS));
+                        BigDecimal.ZERO), List.of("oracle_not_above_baseline"), digest, CORPUS),
+                Arguments.of("oracle below the blind plus the margin", recordOf(passing, digest, CORPUS, 0,
+                        aboveBaselineBelowBlind, blindJustAboveTheMargin),
+                        List.of("oracle_not_above_blind"), digest, CORPUS));
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("recordsOfEveryReason")
-    @DisplayName("current and hasVerdict hold exactly when Verdict.of reports no staleness and no unscored answer")
-    void predicatesAgreeWithTheVerdict(String caseName, JudgeCheck.Record entry, String digest, String corpus) {
+    @DisplayName("Verdict.of reports the case's reasons, and current and hasVerdict agree with them")
+    void predicatesAgreeWithTheVerdict(String caseName, JudgeCheck.Record entry, List<String> reasons, String digest,
+            String corpus) {
         var verdict = JudgeCheck.Verdict.of(entry, digest, corpus);
 
         assertAll("The predicates agree with the verdict's reasons",
+                () -> assertEquals(reasons, verdict.reasons(), "the verdict reports the case's reasons"),
                 () -> assertEquals(
-                        !verdict.reasons().contains("stale_digest") && !verdict.reasons().contains("stale_corpus"),
+                        !reasons.contains("stale_digest") && !reasons.contains("stale_corpus"),
                         entry.current(digest, corpus), "current is the absence of both staleness reasons"),
-                () -> assertEquals(!verdict.reasons().contains("unscored"), entry.hasVerdict(),
+                () -> assertEquals(!reasons.contains("unscored"), entry.hasVerdict(),
                         "hasVerdict is the absence of the unscored reason"));
     }
 
