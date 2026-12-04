@@ -22,6 +22,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
@@ -1107,6 +1108,49 @@ class ScenarioReplayRunnerTest {
                     () -> assertFalse(first.snapshots().isEmpty(), "the replay kept a snapshot per step"),
                     () -> assertEquals(first.snapshots(), second.snapshots(),
                             "both replays wrote the same bytes per step"));
+        }
+    }
+
+    @Nested
+    @DisplayName("The seeded queue-task counter")
+    class SeededSequence {
+
+        @Test
+        @DisplayName("Should continue above a seeded id whose high bit is set")
+        void shouldContinueAboveAHighBitSeed() {
+            var low = workRecord("qt-0000000000000005");
+            var high = workRecord("qt-8000000000000000");
+
+            var sequence = ScenarioFixtures.QueueTasks.seedSequence(List.of(low, high));
+
+            assertEquals("qt-8000000000000001", "qt-%016x".formatted(sequence + 1),
+                    "the counter continues above the unsigned maximum");
+        }
+
+        /** A work record whose id is the seeded value; every other member is the fixture's. */
+        private static QueueTaskRecord workRecord(String id) {
+            return QueueTaskRecord.builder()
+                    .queueTaskId(id)
+                    .kind(QueueTaskRecord.Kind.WORK)
+                    .role("writer")
+                    .taskClass(QueueTaskRecord.TaskClass.WRITER)
+                    .scope(new QueueTaskRecord.Scope(QueueTaskRecord.ScopeType.PLAN, "scenario"))
+                    .entity("entity")
+                    .stateId("state")
+                    .formDowngraded(false)
+                    .status(QueueTaskRecord.Status.QUEUED)
+                    .continuation(null)
+                    .lease(null)
+                    .attempts(List.of())
+                    .signals(List.of())
+                    .consultations(List.of())
+                    .consultationOf(null)
+                    .outcome(null)
+                    .reason(null)
+                    .questionId(null)
+                    .createdAt(Instant.parse("2026-01-15T00:00:00Z"))
+                    .closedAt(null)
+                    .build();
         }
     }
 }

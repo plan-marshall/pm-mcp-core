@@ -567,8 +567,9 @@ is a pending entry addresses the entry's own `questions.jsonl` (`QuestionLog.ofE
 same id, because the two id spaces are disjoint (`core-store/092`). The engine holds no entry address: `EntityAddress`
 is resolved by `EntityAddressResolver` for its caller and reaches the engine only as the scope of a status, so an entry
 run whose status carries the workspace's empty scope id reads the workspace log, not the entry's. A caller that runs an
-entry's bootstrap passes the entry id as the scope it starts (or reads through
-`QuestionRecordReader.ReadRequest.ofEntry`); which of the two an entry run does is the assembly's
+entry's bootstrap with a plan- or epic-typed status passes the entry id as the scope it starts; a workspace-typed
+status cannot (`WorkflowStatus` refuses a non-null `scope_id` for the workspace scope), so such a caller reads through
+`QuestionRecordReader.ReadRequest.ofEntry` instead. Which of the two an entry run does is the assembly's
 (`plan-marshall-mcp`) and is not decided here.
 
 A resting link state is an operator wait in every unit and every scope (link:../../../doc/specification/workflow-dsl/02-units-jobs-decisions.adoc#operator-wait[Workflow DSL § Waiting for the Operator]). Its `restingWait` carries `OPERATOR_ACT`; a `TimeElapsed` or any other engine event is refused, and the status stays as it is. A question state, by contrast, declares no link, and its own resolution edges await the answer.
