@@ -121,7 +121,7 @@ final class JobEnrolmentFixture implements AutoCloseable {
     /** The canonical paths of the host tool binaries by their names. */
     final Map<HostToolName, Path> tools = new EnumMap<>(HostToolName.class);
 
-    /** The generated enrolment whose project id and instant every enrolment of one test agrees on. */
+    /** Drawn at construction: the fixture has no controller of its own; the consuming tests hold it. */
     private final ProjectEnrolment drawn = CoreGenerators.projectEnrolments().next();
 
     /** The enrolled project, a generated project id. */

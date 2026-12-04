@@ -12,6 +12,7 @@ package de.planmarshall.core.config;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -50,5 +51,29 @@ class RoleAssignmentValueBuilderContractTest {
                     assertEquals(fromConstructor.getMessage(), fromBuilder.getMessage(),
                             "both refuse an absent harness with the same message");
                 });
+    }
+
+    @Test
+    @DisplayName("a model outside the 1 to 128 character range is refused, naming the bound")
+    void refusesModelOutsideItsBound() {
+        var harness = Generators.letterStrings(2, 10).next().toLowerCase(Locale.ROOT);
+        var accepted = Generators.letterStrings(128, 128).next();
+
+        var tooLong = assertThrows(IllegalArgumentException.class,
+                () -> new RoleAssignmentValue(harness, accepted + accepted, EffortSetting.INHERIT, null, null),
+                "a model longer than 128 characters is refused");
+        var empty = assertThrows(IllegalArgumentException.class,
+                () -> new RoleAssignmentValue(harness, "", EffortSetting.INHERIT, null, null),
+                "an empty model is refused");
+
+        // contract: the refusal text of the model bound
+        assertAll(
+                () -> assertEquals(accepted, new RoleAssignmentValue(harness, accepted,
+                        EffortSetting.INHERIT, null, null).model(),
+                        "a 128-character model is accepted"),
+                () -> assertTrue(tooLong.getMessage().startsWith("A role assignment names a model of 1 to 128"),
+                        "the refusal names the model bound"),
+                () -> assertTrue(empty.getMessage().startsWith("A role assignment names a model of 1 to 128"),
+                        "the empty model is refused by the same bound"));
     }
 }

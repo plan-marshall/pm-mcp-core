@@ -42,18 +42,22 @@ class AbsenceContractsTest extends JGitOperationsFixtures {
     private static final String PUBLISH = "publish";
 
     @Test
-    @DisplayName("a failed git result carries no value, and a local-only policy no origin")
+    @DisplayName("a failed git result carries no value (the production path), and a local-only policy no origin")
     void failedGitResultAndLocalOnlyPolicy() {
-        var result = new GitResult<String>(GitOutcome.WORKTREE_NOT_FOUND, null, "missing");
+        var missing = temp.resolve(names.next());
+        var result = git.worktreeRemove(repo, missing);
 
         assertAll(
+                () -> assertEquals(GitOutcome.WORKTREE_NOT_FOUND, result.outcome(),
+                        "a missing worktree is not found by the production path"),
                 () -> assertNull(result.value(), "a failed git result carries no value"),
                 () -> assertNull(RemotePolicy.localOnly().origin(), "a local-only policy has no origin"));
     }
 
     @Test
-    @DisplayName("a deleted ref has no new id")
+    @DisplayName("a deleted ref has no new id (the record's contract, the literals its wire names)")
     void absentRefMember() {
+        // contract: a RefUpdate's ref, old id and status are the wire members a deleted ref reports; no new id exists
         assertNull(new GitOperations.RefUpdate("refs/heads/a", "old", null, "deleted").newId(),
                 "a deleted ref has no new id");
     }

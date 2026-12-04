@@ -17,6 +17,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
+import lombok.experimental.UtilityClass;
 
 /**
  * A fake of the launcher {@code pm-exec} for the tests of the job runtime, shared through the test JAR of
@@ -38,7 +39,8 @@ import java.util.concurrent.TimeUnit;
  *
  * @since 0.1
  */
-public final class FakePmExec {
+@UtilityClass
+public class FakePmExec {
 
     private static final List<Path> TOOL_DIRECTORIES = List.of(Path.of("/usr/bin"), Path.of("/bin"));
 
@@ -82,9 +84,6 @@ public final class FakePmExec {
             echo "pm-exec: launcher failure @CODE@" >&2
             exit @CODE@
             """;
-
-    private FakePmExec() {
-    }
 
     /**
      * How the fake launcher behaves.

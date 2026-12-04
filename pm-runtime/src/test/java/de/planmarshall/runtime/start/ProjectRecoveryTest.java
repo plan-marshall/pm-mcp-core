@@ -589,16 +589,25 @@ class ProjectRecoveryTest {
     @DisplayName("end to end over a real enrolment store")
     class EndToEnd {
 
-        /** A signalling primitive the jobs step must not use for a queued job. */
-        private static final ProcessGroupSignals NO_SIGNALS = refusingSignals();
+        /** Every signal the jobs step sent; empty is the guard that a queued job is killed by no signal. */
+        private final List<String> signalsSent = new CopyOnWriteArrayList<>();
 
-        private static ProcessGroupSignals refusingSignals() {
-            // anyTimes: the guard is that no signal is sent at all, which a missing expectation would hide
+        private ProcessGroupSignals noSignals;
+
+        /**
+         * A signalling primitive that records every signal it is asked to send and then throws: a queued job is
+         * settled without a signal, and a swallowed {@link AssertionError} cannot hide the record the test asserts.
+         */
+        private ProcessGroupSignals refusingSignals() {
             ProcessGroupSignals signals = createMock(ProcessGroupSignals.class);
-            expect(signals.signalGroup(anyLong(), anyObject(ProcessGroupSignals.Signal.class)))
-                    .andThrow(new AssertionError("no kill() for a queued job")).anyTimes();
-            expect(signals.signalProcess(anyLong(), anyObject(ProcessGroupSignals.Signal.class)))
-                    .andThrow(new AssertionError("no kill() for a queued job")).anyTimes();
+            expect(signals.signalGroup(anyLong(), anyObject(ProcessGroupSignals.Signal.class))).andAnswer(() -> {
+                signalsSent.add("group");
+                throw new AssertionError("no kill() for a queued job");
+            }).anyTimes();
+            expect(signals.signalProcess(anyLong(), anyObject(ProcessGroupSignals.Signal.class))).andAnswer(() -> {
+                signalsSent.add("process");
+                throw new AssertionError("no kill() for a queued job");
+            }).anyTimes();
             replay(signals);
             return signals;
         }
@@ -613,6 +622,7 @@ class ProjectRecoveryTest {
 
         @BeforeEach
         void enrolThreeProjects() throws IOException {
+            noSignals = refusingSignals();
             clean = "clean-" + name();
             tampered = "tampered-" + name();
             owing = "owing-" + name();
@@ -664,7 +674,7 @@ class ProjectRecoveryTest {
 
         private JobRecoveryStep jobStep() {
             return new JobRecoveryStep(base, fixture.locks,
-                    new JobRecoveryStep.Signalling(NO_SIGNALS, new TerminationProtocol(NO_SIGNALS)), fixture.sink,
+                    new JobRecoveryStep.Signalling(noSignals, new TerminationProtocol(noSignals)), fixture.sink,
                     Instant.EPOCH, JobRecoveryStep.Slots.NONE, Clock.systemUTC());
         }
 
@@ -721,7 +731,8 @@ class ProjectRecoveryTest {
                             "the leases step must follow the jobs step"),
                     () -> assertEquals(List.of(), runs, "the seam of the list was replaced"),
                     () -> assertEquals(JobRecord.Fate.KILLED, settled.fate(), "the queued job must be killed"),
-                    () -> assertEquals(4, settled.outcomeRow(), "outcome row 4 of the specification"));
+                    () -> assertEquals(4, settled.outcomeRow(), "outcome row 4 of the specification"),
+                    () -> assertEquals(List.of(), signalsSent, "no signal for a queued job"));
         }
 
         @Test

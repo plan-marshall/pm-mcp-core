@@ -50,7 +50,7 @@ class OptionalAbsenceContractsTest {
     @Test
     @DisplayName("a global credential account has no project")
     void globalCredentialAccount() {
-        // Contract literal: the wire name of the git provider in the closed provider list
+        // Contract literal: the provider id of the closed provider list
         assertNull(new CredentialAccount(null, "github").project(),
                 "a global account has no project");
     }
@@ -74,10 +74,10 @@ class OptionalAbsenceContractsTest {
     }
 
     @Test
-    @DisplayName("a valid machine default has no reason")
+    @DisplayName("a passing verdict is built with no reason")
     void validVerdictHasNoReason() {
         assertNull(new MachineDefaultsValidation.Verdict(true, null, word()).reason(),
-                "a valid verdict carries no reason");
+                "a passing verdict is built with no reason");
     }
 
     @Test

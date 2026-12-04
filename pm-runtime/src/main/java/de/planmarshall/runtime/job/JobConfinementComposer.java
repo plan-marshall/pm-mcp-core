@@ -160,9 +160,8 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
      * Composes the confinement of a job.
      * <p>
      * The {@code project_root} and every {@code write_paths} entry are validated against the runtime base directory and
-     * {@code ~/.plan-marshall/} for every kind. A job of every kind but a worker and a probe writes the project root
-     * and every {@code write_paths} entry; a probe composes its own set ({@link #forProbe}) and does not reach this
-     * method. A worker's project writes follow its role class: a {@code writer} writes its plan worktree and
+     * {@code ~/.plan-marshall/} for every kind. A job of every kind but a worker writes the project root and every
+     * {@code write_paths} entry; a probe composes its own set ({@link #forProbe}) and is refused here. A worker's project writes follow its role class: a {@code writer} writes its plan worktree and
      * {@code <root>/}{@value #PROJECT_TEMP}, or only the latter without a plan worktree, and every
      * {@code write_paths} entry that does not contain the project root; a {@code read_only} or {@code zero_tool} worker
      * writes no path of the project and keeps only the {@code write_paths} entries outside the project root. Every kind
@@ -176,8 +175,9 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
      *                            for every other kind
      * @param runRepositoryHooks  whether a {@code git} job runs repository hooks
      * @return the confinement
-     * @throws IllegalArgumentException if an entry overlaps a protected runtime tree, a worker job has no role class, or
-     *                                  a writer's plan worktree is the project root or lies outside it
+     * @throws IllegalArgumentException if an entry overlaps a protected runtime tree, a worker job has no role class, a
+     *                                  writer's plan worktree is the project root or lies outside it, or a probe job
+     *                                  reaches this method, which names {@code forProbe}
      */
     // java:S6916 does not apply: the switch is a statement switch over the enum JobId.Kind, where a `when` guard on a
     // constant label is not expressible; the branch condition is the caller's hook flag.
@@ -225,16 +225,14 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
                 }
             }
             case CI -> write.addAll(cliConfigDirectories(enrolment.buildEnvironment()));
+            case PROBE -> throw new IllegalArgumentException(
+                    "A probe composes its own confinement through forProbe");
             case LLM -> {
                 write.addAll(harnessWritablePaths);
                 write.add(jobPrivate.resolve(DATA));
                 read.add(jobPrivate);
                 read.add(base.resolve(RUNTIME_SOCKET));
                 readOnly.addAll(gitMetadataInside(projectRoot, write));
-            }
-            case PROBE -> {
-                write.addAll(harnessWritablePaths);
-                read.add(jobPrivate);
             }
         }
         return new JobConfinement(write, read, readOnly, denied(enrolment));
@@ -333,9 +331,9 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
      * confinement then leaves the system temporary directory out of a worker's write set, and the environment points a
      * {@code writer}'s {@code TMPDIR} at its project temp directory instead ({@link #workerTemp}). An {@code Environment}
      * a caller supplies composes its own {@code TMPDIR} and is not bound by it. The containment is decided by the
-     * normalized paths and by the real paths, so a project root or a system temporary directory reached through a
-     * symbolic link is caught by the path it resolves to; a path that does not exist falls back to its normalized form,
-     * so a layout the normalized comparison already catches is never released.
+     * normalized paths and by the paths their longest existing ancestors resolve to, so a project root or a system
+     * temporary directory reached through a symbolic link is caught by the path it resolves to, and a path that does not
+     * exist yet is compared by the place it will occupy.
      *
      * @param projectRoot the project root
      * @param systemTemp  the system temporary directory
@@ -345,20 +343,8 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
         var normalizedRoot = projectRoot.toAbsolutePath().normalize();
         var normalizedTemp = systemTemp.toAbsolutePath().normalize();
         return normalizedRoot.startsWith(normalizedTemp)
-                || realPathOrNormalized(normalizedRoot).startsWith(realPathOrNormalized(normalizedTemp));
-    }
-
-    /**
-     * @param path a normalized path
-     * @return the path with its symbolic links resolved, or the path itself when it cannot be resolved (it does not
-     *         exist yet, for example)
-     */
-    private static Path realPathOrNormalized(Path path) {
-        try {
-            return path.toRealPath();
-        } catch (IOException _) {
-            return path;
-        }
+                || resolvedThroughExistingAncestor(normalizedRoot).startsWith(
+                resolvedThroughExistingAncestor(normalizedTemp));
     }
 
     /**
@@ -420,7 +406,7 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
     private static void requireOutside(Path path, Path root, String name) {
         var normalizedPath = path.toAbsolutePath().normalize();
         var normalizedRoot = root.toAbsolutePath().normalize();
-        if (normalizedPath.startsWith(normalizedRoot) || normalizedRoot.startsWith(normalizedPath)) {
+        if (contains(normalizedRoot, normalizedPath) || contains(normalizedPath, normalizedRoot)) {
             throw new IllegalArgumentException(
                     "A " + name + " entry overlaps a protected runtime tree: " + path);
         }

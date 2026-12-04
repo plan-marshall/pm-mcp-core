@@ -18,11 +18,13 @@ import static org.easymock.EasyMock.replay;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import lombok.experimental.UtilityClass;
 
 /**
  * EasyMock process calls for the tests of the service managers and of the installer: the answers a test scripts, one
  * expectation per answer, and the recorded calls in order.
  */
+@UtilityClass
 final class ProcessCallDoubles {
 
     /**
@@ -43,9 +45,6 @@ final class ProcessCallDoubles {
      * @param failure  the failure the call raises instead of answering; {@code null} for a success answer
      */
     record Answer(int exitCode, String output, ServiceUnitException failure) {
-    }
-
-    private ProcessCallDoubles() {
     }
 
     /**

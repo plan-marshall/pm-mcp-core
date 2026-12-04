@@ -18,6 +18,7 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.time.Instant;
 import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -31,8 +32,12 @@ import org.junit.jupiter.api.Test;
 @DisplayName("Verification result")
 class VerificationResultTest {
 
-    private final Instant at = Instant.ofEpochSecond(
-            Generators.longs(1_600_000_000L, 1_900_000_000L).next());
+    private Instant at;
+
+    @BeforeEach
+    void drawAt() {
+        at = Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
+    }
 
     @Test
     @DisplayName("a pass needs at least one check, and every one of them passed")

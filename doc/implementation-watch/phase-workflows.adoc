@@ -223,7 +223,8 @@ this plan's planning never touch the main checkout and never trip this plan's gu
 path of the main checkout changed after entry (outside `.marshall/local/`) under `confinement: unavailable` is a hard
 error in every phase and raises the `footprint_violation` condition on the current state, attributed to the plan;
 (3) under confinement the guard does not run: a `writer` worker's write to the main checkout is refused by its write
-set, and an operator's edit of the main checkout during the plan concerns no plan and raises nothing.
+set, apart from a `write_paths` entry inside the project root, and an operator's edit of the main checkout during the
+plan concerns no plan and raises nothing.
 Fixture:: runs `module-budget-campaign-completion-001..003`, `plan-06-003`, `truth-147-002`, `truth-179-003`,
 `plan-09-outline-sweep-003`.
 Source:: plan-marshall defect process-compliance PLAN-10 § Claim Labels (main-dirt assertion fires on pre-existing dirt).

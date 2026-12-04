@@ -15,7 +15,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.URI;
-import java.util.List;
 import java.util.Optional;
 
 import de.planmarshall.core.testing.routing.Routing;
@@ -81,11 +80,18 @@ class AbsenceContractsTest {
     }
 
     @Test
-    @DisplayName("a thread without comments carries none")
+    @DisplayName("a thread without comments carries none, read through the client")
     void threadWithoutComments() {
-        var thread = new GitHubClient.ReviewThread("id", false, true, "file", "1", List.of(), true);
+        var id = Generators.letterStrings(4, 12).next();
+        routing.on("POST", GRAPHQL, Routing.json(200, emptyThread(id)));
 
-        assertTrue(thread.comments().isEmpty(), "an empty thread carries no comments");
+        var result = client.reviewThreads(owner, repository, Generators.integers(1, 100_000).next());
+
+        assertTrue(result.isOk(), "the empty thread read succeeds");
+        var thread = result.value().getFirst();
+        assertAll(
+                () -> assertTrue(thread.comments().isEmpty(), "an empty thread carries no comments"),
+                () -> assertTrue(thread.complete(), "the empty thread's page is complete"));
     }
 
     @Test
@@ -94,7 +100,8 @@ class AbsenceContractsTest {
         var id = Generators.letterStrings(4, 12).next();
         var path = Generators.letterStrings(4, 12).next() + "/" + Generators.letterStrings(4, 12).next();
         var body = Generators.letterStrings(4, 24).next();
-        routing.on("POST", GRAPHQL, Routing.json(200, page(id, path, body)));
+        var login = Generators.letterStrings(4, 12).next();
+        routing.on("POST", GRAPHQL, Routing.json(200, page(id, path, body, login)));
 
         var result = client.reviewThreads(owner, repository, Generators.integers(1, 100_000).next());
 
@@ -107,11 +114,18 @@ class AbsenceContractsTest {
                 () -> assertEquals(1, thread.comments().size(), "the thread carries the one comment read"));
     }
 
-    private static String page(String id, String path, String body) {
+    private static String emptyThread(String id) {
+        return "{\"data\":{\"repository\":{\"pullRequest\":{\"reviewThreads\":{\"pageInfo\":{\"hasNextPage\":false,"
+                + "\"endCursor\":null},\"nodes\":[{\"id\":\"" + id + "\",\"isResolved\":false,\"isOutdated\":false,"
+                + "\"path\":\"file\",\"line\":1,\"comments\":{\"pageInfo\":{\"hasNextPage\":false},\"nodes\":[]}}]}}}}}";
+    }
+
+    private static String page(String id, String path, String body, String login) {
         return "{\"data\":{\"repository\":{\"pullRequest\":{\"reviewThreads\":{\"pageInfo\":{\"hasNextPage\":false,"
                 + "\"endCursor\":null},\"nodes\":[{\"id\":\"" + id + "\",\"isResolved\":false,\"isOutdated\":true,"
-                + "\"path\":\"" + path + "\",\"line\":null,\"comments\":{\"pageInfo\":{\"hasNextPage\":false},"
-                + "\"nodes\":[{\"id\":\"" + id + "\",\"databaseId\":1,\"author\":null,\"body\":\"" + body + "\","
-                + "\"createdAt\":\"2026-10-05T10:00:00Z\"}]}}]}}}}}";
+                + "\"path\":\"" + path + "\",\"line\":null,\"originalLine\":12,\"startLine\":7,"
+                + "\"comments\":{\"pageInfo\":{\"hasNextPage\":false},\"nodes\":[{\"id\":\"" + id + "\","
+                + "\"databaseId\":1,\"author\":null,\"originalAuthor\":{\"login\":\"" + login + "\"},"
+                + "\"body\":\"" + body + "\",\"createdAt\":\"2026-10-05T10:00:00Z\"}]}}]}}}}}";
     }
 }
