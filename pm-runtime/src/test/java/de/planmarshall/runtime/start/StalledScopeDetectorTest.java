@@ -85,6 +85,13 @@ import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
  * The threshold boundary, the record name, its detail keys, the cause and the report are the specified contract; the
  * project, the scope ids, the instant of the last progress, the idle spans past the threshold and the failure
  * messages are generated.
+ * <p>
+ * The rows of {@code awaitedEvents} and {@code instanceVersions} fix their {@code updatedAt} to 2020-01-01 instead of
+ * deriving it from {@code lastProgress}: an instant before any drawn progress keeps every row idle whatever the seed, so
+ * no row turns on the threshold — {@code awaitedEvents} then decides by its awaited, paused, held or ended predicate, and
+ * {@code instanceVersions} by the version it carries. The detector reads that instant only as the anchor of the idle
+ * span — the absolute date never matters, only its distance from the read's {@code now} — so a relative instant would let
+ * a row fall below the threshold without changing what either row asserts.
  */
 @EnableGeneratorController
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -298,7 +305,6 @@ class StalledScopeDetectorTest {
 
     Stream<Arguments> awaitedEvents() {
         var localPlan = "plan-" + name();
-        // Fixture: an instant before any drawn progress, so the row is idle whatever the seed
         var localAt = Instant.parse("2020-01-01T00:00:00Z");
         var jobId = hexId("b-");
         var taskId = hexId("qt-");
@@ -446,7 +452,6 @@ class StalledScopeDetectorTest {
         var version = Generators.integers(1, 100).next();
         var localPlan = "plan-" + name();
         var localEpic = "epic-" + name();
-        // Fixture: an instant before any drawn progress, so the row is idle whatever the seed
         var localAt = Instant.parse("2020-01-01T00:00:00Z");
         return Stream.of(
                 Arguments.of(planAt(localPlan, localAt).instanceVersion(version).build(), version),

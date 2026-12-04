@@ -87,9 +87,10 @@ class WorkerGenerationContractTest implements ShouldHandleObjectContracts<Worker
     @Test
     @DisplayName("two generations with different ids are never equal")
     void equalityNeedsTheGenerationId() {
-        var other = new WorkerGeneration(RuntimeGenerators.jobIds(JobId.Kind.LLM).next(), role, harness, model,
+        var otherId = generationId + "-other";
+        var other = new WorkerGeneration(otherId, role, harness, model,
                 RoleForm.FRESH, LaunchRequest.WorkdirKind.JOB_PRIVATE, null, workdir, digest, STARTED_AT,
-                JobId.random(JobId.Kind.LLM), new ModelSlots.Lease(generationId, role), WorkerLifecycle.STARTING, null,
+                JobId.random(JobId.Kind.LLM), new ModelSlots.Lease(otherId, role), WorkerLifecycle.STARTING, null,
                 List.of(), 0L, ContextTokens.NOT_MEASURED, null);
 
         assertNotEquals(getUnderTest(), other, "a different id is a different generation");
