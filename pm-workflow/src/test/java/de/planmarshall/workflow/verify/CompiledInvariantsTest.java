@@ -350,20 +350,20 @@ class CompiledInvariantsTest {
         void missingOperatorWaitRefused() {
             var units = InvariantFixtures.mutatedUnits(UnitOrigin.PROJECT, List.of(new Mutation(
                     "without the operator wait of the init phase", INIT_FILE, """
-                            state init.classify
-                                auto test.classify
-                                    proceed -> init.stamp
-                                    unclear -> init.options
-
-                            state init.options
-                                question clarification
-                                    answered -> init.classify
-                            """, """
-                            state init.classify
-                                auto test.classify
-                                    proceed -> init.stamp
-                                    unclear -> init.stamp
-                            """)));
+                    state init.classify
+                        auto test.classify
+                            proceed -> init.stamp
+                            unclear -> init.options
+                    
+                    state init.options
+                        question clarification
+                            answered -> init.classify
+                    """, """
+                    state init.classify
+                        auto test.classify
+                            proceed -> init.stamp
+                            unclear -> init.stamp
+                    """)));
 
             var found = violationsOf(units);
 
@@ -377,15 +377,15 @@ class CompiledInvariantsTest {
         void operatorWaitOutsideAQuestionStateRefused() {
             var units = InvariantFixtures.mutatedUnits(UnitOrigin.PROJECT, List.of(new Mutation(
                     "the operator wait as an operator link", INIT_FILE, """
-                            state init.options
-                                question clarification
-                                    answered -> init.classify
-                            """, """
-                            state init.options
-                                link next proceed ()
-                                    do test.proceed
-                                        set -> init.stamp
-                            """)));
+                    state init.options
+                        question clarification
+                            answered -> init.classify
+                    """, """
+                    state init.options
+                        link next proceed ()
+                            do test.proceed
+                                set -> init.stamp
+                    """)));
 
             var found = violationsOf(units);
 

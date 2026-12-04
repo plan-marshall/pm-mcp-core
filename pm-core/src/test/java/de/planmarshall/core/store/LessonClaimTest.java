@@ -434,7 +434,7 @@ class LessonClaimTest {
                     () -> assertEquals(planA, retirement.by(), "the plan is the author"),
                     () -> assertEquals(LessonStore.END_OF_CLAIM_REASON, retirement.reason(),
                             "the reason states the landing"),
-                    () -> assertEquals(Status.RETIRED, read.frontMatter().status(), "the file is retired"),
+                    () -> assertEquals(Status.RETIRED, read.frontMatter().status(), "the persisted file is retired"),
                     () -> assertEquals(Verdict.APPLIED, read.frontMatter().retired().verdict(),
                             "the file carries the applied verdict"),
                     () -> assertEquals(planA, read.frontMatter().retired().by(), "the file names the plan"),

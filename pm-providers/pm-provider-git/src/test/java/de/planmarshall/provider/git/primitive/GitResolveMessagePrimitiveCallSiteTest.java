@@ -145,7 +145,7 @@ class GitResolveMessagePrimitiveCallSiteTest extends GitResolveMessagePrimitiveF
                 .callSite(CallSite.FINALIZE_LAND_MAIN).message(subject).body("\n" + body).build();
 
         assertEquals(subject + "\n\n" + body, readyMessage(run(parameters)),
-                "The body's leading line break is stripped before the composition");
+                "The body's leading line break is stripped");
     }
 
     @Test
@@ -190,7 +190,7 @@ class GitResolveMessagePrimitiveCallSiteTest extends GitResolveMessagePrimitiveF
                 .callSite(CallSite.FINALIZE_LAND_MAIN).message("feat: x\r\n\r\ndetails").body(body).build();
 
         assertEquals("feat: x\r\n\r\ndetails\n\n" + body, readyMessage(run(parameters)),
-                "The CRLF of the bound message is kept; the composition uses line feeds");
+                "The CRLF is kept; the composition uses line feeds");
     }
 
     @Test
