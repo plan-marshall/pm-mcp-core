@@ -228,9 +228,10 @@ class JobConfinementComposerTest {
         void probeRefusedByForJob() {
             var job = new JobId(jobIds(JobId.Kind.PROBE).next());
             var confinementComposer = composer();
+            var enrolment = enrolment(null, Map.of());
 
             var refusal = assertThrows(IllegalArgumentException.class,
-                    () -> confinementComposer.forJob(enrolment(null, Map.of()), job, List.of(), null, null, false),
+                    () -> confinementComposer.forJob(enrolment, job, List.of(), null, null, false),
                     "a probe job must be refused by forJob");
 
             assertTrue(refusal.getMessage().contains("forProbe"), "the refusal names forProbe");
