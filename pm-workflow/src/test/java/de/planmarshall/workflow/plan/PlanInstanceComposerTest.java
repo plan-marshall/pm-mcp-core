@@ -1849,14 +1849,14 @@ class PlanInstanceComposerTest {
         void landingImmuneKeepsTheAdmittedVariant(CompositionEvent event) {
             var admitted = composed(PlanFixtures.landingComposer().compose(PlanFixtures.landingRequest(
                     CompositionEvent.START,
-                    facts().axis(PlanFacts.Axis.LANDING, PlanFacts.Level.PLAN, "landing.pull-request").build(),
+                    facts().axis(PlanFacts.Axis.LANDING, PlanFacts.Level.PLAN, "landing.main").build(),
                     null, AT_START)));
 
             var next = composed(PlanFixtures.landingComposer().compose(PlanFixtures.landingRequest(event,
-                    facts().axis(PlanFacts.Axis.LANDING, PlanFacts.Level.PLAN, "landing.main").build(),
+                    facts().axis(PlanFacts.Axis.LANDING, PlanFacts.Level.PLAN, "landing.pull-request").build(),
                     admitted, AT_START), new LandingVariantValidation.Project(false, true)));
 
-            assertEquals("landing.pull-request", landingCallee(next),
+            assertEquals("landing.main", landingCallee(next),
                     "the admitted variant is kept, not the facts' one");
         }
     }

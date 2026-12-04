@@ -25,13 +25,13 @@ admits the non-empty enum-list default; the reader and printer behaviour has bee
 
 == Decision
 
-* `UnitFrontmatterReader` reads `input_default: [a, B]` of a `list<enum[…]>` input as a `CallValue.EnumList` of those
+* `UnitFrontmatterReader` reads `input_default: [a, b]` of a `list<enum[…]>` input as a `CallValue.EnumList` of those
   values: comma-separated, each value an enum member of the declared type and distinct from the others, in the source
   order the unit writes (the reader keeps that order and does not require the enum's order).
 * Every existing refusal stays the reader's: a token that is not an enum value (`no list of enum values`), a repeated
   value (`repeats the value`), a value of the list outside the declared enum (the `is outside the type` refusal of
   `fits`), an empty list beside a type that admits none, and a bracket form beside a type that is not a list.
-* `WorkflowPrinter` writes the non-empty default back double-quoted, `input_default: "[a, B]"`: the value starts with
+* `WorkflowPrinter` writes the non-empty default back double-quoted, `input_default: "[a, b]"`: the value starts with
   `[`, which `UnitFrontmatterReader.isPlain` refuses, so it takes the quoted form; the reader accepts both spellings, so
   the round trip holds without a change.
 * Nothing else of the grammar changes: whether a call may bind a list stays the verifier's and the declaration bounds'.

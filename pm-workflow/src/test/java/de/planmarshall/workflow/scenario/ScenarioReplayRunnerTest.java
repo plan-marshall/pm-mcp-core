@@ -1127,7 +1127,10 @@ class ScenarioReplayRunnerTest {
                     "the counter continues above the unsigned maximum");
         }
 
-        /** A work record whose id is the seeded value; every other member is the fixture's. */
+        /**
+         * A work record whose id is the seeded value; the id is the contract, and every other member is the record's
+         * required fixture shape (role grammar, entity pattern, scope) rather than data under test.
+         */
         private static QueueTaskRecord workRecord(String id) {
             return QueueTaskRecord.builder()
                     .queueTaskId(id)

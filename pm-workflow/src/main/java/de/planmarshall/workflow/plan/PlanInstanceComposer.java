@@ -162,7 +162,8 @@ public final class PlanInstanceComposer {
      * variant cannot rebind it ({@link #landingImmuneFacts(CompositionRequest, PlanFacts)}). The landing check is
      * skipped for them because the kept variant is the one the plan was admitted with, and a base branch that became
      * protected since the start would otherwise refuse the plan work it was admitted to do (operator decision of
-     * 2026-12-03).
+     * 2026-12-03). A version whose plan unit binds no landing variant has none to keep, and the composition uses the
+     * facts' variant unchanged.
      */
     static final Set<CompositionEvent> LANDING_IMMUNE = Set.of(CompositionEvent.WAIVER,
             CompositionEvent.REPLAN, CompositionEvent.PLAN, CompositionEvent.EMPTY_HARVEST, CompositionEvent.FALLBACK,
@@ -247,7 +248,7 @@ public final class PlanInstanceComposer {
                 .version(version)
                 .event(request.event())
                 .composedAt(clock.instant())
-                .inputs(inputs(request, read, composed, version))
+                .inputs(inputs(request, facts, composed, version))
                 .lane(facts.lane())
                 .posture(facts.posture())
                 .steps(pruned.steps())
@@ -533,7 +534,7 @@ public final class PlanInstanceComposer {
      *         request supplies it, which no call site calls because the engine runs it for the decisions of the version;
      *         the plan facts digest and the realized footprint digest are those of the facts the composition read
      */
-    private CompositionInputs inputs(CompositionRequest request, PlanFacts read, Composed composed, int version) {
+    private CompositionInputs inputs(CompositionRequest request, PlanFacts facts, Composed composed, int version) {
         var composedIds = new LinkedHashSet<String>();
         composed.units().forEach(unit -> composedIds.add(unit.unit()));
         var templates = new ArrayList<UnitReference>();
@@ -566,8 +567,8 @@ public final class PlanInstanceComposer {
                 .subUnits(subUnits)
                 .compositionRulesRevision(rules.revision())
                 .compositionRulesDigest(rules.digest())
-                .planFactsDigest(read.digest())
-                .realizedFootprintDigest(read.realizedFootprintDigest().orElse(null))
+                .planFactsDigest(facts.digest())
+                .realizedFootprintDigest(facts.realizedFootprintDigest().orElse(null))
                 .providersDigest(request.providersDigest())
                 .build();
     }

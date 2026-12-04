@@ -40,7 +40,8 @@ A plan that ends `handed_back` or `returned` records the phase `completed`; only
 is the outcome id's, so every abort-like terminal whose unit declares another id ends `completed` as well. The
 inventory the State Catalogue declares: the entry states `start.abandoned` and `start.refused` (`terminal abandoned
 failure` and `terminal refused failure`, State Catalogue § Entries), the epic entry states `start-epic.abandoned` and
-`start-epic.refused` (`09:475`), and the recipe unit's `recipe.refused` (`terminal refused failure`, `09:161`) — all
+`start-epic.refused` (`09:475`), the recipe unit's `recipe.refused` (`terminal refused failure`, `09:161`), and the
+project onboarding's `project.abandoned` (`terminal abandoned failure`, State Catalogue § Project Onboarding) — all
 end `completed` by this rule. Nothing pins those ids: `WorkflowValidator` pins the declarer's id only for the abort
 terminals `plan.aborted` and `epic.aborted`. That no unit of this repository persists an entry's end phase is read from
 the specification text, not from a read of the shipped units: the State Catalogue declares that the entry states delete
