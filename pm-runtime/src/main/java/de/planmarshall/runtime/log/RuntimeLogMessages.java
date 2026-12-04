@@ -1334,6 +1334,19 @@ public final class RuntimeLogMessages {
                 .identifier(157)
                 .template("The self-watch check failed, the next tick checks again: %s")
                 .build();
+
+        /**
+         * Logged when the runtime's own file-change observation cannot run {@code git status} in the worker's worktree
+         * (the process cannot be started, or the output cannot be read); names the failure. That observation is
+         * skipped and the worker is not held; the next observation after a {@code tool_result} tries again.
+         * <p>
+         * The component is {@code GitWorkTreeStatus}.
+         */
+        public static final LogRecord OBSERVATION_GIT_FAILED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(158)
+                .template("The file-change observation could not run git, no observation was taken: %s")
+                .build();
     }
 
     /** ERROR level messages. */
