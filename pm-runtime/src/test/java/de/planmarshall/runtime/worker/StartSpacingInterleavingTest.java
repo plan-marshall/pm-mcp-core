@@ -23,10 +23,12 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -73,6 +75,12 @@ class StartSpacingInterleavingTest {
     /** The nanoseconds the spacing reads; a scenario advances this clock instead of waiting a real bound. */
     private final AtomicLong nanos = new AtomicLong();
 
+    /** Signals that a start reached the spacing and captured its deadline, before a scenario advances the clock. */
+    private volatile CountDownLatch awaitingEntry = new CountDownLatch(0);
+
+    /** The starts this scenario still has in flight, stopped after the test. */
+    private final List<Thread> startedThreads = new CopyOnWriteArrayList<>();
+
     private SupervisorTestFixture fixture;
 
     private String failure;
@@ -81,6 +89,14 @@ class StartSpacingInterleavingTest {
     void setUp() throws IOException {
         fixture = new SupervisorTestFixture(base);
         failure = Generators.letterStrings(3, 40).next();
+    }
+
+    @AfterEach
+    void stopStartedThreads() throws InterruptedException {
+        for (var thread : startedThreads) {
+            thread.interrupt();
+            thread.join(RELEASE_WAIT_MILLIS);
+        }
     }
 
     @Test
@@ -134,12 +150,18 @@ class StartSpacingInterleavingTest {
         started(supervisor.start(List.of(fixture.freshRequest(role))).getFirst());
         ending.end(first, EndCause.RECYCLE);
 
+        awaitingEntry = new CountDownLatch(1);
         var third = startInThread(supervisor, role);
+        assertTrue(awaitingEntry.await(RELEASE_WAIT_MILLIS, TimeUnit.MILLISECONDS),
+                "the third start reached the spacing");
         var held = !third.finishedWithin(HELD_WAIT_MILLIS);
         advance(LONG_BOUND.plusSeconds(1));
         var finishedAfterTheBound = third.finishedWithin(RELEASE_WAIT_MILLIS);
         ending.end(third.generation(), EndCause.RECYCLE);
+        awaitingEntry = new CountDownLatch(1);
         var fourth = startInThread(supervisor, role);
+        assertTrue(awaitingEntry.await(RELEASE_WAIT_MILLIS, TimeUnit.MILLISECONDS),
+                "the fourth start reached the spacing");
         var ownerEndReleased = fourth.finishedWithin(RELEASE_WAIT_MILLIS);
 
         assertAll(
@@ -156,12 +178,18 @@ class StartSpacingInterleavingTest {
         var supervisor = supervisor();
         var ending = ending(supervisor.environment());
         var first = started(supervisor.start(List.of(fixture.freshRequest(role))).getFirst());
+        awaitingEntry = new CountDownLatch(1);
         var second = startInThread(supervisor, role);
+        assertTrue(awaitingEntry.await(RELEASE_WAIT_MILLIS, TimeUnit.MILLISECONDS),
+                "the second start reached the spacing");
         var held = !second.finishedWithin(HELD_WAIT_MILLIS);
         advance(LONG_BOUND.plusSeconds(1));
         var finishedAtTheBound = second.finishedWithin(RELEASE_WAIT_MILLIS);
         ending.end(first, EndCause.RECYCLE);
+        awaitingEntry = new CountDownLatch(1);
         var third = startInThread(supervisor, role);
+        assertTrue(awaitingEntry.await(RELEASE_WAIT_MILLIS, TimeUnit.MILLISECONDS),
+                "the third start reached the spacing");
         var lateEndReleasedNothing = !third.finishedWithin(HELD_WAIT_MILLIS);
         advance(LONG_BOUND.plusSeconds(1));
         var thirdFinished = third.finishedWithin(RELEASE_WAIT_MILLIS);
@@ -270,7 +298,7 @@ class StartSpacingInterleavingTest {
 
     /** @return a supervisor over the fixture environment with the test's injected clock and the spacing bound */
     private WorkerSupervisor supervisor() {
-        fixture.spacing = new HarnessStartSpacing(LONG_BOUND, nanos::get);
+        fixture.spacing = new HarnessStartSpacing(LONG_BOUND, this::nanoTime);
         return new WorkerSupervisor(fixture.environment(OPEN_GUARD, OPEN_GATE));
     }
 
@@ -294,6 +322,15 @@ class StartSpacingInterleavingTest {
     }
 
     /**
+     * @return the spacing's nanosecond clock; the first read of a start counts down the entry latch the scenario set,
+     *         so the scenario advances the clock only after the start captured its deadline
+     */
+    private long nanoTime() {
+        awaitingEntry.countDown();
+        return nanos.get();
+    }
+
+    /**
      * Starts one worker of the role in a thread, so a scenario can show that the spacing held it in place.
      *
      * @param supervisor the supervisor
@@ -306,6 +343,7 @@ class StartSpacingInterleavingTest {
             handle.outcome = supervisor.start(List.of(fixture.freshRequest(role))).getFirst();
             handle.finished.countDown();
         }, "spaced-start");
+        startedThreads.add(handle.thread);
         handle.thread.start();
         return handle;
     }
