@@ -214,7 +214,8 @@ class SupervisionPassTest {
             var asked = (String) getCurrentArguments()[0];
             var attempt = openTasks.get(asked);
             return attempt == null ? Optional.<WorkerTaskActivity.TaskActivity>empty()
-                    : Optional.of(new WorkerTaskActivity.TaskActivity(attempt, role.artifact(), Set.of()));
+                    : Optional.of(new WorkerTaskActivity.TaskActivity(attempt, role.artifact(), Set.of(),
+                    List.of()));
         }).anyTimes();
         replay(mock);
         return mock;

@@ -28,8 +28,10 @@ read shim: a stored `signals[]` entry or `off_track` member of either name is re
 it. `predicted_cost_tokens` stays a packing input of the task record and the envelope packer; `CheckReason.OUTSIDE_FOOTPRINT`
 of `pm-workflow` is a different enum and stays. `failing_again` takes the compiled threshold 3 with floor 2 and
 `edit_churn` 8 with floor 3; `edit_churn` is evaluated from the `file_changed` entries of the current plan task, and
-`failing_again` is not evaluated until its data path, the failed-test identities of the change-ledger build rows, lands
-with PLAN-V2-192.
+`failing_again` from the failed-test identities of the change-ledger build rows (`ChangeLedgerRecord.failedTests`, the
+data path PLAN-V2-192 landed): the latest terminal failed builds of one signature, each at another working-tree digest
+than the build before it, with a succeeded build, an `expect: red` run, a build without located failures, another
+signature or the same digest stopping the count.
 
 == Alternatives Considered
 
@@ -38,10 +40,11 @@ specification no longer names them, and a read shim would keep two vocabularies 
 
 == Consequences
 
-`WorkerTaskActivity.TaskActivity` loses `predictedCostTokens` and `unplannedChanges` and keeps `attempt`, `role` and
-`alreadyRaised`; the assembly's adapter supplies only those. A stored record of the removed names fails to load, which
-is the intended refusal, and the tests that pinned the removed signals are deleted with the schema. A later change that
-gives `failing_again` its data path extends `OffTrackDetector` without adding a name to the closed set.
+`WorkerTaskActivity.TaskActivity` loses `predictedCostTokens` and `unplannedChanges` and carries `attempt`, `role`,
+`alreadyRaised` and the current plan task's build rows (`List<ChangeLedgerRecord>`); the assembly's adapter supplies
+them. A stored record of the removed names fails to load, which is the intended refusal, and the tests that pinned the
+removed signals are deleted with the schema. A later change that measures `failing_again` from other evidence extends
+`OffTrackDetector` without adding a name to the closed set.
 
 == Source
 

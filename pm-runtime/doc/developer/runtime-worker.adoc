@@ -916,11 +916,9 @@ link:{src}/OffTrackDetector.java[`OffTrackDetector`] computes the activity signa
 
 |`repeating` |The longest run of one tool call with one target; a write of the target — harness- or runtime-sourced — or a failed result ends the run.
 |`no_progress` |The turns since the last link of the task, or since the attempt began.
+|`failing_again` |The latest terminal failed builds of the current plan task with one failure signature (`failed_tests` of the change-ledger build rows), each at another `worktree_sha` than the build before it; a succeeded build, an `expect: red` run, a build without located failures, another signature or the same digest stops the count.
 |`edit_churn` |The changes of one path of the current plan task since its last `yield` and since the last `pm_build` call.
 |===
-
-`failing_again` is in the closed signal set but not evaluated yet: its data path, the failed-test identities of the
-change-ledger build rows, lands with PLAN-V2-192.
 
 The threshold is the compiled one of `core.role.RoleArtifact.OffTrackSignal`, which the role artifact may lower and never
 raise; the action is the artifact's, `show` when it names none. A signal already on the attempt's record, or already
@@ -929,8 +927,9 @@ evaluated, never zero (link:../adr/runtime-worker/010-the-activity-recorder-eval
 link:../../../../pm-core/doc/adr/core-queue/012-the-signal-set-is-repeating-no-progress-failing-again-edit-churn-and-agent-started.adoc[ADR
 core-queue 012]).
 
-`WorkerTaskActivity` is the boundary that supplies the attempt, the role and the signals already raised; the assembly
-adapts it from the queue record. The runtime reads no queue record.
+`WorkerTaskActivity` is the boundary that supplies the attempt, the role, the signals already raised and the build rows
+of the current plan task; the assembly adapts it from the queue record and the change ledger. The runtime reads no queue
+record and no ledger itself.
 
 == Specification Tracing
 

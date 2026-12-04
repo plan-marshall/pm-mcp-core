@@ -925,10 +925,10 @@ without a `pm_build` call raise `edit_churn`, and a `pm_build` after the seventh
 tree, eight shell writes of one file with no harness `file_changed` line raise `edit_churn` from the runtime's
 observation; controls: a reported write yields one entry, an ignored path and a call that writes nothing yield none. The
 compiled threshold is checked against recorded envelope tasks before the shipped roles choose an action other than `show`.
-Kept after PLAN-V2-150: the observation scenarios and the `edit_churn` guard are covered by `FileChangeObserverTest`,
-`EditChurnGuardScenarioTest`, `OffTrackScenarioTest` and `OffTrackDetectorTest`, but the `failing_again` guard stays open
-until the failed-test identities of the change-ledger build rows land (PLAN-V2-192), and the compiled threshold has not
-yet been checked against recorded envelope tasks.
+Kept after PLAN-V2-150: the observation scenarios and the `edit_churn` and `failing_again` guards are covered by
+`FileChangeObserverTest`, `EditChurnGuardScenarioTest`, `OffTrackScenarioTest` and `OffTrackDetectorTest` (the
+`failing_again` signature, digest, expect-red and unparsed controls included), but the compiled threshold has not yet
+been checked against recorded envelope tasks.
 Source:: `claude-code-bill-tokeneconomizer` and `orkas`.
 
 [#PM-WATCH-DISP-72]

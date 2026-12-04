@@ -31,6 +31,7 @@ import de.planmarshall.core.queue.QueueTaskRecord;
 import de.planmarshall.core.role.EffortValue;
 import de.planmarshall.core.role.RoleArtifact;
 import de.planmarshall.core.role.RoleClass;
+import de.planmarshall.core.store.ChangeLedgerRecord;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
@@ -100,7 +101,20 @@ class OffTrackDetectorTest {
     }
 
     private List<ActivitySignal> detect(List<ActivityEntry> entries, RoleArtifact role) {
-        return detector.detect(1, entries, role, Set.of());
+        return detector.detect(1, entries, role, Set.of(), List.of());
+    }
+
+    private static ChangeLedgerRecord build(String worktreeSha, ChangeLedgerRecord.Outcome outcome,
+            ChangeLedgerRecord.Expect expect, String... failedTests) {
+        return ChangeLedgerRecord.builder()
+                .kind(ChangeLedgerRecord.Kind.BUILD)
+                .worktreeSha(worktreeSha)
+                .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION)
+                .outcome(outcome)
+                .expect(expect)
+                .failedTests(List.of(failedTests))
+                .recordedAt(AT)
+                .build();
     }
 
     @Test
@@ -175,6 +189,54 @@ class OffTrackDetectorTest {
         assertAll(
                 () -> assertEquals(5.0, detect(five, role).getFirst().measurement(), "five turns measure five"),
                 () -> assertTrue(detect(reset, role).isEmpty(), "the link resets the turn count"));
+    }
+
+    @Test
+    @DisplayName("failing_again counts failed builds of one signature at different digests")
+    void failingAgain() {
+        var sha1 = "1".repeat(64);
+        var sha2 = "2".repeat(64);
+        var sha3 = "3".repeat(64);
+        var one = "src/A.java#testA";
+        var two = "src/B.java#testB";
+        var other = "src/C.java#testC";
+        var fired = List.of(build(sha1, ChangeLedgerRecord.Outcome.FAILED, null, one, two),
+                build(sha2, ChangeLedgerRecord.Outcome.FAILED, null, one, two),
+                build(sha3, ChangeLedgerRecord.Outcome.FAILED, null, one, two));
+        var otherSignature = List.of(build(sha1, ChangeLedgerRecord.Outcome.FAILED, null, one, two),
+                build(sha2, ChangeLedgerRecord.Outcome.FAILED, null, one, two),
+                build(sha3, ChangeLedgerRecord.Outcome.FAILED, null, other));
+        var succeeded = List.of(build(sha1, ChangeLedgerRecord.Outcome.FAILED, null, one),
+                build(sha2, ChangeLedgerRecord.Outcome.SUCCEEDED, null, one),
+                build(sha3, ChangeLedgerRecord.Outcome.FAILED, null, one));
+        var expectedRed = List.of(build(sha1, ChangeLedgerRecord.Outcome.FAILED, null, one),
+                build(sha2, ChangeLedgerRecord.Outcome.FAILED, ChangeLedgerRecord.Expect.RED, one),
+                build(sha3, ChangeLedgerRecord.Outcome.FAILED, null, one));
+        var sameDigest = List.of(build(sha1, ChangeLedgerRecord.Outcome.FAILED, null, one),
+                build(sha1, ChangeLedgerRecord.Outcome.FAILED, null, one),
+                build(sha1, ChangeLedgerRecord.Outcome.FAILED, null, one));
+        var unparsed = List.of(build(sha1, ChangeLedgerRecord.Outcome.FAILED, null, one),
+                build(sha2, ChangeLedgerRecord.Outcome.FAILED_UNPARSED, null),
+                build(sha3, ChangeLedgerRecord.Outcome.FAILED, null, one));
+        var role = role(Map.of(RoleArtifact.OffTrackSignal.FAILING_AGAIN,
+                new RoleArtifact.OffTrackSetting(3.0, RoleArtifact.OffTrackAction.SHOW)));
+
+        var signals = detector.detect(1, List.of(), role, Set.of(), fired);
+        assertAll(
+                () -> assertEquals(3.0, OffTrackDetector.failingAgain(fired),
+                        "three failed builds of one signature measure three"),
+                () -> assertEquals(RoleArtifact.OffTrackSignal.FAILING_AGAIN, signals.getFirst().signal(),
+                        "the firing fixture raises failing_again"),
+                () -> assertTrue(OffTrackDetector.failingAgain(otherSignature) < 3,
+                        "another signature stops the count"),
+                () -> assertTrue(OffTrackDetector.failingAgain(succeeded) < 3,
+                        "a succeeded build stops the count"),
+                () -> assertTrue(OffTrackDetector.failingAgain(expectedRed) < 3,
+                        "an expect-red run starts the counting again"),
+                () -> assertTrue(OffTrackDetector.failingAgain(sameDigest) < 3,
+                        "a build at the previous digest is not counted"),
+                () -> assertTrue(OffTrackDetector.failingAgain(unparsed) < 3,
+                        "a build without located failures stops the count"));
     }
 
     @Test
@@ -255,9 +317,9 @@ class OffTrackDetectorTest {
                 new RoleArtifact.OffTrackSetting(5.0, RoleArtifact.OffTrackAction.SHOW)));
         var entries = List.of(turn(1, 10), turn(2, 10), turn(3, 10), turn(4, 10), turn(5, 10));
 
-        assertTrue(detector.detect(1, entries, role, Set.of(RoleArtifact.OffTrackSignal.NO_PROGRESS)).isEmpty(),
+        assertTrue(detector.detect(1, entries, role, Set.of(RoleArtifact.OffTrackSignal.NO_PROGRESS), List.of()).isEmpty(),
                 "a raised signal is not raised on the same attempt");
-        assertTrue(detector.detect(2, entries, role, Set.of()).isEmpty(),
+        assertTrue(detector.detect(2, entries, role, Set.of(), List.of()).isEmpty(),
                 "a fresh attempt has not raised the signal");
     }
 
@@ -270,7 +332,7 @@ class OffTrackDetectorTest {
             entries.add(turn(index, 1));
         }
 
-        var signals = detector.detect(1, entries, role, Set.of());
+        var signals = detector.detect(1, entries, role, Set.of(), List.of());
 
         assertAll(
                 () -> assertEquals(RoleArtifact.OffTrackAction.SHOW, signals.getFirst().action(),

@@ -508,7 +508,7 @@ final class SupervisorTestFixture {
     /** @return the facts of a served task, as the assembly's adapter answers them from the queue record */
     private WorkerTaskActivity taskActivity() {
         var artifact = role(RoleClass.WRITER, RoleForm.WARM, 2).artifact();
-        return _ -> Optional.of(new WorkerTaskActivity.TaskActivity(1, artifact, Set.of()));
+        return _ -> Optional.of(new WorkerTaskActivity.TaskActivity(1, artifact, Set.of(), List.of()));
     }
 
     /**

@@ -3742,9 +3742,9 @@ link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WORK-7[PM-WORK-7
 Implementation (the mapping of a worker's output line onto the closed activity kinds through the profile's
 `headless.events`, the reading of a running worker's job log line by line, the activity journal's mask and its archive
 and delete surfaces, the `egress` server entry of a destination the worker's egress proxy refused, the runtime's own
-observation of a worker's file changes through a sanitised `git status`, the `repeating`, `no_progress` and
-`edit_churn` signals with their thresholds and actions (`failing_again` waits on the failed-test identities of the
-change-ledger build rows, PLAN-V2-192), the `agent_started` journal entry, the activity page and pull stream, the `events` stage of the profile verification, and the scheduled pass that drives the
+observation of a worker's file changes through a sanitised `git status`, the `repeating`, `no_progress`,
+`failing_again` and `edit_churn` signals with their thresholds and actions (`failing_again` from the failed-test
+identities of the change-ledger build rows), the `agent_started` journal entry, the activity page and pull stream, the `events` stage of the profile verification, and the scheduled pass that drives the
 pump, the `agent_started` detection and the attempt's end; the assembly's HTTP routes and the scheduling of that pass
 are `pm-mcp-server`'s):
 link:../pm-core/src/main/java/de/planmarshall/core/queue/ActivityEventMapping.java[ActivityEventMapping],
@@ -3777,7 +3777,9 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/WorkerActivityPu
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/ActivityRecorderTest.java[ActivityRecorderTest]
 (the stream read while the worker runs, one action per attempt),
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/OffTrackDetectorTest.java[OffTrackDetectorTest]
-(each signal at its threshold and not below it, a lowered threshold applied and a raised one refused),
+(each signal at its threshold and not below it, a lowered threshold applied and a raised one refused; `failing_again`
+fires on one signature at different digests and a succeeded build, an `expect: red` run, another signature, the same
+digest and an unparsed failure each stop the count),
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/OffTrackScenarioTest.java[OffTrackScenarioTest]
 (each signal and each action as a scenario of the fixture harness's scripted output stream, raised at its threshold
 and never one entry before it, the action recorded with its signal, its measured value and its threshold),

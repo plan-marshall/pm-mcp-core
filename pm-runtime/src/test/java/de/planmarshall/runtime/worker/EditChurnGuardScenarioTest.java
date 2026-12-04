@@ -120,7 +120,7 @@ class EditChurnGuardScenarioTest {
                 new RoleArtifact.OffTrackSetting(8.0, RoleArtifact.OffTrackAction.SHOW)));
         WorkerTaskActivity tasks = createNiceMock(WorkerTaskActivity.class);
         expect(tasks.facts(anyString())).andStubReturn(Optional.of(
-                new WorkerTaskActivity.TaskActivity(1, role, Set.of())));
+                new WorkerTaskActivity.TaskActivity(1, role, Set.of(), List.of())));
         replay(tasks);
         WorkerProtocol protocol = createNiceMock(WorkerProtocol.class);
         protocol.offTrack(anyObject(WorkerProtocol.OffTrackReport.class));

@@ -105,7 +105,7 @@ public final class ActivityRecorder {
             raised.addAll(facts.alreadyRaised());
             raised.addAll(OffTrackDetector.raisedOf(entries, facts.attempt()));
             raised.addAll(reported.getOrDefault(key, Set.of()));
-            detected.addAll(detector.detect(facts.attempt(), entries, facts.role(), raised));
+            detected.addAll(detector.detect(facts.attempt(), entries, facts.role(), raised, facts.builds()));
         });
         var entry = SecretRedactor.redact(written[0]);
         onWritten.accept(entry);

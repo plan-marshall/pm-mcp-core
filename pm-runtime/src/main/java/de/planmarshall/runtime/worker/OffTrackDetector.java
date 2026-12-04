@@ -16,12 +16,14 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.queue.ActivityEntry;
 import de.planmarshall.core.queue.ActivityEntry.LinkRelation;
 import de.planmarshall.core.queue.QueueTaskRecord;
 import de.planmarshall.core.role.RoleArtifact;
+import de.planmarshall.core.store.ChangeLedgerRecord;
 
 /**
  * Computes the activity-derived off-track signals of a worker from its task's activity journal and the task's records,
@@ -32,13 +34,13 @@ import de.planmarshall.core.role.RoleArtifact;
  * <li>{@code no_progress}: {@code N} completed turns without a link of the task in between;</li>
  * <li>{@code edit_churn}: {@code N} changes of one path of the current plan task without a {@code pm_build} call between
  * the first and the last of them;</li>
- * <li>{@code failing_again}: {@code N} failed builds with one failure signature; its data path, the failed-test
- * identities of the change-ledger build rows, is owed to PLAN-V2-192, so it is not evaluated yet.</li>
+ * <li>{@code failing_again}: {@code N} terminal failed builds of the current plan task with one failure signature,
+ * each at another working-tree digest than the build before it.</li>
  * </ul>
  * <p>
  * The detector reads the compiled threshold of each signal and the role artifact's setting, which may only lower it.
- * A signal already raised on the attempt is not raised twice. A signal that cannot be measured — {@code failing_again}
- * without its data path — is not evaluated, never reported as holding.
+ * A signal already raised on the attempt is not raised twice. A signal that cannot be measured is not evaluated, never
+ * reported as holding.
  *
  * @since 0.1
  */
@@ -51,15 +53,16 @@ public final class OffTrackDetector {
      * @param entries       the task's activity journal
      * @param role          the role of the task, with its off-track settings
      * @param alreadyRaised the signals already raised on this attempt
+     * @param builds        the build rows of the current plan task, oldest first
      * @return the signals that hold and were not raised yet, in the order of the closed signal list
      */
     public List<ActivitySignal> detect(int attempt, List<ActivityEntry> entries, RoleArtifact role,
-            Set<RoleArtifact.OffTrackSignal> alreadyRaised) {
+            Set<RoleArtifact.OffTrackSignal> alreadyRaised, List<ChangeLedgerRecord> builds) {
         var ofAttempt = entries.stream().filter(entry -> entry.attempt() == attempt).toList();
         var found = new ArrayList<ActivitySignal>();
         evaluate(RoleArtifact.OffTrackSignal.REPEATING, ofAttempt, role, alreadyRaised, found);
         evaluate(RoleArtifact.OffTrackSignal.NO_PROGRESS, ofAttempt, role, alreadyRaised, found);
-        evaluate(RoleArtifact.OffTrackSignal.FAILING_AGAIN, ofAttempt, role, alreadyRaised, found);
+        evaluate(RoleArtifact.OffTrackSignal.FAILING_AGAIN, role, alreadyRaised, found, failingAgain(builds));
         // edit_churn is counted on the current plan task, which one queue task keeps across attempts; the yield and
         // the last pm_build call are its boundaries, not the attempt.
         evaluate(RoleArtifact.OffTrackSignal.EDIT_CHURN, entries, role, alreadyRaised, found);
@@ -165,6 +168,42 @@ public final class OffTrackDetector {
 
     private static boolean isPmBuild(String tool) {
         return PM_BUILD.equals(tool) || tool.endsWith("_" + PM_BUILD) || tool.endsWith("__" + PM_BUILD);
+    }
+
+    /**
+     * Counts the terminal failed builds of one failure signature, from the latest backwards, each at another
+     * working-tree digest than the build before it. A succeeded build, an {@code expect: red} run, a build without
+     * located failures ({@code failed_unparsed}), another signature and a build at the previous build's digest all stop
+     * the count (Model Work § A Worker Off Track).
+     *
+     * @param builds the build rows of the current plan task, oldest first
+     * @return the number of failed builds with one signature at different digests
+     */
+    static double failingAgain(List<ChangeLedgerRecord> builds) {
+        var count = 0;
+        @Nullable Set<String> signature = null;
+        @Nullable String previousSha = null;
+        for (var index = builds.size() - 1; index >= 0; index--) {
+            var build = builds.get(index);
+            if (build.kind() != ChangeLedgerRecord.Kind.BUILD
+                    || build.outcome() != ChangeLedgerRecord.Outcome.FAILED
+                    || build.expect() == ChangeLedgerRecord.Expect.RED
+                    || build.failedTests().isEmpty()) {
+                break;
+            }
+            var current = new TreeSet<>(build.failedTests());
+            if (signature == null) {
+                signature = current;
+            } else if (!signature.equals(current)) {
+                break;
+            }
+            if (previousSha != null && previousSha.equals(build.worktreeSha())) {
+                break;
+            }
+            previousSha = build.worktreeSha();
+            count++;
+        }
+        return count;
     }
 
     /**

@@ -122,7 +122,7 @@ class WorkerActivityPumpTest {
         var mapper = new ActivityEventMapper(mapping, usagePointers);
         var role = OffTrackDetectorTest.role(Map.of());
         WorkerTaskActivity tasks = queueTaskId -> Optional.of(
-                new WorkerTaskActivity.TaskActivity(1, role, Set.of()));
+                new WorkerTaskActivity.TaskActivity(1, role, Set.of(), List.of()));
         var recorder = new ActivityRecorder(journal, tasks, protocol, new OffTrackDetector(),
                 InstantSource.fixed(AT));
         return new WorkerActivityPump(mapper, recorder, watch);

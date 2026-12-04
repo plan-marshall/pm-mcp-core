@@ -168,7 +168,7 @@ class OffTrackScenarioTest {
         var fences = new ArrayList<String>();
         var closed = new ArrayList<String>();
         var protocol = protocol(reports, fences, closed);
-        WorkerTaskActivity tasks = _ -> Optional.of(new WorkerTaskActivity.TaskActivity(1, role, Set.of()));
+        WorkerTaskActivity tasks = _ -> Optional.of(new WorkerTaskActivity.TaskActivity(1, role, Set.of(), List.of()));
         var recorder = new ActivityRecorder(journal, tasks, protocol, new OffTrackDetector(), InstantSource.fixed(AT));
         var mapper = new ActivityEventMapper(ActivityEventMapping.of(
                 JsonDocument.parse(EVENTS.getBytes(StandardCharsets.UTF_8), "events")).orElseThrow(), USAGE);
