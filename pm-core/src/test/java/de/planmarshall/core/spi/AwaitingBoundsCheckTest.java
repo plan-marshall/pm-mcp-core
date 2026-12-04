@@ -363,7 +363,7 @@ class AwaitingBoundsCheckTest {
     class MixedAdjacentAndUnnamedReferences {
 
         @Test
-        @DisplayName("a row mixing a named reference without its name and an unnamed source is reported once")
+        @DisplayName("a row mixing a named reference without its name and a source that takes no name is reported once")
         void rowMixingANamedAndAnUnnamedReferenceIsReported() {
             var group = name();
             var registry = new PrimitiveRegistry(List.of(awaiting(AwaitedEvent.TIME, "test.retry-wait")));
@@ -417,6 +417,44 @@ class AwaitingBoundsCheckTest {
             var violations = AwaitingBoundsCheck.check(registry, table, Map.of("test.ci-wait", group));
 
             assertTrue(violations.isEmpty(), "a holder lease reference takes no name");
+        }
+    }
+
+    @Nested
+    @DisplayName("The order of the violations")
+    class ViolationOrder {
+
+        @Test
+        @DisplayName("a defective row outside the event set reports the row's violation first")
+        void defectiveRowOutsideTheEventSetReportsTheRowViolationFirst() {
+            var group = name();
+            var registry = new PrimitiveRegistry(List.of(awaiting(AwaitedEvent.JOB_SETTLED, "test.start-job")));
+            var table = new AwaitingBoundsTable(List.of(row(group, Set.of(AwaitedEvent.TASK_SETTLED), List.of())));
+
+            var violations = AwaitingBoundsCheck.check(registry, table, Map.of("test.start-job", group));
+
+            assertEquals(List.of(new BoundViolation(group, Reason.ROW_WITHOUT_SOURCE),
+                    new BoundViolation("test.start-job", Reason.EVENT_OUTSIDE_ROW)), violations,
+                    "the row's violation precedes the event one");
+        }
+
+        @Test
+        @DisplayName("the row's violation kinds keep their order before the event violation")
+        void rowViolationKindsKeepTheirOrderBeforeTheEventViolation() {
+            var group = name();
+            var registry = new PrimitiveRegistry(List.of(awaiting(AwaitedEvent.JOB_SETTLED, "test.ci-wait")));
+            var table = new AwaitingBoundsTable(List.of(AwaitingBounds.builder().group(group)
+                    .awaitedEvents(Set.of(AwaitedEvent.TASK_SETTLED))
+                    .bounds(List.of(new AwaitingBound(BoundSource.STALL_WATCHED),
+                            new AwaitingBound(BoundSource.COUNTER)))
+                    .atBound(atBound()).build()));
+
+            var violations = AwaitingBoundsCheck.check(registry, table, Map.of("test.ci-wait", group));
+
+            assertEquals(List.of(new BoundViolation(group, Reason.STALL_WATCHED_WITHOUT_HOLD),
+                    new BoundViolation(group, Reason.NAMED_SOURCE_WITHOUT_NAME),
+                    new BoundViolation("test.ci-wait", Reason.EVENT_OUTSIDE_ROW)), violations,
+                    "the row's kinds precede the event violation");
         }
     }
 
