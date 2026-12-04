@@ -176,13 +176,15 @@ public final class FileChangeObserver {
         }
         var inner = path.substring(1, path.length() - 1);
         var bytes = new ByteArrayOutputStream(inner.length());
-        for (var index = 0; index < inner.length(); index++) {
+        var index = 0;
+        while (index < inner.length()) {
             var current = inner.charAt(index);
             if (current != '\\' || index + 1 >= inner.length()) {
                 bytes.writeBytes(String.valueOf(current).getBytes(StandardCharsets.UTF_8));
-                continue;
+                index++;
+            } else {
+                index = escape(inner, index, bytes) + 1;
             }
-            index = escape(inner, index, bytes);
         }
         return bytes.toString(StandardCharsets.UTF_8);
     }

@@ -183,27 +183,32 @@ public final class OffTrackDetector {
         var count = 0;
         @Nullable Set<String> signature = null;
         @Nullable String previousSha = null;
-        for (var index = builds.size() - 1; index >= 0; index--) {
+        var index = builds.size() - 1;
+        while (index >= 0 && continuesBuildRun(builds.get(index), signature, previousSha)) {
             var build = builds.get(index);
-            if (build.kind() != ChangeLedgerRecord.Kind.BUILD
-                    || build.outcome() != ChangeLedgerRecord.Outcome.FAILED
-                    || build.expect() == ChangeLedgerRecord.Expect.RED
-                    || build.failedTests().isEmpty()) {
-                break;
-            }
-            var current = new TreeSet<>(build.failedTests());
-            if (signature == null) {
-                signature = current;
-            } else if (!signature.equals(current)) {
-                break;
-            }
-            if (previousSha != null && previousSha.equals(build.worktreeSha())) {
-                break;
-            }
+            signature = signature == null ? new TreeSet<>(build.failedTests()) : signature;
             previousSha = build.worktreeSha();
             count++;
+            index--;
         }
         return count;
+    }
+
+    /**
+     * @return whether the build continues the run of one signature at different digests
+     */
+    private static boolean continuesBuildRun(ChangeLedgerRecord build, @Nullable Set<String> signature,
+            @Nullable String previousSha) {
+        if (build.kind() != ChangeLedgerRecord.Kind.BUILD
+                || build.outcome() != ChangeLedgerRecord.Outcome.FAILED
+                || build.expect() == ChangeLedgerRecord.Expect.RED
+                || build.failedTests().isEmpty()) {
+            return false;
+        }
+        if (signature != null && !signature.equals(new TreeSet<>(build.failedTests()))) {
+            return false;
+        }
+        return previousSha == null || !previousSha.equals(build.worktreeSha());
     }
 
     /**
@@ -216,15 +221,11 @@ public final class OffTrackDetector {
             if (entry.kind() == ActivityEntry.Kind.LINK && entry.link().rel() == LinkRelation.YIELD) {
                 // A yield ends the plan task, so a signal of the previous plan task is not this one's.
                 raised.clear();
-                continue;
-            }
-            if (entry.kind() != ActivityEntry.Kind.SIGNAL || entry.signal() == null) {
-                continue;
-            }
-            var signal = signalOf(entry.signal().signal());
-            if (signal.isPresent()
-                    && (entry.attempt() == attempt || spansAttempts(signal.get()))) {
-                raised.add(signal.get());
+            } else if (entry.kind() == ActivityEntry.Kind.SIGNAL && entry.signal() != null) {
+                var signal = signalOf(entry.signal().signal());
+                if (signal.isPresent() && (entry.attempt() == attempt || spansAttempts(signal.get()))) {
+                    raised.add(signal.get());
+                }
             }
         }
         return raised;

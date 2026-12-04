@@ -224,7 +224,7 @@ public final class WorkerActivityPump {
                 if (mapped.get().kind() == ActivityEntry.Kind.FILE_CHANGED) {
                     observerReported(mapped.get().path());
                 } else if (mapped.get().kind() == ActivityEntry.Kind.TOOL_RESULT) {
-                    appended += observe(queueTaskId, generationId, attempt);
+                    appended += observe(queueTaskId, generationId);
                 }
             }
             appended++;
@@ -248,7 +248,7 @@ public final class WorkerActivityPump {
      *
      * @return the number of entries appended
      */
-    private int observe(String queueTaskId, String generationId, int attempt) {
+    private int observe(String queueTaskId, String generationId) {
         if (observer == null) {
             return 0;
         }

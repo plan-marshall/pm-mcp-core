@@ -596,12 +596,13 @@ class MetricsStoreTest {
         @Test
         @DisplayName("a task closed without an attempt refuses a measured served model")
         void refusedRowWithModels() {
-            var model = Generators.letterStrings(1, 16).next();
+            var servedModel = Generators.letterStrings(1, 16).next();
             var refused = MetricsRow.refused(taskId, role, Phase.PHASE_5_EXECUTE,
                     Outcome.LOST, SpendClass.UNMEASURED, Population.MODEL_TASK, recordedAt);
+            var measured = ServedModels.of(List.of(servedModel));
 
             assertThrows(IllegalArgumentException.class,
-                    () -> refused.withServedModels(ServedModels.of(List.of(model))),
+                    () -> refused.withServedModels(measured),
                     "a refused task records no served models");
         }
 
@@ -639,7 +640,7 @@ class MetricsStoreTest {
         @ParameterizedTest(name = "served_models = {0}")
         @ValueSource(strings = {"\"measured\"", "null", "{}", "[1]"})
         @DisplayName("served_models refuses a string other than unmeasured, null, a non-array and a non-string element")
-        void servedModelsShapes(String shape) throws Exception {
+        void servedModelsShapes(String shape) {
             var document = """
                     {"format_version":1,"rows":[{"kind":"task","queue_task_id":"qt-0123456789abcdef","attempt":1,
                      "role":"writer","job_id":"l-0123456789abcdef","generation_id":"l-0123456789abcdef",
@@ -652,8 +653,9 @@ class MetricsStoreTest {
                      "tool_uses":"unmeasured","cost_usd":"unmeasured","unmeasured_reason":null,
                      "duration_ms":null,"duration_basis":"process","queued_ms":null,"consultation_of":null,
                      "recorded_at":"2026-10-22T10:00:00Z"}]}""".formatted(shape);
-            assertThrows(StoreRefusal.class,
-                    () -> MetricsCodec.read(Path.of("metrics.json"), document.getBytes(UTF_8)),
+            var bytes = document.getBytes(UTF_8);
+            var file = Path.of("metrics.json");
+            assertThrows(StoreRefusal.class, () -> MetricsCodec.read(file, bytes),
                     "the served_models shape is refused");
         }
 

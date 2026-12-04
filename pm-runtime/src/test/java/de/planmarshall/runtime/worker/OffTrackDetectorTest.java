@@ -199,10 +199,30 @@ class OffTrackDetectorTest {
         var sha3 = "3".repeat(64);
         var one = "src/A.java#testA";
         var two = "src/B.java#testB";
-        var other = "src/C.java#testC";
         var fired = List.of(build(sha1, ChangeLedgerRecord.Outcome.FAILED, null, one, two),
                 build(sha2, ChangeLedgerRecord.Outcome.FAILED, null, one, two),
                 build(sha3, ChangeLedgerRecord.Outcome.FAILED, null, one, two));
+        var role = role(Map.of(RoleArtifact.OffTrackSignal.FAILING_AGAIN,
+                new RoleArtifact.OffTrackSetting(3.0, RoleArtifact.OffTrackAction.SHOW)));
+        var signals = detector.detect(1, List.of(), role, Set.of(), fired);
+
+        assertAll(
+                () -> assertEquals(3.0, OffTrackDetector.failingAgain(fired),
+                        "three failed builds of one signature measure three"),
+                () -> assertEquals(RoleArtifact.OffTrackSignal.FAILING_AGAIN, signals.getFirst().signal(),
+                        "the firing fixture raises failing_again"),
+                () -> assertEquals(3.0, signals.getFirst().measurement(), "the measurement is three"));
+    }
+
+    @Test
+    @DisplayName("failing_again stops at another signature, a success, expect-red, the same digest and unparsed")
+    void failingAgainControls() {
+        var sha1 = "1".repeat(64);
+        var sha2 = "2".repeat(64);
+        var sha3 = "3".repeat(64);
+        var one = "src/A.java#testA";
+        var two = "src/B.java#testB";
+        var other = "src/C.java#testC";
         var otherSignature = List.of(build(sha1, ChangeLedgerRecord.Outcome.FAILED, null, one, two),
                 build(sha2, ChangeLedgerRecord.Outcome.FAILED, null, one, two),
                 build(sha3, ChangeLedgerRecord.Outcome.FAILED, null, other));
@@ -218,15 +238,8 @@ class OffTrackDetectorTest {
         var unparsed = List.of(build(sha1, ChangeLedgerRecord.Outcome.FAILED, null, one),
                 build(sha2, ChangeLedgerRecord.Outcome.FAILED_UNPARSED, null),
                 build(sha3, ChangeLedgerRecord.Outcome.FAILED, null, one));
-        var role = role(Map.of(RoleArtifact.OffTrackSignal.FAILING_AGAIN,
-                new RoleArtifact.OffTrackSetting(3.0, RoleArtifact.OffTrackAction.SHOW)));
 
-        var signals = detector.detect(1, List.of(), role, Set.of(), fired);
         assertAll(
-                () -> assertEquals(3.0, OffTrackDetector.failingAgain(fired),
-                        "three failed builds of one signature measure three"),
-                () -> assertEquals(RoleArtifact.OffTrackSignal.FAILING_AGAIN, signals.getFirst().signal(),
-                        "the firing fixture raises failing_again"),
                 () -> assertTrue(OffTrackDetector.failingAgain(otherSignature) < 3,
                         "another signature stops the count"),
                 () -> assertTrue(OffTrackDetector.failingAgain(succeeded) < 3,
@@ -298,14 +311,14 @@ class OffTrackDetectorTest {
                 .at(AT).build();
         var later = ActivityEntry.builder().seq(2).attempt(2).source(ActivityEntry.Source.HARNESS)
                 .kind(ActivityEntry.Kind.TOOL_CALL).tool(new ActivityEntry.Tool(tool, target)).at(AT).build();
-        var yield = yieldLink(3, submittedTask);
+        var yieldEntry = yieldLink(3, submittedTask);
         var ruled = later.toBuilder().seq(4).build();
 
         assertAll(
                 () -> assertTrue(OffTrackDetector.raisedOf(List.of(signal, later), 2)
                                 .contains(RoleArtifact.OffTrackSignal.EDIT_CHURN),
                         "the earlier attempt's edit_churn still holds"),
-                () -> assertFalse(OffTrackDetector.raisedOf(List.of(signal, yield, ruled), 2)
+                () -> assertFalse(OffTrackDetector.raisedOf(List.of(signal, yieldEntry, ruled), 2)
                                 .contains(RoleArtifact.OffTrackSignal.EDIT_CHURN),
                         "a yield starts a new plan task's counting"));
     }

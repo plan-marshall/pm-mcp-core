@@ -133,7 +133,7 @@ final class GitWorkTreeStatus implements WorkTreeStatus {
                 return Optional.empty();
             }
             return Optional.of(porcelain(new String(output, StandardCharsets.UTF_8)));
-        } catch (TimeoutException e) {
+        } catch (TimeoutException _) {
             // A git that does not answer inside the bound is ended here, so it is not left running for the daemon.
             process.destroyForcibly();
             return Optional.empty();
@@ -141,7 +141,7 @@ final class GitWorkTreeStatus implements WorkTreeStatus {
             process.destroyForcibly();
             LOGGER.warn(e, RuntimeLogMessages.WARN.OBSERVATION_GIT_FAILED);
             return Optional.empty();
-        } catch (InterruptedException e) {
+        } catch (InterruptedException _) {
             process.destroyForcibly();
             Thread.currentThread().interrupt();
             return Optional.empty();
@@ -167,7 +167,7 @@ final class GitWorkTreeStatus implements WorkTreeStatus {
                         + Files.getLastModifiedTime(candidate).toMillis());
             }
             return Optional.of(HexFormat.of().formatHex(digest().digest(content)));
-        } catch (IOException e) {
+        } catch (IOException _) {
             // A path the runtime cannot read is still a path that changed: the marker keeps it visible without
             // failing the observation of the whole tree.
             return Optional.of(UNREADABLE);
@@ -202,12 +202,15 @@ final class GitWorkTreeStatus implements WorkTreeStatus {
         }
     }
 
+    // The directory is the daemon's own, created 0700 by the JVM and removed on exit; the hooks path only has to be
+    // empty, and one that does not exist runs no hooks. Sonar flags the system temp directory itself.
+    @SuppressWarnings("java:S5443")
     private static Path emptyHooksDirectory() {
         try {
             var directory = Files.createTempDirectory(HOOKS_PREFIX);
             directory.toFile().deleteOnExit();
             return directory;
-        } catch (IOException e) {
+        } catch (IOException _) {
             // A hooks path that does not exist runs no hooks, which is the property that matters.
             return Path.of(System.getProperty("java.io.tmpdir"), HOOKS_PREFIX + "absent");
         }

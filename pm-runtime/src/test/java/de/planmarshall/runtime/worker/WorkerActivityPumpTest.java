@@ -377,10 +377,11 @@ class WorkerActivityPumpTest {
         pump.pump(task, generation, 1, new JobLog(log));
         append(log, "{\"type\":\"unknown\"}");
         append(log, line(fallback));
+        var retried = new JobLog(log);
 
-        assertThrows(IllegalStateException.class, () -> pump.pump(task, generation, 1, new JobLog(log)),
+        assertThrows(IllegalStateException.class, () -> pump.pump(task, generation, 1, retried),
                 "the first write of the batch fails");
-        pump.pump(task, generation, 1, new JobLog(log));
+        pump.pump(task, generation, 1, retried);
 
         var models = journal.entries(task).stream()
                 .filter(entry -> entry.kind() == ActivityEntry.Kind.MODEL_DIFFERS).toList();

@@ -267,13 +267,13 @@ class FileChangeObserverTest {
         var worktree = Files.createDirectories(base.resolve("tree"));
         Files.createDirectories(worktree.resolve(".git"));
         var porcelain = Files.writeString(base.resolve("porcelain"), " M a.txt\n");
-        var record = base.resolve("args");
-        var git = fixture(base, porcelain, record);
+        var recordFile = base.resolve("args");
+        var git = fixture(base, porcelain, recordFile);
         var status = GitWorkTreeStatus.forFixture(worktree, () -> true, git).orElseThrow();
 
         var lines = status.porcelainLines();
 
-        var recorded = Files.readAllLines(record, StandardCharsets.UTF_8);
+        var recorded = Files.readAllLines(recordFile, StandardCharsets.UTF_8);
         assertAll(
                 () -> assertEquals(Optional.of(List.of(" M a.txt")), lines, "the porcelain lines are read"),
                 () -> assertEquals("-c", recorded.getFirst(), "the config overrides come first"),
@@ -294,13 +294,13 @@ class FileChangeObserverTest {
         var worktree = Files.createDirectories(base.resolve("tree"));
         Files.createDirectories(worktree.resolve(".git"));
         var porcelain = Files.writeString(base.resolve("porcelain"), " M a.txt\n");
-        var record = base.resolve("args");
-        var git = fixture(base, porcelain, record);
+        var recordFile = base.resolve("args");
+        var git = fixture(base, porcelain, recordFile);
         var status = GitWorkTreeStatus.forFixture(worktree, () -> false, git).orElseThrow();
 
         assertAll(
                 () -> assertTrue(status.porcelainLines().isEmpty(), "a refused metadata check observes nothing"),
-                () -> assertFalse(Files.exists(record), "git is never started when the check refuses"));
+                () -> assertFalse(Files.exists(recordFile), "git is never started when the check refuses"));
     }
 
     @Test
@@ -314,7 +314,7 @@ class FileChangeObserverTest {
                 "[core]\n\tfsmonitor = " + fsmonitor + "\n", StandardCharsets.UTF_8);
         var hookCanary = base.resolve("hook-canary");
         Files.createDirectories(dotGit.resolve("hooks"));
-        var hook = executable(dotGit.resolve("hooks").resolve("post-index-change"),
+        executable(dotGit.resolve("hooks").resolve("post-index-change"),
                 "#!/bin/sh\necho started >> " + hookCanary + "\n");
         var porcelain = Files.writeString(base.resolve("porcelain"), "");
         var git = fixture(base, porcelain, base.resolve("args"));
@@ -372,7 +372,7 @@ class FileChangeObserverTest {
     }
 
     /** Writes the fixture git and returns its path. */
-    private static Path fixture(Path base, Path porcelain, Path record) throws IOException {
+    private static Path fixture(Path base, Path porcelain, Path recordFile) throws IOException {
         var bin = Files.createDirectories(base.resolve("bin"));
         var script = """
                 #!/bin/sh
@@ -392,7 +392,7 @@ class FileChangeObserverTest {
                   .git/hooks/post-index-change >/dev/null 2>&1 || true
                 fi
                 cat "%s" 2>/dev/null
-                """.formatted(record, base.resolve("environment"), porcelain);
+                """.formatted(recordFile, base.resolve("environment"), porcelain);
         return executable(bin.resolve("git"), script);
     }
 
