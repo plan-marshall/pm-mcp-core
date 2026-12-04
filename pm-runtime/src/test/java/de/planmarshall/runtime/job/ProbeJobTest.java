@@ -388,10 +388,10 @@ class ProbeJobTest {
     @DisplayName("a script probe writes its caches, a login probe its profile paths, each without the other")
     void writeSetOfTheRequestPerKind() throws Exception {
         FakePmExec.install(home, FakePmExec.Mode.REPORT_ARGV);
-        var cache = Files.createDirectories(fixture.base.resolve("cache-" + words().next()));
-        var profilePath = Files.createDirectories(fixture.base.resolve("profile-" + words().next()));
+        var cache = Files.createDirectories(fixture.root.resolve("cache-" + words().next()));
+        var profilePath = Files.createDirectories(fixture.root.resolve("profile-" + words().next()));
         var entryId = "entry-" + words().next();
-        var checkout = Files.createDirectories(fixture.base.resolve("checkout"));
+        var checkout = Files.createDirectories(fixture.root.resolve("checkout"));
         Files.createDirectories(checkout.resolve(ProbeVerification.GIT));
 
         var scriptJob = started(new JobRunner.ProbeRequest<>(

@@ -202,6 +202,21 @@ class JobConfinementComposerTest {
         }
 
         @Test
+        @DisplayName("a probe's toolchain cache at or under the base is refused")
+        void probeCacheUnderBaseRefused() {
+            var job = new JobId(jobIds(JobId.Kind.PROBE).next());
+            var cache = base.resolve(words().next());
+
+            var confinement = composer().forProbe(job, project, List.of(cache), false, List.of());
+
+            assertAll(
+                    () -> assertFalse(confinement.writePaths().contains(cache),
+                            "the cache under the base is not writable"),
+                    () -> LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
+                            RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED.resolveIdentifierString()));
+        }
+
+        @Test
         @DisplayName("a probe job is refused by forJob, naming forProbe")
         void probeRefusedByForJob() {
             var job = new JobId(jobIds(JobId.Kind.PROBE).next());
@@ -800,8 +815,29 @@ class JobConfinementComposerTest {
                             "the launcher argument names the listed mode"),
                     () -> assertTrue(confinement.readPaths().contains(jobPrivate),
                             "the job-private directory is a read path"),
+                    () -> assertTrue(confinement.readPaths().contains(project),
+                            "the project root is the worker's to read"),
                     () -> assertTrue(confinement.socketPaths().contains(base.resolve("run/runtime.sock")),
                             "the runtime socket is on the socket list"));
+        }
+
+        @Test
+        @DisplayName("a harness writable path that links into a credential location is refused")
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        void writablePathLinkedIntoCredentialLocationRefused() throws Exception {
+            var job = new JobId(jobIds(JobId.Kind.LLM).next());
+            var ssh = Files.createDirectories(project.resolve(".ssh"));
+            var link = Files.createSymbolicLink(project.resolve("cache-" + words().next()), ssh);
+
+            var confinement = composer().forJob(enrolment(null, Map.of()), job,
+                    WorkerReadSet.builder().home(project).build(), List.of(link), RoleClass.WRITER,
+                    planWorktree(), false);
+
+            assertAll(
+                    () -> assertFalse(confinement.writePaths().contains(link),
+                            "the linked writable path is not in the write set"),
+                    () -> LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
+                            RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED.resolveIdentifierString()));
         }
 
         @Test
@@ -907,6 +943,17 @@ class JobConfinementComposerTest {
                     () -> assertTrue(without.socketPaths().isEmpty(),
                             "a git job without an agent has no socket entry"),
                     () -> assertTrue(with.socketPaths().contains(ssh), "the received SSH agent socket is listed"));
+        }
+
+        @Test
+        @DisplayName("a captured SSH_AUTH_SOCK that names the session bus is on no socket list")
+        void sshSocketAtTheBusIsNotListed() {
+            var job = new JobId(jobIds(JobId.Kind.GIT).next());
+
+            var confinement = composer().forJob(
+                    enrolment(null, Map.of("SSH_AUTH_SOCK", bus.toString())), job, List.of(), null, null, false);
+
+            assertFalse(confinement.socketPaths().contains(bus), "the session bus is never on a socket list");
         }
 
         @Test

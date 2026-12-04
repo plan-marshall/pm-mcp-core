@@ -76,7 +76,7 @@ so the change is confined to `llm`.
 
 == Source
 
-Work package link:../../../doc/plans/job-confinement-and-environment.adoc[`job-confinement-and-environment`], plan
+Work package link:../../../../doc/plans/job-confinement-and-environment.adoc[`job-confinement-and-environment`], plan
 PLAN-V2-146 (Deliverable 2);
 link:../../../../doc/specification/job-runtime/02-confinement-and-environment.adoc#worker-read-set[Job Runtime § Worker Read Set];
 link:../../../../doc/specification/harness-profiles/01-profile-schema.adoc#headless-readable-paths[Harness Profiles § Readable Paths].

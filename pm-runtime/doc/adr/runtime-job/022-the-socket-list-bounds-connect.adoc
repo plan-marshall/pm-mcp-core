@@ -64,7 +64,7 @@ arguments.
 
 == Source
 
-Work package link:../../../doc/plans/job-confinement-and-environment.adoc[`job-confinement-and-environment`], plan
+Work package link:../../../../doc/plans/job-confinement-and-environment.adoc[`job-confinement-and-environment`], plan
 PLAN-V2-146 (Deliverable 3);
 link:../../../../doc/specification/job-runtime/02-confinement-and-environment.adoc#pathname-sockets[Job Runtime § Linux Filesystem Confinement (Unix sockets)];
 link:../../../../doc/specification/job-runtime/02-confinement-and-environment.adoc#session-bus[Job Runtime § Session Bus];

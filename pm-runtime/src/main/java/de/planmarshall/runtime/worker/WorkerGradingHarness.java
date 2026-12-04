@@ -162,9 +162,21 @@ public final class WorkerGradingHarness implements GradingHarness {
             return offers.offer(task(offered, started.get(), directory));
         } finally {
             // One fresh worker serves one item, so the item's worktree is done with the answer, also when the start
-            // throws (its port may fail any runtime way) and when the offer throws.
-            release(worktree);
+            // throws (its port may fail any runtime way) and when the offer throws. A directory a tracked warm worker
+            // owns stays with it: the warm worker releases it when it is rotated or the run closes.
+            releaseUnlessWarmOwns(worktree);
         }
+    }
+
+    /**
+     * Releases a fresh item's worktree unless the run's tracked warm worker owns the same directory: the source may hand
+     * the same path to a fresh item of the next answer, and a release here would remove what the warm worker still uses.
+     */
+    private void releaseUnlessWarmOwns(@Nullable Path worktree) {
+        if (worktree != null && warm != null && warm.owned() && warm.directory().equals(worktree)) {
+            return;
+        }
+        release(worktree);
     }
 
     /**
@@ -183,8 +195,9 @@ public final class WorkerGradingHarness implements GradingHarness {
             // cui-rewrite:disable InvalidExceptionUsageRecipe
         } catch (RuntimeException failure) {
             // The start's port may fail any runtime way before the worker owns the checkout: the item's worktree is
-            // released here, and a start that returned owns it through the warm worker the run tracks.
-            release(worktree);
+            // released here unless a tracked warm worker owns it, and a start that returned owns it through the warm
+            // worker the run tracks.
+            releaseUnlessWarmOwns(worktree);
             throw failure;
         }
         if (started.isEmpty()) {

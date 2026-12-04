@@ -425,6 +425,30 @@ class WorkerGradingHarnessTest {
     }
 
     @Test
+    @DisplayName("a failed fresh start in the warm worker's directory keeps the checkout the warm worker owns")
+    void aFailedFreshStartKeepsTheWarmWorktree() {
+        var role = fixture.role(RoleClass.WRITER, RoleForm.WARM, 2);
+        var shared = fixture.workdir.resolve("shared-worktree");
+        ItemWorktrees worktrees = createMock(ItemWorktrees.class);
+        expect(worktrees.checkout(anyObject(URI.class), anyString())).andReturn(Optional.of(shared)).times(2);
+        worktrees.release(shared);
+        replay(worktrees);
+        var harness = harness(role, worktrees);
+        harness.answer(offered(item(FIRST, null), RoleForm.WARM, Checkout.ITEM_COMMIT));
+        fixture.startFailure = new IllegalStateException("the fresh start failed");
+        var offeredItem = offered(item(SECOND, null), RoleForm.FRESH, Checkout.ITEM_COMMIT);
+
+        var thrown = assertThrows(IllegalStateException.class, () -> harness.answer(offeredItem),
+                "the start's failure propagates");
+        harness.close();
+
+        assertAll(
+                () -> assertEquals(fixture.startFailure, thrown, "the start's own failure is thrown"),
+                () -> assertEquals(1, fixture.cancels.size(), "the warm worker is ended on close"));
+        verify(worktrees);
+    }
+
+    @Test
     @DisplayName("a replacement hands the shared checkout over instead of releasing it")
     void aReplacementHandsTheSharedCheckoutOver() {
         var role = fixture.role(RoleClass.WRITER, RoleForm.WARM, 2);

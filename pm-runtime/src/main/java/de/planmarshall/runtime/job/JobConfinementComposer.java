@@ -26,6 +26,7 @@ import java.util.stream.Stream;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.profile.CredentialLocations;
 import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.ProjectEnrolment;
@@ -274,9 +275,20 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
             case PROBE -> throw new IllegalArgumentException(
                     "A probe composes its own confinement through forProbe");
             case LLM -> {
-                write.addAll(harnessWritablePaths);
+                for (var path : harnessWritablePaths) {
+                    // a writable path that resolves into a credential location is refused, as the read set refuses
+                    // every grant that does: profile validation is lexical, the runtime resolves the links
+                    if (CredentialLocations.refuses(path, workerReadSet.home())) {
+                        LOGGER.warn(RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED, jobId, List.of(path));
+                    } else {
+                        write.add(path);
+                    }
+                }
                 write.add(jobPrivate.resolve(DATA));
                 read.add(jobPrivate);
+                // the project root with its worktrees is what the worker works on, readable for every role class
+                // while the write set stays role-scoped
+                read.add(projectRoot);
                 sockets.add(base.resolve(RUNTIME_SOCKET));
                 read.addAll(workerReadPaths(jobId, workerReadSet));
                 readOnly.addAll(gitMetadataInside(projectRoot, write));
@@ -344,7 +356,10 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
      */
     private void addAgentSockets(List<Path> sockets, ProjectEnrolment enrolment) {
         var environment = enrolment.buildEnvironment();
-        addIfAbsolute(sockets, environment.get("SSH_AUTH_SOCK"));
+        var sshAuthSock = optionalAbsolute(environment.get("SSH_AUTH_SOCK"));
+        if (sshAuthSock.isPresent() && !touchesSessionBus(sshAuthSock.get())) {
+            sockets.add(sshAuthSock.get());
+        }
         if (namesGpgAgent(environment)) {
             var defaultHome = Path.of(System.getProperty(USER_HOME), ".gnupg");
             var named = environment.get("GNUPGHOME");
@@ -568,20 +583,38 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
             boolean harnessProbe, List<Path> harnessWritablePaths) {
         Objects.requireNonNull(jobId, "jobId");
         var write = new ArrayList<Path>();
+        var refused = new ArrayList<Path>();
         write.add(systemTemp);
         write.add(deviceRoot);
         var jobPrivate = jobPrivate(jobId);
         if (checkoutRoot != null) {
-            write.add(checkoutRoot);
-            write.addAll(toolchainCaches);
+            addProbeWrite(write, refused, checkoutRoot);
+            for (var cache : toolchainCaches) {
+                addProbeWrite(write, refused, cache);
+            }
         }
         if (harnessProbe) {
-            write.addAll(harnessWritablePaths);
+            for (var path : harnessWritablePaths) {
+                addProbeWrite(write, refused, path);
+            }
+            // the probe's own data directory is the one place below the base it may write
             var data = jobPrivate.resolve(DATA);
             ensureOwnerDirectory(data);
             write.add(data);
         }
+        if (!refused.isEmpty()) {
+            LOGGER.warn(RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED, jobId, refused);
+        }
         return new JobConfinement(write, List.of(jobPrivate), List.of(), denied(null));
+    }
+
+    /** Adds a probe's write path unless it equals, contains or lies inside the runtime base directory. */
+    private void addProbeWrite(List<Path> write, List<Path> refused, Path path) {
+        if (contains(path, base) || contains(base, path)) {
+            refused.add(path);
+        } else {
+            write.add(path);
+        }
     }
 
     /** Creates a directory only its owner may enter, as the job-private directories are created. */
@@ -683,9 +716,18 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
         }
     }
 
-    private static Optional<Path> optionalAbsolute(String value) {
+    private static Optional<Path> optionalAbsolute(@Nullable String value) {
+        if (value == null || value.isEmpty()) {
+            return Optional.empty();
+        }
         var path = Path.of(value);
         return path.isAbsolute() ? Optional.of(path) : Optional.empty();
+    }
+
+    /** @return whether a socket list entry is, contains or lies inside the user's session bus socket */
+    private boolean touchesSessionBus(Path socket) {
+        return sessionBusSocket != null
+                && (contains(socket, sessionBusSocket) || contains(sessionBusSocket, socket));
     }
 
     private static Path absolute(Path path, String name) {

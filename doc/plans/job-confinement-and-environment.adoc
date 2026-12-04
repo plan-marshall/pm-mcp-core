@@ -63,7 +63,7 @@ residue and the profile's `readable_paths`; the row stays `open`. What is left:
 
 * *Task 1* in its `abi=2` form (the ABI-2 rule set and its floor), *Task 3*'s gaps, *Task 8*, and *Tasks 9 to 12*:
   staged as PLAN-V2-149.
-* *Task 13*, the concept _Job Confinement_: owed in `plan-marshall-documentation`
+* *Task 15*, the concept _Job Confinement_: owed in `plan-marshall-documentation`
   (link:../../../plan-marshall-documentation/doc/concepts/[`doc/concepts/`]).
 * *The enforcement*, `pm-exec` in `pm-mcp-clients`: the listed read mode (`exec-listed-read-set`), the socket list
   (`exec-socket-list`), the system call filter, the self-check mode, the namespaces and the macOS Seatbelt

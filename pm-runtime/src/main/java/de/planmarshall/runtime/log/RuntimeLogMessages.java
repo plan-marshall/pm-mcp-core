@@ -1338,7 +1338,7 @@ public final class RuntimeLogMessages {
         /**
          * Logged when the listed read set of a worker leaves out an entry: the entry is the home, a credential location
          * or a path that overlaps the runtime base directory, and the worker runs without it. The log names the job and
-         * the refused paths; the worker's activity entry is produced with the activity journal's producer.
+         * the refused paths; the worker's activity entry that names it is owed with the activity journal's producer.
          * <p>
          * The component is {@code JobConfinementComposer} of the job package, composing the read set of
          * {@code WorkerReadSet}.

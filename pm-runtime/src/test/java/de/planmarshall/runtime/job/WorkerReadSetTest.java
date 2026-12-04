@@ -66,8 +66,9 @@ class WorkerReadSetTest {
         var composition = WorkerReadSet.builder().home(home).executables(List.of(executable)).build().compose();
 
         assertAll(
-                () -> assertTrue(composition.readPaths().contains(directory), "the executable's directory is granted"),
-                () -> assertFalse(composition.readPaths().contains(home), "the home is never granted"));
+                () -> assertTrue(composition.readPaths().contains(directory.toRealPath()),
+                        "the executable's directory is granted"),
+                () -> assertFalse(composition.readPaths().contains(home.toRealPath()), "the home is never granted"));
     }
 
     @Test
@@ -80,8 +81,9 @@ class WorkerReadSetTest {
         var composition = WorkerReadSet.builder().home(nestedHome).executables(List.of(executable)).build().compose();
 
         assertAll(
-                () -> assertTrue(composition.readPaths().contains(directory), "the executable's directory is granted"),
-                () -> assertFalse(composition.readPaths().contains(home),
+                () -> assertTrue(composition.readPaths().contains(directory.toRealPath()),
+                        "the executable's directory is granted"),
+                () -> assertFalse(composition.readPaths().contains(home.toRealPath()),
                         "the prefix that contains the home is not granted"));
     }
 
@@ -97,9 +99,11 @@ class WorkerReadSetTest {
                 .executables(List.of(link.resolve(executable.getFileName()))).build().compose();
 
         assertAll(
-                () -> assertFalse(composition.readPaths().contains(ssh), "the ssh directory is never granted"),
-                () -> assertFalse(composition.readPaths().contains(home), "the home is never granted"),
-                () -> assertTrue(composition.refused().contains(ssh), "the ssh directory is reported as refused"));
+                () -> assertFalse(composition.readPaths().contains(ssh.toRealPath()),
+                        "the ssh directory is never granted"),
+                () -> assertFalse(composition.readPaths().contains(home.toRealPath()), "the home is never granted"),
+                () -> assertTrue(composition.refused().contains(ssh.toRealPath()),
+                        "the ssh directory is reported as refused"));
     }
 
     @Test
