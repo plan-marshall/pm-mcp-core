@@ -303,6 +303,7 @@ It holds five flat arrays, all present and empty where nothing changed (link:../
 Each array keeps the order of the header it comes from; the ceilings the order of the call sites, those of the previous version first, and within a call site the order of the argument names.
 A line of an attempt that composed no version writes no `diff_summary`.
 `CompositionRecord` refuses a summary on version 1 or on an attempt that composed nothing, and a missing one on a later version; `PlanInstanceStore` checks that the summary is the one of the version against the recorded version before it, and refuses a version after the first that follows no recorded version.
+`HeaderSchemaCheck` refuses a `policy_calls` entry whose `(in_unit, call_site)` pair the header lists twice (`the unit and call site are listed twice`).
 
 === Limitations
 
