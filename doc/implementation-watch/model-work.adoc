@@ -9,11 +9,7 @@ link:../ImplementationWatch.adoc[Implementation Watch] » Model Work
 
 == Overview
 
-Watch items for the link:../specification/model-work.adoc[Model Work Specification]: the task protocol and its
-leases, worker supervision and skill delivery, envelope yield, worker cost records and the plan-marshall cost
-baseline, the launch contract, the screener, and the epic ledger, landings and server-started plans. Many items carry
-measured plan-marshall data that the PM-MIG-5 cost comparison and future cost levers need. The sections mirror the
-specification. Item format and lifecycle: link:../ImplementationWatch.adoc[Implementation Watch].
+Watch items for the link:../specification/model-work.adoc[Model Work Specification]: the task protocol, worker supervision and skill delivery, envelopes and spend, the launch contract, the screener, and the epic ledger and server-started plans. The sections mirror the specification. Item format and lifecycle: link:../ImplementationWatch.adoc[Implementation Watch].
 
 == Roles, Composition & Qualification
 
@@ -22,14 +18,8 @@ specification. Item format and lifecycle: link:../ImplementationWatch.adoc[Imple
 
 Anchor:: link:../specification/model-work/01-roles-and-configuration.adoc#role-composition[Model Work § Composition Check],
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WORK-1[PM-WORK-1]
-Hazard:: A composed unit names a role that is absent, invalid or of a class its use does not admit, and the scope is
-created anyway, surfacing only when that state is reached.
-Guard:: `RoleCompositionTest` (each class against each kind, a consulted `zero_tool` role, `role_undefined` with and
-without reason), `ModelCallerTest` (a class that no longer fits closes the task `class_mismatch` at creation and is never
-queued) and
-`CompositionChecksTest` (`role_undefined`, `class_mismatch` for `START`, `OUTLINE`, `OVERRIDE`, with controls) cover
-the class-fit half. Remaining: the same refusals for an epic workflow and the project setup workflow, and a
-`class_mismatch` message naming the state and required class.
+Hazard:: A composed unit names a role that is absent, invalid or of a class its use does not admit, and the scope is created anyway, surfacing only when that state is reached, or after an artifact edit changed the class.
+Guard:: `RoleCompositionTest` (each class against each kind, a consulted `zero_tool` role, `role_undefined` with and without its validation reason), `ModelCallerTest` (a class that no longer fits closes the task `class_mismatch` at task creation and is never queued) and `CompositionChecksTest` (at plan-instance composition a missing role with `role_undefined` and a wrong-class role with `class_mismatch` for `START`, `OUTLINE` and `OVERRIDE`, with matched controls) cover the class-fit half. Remaining: the same refusals for an epic workflow and the project setup workflow, and a `class_mismatch` message naming the state and required class.
 Source:: design review.
 
 [#PM-WATCH-DISP-51]
@@ -44,9 +34,9 @@ agreement.
 Guard:: `WorkerJudgeScorer` reads a reply for its `score` alone: a `judge-score` object whose `score` lies in
 zero to one is the item's score, and an object without one yields no score although the task ends `submitted`
 (`WorkerJudgeScorerTest.outOfRangeScoreLeavesTheAnswerUnscored`). An ungraded item raises the record's `ungraded`
-count, for which no form qualifies (`QualificationCheckTest`), and only that item is re-graded. `RoleGrader` refuses
+count, for which no form qualifies (`QualificationCheckTest`), and the next grading run re-grades only that item while the qualification digest and the corpus revision are unchanged. `RoleGrader` refuses
 the run `no_graded_items` and writes no record as soon as one form has no graded item, and refuses `judge_unfit` for a
-failed or verdict-less check while the corpus holds `judge/` (`RoleGraderTest.judgeUnfit`,
+failed or verdict-less check while the corpus holds `judge/` and writes no qualification record (`RoleGraderTest.judgeUnfit`,
 `RoleGraderTest.judgeCheckWithoutVerdict`); no test drives the first refusal. The judge's job stays zero-tool and
 one-turn (`LaunchComposerTest`, `WorkerVectorCheckTest`). Matched control: a reply carrying a `score` in range is the
 item's score.
@@ -87,7 +77,7 @@ compiled exceptions (Roles as Configuration Artifacts, `PM-WORK-1`); (2) operato
 one for the steward) with the exemption tied to them. Recommendation: 2.
 Guard:: The plan implementing this anchor decides the point with the operator where it changes scope, records the
 result in the specification and requirement, and deletes this item.
-Source:: `model-work/01-roles-and-configuration.adoc` § The Model Caller (*Qualify*), § Default Role Set, § Steward Role, § Grading.
+Source:: § Model Caller, § Default Role Set, § Steward Role, § Grading.
 
 == Task Protocol, Supervision & Skill Delivery
 
@@ -102,7 +92,7 @@ refused.
 Guard:: Scenario test with two concurrent `pm_wait` calls of one generation: the earlier is answered `wait_again` at
 once and never with a task, the later receives the offer, the task leased exactly once; a fenced generation is refused
 `generation_fenced` and its lease released; control: two generations of one role each get their own task.
-Source:: harness-as-worker evaluation (doc/specification/evaluation.adoc).
+Source:: harness-as-worker.
 
 [#PM-WATCH-DISP-42]
 === PM-WATCH-DISP-42: A task is lost only through a recorded attempt end
@@ -114,10 +104,10 @@ Hazard:: Tasks still open when a measurement run ended were counted as lost, so 
 run was stopped.
 Guard:: Table test over the queue records for every outcome and cause of
 link:../specification/model-work/02-task-protocol.adoc#task-outcomes[Closed Task Outcomes]: `lost` only on a server close
-and with its reason, an ended or fenced attempt re-offered first, a task open at a drain or a report never counted
+and with its reason, an attempt whose worker was ended or fenced while holding the task is offered again first, never closed `lost` by the fence, a task open at a drain or a report never counted
 lost, a restart re-offering without a re-offer count; reports and `pm-operator status` count closed queue records
 only.
-Source:: harness-as-worker evaluation (doc/specification/evaluation.adoc).
+Source:: harness-as-worker.
 
 [#PM-WATCH-DISP-78]
 === PM-WATCH-DISP-78: The submit checks its arguments on the production path
@@ -184,7 +174,7 @@ with the fourth, and the three stay `queued` in order; control: once the barring
 answered with the first. A queue whose barred tasks exceed one scan's batch still offers the free task behind them. The
 undelivered-consultation bar is proved in the task protocol's own test:
 `TaskProtocolOfferTest#openConsultationHoldsTheTaskBack`.
-Source:: Repository analysis `beads` of plan-marshall-documentation.
+Source:: `beads`.
 
 [#PM-WATCH-DISP-62]
 === PM-WATCH-DISP-62: A warm worker learns which files changed since its last task
@@ -196,7 +186,7 @@ list from commits alone misses uncommitted changes, one from status alone what w
 Guard:: Scenario test: a warm generation closes a task, another worker commits a change to one file and leaves a second
 modified; the next offer lists both paths; a longer list sends the task to a fresh worker; control: no change carries
 an empty list, a fresh worker none.
-Source:: analysis of Eclipse Theia (doc/articles/theia.adoc in plan-marshall-documentation).
+Source:: Eclipse Theia.
 
 [#PM-WATCH-DISP-44]
 === PM-WATCH-DISP-44: A new generation or a changed skill re-delivers the skills
@@ -205,31 +195,31 @@ Anchor:: link:../specification/model-work/04-worker-launch.adoc#skill-delivery[M
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SKILL-4[PM-SKILL-4]
 Hazard:: A clear or compaction is invisible to the server, so a warm worker can be offered by URI a skill it no longer
 holds; harness markers are no reliable signal.
-Guard:: Scenario test: a new generation's first offer carries every required skill in-band; a changed digest
-re-delivers it to every running generation; every `writer` and `read_only` prompt opens with the shim paragraph; no
+Guard:: Scenario test: a new generation starts with an empty delivery record and its first offer carries every required skill in-band; a changed digest
+re-delivers it to every running generation; matched control: without a new generation or a changed digest the next offer carries only the skills the record lacks, and every `writer` and `read_only` prompt opens with the shim paragraph, which makes the worker read a skill named by URI after a compaction; no
 server path reads a harness marker.
-Source:: harness-as-worker evaluation.
+Source:: harness-as-worker.
 
 [#PM-WATCH-DISP-60]
 === PM-WATCH-DISP-60: A stalled worker blocks its whole harness
 
 Anchor:: link:../specification/job-runtime/02-confinement-and-environment.adoc#worker-data-home[Job Runtime § Per-Worker Data Home],
 link:../specification/model-work/03-supervision-and-recycling.adoc#start-collisions[Model Work § Starts of One Harness],
-link:../specification/harness-profiles/01-profile-schema.adoc#headless-data-home[Harness Profiles § Normative Harness Profile JSON Schema]
+link:../specification/harness-profiles/01-profile-schema.adoc#headless-data-home[Harness Profiles § Normative Harness Profile JSON Schema] (Per-worker data home)
 Hazard:: A harness keeps its local state in one per-user store. A worker stopped in the middle of a step holds
 that store's write lock: every other worker of the harness exits at start, the start-failure guard stops the role
 before the stalled worker's silence deadline, its task is never submitted, and the operator's own interactive
 sessions of the harness are blocked until the stalled process is killed.
 Guard:: The `opencode` fault matrix runs with the per-worker data home: in `stop-long` other workers keep starting
 while one is stalled, the stalled worker detected by silence at its deadline and never earlier, its task submitted
-exactly once by its successor; no two workers, or worker and operator session, share a data directory; the login copy is
+exactly once by its successor; no two workers and no worker and an operator session open the same data directory (fixture: an interactive session of the harness stays usable while a worker is stopped); the login copy is
 gone after the job's fate, a `SIGKILL` and a crash; the login file is never read into a store, a log, or the redaction
-registry's persisted output; a declared data home is `worker.eligible` only with all six faults passed.
+registry's persisted output; a declared data home is `worker.eligible` only with all six faults passed, and the run is repeated against the job runtime's own launch.
 Fixture:: OpenCode 1.18.34, fault matrix, the stall longer than the silence limit: after the stop of `w2` generation 4, `w1`
 generations 5 to 7 each exited at start with `Failed query: insert into "project" … on conflict …` on
 `~/.local/share/opencode/opencode.db`; the guard ended the cell after 39 s, before the 50 s silence deadline. With
 a data directory per worker the same cell passed ten of ten trials, with no start failure of another worker.
-Source:: link:../../../plan-marshall-documentation/doc/specification/evaluation.adoc#results[Evaluation Reference], Gate 16.
+Source:: Evaluation Reference, Gate 16.
 
 [#PM-WATCH-DISP-61]
 === PM-WATCH-DISP-61: A dead runtime leaves login copies behind
@@ -247,7 +237,7 @@ Fixture:: OpenCode 1.18.34, fault matrix: the driver that launched the workers w
 `relay-kill` cell; the login copies of its two live workers (mode `0600`) stayed in their worker directories until
 they were deleted by hand. In the complete run, 73 worker generations that were killed, stopped, fenced, or ended
 left none.
-Source:: link:../../../plan-marshall-documentation/doc/specification/evaluation.adoc#results[Evaluation Reference], Gate 16.
+Source:: Evaluation Reference, Gate 16.
 
 [#PM-WATCH-DISP-81]
 === PM-WATCH-DISP-81: A start failure the pass observes is counted by the guard
@@ -287,15 +277,12 @@ Source:: design review.
 [#PM-WATCH-DISP-84]
 === PM-WATCH-DISP-84: The `events` stage is recorded and kept with the enrolment
 
-Anchor:: link:../specification/harness-profiles/01-profile-schema.adoc#profile-verification[Harness Profiles § Profile Verification],
+Anchor:: link:../specification/harness-profiles/01-profile-schema.adoc#profile-verification[Harness Profiles § Profile Verification] (`events`, kept with the enrolment),
 link:../specification/harness-profiles/01-profile-schema.adoc#worker-activity[Harness Profiles § What a Worker Does]
-Hazard:: Client activity rests on the per-kind result of the `events` stage. When no component writes it into the
-verification record and the enrolment, every kind reads as never verified: a client cannot tell a kind the harness does
+Hazard:: Client activity rests on the per-kind result of the `events` stage, `reported` or `missing`. When no component writes that stage into the verification record and the harness's enrolment, every kind reads as never verified: a client cannot tell a kind the harness does
 not report from one that was never checked, and an event mapping that no longer resolves on a new harness version goes
 unnoticed.
-Guard:: The stage runner writes the `events` stage with its per-kind result into the record, and a verified profile
-carries it on the enrolment. Test over a fixture harness output: a resolving mapping records `reported`, an expected
-kind that never appears records `missing`; control: `headless.events: null` records no stage.
+Guard:: The stage runner writes the `events` stage with its per-kind result into the verification record, and the installation of a verified profile keeps it with the enrolment. Test over a fixture harness output: a mapping that resolves records `reported`, an expected kind that never appears records `missing`, and both are read back from the enrolment; matched control: a draft whose `headless.events` is `null` records no `events` stage.
 Source:: design review.
 
 == Task Envelope Bin-Packing & Sequential Task Yield
@@ -338,9 +325,8 @@ Source:: PLAN-CIS-050 F-009, F-LH-001, D10; PLAN-CIS-039 D1; PLAN-CIS-054 D7; ep
 Anchor:: link:../specification/model-work/09-completion-usage-and-spend.adoc#job-result-schema[Model Work § Worker Result & Usage Parsing],
 link:../specification/model-work/09-completion-usage-and-spend.adoc#spend-accounting-budget-anchors[Model Work § Usage Reporting & Spend Classes],
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-MIG-5[PM-MIG-5]
-Hazard:: Reports presented dispatched tokens as plan cost, while billing tracks residency times turns, dominated by cache
-reads.
-Guard:: Reports label which figure they show (worker tokens vs billing) and never present worker tokens as plan cost.
+Hazard:: Reports presented dispatched tokens as plan cost, while billing tracks context residency multiplied by turns and is dominated by cache reads; a 3-file change cost 71.4M billing tokens.
+Guard:: Reports label which figure they show (worker tokens vs billing) and never present worker tokens as plan cost. The data below is the evidence base for any cost model (`cost = resident_context × turns`, `cost(byte) ≈ 1.25 + 0.1 × turns_remaining`).
 Fixture:: PLAN-TRUTH-098: 9,203,064 dispatched vs 185,422,539 billing (~20×); phase 6 4,996,549 / 96,178,416; 3
 loop-backs; residency 209K → 771K. PLAN-TRUTH-075: +745/−2 over 3 files for 71.4M billing; 6-finalize 45.3M (63%),
 342 tool uses, 80% idle; dispatch rows covered 19.3% (238,455 of 1,233,654). 842.6M `cache_read` / 18.9M
@@ -415,7 +401,7 @@ and passes the validator; the working directory is the process working directory
 field is validated by the model.
 Fixture:: `display_detail: "execution-context: WORKTREE must be a repo-relative path"`, `missing_field: "invalid
 WORKTREE"`.
-Source:: process-compliance module-budget-campaign-completion-006.
+Source:: module-budget-campaign-completion-006.
 
 [#PM-WATCH-DISP-32]
 === PM-WATCH-DISP-32: A task that ended without its submits raises `job_incomplete`
@@ -435,22 +421,17 @@ Anchor:: link:../specification/model-work/09-completion-usage-and-spend.adoc#ret
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-5[PM-WF-5]
 Hazard:: Two envelopes in flight share one worktree and one chain-tail commit; a return that is both a chain tail and
 carries a question is routed by whichever check runs first.
-Guard:: Scenario tests: a leased `writer` task keeps a second `writer` task and worker of the plan from being offered
-or running; `execute.evaluate-envelope-return` settles returns carrying several conditions in the order
-`question_pending`, `infeasible_pending`, `chain_tail`, `remediation_chain_tail`, `continue`, `all_complete` (table
-test); an unplanned change is recorded and settles by the same precedence (no `deviations`).
+Guard:: Scenario tests: while a `writer` task of a plan is leased, no second `writer` task of that plan is offered and no second `writer` worker of that plan runs or waits for a slot; `execute.evaluate-envelope-return`, at the envelope task's end over returns carrying several conditions, settles in the order `question_pending`, `infeasible_pending`, `chain_tail`, `remediation_chain_tail`, `continue`, `all_complete` (table test over every combination); a return with unplanned changes records them and settles by the same precedence (no `deviations` outcome).
 Source:: design review.
 
 [#PM-WATCH-DISP-28]
-=== PM-WATCH-DISP-28: A task question that cannot continue ends the envelope task
+=== PM-WATCH-DISP-28: A task question that cannot continue ends the envelope task, and the work continues in a new envelope task
 
 Anchor:: link:../specification/model-work/06-envelopes-questions-deadlines.adoc#task-questions[Model Work § Task Questions],
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-12[PM-WF-12]
 Hazard:: A sub-agent waits in-leaf for an answer, holding the envelope and the worktree beyond any bound; a question is
 lost when the entity ends, or is decided by the passing of time.
-Guard:: Scenario over both paths of link:../specification/model-work/06-envelopes-questions-deadlines.adoc#task-questions[Task Questions]: the record names the
-envelope and the plan task, no further envelope task is queued while it is open, the decision reaches both clients and
-no worker, and the next envelope task carries the answer; a hold passing without an answer decides nothing.
+Guard:: Scenario over both paths of link:../specification/model-work/06-envelopes-questions-deadlines.adoc#task-questions[Task Questions], an envelope task that continues after `ask:TASK-NNN` and one that does not: the record names the envelope and the plan task, no further envelope task is queued while it is open, the decision reaches both clients and no worker, and the next envelope task carries the answer; a hold passing without an answer decides nothing.
 Source:: design review.
 
 [#PM-WATCH-DISP-29]
@@ -459,8 +440,7 @@ Source:: design review.
 Anchor:: link:../specification/model-work/06-envelopes-questions-deadlines.adoc#question-delivery[Model Work § Delivery to the Operator],
 link:../specification/timeouts/01-job-budgets-and-waits.adoc#question-wait[Timeouts & Budgets § Decision],
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-12[PM-WF-12]
-Hazard:: A timer that ends an unanswered decision with a default takes a choice the operator never made, and a second
-accepted answer records an answer the operator did not give.
+Hazard:: A timer that ends an unanswered decision with a default takes a choice the operator never made; two clients that both accept an answer record two answers for one decision; a delivery to a harness session or a model lets a model answer for the operator.
 Guard:: Table test per class (`clarification`, `review`, `task`, `ask`, `setup`): an escalated decision stays open as an
 operator wait with no deadline, expiry or default, and no server timer touches it; a set the declarations decide by
 quorum is answered `channel: quorum`; an answer arrives through the one answer endpoint of the local API, `cli` from the
@@ -476,12 +456,12 @@ link:../specification/model-work/10-decision-quorum.adoc#blind-input[§ Blind In
 link:../specification/model-work/10-decision-quorum.adoc#decision-rule[§ Decision Rule],
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-18[PM-WF-18]
 Hazard:: A vote task carrying the asker's `recommendation` lets a listed role anchor on it instead of judging, and an
-agreement check over votes received instead of declared roles treats a lost vote task as absent, deciding the set on
+agreement check over votes received instead of declared roles treats a lost, unavailable, cancelled, or refused vote task as absent, deciding the set on
 fewer judgments than declared.
 Guard:: Scenario with the adjudication unit declaring `decide approach -> quorum(quorum-a, quorum-b, 90)` and
 `decide scope -> ask`, calibrated, and an `approach` set asked by an unlisted role: the facts and offer of each vote task
-carry no `recommendation`, confidence, `rationale` or other role's answer; `quorum-b` lost with `quorum-a` at `95` ends
-`escalated`, reason `role_unavailable`, votes `task_outcome: lost` and `branch_key: null`; both on one option with
+carry no `recommendation`, confidence, `rationale` or other role's answer (asserted on the serialized representation, not on the facts builder); `quorum-b` lost with `quorum-a` at `95` ends
+`escalated`, reason `role_unavailable`, votes `task_outcome: lost` and `branch_key: null`; with `quorum-a` unqualified it ends `escalated` with reason `role_unqualified` and creates no task; with the vote tasks' deadline passed before any submit the open vote tasks close `lost` and the set is escalated with reason `role_unavailable`; both on one option with
 `quorum-b` at `85` ends `below_score`. Matched control: both roles at `95` answer `channel: quorum`, one `adjudicated`
 line per record. Second control: mixed kinds end `escalated` (`kind_ask`, no vote task), an uncalibrated declaration
 `calibration_failed`.
@@ -504,16 +484,8 @@ Anchor:: link:../specification/model-work/11-decision-records.adoc#decision-reco
 link:../specification/model-work/11-decision-records.adoc#corpus-export[§ Corpus Export],
 link:../specification/store-schemas/18-decision-records.adoc#decision-record[Store Schemas § Decision-Log Record],
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-19[PM-WF-19]
-Hazard:: A store that keeps one current object per decision loses the original decision, its decider and its
-confidence, and the threshold can no longer be calibrated; the export reads the question's `recommended` option or the
-first `choice`, teaching the model the recommendation the operator overruled.
-Guard:: Scenario: a plan whose outline question the operator answers against the asker's recommendation, whose finding
-group is triaged `ACCEPT` then `FIX`, whose re-planning names the change-type decision in `corrects`, and whose blocking
-Q-Gate verdict is waived: `decision-log.jsonl` holds every `decided` line byte-identical, one `corrected` line per
-departure (causes `reverted`, `replanned`, `overridden`); the export takes each decision finally taken (the operator's
-`branch_key`, the triage `FIX`, no change-type item, the Q-Gate verdict with the waiver only in `review.notes`), and no
-item's input carries `recommended`, `recommendation_confidence`, the asker's rationale or the choice. Matched control: a
-decision without a correction keeps its choice.
+Hazard:: A store that keeps one current object per decision updates its `choice` when a later decision departs from it, so the original decision, its decider, and its confidence are lost and the threshold it was taken against can no longer be calibrated; or the export reads the question record's `recommended` option, or the decision's first `choice`, as the reference, so an item teaches the model the recommendation the operator overruled or the decision a re-planning reverted, and an operator waiver read as a correction turns a policy override into a reference.
+Guard:: Scenario: a plan whose outline question the operator answers against the asker's recommendation, whose finding group is triaged `ACCEPT` then `FIX`, whose re-planning names the change-type decision in `corrects`, and whose blocking Q-Gate verdict is waived: `decision-log.jsonl` holds every `decided` line byte-identical, one `corrected` line per departure (causes `reverted`, `replanned`, `overridden`); the export takes the operator's `branch_key`, the triage `FIX`, no change-type item (skipped `corrected_without_choice`), and the Q-Gate item with the task's own verdict and the waiver only in `review.notes`; no item's input carries `recommended`, `recommendation_confidence`, the asker's rationale or the choice. Matched control: a decision without a correction is exported with its own choice and an unchanged line.
 Source:: design review.
 
 [#PM-WATCH-DISP-69]
@@ -527,7 +499,7 @@ Guard:: Table test over decision logs of two plans and the workspace: a correcti
 first 19 automatic decisions demotes, one among 20 does not, two among the last 20 do; a decision before the
 calibration's `graded_at`, one of another declaration digest, an `escalated` record, and corrections `replanned` and
 `overridden` count nothing; a new calibration record lifts the demotion.
-Source:: Article analysis `counting-house` of plan-marshall-documentation.
+Source:: `counting-house`.
 
 == Worker Launch
 
@@ -592,7 +564,7 @@ written, the submit after the load accepted; a `pm_skill` fault ends the attempt
 control: a submit with every required skill in-band is accepted at once.
 Fixture:: the skill tool returned `ripgrep execution failed` on 2 consecutive attempts (opencode) and the run
 continued.
-Source:: plan-marshall process-compliance inbox opencode-bootstrap-executor-fix-001 § Violations item 1.
+Source:: opencode-bootstrap.
 
 [#PM-WATCH-DISP-85]
 === PM-WATCH-DISP-85: The composed-vector check reads every slot value back by a bound
@@ -605,21 +577,7 @@ Hazard:: The check that parses the composed worker vector back reads a slot valu
 literal after it, so a model name, working directory or path containing it refuses a conforming launch; two slots
 touching in one element have no bound, a metacharacter in a literal around a JSON slot passes, and a tool named twice in
 `{{tools}}` is accepted.
-Guard:: `WorkerVectorCheck` reads the only slot of an element between the literals at both ends, `{{model}}` and
-`{{cwd}}` by the value the check holds, and the last slot of an element to its end; rule (d) exempts only the value of a
-JSON slot; rule (c) refuses a duplicate and an empty member of `{{tools}}`; `ProfileValidator` refuses two adjacent
-slots in one launch argument (`WorkerVectorCheckTest`, `ProfileValidatorTest`, `ShippedProfilesTest`; ADR
-link:../../pm-runtime/doc/adr/runtime-launch/014-the-vector-check-bounds-a-slot-by-known-values-and-both-ends.adoc[runtime-launch/014]).
-Matched control: every template shape of the fixture profile and every profile `pm-api` ships still conforms.
-Remaining: in an element of two or more slots a slot of unknown value followed by a literal ends at the earliest
-occurrence of that literal, and a path-typed slot and the session id accept any value of their grammar, so a different
-split passes with a wrong value; that residual and its `argument_rejected` guard are stated at
-link:../../pm-runtime/doc/adr/runtime-launch/014-the-vector-check-bounds-a-slot-by-known-values-and-both-ends.adoc[ADR runtime-launch/014]
-and link:../specification/model-work/04-worker-launch.adoc#launch-contract[§ Launch Contract]. The composer gives a
-path-typed slot the job-private directory with a fixed file name, so a composed launch parses back to its own values
-unless that directory or name contains the literal; a profile adding the shape is corrected. The profiles
-`plan-marshall-mcp` ships are checked against the adjacent-slot rule by its own build, not here; the presence of a slot
-stays a copy of `LaunchComposer.fill`, bound by the presence tests.
+Guard:: `WorkerVectorCheck` bounds every slot by known values and both ends, and `ProfileValidator` refuses two adjacent slots in one launch argument (`WorkerVectorCheckTest`, `ProfileValidatorTest`, `ShippedProfilesTest`; ADR link:../../pm-runtime/doc/adr/runtime-launch/014-the-vector-check-bounds-a-slot-by-known-values-and-both-ends.adoc[runtime-launch/014]); the remaining shapes, the `argument_rejected` guard and the matched control are stated at the ADR and link:../specification/model-work/04-worker-launch.adoc#launch-contract[§ Launch Contract].
 Source:: design review.
 
 == Screener
@@ -631,11 +589,7 @@ Anchor:: link:../specification/model-work/07-untrusted-text-screening.adoc#scree
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SEC-1[PM-SEC-1]
 Hazard:: A model that reads untrusted content while holding a tool can be steered by that content to read local files
 and carry them out.
-Guard:: A launch-vector test per profile proves the `screener` launch of every harness whose
-`headless.classes.zero_tool` is non-null holds zero tools, no MCP configuration, settings off and the empty, unwritable
-`cwd/` as working directory; a `zero_tool` role artifact naming a harness without one is invalid at load
-(`role_undefined`), never a screener with a tool; the verdict is validated fail-closed, a missing, extra or unparseable
-item counting as `suspicious`.
+Guard:: For every harness profile whose `headless.classes.zero_tool` is non-null, the composed launch of a `screener` worker has zero tools, no MCP configuration, project and user settings off, and the empty `cwd/` subdirectory of its job-private directory as working directory, which it cannot write; a launch-vector test per profile fails on any tool, MCP entry, or loaded project setting; a role artifact of class `zero_tool` that names a harness whose `zero_tool` entry is `null` is invalid when the role set loads (`role_undefined`), never a screener with a tool; the verdict is validated fail-closed: a missing, extra, or duplicate item counts as `suspicious`, and output that does not validate leaves every item of its part without a verdict, so a source of a start stays `unscreened` with the cause.
 Source:: design review.
 
 [#PM-WATCH-DISP-35]
@@ -647,12 +601,7 @@ link:../specification/store-schemas/15-screening-and-grants.adoc#screen-verdict-
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SEC-1[PM-SEC-1]
 Hazard:: A fail-closed verdict from a crashed or unparseable screener run is cached as `suspicious` for good, a missing
 verdict as `clean`, and a flagged text is still delivered as content.
-Guard:: Scenario per firing: a screener worker that ends `timed_out` or returns invalid output leaves every item of its
-part without a verdict and writes nothing to `screen-verdicts.jsonl`; inside a plan such an item is withheld like a
-`suspicious` one, and a source of a start stays `unscreened` with the cause, its wait offering _retry_, _remove_ and
-_accept as untrusted_ with the operator's reason; a valid verdict is appended once and reused by SHA-256; a `suspicious`
-item never enters a triage batch, the finding stays pending, and a `suspicious` source of a start offers only _accept_
-(audited) or _remove_. Matched control: a `clean` verdict delivers the cleaned text marked untrusted.
+Guard:: Scenario per firing: a screener worker that ends `timed_out` or returns invalid output leaves every item of its part without a verdict and writes nothing to `screen-verdicts.jsonl`, so the next firing screens them again; inside a plan such an item is withheld like a `suspicious` one, and a source of a start stays `unscreened` with the cause, never marked `suspicious`, its wait offering _retry_, _remove_ and _accept as untrusted_ with the operator's reason; a valid verdict is appended once and reused by SHA-256 without a second screener task; a `suspicious` item never enters a triage batch, the finding stays pending, and the unit ends through its budget unless a `met` waiver covers it; a `suspicious` source of a start offers only _accept_ (audited) or _remove_. Matched control: a `clean` verdict delivers the cleaned text marked untrusted.
 Source:: design review.
 
 [#PM-WATCH-DISP-36]
@@ -671,7 +620,7 @@ Source:: design review.
 [#PM-WATCH-CLI-1]
 === PM-WATCH-CLI-1: A plan started from its epic row is linked to its epic
 
-Anchor:: link:../specification/model-work/08-epic-coordination.adoc#server-started-plans[Model Work § Server-Started Plans]
+Anchor:: link:../specification/model-work/08-epic-coordination.adoc#server-started-plans[Model Work § Server-Started Plans] (Start transaction, Single Epic Pointer)
 Hazard:: A plan started from a staged spec of its epic was detected as epic-linked by one probe and `not_epic_pointer`
 by every transition probe.
 Guard:: Linkage test of a `source-epic-row` start: `origin.epic_id` is set by the start transaction alone, and every
@@ -680,7 +629,7 @@ non-terminal queue row returns to `start.ready` with `epic_pointer_mismatch`; a 
 launchable creates no plan and marks the row `held`.
 Fixture:: ledger-decomposition `source_id` = `.plan/orchestrator/orchestrator-refactor/plans/PLAN-02-…md`: detection
 true, transition probe `not_epic_pointer` ×3.
-Source:: plan-marshall lesson 2026-09-23-15-001.
+Source:: lesson 2026-09-23-15-001.
 
 [#PM-WATCH-DISP-13]
 === PM-WATCH-DISP-13: One address, one grammar on both sides of every epic–plan channel
@@ -693,7 +642,7 @@ Guard:: Round-trip test of start → `source-epic-row` → `running` → `outbox
 mailbox → landing reconcile on real row shapes whose ordinal differs from the plan id; delivery is asserted and a
 mismatched id refused (`epic_pointer_mismatch`, `row_unknown`), never re-routed silently.
 Fixture:: `+{"id": "PLAN-01", "slug": "tracked-orchestrator-store-resolver", "workstream": "WS-01", "status": "shipped", "plan_marshall_plan_id": "tracked-orchestrator-store-resolver", "pr": "#1557, #1558, #1561", "landing": "landings/PLAN-01.md", "seq": 1}+`
-Source:: plan-marshall orchestrator-refactor PLAN-05 D6.
+Source:: PLAN-05 D6.
 
 [#PM-WATCH-DISP-14]
 === PM-WATCH-DISP-14: Plan-id scans exclude the sender
@@ -702,7 +651,7 @@ Anchor:: link:../specification/model-work/08-epic-coordination.adoc#git-distribu
 Hazard:: A landing names its sender, whose plan still reads `running`, so an unqualified payload scan refused every
 landing.
 Guard:: Inbox envelopes carry an explicit target; any plan-id scan over a payload excludes the sender's own id.
-Source:: plan-marshall code-intelligence-substrate PLAN-CIS-052 D6d.
+Source:: PLAN-CIS-052 D6d.
 
 [#PM-WATCH-DISP-15]
 === PM-WATCH-DISP-15: A spec amendment or an ingested message never re-scopes a running plan
@@ -714,7 +663,7 @@ Guard:: A `mailbox_send` of kind `spec_amendment` to a running plan changes neit
 `message` entity of a `coordinate` task offers no spec-editing or re-scoping link for a `running` row, and
 `epic.recut` changes staged rows only; an intake `submit stage` whose surface overlaps another non-terminal row without
 an ordering is refused `surface_overlap`.
-Source:: plan-marshall code-intelligence-substrate epic F0b/D14.
+Source:: epic F0b/D14.
 
 [#PM-WATCH-DISP-16]
 === PM-WATCH-DISP-16: A fail-closed epic gate needs a correct population and a recovery path
@@ -725,16 +674,12 @@ entry blocked all emission, and a parse failure read as disjoint.
 Guard:: Disjointness is checked when a plan is staged, not at runtime: the comparison population is exactly the other
 non-terminal rows of the staging epic, and staged specs and rows of other epics, queue entries without a plan (the
 plan-marshall placeholder row `NO_PLAN`; in PM-MCP `NO_PLAN` is only the scope sentinel and never a queue row), plans
-started without an epic and the epic's own dated archive are never members. An overlap refuses `surface_overlap` naming
-every overlapping plan and path unless ordered through prerequisites; an undeclarable surface refuses `surface_undeclared`
-and is never read as empty or disjoint. A start compares the row's declared surface only with the same epic's running
-plans, and every refusal names its recovery (re-cut the plans or declare the ordering).
+started without an epic and the epic's own dated archive are never members. An unordered overlap refuses `surface_overlap` naming every overlapping plan and path; an overlap ordered through prerequisites is admitted; an undeclarable surface refuses `surface_undeclared` and is never read as empty or disjoint. A start compares the row's declared surface only with the same epic's running plans, so no member outside the epic can block a start, and every refusal names its recovery (re-cut the plans or declare the ordering).
 Fixture:: 95 of 581 sibling-epic-spec candidates across 25 epics plus one plan-marshall `NO_PLAN` placeholder row blocked
 emission;
 94 indeterminate candidates, about half from a self-collision; 12 of 62 case-variant headings → 0 overlaps (69
 after the fix); 154 table claims parsed to 0; partition 104 / 0 / 26 / 201 = 331.
-Source:: plan-marshall orchestrator-refactor epic Open Defect (disjointness), PLAN-11 D3; code-intelligence-substrate epic D10,
-D11 and D13.
+Source:: PLAN-11 D3; code-intelligence D10, D11, D13.
 
 [#PM-WATCH-DISP-18]
 === PM-WATCH-DISP-18: Citations are verified when written
@@ -746,7 +691,7 @@ exist and credited the wrong PR; "none blocking" was written over open gaps.
 Guard:: Test per rule of link:../specification/model-work/08-epic-coordination.adoc#server-derived-landing-facts[Server-Derived Landing Facts] items 1 and 2: a `landing` submission whose facts differ from git, the audit log and the realized footprint does not change the record; a squash commit is found by its `(#<pr_number>)` subject; a `hypothesis` verdict naming no confirming artifact and a `contradicted` verdict whose `exercised_path` misses a claimed component are refused.
 Fixture:: #1370 (empty stat for `orchestrator.py`) vs the real fix #1366 (`b758d5c02`); plan 010 cited 3 non-existent
 symbols; #1039 credited as #1153.
-Source:: plan-marshall orchestrator-refactor PLAN-06 HYPOTHESIS; review-apparatus PLAN-PR-031 D1.
+Source:: PLAN-06; PLAN-PR-031 D1.
 
 [#PM-WATCH-DISP-19]
 === PM-WATCH-DISP-19: Landing records are complete or say what is missing
@@ -757,27 +702,20 @@ link:../specification/store-schemas/02-workflow-state-store.adoc#merge-outcome-m
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-TEST-4[PM-TEST-4]
 Hazard:: Most plan-marshall landings were narrative-only or silently `complete: false`; filed and transported findings
 differed; post-merge landings read `merge_state: unknown`; replaced and split PRs broke the PR set.
-Guard:: Scenario test: every completed plan's landing record passes the landing schema, complete or listing what is
-missing; no path produces a narrative-only landing. Negative control: a `request`-sourced landing with
-`deliverables_total = n/a` stays incomplete (`n/a` only for `local_changes` and `pr` landings). The record names
-findings filed and transported; one dropped finding goes red. `merge_state` and the plan's `merge_outcome` come
-from one `ci.pr-observe` observation through the one mapping table (`MergeOutcomeMappingTest` asserts every row for both);
-a failed observation yields `merge_state: unknown` listed in `missing_facts` and never a `completed` plan.
-Ported-primitive test (`PM-TEST-2`): the plan-marshall landings map to unknown facts where missing.
+Guard:: Scenario test: every completed plan's landing record passes the landing schema, complete or with an explicit list of missing facts; no path produces a narrative-only landing. Negative control: a landing of a `request`-sourced plan with `deliverables_total = n/a` stays incomplete (`n/a` is legal at deliverable and task keys only for `local_changes` landings and for `pr` landings). The record names findings filed and transported; one dropped finding goes red. `merge_state` and the plan's `merge_outcome` come from one `ci.pr-observe` observation through the one mapping table (`MergeOutcomeMappingTest` asserts every row for both); a failed observation yields `merge_state: unknown` listed in `missing_facts` and never a `completed` plan. Ported-primitive test (`PM-TEST-2`): the plan-marshall landings map to unknown facts where missing.
 Fixture:: 9 of 13 process-compliance landings narrative-only (4 complete, two with inline `landing-check complete:
 true`); test-quality PLAN-180 carve-1: 2 landings `complete: false`, 9 of 9 keys missing. #1368 `31d42db871…`
 with `missing_keys: [merge_state]`. PR sets: PLAN-PR-032 (unmerged PR), PLAN-PR-036 (two-PR split), PLAN-PR-025B
 (replaced PR), #1419 split into #1423 and #1429. #1349: all 8 fact keys missing (`grep -c landing-facts` = 0), one
 day after #1344 recorded `complete: true` (intermittent omission); #1337 (5 keys permanently missing); PLAN-PR-041
 (ad-hoc landing).
-Source:: plan-marshall process-compliance PLAN-11 claim 1; truthful-signals PLAN-TRUTH-149 D9; review-apparatus
-PLAN-PR-028 D2, PLAN-PR-055, PLAN-PR-052 D4.
+Source:: PLAN-11 claim 1; truthful-signals PLAN-TRUTH-149 D9; review-apparatus PLAN-PR-028 D2, PLAN-PR-055, PLAN-PR-052 D4.
 
 [#PM-WATCH-DISP-20]
 === PM-WATCH-DISP-20: An epic's archived snapshot is never its own sibling
 
 Anchor:: link:../specification/filesystem-layout/03-project-store.adoc#archives[Filesystem Layout § Plan & Epic Archives],
-link:../specification/model-work/08-epic-coordination.adoc#server-derived-landing-facts[Model Work § Server-Derived Landing Facts, Staged Specifications & Cross-Plan Locks]
+link:../specification/model-work/08-epic-coordination.adoc#server-derived-landing-facts[Model Work § Server-Derived Landing Facts, Staged Specifications & Cross-Plan Locks] (Archived Snapshots Are Not Siblings)
 Hazard:: The sibling filter deduplicated by exact name, so a live epic and its own dated archive became siblings. Titles
 are no identity: the live "Automated PR review apparatus reliability" and the archived "Review Apparatus — archived
 2026-09-21" share no substring.
@@ -785,7 +723,7 @@ Guard:: Ported-primitive test (`PM-TEST-2`): both snapshots map to the same `epi
 live directory and a dated archive of its own corpus yields zero self-candidates; matched negative control: a genuinely
 distinct sibling epic is still enumerated and compared.
 Fixture:: the two titles above verbatim.
-Source:: plan-marshall orchestrator-refactor PLAN-11 D1, D2.
+Source:: PLAN-11 D1, D2.
 
 [#PM-WATCH-DISP-21]
 === PM-WATCH-DISP-21: Real-corpus disjointness fixture over dated snapshots
@@ -801,34 +739,31 @@ check cannot declare refuses with `surface_undeclared` per row, never as a popul
 Fixture:: `code-intelligence-substrate-26-09-21`, `review-apparatus-26-09-21`, `test-quality-26-09-21`,
 `truthful-signals-26-09-21` (4 of 9 live epics); review-apparatus measured `candidates_indeterminate: 96`, of which
 `sibling_epic_spec indeterminate: 94`, `candidate_comparison_determinate: false`.
-Source:: plan-marshall orchestrator-refactor PLAN-11 Claim Labels.
+Source:: PLAN-11.
 
 [#PM-WATCH-DISP-22]
 === PM-WATCH-DISP-22: A staged spec meets the epic's landings, never a re-grounding task
 
-Anchor:: link:../specification/model-work/08-epic-coordination.adoc#server-started-plans[Model Work § Server-Started Plans],
+Anchor:: link:../specification/model-work/08-epic-coordination.adoc#server-started-plans[Model Work § Server-Started Plans] (Launchable),
 link:../specification/model-work/08-epic-coordination.adoc#server-derived-landing-facts[§ Server-Derived Landing Facts, Staged Specifications & Cross-Plan Locks] (item 2)
 Hazard:: A staged spec decays against a moving tree; emitting it unchecked nearly re-shipped finished work.
-Guard:: A test lands a plan whose change covers a staged row's surface and asserts the landing task's downstream impact
-judgment reaches the row through `epic.recut` before it starts; a staged row with an `unreadable` claim section does not
-start. Matched control: a row whose prerequisites shipped and whose claim sections parse starts in the next
-`epic.next-work` without a model task over its spec.
+Guard:: A test lands a plan whose change covers a staged row's surface and asserts the landing task's downstream impact judgment reaches the row through `epic.recut` (re-ordered or amended without the review, re-scoped through the decomposition's review) before the row starts; a staged row with an `unreadable` claim section does not start. Matched control: a row whose prerequisites shipped and whose claim sections parse starts in the next `epic.next-work` without a model task over its specification.
 Fixture:: two staged plans were one emit from re-shipping finished work; the oldest staged specs are the least
 trustworthy.
-Source:: plan-marshall code-intelligence-substrate epic F0.
+Source:: epic F0.
 
 [#PM-WATCH-DISP-59]
 === PM-WATCH-DISP-59: Open: whether starting an epic plan takes a model slot
 
 Anchor:: link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-15[PM-WF-15],
-link:../specification/model-work/08-epic-coordination.adoc#server-started-plans[Model Work § Server-Started Plans]
+link:../specification/model-work/08-epic-coordination.adoc#server-started-plans[Model Work § Server-Started Plans] (Admission)
 Hazard:: Undecided: the requirement starts every launchable plan of an epic "within the epic's `parallelization_scope`
 and the machine's model slots", while the specification's admission has a start taking no model slot, only its tasks
 bounded by them. Options: align the requirement to the specification, or the specification to the requirement.
 Recommendation: the first, a start running only server logic while every model task is already bounded by the slots.
 Guard:: The plan implementing this anchor decides the point (with the operator where it changes scope), records the
 result in the specification and requirement it touches, and deletes this item.
-Source:: `requirements/02-workflow.adoc` § `PM-WF-15` (the start of launchable plans),
+Source:: `02-workflow.adoc` § `PM-WF-15`,
 `model-work/08-epic-coordination.adoc` § Server-Started Plans.
 
 [#PM-WATCH-DISP-23]
@@ -841,7 +776,7 @@ Guard:: A test on a squash-merged landing locates the commit as the base-branch 
 `(#<pr_number>)`; the merge-commit tier is never the only tier.
 Fixture:: PR #1348 landed as `9aaf22d8f` with the single parent `a2be2691c`, so a two-parent merge-commit tier can
 never fire under a squash merge queue.
-Source:: plan-marshall code-intelligence-substrate PLAN-CIS-050 D3.i.
+Source:: PLAN-CIS-050 D3.i.
 
 [#PM-WATCH-DISP-26]
 === PM-WATCH-DISP-26: The plan mailbox has its own leaf lock
@@ -869,8 +804,8 @@ Guard:: Reconciliation test per plan state and outcome: `merged` -> `merged`, `n
 pausing/paused -> `pausing`/`paused` (live, `running` again on start), `released` changes no row.
 `epic.next-work` observes every `handed_back` row that has a pull request through `ci.pr-observe` in the reconciliation
 pass: merged at the plan's last recorded push, the row becomes `merged`, its landing facts derive as for a shipped row and
-the lesson the plan was started from is retired `applied`; merged at another head, row `abandoned` and lesson `active`;
-closed without a merge, row `abandoned`; a row without a pull request (`merge_outcome` `local_only` or `no_pr`),
+the lesson the plan was started from is retired `applied` in that step, and a row that depends on it is not started before; merged at another head, row `abandoned` and lesson `active`;
+closed without a merge, row `abandoned` and a row that depends on it is then never started; a row without a pull request (`merge_outcome` `local_only` or `no_pr`),
 `abandoned`. A pass that wrote a row ends `reconciled` and `epic.commit-ledger` commits it. Matched controls: while the
 pull request is open the row stays `handed_back` and the lesson stays `active`; a merge observed on the next pass settles
 row, landing facts and lesson in one step.
@@ -926,7 +861,7 @@ Source:: design review.
 [#PM-WATCH-DISP-53]
 === PM-WATCH-DISP-53: A detached child plan writes nothing to its terminal epic
 
-Anchor:: link:../specification/model-work/08-epic-coordination.adoc#server-started-plans[Model Work § Server-Started Plans]
+Anchor:: link:../specification/model-work/08-epic-coordination.adoc#server-started-plans[Model Work § Server-Started Plans] (Children of a Terminal Epic)
 Hazard:: A plan whose epic was archived or aborted meanwhile appends its landing to an unread inbox or a dangling outbox
 link, losing its late findings.
 Guard:: Test: a plan whose `origin.epic_id` names an archived or an aborted epic resolves to `detached`; neither
@@ -955,7 +890,7 @@ after the decision and its reference answer.
 Guard:: Scenario: a decision whose evidence finding was resolved and whose file changed afterwards exports the
 finding's pre-decision version and the file at the record's `head_sha`; a missing old version is tagged
 `evidence-incomplete`, never replaced.
-Source:: Article analysis `agentic-graph-engineering` of plan-marshall-documentation.
+Source:: `agentic-graph-engineering`.
 
 [#PM-WATCH-DISP-67]
 === PM-WATCH-DISP-67: Two routes to one model are one voter
@@ -968,18 +903,18 @@ Guard:: Table test of the refusal `quorum_not_diverse`: a one- and a two-segment
 difference and two tags of one local model name are each refused, as are two roles recording equal weights identities
 under different names; matched control: two models on one harness, and one identifier stem from two vendors with
 different weights identities, are accepted.
-Source:: Repository analysis `codeaf` of plan-marshall-documentation.
+Source:: `codeaf`.
 
 [#PM-WATCH-DISP-68]
 === PM-WATCH-DISP-68: A loop signal counts the loop, not the work around it
 
-Anchor:: link:../specification/model-work/03-supervision-and-recycling.adoc#worker-off-track[Model Work § A Worker Off Track],
+Anchor:: link:../specification/model-work/03-supervision-and-recycling.adoc#worker-off-track[Model Work § A Worker Off Track] (signals `failing_again` and `edit_churn`),
 link:../specification/harness-profiles/01-profile-schema.adoc#observed-file-changes[Harness Profiles § File Changes the Runtime Observes Itself]
 Hazard:: `failing_again` compares failure messages, so a run whose message carries a changing timestamp or address is a
 new signature every time and the loop is never counted, or an expected-red run or a run against an unchanged tree counts
 as a failure in a row. `edit_churn` reads only the harness's `file_changed` entries, so a shell write or a harness that
 maps none (the shipped `claude` declaration maps none) counts as nothing, while the runtime's own observation can count
-one write twice.
+one write twice, or it counts the edits of one long, planned change to one file, so a `nudge` or `yield` chosen by a role interrupts work that was progressing.
 Guard:: Scenarios over scripted output streams and build results: three failed builds with equal `(file, rule_or_test)`
 pairs and different messages raise `failing_again` once; controls: one pair more or less, an `expect: red` run, a
 succeeded build and a run against the same digest each restart the count. Eight `file_changed` entries of one path
@@ -987,12 +922,12 @@ without a `pm_build` call raise `edit_churn`, and a `pm_build` after the seventh
 tree, eight shell writes of one file with no harness `file_changed` line raise `edit_churn` from the runtime's
 observation; controls: a reported write yields one entry, an ignored path and a call that writes nothing yield none. The
 compiled threshold is checked against recorded envelope tasks before the shipped roles choose an action other than `show`.
-Source:: Repository analyses `claude-code-bill-tokeneconomizer` and `orkas` of plan-marshall-documentation.
+Source:: `claude-code-bill-tokeneconomizer` and `orkas`.
 
 [#PM-WATCH-DISP-72]
 === PM-WATCH-DISP-72: A row a task proposes reaches the ledger only through the operator's review
 
-Anchor:: link:../specification/model-work/08-epic-coordination.adoc#decomposition-review[Model Work § The Decomposition Is Reviewed],
+Anchor:: link:../specification/model-work/08-epic-coordination.adoc#decomposition-review[Model Work § The Decomposition Is Reviewed] (_Every new row through the review_),
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-15[PM-WF-15]
 Hazard:: The `stage` and `spec_section` submits share one handler for the draft and the ledger, and the `message` or
 `completion` entity of `coordinate` keeps the old path that writes the ledger, so with automatic mode on the epic starts
@@ -1004,12 +939,12 @@ and `spec_section`; `epic.ingest` settles `review`, `epic.decompose` is entered 
 commit. Matched controls: a re-cut that only re-orders staged rows applies without the review; a re-planning's follow-up
 is staged and started without it, running the `added-lines` instruction check when it follows a plan that read untrusted
 text.
-Source:: Article analysis `secure-architecture-for-ai-agents` of plan-marshall-documentation.
+Source:: `secure-architecture-for-ai-agents`.
 
 [#PM-WATCH-DISP-73]
 === PM-WATCH-DISP-73: A hidden character never reaches the epic ledger
 
-Anchor:: link:../specification/model-work/08-epic-coordination.adoc#git-distributed-epic-ledger[Model Work § Git-Distributed Epic Ledger],
+Anchor:: link:../specification/model-work/08-epic-coordination.adoc#git-distributed-epic-ledger[Model Work § Git-Distributed Epic Ledger] (_No hidden character in the ledger_),
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SEC-1[PM-SEC-1]
 Hazard:: The check runs only on the submits of the epic's own tasks and misses a plan's `outbox:send`, whose body lands
 in `inbox.jsonl`; or it runs on the NFC copy only and lets a code point through that normalisation keeps; or it strips
@@ -1018,7 +953,7 @@ Guard:: Scenario tests: an `outbox:send` body and a `spec_section` text holding 
 `invalid_link_args` with the `detail` code `hidden_characters` naming field and position, leaving `inbox.jsonl` and
 `spec.md` byte-identical; a re-submit without the characters is written. Matched negative controls: an emoji sequence
 joined by U+200D and a `​` escape in a code block are written unchanged.
-Source:: Article analysis `secure-architecture-for-ai-agents` of plan-marshall-documentation.
+Source:: `secure-architecture-for-ai-agents`.
 
 [#PM-WATCH-DISP-74]
 === PM-WATCH-DISP-74: A plan that read third-party content counts as one that read untrusted text
@@ -1034,10 +969,10 @@ Guard:: Scenarios over scripted journals: a read of `node_modules/pkg/README.md`
 `derived_from_untrusted: true`; a `tool_call`-less harness profile on a worktree holding `node_modules/` marks it as
 well. Matched controls: reads of `src/` only and a worktree without third-party trees leave the plan unmarked and the
 rule table unrun.
-Source:: Article analysis `secure-architecture-for-ai-agents-owasp-llm` of plan-marshall-documentation.
+Source:: `secure-architecture-for-ai-agents-owasp-llm`.
 
 [#PM-WATCH-DISP-75]
-=== PM-WATCH-DISP-75: A pull request that changes an instruction file waits for the operator
+=== PM-WATCH-DISP-75: A pull request that changes an instruction file waits for the operator before a worker runs on it
 
 Anchor:: link:../specification/model-work/07-untrusted-text-screening.adoc#pr-instruction-files[Model Work § A Pull Request That Changes an Instruction File],
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SEC-1[PM-SEC-1]
@@ -1051,7 +986,7 @@ head), or another harness's instruction file enters `source-pr.flagged` naming t
 text `clean`, and no worker is launched on its head before `accept` with a reason; `remove` drops it. Matched controls:
 the same change in a pull request the operator authored, and one that changes only `src/` files, proceed on a clean
 verdict.
-Source:: Article analysis `ai-dfir-toolkit` of plan-marshall-documentation.
+Source:: `ai-dfir-toolkit`.
 
 [#PM-WATCH-DISP-76]
 === PM-WATCH-DISP-76: The fit step estimates tokens from bytes at the compiled ratio, never characters ÷ 4
@@ -1065,18 +1000,15 @@ umlauts and CJK characters, and a JSON diff; each estimate at the compiled ratio
 characters ÷ 4 is below it for the page. A scenario test whose launch prompt and input together exceed the budget while
 the input alone fits closes the task `input_too_large` before any request. Matched control: an input below the budget is
 queued and sent whole.
-Source:: Article analysis `lightpanda-agent-bill` of plan-marshall-documentation.
+Source:: `lightpanda-agent-bill`: characters ÷ 4 undercounted real web pages by 1.4 to 2.2×.
 
 [#PM-WATCH-DISP-86]
 === PM-WATCH-DISP-86: Drafting again never undoes the operator's edits and drops
 
-Anchor:: link:../specification/model-work/08-epic-coordination.adoc#decomposition-review[Model Work § The Decomposition Is Reviewed],
+Anchor:: link:../specification/model-work/08-epic-coordination.adoc#decomposition-review[Model Work § The Decomposition Is Reviewed] (_Drafting again keeps the operator's work_),
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-15[PM-WF-15]
-Hazard:: The `stage` and `spec_section` submits of a new `decompose` task write the draft as a first draft, so _draft
-again_ overwrites an operator-edited row with the model's version and re-stages a dropped plan under the same id.
+Hazard:: The `stage` and `spec_section` submits of a new `decompose` task write the draft as a first draft, so _draft again_ overwrites an operator-edited row with the model's version and re-stages a dropped plan under the same id; the operator agrees to a draft that no longer holds what they shaped.
 Guard:: Scenario test over a draft in `decomposition.review`: the operator edits one row's `done_when` and drops another
 plan, then draws _draft again_ with an instruction naming neither; the new task's `stage` of the edited row is refused
-`operator_edited`, its `stage` of the dropped plan id refused `operator_dropped`, and the draft keeps the edited row
-byte-identical and not the dropped plan. Matched control: an instruction naming the edited row accepts the task's change
-of it.
-Source:: Article analysis `vibe-coding-companion-blurt` of plan-marshall-documentation.
+`operator_edited`, its `stage` of the dropped plan id is refused `operator_dropped`, and the draft after the task holds the edited row byte-identical and not the dropped plan. Matched control: the same with an instruction that names the edited row accepts the task's change of that row.
+Source:: `vibe-coding-companion-blurt`.

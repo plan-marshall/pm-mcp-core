@@ -42,6 +42,8 @@ class AuditEventTest {
     private static final String JOB_ID = "b-" + Generators.strings("0123456789abcdef", 16, 16).next();
     private static final String QUEUE_TASK_ID = "qt-" + Generators.strings("0123456789abcdef", 16, 16).next();
     private static final String GENERATION_ID = Generators.strings("0123456789abcdef", 16, 16).next();
+    /** Fixture: a fixture state name, not a contract value. */
+    private static final String STATE = "execute.review";
 
     @Test
     @DisplayName("a torn tail repair names the store, the bytes cut off, their SHA-256 and the id of the repair")
@@ -93,7 +95,7 @@ class AuditEventTest {
 
     @Test
     @DisplayName("the record's own side only: it names the scope, the span and the position it is handed, and the ids "
-            + "only when a caller passes them, which no detector does until PLAN-V2-221")
+            + "only when a caller passes them, which none does yet")
     void planStalled() {
         var progress = Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
         var scopeId = "p" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
@@ -101,7 +103,7 @@ class AuditEventTest {
         var callPath = List.of(Generators.letterStrings(3, 12).next(), Generators.letterStrings(3, 12).next());
         var instanceVersion = Generators.integers(1, 100).next();
 
-        var event = AuditEvent.planStalled("plan", scopeId, "execute.review", "no_progress", progress, idleSeconds,
+        var event = AuditEvent.planStalled("plan", scopeId, STATE, "no_progress", progress, idleSeconds,
                 callPath, instanceVersion, TRANSACTION_ID, JOB_ID, QUEUE_TASK_ID, GENERATION_ID);
 
         assertAll(
@@ -109,7 +111,7 @@ class AuditEventTest {
                 () -> assertEquals("transition", event.category(), "stall record category is transition"),
                 () -> assertEquals("warning", event.outcome(), "stall record outcome is warning"),
                 () -> assertEquals(Map.ofEntries(Map.entry("scope_type", "plan"), Map.entry("scope_id", scopeId),
-                                Map.entry("state", "execute.review"), Map.entry("cause", "no_progress"),
+                                Map.entry("state", STATE), Map.entry("cause", "no_progress"),
                                 Map.entry("idle_since", progress.toString()), Map.entry("idle_seconds", idleSeconds),
                                 Map.entry("call_path", callPath), Map.entry("instance_version", instanceVersion),
                                 Map.entry("transaction_id", TRANSACTION_ID), Map.entry("job_id", JOB_ID),
@@ -147,7 +149,7 @@ class AuditEventTest {
         var deeperCallSite = Generators.letterStrings(3, 12).next();
         var callPath = new ArrayList<>(List.of(callSite));
 
-        var event = AuditEvent.planStalled("plan", scopeId, "execute.review", "no_progress", progress,
+        var event = AuditEvent.planStalled("plan", scopeId, STATE, "no_progress", progress,
                 Generators.longs(1, 100_000).next(), callPath, null, null, null, null, null);
         callPath.add(deeperCallSite);
 

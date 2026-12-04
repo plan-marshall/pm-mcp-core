@@ -366,7 +366,8 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
     /**
      * The one {@code plan_stalled} record of a stall episode (PM-ARCH-8; Store Schemas § Audit Log, Stall records): a
      * {@code transition} record with outcome {@code warning}, the scope, the state the scope rests in, the closed cause,
-     * the idle span, the scope's position and the correlation ids the scope's status names. It is operator and metrics
+     * the idle span, the scope's position and the correlation ids {@code job_id}, {@code queue_task_id} and
+     * {@code generation_id} that the scope's status names. It is operator and metrics
      * data only and never part of a model-facing representation.
      *
      * @param scopeType       the type of the scope, {@code plan} or {@code epic}

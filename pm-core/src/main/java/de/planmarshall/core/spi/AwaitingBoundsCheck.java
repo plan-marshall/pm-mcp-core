@@ -22,7 +22,7 @@ import de.planmarshall.core.spi.BoundViolation.Reason;
 
 /**
  * The check that every awaiting primitive of a registry has a group, that the group has a row, and that the row is
- * bounded (PM-WF-8).
+ * bounded (PM-WF-8), which also inspects every row no registered primitive uses.
  * <p>
  * It reads the primitives through {@link PrimitiveRegistry#ids()} and {@link PrimitiveRegistry#find(String)} and the
  * event through {@link Primitive#awaitedEvent()}; it changes neither the primitive nor the registry. Every violation is
