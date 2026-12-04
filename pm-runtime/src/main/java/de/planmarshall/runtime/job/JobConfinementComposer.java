@@ -220,7 +220,7 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
         Objects.requireNonNull(enrolment, "enrolment");
         Objects.requireNonNull(jobId, "jobId");
         Objects.requireNonNull(workerReadSet, "workerReadSet");
-        var planMarshall = Path.of(System.getProperty("user.home"), ".plan-marshall").toAbsolutePath().normalize();
+        var planMarshall = Path.of(System.getProperty(USER_HOME), ".plan-marshall").toAbsolutePath().normalize();
         var projectRoot = Path.of(enrolment.projectRoot()).toAbsolutePath().normalize();
         requireOutside(projectRoot, planMarshall, "project_root");
         // the root is refused when it overlaps the base by its normalized paths or by the paths their links resolve to,
