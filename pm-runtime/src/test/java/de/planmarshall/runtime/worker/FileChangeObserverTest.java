@@ -26,6 +26,7 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Instant;
 import java.time.InstantSource;
@@ -46,6 +47,7 @@ import de.planmarshall.core.queue.ActivityEventMapping;
 import de.planmarshall.core.queue.ActivityJournal;
 import de.planmarshall.core.queue.QueueTaskRecord;
 import de.planmarshall.core.role.RoleClass;
+import de.planmarshall.core.store.JobId;
 import de.planmarshall.runtime.job.JobLog;
 import de.planmarshall.runtime.lock.FileLockManager;
 import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
@@ -158,7 +160,7 @@ class FileChangeObserverTest {
 
     @Test
     @DisplayName("a zero_tool role and a directory without a git work tree are not observed")
-    void noObservationCases(@TempDir Path base) throws IOException {
+    void noObservationCases(@TempDir Path base) throws Exception {
         var plain = Files.createDirectories(base.resolve("plain"));
 
         assertAll(
@@ -187,7 +189,7 @@ class FileChangeObserverTest {
         var observer = new FileChangeObserver(changingDigest(path, "one", "two"));
         var pump = pump(journal, observer);
         var task = RuntimeGenerators.queueTaskIds().next();
-        var generation = RuntimeGenerators.jobIds(de.planmarshall.core.store.JobId.Kind.LLM).next();
+        var generation = RuntimeGenerators.jobIds(JobId.Kind.LLM).next();
 
         pump.pump(task, generation, 1, new JobLog(log));
 
@@ -202,7 +204,7 @@ class FileChangeObserverTest {
 
     @Test
     @DisplayName("git is run with the sanitised arguments and environment")
-    void sanitisedInvocation(@TempDir Path base) throws IOException {
+    void sanitisedInvocation(@TempDir Path base) throws Exception {
         var worktree = Files.createDirectories(base.resolve("tree"));
         Files.createDirectories(worktree.resolve(".git"));
         var porcelain = Files.writeString(base.resolve("porcelain"), " M a.txt\n");
@@ -226,7 +228,7 @@ class FileChangeObserverTest {
 
     @Test
     @DisplayName("the metadata check runs before git and a refusal takes no observation")
-    void metadataGate(@TempDir Path base) throws IOException {
+    void metadataGate(@TempDir Path base) throws Exception {
         var worktree = Files.createDirectories(base.resolve("tree"));
         Files.createDirectories(worktree.resolve(".git"));
         var porcelain = Files.writeString(base.resolve("porcelain"), " M a.txt\n");
@@ -327,7 +329,7 @@ class FileChangeObserverTest {
     private static void append(Path log, String line) {
         try {
             Files.writeString(log, line + "\n", StandardCharsets.UTF_8,
-                    java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND);
+                    StandardOpenOption.CREATE, StandardOpenOption.APPEND);
         } catch (IOException e) {
             throw new UncheckedIOException("the fixture log cannot be written", e);
         }

@@ -9,6 +9,7 @@
  */
 package de.planmarshall.runtime.worker;
 
+import de.cuioss.tools.logging.CuiLogger;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -24,7 +25,6 @@ import java.util.Optional;
 import java.util.function.BooleanSupplier;
 
 import de.planmarshall.runtime.log.RuntimeLogMessages;
-import de.cuioss.tools.logging.CuiLogger;
 
 /**
  * The {@link WorkTreeStatus} of a git work tree: the porcelain lines of {@code git status --porcelain --untracked-files=all}

@@ -35,6 +35,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -448,7 +449,7 @@ class WorkerActivityPumpTest {
     @Test
     @DisplayName("a release that throws after the end was written still appends one attempt end")
     void aReleaseFailureAfterTheEndAppendsOneEnd(@TempDir Path base) {
-        var closes = new java.util.concurrent.atomic.AtomicInteger();
+        var closes = new AtomicInteger();
         LockTransaction transaction = createNiceMock(LockTransaction.class);
         transaction.close();
         expectLastCall().andAnswer(() -> {

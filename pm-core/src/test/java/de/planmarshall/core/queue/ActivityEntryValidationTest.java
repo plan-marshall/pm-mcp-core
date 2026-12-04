@@ -106,12 +106,12 @@ class ActivityEntryValidationTest {
         var marked = "model-" + SecretRedactor.REDACTED + "-x";
         return Stream.of(
                 Arguments.of((Executable) () -> base(ActivityEntry.Source.SERVER, ActivityEntry.Kind.SIGNAL)
-                        .text("x").signal(new ActivityEntry.Signal(SignalName.REPEATING, SignalAction.SHOW)).build(),
+                                .text("x").signal(new ActivityEntry.Signal(SignalName.REPEATING, SignalAction.SHOW)).build(),
                         "a signal entry cannot carry text"),
                 Arguments.of((Executable) () -> base(ActivityEntry.Source.HARNESS, ActivityEntry.Kind.TEXT)
                         .tool(new ActivityEntry.Tool("bash", null)).build(), "a text entry cannot carry a tool"),
                 Arguments.of((Executable) () -> base(ActivityEntry.Source.HARNESS, ActivityEntry.Kind.TEXT)
-                        .truncated(true).text("x").end("closed").build(),
+                                .truncated(true).text("x").end("closed").build(),
                         "a text entry cannot carry an end reason"),
                 Arguments.of((Executable) () -> base(ActivityEntry.Source.SERVER, ActivityEntry.Kind.QUESTION).build(),
                         "a question entry needs a question id"),
@@ -122,24 +122,24 @@ class ActivityEntryValidationTest {
                 Arguments.of((Executable) () -> base(ActivityEntry.Source.SERVER, ActivityEntry.Kind.SIGNAL).build(),
                         "a signal entry needs a signal"),
                 Arguments.of((Executable) () -> base(ActivityEntry.Source.SERVER, ActivityEntry.Kind.SIGNAL)
-                        .signal(new ActivityEntry.Signal(SignalName.REPEATING, SignalAction.SHOW))
-                        .egress(new ActivityEntry.Egress("example.test:443")).build(),
+                                .signal(new ActivityEntry.Signal(SignalName.REPEATING, SignalAction.SHOW))
+                                .egress(new ActivityEntry.Egress("example.test:443")).build(),
                         "an egress member belongs to an egress entry"),
                 Arguments.of((Executable) () -> base(ActivityEntry.Source.SERVER, ActivityEntry.Kind.EGRESS).build(),
                         "an egress entry needs its destination"),
                 Arguments.of((Executable) () -> base(ActivityEntry.Source.SERVER, ActivityEntry.Kind.ATTEMPT_END)
                         .build(), "an attempt_end entry needs its end reason"),
                 Arguments.of((Executable) () -> base(ActivityEntry.Source.SERVER, ActivityEntry.Kind.MODEL_DIFFERS)
-                        .launchModel(Generators.letterStrings(1, 32).next()).build(),
+                                .launchModel(Generators.letterStrings(1, 32).next()).build(),
                         "a model_differs entry needs both models"),
                 Arguments.of((Executable) () -> base(ActivityEntry.Source.HARNESS, ActivityEntry.Kind.TEXT).text("x")
-                        .launchModel(Generators.letterStrings(1, 32).next()).build(),
+                                .launchModel(Generators.letterStrings(1, 32).next()).build(),
                         "a text entry cannot carry a launch model"),
                 Arguments.of((Executable) () -> base(ActivityEntry.Source.SERVER, ActivityEntry.Kind.MODEL_DIFFERS)
-                        .launchModel(sameModel).servedModel(sameModel).build(),
+                                .launchModel(sameModel).servedModel(sameModel).build(),
                         "a model_differs entry names two different models"),
                 Arguments.of((Executable) () -> base(ActivityEntry.Source.SERVER, ActivityEntry.Kind.MODEL_DIFFERS)
-                        .launchModel(marked).servedModel(marked).build(),
+                                .launchModel(marked).servedModel(marked).build(),
                         "a pair that merely carries the marker is refused"));
     }
 

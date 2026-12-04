@@ -21,8 +21,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -40,6 +38,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.profile.JsonDocument;
 import de.planmarshall.core.service.AuditSink;
@@ -653,7 +653,7 @@ class MetricsStoreTest {
                      "duration_ms":null,"duration_basis":"process","queued_ms":null,"consultation_of":null,
                      "recorded_at":"2026-10-22T10:00:00Z"}]}""".formatted(shape);
             assertThrows(StoreRefusal.class,
-                    () -> MetricsCodec.read(java.nio.file.Path.of("metrics.json"), document.getBytes(UTF_8)),
+                    () -> MetricsCodec.read(Path.of("metrics.json"), document.getBytes(UTF_8)),
                     "the served_models shape is refused");
         }
 
