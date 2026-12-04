@@ -34,6 +34,9 @@ import org.junit.jupiter.params.provider.EnumSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.cuioss.test.juli.LogAsserts;
+import de.cuioss.test.juli.TestLogLevel;
+import de.cuioss.test.juli.junit5.EnableTestLogger;
 import de.planmarshall.core.profile.JsonNode;
 import de.planmarshall.core.role.EffectiveRole;
 import de.planmarshall.core.role.RoleClass;
@@ -56,6 +59,7 @@ import de.planmarshall.core.role.qualification.QualificationRecord;
 import de.planmarshall.core.role.qualification.QualificationRecordStore;
 import de.planmarshall.core.role.qualification.TokenTotal;
 import de.planmarshall.core.role.qualification.Topic;
+import de.planmarshall.workflow.log.WorkflowLogMessages;
 
 /**
  * One grading run of a role's configuration (Model Work § Grading; § Judge Instrument Check; § Corpus Sources): a run
@@ -65,6 +69,7 @@ import de.planmarshall.core.role.qualification.Topic;
  * commit is missing; and the record holds every item's tokens and the form's totals.
  */
 @EnableGeneratorController
+@EnableTestLogger
 @DisplayName("Role grading run")
 class RoleGraderTest {
 
@@ -542,6 +547,24 @@ class RoleGraderTest {
             fixtures.grader.grade(plan, GradingConsent.GRANTED);
 
             assertEquals(1, fixtures.harness.closeCount(), "the run closes the harness once");
+        }
+
+        @Test
+        @DisplayName("a throwing harness close is reported and never replaces the grading outcome")
+        void aThrowingCloseKeepsTheOutcome() {
+            var fixtures = new Fixtures();
+            fixtures.harness.closeFailure = new IllegalStateException("the close failed");
+            var plan = plan(fixtures, GraderFixtures.complete());
+
+            var graded = assertInstanceOf(GradingOutcome.Graded.class,
+                    fixtures.grader.grade(plan, GradingConsent.GRANTED),
+                    "the grading outcome survives a failed close");
+
+            assertAll(
+                    () -> assertEquals(1, fixtures.harness.closeCount(), "the run still asks the harness to close"),
+                    () -> assertFalse(graded.entry().items().isEmpty(), "the record carries the graded items"));
+            LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                    WorkflowLogMessages.WARN.GRADING_HARNESS_CLOSE_FAILED.resolveIdentifierString());
         }
 
         @ParameterizedTest

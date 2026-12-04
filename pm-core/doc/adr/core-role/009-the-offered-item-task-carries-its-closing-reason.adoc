@@ -13,8 +13,8 @@ Accepted
 
 Model Work § Grading, *An Item without an Answer* (`doc/specification/model-work/01-roles-and-configuration.adoc`), and
 the implementation watch item PM-WATCH-DISP-77 require the grading run to receive the closing reason of every item task,
-not only its answer: an item task that ends for a reason of the model — a refusal, an answer that never validated until
-its re-offers were spent, `infeasible`, `asked`, `input_too_large` — is scored `0` and counted as not agreeing, and an item
+not only its answer: an item task that ends for a reason of the model — an answer that never validated until its
+re-offers were spent, `infeasible`, `asked`, `input_too_large` — is scored `0` and counted as not agreeing, and an item
 task that ends for a reason of the runtime — `role_unavailable`, `withdrawn` — measured nothing about the configuration
 and is left ungraded.
 
@@ -32,7 +32,8 @@ The closing reason is a value of the port. `ClosingReason` (package `core.role.q
 grading weighs, with the wire names the task protocol reports them under, and answers `modelReason()`: `asked`,
 `infeasible`, `attempts_spent` and `input_too_large` are the model's; `role_unavailable` and `withdrawn` are the
 runtime's. The task protocol's other lost reasons — `role_undefined`, `class_mismatch`, `role_unqualified`,
-`deadline_expired` — are not reasons of a grading item's close, which runs under a qualified role and no deadline.
+`deadline_expired` — have no member here, because a grading item's close runs under a qualified role and no deadline; the
+assembly's `ItemTaskOffers` maps the protocol's outcome and lost reason onto these six (owner-register E33).
 
 Both ports answer the engine's result instead of a bare answer: `GradingHarness.answer` and `ItemTaskOffers.offer`
 answer `Optional<Result>` with `Result.Submitted(GradedAnswer)` and `Result.Closed(ClosingReason)`, and the offer port
