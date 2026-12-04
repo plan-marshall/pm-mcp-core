@@ -236,6 +236,50 @@ class FileChangeObserverTest {
     }
 
     @Test
+    @DisplayName("a directory, an absent path, a large file and an outside path digest distinctly")
+    void digestKinds(@TempDir Path base) throws IOException {
+        var worktree = Files.createDirectories(base.resolve("tree"));
+        Files.createDirectories(worktree.resolve(".git"));
+        Files.createDirectories(worktree.resolve("sub"));
+        var large = worktree.resolve("large.bin");
+        Files.write(large, new byte[4 * 1024 * 1024 + 1]);
+        var status = GitWorkTreeStatus.forWorkingDirectory(worktree, () -> true).orElseThrow();
+
+        assertAll(
+                () -> assertEquals(Optional.of("directory"), status.digest("sub"),
+                        "a directory has the directory marker"),
+                () -> assertEquals(Optional.empty(), status.digest("absent"), "an absent path digests empty"),
+                () -> assertTrue(status.digest("large.bin").orElseThrow().startsWith("large:"),
+                        "a large file is identified by size and time"),
+                () -> assertEquals(Optional.empty(), status.digest("../outside"),
+                        "a path outside the worktree digests empty"));
+    }
+
+    @Test
+    @DisplayName("a git that exits non-zero takes no observation")
+    void gitExitFailure(@TempDir Path base) throws IOException {
+        var worktree = Files.createDirectories(base.resolve("tree"));
+        Files.createDirectories(worktree.resolve(".git"));
+        var git = executable(base.resolve("failing-git"), "#!/bin/sh\nexit 1\n");
+        var status = GitWorkTreeStatus.forFixture(worktree, () -> true, git).orElseThrow();
+
+        assertTrue(status.porcelainLines().isEmpty(), "a non-zero git observes nothing");
+    }
+
+    @Test
+    @DisplayName("forget drops the baseline and a null harness report is ignored")
+    void forgetAndNullHarnessReport() {
+        var path = Generators.letterStrings(1, 12).next() + ".java";
+        var lines = new AtomicReference<Optional<List<String>>>(Optional.of(List.of(" M " + path)));
+        var observer = new FileChangeObserver(status(lines, Map.of(path, Optional.of("one"))));
+        observer.beginAttempt();
+        observer.harnessReported(null);
+        observer.forget();
+
+        assertTrue(observer.afterToolResult().isEmpty(), "a forgotten baseline observes nothing");
+    }
+
+    @Test
     @DisplayName("the pump appends one runtime file_changed entry after a tool_result")
     void pumpAppendsRuntimeEntry(@TempDir Path base) {
         var path = Generators.letterStrings(1, 12).next() + ".java";

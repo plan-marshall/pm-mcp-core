@@ -335,6 +335,40 @@ class OffTrackDetectorTest {
     }
 
     @Test
+    @DisplayName("failing_again spans attempts and agent_started is no role signal")
+    void failingAgainSpansAttemptsAndAgentStartedHasNoRoleSignal() {
+        var failing = ActivityEntry.builder().seq(1).attempt(1).source(ActivityEntry.Source.SERVER)
+                .kind(ActivityEntry.Kind.SIGNAL)
+                .signal(new ActivityEntry.Signal(QueueTaskRecord.SignalName.FAILING_AGAIN,
+                        QueueTaskRecord.SignalAction.RESTART))
+                .at(AT).build();
+        var agent = ActivityEntry.builder().seq(2).attempt(1).source(ActivityEntry.Source.SERVER)
+                .kind(ActivityEntry.Kind.SIGNAL)
+                .signal(new ActivityEntry.Signal(QueueTaskRecord.SignalName.AGENT_STARTED,
+                        QueueTaskRecord.SignalAction.RESTART))
+                .at(AT).build();
+
+        assertAll(
+                () -> assertTrue(OffTrackDetector.raisedOf(List.of(failing), 2)
+                                .contains(RoleArtifact.OffTrackSignal.FAILING_AGAIN),
+                        "the earlier attempt's failing_again still holds"),
+                () -> assertTrue(OffTrackDetector.raisedOf(List.of(agent), 1).isEmpty(),
+                        "agent_started has no role-artifact signal"));
+    }
+
+    @Test
+    @DisplayName("failing_again has no entry-derived measurement and the task facts need their builds")
+    void failingAgainMeasurementAndTaskFacts() {
+        assertAll(
+                () -> assertEquals(-1.0,
+                        OffTrackDetector.measurement(RoleArtifact.OffTrackSignal.FAILING_AGAIN, List.of()),
+                        "failing_again has no entry-derived measurement"),
+                () -> assertThrows(NullPointerException.class,
+                        () -> new WorkerTaskActivity.TaskActivity(1, role(Map.of()), Set.of(), null),
+                        "the task facts need their build list"));
+    }
+
+    @Test
     @DisplayName("a signal already raised on the attempt is not raised again")
     void oncePerAttempt() {
         var role = role(Map.of(RoleArtifact.OffTrackSignal.NO_PROGRESS,
