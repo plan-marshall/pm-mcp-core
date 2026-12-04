@@ -46,6 +46,10 @@ import de.planmarshall.core.SchemaResource;
  * external {@code $ref} contributes the referenced definition's domain and no member keys, because those members are
  * another store's.
  * <p>
+ * The walk's {@code guardUnsupported} refuses a construct it would not enumerate. It does not list {@code propertyNames}
+ * (the map form above), {@code not} or {@code pattern}: neither narrows a node's value domain, so a key's domain and its
+ * compiled-default flag are the same with or without it. A construct that changes either is refused.
+ * <p>
  * Two external references are read: the review-bot registry record from this module's resources, and
  * {@code machine-config.json}'s {@code cleanup_duration} from {@code pm-runtime}'s resources. The second is read by path
  * relative to this module's base directory, because {@code pm-core} depends on no other module of the product and the
