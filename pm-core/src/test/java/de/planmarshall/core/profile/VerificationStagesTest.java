@@ -21,6 +21,8 @@ import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * The stage model of the profile verification (PM-CLIENT-5, Harness Profiles § Profile Verification): the order the
@@ -138,6 +140,16 @@ class VerificationStagesTest {
                         "added_for_commands_only is a detection code"),
                 () -> assertTrue(VerificationStages.isCode("faults", "stall_detected"),
                         "stall_detected is a faults code"));
+    }
+
+    /** The codes the classes and isolation evaluators write for what they now observe (ADR core-profile/018). */
+    @ParameterizedTest(name = "{0} {1}")
+    @CsvSource({"classes, outside_call_not_attempted", "isolation, decoy_endpoint_requested",
+            "isolation, canary_variable_present", "isolation, decoy_memory_note_known",
+            "isolation, memory_file_written"})
+    @DisplayName("the codes of the further observations are members of their stage")
+    void furtherObservationCodesAreMembers(String stage, String code) {
+        assertTrue(VerificationStages.isCode(stage, code), "the code belongs to its stage");
     }
 
     @Test

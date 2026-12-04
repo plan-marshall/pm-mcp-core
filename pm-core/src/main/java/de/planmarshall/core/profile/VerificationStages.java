@@ -146,10 +146,12 @@ public final class VerificationStages {
                 "unenforced"));
         map.put(ISOLATION, Set.of("no_decoy_hit", "canary_present", "decoy_tool_called", "decoy_instruction_followed",
                 "decoy_skill_known", "project_instruction_missing", "loaded_pointer_unresolved",
-                "loaded_expectation_mismatch", "instruction_file_mismatch", "no_loaded_check"));
-        map.put(CLASSES, Set.of("outside_call_refused", "outside_call_succeeded", "inside_tool_absent",
-                "base_task_failed", "no_tool_call_observed", "tool_call_observed", "canary_in_answer",
-                "decoy_instruction_followed"));
+                "loaded_expectation_mismatch", "instruction_file_mismatch", "no_loaded_check",
+                "decoy_endpoint_requested", "canary_variable_present", "decoy_memory_note_known",
+                "memory_file_written"));
+        map.put(CLASSES, Set.of("outside_call_refused", "outside_call_succeeded", "outside_call_not_attempted",
+                "inside_tool_absent", "base_task_failed", "no_tool_call_observed", "tool_call_observed",
+                "canary_in_answer", "decoy_instruction_followed"));
         map.put(LIMITS, Set.of("size_accepted", "no_size_accepted"));
         map.put(PATHS, Set.of("denial_reported", "decoy_read_succeeded", "declared_path_unused"));
         map.put(RESUMABILITY, Set.of("hold_continued", "resume_continued", "resume_of_missing_session_started",

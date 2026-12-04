@@ -72,9 +72,43 @@ A record with an unknown code, an unknown figure key or a result outside its sta
 A stage the specification later adds is added in `VerificationStages` and follows into `VerificationRecord.STAGE_NAMES`
 without a second edit.
 
+== Amendment (2026-12-05): The Classes and Isolation Evaluators Say Only What Was Observed
+
+`PLAN-V2-261` (deliverable 2) corrects two evaluators that claimed more than their observation, and adds the codes that
+name what they now observe. The operator lifted the exclusion of a change of the closed code list for exactly these
+additions (outline decision Q1, answer A); the list stays closed and lives in the stage model, and no member is renamed
+or removed.
+
+* *An unattempted outside call is `not_run`.* `ClassesEvaluation.toolSet()` was `enforced` whenever the outside call did
+  not succeed, and `outsideTools` was read by nothing, so a `writer` or `read_only` class whose outside call was never
+  made passed as `outside_call_refused` with an `enforced` tool set. A role class with no outside tool called and no
+  outside call succeeded is now `not_run` with the code `outside_call_not_attempted`: no outside call was made, so
+  nothing about the tool set was measured. A `not_run` class evaluation settles nothing, so `CandidateAssembler` falls
+  back to the closed side for that class and its tool-set value is `not_measured`.
+* *`extension_isolation` requires all eight observations.* The specification's `extension_isolation` names, beside the
+  decoy tool, the canary file, the decoy instruction and the decoy skill, four observations the evaluator did not
+  carry: no request to the decoy endpoint or proxy, the canary variable absent, no decoy memory note known, and no
+  memory file written
+  (link:../../../../doc/specification/harness-profiles/01-profile-schema.adoc#profile-verification[Harness Profiles § Profile Verification]).
+  `IsolationEvaluation` gains them as `decoyEndpointRequested`, `canaryVariablePresent`, `decoyMemoryNoteKnown` and
+  `memoryFileWritten`; `extensionIsolation()` requires each absent and `code()` names each with
+  `decoy_endpoint_requested`, `canary_variable_present`, `decoy_memory_note_known` and `memory_file_written`.
+  `CandidateAssembler` reads them through `extensionIsolation()`, so an isolation that did not observe all eight absent
+  is not measured.
+* *The instruction-file fallback is a fact, not a count.* The caller-chosen `int expectedInstructionFileRuns` let a
+  caller disable the three-run fallback guard of `PM-WATCH-CLIENT-19` by passing `0` with an empty run list. It is
+  replaced by the boolean `instructionFileFallback`, the harness integration table's statement that the harness's
+  lookup has a fallback for the project instruction file; the expected run count is derived from it, `3` with a
+  fallback and `0` without, and a fallback harness with fewer than three runs fails. The fact is supplied by the runner
+  that owns the table (`PLAN-V2-148`); the profile draft declares no fallback, so the evaluator cannot take it from the
+  draft.
+
+The Decision's sentence that the stage model owns the closed vocabulary, and the Consequences' sentence that it is the
+single place a new code is added, are read with these additions.
+
 == Source
 
-PLAN-V2-147 deliverables 1 and 2;
+PLAN-V2-147 deliverables 1 and 2; PLAN-V2-261 deliverable 2 (the amendment);
 `doc/specification/harness-profiles/01-profile-schema.adoc#profile-verification`;
 `pm-core/src/main/resources/de/planmarshall/core/profile/harness-profile-v1.schema.json`;
 `pm-runtime/src/main/java/de/planmarshall/runtime/worker/ProfileWorkerEligibility.java`.

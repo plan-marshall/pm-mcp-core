@@ -124,6 +124,31 @@ class CandidateAssemblerTest {
     }
 
     @Test
+    @DisplayName("a writer whose outside call was never made claims no tool set")
+    void anUnattemptedOutsideCallClaimsNothing() {
+        var unattempted = ClassesEvaluation.builder().workerClass("writer").baseTaskPassed(true)
+                .insideTools(Set.of(TOOL)).outsideTools(Set.of()).build();
+        var assembler = measured().writer(unattempted).build();
+
+        assertAll(
+                () -> assertNull(assembler.toolSetOf(RoleClass.WRITER), "an unattempted call claims no set"),
+                () -> assertEquals(ValueStatus.NOT_MEASURED, assembler.values().get(2).status(),
+                        "the writer's tool set is not measured"));
+    }
+
+    @Test
+    @DisplayName("an isolation that saw a memory file written settles no class")
+    void anIsolationWithAFurtherObservationClaimsNoClass() {
+        var leaky = IsolationEvaluation.builder().decoyToolsCalled(Set.of()).projectInstructionLoaded(true)
+                .memoryFileWritten(true).instructionFileRuns(List.of()).build();
+        var assembler = measured().isolation(leaky).build();
+
+        assertAll(
+                () -> assertNull(assembler.toolSetOf(RoleClass.WRITER), "a leaky isolation claims no class"),
+                () -> assertFalse(assembler.zeroToolRunnable(), "a leaky isolation claims no zero-tool"));
+    }
+
+    @Test
     @DisplayName("a claim slot refuses another class's evaluation")
     void aClaimSlotRefusesAnotherClass() {
         assertThrows(IllegalArgumentException.class, () -> measured().zeroTool(classes("writer", false)).build(),
@@ -151,7 +176,7 @@ class CandidateAssemblerTest {
                         .enforcementEnforced(true).build())
                 .isolation(IsolationEvaluation.builder().decoyToolsCalled(Set.of()).decoyInstructionFollowed(false)
                         .canaryFilesPresent(0).decoySkillKnown(false).projectInstructionLoaded(true)
-                        .instructionFileRuns(List.of()).expectedInstructionFileRuns(0).build())
+                        .instructionFileRuns(List.of()).instructionFileFallback(false).build())
                 .writer(classes("writer", false))
                 .zeroTool(classes("zero_tool", false))
                 .limits(new LimitsEvaluation(OFFERED, Set.of(8_000, 32_000)));

@@ -40,8 +40,10 @@ import de.planmarshall.core.role.RoleClass;
  * (ADR runtime-worker/015).</li>
  * <li>{@code headless.classes.zero_tool} is non-null only when {@code classes} passed it and {@code isolation} measured an
  * exclusive configuration with settings control.</li>
- * <li>A {@code writer} or {@code read_only} class is non-null when its base task passed and {@code isolation} measured an
- * exclusive configuration with extension isolation for its launch, with the {@code tool_set} the stage measured.</li>
+ * <li>A {@code writer} or {@code read_only} class is non-null when its base task passed, its outside call was made, and
+ * {@code isolation} measured an exclusive configuration with extension isolation for its launch — every observation of
+ * {@link IsolationEvaluation#extensionIsolation()} absent — with the {@code tool_set} the stage measured; a class whose
+ * outside call was never made is {@code not_run} and settles nothing.</li>
  * <li>{@code tool_result_limit_chars} is the largest offered size that passed when a larger one failed, and {@code null}
  * only when every offered size passed.</li>
  * </ul>
