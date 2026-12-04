@@ -923,7 +923,7 @@ link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/
 link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/primitive/GitStageAndCommitPrimitiveMessageTest.java[GitStageAndCommitPrimitiveMessageTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/CommitAttemptCounterTest.java[CommitAttemptCounterTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/CommitAttemptCapsTest.java[CommitAttemptCapsTest],
-link:../pm-core/src/test/java/de/planmarshall/core/store/ChangeLedgerSchemaParityTest.java[ChangeLedgerSchemaParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ChangeLedgerCommitRowTest.java[ChangeLedgerCommitRowTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/RegistriesAndRecordsTest.java[RegistriesAndRecordsTest]
 
 Documentation (the commit stages 3 and 4):

@@ -23,13 +23,17 @@ from the ledger.
 
 == Decision
 
-The build row records, beside its `worktree_sha`, what the gate derives from:
+The build row records, beside its `worktree_sha`, what the gates derive from:
 
 * `head` — the commit the build ran at (40-digit digest), or `null` for another kind;
 * `dirty_paths` — the worktree paths that were dirty when the build ran, empty for a clean worktree or another kind;
 * `test_files` — every test file the plan changed against `base_ref`, each a `path` with its `diff_digest`, the SHA-256
   of the plan's own diff of that file;
 * `failed_tests` — the identities of the failed tests of the parsed result.
+
+The freshness gate reads `head` and `dirty_paths` (the paths of `git diff --name-only <head>..HEAD`, the paths dirty now
+and the paths dirty at the build); the sanity check's `fix-proof` reads `test_files`; a later build row reads
+`failed_tests` to derive `failing_again` (PLAN-V2-150).
 
 The members are build-only by description, like `expect` and `expect_result` before them; the schema adds no
 `kind == build` conditional, as the existing build-only members carry none. `ChangeLedgerRecord` gains the four
@@ -49,7 +53,7 @@ The format version stays `1`; both shapes change in place, with no reader for an
    _Rejected_: `criterion` is the intent record's, not the build's, and `red_tests` carries an opaque `blob`; keeping
    either leaves two spellings of the same facts and a reader that must choose.
 2. *Keep the `freshness_reconcile` stamp as the record of the delta.*
-   _Rejected_: the derivation is deterministic from the build row's `head`, `dirty_paths` and `test_files`, so a second
+   _Rejected_: the derivation is deterministic from the build row's `head` and `dirty_paths`, so a second
    record can only disagree with it; the stamp had no writer and no reader.
 3. *A `kind == build` conditional for the new members.*
    _Rejected_: the existing build-only members carry description-only rules, and a conditional would refuse the rows a

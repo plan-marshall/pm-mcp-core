@@ -45,8 +45,8 @@ on 2026-11-23 (question 2 of the runbook-lane outline) that the version stays `1
 
 The codec needs no change: it reads the kind by its wire name and writes the members it already writes. The parity test
 `ChangeLedgerSchemaParityTest.recordEnumerations` keeps the enum equal to the schema's, and
-`ChangeLedgerSchemaParityTest.commitRowMembers` keeps the row's members equal to the schema's. The `build` row whose
-changed paths since its recorded `head` the freshness gate reads records that commit explicitly since ADR 093.
+`ChangeLedgerCommitRowTest` pins the row's round trip and its refusal. The `build` row the freshness gate reads records
+its commit explicitly as `head` since ADR 093.
 
 The format version stays `1`; a `commit` row is written and read in place, with no reader for an older shape.
 
