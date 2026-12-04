@@ -11,6 +11,7 @@ package de.planmarshall.runtime.worker;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -26,6 +27,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.queue.ActivityEntry;
+import de.planmarshall.core.queue.QueueTaskRecord;
 import de.planmarshall.core.role.EffortValue;
 import de.planmarshall.core.role.RoleArtifact;
 import de.planmarshall.core.role.RoleClass;
@@ -222,6 +224,28 @@ class OffTrackDetectorTest {
                 () -> assertTrue(detect(built, role).isEmpty(), "a pm_build call starts the counting again"),
                 () -> assertTrue(detect(spread, role).isEmpty(), "a different file is counted on its own"),
                 () -> assertTrue(detect(yielded, role).isEmpty(), "another plan task starts the counting again"));
+    }
+
+    @Test
+    @DisplayName("an edit_churn of an earlier attempt of the same plan task is not raised again")
+    void editChurnSpansAttempts() {
+        var signal = ActivityEntry.builder().seq(1).attempt(1).source(ActivityEntry.Source.SERVER)
+                .kind(ActivityEntry.Kind.SIGNAL)
+                .signal(new ActivityEntry.Signal(QueueTaskRecord.SignalName.EDIT_CHURN,
+                        QueueTaskRecord.SignalAction.RESTART))
+                .at(AT).build();
+        var later = ActivityEntry.builder().seq(2).attempt(2).source(ActivityEntry.Source.HARNESS)
+                .kind(ActivityEntry.Kind.TOOL_CALL).tool(new ActivityEntry.Tool(tool, target)).at(AT).build();
+        var yield = yieldLink(3, submittedTask);
+        var ruled = later.toBuilder().seq(4).build();
+
+        assertAll(
+                () -> assertTrue(OffTrackDetector.raisedOf(List.of(signal, later), 2)
+                                .contains(RoleArtifact.OffTrackSignal.EDIT_CHURN),
+                        "the earlier attempt's edit_churn still holds"),
+                () -> assertFalse(OffTrackDetector.raisedOf(List.of(signal, yield, ruled), 2)
+                                .contains(RoleArtifact.OffTrackSignal.EDIT_CHURN),
+                        "a yield starts a new plan task's counting"));
     }
 
     @Test

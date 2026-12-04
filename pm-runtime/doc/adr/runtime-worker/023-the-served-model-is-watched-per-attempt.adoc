@@ -64,9 +64,10 @@ this repository wires a watch; the assembly does.
 
 **Amended 2026-12-04 (PLAN-V2-150):** a line that reports no model offers no decision and commits none, so it cannot
 advance the watch past the pending change of an earlier line whose write failed; only a reported model commits. The
-watch restarts at the next attempt's first `pump`, not at the close or the finish, so the closing attempt's `served()`
-is readable by the caller that completes the attempt — the pump hands the attempt's end out with that model list still
-current, and the assembly reads it there before the next attempt begins. The constructor refuses an empty launch model
+watch restarts at the start of the next `pump`, not at the close or the finish, so the attempt's `served()` is readable
+by the caller that completes the attempt after `finish` or `close`, until the next `pump`; the assembly reads it there
+with the end. A `pump` that finds another task closes the tracked attempt and restarts the watch in that same call, so
+its caller reads the closing attempt's model list before it calls that `pump`. The constructor refuses an empty launch model
 and one longer than `ServedModels.MAX_MODEL`, so a model the activity entry refuses cannot make every model-bearing line
 throw.
 

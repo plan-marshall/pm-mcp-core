@@ -183,7 +183,7 @@ class FileChangeObserverTest {
 
     @Test
     @DisplayName("a git that cannot start is logged and takes no observation")
-    void gitFailureIsLogged(@TempDir Path base) throws IOException {
+    void gitFailureIsLogged(@TempDir Path base) throws Exception {
         var worktree = Files.createDirectories(base.resolve("tree"));
         Files.createDirectories(worktree.resolve(".git"));
         var status = GitWorkTreeStatus.forFixture(worktree, () -> true, base.resolve("missing-git")).orElseThrow();
@@ -221,7 +221,7 @@ class FileChangeObserverTest {
 
     @Test
     @DisplayName("an unreadable path is a marker, not a thrown failure")
-    void unreadablePathIsMarked(@TempDir Path base) throws IOException {
+    void unreadablePathIsMarked(@TempDir Path base) throws Exception {
         var worktree = Files.createDirectories(base.resolve("tree"));
         Files.createDirectories(worktree.resolve(".git"));
         var file = Files.writeString(worktree.resolve("secret.txt"), Generators.letterStrings(1, 10).next());

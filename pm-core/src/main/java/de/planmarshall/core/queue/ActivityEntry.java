@@ -81,6 +81,9 @@ boolean truncated, @Nullable Tool tool, @Nullable Result result, @Nullable Strin
     /** The bound of a model identifier on a {@code model_differs} entry. */
     public static final int MODEL_BOUND = 128;
 
+    /** The bound of the {@code path} member, which the runtime observation reads before it builds an entry. */
+    public static final int PATH_BOUND = 1000;
+
     private static final Pattern QUESTION_ID = Pattern.compile("Q-\\d{3,6}");
 
     /** The label of the signal member in a refusal. */
@@ -473,8 +476,8 @@ boolean truncated, @Nullable Tool tool, @Nullable Result result, @Nullable Strin
                         .formatted(TEXT_BOUND, length));
             }
         }
-        if (path != null && path.length() > 1000) {
-            throw new IllegalArgumentException("A path has at most 1000 characters");
+        if (path != null && path.length() > PATH_BOUND) {
+            throw new IllegalArgumentException("A path has at most %d characters".formatted(PATH_BOUND));
         }
         if (questionId != null && !QUESTION_ID.matcher(questionId).matches()) {
             throw new IllegalArgumentException("Not a question id: " + questionId);

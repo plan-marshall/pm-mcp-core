@@ -21,7 +21,10 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.BooleanSupplier;
 
 import de.planmarshall.runtime.log.RuntimeLogMessages;
@@ -108,7 +111,10 @@ final class GitWorkTreeStatus implements WorkTreeStatus {
         processEnvironment.put("GIT_OPTIONAL_LOCKS", "0");
         try {
             var process = builder.start();
-            var output = process.getInputStream().readNBytes(MAX_OUTPUT_BYTES + 1);
+            var reader = new FutureTask<byte[]>(
+                    () -> process.getInputStream().readNBytes(MAX_OUTPUT_BYTES + 1));
+            Thread.ofVirtual().start(reader);
+            var output = reader.get(GIT_BOUND.toMillis(), TimeUnit.MILLISECONDS);
             if (output.length > MAX_OUTPUT_BYTES) {
                 process.destroyForcibly();
                 return Optional.empty();
@@ -121,6 +127,11 @@ final class GitWorkTreeStatus implements WorkTreeStatus {
                 return Optional.empty();
             }
             return Optional.of(porcelain(new String(output, StandardCharsets.UTF_8)));
+        } catch (TimeoutException e) {
+            return Optional.empty();
+        } catch (ExecutionException e) {
+            LOGGER.warn(e, RuntimeLogMessages.WARN.OBSERVATION_GIT_FAILED);
+            return Optional.empty();
         } catch (IOException e) {
             LOGGER.warn(e, RuntimeLogMessages.WARN.OBSERVATION_GIT_FAILED);
             return Optional.empty();
@@ -142,12 +153,13 @@ final class GitWorkTreeStatus implements WorkTreeStatus {
         if (!Files.isRegularFile(candidate)) {
             return Optional.empty();
         }
-        try {
-            var size = Files.size(candidate);
-            if (size > MAX_CONTENT_BYTES) {
-                return Optional.of(LARGE + size + ":" + Files.getLastModifiedTime(candidate).toMillis());
+        try (var input = Files.newInputStream(candidate)) {
+            var content = input.readNBytes(MAX_CONTENT_BYTES + 1);
+            if (content.length > MAX_CONTENT_BYTES) {
+                return Optional.of(LARGE + content.length + ":"
+                        + Files.getLastModifiedTime(candidate).toMillis());
             }
-            return Optional.of(HexFormat.of().formatHex(digest().digest(Files.readAllBytes(candidate))));
+            return Optional.of(HexFormat.of().formatHex(digest().digest(content)));
         } catch (IOException e) {
             // A path the runtime cannot read is still a path that changed: the marker keeps it visible without
             // failing the observation of the whole tree.

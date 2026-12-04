@@ -173,16 +173,40 @@ public final class OffTrackDetector {
     public static Set<RoleArtifact.OffTrackSignal> raisedOf(List<ActivityEntry> entries, int attempt) {
         var raised = EnumSet.noneOf(RoleArtifact.OffTrackSignal.class);
         for (var entry : entries) {
-            if (entry.kind() == ActivityEntry.Kind.SIGNAL && entry.attempt() == attempt && entry.signal() != null) {
-                Optional.ofNullable(switch (entry.signal().signal()) {
-                    case REPEATING -> RoleArtifact.OffTrackSignal.REPEATING;
-                    case NO_PROGRESS -> RoleArtifact.OffTrackSignal.NO_PROGRESS;
-                    case FAILING_AGAIN -> RoleArtifact.OffTrackSignal.FAILING_AGAIN;
-                    case EDIT_CHURN -> RoleArtifact.OffTrackSignal.EDIT_CHURN;
-                    case AGENT_STARTED -> null;
-                }).ifPresent(raised::add);
+            if (entry.kind() == ActivityEntry.Kind.LINK && entry.link().rel() == LinkRelation.YIELD) {
+                // A yield ends the plan task, so a signal of the previous plan task is not this one's.
+                raised.clear();
+                continue;
+            }
+            if (entry.kind() != ActivityEntry.Kind.SIGNAL || entry.signal() == null) {
+                continue;
+            }
+            var signal = signalOf(entry.signal().signal());
+            if (signal.isPresent()
+                    && (entry.attempt() == attempt || spansAttempts(signal.get()))) {
+                raised.add(signal.get());
             }
         }
         return raised;
+    }
+
+    /**
+     * A plan task keeps the queue task across attempts, so an {@code edit_churn} or {@code failing_again} raised on an
+     * earlier attempt of the same plan task is still raised; a yield clears it in {@link #raisedOf}.
+     */
+    private static boolean spansAttempts(RoleArtifact.OffTrackSignal signal) {
+        return signal == RoleArtifact.OffTrackSignal.EDIT_CHURN
+                || signal == RoleArtifact.OffTrackSignal.FAILING_AGAIN;
+    }
+
+    private static Optional<RoleArtifact.OffTrackSignal> signalOf(
+            de.planmarshall.core.queue.QueueTaskRecord.SignalName signal) {
+        return switch (signal) {
+            case REPEATING -> Optional.of(RoleArtifact.OffTrackSignal.REPEATING);
+            case NO_PROGRESS -> Optional.of(RoleArtifact.OffTrackSignal.NO_PROGRESS);
+            case FAILING_AGAIN -> Optional.of(RoleArtifact.OffTrackSignal.FAILING_AGAIN);
+            case EDIT_CHURN -> Optional.of(RoleArtifact.OffTrackSignal.EDIT_CHURN);
+            case AGENT_STARTED -> Optional.empty();
+        };
     }
 }

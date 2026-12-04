@@ -24,6 +24,7 @@ import java.util.TreeSet;
 import java.util.function.BooleanSupplier;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.queue.ActivityEntry;
 import de.planmarshall.core.role.RoleClass;
 
 /**
@@ -41,7 +42,7 @@ import de.planmarshall.core.role.RoleClass;
 public final class FileChangeObserver {
 
     /** The bound of a path the activity entry admits; a longer porcelain path is not observed. */
-    private static final int MAX_PATH = 1000;
+    private static final int MAX_PATH = ActivityEntry.PATH_BOUND;
 
     private final WorkTreeStatus status;
     private final Set<String> harnessReported = new HashSet<>();
@@ -154,15 +155,15 @@ public final class FileChangeObserver {
         if (line.length() < 4) {
             return List.of();
         }
-        var path = unquote(line.substring(3));
-        if ((line.charAt(0) == 'R' || line.charAt(0) == 'C') && path.contains(" -> ")) {
-            var parts = path.split(" -> ", 2);
+        var raw = line.substring(3);
+        if ((line.charAt(0) == 'R' || line.charAt(0) == 'C') && raw.contains(" -> ")) {
+            var parts = raw.split(" -> ", 2);
             var paths = new ArrayList<String>(2);
             paths.add(unquote(parts[0]));
             paths.add(unquote(parts[1]));
             return paths;
         }
-        return List.of(path);
+        return List.of(unquote(raw));
     }
 
     /**
