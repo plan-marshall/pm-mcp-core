@@ -45,7 +45,7 @@ calls on its own, leaving the composition free to bind a variant no check had se
   server compositions of a running plan, and both pin the landing axis to the variant the previous version binds:
   `PlanInstanceComposer` reads the variant the version in force calls (`previousLandingVariant`) and rebinds the axis
   to it before anything is composed, so a caller whose facts carry a changed project- or machine-level variant cannot
-  rebind it. A version whose plan unit binds no landing variant has none to keep, and the composition uses the facts'
+  rebind it. A version that binds no landing variant has none to keep, and the composition uses the facts'
   variant unchanged. The check is skipped for them because the kept variant is the one the plan was admitted with, and a
   base branch that became protected since the start would otherwise refuse a plan work it was admitted to do. The set is
   `waiver`, `replan`, `plan`, `empty_harvest`, `fallback`, `outline` and `realized`; the check runs for `start`,

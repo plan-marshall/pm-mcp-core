@@ -22,7 +22,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
@@ -1129,7 +1128,7 @@ class ScenarioReplayRunnerTest {
 
         /**
          * A work record whose id is the seeded value; the id is the contract, and every other member is the record's
-         * required fixture shape (role grammar, entity pattern, scope) rather than data under test.
+         * required fixture shape (role grammar, entity pattern, scope) and the replay's fixed start instant.
          */
         private static QueueTaskRecord workRecord(String id) {
             return QueueTaskRecord.builder()
@@ -1151,7 +1150,7 @@ class ScenarioReplayRunnerTest {
                     .outcome(null)
                     .reason(null)
                     .questionId(null)
-                    .createdAt(Instant.parse("2026-01-15T00:00:00Z"))
+                    .createdAt(ScenarioFixtures.T0)
                     .closedAt(null)
                     .build();
         }

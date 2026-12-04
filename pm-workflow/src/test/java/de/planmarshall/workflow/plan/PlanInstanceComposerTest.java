@@ -1851,13 +1851,19 @@ class PlanInstanceComposerTest {
                     CompositionEvent.START,
                     facts().axis(PlanFacts.Axis.LANDING, PlanFacts.Level.PLAN, "landing.main").build(),
                     null, AT_START)));
+            var laterFacts = facts().axis(PlanFacts.Axis.LANDING, PlanFacts.Level.PLAN, "landing.pull-request").build();
 
             var next = composed(PlanFixtures.landingComposer().compose(PlanFixtures.landingRequest(event,
-                    facts().axis(PlanFacts.Axis.LANDING, PlanFacts.Level.PLAN, "landing.pull-request").build(),
-                    admitted, AT_START), new LandingVariantValidation.Project(false, true)));
+                    laterFacts, admitted, AT_START), new LandingVariantValidation.Project(false, true)));
 
-            assertEquals("landing.main", landingCallee(next),
-                    "the admitted variant is kept, not the facts' one");
+            var pinned = laterFacts.withBoundVariant(PlanFacts.Axis.LANDING, "landing.main");
+            assertAll(
+                    () -> assertEquals("landing.main", landingCallee(next),
+                            "the admitted variant is kept, not the facts' one"),
+                    () -> assertEquals(pinned.digest(), next.header().inputs().planFactsDigest(),
+                            "the header digests the pinned landing variant"),
+                    () -> assertNotEquals(laterFacts.digest(), next.header().inputs().planFactsDigest(),
+                            "the header does not digest the facts' variant"));
         }
     }
 

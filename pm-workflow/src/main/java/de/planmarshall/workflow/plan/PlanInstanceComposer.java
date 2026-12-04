@@ -162,8 +162,8 @@ public final class PlanInstanceComposer {
      * variant cannot rebind it ({@link #landingImmuneFacts(CompositionRequest, PlanFacts)}). The landing check is
      * skipped for them because the kept variant is the one the plan was admitted with, and a base branch that became
      * protected since the start would otherwise refuse the plan work it was admitted to do (operator decision of
-     * 2026-12-03). A version whose plan unit binds no landing variant has none to keep, and the composition uses the
-     * facts' variant unchanged.
+     * 2026-12-03). A version that binds no landing variant has none to keep, and the composition uses the facts'
+     * variant unchanged.
      */
     static final Set<CompositionEvent> LANDING_IMMUNE = Set.of(CompositionEvent.WAIVER,
             CompositionEvent.REPLAN, CompositionEvent.PLAN, CompositionEvent.EMPTY_HARVEST, CompositionEvent.FALLBACK,
