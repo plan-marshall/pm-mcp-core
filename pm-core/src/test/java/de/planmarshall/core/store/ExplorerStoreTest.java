@@ -286,9 +286,7 @@ class ExplorerStoreTest {
     @Test
     @DisplayName("Should report a stale revision before the empty enrolled refusal")
     void staleRevisionBeforeTheEmptyEnrolledRefusal() {
-        var favourite = id();
-        var enrolled = Set.of(favourite);
-        store.setFavourites(List.of(favourite), enrolled, 0);
+        var favourite = seededFavourite();
         var stale = store.read().revision();
 
         var conflict = assertThrows(SettingsConflict.class,
@@ -296,6 +294,15 @@ class ExplorerStoreTest {
                 "a stale revision is the conflict first");
 
         assertEquals(SettingsConflict.ERROR_CODE, conflict.code(), "the refusal is the conflict");
+    }
+
+    /**
+     * @return a favourite the document holds, written at revision zero
+     */
+    private String seededFavourite() {
+        var favourite = id();
+        store.setFavourites(List.of(favourite), Set.of(favourite), 0);
+        return favourite;
     }
 
     @Test
