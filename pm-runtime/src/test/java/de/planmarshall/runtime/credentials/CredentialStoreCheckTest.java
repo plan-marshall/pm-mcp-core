@@ -524,18 +524,22 @@ class CredentialStoreCheckTest {
         runs.forEach(Thread::start);
         start.countDown();
 
-        assertTrue(done.await(5, TimeUnit.SECONDS), "both runs of the check finish");
-        var owners = store.callOrder();
-        var transitions = IntStream.range(1, owners.size())
-                .filter(index -> !owners.get(index).equals(owners.get(index - 1))).count();
-        assertAll(
-                () -> assertEquals(1, store.maxConcurrentRuns(), "two runs never overlap in the store"),
-                () -> assertEquals(2, results.size(), "both runs report their own result"),
-                () -> assertTrue(results.stream().allMatch(Boolean::booleanValue),
-                        "both checks report a passing store"),
-                () -> assertEquals(1, transitions, "each run's store calls form one contiguous sequence"));
-        for (var run : runs) {
-            run.join(TimeUnit.SECONDS.toMillis(5));
+        try {
+            assertTrue(done.await(5, TimeUnit.SECONDS), "both runs of the check finish");
+            var owners = store.callOrder();
+            var transitions = IntStream.range(1, owners.size())
+                    .filter(index -> !owners.get(index).equals(owners.get(index - 1))).count();
+            assertAll(
+                    () -> assertEquals(1, store.maxConcurrentRuns(), "two runs never overlap in the store"),
+                    () -> assertEquals(2, results.size(), "both runs report their own result"),
+                    () -> assertTrue(results.stream().allMatch(Boolean::booleanValue),
+                            "both checks report a passing store"),
+                    () -> assertEquals(1, transitions,
+                            "each run's store calls form one contiguous sequence"));
+        } finally {
+            for (var run : runs) {
+                run.join(TimeUnit.SECONDS.toMillis(5));
+            }
         }
     }
 
