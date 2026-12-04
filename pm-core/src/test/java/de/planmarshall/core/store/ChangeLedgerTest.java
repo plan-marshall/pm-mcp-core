@@ -341,7 +341,7 @@ class ChangeLedgerTest {
         }
 
         @Test
-        @DisplayName("refuses a head that is no commit and a test-file digest that is no SHA-256")
+        @DisplayName("refuses a bad head, a bad test-file digest and a blank test path")
         void derivedFactRefusals() {
             assertAll("A malformed derived fact is refused",
                     () -> assertThrows(IllegalArgumentException.class,
