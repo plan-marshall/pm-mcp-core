@@ -449,12 +449,6 @@ final class GraderFixtures {
             return this;
         }
 
-        /** @return the judge scoring against the reference again, as it does until a test scripts another answer */
-        Judge followsReference() {
-            this.score = FOLLOWS_REFERENCE;
-            return this;
-        }
-
         List<JudgePrompt> prompts() {
             return prompts;
         }

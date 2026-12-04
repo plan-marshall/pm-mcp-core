@@ -434,7 +434,7 @@ class AwaitingBoundsCheckTest {
             var violations = AwaitingBoundsCheck.check(registry, table, Map.of("test.start-job", group));
 
             assertEquals(List.of(new BoundViolation(group, Reason.ROW_WITHOUT_SOURCE),
-                    new BoundViolation("test.start-job", Reason.EVENT_OUTSIDE_ROW)), violations,
+                            new BoundViolation("test.start-job", Reason.EVENT_OUTSIDE_ROW)), violations,
                     "the row's violation precedes the event one");
         }
 
@@ -452,8 +452,8 @@ class AwaitingBoundsCheckTest {
             var violations = AwaitingBoundsCheck.check(registry, table, Map.of("test.ci-wait", group));
 
             assertEquals(List.of(new BoundViolation(group, Reason.STALL_WATCHED_WITHOUT_HOLD),
-                    new BoundViolation(group, Reason.NAMED_SOURCE_WITHOUT_NAME),
-                    new BoundViolation("test.ci-wait", Reason.EVENT_OUTSIDE_ROW)), violations,
+                            new BoundViolation(group, Reason.NAMED_SOURCE_WITHOUT_NAME),
+                            new BoundViolation("test.ci-wait", Reason.EVENT_OUTSIDE_ROW)), violations,
                     "the row's kinds precede the event violation");
         }
     }

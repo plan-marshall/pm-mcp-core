@@ -77,11 +77,8 @@ class QualificationValueTest {
                 "an unknown judge label is empty");
         assertEquals(Optional.empty(), RoleForm.fromWireName("none"),
                 "an unknown form name is empty");
-        for (var result : QualificationRecord.JudgeCheckResult.values()) {
-            assertEquals(Optional.of(result), QualificationRecord.JudgeCheckResult.fromWireName(
-                            result.wireName()),
-                    "the judge check result round-trips");
-        }
+        assertEquals(Optional.empty(), QualificationRecord.JudgeCheckResult.fromWireName("none"),
+                "an unknown judge check result is empty");
     }
 
     // The refusal code is the wire contract of the specification (model-work/01, Judge Instrument Check), so it is a

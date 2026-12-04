@@ -445,6 +445,36 @@ unbounded. The type, the table and the check are `pm-core`'s and are tested ther
 the guard sweeps is the assembly's.
 Source:: design review (liveness guarantee).
 
+[#PM-WATCH-DSL-50]
+=== PM-WATCH-DSL-50: INV-FIN-5 keys on `merged` while the specification says every path to the merge
+
+Anchor:: link:../specification/workflow-dsl/04-ast-node-model.adoc#project-owned-units[Workflow DSL § Designable Workflow Units, Levels & Compiled Invariants] (`INV-FIN-5`),
+link:../specification/workflow-dsl/03-reference-excerpt.adoc#_reference_workflow_dsl_excerpt_finalize_pmwf[Workflow DSL § Reference Workflow Excerpt]
+Hazard:: The specification's `INV-FIN-5` row says every path to the merge passes `finalize.merge-gate`, while
+`FinalizeInvariants.preMergeBarrier` keys on the transition outcome `merged` alone. A path that reaches the merge through
+the observed `pr_merged` outcome of the dispatch, the queue wait or the gate entry is not checked for the barrier, so a
+unit can route an observed merge past the gate and the invariant passes it.
+Guard:: Owed: a compiled-invariant case that mutates a `pr_merged` transition into the merge without the gate and requires
+`INV-FIN-5` at its line, beside the `merged` case that exists. The mutation of `done -> finalize.merge-gate` to
+`finalize.merge` is refused today; the `pr_merged` half is not pinned.
+Source:: work package `PLAN-V2-262` of the epic `pm-mcp-core-m2-m4-v2`, deliverable 4(d).
+
+[#PM-WATCH-DSL-51]
+=== PM-WATCH-DSL-51: INV-FIN-6 enforces neither the `local_only` route nor the barrier's `pass_hand_back`
+
+Anchor:: link:../specification/workflow-dsl/04-ast-node-model.adoc#project-owned-units[Workflow DSL § Designable Workflow Units, Levels & Compiled Invariants] (`INV-FIN-6`),
+link:../specification/workflow-dsl/03-reference-excerpt.adoc#_reference_workflow_dsl_excerpt_finalize_pmwf[Workflow DSL § Reference Workflow Excerpt] (_Local only_, _Merge path_)
+Hazard:: The specification completes `default:branch-cleanup` on the `local_only` route of `finalize.merge-gate` and on
+the pre-merge barrier's `pass_hand_back` into the ready form of `finalize.hand-back`, while
+`FinalizeInvariants.cleanupFallbackAndLanding` checks only the `merged` and `pr_merged` transitions, the `stepped_out`
+hand-back route, the delivery-terminal entry and that `emit-landing` is completed by a transition. Neither route is
+named in a verify class, so a unit can drop the cleanup
+on either and the invariant passes. The `INV-FIN-6` row was narrowed to what the check enforces by `PLAN-V2-262`; this
+item keeps the two routes the specification still describes.
+Guard:: Owed: one mutation row per route, each failing when the enforcement is removed. Until the check enforces them,
+`CompiledInvariantsTest` and the specification's row state only the routes and the completion the check reads.
+Source:: work package `PLAN-V2-262` of the epic `pm-mcp-core-m2-m4-v2`, deliverable 4(d).
+
 == Reusable Compound Sub-Workflows & Call-Stack Execution
 
 [#PM-WATCH-DSL-6]
@@ -751,6 +781,25 @@ directory a file replaced, on real repositories (`JGitOperationsPathTest`,
 is not in this repository: the assembly tests it, and `CommitPathRefusals` refuses both shapes whatever the site lists.
 Source:: landing of `PLAN-V2-169` (`git-commit-primitives-closeout`), carried items 90a and 90d; `PLAN-V2-172`
 deliverable 1.
+
+[#PM-WATCH-DSL-52]
+=== PM-WATCH-DSL-52: The assembly binds the landing subject and stops passing `prTitle`
+
+Anchor:: link:../specification/workflow-dsl/06-reusable-sub-workflows.adoc#_six_stage_execution_contract_of_git_commit_and_push[Workflow DSL § Six-Stage Execution Contract] (Stage 3),
+link:../specification/phase-workflows/06-finalize-re-entry-and-merge.adoc#landing-variants[Phase Workflows § Landing Variants],
+owner-register E32 of `plan-marshall-mcp`
+Hazard:: `finalize.land-main` reads the bound `message` (`slot.landing_message`) and the optional `body`, never a
+pull-request title (PLAN-V2-207,
+link:../../pm-providers/pm-provider-git/doc/adr/provider-git-primitive/013-the-landing-subject-is-the-bound-message.adoc[ADR
+provider-git-primitive 013]). The assembly `plan-marshall-mcp` still binds `prTitle` for the landing until it is changed:
+an assembly built against the `SNAPSHOT` that carries #688 with `prTitle` does not compile, and until the binding lands a
+`landing.main` run falls to `needs_interactive`, because no subject is bound.
+Guard:: Owed to the assembly, owner-register E32: bind `message = slot.landing_message` (and the optional `body`) for
+`finalize.land-main` and stop passing `prTitle` before or with the `SNAPSHOT` that carries #688; the assembly's call-site
+test then compiles and a `landing.main` run resolves a subject. This repository's half is pinned by
+`GitResolveMessagePrimitiveCallSiteTest` (the bound subject and body, the absent subject to `needs_interactive`).
+Source:: work package `PLAN-V2-262` of the epic `pm-mcp-core-m2-m4-v2`, deliverable 8(a); `PLAN-V2-207` (pull request
+#688); owner-register E32.
 
 == Positioned Layout
 

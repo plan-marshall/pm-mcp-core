@@ -1159,7 +1159,7 @@ link:../pm-workflow/doc/adr/workflow-onboarding/001-the-auto-run-vocabulary-and-
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-31[PM-WF-31]
 
-Implementation (as far as the library module `pm-core` carries it and not yet wired into the runtime `pm-mcpd`: the required remedy of every lesson with its closed kinds, a `wire_check` remedy carrying its check; the claim of a lesson by a plan, kept in the lesson store, its release, and the end of a claim that retires the lesson when the plan landed its work, each a transaction of the lesson store; the plan bootstrap's claim, the landing's retirement and the release on every other end are not wired yet): link:../pm-core/src/main/java/de/planmarshall/core/store/LessonFrontMatter.java[LessonFrontMatter],
+Implementation (as far as the library module `pm-core` carries it and not yet wired into the runtime `pm-mcpd`: the required remedy of every lesson with its closed kinds, a `wire_check` remedy carrying its check; the claim of a lesson by a plan, kept in the lesson store, its release, and the end of a claim that retires the lesson when the plan landed its work or acts on an unclaimed lesson, each a transaction of the lesson store; the plan bootstrap's claim, the landing's retirement and the release on every other end are not wired yet): link:../pm-core/src/main/java/de/planmarshall/core/store/LessonFrontMatter.java[LessonFrontMatter],
 link:../pm-core/src/main/java/de/planmarshall/core/store/LessonStore.java[LessonStore]
 
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/LessonClaimTest.java[LessonClaimTest],

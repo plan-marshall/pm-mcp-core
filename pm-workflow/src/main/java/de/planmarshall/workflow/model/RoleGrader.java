@@ -195,10 +195,12 @@ public final class RoleGrader {
     /**
      * Runs or reads the judge instrument check and decides what it does to the grading. While the corpus holds a
      * {@code judge/} item the check gates the grading: a check that does not pass — one that failed, and one without a
-     * verdict (an answer left unscored) — refuses it, and the grading never runs such a check again; the caller runs the
-     * check again and stores it. Only a record that is absent, or stale for this judge and corpus revision, is measured
-     * by the grading. A record the check did not run (the corpus holds no {@code judge/} item) is a result of
-     * {@code null}, whatever a stored record holds.
+     * verdict (an answer left unscored) — refuses it. A stored check refuses without being measured again, and the
+     * grading never runs such a check again; the caller runs the check again and stores it. Only a record that is
+     * absent, or stale for this judge and corpus revision, is measured by the grading. A measured check that carries a
+     * verdict is stored and decides; one without a verdict refuses the grading and is not stored, so the next grading
+     * measures again — one measurement per attempt, never two inside one. A record the check did not run (the corpus
+     * holds no {@code judge/} item) is a result of {@code null}, whatever a stored record holds.
      *
      * @param plan a grading plan
      * @return the result the record carries, or the refusal of the grading
@@ -217,8 +219,13 @@ public final class RoleGrader {
                     : unfit(stored);
         }
         var checkRecord = instrumentCheck.run(judge, plan.judge().items(), plan.corpusRevision());
+        var verdict = JudgeCheck.Verdict.of(checkRecord, digest, plan.corpusRevision());
+        if (!checkRecord.hasVerdict()) {
+            // A freshly measured check without a verdict is refused and never stored: the next attempt measures again.
+            return unfit(checkRecord);
+        }
         judgeChecks.write(checkRecord);
-        return JudgeCheck.Verdict.of(checkRecord, digest, plan.corpusRevision()).passes()
+        return verdict.passes()
                 ? new JudgeCheckOutcome.Checked(QualificationRecord.JudgeCheckResult.PASSED)
                 : unfit(checkRecord);
     }

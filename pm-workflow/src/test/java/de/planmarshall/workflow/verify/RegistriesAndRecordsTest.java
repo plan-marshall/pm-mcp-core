@@ -12,12 +12,14 @@ package de.planmarshall.workflow.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Stream;
 
@@ -27,6 +29,11 @@ import org.junit.jupiter.api.Test;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.store.QuestionRecord;
+import de.planmarshall.workflow.ast.StateBehavior;
+import de.planmarshall.workflow.ast.UnitOrigin;
+import de.planmarshall.workflow.dsl.ParseResult;
+import de.planmarshall.workflow.dsl.WorkflowParser;
 
 @EnableGeneratorController
 @DisplayName("Registries and Records")
@@ -213,6 +220,71 @@ class RegistriesAndRecordsTest {
                 () -> assertThrows(NullPointerException.class, () -> new QuestionClassRegistry(null),
                         "a null question class list is refused")
         );
+    }
+
+    @Test
+    @DisplayName("the question-class enum, the registry and the parser carry one vocabulary")
+    void questionClassVocabulary() {
+        var registry = QuestionClassRegistry.defaults();
+        for (var constant : QuestionRecord.QuestionClass.values()) {
+            var wireName = constant.wireName();
+            assertAll("The enum constant's wire name is a known question class",
+                    () -> assertTrue(registry.find(wireName).isPresent(),
+                            "the registry should find the enum's wire name"),
+                    () -> assertEquals(wireName, parsedQuestionClass(wireName),
+                            "the parser should read the enum's wire name"));
+        }
+
+        var unknown = unknownWord(registry);
+
+        assertAll("The removed class and an unknown word are refused everywhere",
+                () -> assertTrue(registry.find("init").isEmpty(), "the registry should know no init class"),
+                () -> assertTrue(QuestionRecord.fromWireName(QuestionRecord.QuestionClass.class, "init").isEmpty(),
+                        "the enum should know no init class"),
+                () -> assertInstanceOf(ParseResult.Refused.class, parseQuestion("init"),
+                        "the parser should refuse the init class"),
+                () -> assertTrue(registry.find(unknown).isEmpty(), "the registry should know no unknown word"),
+                () -> assertTrue(QuestionRecord.fromWireName(QuestionRecord.QuestionClass.class, unknown).isEmpty(),
+                        "the enum should know no unknown word"),
+                () -> assertInstanceOf(ParseResult.Refused.class, parseQuestion(unknown),
+                        "the parser should refuse an unknown word"));
+    }
+
+    private static String parsedQuestionClass(String questionClass) {
+        var parsed = assertInstanceOf(ParseResult.Parsed.class, parseQuestion(questionClass),
+                "the unit text follows the grammar");
+        var state = parsed.definition().states().get("demo.begin");
+        return ((StateBehavior.QuestionWait) state.behavior()).questionClass();
+    }
+
+    private static ParseResult parseQuestion(String questionClass) {
+        return WorkflowParser.parse("vocabulary.pmwf", """
+                ---
+                name: Demo unit
+                description: A unit written for the vocabulary test.
+                type: subworkflow
+                icon: workflow.default
+                modification_date: 2026-01-15
+                version: 0.1.0
+                author: plan-marshall
+                ---
+                workflow demo version 1 format 1
+                scope subworkflow
+                start demo.begin
+                state demo.begin
+                    question %s
+                        answered -> demo.done
+
+                state demo.done terminal done success
+                """.formatted(questionClass), UnitOrigin.DEFAULT);
+    }
+
+    private static String unknownWord(QuestionClassRegistry registry) {
+        return Stream.generate(() -> Generators.letterStrings(1, 8).next().toLowerCase(Locale.ROOT))
+                .filter(word -> registry.find(word).isEmpty())
+                .filter(word -> QuestionRecord.fromWireName(QuestionRecord.QuestionClass.class, word).isEmpty())
+                .filter(word -> !"init".equals(word))
+                .findFirst().orElseThrow();
     }
 
     @Test

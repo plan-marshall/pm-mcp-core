@@ -538,7 +538,8 @@ public final class LessonStore {
      *
      * @param transaction an open transaction of the lesson store
      * @param lessonId    the lesson
-     * @param planId      the plan that landed its changes
+     * @param planId      the plan that landed its changes, or the handed-back plan whose pull request was observed
+     *                    merged
      * @param now         the instant of the retirement
      * @return the retirement, or {@link LessonResolution.Unavailable}
      * @throws IllegalArgumentException if the transaction belongs to another scope
@@ -581,7 +582,10 @@ public final class LessonStore {
         return new LessonResolution.Retired(lessonId, lesson);
     }
 
-    /** The reason recorded by the end of a claim, whose verdict is the plan's landing. */
+    /**
+     * The reason recorded by the end of a claim, whose verdict is the plan's landing: the plan that landed its changes,
+     * or the handed-back plan whose pull request was observed merged.
+     */
     static final String END_OF_CLAIM_REASON = "the plan landed its changes";
 
     // ---------------------------------------------------------------- helpers

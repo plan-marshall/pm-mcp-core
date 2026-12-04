@@ -419,6 +419,31 @@ class LessonClaimTest {
         }
 
         @Test
+        @DisplayName("an unclaimed lesson ended in a transaction is retired applied and the file reads it back")
+        void unclaimedInTransaction() {
+            create();
+
+            var outcome = inTransaction(write -> store.endClaimApplied(write, LESSON_ID, planA, NOW));
+
+            var retired = assertInstanceOf(LessonResolution.Retired.class, outcome,
+                    "an unclaimed lesson ends with a retirement");
+            var read = readFound();
+            var retirement = retired.lesson().frontMatter().retired();
+            assertAll("the unclaimed end is persisted",
+                    () -> assertEquals(Verdict.APPLIED, retirement.verdict(), "the verdict is applied"),
+                    () -> assertEquals(planA, retirement.by(), "the plan is the author"),
+                    () -> assertEquals(LessonStore.END_OF_CLAIM_REASON, retirement.reason(),
+                            "the reason states the landing"),
+                    () -> assertEquals(Status.RETIRED, read.frontMatter().status(), "the persisted file is retired"),
+                    () -> assertEquals(Verdict.APPLIED, read.frontMatter().retired().verdict(),
+                            "the file carries the applied verdict"),
+                    () -> assertEquals(planA, read.frontMatter().retired().by(), "the file names the plan"),
+                    () -> assertEquals(LessonStore.END_OF_CLAIM_REASON, read.frontMatter().retired().reason(),
+                            "the file carries the end-of-claim reason"),
+                    () -> assertNull(read.frontMatter().claim(), "the file carries no claim"));
+        }
+
+        @Test
         @DisplayName("of a lesson another plan retired is refused and reports the state")
         void retiredByAnother() {
             create();

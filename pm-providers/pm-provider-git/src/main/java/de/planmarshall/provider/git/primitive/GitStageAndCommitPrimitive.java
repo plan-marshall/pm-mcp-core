@@ -71,12 +71,15 @@ import de.planmarshall.provider.git.primitive.StagingSets.StagingSet;
  * detail with the checkout's absolute root made repository-relative, or the code of the git outcome where the contract
  * states no detail or a detail that still names an absolute path: no absolute path of the server behind an introducer
  * reaches a fact, while a path glued behind a path-name character stays as the text states it. A separator immediately
- * after a supplementary-plane letter or digit is read as absolute because the one-unit lookbehind cannot consume the
+ * after a supplementary-plane letter or number is read as absolute because the one-unit lookbehind cannot consume the
  * surrogate pair, so any segment that ENDS in such a character becomes the code — not only a segment that is the
  * character alone. A longer segment that starts with one keeps its name when it ends in a BMP path-name character,
- * unless it is a closing bracket that no path-name character precedes and that is followed by at least two more
- * segments: such a bracket is read as an introducer and the name becomes the code. These are the residuals
- * {@code modelDetail} names.
+ * unless it is a closing bracket that no path-name character the one-unit lookbehind can see precedes and that is
+ * followed by a separator, a segment that carries no white space, {@code )}, quote or {@code /}, another separator and a
+ * run that carries no white space, {@code )} or quote ({@code ]/a/} matches, {@code ]/a} and {@code ]/a)/b} do not): such a bracket is
+ * read as an introducer and the name becomes the code. The kept name also depends on {@code Path.of(detail)} not
+ * throwing: under a file-name encoding that cannot represent the text ({@code sun.jnu.encoding}) the code answers
+ * instead. These are the residuals {@code modelDetail} names.
  * Hooks run only in the CLI variant, so only its hook refusal returns {@code hook_failed}; the native variant never does.
  * A {@code committed} result also carries the provenance of the resolved trailer as the fact
  * {@value #TRAILER_SOURCE_FACT}, for the commit's audit record; no other outcome carries it.
@@ -343,13 +346,16 @@ public final class GitStageAndCommitPrimitive
      * path-name character here: these are the pattern's stated residual cost. The same reading refuses a relative name
      * whose segment ends in a character that is no path-name character — an opening brace, a backslash, a combining
      * mark, a symbol such as {@code +} or {@code $}, or an emoji — because its separator is then read as absolute. A
-     * supplementary-plane letter or digit is not seen by the lookbehind either: its one-unit character class cannot
+     * supplementary-plane letter or number is not seen by the lookbehind either: its one-unit character class cannot
      * consume the surrogate pair, so a separator immediately after such a character is read as absolute and any segment
      * that ENDS in one becomes the code — a segment that is the character alone as much as a longer segment whose last
      * character is supplementary. A longer segment that starts with a supplementary letter keeps its name when it ends
-     * in a BMP path-name character, unless it is a closing bracket that no path-name character precedes and that is
-     * followed by at least two more segments: such a bracket is read as an introducer by the bracket rule and the name
-     * becomes the code, as {@code ]/a/b} shows.
+     * in a BMP path-name character, unless it is a closing bracket that no path-name character the one-unit lookbehind
+     * can see precedes and that is followed by a separator, a segment that carries no white space, {@code )}, quote or
+     * {@code /}, another separator and a run that carries no white space, {@code )} or quote ({@code ]/a/} matches,
+     * {@code ]/a} and {@code ]/a)/b} do not): such a bracket is read as an introducer by the bracket rule and the name becomes the
+     * code, as {@code ]/a/b} shows. The kept name also depends on {@code Path.of(detail)} not throwing: under a file-name
+     * encoding that cannot represent the text ({@code sun.jnu.encoding}) the code answers instead.
      */
     static String modelDetail(GitOutcome outcome, @Nullable String detail, Path worktree) {
         if (detail == null || detail.isBlank()) {

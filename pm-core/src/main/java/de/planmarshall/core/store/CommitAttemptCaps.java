@@ -21,16 +21,19 @@ import org.jspecify.annotations.Nullable;
  * Two caps bound the loop and are counted independently: the {@link ChangeSet change-set cap} counts the failed
  * commit attempts of one identical staged change set — the staged tree id and the message — and resets when either
  * half changes; the {@link Frame frame cap} counts the {@code git.commit-fix} tasks of one call frame and resets by a
- * new call. Whichever is spent first ends the loop, so a fix that changes the staged tree resets the change-set
- * counter without keeping the loop alive (PM-WATCH-DSL-28).
+ * new call. A cap is spent, not ending: under the caller's rule nothing ends until the caller reads the predicates after
+ * a {@code hook_failed} outcome, and it then ends the loop on their disjunction, so a fix that changes the staged tree
+ * resets the change-set counter and the frame counter, read at the same event, is what can still end the loop
+ * (PM-WATCH-DSL-28). The commit attempt after the third {@code git.commit-fix} task runs — the frame cap is read only at
+ * the {@code hook_failed} event of a commit attempt — and no fourth fix task is taken.
  * <p>
  * The value carries no combined predicate, so the caller's rule is stated here instead of being enforced: after a
  * {@code hook_failed} outcome of {@code git.stage-and-commit} a caller reads both predicates,
  * {@link #changeSetSpent()} and {@link #frameSpent()}, and writes their disjunction
  * {@code changeSetSpent() || frameSpent()} as the {@code attempts_exhausted} outcome of the state. The change-set cap is
- * counted at a failed commit attempt, the frame cap at a {@code git.commit-fix} task; counting a {@code git.commit-fix}
- * task reads nothing, and both predicates are read only after a {@code hook_failed} outcome, the event the caller's rule
- * reads them at. The rule is stated, not enforced: the state catalogue's {@code git.stage-and-commit} row is the
+ * counted at a failed commit attempt and then read at that same {@code hook_failed} event (count, then read); the frame
+ * cap is counted at a {@code git.commit-fix} task and read at the next {@code hook_failed}, counting a fix task reading
+ * nothing. The rule is stated, not enforced: the state catalogue's {@code git.stage-and-commit} row is the
  * specification, and {@code CommitAttemptCounterTest.Hazard} pins each arm of the disjunction one at a time, not
  * the disjunction or the read after {@code hook_failed}.
  * <p>

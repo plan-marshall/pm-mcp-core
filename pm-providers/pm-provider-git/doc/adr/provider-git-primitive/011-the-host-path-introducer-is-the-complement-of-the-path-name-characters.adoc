@@ -7,7 +7,8 @@ Accepted
 
 == Date
 
-2026-11-24
+2026-11-24; amended 2026-12-04 (PLAN-V2-262: the closing-bracket sentence names the one-unit lookbehind, the bracket
+pattern's boundary is stated, "letter or number" replaces "letter or digit", and the `Path.of` dependency is stated).
 
 == Context
 
@@ -41,16 +42,20 @@ script, `.`, `_`, `-` and the closing brackets `]`, `}`, `)` — and `HOST_PREFI
   multi-segment host path glued behind one (`-/srv/git/worktrees/plan`, `1/srv/git/worktrees/plan`,
   `(x)/srv/git/worktrees/plan`) reaches the fact as well — and a name whose segment ends in `+`, `@` or `~`
   (`c++/src/main.cpp`), or in any other character that is no path-name character (`{`, `\`, a combining mark, a symbol,
-  an emoji), becomes the code. A separator immediately after a supplementary-plane letter or digit is read as absolute
+  an emoji), becomes the code. A separator immediately after a supplementary-plane letter or number is read as absolute
   too: the character class of the one-unit lookbehind cannot consume the surrogate pair, so the supplementary character
   is no name character there, and any segment that ENDS in one becomes the code — a segment that is the character alone
   as much as a longer segment whose last character is supplementary. A longer segment that starts with a supplementary
   letter keeps its name when it ends in a BMP name character, unless that character is a closing bracket that no
-  path-name character precedes and that is followed by at least two more segments: `refused 𐐀]/a/b` becomes the code,
+  path-name character the one-unit lookbehind can see precedes and that is followed by a separator, a segment that
+  carries no white space, `)`, quote or `/`, another separator and a run that carries no white space, `)` or quote
+  (`]/a/` matches, `]/a` and `]/a)/b` do not, so such a name stays as stated): `refused 𐐀]/a/b` becomes the code,
   because the supplementary letter is no path-name character to the one-unit lookbehind, while `refused 𐐀dir]/a/b`
-  stays as stated. Nothing
-  distinguishes these shapes from a host path, so the residual is pinned by cases rather than closed:
-  `gluedHostPathStaysAsStated` states the shapes that pass and the refusal cases state the names that do not.
+  stays as stated. The kept name also depends
+  on `Path.of(detail)` not throwing: under a file-name encoding that cannot represent the text (`sun.jnu.encoding`) the
+  code answers instead. Nothing distinguishes these shapes from a host path, so the residual is pinned by cases rather
+  than closed: `gluedHostPathStaysAsStated` states the shapes that pass and the refusal cases state the names that do
+  not.
 
 == Alternatives Considered
 
@@ -74,10 +79,11 @@ script, `.`, `_`, `-` and the closing brackets `]`, `}`, `)` — and `HOST_PREFI
   character (a multi-segment host path, a drive path or a UNC path among them), a single-segment fragment after a stray
   closing bracket, and a name whose segment ends in `+`, `@` or `~`. `relativeNameWithASupplementaryLetterIsACode` pins
   the leak the one-unit lookbehind leaves for a segment that is the letter alone,
-  `relativeNameEndingInASupplementaryLetterIsACode` that any segment ending in a supplementary letter or digit leaks,
-  `longerNameStartingWithASupplementaryLetterIsKept` that a longer segment starting with one and ending in a BMP name
-  character keeps its name, and `closingBracketAfterASupplementaryLetterIsACode` that a closing bracket followed by two
-  more segments is read as an introducer.
+  `relativeNameEndingInASupplementaryLetterIsACode` that any segment ending in a supplementary letter or number leaks,
+  `longerNameEndingInABmpNameCharacterIsKept` that a longer segment starting with one and ending in a BMP name character
+  keeps its name, `closingBracketAfterASupplementaryLetterIsACode` that a closing bracket followed by a full bracket path
+  is read as an introducer, and `bracketWithOneSegmentBehindASupplementaryLetterIsKept` that the bracket pattern's
+  boundary holds: one segment after the bracket (`]/a`) is no bracket path and the name stays as stated.
 
 == Source
 
