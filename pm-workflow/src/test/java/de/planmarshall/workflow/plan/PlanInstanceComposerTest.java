@@ -121,6 +121,12 @@ class PlanInstanceComposerTest {
                 "the asking call site composes as a call state").subWorkflowId();
     }
 
+    private static String landingCallee(PlanInstance instance) {
+        return assertInstanceOf(StateBehavior.SubWorkflowCall.class,
+                instance.unit().states().get(PlanFixtures.LANDING_SITE).behavior(),
+                "the landing call site composes as a call state").subWorkflowId();
+    }
+
     private static PrunedElement planDefault(String variant, String sourceFact) {
         return new PrunedElement(Kind.CALL, ASK_SITE + "/" + variant, PruneReason.PLAN_DEFAULT, sourceFact);
     }
@@ -1835,6 +1841,23 @@ class PlanInstanceComposerTest {
             var actual = PlanInstanceComposer.LANDING_IMMUNE;
 
             assertEquals(expected, actual, "the immune set is the recorded decision");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(value = CompositionEvent.class, names = {"OUTLINE", "REALIZED"})
+        @DisplayName("outline and realized keep the landing variant the previous version binds")
+        void landingImmuneKeepsTheAdmittedVariant(CompositionEvent event) {
+            var admitted = composed(PlanFixtures.landingComposer().compose(PlanFixtures.landingRequest(
+                    CompositionEvent.START,
+                    facts().axis(PlanFacts.Axis.LANDING, PlanFacts.Level.PLAN, "landing.pull-request").build(),
+                    null, AT_START)));
+
+            var next = composed(PlanFixtures.landingComposer().compose(PlanFixtures.landingRequest(event,
+                    facts().axis(PlanFacts.Axis.LANDING, PlanFacts.Level.PLAN, "landing.main").build(),
+                    admitted, AT_START), new LandingVariantValidation.Project(false, true)));
+
+            assertEquals("landing.pull-request", landingCallee(next),
+                    "the admitted variant is kept, not the facts' one");
         }
     }
 
