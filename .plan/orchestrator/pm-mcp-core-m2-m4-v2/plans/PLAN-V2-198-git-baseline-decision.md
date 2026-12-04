@@ -64,17 +64,17 @@ This plan puts the choice to the operator, records it in an ADR first, and then 
 ## Claim Labels
 
 - OBSERVED: `GitMetadataGuard` stores baselines in `ConcurrentHashMap<Path, SortedMap<String, String>>`. `record` uses `putIfAbsent`, `rebaseline` uses `put`, and `verify` answers `Unchanged` when no baseline exists. Read at 3ba79c4f.
-  - verdict: corroborated | checked_at: 515630b4cb6ec3baf5bdd3aa73b9f6f47bd6c5e2 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: GitMetadataGuard.java:41 baselines ConcurrentHashMap<Path,SortedMap<String,String>>; record uses putIfAbsent :73; rebaseline uses put :105; verify returns Unchanged without a baseline :91.
+  - verdict: corroborated | checked_at: c5f1627a51691cab784f3db5cd629b7216deb7ae | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: GitMetadataGuard.java:41 ConcurrentHashMap; record putIfAbsent :73; rebaseline put :105; verify Unchanged without a baseline :91; withheld set :49
 - OBSERVED: callers in `SubprocessJobRunner` at `:560` (verify before a git job), `:1047` (record at spawn), `:1674` (verify after the fate).
-  - verdict: corroborated | checked_at: 515630b4cb6ec3baf5bdd3aa73b9f6f47bd6c5e2 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: SubprocessJobRunner.java calls the guard at :563 (verify before a git job), :1058 (record at spawn), :1702 (verify after the fate); the claimed :560, :1047, :1674 have drifted.
+  - verdict: corroborated | checked_at: c5f1627a51691cab784f3db5cd629b7216deb7ae | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Callers SubprocessJobRunner.java:564 verify, :1060 record, :1704 verify after the fate; constructor default :404
 - OBSERVED: ADR `runtime-job/019` at main names option C (a file below the project's store) and says "the guard's interface is the seam: a later plan changes only its storage". It also says "accepted because the recovery ends such a worker".
-  - verdict: contradicted | checked_at: 515630b4cb6ec3baf5bdd3aa73b9f6f47bd6c5e2 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: ADR runtime-job/019:54-56 still names option C and "the guard's interface is the seam", but "accepted because the recovery ends such a worker" is gone; :52-53 now says it "does not revert what that worker wrote". Absorbed in Re-Ground Records.
+  - verdict: contradicted | checked_at: c5f1627a51691cab784f3db5cd629b7216deb7ae | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: ADR runtime-job/019:54-56 still names option C; the accepted-because-recovery-ends phrase is gone, :53 and :67 reworded by #567; restated in the record of 2026-12-04
 - HYPOTHESIS: on the 162 branch the same ADR and the guard Javadoc are reworded to say that ending the worker does not revert its writes. Confirm at `GitMetadataGuard.java` and the ADR once #567 merged.
-  - verdict: corroborated | checked_at: 515630b4cb6ec3baf5bdd3aa73b9f6f47bd6c5e2 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: GitMetadataGuard.java:28-29 Javadoc says ending the running worker does not revert what that worker wrote; ADR 019:52-53 and the Consequences section say the same.
+  - verdict: corroborated | checked_at: c5f1627a51691cab784f3db5cd629b7216deb7ae | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: GitMetadataGuard.java:28-29 Javadoc and ADR 019 :52-53,:67 say ending the running worker does not revert what it wrote
 - HYPOTHESIS: option 1 needs a project-store entry (`ProjectStore`), a schema and codec in `pm-core`, and a parity test. Confirm at `pm-core/src/main/java/de/planmarshall/core/store/ProjectStore.java`.
-  - verdict: corroborated | checked_at: 515630b4cb6ec3baf5bdd3aa73b9f6f47bd6c5e2 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: pm-core store/ProjectStore.java exists; the sibling store pattern is JobRecordCodec.java, job-record.schema.json and JobRecordSchemaParityTest.java.
+  - verdict: corroborated | checked_at: c5f1627a51691cab784f3db5cd629b7216deb7ae | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: pm-core store/ProjectStore.java exists beside JobRecordCodec.java, job-record.schema.json and JobRecordSchemaParityTest.java; content not read
 - Verify-first clause: the outline reads `SubprocessJobRunner` callers at the head. A caller added since may change which option is cheap.
-  - verdict: unverifiable | checked_at: 515630b4cb6ec3baf5bdd3aa73b9f6f47bd6c5e2 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Process instruction (future tense); current callers are SubprocessJobRunner.java:563, :1058, :1702, and the constructor at :403 defaults the guard to new GitMetadataGuard().
+  - verdict: unverifiable | checked_at: c5f1627a51691cab784f3db5cd629b7216deb7ae | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Process instruction for the outline; callers SubprocessJobRunner.java:564,:1060,:1704, default :404
 
 ## Expected Surface
 
@@ -123,3 +123,10 @@ Read by read-only leaves (R21) from the head; each contradicted claim is absorbe
 Read by a read-only leaf (R21) from the head; each contradicted claim above is absorbed here (`rescoped: yes`); the claim bullets are not rewritten. Where a claim above and this record disagree, the record is what is true at the head.
 
 - Claim 2: ADR runtime-job/019 at the head still names option C (a file below the project's store) and says the guard's interface is the seam where a later plan changes only its storage (:54-56), but it no longer says accepted because the recovery ends such a worker; #567 (90505ad2) reworded it to: ending the worker does not revert what that worker wrote, so the next spawn baselines whatever the tree then holds (:52-53, :67; Javadoc GitMetadataGuard.java:28-31). The claim 3 hypothesis is therefore already true at main; callers are :563, :1058, :1702.
+
+
+
+## Re-Ground Record of 2026-12-04 (cleanup, sixty-fourth run, at `c5f1627a5`, BINDING over any contradicting older text of this spec)
+
+One claim was contradicted by the head and the deliverable does not change: ADR `runtime-job/019:54-56` still names option C and says "the guard's interface is the seam", but the phrase "accepted because the recovery ends such a worker" is gone: `:53` and `:67` now say ending the worker does not revert its writes (reworded by #567). `GitMetadataGuard` now has a withheld set (`:49`): `record` and `verify` return `Changed(unreadable)` for a withheld project. The callers are at `SubprocessJobRunner.java:564`, `:1060` and `:1704`; the constructor default is `:404`.
+
