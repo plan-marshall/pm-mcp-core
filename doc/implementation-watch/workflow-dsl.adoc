@@ -781,6 +781,25 @@ is not in this repository: the assembly tests it, and `CommitPathRefusals` refus
 Source:: landing of `PLAN-V2-169` (`git-commit-primitives-closeout`), carried items 90a and 90d; `PLAN-V2-172`
 deliverable 1.
 
+[#PM-WATCH-DSL-52]
+=== PM-WATCH-DSL-52: The assembly binds the landing subject and stops passing `prTitle`
+
+Anchor:: link:../specification/workflow-dsl/06-reusable-sub-workflows.adoc#_six_stage_execution_contract_of_git_commit_and_push[Workflow DSL § Six-Stage Execution Contract] (Stage 3),
+link:../specification/phase-workflows/06-finalize-re-entry-and-merge.adoc#landing-variants[Phase Workflows § Landing Variants],
+owner-register E32 of `plan-marshall-mcp`
+Hazard:: `finalize.land-main` reads the bound `message` (`slot.landing_message`) and the optional `body`, never a
+pull-request title (PLAN-V2-207,
+link:../../pm-providers/pm-provider-git/doc/adr/provider-git-primitive/013-the-landing-subject-is-the-bound-message.adoc[ADR
+provider-git-primitive 013]). The assembly `plan-marshall-mcp` still binds `prTitle` for the landing until it is changed:
+an assembly built against the `SNAPSHOT` that carries #688 with `prTitle` does not compile, and until the binding lands a
+`landing.main` run falls to `needs_interactive`, because no subject is bound.
+Guard:: Owed to the assembly, owner-register E32: bind `message = slot.landing_message` (and the optional `body`) for
+`finalize.land-main` and stop passing `prTitle` before or with the `SNAPSHOT` that carries #688; the assembly's call-site
+test then compiles and a `landing.main` run resolves a subject. This repository's half is pinned by
+`GitResolveMessagePrimitiveCallSiteTest` (the bound subject and body, the absent subject to `needs_interactive`).
+Source:: work package `PLAN-V2-262` of the epic `pm-mcp-core-m2-m4-v2`, deliverable 8(a); `PLAN-V2-207` (pull request
+#688); owner-register E32.
+
 == Positioned Layout
 
 [#PM-WATCH-DSL-37]
