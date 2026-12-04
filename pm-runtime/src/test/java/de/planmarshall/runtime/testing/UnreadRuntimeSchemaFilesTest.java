@@ -19,6 +19,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.nio.charset.MalformedInputException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -45,17 +46,21 @@ import de.planmarshall.core.SchemaResource;
  * {@code $id} is an {@code https} URI that no other schema file of the module repeats, the top-level object is closed,
  * and {@code format_version} is the constant {@code 1} wherever the file declares it.
  * <p>
- * The table is derived rather than copied: the schema files under {@code src/main/resources} minus the files a parity
- * test reads must equal the table's keys, and a file's name may occur in no other test class except the deviation pin
- * of the credential file under {@code credentials}. A plan that builds a reader therefore moves its file out of the
- * table, and a new schema file that nothing reads cannot go unlisted. A matched control runs the same checks over
- * deliberately broken documents, so a check that stopped reporting cannot pass as a green run.
+ * The table is derived rather than copied: the {@code *.schema.json} files below {@code src/main/resources} of
+ * {@code pm-runtime} minus the files a parity test reads must equal the table's keys, and a file's name may occur in no
+ * other {@code src/test/java} source and in no {@code src/test/resources} file except the deviation pin of the credential
+ * file under {@code credentials}. A plan that builds a reader therefore moves its file out of the table, and a new schema
+ * file that nothing reads cannot go unlisted. The naming guard matches the bare file name as a substring: a text block in
+ * a {@code .java} source is scanned because the whole file text is read, and a name assembled at run time from pieces is
+ * out of its reach. A matched control runs the same checks over deliberately broken documents, so a check that stopped
+ * reporting cannot pass as a green run.
  */
 @DisplayName("The unread runtime schema files are well-formed")
 class UnreadRuntimeSchemaFilesTest {
 
     private static final Path RESOURCES = Path.of("src/main/resources");
     private static final Path TEST_SOURCES = Path.of("src/test/java");
+    private static final Path TEST_RESOURCES = Path.of("src/test/resources");
     private static final String BASE = "de/planmarshall/runtime";
 
     /** The schema files a parity test reads; they are not cases of this class. */
@@ -69,7 +74,7 @@ class UnreadRuntimeSchemaFilesTest {
     /**
      * The test classes that may name an unread schema file, as paths below {@code src/test/java}: this class lists
      * every file, and the deviation pin names its own file to assert the difference between the file store and the
-     * schema. Both are no reader, so a parity test built by a later plan still moves its file out of the table.
+     * schema. Both are no parity test, so a parity test built by a later plan still moves its file out of the table.
      */
     private static final Set<String> NAMING_ALLOWED = Set.of(
             BASE + "/testing/UnreadRuntimeSchemaFilesTest.java",
@@ -200,7 +205,7 @@ class UnreadRuntimeSchemaFilesTest {
     }
 
     @Test
-    @DisplayName("every tested file is named by another test class")
+    @DisplayName("every tested file is named by another test source")
     void testedFilesAreReadByAnotherTestClass() throws Exception {
         var sources = testSources();
 
@@ -208,11 +213,11 @@ class UnreadRuntimeSchemaFilesTest {
                 .filter(resource -> !occursIn(sources, fileName(resource)))
                 .collect(toCollection(TreeSet::new));
 
-        assertEquals(Set.of(), missing, "each tested file should occur in a test class");
+        assertEquals(Set.of(), missing, "each tested file should occur in a test source");
     }
 
     @Test
-    @DisplayName("no unread file is named by any other test class")
+    @DisplayName("no unread file is named by any other test source")
     void unreadFilesAreNamedByNoTestClass() throws Exception {
         var sources = testSources();
 
@@ -220,7 +225,7 @@ class UnreadRuntimeSchemaFilesTest {
                 .filter(resource -> occursIn(sources, fileName(resource)))
                 .collect(toCollection(TreeSet::new));
 
-        assertEquals(Set.of(), named, "an unread file should occur in no other test class");
+        assertEquals(Set.of(), named, "an unread file should occur in no other source");
     }
 
     @Test
@@ -242,6 +247,11 @@ class UnreadRuntimeSchemaFilesTest {
                 + "\"properties\": {\"item\": {\"$ref\": \"#/$defs/item/\"}}}";
         var validId = "{\"$id\": \"https://cuioss.de/plan-marshall-mcp/schemas/example.json\"}";
         var brokenId = "{\"$id\": \"https://cuioss.de/a b\"}";
+        // Contract documents of the matched control: the four inputs that falsify one check each
+        var plainHttpId = "{\"$id\": \"http://cuioss.de/plan-marshall-mcp/schemas/example.json\"}";
+        var hostlessId = "{\"$id\": \"https:opaque\"}";
+        var noId = "{}";
+        var requiredlessFormatVersion = "{\"properties\": {\"format_version\": {\"const\": 1}}}";
 
         assertAll("the matched control",
                 () -> assertEquals(List.of(),
@@ -272,6 +282,18 @@ class UnreadRuntimeSchemaFilesTest {
                 () -> assertEquals(1,
                         idViolations(SchemaResource.object(SchemaResource.parse(brokenId))).size(),
                         "an id that is no URI should be reported"),
+                () -> assertEquals(1,
+                        idViolations(SchemaResource.object(SchemaResource.parse(plainHttpId))).size(),
+                        "an id that is not https should be reported"),
+                () -> assertEquals(1,
+                        idViolations(SchemaResource.object(SchemaResource.parse(hostlessId))).size(),
+                        "an id without a host should be reported"),
+                () -> assertEquals(1,
+                        idViolations(SchemaResource.object(SchemaResource.parse(noId))).size(),
+                        "an absent id should be reported"),
+                () -> assertEquals(List.of("#/required"),
+                        formatVersionViolations(SchemaResource.object(SchemaResource.parse(requiredlessFormatVersion))),
+                        "the top-level required omits format_version"),
                 () -> assertEquals(1,
                         formatVersionViolations(SchemaResource.object(SchemaResource.parse(otherFormatVersion))).size(),
                         "another constant should be reported"),
@@ -440,15 +462,32 @@ class UnreadRuntimeSchemaFilesTest {
     }
 
     private static List<String> testSources() throws IOException {
+        var sources = new ArrayList<String>();
         try (var files = Files.walk(TEST_SOURCES)) {
-            var sources = new ArrayList<String>();
             for (var file : files.filter(Files::isRegularFile).toList()) {
                 var path = TEST_SOURCES.relativize(file).toString().replace('\\', '/');
                 if (path.endsWith(".java") && !NAMING_ALLOWED.contains(path)) {
                     sources.add(Files.readString(file));
                 }
             }
-            return sources;
+        }
+        try (var files = Files.walk(TEST_RESOURCES)) {
+            for (var file : files.filter(Files::isRegularFile).toList()) {
+                var text = textOrNull(file);
+                if (text != null) {
+                    sources.add(text);
+                }
+            }
+        }
+        return sources;
+    }
+
+    /** @return the file's text, or {@code null} for a binary file, which carries no name a guard could read */
+    private static String textOrNull(Path file) throws IOException {
+        try {
+            return Files.readString(file);
+        } catch (MalformedInputException _) {
+            return null;
         }
     }
 

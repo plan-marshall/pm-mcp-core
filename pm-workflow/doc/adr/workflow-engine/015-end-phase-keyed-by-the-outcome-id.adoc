@@ -36,9 +36,15 @@ and tells them apart by the outcome. The operator decided on 2026-11-09 that the
 
 == Consequences
 
-A plan that ends `handed_back` or `returned` records the phase `completed`; only the abort records `aborted`. A
-consumer that read `aborted` for a handed-back or returned plan, such as the assembly `pm-mcp-server`, is checked
-against the deployed `SNAPSHOT`. Nothing is released, so no stored status is migrated (R13).
+A plan that ends `handed_back` or `returned` records the phase `completed`; only the abort records `aborted`. The rule
+is the outcome id's, so every abort-like terminal whose unit declares another id ends `completed` as well: the entry
+states `start.abandoned` and `start.refused` (`terminal abandoned failure` and `terminal refused failure`, State
+Catalogue § Entries) and the project onboarding's `abandoned` end are the ones the product's units name. Nothing pins
+those ids: `WorkflowValidator` pins the declarer's id only for the abort terminals `plan.aborted` and `epic.aborted`.
+No unit of this repository persists an entry's end phase — `start.abandoned` and `start.refused` delete the entry in
+the transaction that enters them — and the product's units are the assembly's (`plan-marshall-mcp`), whose consumer is
+checked against the deployed `SNAPSHOT`. A consumer that read `aborted` for a handed-back or returned plan, such as the
+assembly `pm-mcp-server`, is checked the same way. Nothing is released, so no stored status is migrated (R13).
 
 == Source
 

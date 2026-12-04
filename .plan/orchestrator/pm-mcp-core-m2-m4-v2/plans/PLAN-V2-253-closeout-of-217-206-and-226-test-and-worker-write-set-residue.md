@@ -46,7 +46,7 @@ All references are read at `d78e883b` (`origin/main` after #703) and re-read at 
 
 Part B (deliverables 5 to 7): All references are read at `9f26cdea` (`origin/main` after #710) and re-read at the head of `main` before editing; drop what a merge since then settled (PLAN-V2-245 and 246 edit `pm-runtime/start`, `StalledScopeDetector` among them) and name the commit.
 
-Part B (deliverables 8 to 10): All references are read at `de590ba5` (`origin/main` after #707) and re-read at the head of `main` before editing; drop what a merge since then settled (PLAN-V2-252 and 246 also edit `pm-runtime/job` and `start` and are staged) and name the commit.
+Part B (deliverables 8 to 10): All references are read at `de590ba5` (`origin/main` after #707) and re-read at the head of `main` before editing; drop what a merge since then settled (PLAN-V2-260 also edits `pm-runtime/job` and `start` and are staged) and name the commit.
 
 1. **The pinned and unpinned refusals (D6 of PLAN-V2-217).** (a) `RunningJob(latest)` exists (`SubprocessJobRunner.java:1910`, `Objects.requireNonNull(latest, "latest")`) and is pinned since PLAN-V2-158 B by `SubprocessJobRunnerTest.refusesMissingRecord` (`:1790`): run the scratch mutation that removes the `requireNonNull`, record the failing run (a log id) and say in the landing message that the lane's "does not exist" was a search of `pm-core` and `pm-workflow` only. (b) The `OutlineCodec` document-level undeclared-member refusal (`pm-core/src/main/java/de/planmarshall/core/store/OutlineCodec.java`) and the `RoleAssignmentValue` model-length refusal (`pm-core/src/main/java/de/planmarshall/core/config/RoleAssignmentValue.java`): read both at the head, run the mutation that removes each refusal over the `pm-core` suite (the lane says both passed), and add the test that fails on it, asserting the reason and not only the type. (c) `DerivedFactStoreLockTest` `planLockAndConcurrentRefresh` (the `LOCK_ORDER_VIOLATION` half): run once with the lock order broken so the run fails at the assertion and not at the leaf's own lock acquisition, record the failing run; if the assertion cannot be reached by that mutation, say why in the landing message and pin the violation by a cell that can. (d) `LockHolderProcess.modeOf` is pinned (`FileLockManagerTwoProcessIT.java:378-389`) but `main()` is not and the cell runs only under `-Pintegration-tests`: a cell of the default `verify` pins `modeOf` (the helper is package-private in the test tree), and the IT keeps the process-level case.
    - Skills: pm-dev-java:junit-core, pm-dev-java:java-core
@@ -88,6 +88,10 @@ Part B (deliverables 8 to 10): All references are read at `de590ba5` (`origin/ma
    - Skills: pm-dev-java:java-core, pm-dev-java:junit-core
    - Persona: implementer
 
+11. **The field draws the sweep of PLAN-V2-250 missed, and the one control row it lacks.** (a) Four instance-field draws that a single-line sweep cannot see, each re-read at the head: `pm-runtime/src/test/java/de/planmarshall/runtime/config/VerificationResultTest.java:34-35` (the `at` instant, a class with `@EnableGeneratorController`; PLAN-V2-250's spec cited `VerificationResultTest:34-35` under `pm-workflow`, whose `static final LOCATION` it converted instead), `pm-core/src/test/java/de/planmarshall/core/store/PlanOverridesCodecTest.java:59-60` (`updatedAt`, a two-line initializer), `pm-core/src/test/java/de/planmarshall/core/store/LeaseCodecTest.java:431-433` (the `holder` and `project` of the `@Nested` class `Records`, built at nested-instance construction before the controller's callbacks) and `pm-core/src/test/java/de/planmarshall/core/role/qualification/QualificationFixtures.java:115,117` (`Item.commit` and `Item.denominator`, a fixture with no controller of its own: move them into the consumer's body or `@BeforeEach`, or state in one line why they stay). Each is moved into the test body or `@BeforeEach`, or carries the one-line reason the two fixtures of PLAN-V2-250 carry; the sweep is run again with a pattern that sees multi-line initializers and nested classes (`rg -U --pcre2`, or a brace-depth scan), its command and output named in the landing message. The `static final` population (292 lines in 70 files in `pm-core`, 33 in 16 files in `pm-workflow`) stays out: the operator selected the per-test instance-field scope for PLAN-V2-250. (b) `UnreadRuntimeSchemaFilesTest` (`:367`): one matched-control row whose top-level `required` is a list that lacks `format_version`, failed by a scratch mutation of `!required.contains("format_version")` to a bare `instanceof List` check (reported by log id, never committed).
+   - Skills: pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: module-tester
+
 **Done when:**
 - Deliverables 1 to 4 hold at the head of `main`; the answer to question 1 is recorded in the landing message and the pull request.
 - Every new or changed test of 1(a), 1(b), 1(c), 2(b), 3(a), 3(c), 3(e), 3(f) and 3(g) fails on the scratch mutation it names (a log id each); a mutation that does not fail its test is reported.
@@ -101,6 +105,7 @@ Part B (deliverables 8 to 10): All references are read at `de590ba5` (`origin/ma
 - Every one of the 24 private-constructor classes of `pm-runtime/src/test` is either `@UtilityClass` or named with its reason in the landing message.
 - Build: `verify -Ppre-commit` (rewrites reviewed and committed; a rewrite of a file that is not this plan's goes in its own commit), `verify -pl pm-runtime -am`, each with a log id, targeted `-Dtest` where a full verify exceeds the host's budget.
 - Deliverables 8 to 10 hold at the head of `main`; the answer to question 3 is recorded in the landing message and the pull request.
+- Deliverable 11 holds at the head of `main`: the rescan with the multi-line pattern names no instance-field draw in a class that carries the controller other than the documented fixtures (its output in the landing message), and the new control row fails under its mutation.
 - A repeat of the sweep of 8(a) at the end finds no sentence that gives the main checkout to no worker, or the system temporary directory to every job, without its exception; the patterns and the hit count are recorded with an outcome per hit.
 - Every new or changed test of 9(a), 9(b), 9(c), 9(d) where it is changed, and 3 fails on the scratch mutation it names (a log id each); a mutation that does not fail its test is reported.
 - No sentence of a changed Javadoc, ADR, guide or specification is stronger than the code or the test it names.
@@ -200,13 +205,13 @@ All lines read at `origin/main` `de590ba5` on 2026-12-03 (the leaf's reading; th
 **Part B (from PLAN-V2-249).**
 
 - Depends on: none (PLAN-V2-206 is merged, #710).
-- Overlaps with: the gate decides against the in-flight plans at emit. `StalledScopeDetector` is named by the closeout PLAN-V2-246 (stall clocks) and `CLAUDE.md` by PLAN-V2-248; whichever merges second re-reads its lines.
+- Overlaps with: the gate decides against the in-flight plans at emit. `StalledScopeDetector` is named by the closeout PLAN-V2-260 (stall clocks) and `CLAUDE.md` by PLAN-V2-248; whichever merges second re-reads its lines.
 - Adjacent to: PLAN-V2-125 and PLAN-V2-126 (convert the remaining hand-written doubles), Part A of this plan (the test residue of 217).
 
 **Part B (from PLAN-V2-247).**
 
 - Depends on: none (PLAN-V2-226 is merged, #707).
-- Overlaps with: the gate decides against the in-flight plans at emit. `SubprocessJobRunner` is also edited by the closeouts PLAN-V2-252 (slot release) and PLAN-V2-246 (stall clocks); whichever merges second re-reads its lines.
+- Overlaps with: the gate decides against the in-flight plans at emit. `SubprocessJobRunner` is also edited by the closeout PLAN-V2-260 (slot release, stall clocks); whichever merges second re-reads its lines.
 - Adjacent to: owner-register E28 (the assembly creates the writer's `TMPDIR`).
 
 ## Hand-Off Command

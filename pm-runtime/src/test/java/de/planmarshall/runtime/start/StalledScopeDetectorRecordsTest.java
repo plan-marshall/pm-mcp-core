@@ -78,9 +78,11 @@ class StalledScopeDetectorRecordsTest {
 
     /** @return a stalled hold with its position, its awaited and its correlation ids, every member set */
     private static StalledHold stalledHold() {
+        var callSite = RuntimeGenerators.words().next();
+        var deeperCallSite = RuntimeGenerators.words().next();
         return new StalledHold(AuditRecord.Scope.PLAN, RuntimeGenerators.planIds().next(), "execute.review",
                 Cause.NO_PROGRESS, instant(), Generators.longs(0, 100_000).next(),
-                List.of("plan.finalize", "finalize.settle"), Generators.integers(1, 100).next(), awaited(),
+                List.of(callSite, deeperCallSite), Generators.integers(1, 100).next(), awaited(),
                 correlationIds());
     }
 

@@ -24,8 +24,13 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -36,6 +41,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -46,12 +52,16 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.id.CommandId;
 import de.planmarshall.core.id.CorrelationId;
 import de.planmarshall.core.service.InternalFaultException;
+import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.JournalScopeType;
+import de.planmarshall.core.store.PlanHistory;
 import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.RetryCounters.RetryRule;
+import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatus.BoundArg;
 import de.planmarshall.core.store.WorkflowStatusCodec;
+import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.workflow.ast.CallFrame;
 import de.planmarshall.workflow.ast.CallValue;
 import de.planmarshall.workflow.ast.ResultGuard;
@@ -70,6 +80,10 @@ import de.planmarshall.workflow.verify.WorkflowCatalog;
 @EnableGeneratorController
 @DisplayName("Sub-workflow execution")
 class SubWorkflowExecutionTest {
+
+    @TempDir
+    Path base;
+
 
     private static final String SUB_ARGS = """
             ---
@@ -609,6 +623,32 @@ class SubWorkflowExecutionTest {
                     // the root is an entity unit, which carries no phase of its own: the plan scope keeps the phase
                     // it opened at
                     () -> assertEquals("phase-1-init", stepped.status().phase(), "the plan scope keeps its phase"));
+        }
+
+        @Test
+        @DisplayName("Should persist the step-out through the transactional overload")
+        void shouldPersistTheStepOutThroughTheTransactionalOverload() throws IOException {
+            var engine = nestedEngine();
+            var choosing = engine.start(JournalScopeType.PLAN, PLAN_ID).status();
+            var scope = JournalScope.plan(base, "pm-mcp-core", PLAN_ID);
+            Files.createDirectories(scope.journalFile().getParent());
+            var store = new WorkflowStatusStore(scope);
+            var history = new PlanHistory(scope);
+            var stepped = new EngineStep[1];
+
+            try (var lock = EngineFixtures.holdingEverything()) {
+                var transaction = ScopeTransaction.open(lock, scope, event -> {
+                    // no audit record is owed
+                }, Clock.fixed(T0, ZoneOffset.UTC));
+                stepped[0] = engine.stepOut(choosing, store, transaction, history);
+                transaction.commit();
+            }
+
+            assertAll(
+                    () -> assertEquals("outer.recover", stepped[0].status().state(),
+                            "the transactional step-out routes the stepped frame"),
+                    () -> assertEquals("outer.recover", store.read().orElseThrow().state(),
+                            "the transactional step-out writes the status"));
         }
 
         @Test

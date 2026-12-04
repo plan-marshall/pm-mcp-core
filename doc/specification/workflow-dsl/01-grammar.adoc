@@ -299,7 +299,8 @@ characters, marked with `...` where it cuts. The frontmatter is read from the he
   directly below it, followed in order by `input_default`, `input_fallback` and `input_description`. The type of an input
   is one of `enum[…]`, `int` with its optional `[<low>..<high>]`, `list<enum[…]>`, `text[<low>..<high>]`,
   `commit_message[<low>..<high>]`, `path` and `list<path>[<low>..<high>]`, with the trailing `?` of the optional form; the
-  default is an enum value, an integer or `[]` of the type, so the four typed forms (`text`, `commit_message`, `path`,
+  default is an enum value, an integer or a list of the type — `[]` or `[a,b]` with distinct values of the enum — so the
+  four typed forms (`text`, `commit_message`, `path`,
   `list<path>`) take no `input_default`; an `input_fallback` is admitted for every type, and the configured value it
   names is validated against the type at the bind; a default or a fallback beside the `?` is refused. The
   compiled caps of the four typed forms, which a unit narrows and never widens: 2000 characters for a `text` and a

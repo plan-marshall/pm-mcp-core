@@ -380,7 +380,10 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
      * @param instanceVersion the plan instance version in force, {@code null} for an epic or a plan that composed none
      * @param transactionId   the id this one stall record carries in the audit log, unique per record and distinct
      *                        from the transaction of the transition that caused the stall, because the reader of the
-     *                        log drops a record whose id it has already seen; {@code null} when the caller issues none
+     *                        log drops a record whose id it has already seen; {@code null} when the caller issues none.
+     *                        The hold's {@code transaction_id} — the transaction of the scope's last transition — is
+     *                        never written here; the hold's job, queue-task and generation ids are the details of the
+     *                        same names
      * @param jobId           the job the scope awaits, {@code null} when it awaits none
      * @param queueTaskId     the queue task the scope awaits, {@code null} when it awaits none
      * @param generationId    the worker generation the scope awaits, {@code null} when it awaits none

@@ -85,6 +85,13 @@ import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
  * The threshold boundary, the record name, its detail keys, the cause and the report are the specified contract; the
  * project, the scope ids, the instant of the last progress, the idle spans past the threshold and the failure
  * messages are generated.
+ * <p>
+ * The rows of {@code awaitedEvents} and {@code instanceVersions} fix their {@code updatedAt} to 2020-01-01 instead of
+ * deriving it from {@code lastProgress}: an instant before any drawn progress keeps every row idle whatever the seed, so
+ * no row turns on the threshold — {@code awaitedEvents} then decides by its awaited, paused, held or ended predicate, and
+ * {@code instanceVersions} by the version it carries. The detector reads that instant only as the anchor of the idle
+ * span — the absolute date never matters, only its distance from the read's {@code now} — so a relative instant would let
+ * a row fall below the threshold without changing what either row asserts.
  */
 @EnableGeneratorController
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -298,7 +305,6 @@ class StalledScopeDetectorTest {
 
     Stream<Arguments> awaitedEvents() {
         var localPlan = "plan-" + name();
-        // Fixture: an instant before any drawn progress, so the row is idle whatever the seed
         var localAt = Instant.parse("2020-01-01T00:00:00Z");
         var jobId = hexId("b-");
         var taskId = hexId("qt-");
@@ -395,7 +401,7 @@ class StalledScopeDetectorTest {
     @DisplayName("the record of a plan in a sub-workflow carries its call path and its instance version")
     void shouldRecordThePosition() {
         var version = Generators.integers(1, 100).next();
-        var callSite = "plan.finalize";
+        var callSite = RuntimeGenerators.words().next();
         var status = plan().callStack(List.of(frame(callSite))).instanceVersion(version).build();
 
         detector().detect(View.of(project, status), lastProgress.plusSeconds(overThreshold()));
@@ -411,7 +417,9 @@ class StalledScopeDetectorTest {
     @Test
     @DisplayName("the hold keeps its own unmodifiable copy of the call path")
     void shouldCopyTheCallPath() {
-        var callPath = new ArrayList<>(List.of("plan.finalize"));
+        var callSite = RuntimeGenerators.words().next();
+        var deeperCallSite = RuntimeGenerators.words().next();
+        var callPath = new ArrayList<>(List.of(callSite));
 
         var hold = StalledHold.builder()
                 .scopeType(AuditRecord.Scope.PLAN)
@@ -422,11 +430,11 @@ class StalledScopeDetectorTest {
                 .idleSeconds(overThreshold())
                 .callPath(callPath)
                 .build();
-        callPath.add("finalize.settle");
+        callPath.add(deeperCallSite);
         var copied = hold.callPath();
 
         assertAll(
-                () -> assertEquals(List.of("plan.finalize"), copied,
+                () -> assertEquals(List.of(callSite), copied,
                         "the hold must keep its own copy"),
                 () -> assertThrows(UnsupportedOperationException.class, () -> copied.add("x"),
                         "the copied call path must be unmodifiable"));
@@ -444,7 +452,6 @@ class StalledScopeDetectorTest {
         var version = Generators.integers(1, 100).next();
         var localPlan = "plan-" + name();
         var localEpic = "epic-" + name();
-        // Fixture: an instant before any drawn progress, so the row is idle whatever the seed
         var localAt = Instant.parse("2020-01-01T00:00:00Z");
         return Stream.of(
                 Arguments.of(planAt(localPlan, localAt).instanceVersion(version).build(), version),
@@ -481,13 +488,22 @@ class StalledScopeDetectorTest {
                         "no stalled hold must carry correlation ids"));
     }
 
+    /*
+     * The first half is a guard against a future episode key rather than a scenario the engine can produce today: the
+     * engine writes the call stack and `updatedAt` — the episode key — together at the end of a step, in
+     * `WorkflowEngine#finish()`, so the key moves whenever the clock returns a new instant. Two steps that read the same
+     * instant would leave the key unchanged while the path moved; the comment does not claim the clock excludes that,
+     * and the second half is a real new episode.
+     */
     @Test
     @DisplayName("a changed call path appends nothing in one episode, a new episode appends one record")
     void shouldKeepOneRecordPerEpisodeAcrossCallPaths() {
         var detector = detector();
         var idle = overThreshold();
-        var first = plan().callStack(List.of(frame("plan.finalize"))).build();
-        var deeper = plan().callStack(List.of(frame("plan.finalize"), frame("finalize.settle"))).build();
+        var callSite = RuntimeGenerators.words().next();
+        var deeperCallSite = RuntimeGenerators.words().next();
+        var first = plan().callStack(List.of(frame(callSite))).build();
+        var deeper = plan().callStack(List.of(frame(callSite), frame(deeperCallSite))).build();
 
         detector.detect(View.of(project, first), lastProgress.plusSeconds(idle));
         detector.detect(View.of(project, deeper), lastProgress.plusSeconds(idle + span()));

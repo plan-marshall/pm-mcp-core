@@ -37,6 +37,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.log.CoreLogMessages;
 import de.planmarshall.core.role.corpus.CorpusImport;
 import de.planmarshall.core.role.corpus.CorpusValidator;
@@ -97,26 +98,54 @@ class JGitSourceRepositoryTest {
     private final Map<String, byte[]> objects = new HashMap<>();
     private String csv;
     private String changedCsv;
+    private String csvQuestion;
+    private String csvOptionA;
     private byte[] jsonl;
     private LocalDate created;
     private String alphaCommit;
     private String betaCommit;
 
-    /** @return generated text with punctuation that survives a CSV cell and a JSON string */
+    /** The letters a drawn text begins and ends with, so it can never be all spaces or padded with one. */
+    private static final String LETTERS = "abcdefghijklmnopqrstuvwxyz0123456789";
+
+    /** The characters the round trip must survive in a CSV cell and a JSON string: the comma and the double quote. */
+    private static final String SURVIVORS = ",\"";
+
+    /** The punctuation and spaces a drawn text carries between its letters. */
+    private static final String INNER = "abcdefghijklmnopqrstuvwxyz0123456789 .:;_-()[]";
+
+    /**
+     * @return generated text that always carries a comma and a double quote — the two characters a CSV cell and a JSON
+     *         string must escape — and never begins or ends with a space. A backslash and a line break are left out
+     *         because the same draw also names the path segment of {@code data/&lt;text&gt;.absent}, and the commit-path
+     *         rule refuses a backslash and a control character.
+     */
     private static String text() {
-        return Generators.strings("abcdefghijklmnopqrstuvwxyz0123456789 .:;_-()[]", 3, 20).next();
+        return Generators.strings(LETTERS, 1, 6).next() + SURVIVORS + Generators.strings(INNER, 1, 8).next()
+                + Generators.strings(LETTERS, 1, 6).next();
+    }
+
+    /** @return the value as an RFC 4180 quoted cell, so its comma and its quote stay in one field */
+    private static String csvCell(String value) {
+        return "\"" + value.replace("\"", "\"\"") + "\"";
+    }
+
+    /** @return the value as a JSON string body, so its quote stays in the document */
+    private static String jsonString(String value) {
+        return value.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 
     private static String csvRow(String question, String optionA, String optionB) {
-        return CSV_HEADER + "q-1," + question + "," + optionA + "," + optionB + "\n";
+        return CSV_HEADER + "q-1," + csvCell(question) + "," + csvCell(optionA) + "," + csvCell(optionB) + "\n";
     }
 
     @BeforeEach
     void fixtureRepositories() throws IOException {
-        var question = text();
-        csv = csvRow(question, text(), text());
-        changedCsv = csvRow(question + text(), text(), text());
-        jsonl = ("{\"diff\":\"" + text() + "\"}\n").getBytes(UTF_8);
+        csvQuestion = text();
+        csvOptionA = text();
+        csv = csvRow(csvQuestion, csvOptionA, text());
+        changedCsv = csvRow(csvQuestion + text(), text(), text());
+        jsonl = ("{\"diff\":\"" + jsonString(text()) + "\"}\n").getBytes(UTF_8);
         created = LocalDate.of(Generators.integers(2000, 2100).next(), Generators.integers(1, 12).next(),
                 Generators.integers(1, 28).next());
         git = new JGitOperations(RemotePolicy.localOnly());
@@ -210,6 +239,9 @@ class JGitSourceRepositoryTest {
         var result = run();
 
         var violations = new CorpusValidator(corpus).validate(cache);
+        var betaItem = SchemaResource.object(SchemaResource.parse(
+                Files.readString(cache.resolve(CorpusImport.ITEMS).resolve("screening/beta/q-1.json"))));
+        var betaInput = SchemaResource.object(betaItem.get("input"));
         assertAll(
                 () -> assertEquals(Verdict.COMPLETE, result.verdict(), "the import of both sources is complete"),
                 () -> assertEquals(List.of(new CoveredSource(ALPHA, 1), new CoveredSource(BETA, 1)),
@@ -217,6 +249,10 @@ class JGitSourceRepositoryTest {
                 () -> assertEquals(List.of("review/alpha/d-1.json", "screening/beta/q-1.json"), itemFiles(),
                         "one item file is generated per source"),
                 () -> assertEquals(List.of(), violations, "the validator accepts the generated items"),
+                () -> assertEquals(csvQuestion, betaInput.get("question"),
+                        "the imported question keeps the drawn text"),
+                () -> assertEquals(csvOptionA, SchemaResource.object(betaItem.get("target")).get("answer"),
+                        "the imported answer keeps the drawn option"),
                 () -> assertTrue(Files.isDirectory(cache.resolve(JGitSourceRepository.REPOSITORIES)
                         .resolve("alpha.git").resolve("objects")), "the source's cache repository is created"));
     }
