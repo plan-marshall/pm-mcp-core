@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.profile.JsonDocument;
@@ -63,6 +64,13 @@ public final class WorkerGradingHarness implements GradingHarness {
     /** The name of the answer parameter of an item's submit link. */
     private static final String ANSWER_PARAMETER = "answer";
 
+    /**
+     * The closed value grammar of an {@code enum[...]} link parameter, {@code enum_val = alpha , { alpha | digit | "_" |
+     * "-" }} of {@code doc/specification/hypermedia-format/02-link-grammar.adoc}. A choice outside it would change the
+     * declared type the worker is offered.
+     */
+    private static final Pattern ENUM_VALUE = Pattern.compile("[A-Za-z][A-Za-z0-9_-]*");
+
     private final EffectiveRole role;
     private final GradingWorkers workers;
     private final WorkerEnding ending;
@@ -96,9 +104,9 @@ public final class WorkerGradingHarness implements GradingHarness {
     @Override
     public Optional<Result> answer(Offered offered) {
         Objects.requireNonNull(offered, "offered");
-        if (!expressibleAnswer(offered.item())) {
-            // A choice carrying the enum type's separators cannot be offered as the closed answer type; the item is
-            // left ungraded before any checkout is taken, so a corpus defect measures nothing and leaks nothing.
+        if (rendersEnum(offered) && !expressibleAnswer(offered.item())) {
+            // A choice outside the closed value grammar cannot be offered as the enum type; the item is left ungraded
+            // before any checkout is taken, so a corpus defect measures nothing and leaks nothing.
             return Optional.empty();
         }
         var directory = directory(offered.checkout(), offered.item());
@@ -112,15 +120,24 @@ public final class WorkerGradingHarness implements GradingHarness {
     }
 
     /**
+     * @param offered the offered item
+     * @return whether the form renders the answer as an {@code enum[...]}: a fresh, tool-using worker does, a warm form
+     *         and a zero-tool form never render it
+     */
+    private boolean rendersEnum(Offered offered) {
+        return offered.form() == RoleForm.FRESH && !role.zeroTool();
+    }
+
+    /**
      * @param item the item
-     * @return whether its closed answer can be expressed as the enum type; {@code false} when a choice contains
-     *         {@code |} or {@code ]}, which would change the declared type
+     * @return whether every choice matches the closed value grammar of an {@code enum[...]} parameter
+     *         ({@code [A-Za-z][A-Za-z0-9_-]*}); {@code false} when a choice would change the declared type
      */
     private static boolean expressibleAnswer(ImportedItem item) {
         var choices = item.input().choices();
         if (choices != null) {
             for (var choice : choices) {
-                if (choice.indexOf('|') >= 0 || choice.indexOf(']') >= 0) {
+                if (!ENUM_VALUE.matcher(choice).matches()) {
                     return false;
                 }
             }
@@ -137,17 +154,29 @@ public final class WorkerGradingHarness implements GradingHarness {
      * @return the result of the task; empty when the item could not be run
      */
     private Optional<Result> fresh(Offered offered, Path directory, @Nullable Path worktree) {
-        var started = startFresh(offered.item(), directory, offered.checkout());
-        if (started.isEmpty()) {
-            release(worktree);
-            return Optional.empty();
-        }
         try {
+            var started = startFresh(offered.item(), directory, offered.checkout());
+            if (started.isEmpty()) {
+                return Optional.empty();
+            }
             return offers.offer(task(offered, started.get(), directory));
         } finally {
-            // One fresh worker serves one item, so the item's worktree is done with the answer, also when the offer throws.
-            release(worktree);
+            // One fresh worker serves one item, so the item's worktree is done with the answer, also when the start
+            // throws (its port may fail any runtime way) and when the offer throws. A directory a tracked warm worker
+            // owns stays with it: the warm worker releases it when it is rotated or the run closes.
+            releaseUnlessWarmOwns(worktree);
         }
+    }
+
+    /**
+     * Releases a fresh item's worktree unless the run's tracked warm worker owns the same directory: the source may hand
+     * the same path to a fresh item of the next answer, and a release here would remove what the warm worker still uses.
+     */
+    private void releaseUnlessWarmOwns(@Nullable Path worktree) {
+        if (worktree != null && warm != null && warm.owned() && warm.directory().equals(worktree)) {
+            return;
+        }
+        release(worktree);
     }
 
     /**
@@ -158,8 +187,19 @@ public final class WorkerGradingHarness implements GradingHarness {
      * @param worktree  the worktree this run took for the item; {@code null} when it runs in the project checkout
      * @return the result of the task; empty when the item could not be run
      */
+    @SuppressWarnings("java:S1181") // the start's port may fail any runtime way; the checkout must not leak with it
     private Optional<Result> warm(Offered offered, Path directory, @Nullable Path worktree) {
-        var started = startWarm(offered.item(), directory, offered.checkout(), worktree);
+        Optional<String> started;
+        try {
+            started = startWarm(offered.item(), directory, offered.checkout(), worktree);
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
+        } catch (RuntimeException failure) {
+            // The start's port may fail any runtime way before the worker owns the checkout: the item's worktree is
+            // released here unless a tracked warm worker owns it, and a start that returned owns it through the warm
+            // worker the run tracks.
+            releaseUnlessWarmOwns(worktree);
+            throw failure;
+        }
         if (started.isEmpty()) {
             release(worktree);
             return Optional.empty();
@@ -430,10 +470,10 @@ public final class WorkerGradingHarness implements GradingHarness {
      * The submit parameter of an item's envelope: the item's choices as an enum, its answer schema as a named schema, and
      * free text when the item declares neither, so the worker is offered the answer the item's grading reads.
      * <p>
-     * A choice that contains the enum type's own separators, {@code |} or {@code ]}, is not expressible: the declared
-     * type is a closed grammar rendered as {@code enum[a|b]}, and such a choice would change the type the worker is
-     * offered. {@link #answer} leaves such an item ungraded before a worker starts, so this method only receives choices
-     * it can express.
+     * A choice is rendered into the closed value grammar {@code enum_val = alpha , { alpha | digit | "_" | "-" }}
+     * ({@code doc/specification/hypermedia-format/02-link-grammar.adoc}), so {@link #answer} leaves an item with a
+     * choice outside it ungraded before a worker starts; this method therefore receives choices it can express. A warm
+     * form and a zero-tool form render no enum and are not subject to that check.
      *
      * @param item the item
      * @return the answer parameter of the item's submit link

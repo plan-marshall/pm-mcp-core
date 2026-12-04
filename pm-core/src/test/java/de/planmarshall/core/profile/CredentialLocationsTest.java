@@ -1,0 +1,146 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.profile;
+
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Locale;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
+import org.junit.jupiter.api.io.TempDir;
+
+/**
+ * The credential-location rule of the Job Runtime Specification (Worker Read Set, <em>Credential locations are never
+ * granted</em>): the home itself and every entry that equals, contains or lies inside one of the compiled locations is
+ * refused, by the absolute paths, by the profile's {@code ~}-relative form and with symlinks resolved.
+ * <p>
+ * The list of locations is the specification's closed list, a contract literal; the file and directory names below a
+ * location are generated.
+ */
+@EnableGeneratorController
+@DisplayName("Credential locations")
+class CredentialLocationsTest {
+
+    /** The list the specification names, in its order: a contract literal, not a derivation of the code. */
+    private static final List<String> SPECIFICATION = List.of(
+            ".ssh", ".gnupg", ".aws", ".azure", ".config/gcloud", ".kube", ".docker", ".netrc",
+            ".git-credentials", ".npmrc", ".pypirc", ".m2/settings.xml", ".m2/settings-security.xml",
+            ".gradle/gradle.properties", ".config/gh", ".config/glab-cli", "Library/Keychains");
+
+    private static String leaf() {
+        return Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);
+    }
+
+    @Test
+    @DisplayName("the compiled list is the specification's list")
+    void compiledListIsTheSpecification() {
+        assertEquals(SPECIFICATION, CredentialLocations.HOME_RELATIVE, "the compiled list is the specification's");
+    }
+
+    @Nested
+    @DisplayName("by absolute path")
+    class AbsolutePath {
+
+        @TempDir
+        Path home;
+
+        @Test
+        @DisplayName("the home itself is refused")
+        void homeRefused() {
+            assertTrue(CredentialLocations.refuses(home, home), "the home is never granted");
+        }
+
+        @Test
+        @DisplayName("a location and a path inside it are refused")
+        void locationAndInsideRefused() {
+            assertAll(
+                    () -> assertTrue(CredentialLocations.refuses(home.resolve(".ssh"), home),
+                            "the ssh directory is refused"),
+                    () -> assertTrue(CredentialLocations.refuses(home.resolve(".ssh").resolve(leaf()), home),
+                            "a file inside the ssh directory is refused"),
+                    () -> assertTrue(CredentialLocations.refuses(home.resolve(".gradle/gradle.properties"), home),
+                            "the gradle credentials file is refused"));
+        }
+
+        @Test
+        @DisplayName("a parent of a location is refused")
+        void parentRefused() {
+            assertTrue(CredentialLocations.refuses(home.resolve(".config"), home),
+                    "a parent of the gh configuration is refused");
+        }
+
+        @Test
+        @DisplayName("an ordinary cache is accepted")
+        void controlAccepted() {
+            assertAll(
+                    () -> assertFalse(CredentialLocations.refuses(home.resolve(".cache").resolve(leaf()), home),
+                            "a cache below the home is accepted"),
+                    () -> assertFalse(CredentialLocations.refuses(home.resolve(".config").resolve(leaf()), home),
+                            "a configuration directory beside gh is accepted"));
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("a link into a location is refused like the location")
+        void linkRefused() throws Exception {
+            var ssh = Files.createDirectories(home.resolve(".ssh"));
+            var target = Files.createDirectories(ssh.resolve(leaf()));
+            var link = Files.createSymbolicLink(home.resolve(leaf()), ssh);
+            var linked = Files.createSymbolicLink(home.resolve(leaf() + "-dir"), target);
+
+            assertAll(
+                    () -> assertTrue(CredentialLocations.refuses(link.resolve(leaf()), home),
+                            "a path through a link into the ssh directory is refused"),
+                    () -> assertTrue(CredentialLocations.refuses(linked.resolve(leaf()), home),
+                            "a path below a link into the ssh directory is refused"));
+        }
+    }
+
+    @Nested
+    @DisplayName("by the profile's home-relative form")
+    class HomeRelative {
+
+        @Test
+        @DisplayName("the home and every credential entry are refused")
+        void refused() {
+            assertAll(
+                    () -> assertTrue(CredentialLocations.refusesHomeRelative("~"), "the home itself is refused"),
+                    () -> assertTrue(CredentialLocations.refusesHomeRelative("~/"), "the home itself is refused"),
+                    () -> assertTrue(CredentialLocations.refusesHomeRelative("~/.ssh"), "the ssh directory is refused"),
+                    () -> assertTrue(CredentialLocations.refusesHomeRelative("~/.ssh/" + leaf()),
+                            "a file inside the ssh directory is refused"),
+                    () -> assertTrue(CredentialLocations.refusesHomeRelative("~/.config"),
+                            "a parent of the gh configuration is refused"),
+                    () -> assertTrue(CredentialLocations.refusesHomeRelative("~/.gradle/gradle.properties"),
+                            "the gradle credentials file is refused"));
+        }
+
+        @Test
+        @DisplayName("a cache beside the locations and a name with their prefix are accepted")
+        void accepted() {
+            assertAll(
+                    () -> assertFalse(CredentialLocations.refusesHomeRelative("~/.cache/" + leaf()),
+                            "an ordinary cache is accepted"),
+                    () -> assertFalse(CredentialLocations.refusesHomeRelative("~/.sshx"),
+                            "a name sharing the prefix is no location"));
+        }
+    }
+}

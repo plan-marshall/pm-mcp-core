@@ -41,11 +41,27 @@ import de.planmarshall.core.store.ProjectEnrolment.WrapperName;
  * @param liveWorktrees    the roots of the live linked worktrees of the project the caller verified; may be empty
  * @param modules          the module set of the project for the {@code {module}} placeholder; may be empty
  * @param target           what the job runs
+ * @param runRepositoryHooks whether a {@code git} job runs the repository's hooks, which the caller determines; a
+ *                         {@code git} job that does gets the project's daemon store, as a build job does
  * @since 0.1
  */
 @Builder
 public record JobRequest(String projectId, String workingDirectory, Set<Path> liveWorktrees, Set<String> modules,
-Target target) {
+Target target, boolean runRepositoryHooks) {
+
+    /**
+     * A request whose job runs no repository hook.
+     *
+     * @param projectId        the project
+     * @param workingDirectory the working directory as the caller gave it
+     * @param liveWorktrees    the roots of the live linked worktrees
+     * @param modules          the module set of the project
+     * @param target           what the job runs
+     */
+    public JobRequest(String projectId, String workingDirectory, Set<Path> liveWorktrees, Set<String> modules,
+            Target target) {
+        this(projectId, workingDirectory, liveWorktrees, modules, target, false);
+    }
 
     /** The name a {@code null} value of a JSON string, a JSON number or an object member is reported under. */
     private static final String VALUE = "value";
