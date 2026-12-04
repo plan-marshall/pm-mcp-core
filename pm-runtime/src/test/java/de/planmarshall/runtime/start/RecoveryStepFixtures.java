@@ -23,6 +23,7 @@ import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.stream.Collectors;
+import lombok.experimental.UtilityClass;
 
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
@@ -50,6 +51,7 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
  * {@link RuntimeChildProcess}: lease claims, the interrupted journal of a scope, and a write across two plan scopes
  * with its reconciler.
  */
+@UtilityClass
 final class RecoveryStepFixtures {
 
     /**
@@ -63,9 +65,6 @@ final class RecoveryStepFixtures {
 
     /** The store each scope writes, relative to its path base; a fixture path shared with the child JVM. */
     static final String STORE = "state.json";
-
-    private RecoveryStepFixtures() {
-    }
 
     /**
      * Completes the steps of a test to the full list {@link ProjectRecovery} requires: every

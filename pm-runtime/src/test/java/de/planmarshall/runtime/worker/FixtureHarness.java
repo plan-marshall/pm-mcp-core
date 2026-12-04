@@ -23,6 +23,7 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import lombok.experimental.UtilityClass;
 
 /**
  * The fixture harness of the supervisor scenarios (PM-WORK-3, Done When): a test-scope program started as a real
@@ -42,6 +43,7 @@ import java.util.concurrent.TimeUnit;
  *
  * @since 0.1
  */
+@UtilityClass
 final class FixtureHarness {
 
     /** The marker that precedes the PID of the child the harness started. */
@@ -52,9 +54,6 @@ final class FixtureHarness {
     private static final String TERM_GRACE = "--term-grace-ms";
     private static final String CHILD = "--child";
     private static final String HOLD = "--hold";
-
-    private FixtureHarness() {
-    }
 
     /**
      * Runs the fixture harness: the program a scenario starts as a real process.

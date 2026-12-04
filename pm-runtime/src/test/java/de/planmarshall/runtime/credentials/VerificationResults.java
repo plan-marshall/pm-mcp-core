@@ -15,6 +15,7 @@ import java.io.StringWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
+import lombok.experimental.UtilityClass;
 
 /**
  * Writes the figures a verification IT measured to {@code target/verification-results/<item>.json}.
@@ -22,10 +23,8 @@ import java.util.Map;
  * Every datum of this fixture is a contract: the item name, the measured values and the output file's shape and
  * location.
  */
-public final class VerificationResults {
-
-    private VerificationResults() {
-    }
+@UtilityClass
+public class VerificationResults {
 
     /**
      * @param item   the item, for example {@code gate4-keychain-native}

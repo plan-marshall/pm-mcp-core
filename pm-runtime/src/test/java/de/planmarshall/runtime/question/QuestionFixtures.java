@@ -20,6 +20,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import lombok.experimental.UtilityClass;
 
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.QuestionChannel;
@@ -41,13 +42,11 @@ import de.planmarshall.runtime.lock.FileLockManager;
  * Every datum of this fixture is a contract: the question id grammar, the record's required members, the wire event
  * names and both line endings.
  */
+@UtilityClass
 final class QuestionFixtures {
 
     static final Instant AT = Instant.parse("2026-10-19T09:00:00Z");
     static final Clock CLOCK = Clock.fixed(AT, ZoneOffset.UTC);
-
-    private QuestionFixtures() {
-    }
 
     /** The two line endings every line-oriented fixture gets. */
     enum EndOfLine {

@@ -13,6 +13,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import lombok.experimental.UtilityClass;
 
 import de.planmarshall.core.profile.EndpointProfile;
 import de.planmarshall.runtime.launch.HarnessEnrolment;
@@ -26,14 +27,12 @@ import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
  * path, the result-schema policy, the model tiers and the weights probe. The digest of {@code enrolment} is a generated
  * SHA-256 the fixture's tests do not compute; {@code enrolled} measures the program's real digest.
  */
+@UtilityClass
 final class EndpointFixtures {
 
     static final String BASE_URL = "http://127.0.0.1:11434";
 
     static final String FOREIGN_EXECUTABLE = "/usr/local/bin/other";
-
-    private EndpointFixtures() {
-    }
 
     /**
      * @param baseUrl the origin of the endpoint

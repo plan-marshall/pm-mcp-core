@@ -15,6 +15,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
+import lombok.experimental.UtilityClass;
 
 /**
  * Short private machine roots for tests: {@code /tmp/<prefix>-<8 hex>}, so that the socket path stays far below
@@ -27,10 +28,8 @@ import java.util.Comparator;
  * names a directory, not a datum a test asserts, so no seed is owed for it; a test that needs a replayable value draws
  * that value itself.
  */
-public final class TestBases {
-
-    private TestBases() {
-    }
+@UtilityClass
+public class TestBases {
 
     /**
      * @param prefix a short prefix

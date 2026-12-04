@@ -18,6 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import lombok.experimental.UtilityClass;
 
 import de.planmarshall.core.profile.JsonDocument;
 import de.planmarshall.core.profile.LoadedProfile;
@@ -36,12 +37,10 @@ import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
  * {@code claude}, the tier, effort and skill URIs and the shim text are the fixture profile's contract, which the
  * composer renders and the tests read back.
  */
+@UtilityClass
 final class LaunchFixtures {
 
     static final String SHIM = "Skills of plan-marshall arrive in-band or are named by a skill://pm/ URI.";
-
-    private LaunchFixtures() {
-    }
 
     /** @return a generated instant, for the enrolment and the clock of one launch */
     static Instant now() {
