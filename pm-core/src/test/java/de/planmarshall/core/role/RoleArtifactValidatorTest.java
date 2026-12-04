@@ -190,6 +190,8 @@ class RoleArtifactValidatorTest {
                             "action", "show"))), "a threshold below the no-progress floor"),
                     Arguments.of(RoleFixtures.valid().set("/off_track", map("failing_again", map("threshold", 1.5,
                             "action", "show"))), "a threshold below the failing-again floor"),
+                    Arguments.of(RoleFixtures.valid().set("/off_track", map("edit_churn", map("threshold", 2.5,
+                            "action", "show"))), "a threshold below the edit-churn floor"),
                     Arguments.of(zeroTool().set("/questions", map("hold_seconds", 0,
                             "resume_within_seconds", 0)), "questions on a zero_tool role"),
                     Arguments.of(zeroTool().set("/off_track", map("repeating", map("action", "show"))),

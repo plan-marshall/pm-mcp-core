@@ -888,9 +888,11 @@ the `attempt_end` entry with the count of unmatched lines when the attempt ends
 (link:../adr/runtime-worker/011-the-stream-reader-is-a-pump-over-the-job-log.adoc[ADR 011]). The offset belongs to the
 attempt it was read for: the pump closes that attempt — its tail and its end — before it reads another task, and a tail
 the log cannot serve for a reason that may heal keeps the attempt open, so no line is ever attributed to a task that did
-not write it. The served-model watch restarts at the next attempt's first pass, not when the attempt closes: the closing
-attempt's `served()` stays readable after `finish` and `close`, and the assembly reads it there with the end before the
-next attempt begins (link:../adr/runtime-worker/023-the-served-model-is-watched-per-attempt.adoc[ADR 023]).
+not write it. The served-model watch restarts at the start of the next `pump`, never inside `finish` or `close`: the
+attempt's `served()` stays readable after `finish` and after a `close`, until the next `pump`, and the assembly reads it
+there with the end (link:../adr/runtime-worker/023-the-served-model-is-watched-per-attempt.adoc[ADR 023]). A `pump` that
+finds another task closes the tracked attempt and restarts the watch in that same call; the assembly reads the closing
+attempt's models before it calls that `pump`.
 
 link:{src}/ActivityRecorder.java[`ActivityRecorder`] is the harness-side write path into the journal of the task's
 scope: the journal hands it the attempt's entries inside its own transaction, it evaluates the off-track signals there,

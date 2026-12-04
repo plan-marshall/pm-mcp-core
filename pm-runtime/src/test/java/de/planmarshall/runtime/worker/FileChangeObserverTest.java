@@ -21,6 +21,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.cuioss.test.juli.LogAsserts;
+import de.cuioss.test.juli.TestLogLevel;
+import de.cuioss.test.juli.junit5.EnableTestLogger;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -50,6 +53,7 @@ import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.runtime.job.JobLog;
 import de.planmarshall.runtime.lock.FileLockManager;
+import de.planmarshall.runtime.log.RuntimeLogMessages;
 import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
 /**
@@ -58,6 +62,7 @@ import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
  * two no-observation cases, and the sanitised {@code git status} whose fsmonitor a hostile {@code .git} cannot start.
  */
 @EnableGeneratorController
+@EnableTestLogger
 @DisplayName("File change observer")
 class FileChangeObserverTest {
 
@@ -177,6 +182,60 @@ class FileChangeObserverTest {
     }
 
     @Test
+    @DisplayName("a git that cannot start is logged and takes no observation")
+    void gitFailureIsLogged(@TempDir Path base) throws IOException {
+        var worktree = Files.createDirectories(base.resolve("tree"));
+        Files.createDirectories(worktree.resolve(".git"));
+        var status = GitWorkTreeStatus.forFixture(worktree, () -> true, base.resolve("missing-git")).orElseThrow();
+
+        assertTrue(status.porcelainLines().isEmpty(), "a git that cannot start observes nothing");
+        LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
+                RuntimeLogMessages.WARN.OBSERVATION_GIT_FAILED.resolveIdentifierString());
+    }
+
+    @Test
+    @DisplayName("a quoted non-ASCII path is decoded and observed")
+    void quotedNonAsciiPath() {
+        var path = "ä.txt";
+        var digests = new HashMap<String, Optional<String>>();
+        digests.put(path, Optional.of("one"));
+        var lines = new AtomicReference<Optional<List<String>>>(
+                Optional.of(List.of("?? \"\\303\\244.txt\"")));
+        var observer = new FileChangeObserver(status(lines, digests));
+        observer.beginAttempt();
+        digests.put(path, Optional.of("two"));
+
+        assertEquals(List.of(path), observer.afterToolResult(), "the decoded path is one entry");
+    }
+
+    @Test
+    @DisplayName("a porcelain path longer than the entry's bound is not observed")
+    void longPathIsNotObserved() {
+        var path = "a".repeat(1001);
+        var lines = new AtomicReference<Optional<List<String>>>(Optional.of(List.of(" M " + path)));
+        var observer = new FileChangeObserver(status(lines, Map.of()));
+        observer.beginAttempt();
+
+        assertTrue(observer.afterToolResult().isEmpty(), "a path over the bound writes no entry");
+    }
+
+    @Test
+    @DisplayName("an unreadable path is a marker, not a thrown failure")
+    void unreadablePathIsMarked(@TempDir Path base) throws IOException {
+        var worktree = Files.createDirectories(base.resolve("tree"));
+        Files.createDirectories(worktree.resolve(".git"));
+        var file = Files.writeString(worktree.resolve("secret.txt"), Generators.letterStrings(1, 10).next());
+        Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("---------"));
+        var status = GitWorkTreeStatus.forWorkingDirectory(worktree, () -> true).orElseThrow();
+        try {
+            assertEquals(Optional.of("unreadable"), status.digest("secret.txt"),
+                    "an unreadable path is a marker");
+        } finally {
+            Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-------"));
+        }
+    }
+
+    @Test
     @DisplayName("the pump appends one runtime file_changed entry after a tool_result")
     void pumpAppendsRuntimeEntry(@TempDir Path base) {
         var path = Generators.letterStrings(1, 12).next() + ".java";
@@ -219,6 +278,9 @@ class FileChangeObserverTest {
                 () -> assertEquals(Optional.of(List.of(" M a.txt")), lines, "the porcelain lines are read"),
                 () -> assertEquals("-c", recorded.getFirst(), "the config overrides come first"),
                 () -> assertTrue(recorded.contains("core.fsmonitor=false"), "fsmonitor is disabled"),
+                () -> assertTrue(recorded.stream().anyMatch(argument -> argument.startsWith("core.hooksPath=")),
+                        "the hooks path is redirected"),
+                () -> assertTrue(recorded.contains("diff.external="), "the external diff is disabled"),
                 () -> assertTrue(recorded.contains("--no-optional-locks"), "optional locks are disabled"),
                 () -> assertTrue(recorded.contains("status"), "git status is the subcommand run"),
                 () -> assertTrue(recorded.contains("--untracked-files=all"), "every untracked file is listed"),
@@ -250,17 +312,26 @@ class FileChangeObserverTest {
         var fsmonitor = executable(base.resolve("fsmonitor"), "#!/bin/sh\necho started >> " + canary + "\n");
         Files.writeString(dotGit.resolve("config"),
                 "[core]\n\tfsmonitor = " + fsmonitor + "\n", StandardCharsets.UTF_8);
+        var hookCanary = base.resolve("hook-canary");
+        Files.createDirectories(dotGit.resolve("hooks"));
+        var hook = executable(dotGit.resolve("hooks").resolve("post-index-change"),
+                "#!/bin/sh\necho started >> " + hookCanary + "\n");
         var porcelain = Files.writeString(base.resolve("porcelain"), "");
         var git = fixture(base, porcelain, base.resolve("args"));
         var status = GitWorkTreeStatus.forFixture(worktree, () -> true, git).orElseThrow();
         var control = new ProcessBuilder(git.toString(), "status").directory(worktree.toFile()).start();
         control.waitFor();
 
-        assertTrue(Files.exists(canary), "the unsanitised control starts the fsmonitor");
+        assertAll(
+                () -> assertTrue(Files.exists(canary), "the unsanitised control starts the fsmonitor"),
+                () -> assertTrue(Files.exists(hookCanary), "the unsanitised control runs the hook"));
         Files.delete(canary);
+        Files.delete(hookCanary);
         status.porcelainLines();
 
-        assertFalse(Files.exists(canary), "the sanitised invocation never starts the fsmonitor");
+        assertAll(
+                () -> assertFalse(Files.exists(canary), "the sanitised invocation starts no fsmonitor"),
+                () -> assertFalse(Files.exists(hookCanary), "the sanitised invocation runs no hook"));
     }
 
     @Test
@@ -308,12 +379,17 @@ class FileChangeObserverTest {
                 printf '%%s\\n' "$@" > "%s"
                 printf '%%s|%%s|%%s' "$GIT_CONFIG_GLOBAL" "$GIT_CONFIG_SYSTEM" "$GIT_OPTIONAL_LOCKS" > "%s"
                 disabled=0
+                hooks=0
                 for arg in "$@"; do
                   if [ "$arg" = "core.fsmonitor=false" ]; then disabled=1; fi
+                  case "$arg" in core.hooksPath=*) hooks=1 ;; esac
                 done
                 if [ "$disabled" = "0" ]; then
                   fsmonitor=$(sed -n 's/^[[:space:]]*fsmonitor[[:space:]]*=[[:space:]]*//p' .git/config 2>/dev/null | head -1)
                   if [ -n "$fsmonitor" ]; then "$fsmonitor" >/dev/null 2>&1 || true; fi
+                fi
+                if [ "$hooks" = "0" ] && [ -x .git/hooks/post-index-change ]; then
+                  .git/hooks/post-index-change >/dev/null 2>&1 || true
                 fi
                 cat "%s" 2>/dev/null
                 """.formatted(record, base.resolve("environment"), porcelain);

@@ -1,0 +1,50 @@
+= ADR 013: The Observed File Change Carries the Runtime Source
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-04.
+
+== Context
+
+A harness reports a write only through the tools its mapping names, never one a command it runs makes, and a harness
+without a mapping reports none, so the runtime observes the worker's work tree itself and appends a `file_changed`
+entry for each changed path (link:../../../doc/specification/harness-profiles/01-profile-schema.adoc#observed-file-changes[Harness
+Profiles § File Changes the Runtime Observes Itself]). `ActivityEntry.Kind.FILE_CHANGED` was a harness kind with
+`Source.HARNESS`, and the entry's `source` member is the closed pair `harness`/`server`. A reader has to tell a write
+the harness reported from one the runtime observed: they are different evidence, and the dedup that keeps one write one
+entry depends on knowing which is which.
+
+== Decision
+
+`ActivityEntry.Source` gains `RUNTIME("runtime")`; `Kind.FILE_CHANGED` is the one kind that two sources record
+(`HARNESS` and `RUNTIME`), every other kind keeps its single source, and the constructor refuses a kind/source pair the
+kind does not admit. The schema's `source` enum and the kind description carry `runtime`, and
+`TaskQueueSchemaParityTest` holds code and schema together. `GitWorkTreeStatus`/`FileChangeObserver` append the
+runtime-sourced entries, `ActivityEntryCodec` writes and reads them unchanged.
+
+== Alternatives Considered
+
+A new `Kind` (`observed_file_change`) was rejected: the specification names one `file_changed` entry, and a second kind
+would split every consumer’s switch and the journal’s kind/source table for no new information.
+
+Recording the runtime entry as `Source.SERVER` was rejected: the server records the entries it knows itself, while the
+runtime's observation is neither the server nor the harness, and the dedup and any later signal need the distinction.
+
+== Consequences
+
+The kind/source rule is now a set, not one source per kind; a later kind that two sources record must extend the same
+table. `repeating` and `edit_churn` read a runtime `file_changed` as they read a harness one, so a write counts once
+whichever source recorded it. The activity's readers that filter on `Source.HARNESS` keep doing so for the harness
+kinds and now see the runtime's `file_changed` separately.
+
+== Source
+
+Pull request of PLAN-V2-150; work package `doc/plans/worker-activity.adoc` (task 3);
+link:../../../doc/specification/harness-profiles/01-profile-schema.adoc#observed-file-changes[Harness Profiles § File
+Changes the Runtime Observes Itself]; link:../../../doc/specification/store-schemas/16-task-queue.adoc#activity-journal[Store
+Schemas § Activity Journal].

@@ -65,7 +65,8 @@ record and the listing skips it.
 One line of `tasks/activity/<queue_task_id>.jsonl`: what a worker did (the harness kinds `text`, `tool_call`,
 `tool_result`, `file_changed`, `turn`) or what the server recorded (`link`, `question`, `answer_ack`, `signal`,
 `egress`, `attempt_end`). A `file_changed` entry is recorded by the harness or by the runtime's own observation
-(`Source.RUNTIME`), which is why the kind admits both sources; every other kind keeps its one source. An `egress`
+(`Source.RUNTIME`), which is why the kind admits both sources; every other kind keeps its one source
+(link:../adr/core-queue/013-the-observed-file-change-carries-the-runtime-source.adoc[ADR 013]). An `egress`
 entry carries the `host:port` a worker's egress proxy refused in its
 `egress.destination`, at most 259 characters; the journal masks it like a link target
 (link:../adr/core-queue/010-the-refused-destination-is-an-activity-entry-kind.adoc[ADR 010]). One entry per distinct

@@ -9,6 +9,8 @@
  */
 package de.planmarshall.runtime.worker;
 
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -37,6 +39,9 @@ import de.planmarshall.core.role.RoleClass;
  * @since 0.1
  */
 public final class FileChangeObserver {
+
+    /** The bound of a path the activity entry admits; a longer porcelain path is not observed. */
+    private static final int MAX_PATH = 1000;
 
     private final WorkTreeStatus status;
     private final Set<String> harnessReported = new HashSet<>();
@@ -133,7 +138,9 @@ public final class FileChangeObserver {
         var snapshot = new TreeMap<String, Optional<String>>();
         for (var line : lines) {
             for (var path : paths(line)) {
-                snapshot.put(path, status.digest(path));
+                if (!path.isEmpty() && path.length() <= MAX_PATH) {
+                    snapshot.put(path, status.digest(path));
+                }
             }
         }
         return snapshot;
@@ -158,10 +165,51 @@ public final class FileChangeObserver {
         return List.of(path);
     }
 
+    /**
+     * Git C-quotes a path whose bytes are not printable ASCII: the quoted form carries {@code \ooo} octal escapes that
+     * name the UTF-8 bytes. Decoding them keeps a non-ASCII path observable, which a plain unescape would lose.
+     */
     private static String unquote(String path) {
-        if (path.length() >= 2 && path.startsWith("\"") && path.endsWith("\"")) {
-            return path.substring(1, path.length() - 1).replace("\\\"", "\"").replace("\\\\", "\\");
+        if (path.length() < 2 || !path.startsWith("\"") || !path.endsWith("\"")) {
+            return path;
         }
-        return path;
+        var inner = path.substring(1, path.length() - 1);
+        var bytes = new ByteArrayOutputStream(inner.length());
+        for (var index = 0; index < inner.length(); index++) {
+            var current = inner.charAt(index);
+            if (current != '\\' || index + 1 >= inner.length()) {
+                bytes.writeBytes(String.valueOf(current).getBytes(StandardCharsets.UTF_8));
+                continue;
+            }
+            index = escape(inner, index, bytes);
+        }
+        return bytes.toString(StandardCharsets.UTF_8);
+    }
+
+    /**
+     * @return the index of the last character the escape consumed
+     */
+    private static int escape(String inner, int backslash, ByteArrayOutputStream bytes) {
+        var marker = inner.charAt(backslash + 1);
+        switch (marker) {
+            case 'a' -> bytes.write(7);
+            case 'b' -> bytes.write(8);
+            case 'f' -> bytes.write(12);
+            case 'n' -> bytes.write(10);
+            case 'r' -> bytes.write(13);
+            case 't' -> bytes.write(9);
+            case 'v' -> bytes.write(11);
+            case '\\', '"' -> bytes.write(marker);
+            default -> {
+                var end = Math.min(backslash + 3, inner.length() - 1);
+                var octal = inner.substring(backslash + 1, end + 1);
+                if (octal.matches("[0-7]{3}")) {
+                    bytes.write(Integer.parseInt(octal, 8));
+                    return end;
+                }
+                bytes.write(marker);
+            }
+        }
+        return backslash + 1;
     }
 }

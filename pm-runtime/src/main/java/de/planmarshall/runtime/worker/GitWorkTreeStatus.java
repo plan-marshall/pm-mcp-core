@@ -11,17 +11,17 @@ package de.planmarshall.runtime.worker;
 
 import de.cuioss.tools.logging.CuiLogger;
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
 import de.planmarshall.runtime.log.RuntimeLogMessages;
@@ -34,10 +34,12 @@ import de.planmarshall.runtime.log.RuntimeLogMessages;
  * Harness Profiles § What a Worker Does): {@code core.fsmonitor=false}, an empty hooks path and
  * {@code --no-optional-locks} on the command line, {@code GIT_CONFIG_GLOBAL} and {@code GIT_CONFIG_SYSTEM} emptied,
  * {@code GIT_OPTIONAL_LOCKS=0} in the environment, and the metadata check the caller supplies run before every git
- * invocation. A tree whose metadata check refuses, or a git that fails, answers empty, so the observer takes no
- * observation rather than reading a tree it cannot trust.
+ * invocation. A tree whose metadata check refuses, or a git that fails or does not finish inside its bound, answers
+ * empty, so the observer takes no observation rather than reading a tree it cannot trust.
  * <p>
- * The digests are comparable only inside one attempt: they are a change detector, never a durable identity.
+ * The read is bounded: git's output and a file's content are capped, and a larger file is identified by its size and
+ * modification time instead of its bytes, so a worker cannot make the observation allocate without bound. The digests
+ * are comparable only inside one attempt: they are a change detector, never a durable identity.
  *
  * @since 0.1
  */
@@ -45,21 +47,23 @@ final class GitWorkTreeStatus implements WorkTreeStatus {
 
     private static final CuiLogger LOGGER = new CuiLogger(GitWorkTreeStatus.class);
     private static final String DIRECTORY = "directory";
+    private static final String UNREADABLE = "unreadable";
+    private static final String LARGE = "large:";
     private static final String GIT = "git";
     private static final String HOOKS_PREFIX = "pm-mcp-no-hooks-";
+    private static final int MAX_OUTPUT_BYTES = 4 * 1024 * 1024;
+    private static final int MAX_CONTENT_BYTES = 4 * 1024 * 1024;
+    private static final Duration GIT_BOUND = Duration.ofSeconds(10);
     private final Path workingDirectory;
     private final BooleanSupplier metadataTrusted;
     private final Path hooksDirectory;
-    private final Map<String, String> environment;
-    private final String gitExecutable;
+    private final String gitProgram;
 
-    private GitWorkTreeStatus(Path workingDirectory, BooleanSupplier metadataTrusted,
-            Map<String, String> environment, String gitExecutable) {
+    private GitWorkTreeStatus(Path workingDirectory, BooleanSupplier metadataTrusted, String gitProgram) {
         this.workingDirectory = workingDirectory.toAbsolutePath().normalize();
         this.metadataTrusted = metadataTrusted;
         this.hooksDirectory = emptyHooksDirectory();
-        this.environment = Map.copyOf(environment);
-        this.gitExecutable = gitExecutable;
+        this.gitProgram = gitProgram;
     }
 
     /**
@@ -73,7 +77,7 @@ final class GitWorkTreeStatus implements WorkTreeStatus {
         if (!Files.exists(root.resolve(".git"))) {
             return Optional.empty();
         }
-        return Optional.of(new GitWorkTreeStatus(root, metadataTrusted, Map.of(), GIT));
+        return Optional.of(new GitWorkTreeStatus(root, metadataTrusted, GIT));
     }
 
     /**
@@ -87,7 +91,7 @@ final class GitWorkTreeStatus implements WorkTreeStatus {
         if (!Files.exists(root.resolve(".git"))) {
             return Optional.empty();
         }
-        return Optional.of(new GitWorkTreeStatus(root, metadataTrusted, Map.of(), git.toString()));
+        return Optional.of(new GitWorkTreeStatus(root, metadataTrusted, git.toString()));
     }
 
     @Override
@@ -102,11 +106,18 @@ final class GitWorkTreeStatus implements WorkTreeStatus {
         processEnvironment.put("GIT_CONFIG_GLOBAL", "");
         processEnvironment.put("GIT_CONFIG_SYSTEM", "");
         processEnvironment.put("GIT_OPTIONAL_LOCKS", "0");
-        processEnvironment.putAll(environment);
         try {
             var process = builder.start();
-            var output = process.getInputStream().readAllBytes();
-            if (process.waitFor() != 0) {
+            var output = process.getInputStream().readNBytes(MAX_OUTPUT_BYTES + 1);
+            if (output.length > MAX_OUTPUT_BYTES) {
+                process.destroyForcibly();
+                return Optional.empty();
+            }
+            if (!process.waitFor(GIT_BOUND.toSeconds(), TimeUnit.SECONDS)) {
+                process.destroyForcibly();
+                return Optional.empty();
+            }
+            if (process.exitValue() != 0) {
                 return Optional.empty();
             }
             return Optional.of(porcelain(new String(output, StandardCharsets.UTF_8)));
@@ -132,15 +143,21 @@ final class GitWorkTreeStatus implements WorkTreeStatus {
             return Optional.empty();
         }
         try {
+            var size = Files.size(candidate);
+            if (size > MAX_CONTENT_BYTES) {
+                return Optional.of(LARGE + size + ":" + Files.getLastModifiedTime(candidate).toMillis());
+            }
             return Optional.of(HexFormat.of().formatHex(digest().digest(Files.readAllBytes(candidate))));
         } catch (IOException e) {
-            throw new UncheckedIOException("A path of the worktree cannot be read: " + path, e);
+            // A path the runtime cannot read is still a path that changed: the marker keeps it visible without
+            // failing the observation of the whole tree.
+            return Optional.of(UNREADABLE);
         }
     }
 
     private List<String> command() {
         var command = new ArrayList<String>();
-        command.add(gitExecutable);
+        command.add(gitProgram);
         command.add("-c");
         command.add("core.fsmonitor=false");
         command.add("-c");

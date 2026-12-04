@@ -59,7 +59,9 @@ public final class OffTrackDetector {
         evaluate(RoleArtifact.OffTrackSignal.REPEATING, ofAttempt, role, alreadyRaised, found);
         evaluate(RoleArtifact.OffTrackSignal.NO_PROGRESS, ofAttempt, role, alreadyRaised, found);
         evaluate(RoleArtifact.OffTrackSignal.FAILING_AGAIN, ofAttempt, role, alreadyRaised, found);
-        evaluate(RoleArtifact.OffTrackSignal.EDIT_CHURN, ofAttempt, role, alreadyRaised, found);
+        // edit_churn is counted on the current plan task, which one queue task keeps across attempts; the yield and
+        // the last pm_build call are its boundaries, not the attempt.
+        evaluate(RoleArtifact.OffTrackSignal.EDIT_CHURN, entries, role, alreadyRaised, found);
         return List.copyOf(found);
     }
 
