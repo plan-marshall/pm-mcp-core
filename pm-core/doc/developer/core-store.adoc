@@ -52,15 +52,13 @@ position (`scope_type`, `scope_id`, `phase`, `state`, `call_stack` with its `Cal
 the loop-back accounting (`loop_back_iteration`, `outline_loop_backs`, `policy_counters`), the retry counts
 (`retry_counters`), the two caps of the commit sub-process (`commit_attempt_caps`, see <<_commit_attempt_caps>>), the
 bindings of the current state (`active_job`, `active_jobs`, `active_tasks`), the condition
-overlay (`pending_condition`), the stamp of a finalize commit after the latest build (`freshness_reconcile`, see
-<<_freshness_reconcile>>), the waiver requests of a plan (`waiver_requests`, see <<_waiver_requests>>), the instance
+overlay (`pending_condition`), the waiver requests of a plan (`waiver_requests`, see <<_waiver_requests>>), the instance
 version in force of a plan (`instance_version`, see <<_the_instance_version_in_force>>) and
 `updated_at`. Every other member of the closed schema is kept in `retained()` as the raw JSON text it was read with. The engine updates the record through its `with…` and `toBuilder()` copies; the
 constructor checks every closed value, so a copy with a value outside the schema cannot be built.
 `RetryCounters`:: The typed value of the member `retry_counters` (see <<_retry_counters>>).
 `CommitAttemptCaps`:: The typed value of the member `commit_attempt_caps` (see <<_commit_attempt_caps>>).
 `CommitAttemptCounter`:: The pure counter of the two caps over a `CommitAttemptCaps`; both the engine and the assembly may count through it, because it lives here and not in the provider (see <<_commit_attempt_caps>>).
-`FreshnessReconcile`:: The typed value of the member `freshness_reconcile` (see <<_freshness_reconcile>>).
 `WorkflowStatusCodec`:: Reads and writes the document over `StrictJson`. It checks `format_version` first
 (`FORMAT_VERSION` 1), reads the typed members strictly, each with its one JSON type and its closed values, and
 captures every other declared member verbatim. It writes every member in the order the schema declares it: the typed
@@ -357,35 +355,6 @@ Tested by `CommitAttemptCapsTest` (the empty value, the cap, the grammar of both
 `CommitAttemptCounterTest` (three attempts spend the change set, a changed tree — alone or beside a changed message — or
 a changed message resets it, three tasks spend the frame, and the PM-WATCH-DSL-28 hazard: a changed tree still ends the
 loop through the frame cap).
-
-[#_freshness_reconcile]
-== The Freshness Reconcile Stamp
-_Requirements: link:{docs}/Requirements.adoc#PM-WF-16[PM-WF-16]_
-
-`freshness_reconcile` is the retained stamp of a Phase 6 commit made after the latest successful build (ADR 089). Its
-rule is superseded: since the 2026-11-24 corpus review such a commit records nothing of its own and the freshness gate
-derives the build-neutral delta from the build row's `head` (Phase Workflows § Finalize Commit Instrumentation, item 3).
-It is `null` when no such stamp is recorded and otherwise an object:
-
-[cols="2,4"]
-|===
-|Member |Meaning
-
-|`commit_sha` |the commit the finalized step made, a 40-digit digest
-|`step_id` |the finalize step that made it, `default:` or `project:` with a lower-case slug
-|`prior_build_worktree_sha` |the working-tree digest of the latest successful build, a 64-digit digest
-|`worktree_sha_version` |the hash version of that digest, `1`
-|`recorded_at` |the instant the stamp was recorded
-|===
-
-`FreshnessReconcile` is the typed value. The record enforces the grammar of the five members and only that a digest is
-present: a constructor cannot see a build, so a future writer `git.commit_and_push` would have to confirm a successful
-build exists before it writes the stamp (ADR 089); no writer is wired. `WorkflowStatusCodec` reads and writes it like the
-other typed members: a malformed digest or step id is a `StoreRefusal` naming the member. The reader side, the
-`git.pre-commit-verify-freshness` verb, is specified to decide freshness from the change ledger and the build
-decision's `exempt` verdict, never the stamp (State Catalogue § `git.verify-freshness`; the verb is not wired in this
-checkout), so the stamp stays a typed carrier without a reader. Tested by `FreshnessReconcileTest` (the grammar of every member and its hash version) and
-`WorkflowStatusCodecTest` (the round trip, and the byte-for-byte write of a document that carries the stamp).
 
 [#_delete_mode]
 == The Delete Mode of the Transaction Journal
@@ -2826,10 +2795,13 @@ read and the aggregate carries its coverage.
   `git.commit-fix` are a typed member of the workflow state, with the value and its transitions in `pm-core`.
 * link:../adr/core-store/088-a-commit-is-a-kind-of-the-change-ledger.adoc[ADR 088]: a `commit` row records the commit
   and the paths it carried, at the format version `1` in place.
-* link:../adr/core-store/089-the-freshness-reconcile-stamp-is-typed-through-the-status-codec.adoc[ADR 089]: the
-  `freshness_reconcile` stamp is a typed status member with its schema members.
+* link:../adr/core-store/089-the-freshness-reconcile-stamp-is-typed-through-the-status-codec.adoc[ADR 089]: superseded
+  by ADR 093; the `freshness_reconcile` stamp and its typed carrier are removed.
 * link:../adr/core-store/091-a-declared-path-lifts-no-protection.adoc[ADR 091]: the protected-path matcher takes no
   declared files; a declared path stays protected. It supersedes ADR 071's lift of a declared path.
+* link:../adr/core-store/093-the-freshness-gate-derives-from-the-build-row-and-the-stamp-goes.adoc[ADR 093]: the
+  change-ledger build row records `head`, `dirty_paths`, `test_files` and `failed_tests`, the freshness gate derives
+  build-neutrality from it, and the `freshness_reconcile` stamp is removed.
 
 == The Intent Record
 

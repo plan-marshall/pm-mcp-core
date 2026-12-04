@@ -101,9 +101,6 @@ class WorkflowStatusCodecTest {
             + "\"outline_loop_backs\":1,\"policy_counters\":{\"ci-failure\":{\"retry_used\":1,\"renewed_from\":"
             + "{\"retry_used\":0,\"fix_used\":1,\"replan_id\":\"RP-1\"},\"fix_used\":2,\"last_retry\":{\"reason\":"
             + "\"flaky\",\"fingerprints\":[\"" + "a".repeat(64) + "\"]}}},\"waiver_requests\":[]," + METADATA + ","
-            + "\"freshness_reconcile\":{\"commit_sha\":\"" + "c".repeat(40) + "\","
-            + "\"step_id\":\"default:architecture-refresh\",\"prior_build_worktree_sha\":\"" + "d".repeat(64)
-            + "\",\"worktree_sha_version\":1,\"recorded_at\":\"2026-10-12T10:05:00Z\"},"
             + STEPS + ","
             + "\"active_jobs\":{\"sync\":{\"job_id\":\"g-0123456789abcdef\",\"kind\":\"git\",\"status\":\"running\","
             + "\"started_at\":\"2026-10-12T10:01:00Z\"}},\"active_job\":{\"state_id\":\"finalize.merge-sync\","
@@ -117,7 +114,7 @@ class WorkflowStatusCodecTest {
     static final String WORKSPACE = "{\"format_version\":1,\"scope_type\":\"workspace\",\"scope_id\":null,"
             + "\"phase\":\"workspace\",\"instance_version\":null,"
             + "\"state\":\"setup.entry\",\"call_stack\":[],\"slots\":{},\"loop_back_iteration\":0,"
-            + "\"retry_counters\":{},\"commit_attempt_caps\":null,\"freshness_reconcile\":null,\"active_jobs\":{},\"active_job\":null,\"active_tasks\":{},"
+            + "\"retry_counters\":{},\"commit_attempt_caps\":null,\"active_jobs\":{},\"active_job\":null,\"active_tasks\":{},"
             + "\"pending_condition\":null,\"updated_at\":\"2026-10-12T10:04:00Z\"}";
 
     private static final int REQUEST_NUMBER = Generators.integers(1, 99_000).next();
@@ -362,25 +359,16 @@ class WorkflowStatusCodecTest {
                             "the absent caps should be written as null"));
         }
 
-        @Test
-        @DisplayName("the freshness reconcile stamp round-trips with its prior build digest")
-        void freshnessReconcileRoundTrip() {
-            var stamp = FreshnessReconcile.builder().commitSha("e".repeat(40))
-                    .stepId("default:architecture-refresh").priorBuildWorktreeSha("f".repeat(64))
-                    .worktreeShaVersion(FreshnessReconcile.WORKTREE_SHA_VERSION)
-                    .recordedAt(Instant.parse("2026-11-23T10:00:00Z")).build();
-
-            var status = read(WORKSPACE).withFreshnessReconcile(stamp);
-
-            assertEquals(stamp, read(written(status)).freshnessReconcile(),
-                    "the freshness stamp should round-trip");
-        }
     }
 
     static Stream<Arguments> refusals() {
         return Stream.of(
                 Arguments.of("an unknown member", DOCUMENT.replace("\"loop_back_iteration\":2,",
                         "\"loop_back_iteration\":2,\"engine_cache\":{},"), "undeclared field 'engine_cache'"),
+                Arguments.of("the deleted freshness_reconcile member",
+                        WORKSPACE.replace("\"retry_counters\":{},",
+                                "\"retry_counters\":{},\"freshness_reconcile\":null,"),
+                        "undeclared field 'freshness_reconcile'"),
                 Arguments.of("a member of the wrong type", DOCUMENT.replace("\"loop_back_iteration\":2",
                         "\"loop_back_iteration\":\"2\""), "'loop_back_iteration' must be an integer"),
                 Arguments.of("a member twice", DOCUMENT.replace("\"loop_back_iteration\":2,",

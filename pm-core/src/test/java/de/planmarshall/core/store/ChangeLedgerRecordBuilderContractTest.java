@@ -13,6 +13,8 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -22,6 +24,7 @@ import org.junit.jupiter.api.Test;
  * The builders of {@link ChangeLedgerRecord} and of its nested records build the values the canonical constructors
  * build, and an absent required component is refused with the same refusal.
  */
+@EnableGeneratorController
 @DisplayName("Change ledger record builders")
 class ChangeLedgerRecordBuilderContractTest {
 
@@ -29,17 +32,25 @@ class ChangeLedgerRecordBuilderContractTest {
 
     @Test
     @DisplayName("the record builder builds the constructor's value and refuses an absent kind")
+    @SuppressWarnings("java:S5778")
+    // the assertThrows lambda builds the value under test, by design
     void shouldBuildRecordLikeTheConstructorAndRefuseAnAbsentKind() {
+        var testPath = Generators.letterStrings(3, 10).next() + ".java";
+        var failedTest = Generators.letterStrings(3, 12).next();
         var canonical = new ChangeLedgerRecord(ChangeLedgerRecord.Kind.BUILD, "a".repeat(64),
                 ChangeLedgerRecord.WORKTREE_SHA_VERSION, null, "compile", ChangeLedgerRecord.Outcome.SUCCEEDED, 1_500L,
-                "b-0123456789abcdef", null, List.of("pom.xml"), null, null, null, null, null, null, RECORDED_AT);
+                "b-0123456789abcdef", null, List.of("pom.xml"), null, null, null, "e".repeat(40), List.of("pom.xml"),
+                List.of(new ChangeLedgerRecord.TestFile(testPath, "f".repeat(64))), List.of(failedTest), null, null,
+                null, RECORDED_AT);
         var built = ChangeLedgerRecord.builder().kind(canonical.kind()).worktreeSha(canonical.worktreeSha())
                 .worktreeShaVersion(canonical.worktreeShaVersion())
                 .worktreeShaFailure(canonical.worktreeShaFailure()).gateKind(canonical.gateKind())
                 .outcome(canonical.outcome()).durationMs(canonical.durationMs()).jobId(canonical.jobId())
                 .commitSha(canonical.commitSha()).changedPaths(canonical.changedPaths())
                 .changeOrigin(canonical.changeOrigin()).expect(canonical.expect())
-                .expectResult(canonical.expectResult()).baseline(canonical.baseline())
+                .expectResult(canonical.expectResult()).head(canonical.head())
+                .dirtyPaths(canonical.dirtyPaths()).testFiles(canonical.testFiles())
+                .failedTests(canonical.failedTests()).baseline(canonical.baseline())
                 .deliverableId(canonical.deliverableId()).taskId(canonical.taskId())
                 .recordedAt(canonical.recordedAt()).build();
 
@@ -48,11 +59,14 @@ class ChangeLedgerRecordBuilderContractTest {
                 () -> {
                     var worktreeSha = "a".repeat(64);
                     List<String> changedPaths = List.of();
+                    var testFile = new ChangeLedgerRecord.TestFile(testPath, "f".repeat(64));
                     var fromConstructor = assertThrows(NullPointerException.class,
                             () -> new ChangeLedgerRecord(null, worktreeSha,
                                     ChangeLedgerRecord.WORKTREE_SHA_VERSION, null, "compile",
                                     ChangeLedgerRecord.Outcome.SUCCEEDED, 1_500L, null, null, changedPaths, null,
-                                    null, null, null, null, null, RECORDED_AT),
+                                    null, null, null, List.of(),
+                                    List.of(testFile), List.of(failedTest),
+                                    null, null, null, RECORDED_AT),
                             "the constructor refuses a null kind");
                     var incomplete = ChangeLedgerRecord.builder().worktreeSha("a".repeat(64))
                             .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION).gateKind("compile")

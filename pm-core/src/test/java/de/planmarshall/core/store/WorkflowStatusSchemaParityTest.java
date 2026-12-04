@@ -32,7 +32,6 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -55,9 +54,9 @@ import de.planmarshall.core.store.RetryCounters.RetryRule;
  * {@link WorkflowStatus#PHASES} are the values of the schema's {@code phase} enum, and the scope types of
  * {@link JournalScopeType} the status can carry are the values of its {@code scope_type} enum, and the members, the
  * required members and the closed values of a {@link WaiverRequest} are those of the schema of the waiver request
- * record (PM-SEC-3), the grammar of the two commit caps — the pattern of both digests, the maximum of both counters and
- * the frame id rule — and the grammar of the freshness stamp with its {@code const} hash version are the schema's, so a
- * record that refuses less than its pattern declares fails here as well, for every divergence the JVM engine can see; the
+ * record (PM-SEC-3), and the grammar of the two commit caps — the pattern of both digests, the maximum of both counters
+ * and the frame id rule — are the schema's, so a record that refuses less than its pattern declares fails here as well,
+ * for every divergence the JVM engine can see; the
  * frame id's {@code \S} differs from an ECMA-262 engine for U+00A0 and U+FEFF, which the caps test names. A member, key
  * or value
  * added to or removed from the schema without the code fails here instead of being refused or accepted unseen at run
@@ -72,7 +71,6 @@ class WorkflowStatusSchemaParityTest {
 
     private static final String SCHEMA = "de/planmarshall/core/store/status.schema.json";
     private static final String RETRY_COUNTERS = "retry_counters";
-    private static final String FRESHNESS_RECONCILE = "freshness_reconcile";
 
     private static Map<?, ?> properties;
 
@@ -175,41 +173,6 @@ class WorkflowStatusSchemaParityTest {
                         "the record refuses the empty frame id"),
                 () -> assertThrows(IllegalArgumentException.class, () -> new CommitAttemptCaps.Frame("\u2000", 1),
                         "the record refuses a blank id the pattern admits"));
-    }
-
-    @Test
-    @DisplayName("the freshness reconcile members, patterns and const are the record's")
-    void freshnessReconcileMembersEqualSchema() {
-        var member = SchemaResource.object(properties.get(FRESHNESS_RECONCILE));
-        var declared = SchemaResource.object(member.get("properties"));
-        var required = SchemaResource.array(member.get("required")).stream().map(String::valueOf)
-                .collect(Collectors.toUnmodifiableSet());
-        var stamp = stamp(hex(40), hex(64));
-        var commitSha = stamp.commitSha();
-        var priorDigest = stamp.priorBuildWorktreeSha();
-        var shortCommit = hex(39);
-        var shortPrior = hex(63);
-
-        assertAll(
-                () -> assertFalse(required.isEmpty(), "the schema names the required members"),
-                () -> assertEquals(Set.of("commit_sha", "step_id", "prior_build_worktree_sha", "worktree_sha_version",
-                        "recorded_at"), required, "the wire names are the schema's required members"),
-                () -> assertEquals(members(), required, "the stamp's members should be the schema's required ones"),
-                () -> assertEquals(FreshnessReconcile.WORKTREE_SHA_VERSION, constant(declared, "worktree_sha_version"),
-                        "the schema const is the record's hash version"),
-                () -> assertTrue(pattern(declared.get("commit_sha")).matcher(commitSha).find(),
-                        "the record's commit sha is the schema's pattern"),
-                () -> assertTrue(pattern(declared.get("step_id")).matcher(stamp.stepId()).find(),
-                        "the record's step id is the schema's pattern"),
-                () -> assertTrue(pattern(declared.get("prior_build_worktree_sha")).matcher(priorDigest).find(),
-                        "the record's prior digest is the schema's pattern"),
-                () -> assertThrows(IllegalArgumentException.class, () -> stamp(shortCommit, priorDigest),
-                        "the record refuses a commit sha outside the pattern"),
-                () -> assertThrows(IllegalArgumentException.class, () -> stamp(commitSha, shortPrior),
-                        "the record refuses a prior digest outside the pattern"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> stamp(commitSha, priorDigest, "default:UPPER"),
-                        "the record refuses a step id the schema refuses"));
     }
 
     @Test
@@ -494,26 +457,4 @@ class WorkflowStatusSchemaParityTest {
         return ((Number) SchemaResource.object(declaration).get("minLength")).intValue();
     }
 
-    private static int constant(Map<?, ?> declared, String member) {
-        return ((Number) SchemaResource.object(declared.get(member)).get("const")).intValue();
-    }
-
-    /** The members of the stamp record in their wire spelling, so the schema's required list is compared with it. */
-    private static Set<String> members() {
-        return Arrays.stream(FreshnessReconcile.class.getRecordComponents())
-                .map(component -> component.getName().replaceAll("([A-Z])", "_$1").toLowerCase(Locale.ROOT))
-                .collect(Collectors.toUnmodifiableSet());
-    }
-
-    private static FreshnessReconcile stamp(String commitSha, String priorBuildWorktreeSha) {
-        return stamp(commitSha, priorBuildWorktreeSha,
-                "default:" + Generators.letterStrings(1, 8).next().toLowerCase(Locale.ROOT));
-    }
-
-    private static FreshnessReconcile stamp(String commitSha, String priorBuildWorktreeSha, String stepId) {
-        return FreshnessReconcile.builder().commitSha(commitSha).stepId(stepId)
-                .priorBuildWorktreeSha(priorBuildWorktreeSha)
-                .worktreeShaVersion(FreshnessReconcile.WORKTREE_SHA_VERSION)
-                .recordedAt(Instant.ofEpochSecond(Generators.longs(0, 4_000_000_000L).next())).build();
-    }
 }

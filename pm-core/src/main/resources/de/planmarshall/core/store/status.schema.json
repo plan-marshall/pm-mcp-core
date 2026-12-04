@@ -354,19 +354,6 @@
         "change_type": { "type": ["string", "null"], "enum": ["feature", "bug_fix", "tech_debt", "enhancement", "verification", "analysis", null], "description": "Single writer: the server's derivation at outline acceptance (phase-workflows/03, Server-Derived change_type)." },
         "pr_title": { "type": ["string", "null"], "maxLength": 72 }
     } },
-    "freshness_reconcile": {
-      "type": ["object", "null"],
-      "description": "Recorded by git.commit_and_push when any mutates_source finalize step commits after the latest successful build (not only steps at order >= 10; for example architecture-refresh at 9 on re-entry), matching phase-workflows.adoc, Finalize Commit Instrumentation item 3. Never recorded when no successful build exists: the record enforces only that prior_build_worktree_sha, its digest, is present, so the writer (git.commit_and_push) must confirm the successful build exists before it writes the stamp (ADR core-store/089); the gate's refusal then names no_successful_build.",
-      "required": ["commit_sha", "step_id", "prior_build_worktree_sha", "worktree_sha_version", "recorded_at"],
-      "additionalProperties": false,
-      "properties": {
-        "commit_sha": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
-        "step_id": { "type": "string", "pattern": "^(default|project):[a-z][a-z0-9-]{0,63}$" },
-        "prior_build_worktree_sha": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
-        "worktree_sha_version": { "type": "integer", "const": 1, "description": "Hash version of prior_build_worktree_sha (job-runtime.adoc, Working-Tree Hash, rule 4); gates compare only equal versions." },
-        "recorded_at": { "type": "string", "format": "date-time" }
-      }
-    },
     "amendments": {
       "type": "array",
       "description": "Append-only intent changes after refinement: answers to decisions that change intent (the operator's answers in either client, answers a quorum decided), the narrowed continuation of a refuted hypothesis, and in-triage refutations that redefine intent.",
