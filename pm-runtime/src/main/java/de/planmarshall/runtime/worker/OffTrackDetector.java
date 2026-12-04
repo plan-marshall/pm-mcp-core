@@ -20,6 +20,7 @@ import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.queue.ActivityEntry;
 import de.planmarshall.core.queue.ActivityEntry.LinkRelation;
+import de.planmarshall.core.queue.QueueTaskRecord;
 import de.planmarshall.core.role.RoleArtifact;
 
 /**
@@ -200,7 +201,7 @@ public final class OffTrackDetector {
     }
 
     private static Optional<RoleArtifact.OffTrackSignal> signalOf(
-            de.planmarshall.core.queue.QueueTaskRecord.SignalName signal) {
+            QueueTaskRecord.SignalName signal) {
         return switch (signal) {
             case REPEATING -> Optional.of(RoleArtifact.OffTrackSignal.REPEATING);
             case NO_PROGRESS -> Optional.of(RoleArtifact.OffTrackSignal.NO_PROGRESS);
