@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -120,6 +121,22 @@ class WorkerGradingHarnessTest {
                 () -> assertNotEquals(tasks.get(0).generationId(), tasks.get(1).generationId(),
                         "two fresh items never share a worker"));
         verify(offers);
+    }
+
+    @Test
+    @DisplayName("a fresh role at the count bound leaves the next item ungraded while the earlier worker is live")
+    void aFreshRoleAtTheCountBoundLeavesTheNextItemUngraded() {
+        var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 1);
+        var harness = harness(role, ItemWorktrees.none());
+
+        var first = harness.answer(offered(item(FIRST, null), RoleForm.FRESH));
+        var second = harness.answer(offered(item(SECOND, null), RoleForm.FRESH));
+
+        assertAll(
+                () -> assertTrue(first.isPresent(), "the first item answers"),
+                () -> assertTrue(second.isEmpty(), "the second item waits for the exit registration"),
+                () -> assertEquals(1, fixture.starts.size(), "the count admits no second fresh worker"),
+                () -> assertEquals(1, tasks.size(), "the second item is offered no task"));
     }
 
     @Test
@@ -380,6 +397,53 @@ class WorkerGradingHarnessTest {
     }
 
     @Test
+    @DisplayName("a throwing offer still releases the item's worktree")
+    void aThrowingOfferReleasesTheWorktree() {
+        var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 1);
+        var worktree = fixture.workdir.resolve("item-commit");
+        ItemWorktrees worktrees = createMock(ItemWorktrees.class);
+        expect(worktrees.checkout(anyObject(URI.class), anyString())).andReturn(Optional.of(worktree));
+        worktrees.release(worktree);
+        replay(worktrees);
+        var failure = new IllegalStateException("the offer failed");
+        offers = createMock(ItemTaskOffers.class);
+        expect(offers.offer(anyObject(ItemTaskOffers.Task.class))).andThrow(failure);
+        replay(offers);
+        var harness = harness(role, worktrees);
+        var offeredItem = offered(item(FIRST, null), RoleForm.FRESH, Checkout.ITEM_COMMIT);
+
+        var thrown = assertThrows(IllegalStateException.class,
+                () -> harness.answer(offeredItem),
+                "the offer's failure propagates");
+
+        assertAll(
+                () -> assertEquals(failure, thrown, "the offer's own failure is thrown"),
+                () -> assertEquals(1, fixture.starts.size(), "the worker started before the offer"));
+        verify(worktrees);
+    }
+
+    @Test
+    @DisplayName("a replacement hands the shared checkout over instead of releasing it")
+    void aReplacementHandsTheSharedCheckoutOver() {
+        var role = fixture.role(RoleClass.WRITER, RoleForm.WARM, 2);
+        var shared = fixture.workdir.resolve("shared-worktree");
+        ItemWorktrees worktrees = createMock(ItemWorktrees.class);
+        expect(worktrees.checkout(anyObject(URI.class), anyString())).andReturn(Optional.of(shared)).times(2);
+        replay(worktrees);
+        var harness = harness(role, worktrees);
+
+        harness.answer(offered(item(FIRST, null), RoleForm.WARM, Checkout.ITEM_COMMIT));
+        var second = harness.answer(offered(item(SECOND, "contaminated by " + FIRST), RoleForm.WARM,
+                Checkout.ITEM_COMMIT));
+
+        assertAll(
+                () -> assertTrue(second.isPresent(), "the replacement serves the contaminated item"),
+                () -> assertEquals(2, fixture.starts.size(), "the replacement starts in the shared checkout"),
+                () -> assertEquals(1, fixture.cancels.size(), "the ended worker is asked to end once"));
+        verify(worktrees);
+    }
+
+    @Test
     @DisplayName("a refused checkout releases no worktree")
     void refusedCheckoutReleasesNothing() {
         var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 1);
@@ -498,6 +562,61 @@ class WorkerGradingHarnessTest {
                 () -> assertTrue(answer.isEmpty(), "the item never runs in the checkout it does not own"),
                 () -> assertTrue(fixture.starts.isEmpty(), "no worker starts for the item"),
                 () -> assertTrue(tasks.isEmpty(), "no task is offered for the item"));
+        verify(worktrees);
+    }
+
+    @Test
+    @DisplayName("a zero-tool role's corpus-context item is left ungraded too, because its files cannot travel")
+    void corpusContextLeavesAZeroToolItemUngraded() {
+        var role = fixture.role(RoleClass.ZERO_TOOL, RoleForm.FRESH, 1);
+        ItemWorktrees worktrees = createMock(ItemWorktrees.class);
+        replay(worktrees);
+        var harness = harness(role, worktrees);
+
+        var answer = harness.answer(offered(item(FIRST, null), RoleForm.FRESH, Checkout.CORPUS_CONTEXT));
+
+        assertAll(
+                () -> assertTrue(answer.isEmpty(), "the zero-tool context item is left ungraded"),
+                () -> assertTrue(fixture.starts.isEmpty(), "no zero-tool worker starts for it"));
+        verify(worktrees);
+    }
+
+    @Test
+    @DisplayName("two items of one commit release the shared checkout once per checkout taken")
+    void twoItemsOfOneCommitReleaseTheSharedCheckout() {
+        var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 2);
+        var worktree = fixture.workdir.resolve("shared-worktree");
+        ItemWorktrees worktrees = createMock(ItemWorktrees.class);
+        expect(worktrees.checkout(anyObject(URI.class), anyString())).andReturn(Optional.of(worktree)).times(2);
+        worktrees.release(worktree);
+        expectLastCall().times(2);
+        replay(worktrees);
+        var harness = harness(role, worktrees);
+
+        harness.answer(offered(item(FIRST, null), RoleForm.FRESH, Checkout.ITEM_COMMIT));
+        harness.answer(offered(item(SECOND, null), RoleForm.FRESH, Checkout.ITEM_COMMIT));
+
+        assertAll(
+                () -> assertEquals(2, fixture.starts.size(), "both items start their worker"),
+                () -> assertEquals(2, tasks.size(), "both items are offered as one task"));
+        verify(worktrees);
+    }
+
+    @Test
+    @DisplayName("a choice carrying the enum separators leaves the item ungraded before a checkout is taken")
+    void aChoiceWithTheEnumSeparatorsIsRefused() {
+        var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 1);
+        ItemWorktrees worktrees = createMock(ItemWorktrees.class);
+        replay(worktrees);
+        var harness = harness(role, worktrees);
+
+        var answer = harness.answer(offered(item(FIRST, null, List.of("clean", "defective]"), null),
+                RoleForm.FRESH, Checkout.ITEM_COMMIT));
+
+        assertAll(
+                () -> assertTrue(answer.isEmpty(), "the inexpressible answer leaves the item ungraded"),
+                () -> assertTrue(fixture.starts.isEmpty(), "no worker starts for a refused answer type"),
+                () -> assertTrue(tasks.isEmpty(), "no task is offered for a refused answer type"));
         verify(worktrees);
     }
 

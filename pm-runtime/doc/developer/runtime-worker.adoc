@@ -111,7 +111,11 @@ A start is one ordered decision, and each step can decline it. The order is the 
 The registration fixes the generation's facts, its `STARTING` lifecycle, its job id and the slot it holds for its whole
 life, uses the budget key `worker:<role>` with the role's floor budget, and logs `WORKER_GENERATION_STARTED` exactly
 once. `WorkerSupervisor.replaced(WorkerGeneration)` publishes a successor snapshot so the next decision sees the new
-lifecycle and terminal state; `generation(id)` and `generations()` read the registry in start order.
+lifecycle and terminal state; `generation(id)` and `generations()` read the registry in start order. The registration
+must not throw in a working environment: it reads the clock for the start instant and builds the generation from values
+the start already holds. A throw after the spawn leaves the started worker running with its slot not released and
+registers no generation, and the settling `finally` then declines the probe the running worker owns (ADR
+`runtime-worker/024`).
 
 Starts of one supervisor are serialized by the supervisor's private start lock, so two concurrent callers never start
 the role's workers beyond its count. The registry's monitor is held only for the admission, the launch's preparation,
@@ -264,7 +268,9 @@ ending (Model Work § Continuing after a Question). The runtime carries the supe
   deadline never fires for a holding generation; `holdClosed` returns a holding generation to `EXECUTING` and closes that
   wait, so the silence limit counts again from the close; `answerDelivered` closes the wait of the hold and arms the
   answer's acknowledgement deadline through `LossDetection.answerDelivered`
-  (link:../adr/runtime-worker/012-the-answers-acknowledgement-is-a-loss-deadline.adoc[ADR 012]). A hold counts no idle
+  (link:../adr/runtime-worker/012-the-answers-acknowledgement-is-a-loss-deadline.adoc[ADR 012]). The transport delivers
+  the answer while the generation holds and before it closes the hold; a call after `holdClosed` is late and arms
+  nothing. A hold counts no idle
   wake-up, because a generation holding a lease is never idle. The transport calls the entries; a call of a generation
   the registry does not know, a call that names another task than the generation leases and a transition the table does
   not have — a hold from `STARTING` — all leave the state as it is, because the inbound API never throws at the
@@ -342,7 +348,11 @@ registry monitor, and releases it when the spawn was refused or the runner threw
 generation ends and `SupervisorCalls` when its worker calls first. The start decision is serialized by a private start
 lock, so the pending worker's first call reaches the registry while another start waits
 (ADR `runtime-worker/024`). The instance travels in `SupervisorEnvironment`, so the assembly supplies the one shared
-by every supervisor.
+by every supervisor. Its clock is injectable: the package-private constructor takes a `LongSupplier` of nanoseconds, so
+a test advances time instead of waiting against the real bound, while the production constructors keep
+`System::nanoTime`; the bound stays measured from the waiting start's entry. An interrupted wait proceeds at once, so the
+started worker owns no turn and the next start is not spaced behind it (ADR `runtime-worker/024` records this as the
+intended, unchanged behaviour).
 
 The guard and the spacing are part of the supervisor's start ownership (ADR 001).
 
@@ -540,7 +550,8 @@ id is the answered absence: `pm_wait` takes no argument, so the transport names 
 queue-task id is never blank. Its answer closes the wait on the detection, because a held wait suppresses the silence
 signal and the answer re-arms it. `answerDelivered` names the task the hold keeps: the acknowledgement deadline is armed
 only for a generation that holds that very task, so a stray, a late or a wrong-task answer arms nothing and leaves the
-hold as it is. A heartbeat beyond the first call settles an outstanding acknowledgement through
+hold as it is. The transport calls it while the generation holds and before `holdClosed`; a later call is a late one and
+arms nothing. A heartbeat beyond the first call settles an outstanding acknowledgement through
 `LossDetection.acknowledged`: the acknowledgement deadline runs from the offer (or a fresh worker's first call), and only
 a call clears it; a warm worker's first call arms none, because it owes no acknowledgement before an offer. `planPaused`
 forces every generation of the plan at once. `harnessEnrolled` clears the start-failure guard of every role the registry

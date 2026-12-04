@@ -47,6 +47,7 @@ The server answers a pending `pm_wait` with the first queued task of the caller'
 * the caller's generation holds no other lease;
 * a warm worker takes only tasks that run in the working directory it was started in (xref:03-supervision-and-recycling.adoc[Supervision & Recycling]);
 * a `writer` task of a plan is offered only while no other `writer` task of the plan is leased (one writer per plan, xref:04-worker-launch.adoc[Worker Launch]);
+* a task whose consultation is not yet delivered is offered to no worker until the answer is delivered or the consultation closes lost (xref:05-consultation.adoc#consult-answer[Consultation, The Answer through the Next Wait]);
 * a task of a paused plan is offered to no worker until the operator starts the plan again (link:../runtime-lifecycle/02-plan-pause-and-stalled-plans.adoc#plan-pause[Runtime Lifecycle Specification, Pausing and Starting]), except a `chat-reply` task, since a reply changes nothing (link:../state-catalogue.adoc#chat-context[State Catalogue, What a Chat Knows]);
 * a `chat-reply` task of an open chat is offered only to the generation bound to its chat while one lives, and that generation is offered no other task (xref:03-supervision-and-recycling.adoc#chat-worker[Supervision & Recycling, The Chat Worker]).
 

@@ -282,6 +282,13 @@ record ScenarioScript(String name, List<ScenarioDirective.Worker> workers, List<
                 args.subList(1, args.size())));
     }
 
+    /**
+     * The directives whose JSON-shaped argument is read with its scalar members. Every other directive refuses an
+     * argument of that shape, so a directive added here is the one place its JSON members are admitted.
+     */
+    static final Set<String> JSON_SHAPED_ARGUMENT = Set.of("complete_job", "answer_question", "operator_do",
+            "worker_do");
+
     private static ScenarioDirective directive(Line line) {
         var word = line.word();
         if ("scenario".equals(word)) {
@@ -291,15 +298,16 @@ record ScenarioScript(String name, List<ScenarioDirective.Worker> workers, List<
             throw line.refused("'%s' is not supported by this harness yet; it arrives with %s"
                     .formatted(word, REFUSED.get(word)));
         }
+        if (line.json() != null && !JSON_SHAPED_ARGUMENT.contains(word)) {
+            throw line.refused("%s takes no JSON argument".formatted(word));
+        }
         return switch (word) {
             case "start" -> start(line);
             case "assert_state" -> {
-                line.requireNoJson();
                 line.requireArity(1, "assert_state <state id>");
                 yield line.build(() -> new ScenarioDirective.AssertState(line.number(), line.args().getFirst()));
             }
             case "assert_outcome" -> {
-                line.requireNoJson();
                 line.requireArity(1, "assert_outcome <outcome>");
                 yield line.build(() -> new ScenarioDirective.AssertOutcome(line.number(), line.args().getFirst()));
             }
@@ -315,7 +323,6 @@ record ScenarioScript(String name, List<ScenarioDirective.Worker> workers, List<
                         line.args().get(1), branchKey));
             }
             case "assert_task_outcome" -> {
-                line.requireNoJson();
                 line.requireArity(2, "assert_task_outcome <role> <task outcome>");
                 yield line.build(() -> new ScenarioDirective.AssertTaskOutcome(line.number(), line.args().getFirst(),
                         line.args().get(1)));
@@ -327,7 +334,6 @@ record ScenarioScript(String name, List<ScenarioDirective.Worker> workers, List<
                         line.args().get(1), parameters));
             }
             case "worker_wait" -> {
-                line.requireNoJson();
                 line.requireArity(1, "worker_wait <role>");
                 yield line.build(() -> new ScenarioDirective.WorkerWait(line.number(), line.args().getFirst()));
             }
@@ -335,26 +341,22 @@ record ScenarioScript(String name, List<ScenarioDirective.Worker> workers, List<
             case "end_turn" -> roleFault(line, "end_turn <role>", ScenarioDirective.EndTurn::new);
             case "kill_relay" -> roleFault(line, "kill_relay <role>", ScenarioDirective.KillRelay::new);
             case "stall_worker" -> {
-                line.requireNoJson();
                 line.requireArity(2, "stall_worker <role> <seconds>");
                 var role = line.args().getFirst();
                 var seconds = seconds(line, line.args().get(1));
                 yield line.build(() -> new ScenarioDirective.StallWorker(line.number(), role, seconds));
             }
             case "restart_runtime" -> {
-                line.requireNoJson();
                 line.requireArity(0, "restart_runtime");
                 yield line.build(() -> new ScenarioDirective.RestartRuntime(line.number()));
             }
             case "worker_do" -> workerDo(line);
             case "assert_worker_state" -> {
-                line.requireNoJson();
                 line.requireArity(2, "assert_worker_state <role> <state>");
                 yield line.build(() -> new ScenarioDirective.AssertWorkerState(line.number(), line.args().getFirst(),
                         line.args().get(1)));
             }
             case "assert_refused" -> {
-                line.requireNoJson();
                 line.requireArity(1, "assert_refused <reason>");
                 yield line.build(() -> new ScenarioDirective.AssertRefused(line.number(), line.args().getFirst()));
             }
@@ -385,7 +387,6 @@ record ScenarioScript(String name, List<ScenarioDirective.Worker> workers, List<
 
     /** Reads a fault directive that names only the role of its protocol worker. */
     private static ScenarioDirective roleFault(Line line, String form, RoleDirective directive) {
-        line.requireNoJson();
         line.requireArity(1, form);
         var role = line.args().getFirst();
         return line.build(() -> directive.of(line.number(), role));
@@ -434,7 +435,6 @@ record ScenarioScript(String name, List<ScenarioDirective.Worker> workers, List<
     }
 
     private static ScenarioDirective start(Line line) {
-        line.requireNoJson();
         if (line.args().isEmpty()) {
             throw line.refused("missing argument: start <plan|epic> <scope id> or start workspace");
         }

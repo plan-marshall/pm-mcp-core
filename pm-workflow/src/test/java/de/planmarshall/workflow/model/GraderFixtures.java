@@ -360,9 +360,15 @@ final class GraderFixtures {
         private long tokens = 1_000;
         private int closes;
 
+        /** The failure the close raises; a test drives a close whose implementation throws. */
+        RuntimeException closeFailure;
+
         @Override
         public void close() {
             closes++;
+            if (closeFailure != null) {
+                throw closeFailure;
+            }
         }
 
         int closeCount() {

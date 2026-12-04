@@ -38,8 +38,11 @@ A call names the task and the caller's generation. The result is `Accepted` (the
 with a `TaskRefusal`; the refusals, in the order the checks run, are the values of
 link:../../src/main/java/de/planmarshall/workflow/task/TaskRefusal.java[`TaskRefusal`].
 This package refuses `invalid_link_args` only for an off-track signal already held for the attempt with another action;
-the arguments of a link against its closed schema are validated by the entity representation. That representation is the
-assembly's submit wire, where the closed-schema check lives; this repository does not build it yet
+the arguments of a link against its closed schema are validated by the entity representation. What this repository
+does check is the free parameters of an operator act: `WorkflowEngine.linkOf` refuses a link that declares none but is
+handed parameters, and one that declares them but is handed none
+(link:../../src/main/java/de/planmarshall/workflow/engine/WorkflowEngine.java[`WorkflowEngine`]). A
+closed-schema check of a worker submit is not built here
 (link:../../../doc/implementation-watch/model-work.adoc#PM-WATCH-DISP-78[PM-WATCH-DISP-78]).
 
 `SkillDelivery`::
@@ -60,13 +63,14 @@ generation, the task and the attempt; `AuditLogSecurityAudit` writes it under th
   it did not submit ends that attempt `waited_again` and receives the task again as a new attempt; a generation with
   another lease is offered no second task. Otherwise the first queued task of the role is offered: consultation tasks
   first, then work tasks in creation order; a task of a paused plan, a second writer task of a plan whose writer is
-  leased, and every task of an outdated generation are skipped.
+  leased, a task whose consultation is not yet delivered, and every task of an outdated generation are skipped.
 * `acknowledge`: `offered` → `executing`, with the instant on the lease and the attempt.
 * `submit`: callers pass the complete required-skill list through `submit(TaskCall, List<RoleSkill>, Instant)`; the
   form without the list is for a task that requires no skill. The protocol checks that every supplied skill was
   delivered to the generation (else `skills_not_loaded` with the missing `skill://` URIs, and the task stays
   executing), then closes the task `submitted` in the transaction that validated the submit and releases the lease. The
-  closed record keeps every consultation the server delivered to the task, each `consultation_id` with its role; the
+  closed record keeps every consultation the server delivered to the task, each `consultation_id` with its role — a
+  task with an undelivered consultation is never offered, so every entry it carries is delivered; the
   submit names none. A later call of that generation is `stale_entity` unless the job-end or fence check refuses it
   first; the task is done exactly once. A consultation task is refused `link_not_available`: it offers only
   `submit:answer`, recorded by `workflow.consult`.

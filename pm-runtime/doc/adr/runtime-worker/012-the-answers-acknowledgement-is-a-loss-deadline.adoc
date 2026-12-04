@@ -39,7 +39,8 @@ The entry names the task it answers since PLAN-V2-197: `WorkerCalls.answerDelive
 `holdOpened` names it. `SupervisorCalls` arms the deadline only for a generation whose lifecycle is `HOLDING` and whose
 lease is that very task; a stray, a late or a wrong-task answer arms nothing and leaves the hold in place. A generation in
 `EXECUTING` or `CONSULTING` no longer arms the deadline either: it is past the hold, so an answer that reaches it is a
-late one (ADR `runtime-worker/027`).
+late one (ADR `runtime-worker/027`). The transport therefore calls `answerDelivered` while the generation holds and
+before `holdClosed`; the order is the assembly's, and a call after the hold closed is ignored (owner-register E33).
 
 == Alternatives Considered
 

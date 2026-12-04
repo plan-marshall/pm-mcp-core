@@ -9,6 +9,11 @@
  */
 package de.planmarshall.runtime.worker;
 
+import static org.easymock.EasyMock.anyString;
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -25,6 +30,8 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -167,20 +174,122 @@ class WorkerSupervisorStartTest {
         var guard = guard();
         hold(guard, role);
         fixture.advance(StartFailureGuard.PROBE_BACKOFF);
-        var supervisor = supervisor(guard, (gateRole, harness) -> false);
+        var admits = new AtomicBoolean(false);
+        var supervisor = supervisor(guard, (gateRole, harness) -> admits.get());
 
         var outcomes = supervisor.start(List.of(fixture.freshRequest(role)));
         var heldWhileTheRestartedBackoffRuns = guard.holds(role.artifact().name(), role.harness());
         fixture.advance(StartFailureGuard.PROBE_BACKOFF);
-        var nextProbeAdmitted = !guard.holds(role.artifact().name(), role.harness());
+        admits.set(true);
+        var nextProbe = supervisor.start(List.of(fixture.freshRequest(role)));
 
         assertAll(
                 () -> assertEquals(WorkerStartRefusal.HARNESS_INELIGIBLE, declined(outcomes),
                         "an ineligible harness declines the start"),
                 () -> assertTrue(heldWhileTheRestartedBackoffRuns,
                         "the decline restarts the probe backoff"),
-                () -> assertTrue(nextProbeAdmitted, "the restarted backoff admits the next probe"),
-                () -> assertTrue(fixture.claimed.isEmpty(), "the declined start claims no model slot"));
+                () -> assertEquals(1, started(nextProbe), "the restarted backoff admits the next probe"),
+                () -> assertEquals(1, fixture.claimed.size(), "the next probe claims a model slot"));
+    }
+
+    @Test
+    @DisplayName("a second start while the guard's probe is in flight is held and leaves the probe in flight")
+    void aSecondStartLeavesTheProbeInFlight() {
+        var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 2);
+        var guard = guard();
+        hold(guard, role);
+        fixture.advance(StartFailureGuard.PROBE_BACKOFF);
+        var supervisor = supervisor(guard, OPEN_GATE);
+
+        var first = supervisor.start(List.of(fixture.freshRequest(role)));
+        var second = supervisor.start(List.of(fixture.freshRequest(role)));
+        fixture.advance(StartFailureGuard.PROBE_BACKOFF);
+        var stillHeld = guard.holds(role.artifact().name(), role.harness());
+
+        assertAll(
+                () -> assertEquals(1, started(first), "the probe start starts its worker"),
+                () -> assertEquals(WorkerStartRefusal.ROLE_GUARD_HELD, declined(second),
+                        "the second start is held by the probe in flight"),
+                () -> assertTrue(stillHeld, "the probe stays in flight past the backoff"),
+                () -> assertEquals(1, fixture.starts.size(), "only the probe start spawns a worker"));
+    }
+
+    @Test
+    @DisplayName("a start after the drain leaves the in-flight probe in flight")
+    void aDrainedStartLeavesTheProbeInFlight() {
+        var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 2);
+        var guard = guard();
+        hold(guard, role);
+        fixture.advance(StartFailureGuard.PROBE_BACKOFF);
+        var supervisor = supervisor(guard, OPEN_GATE);
+
+        var first = supervisor.start(List.of(fixture.freshRequest(role)));
+        supervisor.stopAdmitting();
+        var second = supervisor.start(List.of(fixture.freshRequest(role)));
+        fixture.advance(StartFailureGuard.PROBE_BACKOFF);
+        var stillHeld = guard.holds(role.artifact().name(), role.harness());
+
+        assertAll(
+                () -> assertEquals(1, started(first), "the probe start starts its worker"),
+                () -> assertTrue(second.isEmpty(), "the drained call returns no outcome"),
+                () -> assertTrue(stillHeld, "the drained start leaves the probe in flight"),
+                () -> assertEquals(1, fixture.starts.size(), "the drained start spawns no worker"));
+    }
+
+    @Test
+    @DisplayName("a throwing later request keeps the probe an earlier request of the call started")
+    void aThrowingLaterRequestKeepsTheProbeOfTheStartedWorker() {
+        var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 3);
+        SupervisorEnvironment.StartGuard guard = createMock(SupervisorEnvironment.StartGuard.class);
+        expect(guard.holds(anyString(), anyString())).andReturn(false).anyTimes();
+        replay(guard);
+        var startedRequests = new AtomicInteger();
+        fixture.startHook = start -> {
+            if (startedRequests.incrementAndGet() == 1) {
+                fixture.startFailure = new IllegalStateException(startFailure);
+            }
+        };
+        var supervisor = supervisor(guard, OPEN_GATE);
+        var requests = List.of(fixture.freshRequest(role), fixture.freshRequest(role));
+
+        var thrown = assertThrows(IllegalStateException.class, () -> supervisor.start(requests),
+                "the later request's failure propagates");
+
+        assertAll(
+                () -> assertEquals(startFailure, thrown.getMessage(), "the start's own failure propagates"),
+                () -> assertEquals(2, fixture.starts.size(), "the later request was attempted before it threw"),
+                () -> assertEquals(1, supervisor.generations().size(), "the started worker is registered"));
+        verify(guard);
+    }
+
+    @Test
+    @DisplayName("a throwing registration leaves the worker unregistered with its slot and declines the probe")
+    void aThrowingRegistrationLeavesTheDocumentedState() {
+        var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 1);
+        var guard = guard();
+        hold(guard, role);
+        fixture.advance(StartFailureGuard.PROBE_BACKOFF);
+        fixture.startHook = start -> fixture.clockFailure = new IllegalStateException(startFailure);
+        var supervisor = supervisor(guard, OPEN_GATE);
+        var requests = List.of(fixture.freshRequest(role));
+
+        var thrown = assertThrows(IllegalStateException.class,
+                () -> supervisor.start(requests),
+                "the registration's failure propagates");
+        fixture.clockFailure = null;
+        var heldAfterTheDeclinedProbe = guard.holds(role.artifact().name(), role.harness());
+        fixture.advance(StartFailureGuard.PROBE_BACKOFF);
+        var probeAdmittedAgain = !guard.holds(role.artifact().name(), role.harness());
+
+        assertAll(
+                () -> assertEquals(startFailure, thrown.getMessage(),
+                        "the registration's own failure propagates"),
+                () -> assertEquals(1, fixture.starts.size(), "the worker was spawned before the registration"),
+                () -> assertTrue(supervisor.generations().isEmpty(), "the worker is left unregistered"),
+                () -> assertTrue(fixture.released.isEmpty(), "the unregistered worker keeps its model slot"),
+                () -> assertTrue(heldAfterTheDeclinedProbe, "the guard holds after the settling decline"),
+                () -> assertTrue(probeAdmittedAgain,
+                        "the settling finally declines the probe the worker owns"));
     }
 
     @Test
@@ -257,7 +366,9 @@ class WorkerSupervisorStartTest {
         assertAll(
                 () -> assertEquals(1, fixture.claimed.size(), "the start claimed one model slot"),
                 () -> assertEquals(1, fixture.released.size(), "the throwing refusal write releases the slot"),
-                () -> assertTrue(fixture.starts.isEmpty(), "the throwing refusal write starts no worker"));
+                () -> assertTrue(fixture.starts.isEmpty(), "the throwing refusal write starts no worker"),
+                () -> assertEquals(0, countedFailures(),
+                        "the refusal's count is lost with the write that failed"));
     }
 
     @Test

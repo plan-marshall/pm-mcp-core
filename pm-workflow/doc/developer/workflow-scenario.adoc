@@ -98,8 +98,12 @@ assert_outcome merged
 * The JSON-shaped argument of `complete_job`, `answer_question`, `operator_do` and `worker_do` is read with its scalar
   members, and the directive uses one of them: `outcome` (the fate of the job), `branch_key` (the outcome the answer
   chooses), the free parameters of an operator link, the `question` of a consultation, and the `answer` of a
-  consultation task. Other scalar members are accepted and not used, so a misspelled `consultation_id` passes
-  silently; the retired `consultation_ids` is refused with its line, as "retired".
+  consultation task. Other scalar members are accepted, so an extra `consultation_id` member passes silently; a member
+  name must still be a token, which `operator_do` and `worker_do` refuse when it is empty or holds whitespace.
+  `complete_job` and `answer_question` use only their named member and drop the rest; `operator_do` hands every one of
+  them to the act as its free parameters; `worker_do` keeps them on the parsed call but the replay forwards only the
+  member its action names (`question`, `answer`). The retired `consultation_ids` is refused with its line, as
+  "retired".
 
 [cols="2,3"]
 |===
@@ -402,8 +406,9 @@ _Requirements: link:{docs}/Requirements.adoc#PM-TEST-4[PM-TEST-4]_
 |`ScenarioScriptTest` |Every supported directive and the worker declaration read with arguments and lines; every
 refused directive refused by name and line with its package; malformed lines refused with their line; a protocol call
 or assertion of a role the script never waits for refused when it is read; `assert_refused` refused without a
-`worker_do` before it; a script naming the removed `consultation_ids` refused with its line and the member; the
-refusal set derived from `TaskRefusal`
+`worker_do` before it; every directive of `ScenarioScript.JSON_SHAPED_ARGUMENT` accepting an extra `consultation_id`
+member silently (a guard test holds the fixture set to that declaration) and refusing the retired `consultation_ids`
+with its line, as "retired"; the refusal set derived from `TaskRefusal`
 |`ScenarioReplayRunnerTest` |A replay to the unit's terminal with every directive; each assertion failing at its line
 with the expected and actual value; an unaccepted event failing, never skipped; the direct worker settling
 `submitted`, `infeasible` and `lost`; a missing worker, an `asked` task and a surplus outcome failing with the role;

@@ -25,6 +25,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.InstantSource;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -136,6 +137,9 @@ final class SupervisorTestFixture {
     /** Called when the starter answers a started job, before the supervisor registers it; a test drains mid-batch. */
     Consumer<WorkerStart> startHook;
 
+    /** The failure the clock raises on its next read; a test drives a registration that throws. */
+    RuntimeException clockFailure;
+
     /** The failure the starter's cancel raises; a test drives an end path that throws. */
     RuntimeException cancelFailure;
 
@@ -233,8 +237,8 @@ final class SupervisorTestFixture {
     /** The virtual clock every deadline is measured against; a scenario moves it explicitly. */
     final VirtualClock clock = new VirtualClock(NOW);
 
-    /** The start spacing of the fixture harness; a test lowers its bound to see a wait without the compiled 30 s. */
-    HarnessStartSpacing spacing = new HarnessStartSpacing();
+    /** The start spacing of the fixture harness; a short default keeps a two-start test from waiting the production 30 s. */
+    HarnessStartSpacing spacing = new HarnessStartSpacing(Duration.ofMillis(1));
     /** The timers of the environment; a scenario drives them through the same virtual clock. */
     WorkerTimers timers = clock;
 
@@ -283,9 +287,21 @@ final class SupervisorTestFixture {
         }, (file, argv, pattern) -> Optional.of(probedVersion), (evidence, file) -> evidencePasses, eventSink, clock);
         return new SupervisorEnvironment(project, enrolment, base, base.resolve("home"), base.resolve("runtime"),
                 base.resolve("run").resolve("pm.sock"), SHIM, skillSource, profile, verifier, new LaunchComposer(),
-                starter, stateWriter, jobTokens, slots, protocol, eventSink, clock, timers,
+                starter, stateWriter, jobTokens, slots, protocol, eventSink, clockSource(), timers,
                 new FileLockManager(event -> {
                 }), guard, gate, spacing);
+    }
+
+    /**
+     * @return the clock the supervisor reads; a failure a test injects for the registration is raised on its next read
+     */
+    private InstantSource clockSource() {
+        return () -> {
+            if (clockFailure != null) {
+                throw clockFailure;
+            }
+            return clock.instant();
+        };
     }
 
     /** @return a role of the fixture harness with the given class, form and count */
