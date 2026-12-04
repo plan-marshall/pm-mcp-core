@@ -85,6 +85,7 @@ class AbsenceContractsTest {
         assertAll(
                 () -> assertNull(response.etag(), "an absent ETag is null, not empty"),
                 () -> assertNull(response.next(), "an absent next link is null, not empty"),
+                () -> assertNull(response.resetAt(), "a response without a limit has no reset"),
                 () -> assertEquals(BODY, response.body(), "the body is read as it arrives"),
                 () -> assertEquals(200, response.status(), "the status is read as it arrives"));
     }

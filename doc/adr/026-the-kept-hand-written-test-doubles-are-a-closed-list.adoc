@@ -203,6 +203,19 @@ production interfaces.
   `NullConditionReason` and `UnmappableConditionReason`) and carry a line each in
   `pm-core/src/test/resources/hand-written-doubles.txt`, so the scan baseline entry exists.
 
+=== The 2026-12-04 amendment
+
+A runbook-lane closeout of PLAN-V2-217 (PLAN-V2-253, the operator's answer of 2026-12-04: name them here, do not
+convert them) adds the two stateful timer queues of the worker tests to the scan's population. They are kept under
+reason S2, and the baseline line is the scan's record of the keep, not the keep itself.
+
+* `pm-runtime` `worker.WorkerEndingTest.ManualTimers` and `worker.WorkerLossDetectionTest.ManualTimers` — S2: an
+  in-memory timer queue whose callbacks fire only when the test advances it and in the order the test fires. A mock
+  would restate the queue in an `andAnswer`, because the answers follow from the calls the test made before, and the
+  stateful ordering is exactly what the test asserts. They stay in
+  `pm-runtime/src/test/resources/hand-written-doubles.txt`; the count arm of PLAN-V2-217 is therefore "69, each
+  unconverted entry named", not the 68 its spec expected.
+
 == Alternatives Considered
 
 * *Keep the open vocabulary with a stated reason per class.* Not taken: that is PLAN-V2-106's rule, and the analysis

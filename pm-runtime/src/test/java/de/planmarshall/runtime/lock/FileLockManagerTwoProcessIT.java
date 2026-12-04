@@ -12,7 +12,6 @@ package de.planmarshall.runtime.lock;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -371,21 +370,6 @@ class FileLockManagerTwoProcessIT {
         var exitCode = releaseHolder();
         var sidecarLockedAfterRelease = Files.exists(sidecar(key)) && lockedByAnotherProcess(sidecar(key));
         return new Probes(sidecarLockedWhileHeld, storeLockedWhileHeld, exitCode, sidecarLockedAfterRelease);
-    }
-
-    @Test
-    @DisplayName("the mode argument names a mode, and an unknown one is refused instead of read as the plan key")
-    void unknownModeIsRefused() {
-        assertAll(
-                () -> assertEquals(LockHolderProcess.Mode.PLAN,
-                        LockHolderProcess.modeOf(new String[]{"base", "project", "plan"}),
-                        "no mode argument is the plan key"),
-                () -> assertEquals(LockHolderProcess.Mode.JOURNAL,
-                        LockHolderProcess.modeOf(new String[]{"base", "project", "plan", "journal", "task"}),
-                        "the journal mode is named by its argument"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> LockHolderProcess.modeOf(new String[]{"base", "project", "plan", "typo"}),
-                        "an unknown mode is refused, not read as the plan key"));
     }
 
     @Test

@@ -18,6 +18,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Locale;
 import java.util.Optional;
+import lombok.experimental.UtilityClass;
 
 import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.store.JsonlStoreFile;
@@ -45,6 +46,7 @@ import de.planmarshall.runtime.test.AuditSinkDoubles;
  * {@link #REPAIR}, {@link #SNAPSHOT}, {@link #JOURNAL} and {@link #LINES_PREFIX} are the protocol with the starting
  * process, and the project, plan and task ids arrive as arguments from the test that drew them.
  */
+@UtilityClass
 final class LockHolderProcess {
 
     /** The line that says the lock is held. */
@@ -73,10 +75,6 @@ final class LockHolderProcess {
 
     /** The line a leaf mode appends: the contract of a JSONL record, not generated data. */
     private static final byte[] APPENDED = "{\"format_version\":1,\"n\":1}\n".getBytes(StandardCharsets.UTF_8);
-
-    private LockHolderProcess() {
-        // entry point only
-    }
 
     /**
      * The mode of the child: one definition of the protocol argument, the key it selects and the store operation it

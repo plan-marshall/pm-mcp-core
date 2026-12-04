@@ -51,10 +51,16 @@ of `-Dtest=LspClientTest` that PLAN-V2-219 owed are the evidence.
 
 The waited bound is one number in one place, and a later change of the fixture start reaches it
 through the same measurement. Every wait is bounded by the 5 s, and a test can spend it more than
-once: `timeout` spends it on the one request, and `stubborn` spends it twice, because `close()`
-waits for the exit and then waits again after `destroy()`, so it can run up to about 10 s.
-`startFailures` reaches the bound only in its `die` half, which fails as the process exits, so it
-does not wait it out.
+once. `close()` has three bounded waits: the await of the `shutdown` answer, the wait for the process
+to exit after `exit`, and the wait after `destroy()` before `destroyForcibly()` is called. `timeout`
+spends it on the one request; `stubborn` reaches the second and the third wait, because the server
+ignores `exit`, so it can run up to about 10 s while the `shutdown` await answers in time. The general
+rule is therefore: the bound is spent once per wait, and a fixture that ignores `exit` spends the
+last two.
+`startFailures` reaches the bound only in its `die` half. That half fails as the process exits: the
+end-of-stream handling of lsp4j raises a `JsonRpcException`, which the start path turns into
+`START_FAILED`, so the test does not wait the bound out. The test cannot separate that cause from a
+timeout, because a timeout is turned into `START_FAILED` by the same catch (`LspClient.java:135-138`).
 
 == Source
 

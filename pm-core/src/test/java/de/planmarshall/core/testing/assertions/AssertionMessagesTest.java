@@ -294,17 +294,59 @@ class AssertionMessagesTest {
                 """);
         var scan = scanTree(temp);
         var recorded = temp.resolve("allow-list.txt");
-        Files.writeString(recorded, "de/planmarshall/fixture/Planted.java assertTrue: the fixture's own message\n");
+        Files.writeString(recorded,
+                "de/planmarshall/fixture/Planted.java assertTrue identifier: the fixture's own message\n");
 
         assertAll(
                 () -> assertEquals(List.of(),
                         AssertionMessages.growth(AssertionMessages.readAllowList(recorded), scan),
                         "the recorded message is allowed"),
-                () -> assertEquals(List.of("de/planmarshall/fixture/Planted.java assertTrue",
+                () -> assertEquals(List.of("de/planmarshall/fixture/Planted.java assertTrue identifier",
                                 "no assertion found: de/planmarshall/fixture/Planted.java assertFalse"),
                         AssertionMessages.growth(
                                 List.of("de/planmarshall/fixture/Planted.java assertFalse: a stale record"), scan),
                         "an unrecorded message and a stale entry are both reported"));
+    }
+
+    @Test
+    @DisplayName("the key carries the shape, so a swapped message in the same file is growth")
+    void aSwappedMessageShapeIsGrowth(@TempDir Path temp) throws Exception {
+        var directory = Files.createDirectories(temp.resolve("de/planmarshall/fixture"));
+        Files.writeString(directory.resolve("Planted.java"), """
+                class Planted {
+                    void planted() {
+                        assertTrue(value, message);
+                    }
+                }
+                """);
+        var scan = scanTree(temp);
+
+        assertEquals(List.of("de/planmarshall/fixture/Planted.java assertTrue identifier",
+                        "no assertion found: de/planmarshall/fixture/Planted.java assertTrue concatenation"),
+                AssertionMessages.growth(
+                        List.of("de/planmarshall/fixture/Planted.java assertTrue concatenation: a swapped record"),
+                        scan),
+                "a swapped shape is growth and its own record is stale");
+    }
+
+    @Test
+    @DisplayName("a second allow-list entry for the one assertion is stale")
+    void aDuplicateAllowListEntryIsStale(@TempDir Path temp) throws Exception {
+        var directory = Files.createDirectories(temp.resolve("de/planmarshall/fixture"));
+        Files.writeString(directory.resolve("Planted.java"), """
+                class Planted {
+                    void planted() {
+                        assertTrue(value, message);
+                    }
+                }
+                """);
+        var scan = scanTree(temp);
+
+        assertEquals(List.of("no assertion found: de/planmarshall/fixture/Planted.java assertTrue identifier"),
+                AssertionMessages.growth(List.of(
+                        "de/planmarshall/fixture/Planted.java assertTrue identifier: the first record",
+                        "de/planmarshall/fixture/Planted.java assertTrue identifier: the second record"), scan),
+                "the second entry records no assertion");
     }
 
     @Test
