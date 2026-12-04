@@ -92,6 +92,16 @@ class CompiledInvariantsTest {
         return PLAN_UNIT.equals(unit.id()) ? FinalizePipelineValidator.validate(roster) : List.of();
     }
 
+    private static List<InvariantViolation> violationsOf(Map<String, WorkflowDefinition> units) {
+        var found = new ArrayList<InvariantViolation>();
+        for (var unit : units.values()) {
+            var rules = InvariantFixtures.validator().verify(unit);
+            found.addAll(InvariantFixtures.invariants().check(unit, units.values(), rules,
+                    pipelineOf(unit, InvariantFixtures.defaultRoster()), UNKNOWN_LANE));
+        }
+        return found;
+    }
+
     @Nested
     @DisplayName("Passing units")
     class PassingUnits {
@@ -197,6 +207,26 @@ class CompiledInvariantsTest {
                                     && "finalize.merge".equals(violation.stateId())
                                     && violation.location().line() == expectedLine),
                             "INV-FIN-6 reports the pr_merged transition"));
+        }
+
+        @Test
+        @DisplayName("a merge transition on merged that does not complete the cleanup is reported")
+        void mergedWithoutTheCleanupIsReported() {
+            var mutation = new Mutation("the merged outcome without the cleanup", FINALIZE_FILE,
+                    "\n        merged -> finalize.land\n" + CLEANUP_COMPLETION,
+                    "\n        merged -> finalize.land");
+            var unit = InvariantFixtures.mutatedUnit(mutation);
+            var rules = InvariantFixtures.validator().verify(unit);
+            var expectedLine = InvariantFixtures.lineOf(mutation.applied(),
+                    "        merged -> finalize.land\n        pr_merged");
+
+            var found = InvariantFixtures.invariants().check(unit, rules, List.of(), UNKNOWN_LANE);
+
+            assertAll("the merged outcome owes the cleanup",
+                    () -> assertTrue(found.stream().anyMatch(violation -> violation.id() == InvariantId.INV_FIN_6
+                                    && "finalize.merge".equals(violation.stateId())
+                                    && violation.location().line() == expectedLine),
+                            "INV-FIN-6 reports the merged transition"));
         }
 
         @Test
@@ -313,6 +343,55 @@ class CompiledInvariantsTest {
             assertTrue(found.stream().anyMatch(violation -> violation.id() == InvariantId.INV_REM_1
                             && violation.message().contains("retry_budget")),
                     "the optional budget is refused by INV-REM-1");
+        }
+
+        @Test
+        @DisplayName("a unit without init.options is refused by INV-INIT-1")
+        void missingOperatorWaitRefused() {
+            var units = InvariantFixtures.mutatedUnits(UnitOrigin.PROJECT, List.of(new Mutation(
+                    "without the operator wait of the init phase", INIT_FILE, """
+                    state init.classify
+                        auto test.classify
+                            proceed -> init.stamp
+                            unclear -> init.options
+                    
+                    state init.options
+                        question clarification
+                            answered -> init.classify
+                    """, """
+                    state init.classify
+                        auto test.classify
+                            proceed -> init.stamp
+                            unclear -> init.stamp
+                    """)));
+
+            var found = violationsOf(units);
+
+            assertTrue(found.stream().anyMatch(violation -> violation.id() == InvariantId.INV_INIT_1
+                            && violation.message().contains("the state 'init.options' of the default unit is missing")),
+                    "the missing operator wait is refused by INV-INIT-1");
+        }
+
+        @Test
+        @DisplayName("an init.options outside a question state is refused by INV-INIT-1")
+        void operatorWaitOutsideAQuestionStateRefused() {
+            var units = InvariantFixtures.mutatedUnits(UnitOrigin.PROJECT, List.of(new Mutation(
+                    "the operator wait as an operator link", INIT_FILE, """
+                    state init.options
+                        question clarification
+                            answered -> init.classify
+                    """, """
+                    state init.options
+                        link next proceed ()
+                            do test.proceed
+                                set -> init.stamp
+                    """)));
+
+            var found = violationsOf(units);
+
+            assertTrue(found.stream().anyMatch(violation -> violation.id() == InvariantId.INV_INIT_1
+                            && violation.message().contains("routes 'set' to 'init.stamp'")),
+                    "the operator link's route is refused by INV-INIT-1");
         }
 
         @Test

@@ -1,0 +1,59 @@
+= ADR workflow-verify 046: INV-INIT-1 Is Type-Agnostic and Requires the Operator Wait to Return to init.classify
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-04
+
+== Context
+
+`InvariantId.INV_INIT_1` guards the init phase of the plan unit: `init.classify` is a state of the unit, no new route into
+`init.ready` skips it, the operator wait `init.options` is a state of the unit, every transition of it returns the
+operator to `init.classify`, and every state that lies on every path of the default unit into `init.ready`, the
+`main_sha` stamp among them, lies on every path of the unit into it
+(link:../../../../doc/specification/workflow-dsl/04-ast-node-model.adoc#project-owned-units[Workflow DSL § Compiled Invariants]).
+
+The pre-191 check looped over every `QuestionWait` state of the phase `init` and required each of its outcomes to return
+to `init.classify`. That rule was not type-agnostic: a shipped `init.options` is an operator wait, a state of `link`
+clauses with an outcome `set`, not a `question` state, so the loop saw nothing to check and the invariant passed a unit
+whose operator wait routed elsewhere. It also never required `init.options` to be a state at all, so a unit that dropped
+the operator wait passed as well. PLAN-V2-191 replaced the loop with the check the specification words, and no text
+recorded the decision.
+
+== Decision
+
+* `INV-INIT-1` is type-agnostic: it reads the state `init.options` whatever its behaviour, a `question` state or an
+  operator wait of `link` clauses alike, and requires the state to be present when the default unit declares it.
+* Every transition of `init.options`, whatever its outcome name, must return to `init.classify`; a transition to another
+  state is reported at the operator wait with the outcome and both state ids.
+* The two new controls of `CompiledInvariantsTest` pin the rule: a unit without `init.options`, and an `init.options`
+  that is no question state (the shipped operator-wait link, outcome `set`) routing elsewhere than `init.classify`.
+  Both pass the pre-191 loop and are reported by the shipped check.
+
+== Alternatives Considered
+
+1. *Keep the pre-191 loop over every `QuestionWait` state of phase `init`.* Rejected: a shipped operator wait is no
+   question state, so the loop checks nothing where the chosen form is used, and it never requires the state to exist.
+2. *Pin the question form, requiring `init.options` to be a `question` state.* Rejected: the shipped form is an operator
+   wait of `link` clauses, and the specification names the state, not its behaviour. Pinning the form would refuse the
+   shipped unit and would need a second rule for the operator-wait form.
+
+== Consequences
+
+* A unit that drops `init.options`, or whose operator wait routes an outcome away from `init.classify`, is refused by
+  `INV-INIT-1` at the unit header or at the operator wait, whichever applies.
+* The default fixture keeps its question form and passes; the two refusing cases are mutations of it, so no fixture unit
+  was added and the unit loader's skill resolution is not touched.
+* The rule is one check, not one per behaviour; a later state form of the operator wait needs no change here.
+
+== Source
+
+* Work package `PLAN-V2-262` of the epic `pm-mcp-core-m2-m4-v2`, deliverable 4(a); the code landed with PLAN-V2-191
+  (pull request #659).
+* link:033-invariants-over-the-call-resolved-graph.adoc[ADR 033]
+* link:../../../../doc/specification/workflow-dsl/04-ast-node-model.adoc#project-owned-units[Workflow DSL § Compiled Invariants] (`INV-INIT-1`)
+* link:../../developer/workflow-verify.adoc#_inv_init_1[Workflow Verification Developer Guide § INV-INIT-1]

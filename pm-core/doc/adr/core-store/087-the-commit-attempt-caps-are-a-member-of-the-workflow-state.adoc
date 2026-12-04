@@ -7,7 +7,9 @@ Accepted
 
 == Date
 
-2026-11-23
+2026-11-23; amended 2026-12-04 (PLAN-V2-262: the caps sentences state what holds — a spent cap does not end the loop,
+the caller ends it when it reads the cap after a `hook_failed` outcome, and the commit attempt after the third
+`git.commit-fix` task runs).
 
 == Context
 
@@ -44,9 +46,11 @@ specification's own reset rule. The value never exceeds the cap.
 The counter answers one predicate per cap — `changeSetCapSpent()` and `frameCapSpent()` — and holds no combined
 predicate. The caller's rule is therefore explicit rather than enforced by the value: after a `hook_failed` outcome of
 `git.stage-and-commit` it reads both predicates and writes their disjunction,
-`changeSetCapSpent() || frameCapSpent()`, as the `attempts_exhausted` outcome. The change-set cap is counted at a failed
-commit attempt and the frame cap at a `git.commit-fix` task; counting a `git.commit-fix` task reads nothing, and both
-predicates are read only after a `hook_failed` outcome, the event the caller's rule reads them at. The rule is stated,
+`changeSetCapSpent() || frameCapSpent()`, as the `attempts_exhausted` outcome. A spent cap does not end the loop by
+itself; the caller ends it when it reads the cap after a `hook_failed` outcome. The change-set cap is counted at a failed
+commit attempt and then read at that same `hook_failed` event (count, then read); the frame cap is counted at a
+`git.commit-fix` task and read at the next `hook_failed`, counting a fix task reading nothing. The commit attempt after
+the third `git.commit-fix` task runs, and no fourth fix task is taken. The rule is stated,
 not enforced: the state catalogue's `git.stage-and-commit` row is the specification, and
 `CommitAttemptCounterTest.Hazard` pins each arm of the disjunction one at a time, not the disjunction
 or the read after `hook_failed`. Neither the counting nor that routing is wired in this checkout: the engine counts no
@@ -75,7 +79,8 @@ two records agree on what was asked.
 * `WorkflowStatusCodecTest` round-trips the member and `WorkflowStatusSchemaParityTest` pins its two counters, both
   digest patterns, the maximum `3` and the frame id rule against the schema; `CommitAttemptCapsTest` pins the value's
   grammar and `CommitAttemptCounterTest` the reset and cap rules, including the PM-WATCH-DSL-28 hazard: a fix that
-  changes the staged tree resets the change-set counter, and the frame counter still ends the loop.
+  changes the staged tree resets the change-set counter, and the frame counter, read at the same `hook_failed`, is what
+  can still end the loop then.
 * The engine or the assembly that wires the commit sub-process takes the counter from the status store instead of
   holding it in memory; the class lives in `pm-core`, so the engine may reach it without depending on the provider.
 
