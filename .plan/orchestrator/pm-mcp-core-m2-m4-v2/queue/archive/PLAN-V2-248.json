@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-V2-248",
+  "slug": "closeout-of-228-routing-test-residue",
+  "workstream": "WS-11",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "v2-248-closeout-of-228-routing-test-residue",
+  "pr": "729",
+  "landing": "landings/PLAN-V2-248.md",
+  "seq": 236
+}
