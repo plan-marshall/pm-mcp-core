@@ -214,9 +214,11 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
         var planMarshall = Path.of(System.getProperty("user.home"), ".plan-marshall").toAbsolutePath().normalize();
         var projectRoot = Path.of(enrolment.projectRoot()).toAbsolutePath().normalize();
         requireOutside(projectRoot, planMarshall, "project_root");
-        if (base.toAbsolutePath().normalize().startsWith(projectRoot)) {
+        // the root is refused when it overlaps the base by its normalized paths or by the paths their links resolve to,
+        // in either direction: a root that is a link to the base, into it or to one of its ancestors is refused
+        if (contains(projectRoot, base) || contains(base, projectRoot)) {
             throw new IllegalArgumentException(
-                    "A project_root entry contains the protected runtime base directory: " + projectRoot);
+                    "A project_root entry overlaps the protected runtime base directory: " + projectRoot);
         }
         var writePaths = new ArrayList<Path>();
         for (var path : enrolment.writePaths()) {
@@ -489,9 +491,29 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
     private static void requireOutside(Path path, Path root, String name) {
         var normalizedPath = path.toAbsolutePath().normalize();
         var normalizedRoot = root.toAbsolutePath().normalize();
-        if (contains(normalizedRoot, normalizedPath) || contains(normalizedPath, normalizedRoot)) {
+        if (contains(normalizedRoot, normalizedPath) || contains(normalizedPath, normalizedRoot)
+                || danglingTargetOverlaps(normalizedPath, normalizedRoot)) {
             throw new IllegalArgumentException(
                     "A " + name + " entry overlaps a protected runtime tree: " + path);
+        }
+    }
+
+    /**
+     * Whether an entry that is a symbolic link whose target does not exist names a target that overlaps the protected
+     * tree. {@code toRealPath} cannot resolve a dangling link, so the link's own target text is resolved against its
+     * directory and compared; a chain of dangling links is not followed, which the entry cannot exploit because a job
+     * that could create the first target would already have to reach the tree.
+     */
+    private static boolean danglingTargetOverlaps(Path path, Path root) {
+        if (!Files.isSymbolicLink(path) || Files.exists(path)) {
+            return false;
+        }
+        try {
+            var target = Files.readSymbolicLink(path);
+            var resolved = (path.getParent() == null ? target : path.getParent().resolve(target)).normalize();
+            return contains(root, resolved) || contains(resolved, root);
+        } catch (IOException _) {
+            return false;
         }
     }
 

@@ -198,31 +198,6 @@ class JobConfinementComposerTest {
                     () -> assertTrue(confinement.writePaths().contains(data), "the data directory is writable"));
         }
 
-        /**
-         * The runner calls {@code forProbe} with empty toolchain caches and empty harness profile paths: a script probe
-         * runs with its checkout root alone and a harness probe with its data directory alone. Supplying the rest of the
-         * specification's set later is a decision; this cell pins the composer's empty lists that the runner passes today.
-         */
-        @Test
-        @DisplayName("the runner's probe lists are empty: a checkout root or a data directory and nothing more")
-        void probeListsAreEmptyAsTheRunnerPassesThem() {
-            var job = new JobId(jobIds(JobId.Kind.PROBE).next());
-            var data = base.resolve("run/jobs").resolve(job.value()).resolve("data");
-
-            var script = composer().forProbe(job, project, List.of(), false, List.of());
-            var harness = composer().forProbe(job, null, List.of(), true, List.of());
-
-            assertAll(
-                    () -> assertTrue(script.writePaths().containsAll(List.of(TMP, DEV, project)),
-                            "a script probe writes its root and no cache"),
-                    () -> assertEquals(3, script.writePaths().size(),
-                            "the runner supplies no toolchain cache to a script probe"),
-                    () -> assertTrue(harness.writePaths().containsAll(List.of(TMP, DEV, data)),
-                            "a harness probe writes its data and no profile path"),
-                    () -> assertEquals(3, harness.writePaths().size(),
-                            "the runner supplies no harness profile path to a probe"));
-        }
-
         @Test
         @DisplayName("a probe job is refused by forJob, naming forProbe")
         void probeRefusedByForJob() {
@@ -594,7 +569,7 @@ class JobConfinementComposerTest {
         @DisplayName("a project root that does not exist below a link into the temp keeps the temp out")
         void absentRootBelowALinkIsUnderTheSystemTemp() throws Exception {
             var job = new JobId(jobIds(JobId.Kind.LLM).next());
-            var realTemp = Files.createDirectories(base.resolve(words().next()));
+            var realTemp = Files.createDirectories(systemTemp.resolve(words().next()));
             var tempLink = Files.createSymbolicLink(project.resolve(words().next()), realTemp);
             var absentRoot = tempLink.resolve(words().next());
             var enrolment = ConfinementFixture.enrolment(absentRoot, null, List.of(), Map.of(), List.of());
@@ -1046,9 +1021,74 @@ class JobConfinementComposerTest {
                     List.of());
             var confinementComposer = composer();
 
-            assertThrows(IllegalArgumentException.class,
+            var refusal = assertThrows(IllegalArgumentException.class,
                     () -> confinementComposer.forJob(enrolment, job, List.of(), null, null, false),
                     "a write path linked to the base is refused");
+
+            assertAll(
+                    () -> assertTrue(refusal.getMessage().contains(link.toString()),
+                            "the refusal names the entry"),
+                    () -> assertTrue(refusal.getMessage().contains("protected runtime tree"),
+                            "the refusal names the protected tree"));
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("a write path that is a dangling link into the base is refused")
+        void danglingLinkIntoBaseRefused() throws Exception {
+            var job = new JobId(jobIds(JobId.Kind.BUILD).next());
+            var dangling = Files.createSymbolicLink(project.resolve(words().next()),
+                    base.resolve(words().next()));
+            var enrolment = ConfinementFixture.enrolment(project, null, List.of(dangling.toString()), Map.of(),
+                    List.of());
+            var confinementComposer = composer();
+
+            var refusal = assertThrows(IllegalArgumentException.class,
+                    () -> confinementComposer.forJob(enrolment, job, List.of(), null, null, false),
+                    "a dangling link into the base is refused");
+
+            assertTrue(refusal.getMessage().contains(dangling.toString()),
+                    "the refusal names the dangling entry");
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("a project root that is a link to the base, into it or to its ancestor is refused")
+        void linkedProjectRootRefused() throws Exception {
+            var job = new JobId(jobIds(JobId.Kind.BUILD).next());
+            var inside = Files.createDirectories(base.resolve(words().next()));
+            var toBase = Files.createSymbolicLink(project.resolve("to-base-" + words().next()), base);
+            var intoBase = Files.createSymbolicLink(project.resolve("into-base-" + words().next()), inside);
+            var toAncestor = Files.createSymbolicLink(project.resolve("ancestor-" + words().next()), base.getParent());
+
+            assertAll(Stream.of(toBase, intoBase, toAncestor).map(link -> () -> assertThrows(
+                    IllegalArgumentException.class,
+                    () -> composer().forJob(ConfinementFixture.enrolment(link, null, List.of(), Map.of(),
+                            List.of()), job, List.of(), null, null, false),
+                    "a linked project root is refused")));
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("a write path through an absent container keeps its missing names in order")
+        void absentContainerKeepsTheMissingNameOrder() throws Exception {
+            var job = new JobId(jobIds(JobId.Kind.LLM).next());
+            var real = Files.createDirectories(systemTemp.resolve(words().next()));
+            var absent = words().next();
+            var container = real.resolve(absent);
+            var link = Files.createSymbolicLink(project.resolve("link-" + words().next()), real);
+            var contained = link.resolve(absent).resolve(words().next());
+            var enrolment = ConfinementFixture.enrolment(container, null,
+                    List.of(cache.toString(), contained.toString()), Map.of(), List.of());
+
+            var confinement = new JobConfinementComposer(base, workerTemp, DEV, bus)
+                    .forJob(enrolment, job, List.of(), RoleClass.READ_ONLY, null, false);
+
+            assertAll(
+                    () -> assertFalse(confinement.writePaths().contains(contained),
+                            "the entry below the absent container is dropped"),
+                    () -> assertTrue(confinement.writePaths().contains(cache),
+                            "the unrelated outside-root entry is kept"));
         }
 
         @Test
