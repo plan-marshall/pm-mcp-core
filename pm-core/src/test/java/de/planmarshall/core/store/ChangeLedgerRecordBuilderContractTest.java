@@ -52,12 +52,13 @@ class ChangeLedgerRecordBuilderContractTest {
                 () -> {
                     var worktreeSha = "a".repeat(64);
                     List<String> changedPaths = List.of();
+                    var testFile = new ChangeLedgerRecord.TestFile("A.java", "f".repeat(64));
                     var fromConstructor = assertThrows(NullPointerException.class,
                             () -> new ChangeLedgerRecord(null, worktreeSha,
                                     ChangeLedgerRecord.WORKTREE_SHA_VERSION, null, "compile",
                                     ChangeLedgerRecord.Outcome.SUCCEEDED, 1_500L, null, null, changedPaths, null,
                                     null, null, null, List.of(),
-                                    List.of(new ChangeLedgerRecord.TestFile("A.java", "f".repeat(64))), List.of("A"),
+                                    List.of(testFile), List.of("A"),
                                     null, null, null, RECORDED_AT),
                             "the constructor refuses a null kind");
                     var incomplete = ChangeLedgerRecord.builder().worktreeSha("a".repeat(64))
