@@ -126,6 +126,21 @@ public final class MachineConfigurationStore {
     }
 
     /**
+     * Refuses a change against an older revision before the caller does the work the change would discard.
+     *
+     * @param revision the revision the caller read
+     * @throws SettingsConflict     if the document holds another revision than {@code revision}
+     * @throws StoreRefusal         if the document is unreadable or in another format version
+     * @throws UncheckedIOException if the document cannot be read
+     */
+    public void requireRevision(long revision) {
+        var current = read();
+        if (current.revision() != revision) {
+            throw new SettingsConflict(storeFile.store(), revision, current.revision(), current.providers());
+        }
+    }
+
+    /**
      * Replaces the machine's provider defaults and increments the revision.
      *
      * @param providers the defaults the provider step recorded

@@ -366,6 +366,7 @@ public final class MachineSettingsStates {
 
     private Recheck reverify(Predicate<ProviderDefault> selected, ConsentGate gate, ConsentGate.Answer answer,
             Consent.Channel channel, @Nullable String deviceId, long revision) {
+        configuration.requireRevision(revision);
         var current = configuration.read();
         var results = new EnumMap<Provider, ProviderDefault>(Provider.class);
         var verifications = new ArrayList<ProviderVerification.Verification>();
