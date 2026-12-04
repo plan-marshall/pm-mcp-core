@@ -258,11 +258,17 @@ event changed another axis and the variant stayed the same. `PlanInstanceCompose
 before anything is composed and refuses the version with that reason. The compositions of a running plan that cannot
 change the variant (`outline`, `realized`, `plan`, `waiver`, `replan`, `empty_harvest`, `fallback`) skip it
 and keep the variant the plan admitted, so a base branch that became protected after the plan began does not refuse a
-waiver, a replan, the plan's own outline or its realized change. `outline` and `realized` make that keeping true in the
-code: `PlanInstanceComposer.previousLandingVariant` reads the variant the version in force calls and pins the landing
-axis to it before anything is composed, so a caller whose facts carry a changed project- or machine-level variant cannot
-rebind it (a version that binds no landing variant has none to keep)
+waiver, a replan, the plan's own outline or its realized change. All seven make that keeping true in the
+code: `PlanInstanceComposer.previousLandingVariant` reads the variant the version in force calls — from the plan unit,
+else from a composed file — and pins the landing axis to it before anything is composed, so a caller whose facts carry a
+changed project- or machine-level variant cannot rebind it (a version that binds no landing variant has none to keep)
 (link:../adr/workflow-plan/021-the-landing-variant-is-checked-where-the-composition-binds-it.adoc[ADR 021]).
+
+The pin is visible in two places and both are intended. It sets the axis at the plan level, so the header's
+`plan_facts_digest` is taken over the pinned facts and not over the facts the caller supplied, and the `source_fact` of a
+`plan_default` prune record becomes `plan.axes.landing` whatever level the caller's facts named, so a `DiffSummary` can
+show that source fact as changed although no project-, machine- or shipped-level value changed. A caller that compares
+the digest it supplied with the header's must compare the pinned facts (`PlanFacts.withBoundVariant`) instead.
 The bound variant is the nearest level that set it, so a machine default that does not fit the project is refused for that
 project at its start exactly like a project's own choice — the caller resolves the level, and the reason names the
 variant, not the level. The one-argument
