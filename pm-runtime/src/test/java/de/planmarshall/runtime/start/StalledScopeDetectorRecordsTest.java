@@ -42,12 +42,15 @@ import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 @DisplayName("StalledScopeDetector builders")
 class StalledScopeDetectorRecordsTest {
 
+    /** Fixture: a fixture state name, not a contract value; any state that awaits no event serves. */
+    private static final String STATE = "execute.review";
+
     private static WorkflowStatus status() {
         return WorkflowStatus.builder()
                 .scopeType(JournalScopeType.PLAN)
                 .scopeId(RuntimeGenerators.planIds().next())
                 .phase("phase-5-execute")
-                .state("execute.review")
+                .state(STATE)
                 .callStack(List.of())
                 .policyCounters(Map.of())
                 .waiverRequests(List.of())
@@ -80,7 +83,7 @@ class StalledScopeDetectorRecordsTest {
     private static StalledHold stalledHold() {
         var callSite = RuntimeGenerators.words().next();
         var deeperCallSite = RuntimeGenerators.words().next();
-        return new StalledHold(AuditRecord.Scope.PLAN, RuntimeGenerators.planIds().next(), "execute.review",
+        return new StalledHold(AuditRecord.Scope.PLAN, RuntimeGenerators.planIds().next(), STATE,
                 Cause.NO_PROGRESS, instant(), Generators.longs(0, 100_000).next(),
                 List.of(callSite, deeperCallSite), Generators.integers(1, 100).next(), awaited(),
                 correlationIds());
@@ -160,7 +163,7 @@ class StalledScopeDetectorRecordsTest {
         var builder = StalledHold.builder()
                 .scopeType(AuditRecord.Scope.PLAN)
                 .scopeId(RuntimeGenerators.planIds().next())
-                .state("execute.review")
+                .state(STATE)
                 .cause(Cause.NO_PROGRESS)
                 .idleSince(instant())
                 .idleSeconds(Generators.longs(0, 100_000).next());
