@@ -94,6 +94,16 @@ class ChangeLedgerSchemaParityTest {
     }
 
     @Test
+    @DisplayName("the required members of a test file are the schema's")
+    void testFileRequiredMembers() {
+        var schema = SchemaParity.load(RESOURCE);
+        var items = SchemaParity.object(SchemaParity.member(schema, "test_files").get("items"));
+
+        assertEquals(ChangeLedgerCodec.TEST_FILE_REQUIRED, SchemaParity.required(items),
+                "the test file's required members should be the schema's");
+    }
+
+    @Test
     @DisplayName("the required members of the record are the file's required members")
     void recordRequiredMembers() {
         var schema = SchemaParity.load(RESOURCE);

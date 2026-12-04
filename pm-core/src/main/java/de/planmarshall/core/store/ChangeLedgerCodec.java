@@ -79,6 +79,9 @@ public class ChangeLedgerCodec {
     private static final String FIELD_FAILED_TESTS = "failed_tests";
     private static final String FIELD_PATH = "path";
     private static final String FIELD_DIFF_DIGEST = "diff_digest";
+
+    /** The members a test file of a build row must declare, in the schema's order. */
+    static final List<String> TEST_FILE_REQUIRED = List.of(FIELD_PATH, FIELD_DIFF_DIGEST);
     private static final String FIELD_BASELINE = "baseline";
     private static final String FIELD_DELIVERABLE_ID = "deliverable_id";
     private static final String FIELD_TASK_ID = "task_id";
@@ -361,7 +364,7 @@ public class ChangeLedgerCodec {
                 default -> throw undeclared(field);
             }
         }
-        requireFields(seen, name, FIELD_PATH, FIELD_DIFF_DIGEST);
+        requireFields(seen, name, TEST_FILE_REQUIRED.toArray(String[]::new));
         try {
             return new TestFile(path, diffDigest);
         } catch (IllegalArgumentException e) {

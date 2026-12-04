@@ -174,21 +174,23 @@ class ChangeLedgerTest {
         @Test
         @DisplayName("a build row carries the head, the dirty paths, the test files and the failed tests")
         void buildRowDerivedFacts() {
-            var testFile = new ChangeLedgerRecord.TestFile("pm-core/src/test/java/A.java", "c".repeat(64));
+            var testPath = "pm-core/src/test/java/" + Generators.letterStrings(3, 10).next() + ".java";
+            var dirtyPath = "pm-core/src/main/java/" + Generators.letterStrings(3, 10).next() + ".java";
+            var failedTest = Generators.letterStrings(3, 12).next();
+            var testFile = new ChangeLedgerRecord.TestFile(testPath, "c".repeat(64));
             var row = ChangeLedgerRecord.builder().kind(Kind.BUILD).worktreeSha(DIGEST).worktreeShaVersion(1)
                     .gateKind("verify").outcome(Outcome.SUCCEEDED).head(COMMIT)
-                    .dirtyPaths(List.of("pm-core/src/main/java/A.java")).testFiles(List.of(testFile))
-                    .failedTests(List.of("A.shouldX")).recordedAt(recordedAt).build();
+                    .dirtyPaths(List.of(dirtyPath)).testFiles(List.of(testFile))
+                    .failedTests(List.of(failedTest)).recordedAt(recordedAt).build();
 
             append(row);
 
             var read = value(ledger.read().getFirst());
             assertAll("The build row carries the facts the gate derives from",
                     () -> assertEquals(COMMIT, read.head(), "the head should round-trip"),
-                    () -> assertEquals(List.of("pm-core/src/main/java/A.java"), read.dirtyPaths(),
-                            "the dirty paths should round-trip"),
+                    () -> assertEquals(List.of(dirtyPath), read.dirtyPaths(), "the dirty paths should round-trip"),
                     () -> assertEquals(List.of(testFile), read.testFiles(), "the test files should round-trip"),
-                    () -> assertEquals(List.of("A.shouldX"), read.failedTests(), "the failed tests should round-trip"),
+                    () -> assertEquals(List.of(failedTest), read.failedTests(), "the failed tests should round-trip"),
                     () -> assertEquals(row, read, "the build row should read back equal"));
         }
 
@@ -341,7 +343,7 @@ class ChangeLedgerTest {
         }
 
         @Test
-        @DisplayName("refuses a bad head, a bad test-file digest and a blank test path")
+        @DisplayName("refuses a head that is no commit and a test-file digest that is no SHA-256")
         @SuppressWarnings("java:S5778")
         // each assertThrows lambda builds the value under test, by design
         void derivedFactRefusals() {
@@ -355,13 +357,7 @@ class ChangeLedgerTest {
                                     .worktreeShaVersion(1)
                                     .testFiles(List.of(new ChangeLedgerRecord.TestFile("A.java", "d".repeat(63))))
                                     .recordedAt(recordedAt).build(),
-                            "A test-file digest that is no SHA-256 is refused"),
-                    () -> assertThrows(IllegalArgumentException.class,
-                            () -> ChangeLedgerRecord.builder().kind(Kind.BUILD).worktreeSha(DIGEST)
-                                    .worktreeShaVersion(1)
-                                    .testFiles(List.of(new ChangeLedgerRecord.TestFile(" ", "d".repeat(64))))
-                                    .recordedAt(recordedAt).build(),
-                            "A blank test-file path is refused"));
+                            "A test-file digest that is no SHA-256 is refused"));
         }
 
         @Test

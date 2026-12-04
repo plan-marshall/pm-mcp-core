@@ -362,13 +362,10 @@ public record ChangeLedgerRecord(Kind kind, String worktreeSha, int worktreeShaV
 
         /**
          * @throws NullPointerException     if a component is {@code null}
-         * @throws IllegalArgumentException if the path is blank or the digest is no SHA-256
+         * @throws IllegalArgumentException if the digest is no SHA-256
          */
         public TestFile {
             Objects.requireNonNull(path, "test_files.path");
-            if (path.isBlank()) {
-                throw new IllegalArgumentException("'test_files.path' must not be blank");
-            }
             requirePattern(diffDigest, SHA256, "test_files.diff_digest");
         }
     }
