@@ -41,7 +41,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 
 import org.junit.jupiter.api.DisplayName;
@@ -50,6 +52,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import de.cuioss.test.generator.Generators;
@@ -1795,15 +1798,69 @@ class PlanInstanceComposerTest {
         }
 
         @ParameterizedTest(name = "{0}")
-        @EnumSource(value = CompositionEvent.class, names = {"WAIVER", "REPLAN"})
+        @MethodSource("de.planmarshall.workflow.plan.PlanInstanceComposerTest#landingImmuneEvents")
         @DisplayName("a later composition of a running plan is not refused by a project that changed since its start")
         void laterCompositionSkipsLanding(CompositionEvent event) {
             var inForce = version1();
 
-            var composed = composer().compose(request(event, facts().build(), inForce, List.of(), AT_START),
+            var composed = composer().compose(request(event, landingFacts(event), inForce, List.of(), AT_START),
                     new LandingVariantValidation.Project(false, true));
 
             assertEquals(2, composed(composed).version(), "the running plan composes its next version");
         }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("de.planmarshall.workflow.plan.PlanInstanceComposerTest#landingCheckedEvents")
+        @DisplayName("every event that can bind the variant runs the landing check")
+        void everyBindingEventIsChecked(CompositionEvent event) {
+            var bound = facts().axis(PlanFacts.Axis.LANDING, PlanFacts.Level.PLAN, "landing.main").build();
+            var request = event == CompositionEvent.START
+                    ? start(bound)
+                    : request(event, bound, version1(), List.of(), AT_START);
+
+            var refused = refused(composer().compose(request, new LandingVariantValidation.Project(true, true)));
+
+            assertTrue(refused.violations().stream()
+                            .anyMatch(violation -> violation.startsWith("landing: the variant 'landing.main'")),
+                    "the binding event's landing is checked");
+        }
+
+        @Test
+        @DisplayName("the immune set is the answer to question 1 of PLAN-V2-243 (operator decision 2026-12-03)")
+        void landingImmuneSetIsTheDecision() {
+            // The literal set is the contract: the operator chose that outline and realized join the skipped events.
+            var expected = Set.of(CompositionEvent.WAIVER, CompositionEvent.REPLAN, CompositionEvent.PLAN,
+                    CompositionEvent.EMPTY_HARVEST, CompositionEvent.FALLBACK, CompositionEvent.OUTLINE,
+                    CompositionEvent.REALIZED);
+            var actual = PlanInstanceComposer.LANDING_IMMUNE;
+
+            assertEquals(expected, actual, "the immune set is the recorded decision");
+        }
+    }
+
+    /**
+     * @return the composition events the landing check skips, derived from the set so a new event joins the cases
+     */
+    static Stream<CompositionEvent> landingImmuneEvents() {
+        return PlanInstanceComposer.LANDING_IMMUNE.stream();
+    }
+
+    /**
+     * @param event a composition event
+     * @return the facts the event's composition needs, without a bound landing axis
+     */
+    private static PlanFacts landingFacts(CompositionEvent event) {
+        return switch (event) {
+            case FALLBACK -> facts().postRun("returned").build();
+            case EMPTY_HARVEST -> facts().postRun("empty_harvest").build();
+            default -> facts().build();
+        };
+    }
+
+    /**
+     * @return the composition events the landing check runs for, the complement of the immune set
+     */
+    static Stream<CompositionEvent> landingCheckedEvents() {
+        return Stream.of(CompositionEvent.values()).filter(event -> !PlanInstanceComposer.LANDING_IMMUNE.contains(event));
     }
 }
