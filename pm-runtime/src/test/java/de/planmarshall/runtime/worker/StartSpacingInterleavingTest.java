@@ -259,7 +259,7 @@ class StartSpacingInterleavingTest {
 
     @Test
     @DisplayName("a start the runner refuses releases the harness's turn")
-    void aRefusedStartReleasesTheTurn() throws Exception {
+    void aRefusedStartReleasesTheTurn() {
         var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 2);
         fixture.refuseStart = true;
         var supervisor = supervisor();
@@ -279,7 +279,7 @@ class StartSpacingInterleavingTest {
 
     @Test
     @DisplayName("a runner that throws releases the harness's turn")
-    void aThrowingRunnerReleasesTheTurn() throws Exception {
+    void aThrowingRunnerReleasesTheTurn() {
         var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 2);
         fixture.startFailure = new IllegalStateException(failure);
         var supervisor = supervisor();

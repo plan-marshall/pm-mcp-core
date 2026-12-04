@@ -111,16 +111,14 @@ public final class HarnessStartSpacing {
         Objects.requireNonNull(owner, "owner");
         synchronized (monitor) {
             var deadline = nanoTime.getAsLong() + bound.toNanos();
-            while (true) {
-                var current = pending.get(harness);
-                if (current == null || current.equals(owner)) {
-                    break;
-                }
+            var current = pending.get(harness);
+            while (current != null && !current.equals(owner)) {
                 var remaining = deadline - nanoTime.getAsLong();
                 if (remaining <= 0) {
                     break;
                 }
                 TimeUnit.NANOSECONDS.timedWait(monitor, Math.min(remaining, WAIT_SLICE_NANOS));
+                current = pending.get(harness);
             }
             pending.put(harness, owner);
         }

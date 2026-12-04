@@ -271,9 +271,10 @@ class WorkerSupervisorStartTest {
         fixture.advance(StartFailureGuard.PROBE_BACKOFF);
         fixture.startHook = start -> fixture.clockFailure = new IllegalStateException(startFailure);
         var supervisor = supervisor(guard, OPEN_GATE);
+        var requests = List.of(fixture.freshRequest(role));
 
         var thrown = assertThrows(IllegalStateException.class,
-                () -> supervisor.start(List.of(fixture.freshRequest(role))),
+                () -> supervisor.start(requests),
                 "the registration's failure propagates");
         fixture.clockFailure = null;
         var heldAfterTheDeclinedProbe = guard.holds(role.artifact().name(), role.harness());

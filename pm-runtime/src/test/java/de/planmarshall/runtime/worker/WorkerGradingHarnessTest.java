@@ -410,9 +410,10 @@ class WorkerGradingHarnessTest {
         expect(offers.offer(anyObject(ItemTaskOffers.Task.class))).andThrow(failure);
         replay(offers);
         var harness = harness(role, worktrees);
+        var offeredItem = offered(item(FIRST, null), RoleForm.FRESH, Checkout.ITEM_COMMIT);
 
         var thrown = assertThrows(IllegalStateException.class,
-                () -> harness.answer(offered(item(FIRST, null), RoleForm.FRESH, Checkout.ITEM_COMMIT)),
+                () -> harness.answer(offeredItem),
                 "the offer's failure propagates");
 
         assertAll(
