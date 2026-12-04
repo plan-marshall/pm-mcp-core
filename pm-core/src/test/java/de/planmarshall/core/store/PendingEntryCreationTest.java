@@ -68,18 +68,16 @@ class PendingEntryCreationTest {
     @TempDir
     Path base;
 
-    private final Instant at = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 2_000_000_000L).next());
-    private final Clock clock = Clock.fixed(at, ZoneOffset.UTC);
-    private final String planId = "plan-" + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
-    private final String description = Generators.letterStrings(10, 40).next() + " " + Generators.letterStrings(5, 20)
-            .next();
-    private final String chat = Generators.letterStrings(10, 40).next();
-    private final String decision = Generators.letterStrings(10, 40).next();
-    private final String reference = "https://github.com/example/repo/issues/"
-            + Generators.integers(1, 100_000).next();
-    private final String descriptionSourceId = "source_" + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
-    private final String issueSourceId = "source_" + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
-    private final String origin = Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+    private Instant at;
+    private Clock clock;
+    private String planId;
+    private String description;
+    private String chat;
+    private String decision;
+    private String reference;
+    private String descriptionSourceId;
+    private String issueSourceId;
+    private String origin;
 
     private JournalScope workspace;
     private JournalScope plan;
@@ -91,6 +89,16 @@ class PendingEntryCreationTest {
 
     @BeforeEach
     void createScopes() throws IOException {
+        at = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 2_000_000_000L).next());
+        clock = Clock.fixed(at, ZoneOffset.UTC);
+        planId = "plan-" + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+        description = Generators.letterStrings(10, 40).next() + " " + Generators.letterStrings(5, 20).next();
+        chat = Generators.letterStrings(10, 40).next();
+        decision = Generators.letterStrings(10, 40).next();
+        reference = "https://github.com/example/repo/issues/" + Generators.integers(1, 100_000).next();
+        descriptionSourceId = "source_" + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+        issueSourceId = "source_" + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+        origin = Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
         entryId = new EntryId("ent-%016x".formatted(Generators.longs(0, Long.MAX_VALUE).next()));
         workspace = JournalScope.workspace(base, PROJECT);
         plan = JournalScope.plan(base, PROJECT, planId);

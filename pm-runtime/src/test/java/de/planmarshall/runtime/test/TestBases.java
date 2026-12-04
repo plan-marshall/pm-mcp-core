@@ -22,6 +22,10 @@ import java.util.Comparator;
  * <p>
  * The form {@code /tmp/<prefix>-<8 hex>} is the contract of the class; the eight hex digits are generated, and a path
  * that already exists is never returned, so a base stays unique among the bases of concurrent tests.
+ * <p>
+ * The suffix is drawn without a {@code @EnableGeneratorController}, so a failing run cannot be replayed from a seed. It
+ * names a directory, not a datum a test asserts, so no seed is owed for it; a test that needs a replayable value draws
+ * that value itself.
  */
 public final class TestBases {
 

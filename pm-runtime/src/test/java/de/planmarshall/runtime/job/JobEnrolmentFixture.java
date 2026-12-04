@@ -63,7 +63,9 @@ import de.planmarshall.runtime.test.TestBases;
  * cui-test-generator, so no two digests are alike; a test class that uses the fixture enables the generator controller
  * so a failing run is reproducible from its seed. The project id and the enrolment instant are drawn once per fixture
  * from the generator artifact of {@code pm-core}; the project script id and the discovered module are generated as
- * well. The wrapper, pinned-file and script paths and the file contents are fixture paths of the
+ * well. Those four draws are field initializers by design: every test class constructs the fixture in its
+ * {@code @BeforeEach}, so they are drawn under the per-test seed; a fixture built in a test body draws them at that
+ * point. The wrapper, pinned-file and script paths and the file contents are fixture paths of the
  * enrolment schema (the wrapper names it pins), kept as contracts. The enrolment key draws its key material from a
  * {@link SecureRandom}, as in production; that is no test data.
  */

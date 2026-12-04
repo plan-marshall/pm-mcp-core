@@ -24,6 +24,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -41,7 +42,12 @@ import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 @DisplayName("VerificationResult, Violation and VerificationRule")
 class VerificationResultTest {
 
-    private static final SourceLocation LOCATION = WorkflowGenerators.sourceLocations().next();
+    private SourceLocation location;
+
+    @BeforeEach
+    void drawLocation() {
+        location = WorkflowGenerators.sourceLocations().next();
+    }
 
     @Test
     @DisplayName("Should name the specification rule of every check")
@@ -93,7 +99,7 @@ class VerificationResultTest {
     void shouldCopyViolations() {
         var stateId = Generators.letterStrings(1, 8).next();
         var message = Generators.letterStrings(1, 8).next();
-        var violation = new Violation(VerificationRule.REACHABILITY, stateId, LOCATION, message);
+        var violation = new Violation(VerificationRule.REACHABILITY, stateId, location, message);
         var source = new ArrayList<>(List.of(violation));
 
         var result = new VerificationResult(source);
@@ -138,13 +144,13 @@ class VerificationResultTest {
         var stateId = Generators.letterStrings(1, 8).next();
         var message = Generators.letterStrings(1, 8).next();
         assertAll(
-                () -> assertThrows(NullPointerException.class, () -> new Violation(null, stateId, LOCATION, message),
+                () -> assertThrows(NullPointerException.class, () -> new Violation(null, stateId, location, message),
                         "a violation with no rule is refused"),
-                () -> assertThrows(NullPointerException.class, () -> new Violation(rule, null, LOCATION, message),
+                () -> assertThrows(NullPointerException.class, () -> new Violation(rule, null, location, message),
                         "a violation with no state id is refused"),
                 () -> assertThrows(NullPointerException.class, () -> new Violation(rule, stateId, null, message),
                         "a violation with no location is refused"),
-                () -> assertThrows(NullPointerException.class, () -> new Violation(rule, stateId, LOCATION, null),
+                () -> assertThrows(NullPointerException.class, () -> new Violation(rule, stateId, location, null),
                         "a violation with no message is refused"));
     }
 

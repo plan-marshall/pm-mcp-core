@@ -36,6 +36,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -59,11 +60,19 @@ class RelayVersionCheckTest {
     /** Contract literal: the error text of the simulated refusal of the audit sink. */
     private static final String NOT_WRITABLE = "audit log not writable";
 
-    private final String runtimeVersion = version(10, 99);
-    private final String oldRelay = version(0, 4);
-    private final String otherRelay = version(5, 9);
+    private String runtimeVersion;
+    private String oldRelay;
+    private String otherRelay;
     private final List<AuditEvent> records = new CopyOnWriteArrayList<>();
-    private final RelayVersionCheck check = new RelayVersionCheck(runtimeVersion, records::add);
+    private RelayVersionCheck check;
+
+    @BeforeEach
+    void drawVersions() {
+        runtimeVersion = version(10, 99);
+        oldRelay = version(0, 4);
+        otherRelay = version(5, 9);
+        check = new RelayVersionCheck(runtimeVersion, records::add);
+    }
 
     /** @return a generated version {@code major.minor.patch} with a major in the given range */
     private static String version(int lowestMajor, int highestMajor) {
@@ -356,7 +365,11 @@ class RelayVersionCheckTest {
     /** A clock the test moves forward by hand, from a generated instant. */
     private static final class MutableClock extends Clock {
 
-        private volatile Instant now = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 2_000_000_000L).next());
+        private volatile Instant now;
+
+        MutableClock() {
+            now = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 2_000_000_000L).next());
+        }
 
         void advance(Duration duration) {
             now = now.plus(duration);

@@ -103,8 +103,11 @@ The placement of the 26 files, which this decision rests on:
   lies in, and the file stays.
 * The schema files of `pm-runtime` that no codec and no parity test reads stay until their owner builds the codec and
   writes the parity test beside the file. `UnreadRuntimeSchemaFilesTest` names each of them with its owner and the
-  specification lines that state the store, and derives the list from the directory, so a schema file nothing reads
-  cannot go unlisted and a file that gains a parity test leaves the list.
+  specification lines that state the store, and derives the list from `pm-runtime/src/main/resources`, so a
+  `*.schema.json` file of that module that nothing reads cannot go unlisted and a file that gains a parity test leaves
+  the list. The derivation is scoped: it covers `*.schema.json` below `src/main/resources` of `pm-runtime`, and it counts
+  a file as read when its name occurs as a substring in a `src/test/java` source or a `src/test/resources` file of the
+  module; a name assembled at run time from pieces is out of the guard's reach.
 * One of them has its codec outside this repository: `start/runtime.schema.json` is written by the assembly `pm-mcpd`
   (`SocketBinding` of `pm-mcp-server`) and read by the client binary (`RuntimeRecord` of `pm-api`). The file stays in
   `pm-runtime` beside the lifecycle, the specification includes it, and this repository's test pins its structure until
