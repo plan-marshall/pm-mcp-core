@@ -24,8 +24,8 @@ import de.planmarshall.workflow.dsl.WorkflowParser;
  * <p>
  * The class is the {@link InstanceUnits} port over a {@link PlanInstanceStore}, so the engine runs a plan from the
  * version in force and never from the level's copy of a template: an edit of a project's or the machine's unit does not
- * change a running call. A file that is absent or that the parser refuses reads as empty, so the engine fails closed
- * with the name it could not resolve.
+ * change a running call. A file that is absent, a stored text that is not the one the digest it is named by covers, or a
+ * text the parser refuses reads as empty, so the engine fails closed with the name it could not resolve.
  *
  * @since 0.1
  */
@@ -70,10 +70,13 @@ public final class PlanInstanceVersions implements InstanceUnits {
 
     /**
      * @param digest the SHA-256 of a stored sub-unit text
-     * @return the tree of the text, empty when no version named the digest
+     * @return the tree of the text, empty when no version named the digest, the stored text is not the one the digest
+     *         names, or the parser refuses it
      */
     Optional<WorkflowDefinition> subUnit(String digest) {
-        return store.readSubUnit(digest).flatMap(text -> parsed(PlanInstanceStore.subUnitPath(digest), text));
+        return store.readSubUnit(digest)
+                .filter(text -> PlanFacts.sha256(text).equals(digest))
+                .flatMap(text -> parsed(PlanInstanceStore.subUnitPath(digest), text));
     }
 
     /**

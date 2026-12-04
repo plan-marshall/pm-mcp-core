@@ -33,10 +33,13 @@ the path of a lost settlement too, and a state-level dominator would admit it.
 * The measurement: the check is one breadth-first walk per slot a call reads, linear in the states and transitions of the
   unit; the consumption check ADR `workflow-verify/042` adds is one walk per ordered pair of states that read a slot and
   one per reading state for its cycle, so it is `O(k² · (states + transitions))` for `k` reading states of a slot — a `k`
-  of one or two in every unit shipped. It was measured on 2026-11-21 by `SlotDominanceCostTest` (`pm-workflow`): a plan
-  unit of 2 005 states, whose 2 000-state bypass chain must be crossed before the walk finds the call it cannot dominate,
-  takes 72 to 115 ms across the runs of that day (surefire testcase time, parse and verification together); the test also
-  publishes `slot_dominance_walk_ms`, which times the verification alone. The earlier suite-based argument is superseded.
+  of one or two in every unit shipped. `SlotDominanceCostTest` (`pm-workflow`) measured the `k = 1` path on 2026-11-21: a
+  plan unit of 2 005 states, whose 2 000-state bypass chain must be crossed before the walk finds the call it cannot
+  dominate, took 72 to 115 ms across the runs of that day (surefire testcase time, parse and verification together), and
+  the test publishes `slot_dominance_walk_ms` for the verification alone. Because `k` is one there, neither the pairwise
+  pass nor the fill-free cycle pass runs, and the figure is no measurement of the `k²` path; the test asserts no bound, so
+  it detects an outage and not a slowdown. The `k²` cost is argued from the code, not measured. The earlier suite-based
+  argument is superseded.
 
 == Alternatives Considered
 

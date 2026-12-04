@@ -46,6 +46,12 @@ import de.planmarshall.core.SchemaResource;
  * external {@code $ref} contributes the referenced definition's domain and no member keys, because those members are
  * another store's.
  * <p>
+ * The walk's {@code guardUnsupported} refuses a construct it would not enumerate. It does not list {@code propertyNames}
+ * (the map form above), {@code not} or {@code pattern}. The domains it compares are COARSE: a {@code not} that excludes
+ * values and a {@code pattern} that narrows a string are not modelled, so a change to either restriction is not caught
+ * here, and the schemas may use them (the workflow schema's {@code not} excludes two order values). A construct that
+ * changes the coarse type or a declared enumeration is refused rather than skipped.
+ * <p>
  * Two external references are read: the review-bot registry record from this module's resources, and
  * {@code machine-config.json}'s {@code cleanup_duration} from {@code pm-runtime}'s resources. The second is read by path
  * relative to this module's base directory, because {@code pm-core} depends on no other module of the product and the

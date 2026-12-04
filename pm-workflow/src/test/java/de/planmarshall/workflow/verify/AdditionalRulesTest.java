@@ -676,6 +676,60 @@ class AdditionalRulesTest {
     }
 
     @Test
+    @DisplayName("SUBWORKFLOW_CALL_CONTRACT: an optional input and a fallback input may be omitted")
+    void subWorkflowOptionalAndFallbackInputsMayBeOmitted() {
+        var def = unit("plan", """
+                state verify.entry
+                    call git.commit_and_push(push = enabled, targets = [origin])
+                        done -> verify.fallback
+                        stepped_out -> plan.return
+
+                state verify.fallback
+                    call test.fallback()
+                        done -> verify.done
+                        stepped_out -> plan.return
+                """ + PLAN_RETURN + DONE_TERMINAL);
+
+        assertEquals(List.of(), found(fallbackValidator(), def),
+                () -> "an optional input and a fallback input may be omitted");
+    }
+
+    /**
+     * @return a validator over {@link TestPrimitives#catalog()} plus a sub-workflow whose only input carries a
+     *         fallback, so the omission of a fallback input is read at the contract of that unit
+     */
+    private static WorkflowValidator fallbackValidator() {
+        var fallback = VerifyFixtures.parseSource("test.fallback.pmwf", """
+                ---
+                name: test.fallback
+                description: A unit with a fallback input, written for the tests of pm-workflow.
+                type: subworkflow
+                icon: workflow.default
+                entry: main
+                exit: done
+                input: mode
+                input_type: enum[strict|lenient]
+                input_fallback: project.review.mode
+                modification_date: 2026-01-15
+                version: 0.1.0
+                author: plan-marshall
+                ---
+                workflow test.fallback version 1 format 1
+                scope subworkflow
+                entry main -> test.fallback.done
+
+                state test.fallback.done terminal done success
+
+                state test.fallback.stepped-out terminal stepped_out stepped_out
+                """);
+        var units = new ArrayList<>(TestPrimitives.catalog().definitions());
+        units.add(fallback);
+        return new WorkflowValidator(TestPrimitives.registry(), List.of("verify.entry"),
+                TestPrimitives.entityKinds(), QuestionClassRegistry.defaults(), SchemaRegistry.defaults(),
+                new WorkflowCatalog(units));
+    }
+
+    @Test
     @DisplayName("SUBWORKFLOW_CALL_CONTRACT: missing required inputs and exit outcomes")
     void subWorkflowMissingParamsAndOutcomes() {
         var def = unit("plan", """

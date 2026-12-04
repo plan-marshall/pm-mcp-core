@@ -389,8 +389,9 @@ public final class InputValidator {
 
     /** Whether a commit message carries a control character outside a line break, ESC and NUL included. */
     private static boolean controlInBody(String value) {
-        return value.codePoints().anyMatch(codePoint -> (codePoint < 0x20 && codePoint != '\n' && codePoint != '\r')
-                || (codePoint >= 0x7f && codePoint <= 0x9f));
+        return value.replace("\r\n", "\n").codePoints()
+                .anyMatch(codePoint -> (codePoint < 0x20 && codePoint != '\n')
+                        || (codePoint >= 0x7f && codePoint <= 0x9f));
     }
 
     private static Optional<InputRefusal> malformed(String value) {

@@ -416,15 +416,7 @@ class MachineSettingsStatesTest {
         document();
         ProviderVerification.ProviderProbe probe = createMock(ProviderVerification.ProviderProbe.class);
         ProviderVerification.ToolProbe tools = createMock(ProviderVerification.ToolProbe.class);
-        expect(probe.origin(Provider.GITHUB)).andReturn(ProviderVerification.Answer.ok("reachable"));
-        expect(probe.identity(Provider.GITHUB, CREDENTIAL_KEY))
-                .andReturn(ProviderVerification.Answer.ok("ci-whoami"));
-        expect(probe.permissions(Provider.GITHUB, CREDENTIAL_KEY))
-                .andReturn(ProviderVerification.Answer.ok("repo"));
-        expect(probe.expiry(Provider.GITHUB, CREDENTIAL_KEY))
-                .andReturn(ProviderVerification.Answer.ok("2027-01-01"));
-        expect(tools.version(Provider.GITHUB)).andReturn(ProviderVerification.Answer.ok("gh version 2.0"));
-        expect(tools.loginIdentity(Provider.GITHUB)).andReturn(ProviderVerification.Answer.ok("ci-whoami"));
+        // No probe is expected: a stale revision is refused before the probes run.
         replay(probe, tools);
         SecretStore unusedSecrets = createMock(SecretStore.class);
         var verifying = new MachineSettingsStates(configuration, consentStore, unusedSecrets, List.of(),
@@ -443,6 +435,6 @@ class MachineSettingsStatesTest {
                         "The provider's recorded availability is unchanged"),
                 () -> assertEquals(revision + 1, conflict.currentRevision(),
                         "The refusal names the revision the document holds"));
-        verify(probe);
+        verify(probe, tools);
     }
 }
