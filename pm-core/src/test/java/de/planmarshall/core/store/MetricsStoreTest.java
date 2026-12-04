@@ -21,6 +21,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -592,6 +594,18 @@ class MetricsStoreTest {
         }
 
         @Test
+        @DisplayName("a task closed without an attempt refuses a measured served model")
+        void refusedRowWithModels() {
+            var model = Generators.letterStrings(1, 16).next();
+            var refused = MetricsRow.refused(taskId, role, Phase.PHASE_5_EXECUTE,
+                    Outcome.LOST, SpendClass.UNMEASURED, Population.MODEL_TASK, recordedAt);
+
+            assertThrows(IllegalArgumentException.class,
+                    () -> refused.withServedModels(ServedModels.of(List.of(model))),
+                    "a refused task records no served models");
+        }
+
+        @Test
         @DisplayName("a repeated or empty served model is refused (wire document)")
         void servedModelsRefusals() {
             var repeated = """
@@ -620,6 +634,27 @@ class MetricsStoreTest {
                         assertThrows(StoreRefusal.class, () -> store.snapshot(),
                                 "an empty served model is refused");
                     });
+        }
+
+        @ParameterizedTest(name = "served_models = {0}")
+        @ValueSource(strings = {"\"measured\"", "null", "{}", "[1]"})
+        @DisplayName("served_models refuses a string other than unmeasured, null, a non-array and a non-string element")
+        void servedModelsShapes(String shape) throws Exception {
+            var document = """
+                    {"format_version":1,"rows":[{"kind":"task","queue_task_id":"qt-0123456789abcdef","attempt":1,
+                     "role":"writer","job_id":"l-0123456789abcdef","generation_id":"l-0123456789abcdef",
+                     "harness":"opencode","harness_version":"1.2.3","model":"m","effort":null,"served_models":%s,"form":"fresh",
+                     "phase":"phase-5-execute","step_id":null,"envelope_id":null,"predicted_cost":null,
+                     "yield_reason":null,"outcome":"submitted","continuation":null,"cause_class":"benign",
+                     "spend_class":"submitted","population":"model_job","total_tokens":2,
+                     "input_tokens":1,"output_tokens":1,"cache_read_input_tokens":"not_applicable",
+                     "cache_creation_input_tokens":"not_applicable","reasoning_tokens":"not_applicable",
+                     "tool_uses":"unmeasured","cost_usd":"unmeasured","unmeasured_reason":null,
+                     "duration_ms":null,"duration_basis":"process","queued_ms":null,"consultation_of":null,
+                     "recorded_at":"2026-10-22T10:00:00Z"}]}""".formatted(shape);
+            assertThrows(StoreRefusal.class,
+                    () -> MetricsCodec.read(java.nio.file.Path.of("metrics.json"), document.getBytes(UTF_8)),
+                    "the served_models shape is refused");
         }
 
         @Test
