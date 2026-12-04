@@ -188,6 +188,8 @@ class WorkerJobTest {
                 () -> assertTrue(log.contains("ARGV:--listed-read "), "the listed mode is the first option"),
                 () -> assertTrue(log.contains("--read " + script.getParent().getParent() + " "),
                         "the installation prefix is a read path"),
+                () -> assertTrue(log.contains("--socket " + fixture.base.resolve("run/runtime.sock") + " "),
+                        "the runtime socket is on the socket list"),
                 () -> assertFalse(log.contains("--deny-read"), "a listed read set carries no denied path"));
     }
 

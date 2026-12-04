@@ -70,6 +70,18 @@ class JobConfinementTest {
     }
 
     @Test
+    @DisplayName("a socket list is the --socket options of its sorted paths")
+    void socketList() {
+        var first = "/a-" + words().next();
+        var second = "/b-" + words().next() + "/" + words().next();
+        var confinement = new JobConfinement(List.of(), List.of(), List.of(), List.of(), false,
+                List.of(Path.of(second), Path.of(first)));
+
+        assertEquals(List.of("--socket", first, "--socket", second), confinement.launcherArguments(),
+                "the socket list is passed as --socket options");
+    }
+
+    @Test
     @DisplayName("a listed read set beside a denied path is refused")
     void listedWithDeniedRefused() {
         var denied = Path.of("/" + words().next());

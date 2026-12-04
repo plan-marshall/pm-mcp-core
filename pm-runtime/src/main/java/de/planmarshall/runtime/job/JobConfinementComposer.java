@@ -241,14 +241,21 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
         write.add(deviceRoot);
         var read = new ArrayList<Path>();
         var readOnly = new ArrayList<Path>();
+        var sockets = new ArrayList<Path>();
         var listed = false;
         var jobPrivate = jobPrivate(jobId);
         switch (jobId.kind()) {
-            case BUILD, PROJECT_SCRIPT -> addDaemonStore(write, enrolment);
+            case BUILD, PROJECT_SCRIPT -> {
+                addDaemonStore(write, enrolment);
+                addDaemonSockets(sockets, enrolment);
+                addEngineSockets(sockets, enrolment);
+            }
             case GIT -> {
                 if (runRepositoryHooks) {
                     addDaemonStore(write, enrolment);
+                    addDaemonSockets(sockets, enrolment);
                 }
+                addAgentSockets(sockets, enrolment);
             }
             case CI -> write.addAll(cliConfigDirectories(enrolment.buildEnvironment()));
             case PROBE -> throw new IllegalArgumentException(
@@ -258,6 +265,7 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
                 write.add(jobPrivate.resolve(DATA));
                 read.add(jobPrivate);
                 read.add(base.resolve(RUNTIME_SOCKET));
+                sockets.add(base.resolve(RUNTIME_SOCKET));
                 var composition = workerReadSet.compose();
                 if (!composition.refused().isEmpty()) {
                     LOGGER.warn(RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED, jobId, composition.refused());
@@ -268,7 +276,49 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
             }
         }
         var denied = listed ? List.<Path>of() : denied(enrolment);
-        return new JobConfinement(write, read, readOnly, denied, listed);
+        return new JobConfinement(write, read, readOnly, denied, listed, sockets);
+    }
+
+    /**
+     * Adds the project's daemon store to the socket list: a directory entry grants the sockets the daemons of the store
+     * create, which a warm daemon may create after the job started.
+     */
+    private void addDaemonSockets(List<Path> sockets, ProjectEnrolment enrolment) {
+        sockets.add(daemonStore(base, systemTemp, deviceRoot, enrolment));
+    }
+
+    /**
+     * Adds the container engine's sockets of a {@code build} job of a project with the opt-in; without it they are on no
+     * job's socket list.
+     */
+    private void addEngineSockets(List<Path> sockets, ProjectEnrolment enrolment) {
+        if (enrolment.containerEngine() == null) {
+            return;
+        }
+        for (var socket : CONTAINER_SOCKETS) {
+            sockets.add(Path.of(socket));
+        }
+        if (sessionBusSocket != null && sessionBusSocket.getParent() != null) {
+            sockets.add(sessionBusSocket.getParent().resolve("docker.sock"));
+        }
+        unixDockerHost(enrolment.buildEnvironment()).ifPresent(sockets::add);
+    }
+
+    /**
+     * Adds the agent sockets of a {@code git} job: the SSH agent's socket where the job receives {@code SSH_AUTH_SOCK},
+     * and the GPG agent's sockets where the captured login environment names {@code GNUPGHOME}. A repository that signs
+     * with the default {@code ~/.gnupg} needs that capture; the list carries no entry for it otherwise.
+     */
+    private void addAgentSockets(List<Path> sockets, ProjectEnrolment enrolment) {
+        var environment = enrolment.buildEnvironment();
+        addIfAbsolute(sockets, environment.get("SSH_AUTH_SOCK"));
+        var gnupgHome = environment.get("GNUPGHOME");
+        if (gnupgHome != null && !gnupgHome.isEmpty()) {
+            optionalAbsolute(gnupgHome).ifPresent(directory -> {
+                sockets.add(directory.resolve("S.gpg-agent"));
+                sockets.add(directory.resolve("S.gpg-agent.extra"));
+            });
+        }
     }
 
     /**

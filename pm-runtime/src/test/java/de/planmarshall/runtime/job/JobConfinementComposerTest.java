@@ -861,6 +861,99 @@ class JobConfinementComposerTest {
     }
 
     @Nested
+    @DisplayName("the socket list")
+    class SocketList {
+
+        @Test
+        @DisplayName("a worker lists its runtime socket and never the session bus")
+        void workerListsRuntimeSocket() {
+            var job = new JobId(jobIds(JobId.Kind.LLM).next());
+
+            var confinement = composer().forJob(enrolment(null, Map.of()), job, List.of(), RoleClass.WRITER,
+                    planWorktree(), false);
+
+            assertAll(
+                    () -> assertTrue(confinement.socketPaths().contains(base.resolve("run/runtime.sock")),
+                            "the runtime socket is on the worker's list"),
+                    () -> assertFalse(confinement.socketPaths().contains(bus),
+                            "the session bus is on no worker's list"));
+        }
+
+        @Test
+        @DisplayName("a git job lists its SSH agent socket only where the job receives it")
+        void gitListsSshAgentWhereItReceivesIt() {
+            var job = new JobId(jobIds(JobId.Kind.GIT).next());
+            var ssh = absolute();
+
+            var without = composer().forJob(enrolment(null, Map.of()), job, List.of(), null, null, false);
+            var with = composer().forJob(
+                    enrolment(null, Map.of("SSH_AUTH_SOCK", ssh.toString())), job, List.of(), null, null, false);
+
+            assertAll(
+                    () -> assertFalse(without.socketPaths().contains(ssh),
+                            "without the variable the socket is not listed"),
+                    () -> assertTrue(without.socketPaths().isEmpty(),
+                            "a git job without an agent has no socket entry"),
+                    () -> assertTrue(with.socketPaths().contains(ssh), "the received SSH agent socket is listed"));
+        }
+
+        @Test
+        @DisplayName("a git job lists no session bus and the GPG agent below a captured GNUPGHOME")
+        void gitListsGpgAgentOfTheCapture() {
+            var job = new JobId(jobIds(JobId.Kind.GIT).next());
+            var gnupg = absolute();
+
+            var confinement = composer().forJob(
+                    enrolment(null, Map.of("GNUPGHOME", gnupg.toString())), job, List.of(), null, null, false);
+
+            assertAll(
+                    () -> assertTrue(confinement.socketPaths().contains(gnupg.resolve("S.gpg-agent")),
+                            "the GPG agent socket is listed"),
+                    () -> assertFalse(confinement.socketPaths().contains(bus), "the session bus is not listed"));
+        }
+
+        @Test
+        @DisplayName("a build job lists the engine sockets only with the opt-in")
+        void buildListsEngineSocketsOnlyWithTheOptIn() {
+            var job = new JobId(jobIds(JobId.Kind.BUILD).next());
+
+            var without = composer().forJob(enrolment(null, Map.of()), job, List.of(), null, null, false);
+            var with = composer().forJob(enrolment(ContainerEngine.DOCKER, Map.of()), job, List.of(), null, null,
+                    false);
+
+            assertAll(
+                    () -> assertFalse(without.socketPaths().contains(Path.of("/var/run/docker.sock")),
+                            "without the opt-in no engine socket is listed"),
+                    () -> assertTrue(with.socketPaths().contains(Path.of("/var/run/docker.sock")),
+                            "with the opt-in the engine socket is listed"));
+        }
+
+        @Test
+        @DisplayName("a daemon-store job lists the sockets below its store")
+        void daemonStoreSocketsListed() {
+            var job = new JobId(jobIds(JobId.Kind.BUILD).next());
+            var enrolment = enrolment(null, Map.of());
+            var store = BuildDaemonStore.path(base, enrolment.projectId(), List.of(project, cache, TMP, DEV));
+
+            var confinement = composer().forJob(enrolment, job, List.of(), null, null, false);
+
+            assertTrue(confinement.socketPaths().contains(store), "the daemon store is on the socket list");
+        }
+
+        @ParameterizedTest(name = "a {0} job lists no session bus")
+        @EnumSource(value = JobId.Kind.class, names = {"BUILD", "PROJECT_SCRIPT", "GIT", "CI", "LLM"})
+        @DisplayName("the session bus is on no job's socket list")
+        void busNeverListed(JobId.Kind kind) {
+            var job = new JobId(jobIds(kind).next());
+
+            var confinement = composer().forJob(enrolment(null, Map.of("SSH_AUTH_SOCK", absolute().toString())), job,
+                    List.of(), kind == JobId.Kind.LLM ? RoleClass.WRITER : null, null, false);
+
+            assertFalse(confinement.socketPaths().contains(bus), "the session bus is on no job's socket list");
+        }
+    }
+
+    @Nested
     @DisplayName("the container engine")
     class Container {
 

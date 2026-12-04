@@ -32,6 +32,11 @@ import lombok.Builder;
  * runtime hides the git metadata of a project from a worker. The composer names the git metadata under the project
  * root, so for a worker whose write set no longer holds the project root some of these paths lie outside the write set.
  * <p>
+ * A pathname socket is reachable through {@link #SOCKET} alone, never because the read or the write set contains its
+ * path: {@code pm-exec} grants a {@code connect(2)} to a listed socket only, and a directory entry grants the sockets
+ * below it, which is how a job reaches the daemons of its project's store. The user's session bus socket is on no job's
+ * list.
+ * <p>
  * The launcher applies the sets on Linux with Landlock and, where the platform provides it, with its own sandbox
  * profile; on a platform without a ruleset it records {@code confinement: unavailable}. This type only composes the
  * argument vector and never claims the ruleset was applied.
@@ -45,11 +50,13 @@ import lombok.Builder;
  * @param deniedPaths   the paths excluded from the read set
  * @param listedReadSet whether the read set is the listed one of a worker rather than the enumeration of the filesystem;
  *                      the launcher then builds no rule on {@code /} and enumerates nothing
+ * @param socketPaths   the pathname sockets the job may connect to; a pathname socket is reachable through this list
+ *                      alone, never because the read or the write set contains its path
  * @since 0.1
  */
 @Builder
 public record JobConfinement(List<Path> writePaths, List<Path> readPaths, List<Path> readOnlyPaths,
-List<Path> deniedPaths, boolean listedReadSet) {
+List<Path> deniedPaths, boolean listedReadSet, List<Path> socketPaths) {
 
     /** The option adding a path to the write set, as {@code pm-exec} parses it. */
     public static final String WRITE = "--write";
@@ -66,6 +73,9 @@ List<Path> deniedPaths, boolean listedReadSet) {
     /** The option that makes the read set the listed one of a worker, as {@code pm-exec} parses it. */
     public static final String LISTED_READ = "--listed-read";
 
+    /** The option adding a pathname socket, or a directory of sockets, to the job's socket list. */
+    public static final String SOCKET = "--socket";
+
     /** The end of the options of {@code pm-exec}. */
     public static final String END_OF_OPTIONS = "--";
 
@@ -77,6 +87,7 @@ List<Path> deniedPaths, boolean listedReadSet) {
         readPaths = sorted(readPaths, "readPaths");
         readOnlyPaths = sorted(readOnlyPaths, "readOnlyPaths");
         deniedPaths = sorted(deniedPaths, "deniedPaths");
+        socketPaths = sorted(socketPaths, "socketPaths");
         if (listedReadSet && !deniedPaths.isEmpty()) {
             throw new IllegalArgumentException(
                     "A listed read set is never combined with " + DENY_READ + ": " + deniedPaths);
@@ -84,7 +95,7 @@ List<Path> deniedPaths, boolean listedReadSet) {
     }
 
     /**
-     * A confinement with the enumerated read set of the other job kinds.
+     * A confinement with the enumerated read set of the other job kinds and no socket.
      *
      * @param writePaths    the write set
      * @param readPaths     the extra read paths
@@ -93,7 +104,21 @@ List<Path> deniedPaths, boolean listedReadSet) {
      */
     public JobConfinement(List<Path> writePaths, List<Path> readPaths, List<Path> readOnlyPaths,
             List<Path> deniedPaths) {
-        this(writePaths, readPaths, readOnlyPaths, deniedPaths, false);
+        this(writePaths, readPaths, readOnlyPaths, deniedPaths, false, List.of());
+    }
+
+    /**
+     * A confinement with the enumerated read set of the other job kinds and no socket.
+     *
+     * @param writePaths    the write set
+     * @param readPaths     the extra read paths
+     * @param readOnlyPaths the paths made unwritable for the job
+     * @param deniedPaths   the paths excluded from the enumerated read set
+     * @param listedReadSet whether the read set is the listed one of a worker
+     */
+    public JobConfinement(List<Path> writePaths, List<Path> readPaths, List<Path> readOnlyPaths,
+            List<Path> deniedPaths, boolean listedReadSet) {
+        this(writePaths, readPaths, readOnlyPaths, deniedPaths, listedReadSet, List.of());
     }
 
     /** @return a confinement that grants nothing, makes nothing read-only and denies nothing */
@@ -109,7 +134,8 @@ List<Path> deniedPaths, boolean listedReadSet) {
      */
     public List<String> launcherArguments() {
         var arguments = new ArrayList<String>(
-                (writePaths.size() + readPaths.size() + readOnlyPaths.size() + deniedPaths.size()) * 2 + 1);
+                (writePaths.size() + readPaths.size() + readOnlyPaths.size() + deniedPaths.size()
+                        + socketPaths.size()) * 2 + 1);
         if (listedReadSet) {
             arguments.add(LISTED_READ);
         }
@@ -117,6 +143,7 @@ List<Path> deniedPaths, boolean listedReadSet) {
         append(arguments, READ, readPaths);
         append(arguments, READ_ONLY, readOnlyPaths);
         append(arguments, DENY_READ, deniedPaths);
+        append(arguments, SOCKET, socketPaths);
         return List.copyOf(arguments);
     }
 

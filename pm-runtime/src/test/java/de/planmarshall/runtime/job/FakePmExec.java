@@ -25,7 +25,7 @@ import lombok.experimental.UtilityClass;
  * directory. It runs on Linux only, so every test that starts it carries {@code @EnabledOnOs(OS.LINUX)}.
  * <p>
  * Like the real launcher it accepts the confinement options {@code --listed-read} (a flag with no path), {@code --write},
- * {@code --read}, {@code --read-only} and {@code --deny-read}, ignores them, and then requires
+ * {@code --read}, {@code --read-only}, {@code --deny-read} and {@code --socket}, ignores them, and then requires
  * {@code -- <absolute executable> [args…]} (exit {@code 64} otherwise), makes
  * itself the leader of a new process group without changing its PID ({@code setsid}, which leaves the PID alone because
  * the started process is no group leader), writes one launch report line to {@code stderr} with its PID, the start
@@ -50,13 +50,13 @@ public class FakePmExec {
             RAW_ARGS="$*"
             while :; do
               case "$1" in
-                --write|--read|--read-only|--deny-read) shift 2 ;;
+                --write|--read|--read-only|--deny-read|--socket) shift 2 ;;
                 --listed-read) shift ;;
                 *) break ;;
               esac
             done
             if [ "$1" != "--" ]; then
-              echo "pm-exec: usage: pm-exec [--listed-read] [--write PATH] [--read PATH] [--read-only PATH] [--deny-read PATH] -- <executable> [args]" >&2
+              echo "pm-exec: usage: pm-exec [--listed-read] [--write PATH] [--read PATH] [--read-only PATH] [--deny-read PATH] [--socket PATH] -- <executable> [args]" >&2
               exit 64
             fi
             shift
