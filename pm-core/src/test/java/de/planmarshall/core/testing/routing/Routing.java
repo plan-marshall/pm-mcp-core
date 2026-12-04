@@ -32,8 +32,8 @@ import mockwebserver3.RecordedRequest;
  * {@code @MockResponseConfig} on the test class, so the library owns it and a wrong request cannot reach it.
  * <p>
  * The routing records every request it saw, in arrival order, so a test can assert what its client sent. A queued
- * answer is consumed once, so a paged read primes one answer per page; a branch answers every request to its target
- * and decides from the request itself.
+ * answer is consumed once, so a paged read primes one answer per page; a branch answers every request to its target once
+ * the queue of that key is empty, and decides from the request itself.
  * <p>
  * This class is published in {@code pm-core:tests} (ADR 012 and {@code CLAUDE.md} amended): every module of the
  * product can reach it, including {@code pm-runtime}, which depends on the foundation alone.
@@ -42,14 +42,17 @@ public final class Routing {
 
     /** Queued answers by {@code METHOD target}; each answers one request, in the order it was primed. */
     private final Map<String, Deque<MockResponse>> queues = new ConcurrentHashMap<>();
-    /** Branches by {@code METHOD target}; each answers every request to its target. */
+    /**
+     * Branches by {@code METHOD target}; each answers every request to its target once the queue of that key is empty.
+     */
     private final Map<String, Function<RecordedRequest, MockResponse>> branches = new ConcurrentHashMap<>();
     /** The requests the routing saw, in arrival order. */
     private final List<RecordedRequest> requests = new CopyOnWriteArrayList<>();
 
     /**
      * Primes one answer for the next request of the given method and target. Two calls for the same method and target
-     * answer the requests in the order they are primed.
+     * answer the requests in the order they are primed, and a primed answer is served before the branch of the same key
+     * for that request.
      *
      * @param method the HTTP method the request must carry, for example {@code GET}
      * @param target the request target the request must carry, the path with its query
@@ -60,12 +63,14 @@ public final class Routing {
     }
 
     /**
-     * Primes a branch that answers every request of the given method and target, deciding from the request itself. A
-     * second branch for the same method and target replaces the first.
+     * Primes a branch that answers the requests of the given method and target once the queued answers of that key are
+     * consumed, deciding from the request itself. A queued answer primed for the same method and target is served
+     * first, one per request; the branch answers every request for which no queued answer remains. A second branch for
+     * the same method and target replaces the first.
      *
      * @param method the HTTP method the request must carry, for example {@code POST}
      * @param target the request target the request must carry, the path with its query
-     * @param branch the answer of each request to that target
+     * @param branch the answer of each request whose queued answers are consumed
      */
     public void on(String method, String target, Function<RecordedRequest, MockResponse> branch) {
         branches.put(method + " " + target, branch);
