@@ -59,7 +59,9 @@ List<String> arguments, Set<Integer> successExitCodes, Scope scope, WorkingDirec
         VERSION("version"),
         /** The models probe of a harness. */
         MODELS("models"),
-        /** The login probe of a harness. */
+        /** The login probe of a harness: one minimal headless call whose argument vector the caller composes from the
+         * profile's {@code headless} template, with the tokens it expects shown in the consent. This package runs the
+         * vector; it composes no login template of its own. */
         LOGIN("login"),
         /** A script of a checkout in a project's onboarding. */
         SCRIPT("script");

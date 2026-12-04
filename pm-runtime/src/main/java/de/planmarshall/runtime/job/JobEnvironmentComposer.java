@@ -115,6 +115,12 @@ public final class JobEnvironmentComposer implements SubprocessJobRunner.Environ
     }
 
     @Override
+    public Map<String, String> of(VerifiedJob job, JobId jobId, boolean runRepositoryHooks) {
+        return forJob(job.enrolment(), jobId, Map.of(), null, null, null,
+                null, null, null, runRepositoryHooks, null);
+    }
+
+    @Override
     public Map<String, String> ofWorker(ProjectEnrolment enrolment, JobId jobId, Map<String, String> harnessSwitches,
             @Nullable String jobToken, @Nullable String workerDataVariable, @Nullable String egressProxy,
             @Nullable RoleClass roleClass) {
@@ -129,9 +135,20 @@ public final class JobEnvironmentComposer implements SubprocessJobRunner.Environ
      */
     @Override
     public Map<String, String> of(ProbeCandidate candidate, JobId jobId) {
+        return of(candidate, jobId, new TreeMap<>());
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <p>The captured rows are the enrolment rows of the login environment the terminal client sent: its locale, and
+     * nothing else of a login environment, because the probe environment passes no credential and no session variable.
+     */
+    @Override
+    public Map<String, String> of(ProbeCandidate candidate, JobId jobId, SortedMap<String, String> captured) {
         return forProbe(candidate.executable().path(),
                 candidate.interpreter() == null ? null : candidate.interpreter().path(),
-                candidate.kind() == ProbeCandidate.Kind.LOGIN, new TreeMap<>());
+                candidate.kind() == ProbeCandidate.Kind.LOGIN, captured);
     }
 
     /**
