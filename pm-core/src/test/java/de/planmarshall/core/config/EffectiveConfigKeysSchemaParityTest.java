@@ -47,8 +47,10 @@ import de.planmarshall.core.SchemaResource;
  * another store's.
  * <p>
  * The walk's {@code guardUnsupported} refuses a construct it would not enumerate. It does not list {@code propertyNames}
- * (the map form above), {@code not} or {@code pattern}: neither narrows a node's value domain, so a key's domain and its
- * compiled-default flag are the same with or without it. A construct that changes either is refused.
+ * (the map form above), {@code not} or {@code pattern}. The domains it compares are COARSE: a {@code not} that excludes
+ * values and a {@code pattern} that narrows a string are not modelled, so a change to either restriction is not caught
+ * here, and the schemas may use them (the workflow schema's {@code not} excludes two order values). A construct that
+ * changes the coarse type or a declared enumeration is refused rather than skipped.
  * <p>
  * Two external references are read: the review-bot registry record from this module's resources, and
  * {@code machine-config.json}'s {@code cleanup_duration} from {@code pm-runtime}'s resources. The second is read by path

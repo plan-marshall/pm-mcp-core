@@ -1,0 +1,50 @@
+= ADR runtime-config 008: The Recheck Refuses a Stale Revision Before It Probes
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-04
+
+== Context
+
+`MachineSettingsStates.reverify` runs the provider verification for `settings.verify-providers` and for the
+`verifyProvidersUsing` form a credential rotation opens, then writes the results through
+`MachineConfigurationStore.writeProviders(defaults, revision)`. The write checks the caller's revision under the lock
+and refuses a consumed one with `SettingsConflict`, but the probes ran before that check: a recheck against a consumed
+revision called every provider's probes and only then failed, so external work (and the remembered consent a probe can
+answer) was spent on a change the store was going to discard.
+
+== Decision
+
+`MachineConfigurationStore.requireRevision(revision)` reads the document and answers the `Snapshot` whose revision it
+checked, refusing a different revision with `SettingsConflict`. `MachineSettingsStates.reverify` calls it first and
+runs the probes over the defaults of that returned snapshot, so the provenances and the probes belong to the revision
+the caller read. `writeProviders` keeps its own revision check under the lock, so a writer that advances the revision
+between the check and the write still refuses this change.
+
+== Alternatives Considered
+
+* *Probe first, write last* (the previous form). Refused: a consumed revision performs external work for a change that
+  is then discarded, and a probe can answer a consent that is remembered although nothing was written.
+* *Read the document once without a revision check and let the write decide.* Refused: the probes would run against
+  whatever the document holds now, which is not the configuration the caller saw.
+
+== Consequences
+
+* A recheck against a consumed revision runs no probe; the caller sees `SettingsConflict` before any external call.
+* The probes read the defaults of the snapshot the revision names, not a later document; a concurrent change is still
+  refused by the write.
+* A later change that moves the revision check must keep it before the probes and keep the probe input the checked
+  snapshot.
+
+== Source
+
+* PLAN-V2-264 deliverable 3, carried item 40(e)
+* `pm-runtime/src/main/java/de/planmarshall/runtime/config/MachineConfigurationStore.java`,
+  `MachineSettingsStates.java`
+* link:../../../../doc/specification/store-schemas/12-machine-stores.adoc#machine-config[Store Schemas § Machine
+  Configuration Store]

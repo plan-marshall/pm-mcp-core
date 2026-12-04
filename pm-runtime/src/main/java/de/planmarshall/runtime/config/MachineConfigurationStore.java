@@ -126,18 +126,21 @@ public final class MachineConfigurationStore {
     }
 
     /**
-     * Refuses a change against an older revision before the caller does the work the change would discard.
+     * Refuses a change against an older revision before the caller does the work the change would discard, and answers
+     * the snapshot whose revision it checked, so the caller works on the values the revision names.
      *
      * @param revision the revision the caller read
+     * @return the snapshot whose revision is {@code revision}
      * @throws SettingsConflict     if the document holds another revision than {@code revision}
      * @throws StoreRefusal         if the document is unreadable or in another format version
      * @throws UncheckedIOException if the document cannot be read
      */
-    public void requireRevision(long revision) {
+    public Snapshot requireRevision(long revision) {
         var current = read();
         if (current.revision() != revision) {
             throw new SettingsConflict(storeFile.store(), revision, current.revision(), current.providers());
         }
+        return current;
     }
 
     /**
