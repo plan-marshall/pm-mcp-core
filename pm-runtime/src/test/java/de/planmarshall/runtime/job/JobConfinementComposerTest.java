@@ -201,7 +201,7 @@ class JobConfinementComposerTest {
         /**
          * The runner calls {@code forProbe} with empty toolchain caches and empty harness profile paths: a script probe
          * runs with its checkout root alone and a harness probe with its data directory alone. Supplying the rest of the
-         * specification's set later is a decision, and this cell is where it is taken.
+         * specification's set later is a decision; this cell pins the composer's empty lists that the runner passes today.
          */
         @Test
         @DisplayName("the runner's probe lists are empty: a checkout root or a data directory and nothing more")

@@ -1295,11 +1295,5 @@ class StalledScopeDetectorTest {
                 () -> assertNotNull(fromTwo.hold(), "the two-argument constructor must detect"),
                 () -> assertNotNull(fromThree.hold(), "the three-argument constructor must detect"));
     }
-
-    /**
-     * Loads the detector and the limit reader itself, so the reader resolves a limits resource through this loader. An
-     * alternate resource therefore reaches {@code THRESHOLD} when the class initializes, which is what a hard-coded
-     * constant cannot follow.
-     */
 }
 

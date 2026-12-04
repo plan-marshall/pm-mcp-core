@@ -175,8 +175,9 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
      *                            for every other kind
      * @param runRepositoryHooks  whether a {@code git} job runs repository hooks
      * @return the confinement
-     * @throws IllegalArgumentException if an entry overlaps a protected runtime tree, a worker job has no role class, or
-     *                                  a writer's plan worktree is the project root or lies outside it
+     * @throws IllegalArgumentException if an entry overlaps a protected runtime tree, a worker job has no role class, a
+     *                                  writer's plan worktree is the project root or lies outside it, or a probe job
+     *                                  reaches this method, which names {@code forProbe}
      */
     // java:S6916 does not apply: the switch is a statement switch over the enum JobId.Kind, where a `when` guard on a
     // constant label is not expressible; the branch condition is the caller's hook flag.
@@ -331,9 +332,9 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
      * confinement then leaves the system temporary directory out of a worker's write set, and the environment points a
      * {@code writer}'s {@code TMPDIR} at its project temp directory instead ({@link #workerTemp}). An {@code Environment}
      * a caller supplies composes its own {@code TMPDIR} and is not bound by it. The containment is decided by the
-     * normalized paths and by the real paths, so a project root or a system temporary directory reached through a
-     * symbolic link is caught by the path it resolves to; a path that does not exist falls back to its normalized form,
-     * so a layout the normalized comparison already catches is never released.
+     * normalized paths and by the paths their longest existing ancestors resolve to, so a project root or a system
+     * temporary directory reached through a symbolic link is caught by the path it resolves to, and a path that does not
+     * exist yet is compared by the place it will occupy.
      *
      * @param projectRoot the project root
      * @param systemTemp  the system temporary directory

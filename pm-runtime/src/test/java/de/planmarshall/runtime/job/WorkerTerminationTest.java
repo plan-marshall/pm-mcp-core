@@ -114,7 +114,7 @@ class WorkerTerminationTest {
     /**
      * The supervisor's reason, its end cause, the fate the forced end settles with and the recorded end reason are the
      * contract values of ADR runtime-worker/021: the record keeps the coarse end reason of the fate, and the row's
-     * reason is bound to the end cause it belongs to ({@link #reasonNamesTheCause}).
+     * reason is bound to the end cause it belongs to ({@link #ownerOf}).
      */
     @ParameterizedTest(name = "{0} belongs to {1}, is forced as {2} and records {3}")
     @CsvSource({
