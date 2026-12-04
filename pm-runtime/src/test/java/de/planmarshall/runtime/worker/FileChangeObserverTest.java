@@ -33,6 +33,7 @@ import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Instant;
 import java.time.InstantSource;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -237,7 +238,7 @@ class FileChangeObserverTest {
 
     @Test
     @DisplayName("a directory, an absent path, a large file and an outside path digest distinctly")
-    void digestKinds(@TempDir Path base) throws IOException {
+    void digestKinds(@TempDir Path base) throws Exception {
         var worktree = Files.createDirectories(base.resolve("tree"));
         Files.createDirectories(worktree.resolve(".git"));
         Files.createDirectories(worktree.resolve("sub"));
@@ -257,7 +258,7 @@ class FileChangeObserverTest {
 
     @Test
     @DisplayName("a git that exits non-zero takes no observation")
-    void gitExitFailure(@TempDir Path base) throws IOException {
+    void gitExitFailure(@TempDir Path base) throws Exception {
         var worktree = Files.createDirectories(base.resolve("tree"));
         Files.createDirectories(worktree.resolve(".git"));
         var git = executable(base.resolve("failing-git"), "#!/bin/sh\nexit 1\n");
@@ -486,9 +487,9 @@ class FileChangeObserverTest {
     }
 
     private static void run(Path directory, String... command) throws Exception {
-        var arguments = new java.util.ArrayList<String>();
+        var arguments = new ArrayList<String>();
         arguments.add("git");
-        arguments.addAll(java.util.List.of(command));
+        arguments.addAll(List.of(command));
         var process = new ProcessBuilder(arguments).directory(directory.toFile()).redirectErrorStream(true).start();
         process.waitFor();
     }
