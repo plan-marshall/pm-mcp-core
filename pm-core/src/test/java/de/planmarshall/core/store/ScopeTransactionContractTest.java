@@ -81,6 +81,7 @@ class ScopeTransactionContractTest implements ShouldHandleObjectContracts<ScopeT
                                 .orElseThrow(),
                         target.content().clone(), target.mustBeAbsent());
         Function<ScopeTransaction.PendingTarget, ScopeTransaction.PendingTarget> otherContent = target -> {
+            // The changed byte must differ from the generated content, which is the contract of this case.
             var changed = target.content().clone();
             if (changed.length == 0) {
                 changed = new byte[]{1};

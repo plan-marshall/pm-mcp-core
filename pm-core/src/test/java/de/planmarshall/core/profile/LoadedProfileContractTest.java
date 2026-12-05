@@ -52,6 +52,7 @@ class LoadedProfileContractTest implements ShouldHandleObjectContracts<LoadedPro
                 LoadedProfile.State.VERIFIED, null);
         var second = new LoadedProfile(harnessId, ProfileSetKind.MACHINE, equalDocument, bytes.clone(),
                 LoadedProfile.State.VERIFIED, null);
+        // The flipped byte must differ from the generated one, which is the contract of this case.
         var changed = bytes.clone();
         changed[0] ^= 0x01;
         var different = new LoadedProfile(harnessId, ProfileSetKind.MACHINE, document, changed,
