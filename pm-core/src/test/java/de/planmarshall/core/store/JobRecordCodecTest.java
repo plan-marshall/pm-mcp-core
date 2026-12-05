@@ -386,19 +386,18 @@ class JobRecordCodecTest {
         @Test
         @DisplayName("a confined record requires Landlock ABI 3 or more")
         void confinedAbiFloor() {
-            var settled = ended(BUILD_ID, PLAN_SCOPE, Fate.SUCCEEDED, 7);
             var partial = settled.toBuilder().confinement(Confinement.PARTIAL_ABI_2).landlockAbi(2).build();
+            var partialWithAbiThree = settled.toBuilder().confinement(Confinement.PARTIAL_ABI_2).landlockAbi(3);
+            var partialWithoutAbi = settled.toBuilder().confinement(Confinement.PARTIAL_ABI_2).landlockAbi(null);
 
             assertAll("confined implies ABI 3, ABI 2 is the partial level",
                     () -> assertThrows(IllegalArgumentException.class, () -> settled.withLandlockAbi(2),
                             "confined with ABI 2 is refused"),
                     () -> assertThrows(IllegalArgumentException.class, () -> settled.withLandlockAbi(null),
                             "confined without an ABI is refused"),
-                    () -> assertThrows(IllegalArgumentException.class,
-                            () -> settled.toBuilder().confinement(Confinement.PARTIAL_ABI_2).landlockAbi(3).build(),
+                    () -> assertThrows(IllegalArgumentException.class, partialWithAbiThree::build,
                             "partial(abi=2) with ABI 3 is refused"),
-                    () -> assertThrows(IllegalArgumentException.class,
-                            () -> settled.toBuilder().confinement(Confinement.PARTIAL_ABI_2).landlockAbi(null).build(),
+                    () -> assertThrows(IllegalArgumentException.class, partialWithoutAbi::build,
                             "partial(abi=2) without an ABI is refused"),
                     () -> assertEquals(Confinement.PARTIAL_ABI_2, partial.confinement(),
                             "an ABI-2 ruleset is the partial level"));

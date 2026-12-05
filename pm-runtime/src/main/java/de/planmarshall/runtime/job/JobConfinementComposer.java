@@ -282,11 +282,7 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
                 // the project root with its worktrees is what the worker works on, readable for every role class
                 // while the write set stays role-scoped; a root that is the home or contains a credential location is
                 // no grant of a worker's read set (enrolment does not refuse it, so the grant is guarded here)
-                if (CredentialLocations.refuses(projectRoot, workerReadSet.home())) {
-                    LOGGER.warn(RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED, jobId, List.of(projectRoot));
-                } else {
-                    read.add(projectRoot);
-                }
+                addProjectRootRead(read, projectRoot, workerReadSet.home(), jobId);
                 sockets.add(base.resolve(RUNTIME_SOCKET));
                 read.addAll(workerReadPaths(jobId, workerReadSet));
                 readOnly.addAll(gitMetadataInside(projectRoot, write));
@@ -295,6 +291,18 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
         }
         var denied = listed ? List.<Path>of() : denied(enrolment);
         return new JobConfinement(write, read, readOnly, denied, listed, sockets);
+    }
+
+    /**
+     * Adds the project root to a worker's read set unless it is the home or equals, contains or lies inside a
+     * credential location; a refused root is named in the refusal record.
+     */
+    private void addProjectRootRead(List<Path> read, Path projectRoot, Path home, JobId jobId) {
+        if (CredentialLocations.refuses(projectRoot, home)) {
+            LOGGER.warn(RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED, jobId, List.of(projectRoot));
+        } else {
+            read.add(projectRoot);
+        }
     }
 
     /**

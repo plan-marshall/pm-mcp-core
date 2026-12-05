@@ -40,7 +40,7 @@ public final class ConfinementSelfCheck {
     public static final String MODE = "--self-check";
 
     /** The fixed budget of one probe (Timeouts &amp; Budgets Specification, Job Budgets). */
-    private static final Duration BUDGET = Duration.ofSeconds(30);
+    private static final Duration DEFAULT_BUDGET = Duration.ofSeconds(30);
 
     /** How long a forcibly destroyed self-check may take to end before its directory is removed. */
     private static final Duration GRACE = Duration.ofSeconds(5);
@@ -53,7 +53,7 @@ public final class ConfinementSelfCheck {
      * @throws NullPointerException if the launcher is {@code null}
      */
     public ConfinementSelfCheck(PmExecLauncher launcher) {
-        this(launcher, BUDGET);
+        this(launcher, DEFAULT_BUDGET);
     }
 
     ConfinementSelfCheck(PmExecLauncher launcher, Duration budget) {

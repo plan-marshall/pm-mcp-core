@@ -56,14 +56,14 @@ public record SelfCheckResult(Map<Check, Outcome> checks) {
     public static final String PM_EXEC = "pm_exec";
 
     /** The member that carries the checks. */
-    public static final String CHECKS = "checks";
+    public static final String CHECKS_MEMBER = "checks";
 
     /**
      * @throws NullPointerException     if the map is {@code null}
      * @throws IllegalArgumentException if a check is missing from the map
      */
     public SelfCheckResult {
-        checks = Map.copyOf(Objects.requireNonNull(checks, "checks"));
+        checks = Map.copyOf(Objects.requireNonNull(checks, CHECKS_MEMBER));
         if (!checks.keySet().equals(EnumSet.allOf(Check.class))) {
             throw new IllegalArgumentException("A self-check reports every check: " + checks.keySet());
         }
@@ -204,7 +204,7 @@ public record SelfCheckResult(Map<Check, Outcome> checks) {
                         markerSeen = true;
                         marker(StrictJson.string(parser, field));
                     }
-                    case CHECKS -> checks = checks(parser);
+                    case CHECKS_MEMBER -> checks = checks(parser);
                     default -> throw StrictJson.undeclared(field);
                 }
             }
@@ -218,9 +218,7 @@ public record SelfCheckResult(Map<Check, Outcome> checks) {
                 throw StrictJson.unreadable("the self-check line names no checks");
             }
             return new SelfCheckResult(checks);
-        } catch (StrictJson.Malformed e) {
-            throw new IOException("The self-check line is no self-check: " + e.getMessage(), e);
-        } catch (IllegalArgumentException e) {
+        } catch (StrictJson.Malformed | IllegalArgumentException e) {
             throw new IOException("The self-check line is no self-check: " + e.getMessage(), e);
         }
     }
@@ -293,7 +291,7 @@ public record SelfCheckResult(Map<Check, Outcome> checks) {
     }
 
     private static Map<Check, Outcome> checks(JsonParser parser) throws IOException {
-        StrictJson.requireObject(parser, CHECKS);
+        StrictJson.requireObject(parser, CHECKS_MEMBER);
         var seen = new HashSet<String>();
         Map<Check, Outcome> checks = new EnumMap<>(Check.class);
         while (parser.nextToken() == JsonToken.FIELD_NAME) {
@@ -304,7 +302,7 @@ public record SelfCheckResult(Map<Check, Outcome> checks) {
                     "'%s' has the undeclared outcome '%s'".formatted(field, wireName)));
             checks.put(check, outcome);
         }
-        StrictJson.requireFields(seen, CHECKS,
+        StrictJson.requireFields(seen, CHECKS_MEMBER,
                 Arrays.stream(Check.values()).map(Check::wireName).toArray(String[]::new));
         return checks;
     }

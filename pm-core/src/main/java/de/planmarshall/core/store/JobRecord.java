@@ -125,6 +125,9 @@ Instant createdAt, @Nullable Instant spawnedAt, @Nullable Instant endedAt, @Null
     private static final int MIN_LANDLOCK_ABI = 2;
     private static final int MIN_CONFINED_ABI = 3;
 
+    /** The value of the three enforcements, by its wire name. */
+    private static final String ENFORCED = "enforced";
+
     /**
      * Whether a job runs as a process or as an in-process operation.
      *
@@ -287,7 +290,7 @@ Instant createdAt, @Nullable Instant spawnedAt, @Nullable Instant endedAt, @Null
      */
     public enum Egress {
         /** The platform makes the worker's egress proxy its only route out. */
-        ENFORCED("enforced"),
+        ENFORCED(JobRecord.ENFORCED),
         /** No platform mechanism makes the egress proxy the worker's only route out. */
         UNENFORCED("unenforced");
 
@@ -320,7 +323,7 @@ Instant createdAt, @Nullable Instant spawnedAt, @Nullable Instant endedAt, @Null
      */
     public enum GitMetadata {
         /** The launcher states that the git directory and every link file are unwritable for the job. */
-        ENFORCED("enforced"),
+        ENFORCED(JobRecord.ENFORCED),
         /** The launcher states nothing, or its report does not state that the git metadata is unwritable. */
         UNENFORCED("unenforced");
 
@@ -352,7 +355,7 @@ Instant createdAt, @Nullable Instant spawnedAt, @Nullable Instant endedAt, @Null
      */
     public enum Seccomp {
         /** The launcher's system call filter is applied to the job. */
-        ENFORCED("enforced"),
+        ENFORCED(JobRecord.ENFORCED),
         /** No system call filter is applied: the platform offers none, or the self-check found it refusing nothing. */
         UNAVAILABLE("unavailable");
 

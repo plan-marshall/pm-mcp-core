@@ -29,6 +29,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
@@ -266,11 +267,10 @@ public final class WorkerEgressProxy implements AutoCloseable {
             drainHeaders(input);
             client.setSoTimeout(0);
             var checked = checkAddress(destination.get());
-            if (checked instanceof Refused refusal) {
-                refuse(client.getOutputStream(), requested, refusal.reason());
-                return;
+            switch (checked) {
+                case Refused(RefusalReason reason) -> refuse(client.getOutputStream(), requested, reason);
+                case Resolved(InetAddress address) -> tunnel(client, destination.get(), address);
             }
-            tunnel(client, destination.get(), ((Resolved) checked).address());
         } catch (IOException _) {
             // A broken client or destination ends its tunnel only; the proxy stays up
         } finally {
@@ -413,62 +413,6 @@ public final class WorkerEgressProxy implements AutoCloseable {
                 .orElseGet(() -> endpoint.toLowerCase(Locale.ROOT));
     }
 
-    /** @return the address the text is a literal of, or {@code null} if the text is a name */
-    private static InetAddress asLiteral(String host) {
-        if (isDottedQuad(host)) {
-            return ipv4(host);
-        }
-        if (!host.contains(":")) {
-            return null;
-        }
-        try {
-            return InetAddress.getByName(host);
-        } catch (UnknownHostException _) {
-            return null;
-        }
-    }
-
-    /**
-     * @param text four decimal octets
-     * @return the IPv4 address the text names, or {@code null} when an octet is above 255; never a name lookup
-     */
-    private static InetAddress ipv4(String text) {
-        var parts = text.split("\\.", -1);
-        var octets = new byte[4];
-        for (var index = 0; index < parts.length; index++) {
-            var value = Integer.parseInt(parts[index]);
-            if (value > 255) {
-                return null;
-            }
-            octets[index] = (byte) value;
-        }
-        try {
-            return InetAddress.getByAddress(octets);
-        } catch (UnknownHostException _) {
-            return null;
-        }
-    }
-
-    /** @return whether the text is four ASCII decimal octets, the shape of an IPv4 literal */
-    private static boolean isDottedQuad(String text) {
-        var parts = text.split("\\.", -1);
-        if (parts.length != 4) {
-            return false;
-        }
-        for (var part : parts) {
-            if (part.isEmpty() || part.length() > 3) {
-                return false;
-            }
-            for (var index = 0; index < part.length(); index++) {
-                var digit = part.charAt(index);
-                if (digit < '0' || digit > '9') {
-                    return false;
-                }
-            }
-        }
-        return true;
-    }
-
     /**
      * @param address an address
      * @return whether the address may carry a tunnel: neither loopback, link-local, private, carrier-grade NAT,
@@ -507,8 +451,8 @@ public final class WorkerEgressProxy implements AutoCloseable {
 
     private static boolean isPublicV6(byte[] octets) {
         var embedded = embeddedV4(octets);
-        if (embedded != null) {
-            return isPublicV4(embedded);
+        if (embedded.isPresent()) {
+            return isPublicV4(embedded.get());
         }
         var allZero = true;
         for (var octet : octets) {
@@ -543,26 +487,26 @@ public final class WorkerEgressProxy implements AutoCloseable {
         return octets[15] == 1;
     }
 
-    /** @return the IPv4 address the IPv6 form carries, or {@code null} if it carries none */
-    private static byte[] embeddedV4(byte[] octets) {
+    /** @return the IPv4 address the IPv6 form carries; empty if it carries none */
+    private static Optional<byte[]> embeddedV4(byte[] octets) {
         if (matches(octets, 0, 0x20, 0x02)) {
-            return lastFour(octets, 2);
+            return Optional.of(lastFour(octets, 2));
         }
         if (matches(octets, 0, 0x20, 0x01, 0x00, 0x00)) {
-            return invert(lastFour(octets, 12));
+            return Optional.of(invert(lastFour(octets, 12)));
         }
-        if (matches(octets, 0, 0x00, 0x64, 0xff, 0x9b)) {
-            if (matches(octets, 4, 0, 0, 0, 0, 0, 0, 0, 0) || matches(octets, 4, 0x00, 0x01, 0, 0, 0, 0, 0, 0)) {
-                return lastFour(octets, 12);
-            }
+        if (matches(octets, 0, 0x00, 0x64, 0xff, 0x9b)
+                && (matches(octets, 4, 0, 0, 0, 0, 0, 0, 0, 0)
+                        || matches(octets, 4, 0x00, 0x01, 0, 0, 0, 0, 0, 0))) {
+            return Optional.of(lastFour(octets, 12));
         }
         if (matches(octets, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0) && matches(octets, 10, 0xff, 0xff)) {
-            return lastFour(octets, 12);
+            return Optional.of(lastFour(octets, 12));
         }
         if (matches(octets, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)) {
-            return lastFour(octets, 12);
+            return Optional.of(lastFour(octets, 12));
         }
-        return null;
+        return Optional.empty();
     }
 
     private static boolean matches(byte[] octets, int offset, int... values) {
@@ -590,7 +534,7 @@ public final class WorkerEgressProxy implements AutoCloseable {
     }
 
     /** A {@code host:port} destination of a {@code CONNECT} request. */
-    private record Destination(String host, int port, InetAddress literal) {
+    private record Destination(String host, int port, @Nullable InetAddress literal) {
 
         static Optional<Destination> parse(String text) {
             var separator = text.lastIndexOf(':');
@@ -606,6 +550,64 @@ public final class WorkerEgressProxy implements AutoCloseable {
                 return Optional.empty();
             }
             return Optional.of(new Destination(host, Integer.parseInt(portText), asLiteral(host)));
+        }
+
+        /** @return the address the text is a literal of, or {@code null} if the text is a name */
+        @Nullable
+        private static InetAddress asLiteral(String host) {
+            if (isDottedQuad(host)) {
+                return ipv4(host);
+            }
+            if (!host.contains(":")) {
+                return null;
+            }
+            try {
+                return InetAddress.getByName(host);
+            } catch (UnknownHostException _) {
+                return null;
+            }
+        }
+
+        /**
+         * @param text four decimal octets
+         * @return the IPv4 address the text names, or {@code null} when an octet is above 255; never a name lookup
+         */
+        @Nullable
+        private static InetAddress ipv4(String text) {
+            var parts = text.split("\\.", -1);
+            var octets = new byte[4];
+            for (var index = 0; index < parts.length; index++) {
+                var value = Integer.parseInt(parts[index]);
+                if (value > 255) {
+                    return null;
+                }
+                octets[index] = (byte) value;
+            }
+            try {
+                return InetAddress.getByAddress(octets);
+            } catch (UnknownHostException _) {
+                return null;
+            }
+        }
+
+        /** @return whether the text is four ASCII decimal octets, the shape of an IPv4 literal */
+        private static boolean isDottedQuad(String text) {
+            var parts = text.split("\\.", -1);
+            if (parts.length != 4) {
+                return false;
+            }
+            for (var part : parts) {
+                if (part.isEmpty() || part.length() > 3) {
+                    return false;
+                }
+                for (var index = 0; index < part.length(); index++) {
+                    var digit = part.charAt(index);
+                    if (digit < '0' || digit > '9') {
+                        return false;
+                    }
+                }
+            }
+            return true;
         }
 
         private static boolean isPort(String text) {
@@ -635,7 +637,7 @@ public final class WorkerEgressProxy implements AutoCloseable {
     }
 
     /** An admitted endpoint of the profile. */
-    private record Endpoint(String host, int port, InetAddress literal) {
+    private record Endpoint(String host, int port, @Nullable InetAddress literal) {
 
         static Optional<Endpoint> parse(String endpoint) {
             return Destination.parse(endpoint).map(destination ->

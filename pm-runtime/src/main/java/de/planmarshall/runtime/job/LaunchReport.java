@@ -76,6 +76,7 @@ public record LaunchReport(long pid, Instant processStartedAt, Confinement confi
     private static final String SECCOMP = "seccomp";
     private static final String EGRESS = "egress";
     private static final String LAUNCHED = "launched";
+    private static final String UNDECLARED_VALUE = "'%s' has the undeclared value '%s'";
 
     /**
      * @throws NullPointerException     if the start instant or the confinement is {@code null}
@@ -224,30 +225,32 @@ public record LaunchReport(long pid, Instant processStartedAt, Confinement confi
     }
 
     private static Confinement confinement(String wireName) {
-        return Confinement.fromWireName(wireName).orElseThrow(() -> StrictJson.unreadable(
-                "'%s' has the undeclared value '%s'".formatted(CONFINEMENT_MEMBER, wireName)));
+        return Confinement.fromWireName(wireName)
+                .orElseThrow(() -> undeclaredValue(CONFINEMENT_MEMBER, wireName));
     }
 
     private static GitMetadata gitMetadata(String wireName) {
-        return GitMetadata.fromWireName(wireName).orElseThrow(() -> StrictJson.unreadable(
-                "'%s' has the undeclared value '%s'".formatted(GIT_METADATA, wireName)));
+        return GitMetadata.fromWireName(wireName).orElseThrow(() -> undeclaredValue(GIT_METADATA, wireName));
     }
 
     private static Seccomp seccomp(String wireName) {
-        return Seccomp.fromWireName(wireName).orElseThrow(() -> StrictJson.unreadable(
-                "'%s' has the undeclared value '%s'".formatted(SECCOMP, wireName)));
+        return Seccomp.fromWireName(wireName).orElseThrow(() -> undeclaredValue(SECCOMP, wireName));
     }
 
     private static void launched(String marker) {
         if (!LAUNCHED.equals(marker)) {
-            throw StrictJson.unreadable("'%s' has the undeclared value '%s'".formatted(PM_EXEC, marker));
+            throw undeclaredValue(PM_EXEC, marker);
         }
+    }
+
+    private static StrictJson.Malformed undeclaredValue(String field, String value) {
+        return StrictJson.unreadable(UNDECLARED_VALUE.formatted(field, value));
     }
 
     /** The report may state the job's egress; it is accepted and not stored, the record's value has its own rule. */
     private static void egress(String wireName) {
         if (!Set.of("enforced", "unenforced", "open").contains(wireName)) {
-            throw StrictJson.unreadable("'%s' has the undeclared value '%s'".formatted(EGRESS, wireName));
+            throw undeclaredValue(EGRESS, wireName);
         }
     }
 }
