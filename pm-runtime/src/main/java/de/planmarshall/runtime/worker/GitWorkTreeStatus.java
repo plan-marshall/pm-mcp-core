@@ -70,7 +70,7 @@ final class GitWorkTreeStatus implements WorkTreeStatus {
     private static final Duration TIMEOUT_BACKOFF = Duration.ofSeconds(30);
 
     /** The daemon's one empty hooks directory; a second tree reuses it, because the path only has to stay empty. */
-    private static volatile @Nullable Path sharedHooksDirectory;
+    private static @Nullable Path sharedHooksDirectory;
 
     private final Path workingDirectory;
     private final BooleanSupplier metadataTrusted;
@@ -261,6 +261,7 @@ final class GitWorkTreeStatus implements WorkTreeStatus {
      *
      * @return the driver names, or empty when the configuration cannot be read or is refused
      */
+    @SuppressWarnings({"java:S3776", "java:S135"}) // one flat parse of the bounded inventory; a rejected entry skips it
     private Optional<List<String>> configuredFilterDrivers() {
         var builder = new ProcessBuilder(gitProgram, "config", "--local", "--includes", "--get-regexp",
                 "^(filter\\..*\\.(clean|smudge|process)|" + WORKTREE_EXTENSION + ")$")

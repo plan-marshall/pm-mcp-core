@@ -251,10 +251,11 @@ class EditChurnGuardScenarioTest {
         pump = pump(porcelain, digestCalls, failing);
         write("{\"type\":\"unknown\"}");
         append(toolResult());
+        var retryLog = new JobLog(log);
 
         assertThrows(IllegalStateException.class,
-                () -> pump.pump(task, generation, 1, new JobLog(log)), "the eighth write's report fails");
-        pump.pump(task, generation, 1, new JobLog(log));
+                () -> pump.pump(task, generation, 1, retryLog), "the eighth write's report fails");
+        pump.pump(task, generation, 1, retryLog);
 
         assertEquals(8, fileChanges(ActivityEntry.Source.RUNTIME),
                 "the retried observation appends the write once");

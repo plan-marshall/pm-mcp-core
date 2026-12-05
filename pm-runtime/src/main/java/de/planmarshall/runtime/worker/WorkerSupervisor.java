@@ -23,6 +23,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 
@@ -86,9 +87,9 @@ public final class WorkerSupervisor implements GradingWorkers {
     private final SupervisorEnvironment environment;
     private final Object startLock = new Object();
     private final Map<String, WorkerGeneration> generations = new LinkedHashMap<>();
-    private volatile Consumer<WorkerGeneration> observationBegin = _ -> {
-    };
-    private boolean admitting = true;
+    private final AtomicReference<Consumer<WorkerGeneration>> observationBegin =
+            new AtomicReference<>(_ -> {
+            });    private boolean admitting = true;
 
     /**
      * @param environment the collaborators and installation values of the project
@@ -318,7 +319,7 @@ public final class WorkerSupervisor implements GradingWorkers {
      * @param action the action, called with the generation that was handed a task
      */
     public void onTaskOffered(Consumer<WorkerGeneration> action) {
-        observationBegin = Objects.requireNonNull(action, "action");
+        observationBegin.set(Objects.requireNonNull(action, "action"));
     }
 
     /**
@@ -327,7 +328,7 @@ public final class WorkerSupervisor implements GradingWorkers {
      * @param generation the generation that now leases the task
      */
     public void taskOffered(WorkerGeneration generation) {
-        observationBegin.accept(generation);
+        observationBegin.get().accept(generation);
     }
 
     /**

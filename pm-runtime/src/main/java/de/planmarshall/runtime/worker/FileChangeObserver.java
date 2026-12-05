@@ -247,8 +247,8 @@ public final class FileChangeObserver {
         for (var line : lines) {
             for (var path : paths(line)) {
                 var shown = normalise(path);
-                if (!shown.isEmpty() && shown.length() <= MAX_PATH && !snapshot.containsKey(shown)) {
-                    snapshot.put(shown, budget.digest(status, shown));
+                if (!shown.isEmpty() && shown.length() <= MAX_PATH) {
+                    snapshot.computeIfAbsent(shown, candidate -> budget.digest(status, candidate));
                 }
             }
         }

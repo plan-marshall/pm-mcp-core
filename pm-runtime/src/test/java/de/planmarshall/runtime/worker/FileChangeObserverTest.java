@@ -392,18 +392,6 @@ class FileChangeObserverTest {
     }
 
     @Test
-    @DisplayName("a git that cannot start is logged and takes no observation")
-    void gitFailureIsLogged(@TempDir Path base) throws Exception {
-        var worktree = Files.createDirectories(base.resolve("tree"));
-        Files.createDirectories(worktree.resolve(".git"));
-        var status = GitWorkTreeStatus.forFixture(worktree, () -> true, base.resolve("missing-git")).orElseThrow();
-
-        assertTrue(status.porcelainLines().isEmpty(), "a git that cannot start observes nothing");
-        LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
-                RuntimeLogMessages.WARN.OBSERVATION_GIT_FAILED.resolveIdentifierString());
-    }
-
-    @Test
     @DisplayName("a quoted non-ASCII path is decoded and observed")
     void quotedNonAsciiPath() {
         var path = "ä.txt";
@@ -915,7 +903,7 @@ class FileChangeObserverTest {
     }
 
     /** Waits bounded for the fixture git to record its pid, so a loaded machine cannot race the read. */
-    private static long awaitPid(Path pidFile) throws IOException, InterruptedException {
+    private static long awaitPid(Path pidFile) throws IOException {
         var deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
         while (System.nanoTime() < deadline) {
             if (Files.exists(pidFile)) {

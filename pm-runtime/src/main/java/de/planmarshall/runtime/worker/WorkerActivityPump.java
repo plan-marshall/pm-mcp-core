@@ -34,6 +34,8 @@ import de.planmarshall.runtime.job.JobLog;
  */
 public final class WorkerActivityPump {
 
+    private static final String QUEUE_TASK_ARGUMENT = "queueTaskId";
+
     private final ActivityEventMapper mapper;
     private final ActivityRecorder recorder;
     private final ServedModelWatch watch;
@@ -89,7 +91,7 @@ public final class WorkerActivityPump {
      * @return whether the hand-over may take place: {@code false} when the previous attempt's tail cannot be read yet
      */
     public synchronized boolean begin(String queueTaskId, String generationId, int attempt, JobLog log) {
-        Objects.requireNonNull(queueTaskId, "queueTaskId");
+        Objects.requireNonNull(queueTaskId, QUEUE_TASK_ARGUMENT);
         Objects.requireNonNull(log, "log");
         var switching = task != null && (!task.equals(queueTaskId) || this.attempt != attempt);
         if (switching && !closeTracked(generationId, log).switched()) {
@@ -118,7 +120,7 @@ public final class WorkerActivityPump {
      * @return the number of entries appended
      */
     public synchronized int pump(String queueTaskId, String generationId, int attempt, JobLog log) {
-        Objects.requireNonNull(queueTaskId, "queueTaskId");
+        Objects.requireNonNull(queueTaskId, QUEUE_TASK_ARGUMENT);
         Objects.requireNonNull(log, "log");
         var switching = task != null && (!task.equals(queueTaskId) || this.attempt != attempt);
         if (switching && !closeTracked(generationId, log).switched()) {
@@ -214,7 +216,7 @@ public final class WorkerActivityPump {
      * @return the written entry
      */
     public synchronized ActivityEntry finish(String queueTaskId, String generationId, QueueTaskRecord.AttemptEnd end) {
-        Objects.requireNonNull(queueTaskId, "queueTaskId");
+        Objects.requireNonNull(queueTaskId, QUEUE_TASK_ARGUMENT);
         Objects.requireNonNull(end, "end");
         var kept = ended;
         var written = kept != null && kept.queueTaskId().equals(queueTaskId)
@@ -265,7 +267,7 @@ public final class WorkerActivityPump {
                 recorder.append(queueTaskId, generationId, builder(mapped.get()));
             }
             if (!closed && mapped.get().kind() == ActivityEntry.Kind.TOOL_RESULT) {
-                appended += observe(queueTaskId, generationId, attempt);
+                appended += observe(queueTaskId, generationId);
             }
             appended++;
         }
@@ -289,23 +291,23 @@ public final class WorkerActivityPump {
      *
      * @return the number of entries appended
      */
-    private int observe(String queueTaskId, String generationId, int attempt) {
-        var observer = this.observer;
-        if (observer == null) {
+    private int observe(String queueTaskId, String generationId) {
+        var fileChanges = this.observer;
+        if (fileChanges == null) {
             return 0;
         }
         var observed = 0;
-        for (var path : observer.afterToolResult()) {
+        for (var path : fileChanges.afterToolResult()) {
             var entry = ActivityEntry.builder()
                     .source(ActivityEntry.Source.RUNTIME)
                     .kind(ActivityEntry.Kind.FILE_CHANGED)
                     .path(path);
             // The acknowledgement runs once the journal committed the entry and before any off-track report can throw,
             // so a retry after that report threw does not append the same write again.
-            recorder.append(queueTaskId, generationId, entry, _ -> observer.written(path));
+            recorder.append(queueTaskId, generationId, entry, _ -> fileChanges.written(path));
             observed++;
         }
-        observer.committed();
+        fileChanges.committed();
         return observed;
     }
 
