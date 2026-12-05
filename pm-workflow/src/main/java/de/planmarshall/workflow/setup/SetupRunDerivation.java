@@ -32,6 +32,11 @@ public final class SetupRunDerivation {
 
     /**
      * Derives the run a setup call records.
+     * <p>
+     * A run recorded by an interrupted call is continued, because an onboarding still open is continued rather than
+     * restarted: a recorded first run or reconcile run overrides the entry. A recorded {@code aspect} run is the one
+     * exception: it is continued only when the caller asks for the aspect again, so an entry the operator names is not
+     * silently replaced by the aspect that was interrupted.
      *
      * @param entry                  the entry the caller named on {@code project.setup}
      * @param configDirectoryPresent whether the primary checkout carries {@code .marshall/config/}
@@ -46,7 +51,7 @@ public final class SetupRunDerivation {
         if (recorded == SetupRun.INTEGRATIONS) {
             throw new IllegalArgumentException("An integrations entry is no recorded setup_run");
         }
-        if (recorded != null) {
+        if (recorded != null && (recorded != SetupRun.ASPECT || entry == SetupRun.ASPECT)) {
             return recorded;
         }
         if (entry == SetupRun.INTEGRATIONS) {

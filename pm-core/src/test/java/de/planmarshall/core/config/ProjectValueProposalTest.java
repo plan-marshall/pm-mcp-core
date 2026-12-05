@@ -48,6 +48,15 @@ class ProjectValueProposalTest {
     }
 
     @Test
+    @DisplayName("Should signal the removal of a project override by recording nothing")
+    void acceptingTheMachineRemovesTheOverride() {
+        var overridden = new ProjectValueProposal<>("text", "mermaid");
+
+        assertTrue(overridden.recorded("text").isEmpty(),
+                "Choosing the machine's value removes the project entry");
+    }
+
+    @Test
     @DisplayName("Should keep the project's recorded value as the effective one")
     void keepsTheProjectValue() {
         var proposal = new ProjectValueProposal<>("text", "mermaid");

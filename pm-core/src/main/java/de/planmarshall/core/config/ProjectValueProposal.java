@@ -65,7 +65,10 @@ public record ProjectValueProposal<T>(T machineValue, @Nullable T projectValue) 
 
     /**
      * @param chosen the value the operator chose
-     * @return the value to record for the project; empty when the choice is the machine's value and nothing is recorded
+     * @return the value to record for the project, or empty when the project is to record nothing: a caller that
+     *         writes the project's file removes the key's or aspect's existing project entry on empty, so a choice that
+     *         accepts the machine's value makes the project follow the machine again rather than leaving an earlier
+     *         project override in place. Empty is the removal signal, never "leave the stored value alone".
      */
     public Optional<T> recorded(T chosen) {
         return recordsChange(chosen) ? Optional.of(chosen) : Optional.empty();

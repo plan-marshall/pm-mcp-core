@@ -13,7 +13,9 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.planmarshall.core.SchemaResource;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.List;
@@ -37,6 +39,28 @@ class ExplorerCodecTest {
 
     @TempDir
     Path directory;
+
+    @Test
+    @DisplayName("Should write every member the schema names")
+    void writesTheSchemaMembers() {
+        var schema = SchemaResource.load("de/planmarshall/core/store/explorer.schema.json");
+        var properties = SchemaResource.object(schema.get("properties")).keySet().stream()
+                .map(String::valueOf).toList();
+        var required = SchemaResource.array(schema.get("required")).stream().map(String::valueOf).toList();
+        var activity = SchemaResource.object(SchemaResource.object(schema.get("properties")).get("activity"))
+                .get("additionalProperties");
+        var activityMembers = SchemaResource.object(activity).get("properties");
+        var encoded = new String(ExplorerCodec.write(file(), ExplorerCodec.read(file(), VALID.getBytes(UTF_8))),
+                UTF_8);
+
+        assertAll(
+                () -> assertEquals(properties, required, "the schema requires every member it declares"),
+                () -> properties.forEach(member -> assertTrue(encoded.contains("\"" + member + "\":"),
+                        "the codec writes the schema member " + member)),
+                () -> SchemaResource.object(activityMembers).keySet().forEach(member -> assertTrue(
+                        encoded.contains("\"" + member + "\":"),
+                        "the codec writes the activity member " + member)));
+    }
 
     @Test
     @DisplayName("Should read the one shape of the document")

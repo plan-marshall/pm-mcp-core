@@ -38,7 +38,7 @@ class DiffSummaryRecordsTest {
         var previous = new CallValue.IntValue(Generators.integers(0, 50).next());
         var value = new CallValue.IntValue(previous.value() + 1);
         var ceilingChange = new DiffSummary.CeilingChange(Generators.letterStrings(1, 20).next(),
-                Generators.letterStrings(1, 20).next(), previous, value);
+                Generators.letterStrings(1, 20).next(), previous, value, null);
         var waived = new WaivedGate(Generators.letterStrings(1, 20).next(), Generators.letterStrings(1, 20).next());
         var ceilingsChanged = List.of(ceilingChange);
         var gatesWaived = List.of(waived);
@@ -63,7 +63,7 @@ class DiffSummaryRecordsTest {
         var previous = new CallValue.IntValue(Generators.integers(0, 50).next());
         var value = new CallValue.IntValue(previous.value() + 1);
 
-        var constructed = new DiffSummary.CeilingChange(callSite, argument, previous, value);
+        var constructed = new DiffSummary.CeilingChange(callSite, argument, previous, value, null);
         var built = DiffSummary.CeilingChange.builder()
                 .callSite(callSite)
                 .argument(argument)

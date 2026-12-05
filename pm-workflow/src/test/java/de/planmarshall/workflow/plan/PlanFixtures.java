@@ -388,6 +388,20 @@ final class PlanFixtures {
      */
     static CompositionRequest mergedRequest(CompositionEvent event, PlanFacts facts, @Nullable PlanInstance previous,
             InstancePosition position, List<InvariantFixtures.Mutation> mutations) {
+        return mergedRequest(event, facts, previous, position, mutations, List.of());
+    }
+
+    /**
+     * @param event     the composition event
+     * @param facts     the facts of the plan
+     * @param previous  the version in force, {@code null} for the start event
+     * @param position  the position of the plan
+     * @param mutations the changes of the fixture files the project's units carry; empty for the passing units
+     * @param waivers   the waivers in force
+     * @return the request; its template is the plan unit's own file
+     */
+    static CompositionRequest mergedRequest(CompositionEvent event, PlanFacts facts, @Nullable PlanInstance previous,
+            InstancePosition position, List<InvariantFixtures.Mutation> mutations, List<Waiver> waivers) {
         var units = InvariantFixtures.mutatedUnits(UnitOrigin.PROJECT, mutations);
         var plan = units.get("plan");
         var templates = List.of(new UnitReference("plan", InvariantFixtures.PLAN_FILE,
@@ -397,7 +411,7 @@ final class PlanFixtures {
                         UnitOrigin.DEFAULT).id())))
                 .toList();
         return new CompositionRequest(PLAN_ID, event, plan, templates, subUnits, facts,
-                PlanFacts.sha256("effective configuration"), null, List.of(), position, previous,
+                PlanFacts.sha256("effective configuration"), null, waivers, position, previous,
                 VERIFICATION_STEPS, FINALIZE_STEPS);
     }
 

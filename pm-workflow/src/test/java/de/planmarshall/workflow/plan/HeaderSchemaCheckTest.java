@@ -31,6 +31,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import de.planmarshall.core.SchemaResource;
 import de.planmarshall.workflow.plan.HeaderJson.ArrayNode;
 import de.planmarshall.workflow.plan.HeaderJson.Node;
 import de.planmarshall.workflow.plan.HeaderJson.ObjectNode;
@@ -51,6 +52,10 @@ class HeaderSchemaCheckTest {
     private static final String DIGEST_B = "b".repeat(64);
     private static final String DIGEST_C = "c".repeat(64);
     private static final String DIGEST_D = "d".repeat(64);
+
+    /** The schema of the header the check pins. */
+    private static final String HEADER_SCHEMA =
+            "de/planmarshall/workflow/plan/plan-instance-header.schema.json";
 
     /** The reason a policy call naming a unit outside the six remediation policy units is refused with. */
     private static final String POLICY_UNITS_REASON = "must be one of [remediation.ci-failure,"
@@ -392,6 +397,46 @@ class HeaderSchemaCheckTest {
         }
     }
 
+    @Test
+    @DisplayName("a policy call without an in_unit is a valid call of the plan unit")
+    void absentInUnitAccepted() {
+        assertEquals(List.of(), HeaderSchemaCheck.check(VALID),
+                "the plan unit's call needs no in_unit");
+    }
+
+    @Test
+    @DisplayName("the policy units are the schema's unit enumeration")
+    void policyUnitsFollowTheSchema() {
+        var policyCalls = SchemaResource.object(properties("policy_calls"));
+        var unit = SchemaResource.object(SchemaResource.object(policyCalls.get("items")).get("properties"))
+                .get("unit");
+        var admitted = SchemaResource.array(SchemaResource.object(unit).get("enum")).stream()
+                .map(String::valueOf).toList();
+
+        assertEquals(admitted, HeaderSchemaCheck.POLICY_UNITS,
+                "the policy units follow the schema");
+    }
+
+    @Test
+    @DisplayName("the call's required and optional members are the schema's")
+    void callMembersFollowTheSchema() {
+        var items = SchemaResource.object(SchemaResource.object(properties("policy_calls")).get("items"));
+        var required = SchemaResource.array(items.get("required")).stream().map(String::valueOf).toList();
+        var declared = SchemaResource.object(items.get("properties")).keySet().stream()
+                .map(String::valueOf).toList();
+
+        assertAll(
+                () -> assertEquals(required, HeaderSchemaCheck.CALL_REQUIRED,
+                        "the required members are the schema's"),
+                () -> assertEquals(declared.stream().filter(name -> !required.contains(name)).toList(),
+                        HeaderSchemaCheck.CALL_OPTIONAL,
+                        "the optional members are the schema's"));
+    }
+
+    private static Object properties(String member) {
+        return SchemaResource.object(SchemaResource.load(HEADER_SCHEMA).get("properties")).get(member);
+    }
+
     static Stream<String> requiredMembers() {
         return Stream.of("/format_version", "/plan_id", "/version", "/event", "/composed_at", "/inputs", "/lane",
                 "/steps", "/pruned", "/policy_calls", "/waived_gates",
@@ -487,6 +532,7 @@ class HeaderSchemaCheckTest {
                         POLICY_UNITS_REASON),
                 Arguments.of("policy unit remediation.spend", "/policy_calls/0/unit", "\"remediation.spend\"",
                         POLICY_UNITS_REASON),
+                Arguments.of("in_unit type", "/policy_calls/0/in_unit", "5", HeaderSchemaCheck.NOT_STRING),
                 Arguments.of("args type", "/policy_calls/0/args", "[]", HeaderSchemaCheck.NOT_OBJECT),
                 Arguments.of("argument type", "/policy_calls/0/args/fix_budget", "4", HeaderSchemaCheck.NOT_OBJECT),
                 Arguments.of("argument source enumeration", "/policy_calls/0/args/fix_budget/source",

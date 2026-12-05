@@ -194,8 +194,12 @@ never before, and the generation is fenced there.
 
 |`restart_runtime`
 |Rebuilds the engine, the task protocol and the stores' objects over the same directory of the replay: the status is
-re-read from its bytes and each protocol worker is rebuilt over its own generation with the task handle it held. A
-lease, a fence and a queue record survive; nothing in memory does.
+re-read from its bytes and each protocol worker is rebuilt over its own generation with the task handle it held. A lease,
+a fence and a queue record survive, and so does the replay's own furniture — the manual clock, the lock manager, the
+question reader, the job-request capture and the scripted outcomes the test declared, which are the test's, not the
+runtime's. The worker's handle is rebuilt from the durable attempt, so the instant of its last call is the
+acknowledgement's (or the offer's) and not a later consultation call's. The first `worker_wait` after the restart ends
+the rebuilt attempt `waited_again`, which spends one re-offer (§ Runner).
 |===
 
 Every other directive the specification names is refused by name when the script is read, with its line and the work
@@ -234,6 +238,8 @@ a fixture unit that breaks a verifier rule never runs. `run(script)` replays the
   (link:../adr/workflow-scenario/010-worker-faults-apply-the-supervisors-facts.adoc[ADR 010]);
 * `restart_runtime` rebuilds the engine, the task protocol and the stores' objects over the same directory, re-reads
   the status from its bytes and rebuilds each protocol worker over its generation and the lease the queue still names;
+  the rebuilt attempt's last call is the acknowledgement or the offer, not a consultation call the old instance held,
+  and the first `worker_wait` after the restart ends that attempt `waited_again`, which spends one re-offer;
 * the assertions read the stored status, the queue record of a protocol worker's task, the `Ended` step of the engine
   and the direct worker's record, and change nothing.
 
@@ -245,6 +251,17 @@ its queue task ids taken.
 
 The stores live in the directory the test gives, a `@TempDir`; there is no git repository
 (link:../adr/workflow-scenario/003-stores-in-a-temporary-directory-without-git.adoc[ADR 003]).
+
+Three decisions the runner takes are worth stating here, because a script alone does not show them:
+
+* A `submit` (or another call) the task protocol refuses *before* the protocol — no offer, another generation, an ended
+  job, a closed task — raises the harness's `ScenarioFailure`, not a `Refused` result: the call is a defect of the
+  script, not a fact a scenario replays. A refusal *inside* the protocol is a `CallResult.Refused`, and that is what
+  `assert_refused` reads.
+* `assert_worker_state` reads the queue record at that moment — the state the durable record shows — and calls no
+  protocol verb, so it changes nothing and can sit between any two steps.
+* A scenario is never the whole test. The Java test around it holds the unit, the stores and the assertions on the
+  stored bytes; the scenario proves the route through the engine, the test proves the state the route left behind.
 
 === Failure Modes
 

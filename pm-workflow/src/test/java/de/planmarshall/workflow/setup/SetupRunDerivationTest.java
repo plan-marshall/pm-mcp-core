@@ -80,6 +80,21 @@ class SetupRunDerivationTest {
     }
 
     @Test
+    @DisplayName("Should not let an interrupted aspect run override a named entry")
+    void interruptedAspectKeepsTheNamedEntry() {
+        assertAll(
+                () -> assertEquals(SetupRun.ASPECT,
+                        SetupRunDerivation.derive(SetupRun.ASPECT, true, SetupRun.ASPECT),
+                        "An interrupted aspect run is continued on an aspect entry"),
+                () -> assertEquals(SetupRun.RECONCILE,
+                        SetupRunDerivation.derive(SetupRun.RECONCILE, true, SetupRun.ASPECT),
+                        "A named reconcile entry is not replaced by the aspect"),
+                () -> assertEquals(SetupRun.RECONCILE,
+                        SetupRunDerivation.derive(SetupRun.FIRST_RUN, true, SetupRun.ASPECT),
+                        "A named first-run entry on a configured checkout reconciles"));
+    }
+
+    @Test
     @DisplayName("Should refuse the integrations entry as a recorded run")
     void refusesIntegrationsAsRecorded() {
         assertThrows(IllegalArgumentException.class,

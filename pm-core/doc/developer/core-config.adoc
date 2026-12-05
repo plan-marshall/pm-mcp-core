@@ -131,7 +131,13 @@ Catalogue § Project Onboarding]).
 the checkout root (`SecureDirectoryStream`), so no component of the path can be replaced by a symbolic link between the
 check and the digest, and answers one `ConsentScript` per path in the state's order; a path that leaves the checkout, an
 absolute path, an absent file, a directory, a symbolic link, a file system without secure traversal and a repeated path
-are refused rather than digested, so no consent covers a script the state cannot run.
+are refused rather than digested, so no consent covers a script the state cannot run. The script's type is read through
+the parent handle before the open and again on the opened channel, so a FIFO or a device swapped in for the regular file
+is refused instead of read.
+The digest binds the *lexically normalised* relative path and the bytes read at consent time; nothing in the consent binds
+it to the moment the state runs the script. A consuming unit re-digests each script at the same relative path with
+`digest` before it runs it and compares the pair with its remembered entry, so a script changed between the consent and
+the run is detected rather than run.
 
 `PendingConsent`:: A `yes_remember` of a project-scoped kind given before the project has its id: the hold lives with the
 onboarding's entry (the unit's), and `resolvedFor(projectId)` materializes it under the confirmed id. Recording it
