@@ -115,9 +115,7 @@ public final class FileChangeObserver {
         // A path whose git status row disappeared may still be present with unchanged content (the change was
         // committed). Ask the worktree for its digest before it counts as a removal; a real deletion digests empty.
         for (var path : previous.keySet()) {
-            if (!current.containsKey(path)) {
-                current.put(path, status.digest(path));
-            }
+            current.computeIfAbsent(path, status::digest);
         }
         var changed = new TreeSet<String>();
         var paths = new TreeSet<>(previous.keySet());

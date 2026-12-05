@@ -54,6 +54,7 @@ final class GitWorkTreeStatus implements WorkTreeStatus {
     private static final String LARGE = "large:";
     private static final String LINK = "link:";
     private static final String GIT = "git";
+    private static final String CONFIG = "-c";
     private static final String HOOKS_PREFIX = "pm-mcp-no-hooks-";
     private static final int MAX_OUTPUT_BYTES = 4 * 1024 * 1024;
     private static final int MAX_CONTENT_BYTES = 4 * 1024 * 1024;
@@ -186,21 +187,21 @@ final class GitWorkTreeStatus implements WorkTreeStatus {
     private List<String> command(List<String> drivers) {
         var command = new ArrayList<String>();
         command.add(gitProgram);
-        command.add("-c");
+        command.add(CONFIG);
         command.add("core.fsmonitor=false");
-        command.add("-c");
+        command.add(CONFIG);
         command.add("core.hooksPath=" + hooksDirectory);
-        command.add("-c");
+        command.add(CONFIG);
         command.add("diff.external=");
         // A clean filter a worker configures would otherwise run for a path whose stat changed: replace the commands of
         // every driver the local configuration defines with the runtime's passthrough, so the attribute can select a
         // driver but the worker's program never runs.
         for (var driver : drivers) {
-            command.add("-c");
+            command.add(CONFIG);
             command.add("filter." + driver + ".clean=cat");
-            command.add("-c");
+            command.add(CONFIG);
             command.add("filter." + driver + ".smudge=cat");
-            command.add("-c");
+            command.add(CONFIG);
             command.add("filter." + driver + ".process=");
         }
         command.add("--no-optional-locks");

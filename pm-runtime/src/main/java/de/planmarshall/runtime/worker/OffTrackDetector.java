@@ -154,10 +154,9 @@ public final class OffTrackDetector {
         var changes = new HashMap<String, Integer>();
         var most = 0;
         for (var entry : entries) {
-            if (entry.kind() == ActivityEntry.Kind.LINK && entry.link().rel() == LinkRelation.YIELD) {
-                changes.clear();
-                most = 0;
-            } else if (entry.kind() == ActivityEntry.Kind.TOOL_CALL && isPmBuild(entry.tool().name())) {
+            var boundary = entry.kind() == ActivityEntry.Kind.LINK && entry.link().rel() == LinkRelation.YIELD
+                    || entry.kind() == ActivityEntry.Kind.TOOL_CALL && isPmBuild(entry.tool().name());
+            if (boundary) {
                 changes.clear();
                 most = 0;
             } else if (entry.kind() == ActivityEntry.Kind.FILE_CHANGED && entry.path() != null) {

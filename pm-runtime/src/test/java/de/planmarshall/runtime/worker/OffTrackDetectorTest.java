@@ -360,12 +360,15 @@ class OffTrackDetectorTest {
     @Test
     @DisplayName("failing_again has no entry-derived measurement and the task facts need their builds")
     void failingAgainMeasurementAndTaskFacts() {
+        var artifact = role(Map.of());
+        var raised = Set.<RoleArtifact.OffTrackSignal>of();
+
         assertAll(
                 () -> assertEquals(-1.0,
                         OffTrackDetector.measurement(RoleArtifact.OffTrackSignal.FAILING_AGAIN, List.of()),
                         "failing_again has no entry-derived measurement"),
                 () -> assertThrows(NullPointerException.class,
-                        () -> new WorkerTaskActivity.TaskActivity(1, role(Map.of()), Set.of(), null),
+                        () -> new WorkerTaskActivity.TaskActivity(1, artifact, raised, null),
                         "the task facts need their build list"));
     }
 
