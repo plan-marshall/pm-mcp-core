@@ -14,10 +14,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.Properties;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The reader of a numeric limit from a properties resource (PM-ARCH-8, PM-IMPL-5): the present resource is read, and
@@ -59,9 +62,11 @@ class LimitPropertiesTest {
     @DisplayName("a non-numeric value fails the load instead of defaulting")
     void aNonNumericValueFails() {
         var properties = new Properties();
-        properties.setProperty(KEY, "not-a-number");
+        properties.setProperty(CoreGenerators.lowerCaseWords(3, 12).next(),
+                CoreGenerators.lowerCaseWords(3, 12).next());
 
-        assertThrows(IllegalStateException.class, () -> LimitProperties.value(properties, KEY, "limits"),
+        assertThrows(IllegalStateException.class,
+                () -> LimitProperties.value(properties, properties.stringPropertyNames().iterator().next(), "limits"),
                 "a non-numeric value must fail the load");
     }
 
@@ -69,10 +74,26 @@ class LimitPropertiesTest {
     @DisplayName("a negative value fails the load instead of defaulting")
     void aNegativeValueFails() {
         var properties = new Properties();
-        properties.setProperty(KEY, "-1");
+        var key = CoreGenerators.lowerCaseWords(3, 12).next();
+        properties.setProperty(key, "-" + Generators.longs(1, 1_000).next());
 
-        assertThrows(IllegalStateException.class, () -> LimitProperties.value(properties, KEY, "limits"),
+        assertThrows(IllegalStateException.class, () -> LimitProperties.value(properties, key, "limits"),
                 "a negative value must fail the load");
+    }
+
+    @Test
+    @DisplayName("a malformed escape fails the load, naming the resource and the key")
+    void aMalformedEscapeFails() {
+        // contract: the malformed escape is the content of the fixture resource, its key the key it is written under
+        var malformed = "/de/planmarshall/core/config/malformed-limits.properties";
+        var malformedKey = "pm.core.test.malformed";
+
+        var refusal = assertThrows(IllegalStateException.class,
+                () -> LimitProperties.read(malformed, malformedKey), "a malformed escape must fail the load");
+
+        assertAll("the malformed-escape refusal",
+                () -> assertTrue(refusal.getMessage().contains(malformedKey), "the refusal names the limit key"),
+                () -> assertTrue(refusal.getMessage().contains(malformed), "the refusal names the resource"));
     }
 
     @Test
@@ -98,5 +119,19 @@ class LimitPropertiesTest {
         assertAll(
                 () -> assertTrue(refusal.getMessage().contains(KEY), "the refusal must name the limit key"),
                 () -> assertTrue(refusal.getMessage().contains(RESOURCE), "the refusal must name the resource"));
+    }
+
+    @Test
+    @DisplayName("an int-ranged resource value above the range fails, naming resource and key")
+    void aResourceValueAboveTheIntRangeFails() {
+        // contract: the overflowing value is the content of the fixture resource, under this key
+        var overflowKey = "pm.core.test.overflow";
+
+        var refusal = assertThrows(IllegalStateException.class,
+                () -> LimitProperties.readInt(RESOURCE, overflowKey), "an overflowing value must fail the load");
+
+        assertAll("the overflow refusal",
+                () -> assertTrue(refusal.getMessage().contains(overflowKey), "the refusal names the limit key"),
+                () -> assertTrue(refusal.getMessage().contains(RESOURCE), "the refusal names the resource"));
     }
 }

@@ -13,7 +13,9 @@
  * assignments {@code role-assignments.json} with the release's default assignment and the proposal {@code roles.default}
  * shows, the settings-conflict refusal that carries the value a change collided with, and the compiled table of the
  * effective configuration keys of the three configuration files, each with its value domain and whether a compiled
- * default exists. The machine's provider
+ * default exists. It also owns the limits reader {@code LimitProperties}, which fails the class's initialization on an
+ * absent, malformed, negative or out-of-range limit instead of defaulting, naming the resource and, where it applies,
+ * the key. The machine's provider
  * defaults live in {@code de.planmarshall.runtime.config} of {@code pm-runtime}, because this package names no provider.
  * <p>
  * Specification:

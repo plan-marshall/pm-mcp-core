@@ -9,9 +9,11 @@
  */
 package de.planmarshall.core.config;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 import java.util.Properties;
 import lombok.experimental.UtilityClass;
@@ -43,16 +45,66 @@ public class LimitProperties {
     public static long read(String resource, String key) {
         Objects.requireNonNull(resource, "resource");
         Objects.requireNonNull(key, "key");
+        var bytes = resourceBytes(resource);
         var properties = new Properties();
-        try (InputStream in = LimitProperties.class.getResourceAsStream(resource)) {
-            if (in == null) {
-                throw new IllegalStateException("the limit resource '" + resource + "' is absent");
-            }
-            properties.load(in);
+        try {
+            properties.load(new ByteArrayInputStream(bytes));
+        } catch (IllegalArgumentException e) {
+            throw new IllegalStateException("the limit resource '" + resource + "' holds a malformed escape at '"
+                    + offendingKey(bytes) + "'", e);
         } catch (IOException e) {
             throw new UncheckedIOException("the limit resource '" + resource + "' cannot be read", e);
         }
         return value(properties, key, resource);
+    }
+
+    private static byte[] resourceBytes(String resource) {
+        try (InputStream in = LimitProperties.class.getResourceAsStream(resource)) {
+            if (in == null) {
+                throw new IllegalStateException("the limit resource '" + resource + "' is absent");
+            }
+            return in.readAllBytes();
+        } catch (IOException e) {
+            throw new UncheckedIOException("the limit resource '" + resource + "' cannot be read", e);
+        }
+    }
+
+    /** @return the key of the first line of the resource whose unicode escape is malformed */
+    private static String offendingKey(byte[] bytes) {
+        for (var line : new String(bytes, StandardCharsets.ISO_8859_1).split("\\R", -1)) {
+            var stripped = line.stripLeading();
+            if (stripped.isEmpty() || stripped.startsWith("#") || stripped.startsWith("!")
+                    || !holdsMalformedEscape(stripped)) {
+                continue;
+            }
+            var separator = separatorIndex(stripped);
+            return separator > 0 ? stripped.substring(0, separator).strip() : "an unnamed key";
+        }
+        return "an unnamed key";
+    }
+
+    private static boolean holdsMalformedEscape(String line) {
+        for (var index = 0; index + 5 < line.length(); index++) {
+            if (line.charAt(index) != '\\' || line.charAt(index + 1) != 'u') {
+                continue;
+            }
+            var escape = line.substring(index + 2, index + 6);
+            if (!escape.chars().allMatch(character -> Character.digit(character, 16) >= 0)) {
+                return true;
+            }
+            index += 5;
+        }
+        return false;
+    }
+
+    private static int separatorIndex(String line) {
+        for (var index = 0; index < line.length(); index++) {
+            var character = line.charAt(index);
+            if (character == '=' || character == ':' || character == ' ' || character == '\t' || character == '\f') {
+                return index;
+            }
+        }
+        return -1;
     }
 
     /**
