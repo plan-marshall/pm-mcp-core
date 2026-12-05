@@ -47,7 +47,9 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 @DisplayName("Qualification record codec")
 class QualificationRecordCodecTest {
 
+    // static: only written into and read back from the same record, never compared across draws
     private static final String DIGEST = "%064x".formatted(Generators.longs().next());
+    // static: only written into and read back from the same record, never compared across draws
     private static final String CORPUS_REVISION = "corpus-" + Generators.integers(1, 99).next();
 
     @TempDir

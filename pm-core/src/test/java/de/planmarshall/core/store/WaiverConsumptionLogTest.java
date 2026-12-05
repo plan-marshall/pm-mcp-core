@@ -47,7 +47,9 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 @DisplayName("Waiver consumption log")
 class WaiverConsumptionLogTest {
 
+    // static: only the directory name; every expected path is derived from this same value.
     private static final String PROJECT = "project-" + CoreGenerators.lowerCaseWords(3, 12).next();
+    // static: only passed to the transactions; no assertion reads the clock's instant back.
     private static final Clock CLOCK = Clock.fixed(Instant.ofEpochSecond(Generators.longs(0, 4_000_000_000L).next()),
             ZoneOffset.UTC);
 

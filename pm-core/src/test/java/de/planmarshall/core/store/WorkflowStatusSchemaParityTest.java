@@ -203,15 +203,18 @@ class WorkflowStatusSchemaParityTest {
         private static final String REQUEST_SCHEMA_FILE = "de/planmarshall/core/store/waiver-request.schema.json";
         private static final String ANSWERED = "answered";
 
+        // static: every instant of the fixture is derived from it, so the order holds by construction.
         private static final Instant REQUESTED_AT = Instant.ofEpochSecond(
                 Generators.longs(0, 4_000_000_000L).next());
 
         /** Every member of the answer, in the order the codec writes it, as JSON text. */
+        // static: arbitrary answer members, only checked for member order and round-tripped.
         private static final Map<String, String> FULL_ANSWER = ordered("channel", "\"web\"", "device_id",
                 quoted(WaiverRecordCodecTest.deviceId()), "reason", quoted(text(2)), "at",
                 quoted(REQUESTED_AT.plusSeconds(Generators.integers(1, 86_400).next()).toString()));
 
         /** Every member of the request, in the order the codec writes it, as JSON text. */
+        // static: arbitrary request members, only checked for member order/required set and round-tripped.
         private static final Map<String, String> FULL_REQUEST = ordered("request_id",
                 quoted("WR-" + Generators.integers(1, 99_999).next()), "gate", "\"retry_budget:ci-failure\"",
                 "policy", "\"remediation.ci-failure\"", "rationale", quoted(text(3)), "evidence_uri",

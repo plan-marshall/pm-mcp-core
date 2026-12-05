@@ -40,6 +40,7 @@ final class ModelFixtures {
 
     static final String HARNESS = "acme-cli";
     static final String MODEL = "acme-standard";
+    // static: the same artifact version is handed to every effective role and never compared
     static final String VERSION = "1." + Generators.integers(0, 99).next();
     static final String QUEUE_TASK = "qt-0123456789abcdef";
     static final String DIGEST = "a".repeat(64);

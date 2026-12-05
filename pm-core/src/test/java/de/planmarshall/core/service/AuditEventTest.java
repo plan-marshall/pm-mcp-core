@@ -21,7 +21,6 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -40,9 +39,13 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 @DisplayName("Audit event")
 class AuditEventTest {
 
+    // static: an arbitrary id echoed in the event details, no assertion derives a different one
     private static final String TRANSACTION_ID = Generators.letterStrings(8, 20).next();
+    // static: an arbitrary id echoed in the event details, no assertion derives a different one
     private static final String JOB_ID = "b-" + Generators.strings("0123456789abcdef", 16, 16).next();
+    // static: an arbitrary id echoed in the event details, no assertion derives a different one
     private static final String QUEUE_TASK_ID = "qt-" + Generators.strings("0123456789abcdef", 16, 16).next();
+    // static: an arbitrary id echoed in the event details, no assertion derives a different one
     private static final String GENERATION_ID = Generators.strings("0123456789abcdef", 16, 16).next();
     /** Fixture: a fixture state name, not a contract value. */
     private static final String STATE = "execute.review";
@@ -200,8 +203,9 @@ class AuditEventTest {
     @DisplayName("worker start failures")
     class WorkerStartFailures {
 
+        // static: the project id is echoed in the event details, no assertion derives a different one
         private static final String PROJECT =
-                "p" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+                "p" + CoreGenerators.lowerCaseWords(3, 10).next();
 
         @Test
         @DisplayName("a start failure is a failed operator record naming the project, role, harness and error text")
@@ -362,8 +366,9 @@ class AuditEventTest {
     @DisplayName("enrolment events")
     class Enrolment {
 
+        // static: the project id is echoed in the event details, no assertion derives a different one
         private static final String PROJECT =
-                "p" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+                "p" + CoreGenerators.lowerCaseWords(3, 10).next();
 
         @Test
         @DisplayName("a tampered enrolment is a refused security event naming the project and the reason")

@@ -51,12 +51,16 @@ class WaiverConsumptionCodecTest {
     private static final Path FILE = Path.of("/base/projects/pm-mcp-core/plans/a-plan/waiver-consumptions.jsonl");
 
     static final String WAIVER_ID = waiverId();
+    // static: an arbitrary gate, only written and read back by the fixtures.
     static final String GATE = CoreGenerators.lowerCaseWords(3, 12).next() + "-"
             + CoreGenerators.lowerCaseWords(3, 12).next();
+    // static: an arbitrary instant, only written and read back by the fixtures.
     static final Instant AT = Instant.ofEpochSecond(Generators.longs(0, 4_000_000_000L).next());
+    // static: an arbitrary state id, only written and read back by the fixtures.
     static final String STATE_ID = CoreGenerators.lowerCaseWords(3, 12).next() + "."
             + CoreGenerators.lowerCaseWords(3, 12).next();
     static final String HEAD_SHA = headSha();
+    // static: two arbitrary covered names, only written and read back as the same list.
     static final List<String> COVERED = List.of(
             CoreGenerators.lowerCaseWords(3, 12).next() + "-" + CoreGenerators.lowerCaseWords(3, 12).next(),
             CoreGenerators.lowerCaseWords(3, 12).next());

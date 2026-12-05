@@ -20,7 +20,6 @@ import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -48,30 +47,50 @@ final class QualificationFixtures {
 
     static final String ROLE = "review-code";
     static final String GENERIC_ROLE = "worker";
-    static final String HARNESS = "c" + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+    // static: the one harness id of the fixture role, its configuration and its profile
+    static final String HARNESS = "c" + CoreGenerators.lowerCaseWords(3, 12).next();
+    // static: the "m" model id, kept apart from JUDGE_MODEL, FRONTIER_MODEL and FAST_MODEL by prefix
     static final String MODEL = "m" + Generators.letterStrings(3, 12).next();
+    // static: the "j" prefix keeps it apart from MODEL, so the effort map never collides
     static final String JUDGE_MODEL = "j" + Generators.letterStrings(3, 12).next();
     static final String VERSION = "1.4";
+    // static: the fixture digest, matched against itself; the stale case derives its other digest
     static final String DIGEST = "%064x".formatted(Generators.longs().next());
+    // static: the fixture revision, matched against itself; the stale case appends "-stale" to it
     static final String CORPUS_REVISION = "corpus-" + Generators.integers(1, 99).next();
+    // static: only carried as the plan's repository, never compared with another draw
     static final URI REPOSITORY = URI.create("https://example.org/"
-            + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT));
+            + CoreGenerators.lowerCaseWords(3, 10).next());
+    // static: only the default origin repository of the fixture items
     static final URI DATASET = URI.create("https://example.org/datasets/"
-            + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT));
+            + CoreGenerators.lowerCaseWords(3, 10).next());
+    // static: the one grading instant written into and read back from the record
     static final Instant GRADED_AT = Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
 
+    // static: the "x" prefix keeps it apart from MODEL in the tier map
     private static final String FRONTIER_MODEL = "x" + Generators.letterStrings(3, 12).next();
+    // static: the "y" prefix keeps it apart from MODEL in the tier map
     private static final String FAST_MODEL = "y" + Generators.letterStrings(3, 12).next();
+    // static: only carried in the fixture profile, never asserted against another draw
     private static final int CONTEXT_BUDGET = Generators.integers(200_000, 900_000).next();
+    // static: only carried in the fixture profile, never asserted against another draw
     private static final int IDLE_WAKEUPS = Generators.integers(1, 10).next();
+    // static: only carried in the fixture profile, never asserted against another draw
     private static final int MAX_HOLD_SECONDS = Generators.integers(301, 3_600).next();
+    // static: only carried in the fixture profile, never asserted against another draw
     private static final int MAX_RESUME_SECONDS = Generators.integers(601, 604_800).next();
+    // static: only the item count of the fixture forms, compared with itself
     private static final int ITEM_COUNT = Generators.integers(1, 50).next();
+    // static: only the measured token total of the fixture forms
     private static final int TOTAL_TOKENS = Generators.integers(1_000, 10_000).next();
+    // static: only the duration of the fixture forms
     private static final int DURATION_MILLIS = Generators.integers(1, 1_000).next();
-    private static final String OWN_TOPIC = "t" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
-    private static final String GENERIC_TOPIC = "u" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
-    private static final String CORPUS_ANSWER = "a" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+    // static: the "t" prefix keeps the own topic apart from GENERIC_TOPIC by construction
+    private static final String OWN_TOPIC = "t" + CoreGenerators.lowerCaseWords(3, 10).next();
+    // static: the "u" prefix keeps it apart from OWN_TOPIC by construction
+    private static final String GENERIC_TOPIC = "u" + CoreGenerators.lowerCaseWords(3, 10).next();
+    // static: only the reference answer of both fixture items
+    private static final String CORPUS_ANSWER = "a" + CoreGenerators.lowerCaseWords(3, 10).next();
 
     private QualificationFixtures() {
     }

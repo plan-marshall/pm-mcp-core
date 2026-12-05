@@ -28,7 +28,9 @@ import org.junit.jupiter.api.Test;
 @DisplayName("Effective role builder")
 class EffectiveRoleBuilderContractTest {
 
+    // static: only fed to the constructor and the builder, which are compared with each other
     private static final String HARNESS = Generators.letterStrings(3, 10).next();
+    // static: only fed to the constructor and the builder, which are compared with each other
     private static final String MODEL = Generators.letterStrings(3, 10).next();
 
     @Test

@@ -59,19 +59,25 @@ class WaiverRecordCodecTest {
 
     // Fixture path: the file a refusal names.
     private static final Path FILE = Path.of("/base/projects/pm-mcp-core/plans/a-plan/waivers.jsonl");
+    // static: an arbitrary instant, only written and read back by the fixtures.
     private static final Instant AT = Instant.ofEpochSecond(Generators.longs(0, 4_000_000_000L).next());
 
     /** One character outside the Basic Multilingual Plane, two UTF-16 units: U+1F600. */
     static final String SUPPLEMENTARY = Character.toString(0x1F600);
 
     /** The number of the waiver of {@link #met()}; its id is {@code W-} and this number. */
+    // static: only the source of WAIVER_ID, which is compared with itself.
     static final int WAIVER_NUMBER = Generators.integers(1, 99_000).next();
     static final String WAIVER_ID = "W-" + WAIVER_NUMBER;
+    // static: an arbitrary gate, only written and read back by the fixtures.
     static final String GATE = CoreGenerators.lowerCaseWords(3, 12).next() + "-"
             + CoreGenerators.lowerCaseWords(3, 12).next();
     static final String REASON = text(3);
+    // static: an arbitrary request id, only written and read back by the fixtures.
     static final String REQUEST_ID = "WR-" + Generators.integers(1, 99_999).next();
+    // static: an arbitrary principal, only written and read back by the fixtures.
     static final String PRINCIPAL = CoreGenerators.lowerCaseWords(3, 12).next();
+    // static: an arbitrary raise ceiling, only written and read back by the fixtures.
     private static final long RAISE_VALUE = Generators.longs(1, 1_000_000).next();
 
     /** @return a device id of the grammar of the record, {@code dev-} and 12 lower-case hex digits */

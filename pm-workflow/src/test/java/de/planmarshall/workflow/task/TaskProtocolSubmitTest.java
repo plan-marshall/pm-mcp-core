@@ -51,6 +51,7 @@ import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 @DisplayName("Task protocol submits")
 class TaskProtocolSubmitTest {
 
+    // static: only a positive budget matters, and the assertions read the closed outcome not the budget
     private static final int RE_OFFER_BUDGET = Generators.integers(1, 10).next();
 
     private static TaskProtocol protocol(QueueStore queue, TestLocks locks) {

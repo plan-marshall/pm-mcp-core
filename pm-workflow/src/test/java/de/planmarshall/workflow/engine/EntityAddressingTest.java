@@ -26,7 +26,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Stream;
 
@@ -39,7 +38,6 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.spi.PendingEntryReader.EntryRead;
 import de.planmarshall.core.store.EntryId;
@@ -69,7 +67,8 @@ class EntityAddressingTest {
     private static final String WORKFLOW_ENRICHMENT = "enrich-pm-workflow";
     private static final String LESSON_TASK = "qt-00000000000000a1";
     private static final String PLAN_TASK = "qt-00000000000000b2";
-    private static final String EPIC_ID = "scope-" + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+    // static: the same epic id is written into the status and compared with the address built from it
+    private static final String EPIC_ID = "scope-" + CoreGenerators.lowerCaseWords(3, 12).next();
 
     private static final String EPIC_UNIT = """
             ---

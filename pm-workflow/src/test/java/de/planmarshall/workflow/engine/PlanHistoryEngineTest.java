@@ -64,6 +64,7 @@ class PlanHistoryEngineTest {
                     failed -> handed_back
             """;
 
+    // static: the same version is written into the status and asserted on the history lines read back
     private static final int INSTANCE_VERSION = Generators.integers(1, 99).next();
 
     @TempDir

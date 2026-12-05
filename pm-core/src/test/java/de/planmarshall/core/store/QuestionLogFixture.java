@@ -22,7 +22,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Function;
 import org.easymock.CaptureType;
@@ -40,9 +39,11 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 abstract class QuestionLogFixture {
 
     /** The id of the project, generated within the project-id grammar. */
-    static final String PROJECT = "project-" + Generators.letterStrings(3, 20).next().toLowerCase(Locale.ROOT);
+    // static: only the directory name; every expected path is derived from this same value.
+    static final String PROJECT = "project-" + CoreGenerators.lowerCaseWords(3, 20).next();
 
     /** The fixed clock of the transactions, at a generated instant. */
+    // static: only passed to the transactions; no assertion reads the clock's instant back.
     static final Clock CLOCK = Clock.fixed(Instant.ofEpochSecond(Generators.longs(0, 4_000_000_000L).next()),
             ZoneOffset.UTC);
 

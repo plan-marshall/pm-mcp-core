@@ -64,6 +64,7 @@ class QuestionRecordCodecTest {
 
     // Fixture path: the file a refusal names.
     static final Path FILE = Path.of("/base/projects/pm-mcp-core/plans/a-plan/questions.jsonl");
+    // static: an arbitrary instant, only written and read back by the fixtures of this class.
     static final Instant AT = Instant.ofEpochSecond(Generators.longs(0, 4_000_000_000L).next());
 
     /** A word in a member name that names a deadline or an expiry, found anywhere in the name. */
@@ -75,17 +76,27 @@ class QuestionRecordCodecTest {
     /** The decision title, with punctuation, a quote and a backslash, so the round trip keeps its escapes. */
     static final String TITLE = text(3);
     static final String HEADER = text(5);
+    // static: an arbitrary evidence ref, only written and read back by the fixtures.
     static final String EVIDENCE_REF = CoreGenerators.lowerCaseWords(3, 12).next() + "/"
             + CoreGenerators.lowerCaseWords(3, 12).next() + ".xml";
+    // static: an arbitrary source entity id, only written and read back by the fixtures.
     static final String SOURCE_ENTITY = id("TASK-%03d", Generators.integers(0, 999).next());
+    // static: an arbitrary plan task id, only written and read back by the fixtures.
     static final String PLAN_TASK_ID = id("TASK-%04d", Generators.integers(0, 9999).next());
+    // static: an arbitrary asking role, only written and read back by the fixtures.
     static final String ASKING_ROLE = CoreGenerators.lowerCaseWords(2, 32).next();
+    // static: an arbitrary phase, only written and read back by the fixtures.
     static final String PHASE = Generators.integers(1, 6).next() + "-"
             + CoreGenerators.lowerCaseWords(3, 12).next();
+    // static: an arbitrary adjudication id, only written and read back by the fixtures.
     static final String ADJUDICATION_ID = id("D-%04d", Generators.integers(0, 9999).next());
+    // static: an arbitrary answer decision id, only written and read back by the fixtures.
     static final String ANSWER_DECISION_ID = id("D-%05d", Generators.integers(0, 99_999).next());
+    // static: an arbitrary branch key, only written and read back by the fixtures.
     static final String BRANCH_KEY = CoreGenerators.lowerCaseWords(2, 32).next();
+    // static: an arbitrary withdrawal reason, only written and read back by the fixtures.
     static final String WITHDRAW_REASON = CoreGenerators.lowerCaseWords(3, 20).next();
+    // static: an arbitrary cancellation reason, only written and read back by the fixtures.
     static final String CANCEL_REASON = CoreGenerators.lowerCaseWords(3, 20).next() + "_"
             + CoreGenerators.lowerCaseWords(3, 20).next();
 
