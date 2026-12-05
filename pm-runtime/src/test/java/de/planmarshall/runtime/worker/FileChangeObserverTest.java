@@ -112,9 +112,12 @@ class FileChangeObserverTest {
 
         digests.put(path, Optional.of("two"));
         var first = observer.afterToolResult();
+        observer.committed();
         var repeat = observer.afterToolResult();
+        observer.committed();
         digests.put(path, Optional.of("three"));
         var third = observer.afterToolResult();
+        observer.committed();
 
         assertAll(
                 () -> assertEquals(List.of(path), first, "the changed digest is one entry"),
@@ -145,9 +148,11 @@ class FileChangeObserverTest {
         digests.put(path, Optional.of("content"));
         lines.set(Optional.of(List.of("?? " + path)));
         var appeared = observer.afterToolResult();
+        observer.committed();
         digests.remove(path);
         lines.set(Optional.of(List.of()));
         var disappeared = observer.afterToolResult();
+        observer.committed();
 
         assertAll(
                 () -> assertEquals(List.of(path), appeared, "a new path is one entry"),
@@ -418,6 +423,7 @@ class FileChangeObserverTest {
         for (var index = 1; index <= 8; index++) {
             Files.writeString(file, index + "\n", StandardCharsets.UTF_8);
             observed += observer.afterToolResult().size();
+            observer.committed();
         }
 
         assertEquals(8, observed, "each real write is one observation");

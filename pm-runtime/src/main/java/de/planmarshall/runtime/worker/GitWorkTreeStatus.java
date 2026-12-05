@@ -55,6 +55,7 @@ final class GitWorkTreeStatus implements WorkTreeStatus {
     private static final String LINK = "link:";
     private static final String GIT = "git";
     private static final String CONFIG = "-c";
+    private static final String FILTER = "filter.";
     private static final String HOOKS_PREFIX = "pm-mcp-no-hooks-";
     private static final int MAX_OUTPUT_BYTES = 4 * 1024 * 1024;
     private static final int MAX_CONTENT_BYTES = 4 * 1024 * 1024;
@@ -116,7 +117,7 @@ final class GitWorkTreeStatus implements WorkTreeStatus {
         try {
             process = builder.start();
         } catch (IOException e) {
-            LOGGER.warn(e, RuntimeLogMessages.WARN.OBSERVATION_GIT_FAILED);
+            LOGGER.warn(e, RuntimeLogMessages.WARN.OBSERVATION_GIT_FAILED, e.getMessage());
             return Optional.empty();
         }
         try {
@@ -142,7 +143,7 @@ final class GitWorkTreeStatus implements WorkTreeStatus {
             return Optional.empty();
         } catch (ExecutionException e) {
             process.destroyForcibly();
-            LOGGER.warn(e, RuntimeLogMessages.WARN.OBSERVATION_GIT_FAILED);
+            LOGGER.warn(e, RuntimeLogMessages.WARN.OBSERVATION_GIT_FAILED, e.getMessage());
             return Optional.empty();
         } catch (InterruptedException _) {
             process.destroyForcibly();
@@ -198,11 +199,11 @@ final class GitWorkTreeStatus implements WorkTreeStatus {
         // driver but the worker's program never runs.
         for (var driver : drivers) {
             command.add(CONFIG);
-            command.add("filter." + driver + ".clean=cat");
+            command.add(FILTER + driver + ".clean=cat");
             command.add(CONFIG);
-            command.add("filter." + driver + ".smudge=cat");
+            command.add(FILTER + driver + ".smudge=cat");
             command.add(CONFIG);
-            command.add("filter." + driver + ".process=");
+            command.add(FILTER + driver + ".process=");
         }
         command.add("--no-optional-locks");
         command.add("status");
@@ -218,13 +219,18 @@ final class GitWorkTreeStatus implements WorkTreeStatus {
      * @return the driver names, or empty when the configuration cannot be read
      */
     private Optional<List<String>> configuredFilterDrivers() {
-        var builder = new ProcessBuilder(gitProgram, "config", "--local", "--get-regexp",
+        var builder = new ProcessBuilder(gitProgram, "config", "--local", "--includes", "--get-regexp",
                 "^filter\\..*\\.(clean|smudge|process)$")
                 .directory(workingDirectory.toFile()).redirectError(ProcessBuilder.Redirect.DISCARD);
         sanitisedEnvironment(builder);
         try {
             var process = builder.start();
             var output = process.getInputStream().readNBytes(MAX_OUTPUT_BYTES + 1);
+            if (output.length > MAX_OUTPUT_BYTES) {
+                // A truncated inventory is no inventory: refuse rather than neutralise only a prefix of the drivers.
+                process.destroyForcibly();
+                return Optional.empty();
+            }
             if (!process.waitFor(GIT_BOUND.toSeconds(), TimeUnit.SECONDS)) {
                 process.destroyForcibly();
                 return Optional.empty();
@@ -240,7 +246,7 @@ final class GitWorkTreeStatus implements WorkTreeStatus {
                     .map(line -> line.split(" ")[0])
                     .flatMap(line -> driverName(line).stream()).distinct().toList());
         } catch (IOException e) {
-            LOGGER.warn(e, RuntimeLogMessages.WARN.OBSERVATION_GIT_FAILED);
+            LOGGER.warn(e, RuntimeLogMessages.WARN.OBSERVATION_GIT_FAILED, e.getMessage());
             return Optional.empty();
         } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
@@ -249,7 +255,7 @@ final class GitWorkTreeStatus implements WorkTreeStatus {
     }
 
     private static Optional<String> driverName(String key) {
-        var prefix = "filter.";
+        var prefix = FILTER;
         var suffix = key.lastIndexOf('.');
         if (!key.startsWith(prefix) || suffix <= prefix.length()) {
             return Optional.empty();

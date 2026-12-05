@@ -266,6 +266,7 @@ public final class WorkerActivityPump {
             }
             observed++;
         }
+        observer.committed();
         return observed;
     }
 

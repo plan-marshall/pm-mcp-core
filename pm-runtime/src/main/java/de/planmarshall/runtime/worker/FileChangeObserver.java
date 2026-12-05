@@ -47,6 +47,7 @@ public final class FileChangeObserver {
     private final WorkTreeStatus status;
     private final Set<String> harnessReported = new HashSet<>();
     private @Nullable Map<String, Optional<String>> baseline;
+    private @Nullable Map<String, Optional<String>> pending;
 
     /**
      * @param status the worktree as the observation reads it
@@ -85,6 +86,7 @@ public final class FileChangeObserver {
     /** Takes the attempt's first observation, which is the baseline of every later comparison. */
     void beginAttempt() {
         harnessReported.clear();
+        pending = null;
         baseline = snapshot();
     }
 
@@ -107,9 +109,9 @@ public final class FileChangeObserver {
     List<String> afterToolResult() {
         var previous = baseline;
         var current = snapshot();
-        baseline = current;
         if (previous == null || current == null) {
-            harnessReported.clear();
+            // A failed take keeps the baseline and the harness reports: the next take compares against the last good
+            // observation, so the changes of the failed window are not lost.
             return List.of();
         }
         // A path whose git status row disappeared may still be present with unchanged content (the change was
@@ -126,13 +128,27 @@ public final class FileChangeObserver {
             }
         }
         changed.removeAll(harnessReported);
-        harnessReported.clear();
+        pending = current;
         return List.copyOf(changed);
     }
 
-    /** Forgets the attempt's baseline, so a successor attempt starts from its own first take. */
+    /**
+     * Commits the last observation once the pump wrote every entry it owed: only then does the take become the next
+     * baseline. A write that throws leaves the take pending, so the retry recomputes the same changes instead of losing
+     * them; the harness reports stay until they are committed too.
+     */
+    void committed() {
+        if (pending != null) {
+            baseline = pending;
+        }
+        pending = null;
+        harnessReported.clear();
+    }
+
+    /** Forgets the attempt's baseline and pending take, so a successor attempt starts from its own first take. */
     void forget() {
         baseline = null;
+        pending = null;
         harnessReported.clear();
     }
 
