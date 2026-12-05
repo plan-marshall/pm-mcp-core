@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -36,6 +37,11 @@ import de.planmarshall.core.spi.PrimitiveRegistrationException.Reason;
 // Every datum in this class is a contract: the fixture ids, refusal reasons and asserted messages.
 @DisplayName("Registry of primitives")
 class PrimitiveRegistryTest {
+
+    @AfterEach
+    void resetWireName() {
+        ReasonPrimitives.resetWireName();
+    }
 
     static List<TestPrimitives.Refusal> refused() {
         return Stream.concat(TestPrimitives.refused().stream(), ReasonPrimitives.refused().stream()).toList();
@@ -78,6 +84,39 @@ class PrimitiveRegistryTest {
                             "a number payload is an unmappable condition"),
                     () -> assertTrue(refusal.getMessage().contains("condition kind that is no string"),
                             "the detail names the payload that is no string"));
+        }
+    }
+
+    @Nested
+    @DisplayName("The reason grammar's length bound")
+    class ReasonWireNameBound {
+
+        @Test
+        @DisplayName("a 32-character reason wire name registers, the longest the grammar admits")
+        void acceptsTheLongest() {
+            // the boundary value is the contract of the grammar
+            ReasonPrimitives.switchWireName("abcdefghijklmnopqrstuvwxyz012345");
+            var reasoned = ReasonPrimitives.wellFormed();
+
+            var registry = new PrimitiveRegistry(List.of(reasoned));
+
+            assertSame(reasoned, registry.find("test.reasoned").orElseThrow(),
+                    "the 32-character reason wire name registers");
+        }
+
+        @Test
+        @DisplayName("a 33-character reason wire name is refused as malformed")
+        void refusesOneOverTheLongest() {
+            // one over the boundary is the contract of the grammar
+            ReasonPrimitives.switchWireName("abcdefghijklmnopqrstuvwxyz0123456");
+
+            var refusal = refusalOf(List.of(ReasonPrimitives.wellFormed()));
+
+            assertAll(
+                    () -> assertEquals(Reason.MALFORMED_REASON_WIRE_NAME, refusal.getReason(),
+                            "one character over the bound is malformed"),
+                    () -> assertTrue(refusal.getMessage().contains("abcdefghijklmnopqrstuvwxyz0123456"),
+                            "the refusal names the overlong wire name"));
         }
     }
 
