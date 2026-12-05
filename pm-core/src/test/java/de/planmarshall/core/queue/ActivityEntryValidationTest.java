@@ -67,6 +67,7 @@ class ActivityEntryValidationTest {
                 base(ActivityEntry.Source.HARNESS, ActivityEntry.Kind.TOOL_RESULT)
                         .result(new ActivityEntry.Result(resultBytes, failed)).build(),
                 base(ActivityEntry.Source.HARNESS, ActivityEntry.Kind.FILE_CHANGED).path(path).build(),
+                base(ActivityEntry.Source.RUNTIME, ActivityEntry.Kind.FILE_CHANGED).path(path).build(),
                 base(ActivityEntry.Source.HARNESS, ActivityEntry.Kind.TURN)
                         .stopReason(ActivityEntry.StopReason.END_TURN)
                         .usage("{\"input_tokens\":" + inputTokens + ",\"note\":\"ü\"}").build(),
@@ -93,12 +94,27 @@ class ActivityEntryValidationTest {
         }
     }
 
-    @Test
+    static Stream<Arguments> sourceKinds() {
+        return Stream.of(
+                Arguments.of(ActivityEntry.Kind.TEXT, ActivityEntry.Source.SERVER, false),
+                Arguments.of(ActivityEntry.Kind.TEXT, ActivityEntry.Source.RUNTIME, false),
+                Arguments.of(ActivityEntry.Kind.FILE_CHANGED, ActivityEntry.Source.RUNTIME, true));
+    }
+
+    @ParameterizedTest(name = "{0} by {1}")
+    @MethodSource("sourceKinds")
     @DisplayName("a kind is recorded by its own source")
-    void source() {
-        assertThrows(IllegalArgumentException.class,
-                () -> base(ActivityEntry.Source.SERVER, ActivityEntry.Kind.TEXT).text("x").build(),
-                "text is recorded by the harness source");
+    void source(ActivityEntry.Kind kind, ActivityEntry.Source source, boolean accepted) {
+        var entry = base(source, kind);
+        var build = kind == ActivityEntry.Kind.FILE_CHANGED
+                ? entry.path(Generators.letterStrings(1, 20).next())
+                : entry.text("x");
+
+        if (accepted) {
+            assertEquals(source, build.build().source(), "the runtime source records the observed file change");
+        } else {
+            assertThrows(IllegalArgumentException.class, build::build, "the kind refuses this source");
+        }
     }
 
     static Stream<Arguments> memberRefusals() {

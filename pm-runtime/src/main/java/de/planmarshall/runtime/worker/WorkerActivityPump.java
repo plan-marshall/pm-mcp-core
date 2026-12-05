@@ -26,13 +26,15 @@ import de.planmarshall.runtime.job.JobLog;
  * The pump keeps the byte offset of the log it has read and the task the offset belongs to, so a line the warm worker
  * wrote for one task is never appended to the next one: a pump that is asked for another task first closes the attempt
  * it read — its tail and its {@code attempt_end} — and only then reads the new task. That close is also what a task
- * whose lease ended without an end path gets, so every attempt carries its own lines and one end entry. A finish keeps
- * the end the journal committed until the finish completes, so neither a retry after a later step threw nor a close of
- * the task before that retry appends a second one.
+ * whose lease ended without an end path gets, so every attempt carries its own lines and one end entry per end reason:
+ * a retry of a finish that threw after its end was committed appends no second end of the same reason, and a retry that
+ * names another end appends that one because the journal does not hold it.
  *
  * @since 0.1
  */
 public final class WorkerActivityPump {
+
+    private static final String QUEUE_TASK_ARGUMENT = "queueTaskId";
 
     private final ActivityEventMapper mapper;
     private final ActivityRecorder recorder;
@@ -42,6 +44,9 @@ public final class WorkerActivityPump {
     private int attempt;
     private long offset;
     private int unmapped;
+    private int batchSkipped;
+    private int batchObserved;
+    private long batchOffset = -1;
     private @Nullable Ended ended;
 
     /**
@@ -77,6 +82,36 @@ public final class WorkerActivityPump {
     }
 
     /**
+     * Begins the attempt when the task is handed to the worker: closes the attempt this pump read before, starts the
+     * model watch over and takes the observation's baseline before the worker can write, so a write that precedes the
+     * attempt's first output line is observed instead of being folded into the baseline. The pump reads no line here;
+     * the next {@link #pump} reads the lines the worker wrote after the hand-over.
+     *
+     * @param queueTaskId  the task the worker is handed
+     * @param generationId the worker's generation
+     * @param attempt      the attempt of that task
+     * @param log          the worker's job log
+     * @return whether the hand-over may take place: {@code false} when the previous attempt's tail cannot be read yet
+     */
+    synchronized boolean begin(String queueTaskId, String generationId, int attempt, JobLog log) {
+        Objects.requireNonNull(queueTaskId, QUEUE_TASK_ARGUMENT);
+        Objects.requireNonNull(log, "log");
+        var switching = task != null && (!task.equals(queueTaskId) || this.attempt != attempt);
+        if (switching && !closeTracked(generationId, log).switched()) {
+            return false;
+        }
+        if (task == null || switching || (observer != null && !observer.hasBaseline())) {
+            watch.restart();
+            if (observer != null) {
+                observer.beginAttempt();
+            }
+            task = queueTaskId;
+            this.attempt = attempt;
+        }
+        return true;
+    }
+
+    /**
      * Appends every complete line the log gained since the previous pass, into the task the generation holds. A line
      * of the attempt this pump read before is appended to that attempt first, with its end, so no line is attributed
      * to a task that did not write it.
@@ -87,21 +122,26 @@ public final class WorkerActivityPump {
      * @param log          the worker's job log
      * @return the number of entries appended
      */
-    public int pump(String queueTaskId, String generationId, int attempt, JobLog log) {
-        Objects.requireNonNull(queueTaskId, "queueTaskId");
+    public synchronized int pump(String queueTaskId, String generationId, int attempt, JobLog log) {
+        Objects.requireNonNull(queueTaskId, QUEUE_TASK_ARGUMENT);
         Objects.requireNonNull(log, "log");
         var switching = task != null && (!task.equals(queueTaskId) || this.attempt != attempt);
         if (switching && !closeTracked(generationId, log).switched()) {
             // The previous attempt's tail cannot be read yet: switching now would append its lines to the next task.
             return 0;
         }
-        if (task == null || switching) {
+        if (task == null || switching || (observer != null && !observer.hasBaseline())) {
             // The closing attempt's served models stay readable until the next attempt begins, when the watch starts
             // over from the launch model (ADR 023, amended 2026-12-04).
             watch.restart();
             if (observer != null) {
                 observer.beginAttempt();
             }
+        }
+        if (observer != null && !observer.hasBaseline()) {
+            // No take has succeeded yet, so no line can be compared: the log is left unread and the pass retries the
+            // baseline on its next step instead of folding the worker's writes into the first good take.
+            return 0;
         }
         var read = log.readLines(offset);
         var appended = read instanceof JobLog.Lines lines ? appendLines(queueTaskId, generationId, attempt, lines, false)
@@ -122,7 +162,7 @@ public final class WorkerActivityPump {
      * @return the attempt's end entry, the one a failed finish committed if there is one; empty when the pump read no
      *         task or the tail cannot be read yet
      */
-    public Optional<ActivityEntry> close(String generationId, JobLog log) {
+    public synchronized Optional<ActivityEntry> close(String generationId, JobLog log) {
         Objects.requireNonNull(log, "log");
         return Optional.ofNullable(closeTracked(generationId, log).entry());
     }
@@ -153,11 +193,12 @@ public final class WorkerActivityPump {
         }
         var kept = ended;
         var written = kept != null && kept.queueTaskId().equals(closed) ? kept.entry()
-                : recorder.appendClosedEnd(closed, attempt, ActivityEntry.builder()
-                .source(ActivityEntry.Source.SERVER)
-                .kind(ActivityEntry.Kind.ATTEMPT_END)
-                .end(QueueTaskRecord.AttemptEnd.CLOSED.wireName())
-                .unmappedLines(unmapped));
+                : recorder.appendClosedEnd(closed, attempt, QueueTaskRecord.AttemptEnd.CLOSED.wireName(),
+                ActivityEntry.builder()
+                        .source(ActivityEntry.Source.SERVER)
+                        .kind(ActivityEntry.Kind.ATTEMPT_END)
+                        .end(QueueTaskRecord.AttemptEnd.CLOSED.wireName())
+                        .unmappedLines(unmapped));
         unmapped = 0;
         task = null;
         recorder.forget(closed);
@@ -169,24 +210,26 @@ public final class WorkerActivityPump {
     }
 
     /**
-     * Appends the attempt's end with the count of the lines that matched no mapping, once per attempt.
+     * Appends the attempt's end with the count of the lines that matched no mapping, once per end reason.
      * <p>
      * The pump keeps the end the journal committed before anything later in the call can throw — the report of an
      * off-track signal the end raised is such a step. A retry of a finish that threw after the commit therefore
-     * appends no second end: it completes the rest of the finish and answers the end that is in the journal. A finish
-     * that threw before the commit kept nothing, so its retry appends the end.
+     * appends no second end: it completes the rest of the finish and answers the end that is in the journal. A retry
+     * that names another end appends that one, because the journal does not hold it (the operator's L9 decision: the
+     * retry compares its own end with the committed one, never answering an earlier end unread).
      *
      * @param queueTaskId  the task the worker held
      * @param generationId the worker's generation
      * @param end          how the attempt ended
      * @return the written entry
      */
-    public ActivityEntry finish(String queueTaskId, String generationId, QueueTaskRecord.AttemptEnd end) {
-        Objects.requireNonNull(queueTaskId, "queueTaskId");
+    public synchronized ActivityEntry finish(String queueTaskId, String generationId, QueueTaskRecord.AttemptEnd end) {
+        Objects.requireNonNull(queueTaskId, QUEUE_TASK_ARGUMENT);
         Objects.requireNonNull(end, "end");
         var kept = ended;
-        var written = kept != null && kept.queueTaskId().equals(queueTaskId) ? kept.entry()
-                : recorder.appendEnd(queueTaskId, generationId, ActivityEntry.builder()
+        var written = kept != null && kept.queueTaskId().equals(queueTaskId)
+                && kept.entry().end().equals(end.wireName()) ? kept.entry()
+                : recorder.appendEnd(queueTaskId, generationId, end.wireName(), ActivityEntry.builder()
                 .source(ActivityEntry.Source.SERVER)
                 .kind(ActivityEntry.Kind.ATTEMPT_END)
                 .end(end.wireName())
@@ -207,30 +250,70 @@ public final class WorkerActivityPump {
     }
 
     private int appendLines(String queueTaskId, String generationId, int attempt, JobLog.Lines lines, boolean closed) {
+        if (batchOffset != offset) {
+            // A new batch: nothing of it has been appended yet.
+            batchOffset = offset;
+            batchSkipped = 0;
+            batchObserved = 0;
+        }
         var appended = 0;
+        // Register the batch's harness paths before the first take of the batch: a harness line that follows an earlier
+        // tool_result of the same batch names a write the take already sees, so the runtime would append the same write
+        // a second time. Registering them first makes one write one entry whichever line of the batch reported it.
         for (var line : lines.lines()) {
-            if (appendModelChange(queueTaskId, generationId, attempt, line, closed)) {
-                appended++;
-            }
             var mapped = mapper.map(line);
-            if (mapped.isEmpty()) {
-                unmapped++;
-                continue;
+            if (mapped.isPresent() && mapped.get().kind() == ActivityEntry.Kind.FILE_CHANGED) {
+                observerReported(mapped.get().path());
             }
-            if (closed) {
-                recorder.appendClosed(queueTaskId, attempt, builder(mapped.get()));
-            } else {
-                recorder.append(queueTaskId, generationId, builder(mapped.get()));
-                if (mapped.get().kind() == ActivityEntry.Kind.FILE_CHANGED) {
-                    observerReported(mapped.get().path());
-                }
+        }
+        var index = 0;
+        for (var line : lines.lines()) {
+            index++;
+            if (index > batchSkipped) {
+                appended += appendLine(queueTaskId, generationId, attempt, line, closed, index);
+            } else if (!closed && index == batchObserved) {
+                // The failed pass committed this line's entry and threw while observing it: the observation runs now.
+                appended += observe(queueTaskId, generationId);
+                batchObserved = 0;
             }
-            if (mapped.get().kind() == ActivityEntry.Kind.TOOL_RESULT) {
-                appended += observe(queueTaskId, generationId, attempt, closed);
-            }
-            appended++;
         }
         offset = lines.nextOffset();
+        batchOffset = -1;
+        batchSkipped = 0;
+        batchObserved = 0;
+        return appended;
+    }
+
+    /**
+     * Appends one line of the batch and its observation, and records how much of the batch is committed so a retry
+     * resumes after it.
+     *
+     * @return the number of entries appended
+     */
+    private int appendLine(String queueTaskId, String generationId, int attempt, String line, boolean closed,
+            int index) {
+        var appended = 0;
+        if (appendModelChange(queueTaskId, generationId, attempt, line, closed)) {
+            appended++;
+        }
+        var mapped = mapper.map(line);
+        if (mapped.isEmpty()) {
+            unmapped++;
+            batchSkipped = index;
+            return appended;
+        }
+        if (closed) {
+            recorder.appendClosed(queueTaskId, attempt, builder(mapped.get()));
+        } else {
+            recorder.append(queueTaskId, generationId, builder(mapped.get()));
+        }
+        appended++;
+        batchSkipped = index;
+        if (!closed && mapped.get().kind() == ActivityEntry.Kind.TOOL_RESULT) {
+            batchObserved = index;
+            appended += observe(queueTaskId, generationId);
+            batchObserved = 0;
+        }
         return appended;
     }
 
@@ -245,28 +328,28 @@ public final class WorkerActivityPump {
 
     /**
      * Takes the observation a {@code tool_result} entry owes and appends one runtime {@code file_changed} entry per
-     * changed path.
+     * changed path. The take is not repeated in a closed pass: the lease has ended, so the tail the worker wrote before
+     * the close is recorded by the harness lines it carried, never observed after the lease ended.
      *
      * @return the number of entries appended
      */
-    private int observe(String queueTaskId, String generationId, int attempt, boolean closed) {
-        if (observer == null) {
+    private int observe(String queueTaskId, String generationId) {
+        var fileChanges = this.observer;
+        if (fileChanges == null) {
             return 0;
         }
         var observed = 0;
-        for (var path : observer.afterToolResult()) {
+        for (var path : fileChanges.afterToolResult()) {
             var entry = ActivityEntry.builder()
                     .source(ActivityEntry.Source.RUNTIME)
                     .kind(ActivityEntry.Kind.FILE_CHANGED)
                     .path(path);
-            if (closed) {
-                recorder.appendClosed(queueTaskId, attempt, entry);
-            } else {
-                recorder.append(queueTaskId, generationId, entry);
-            }
+            // The acknowledgement runs once the journal committed the entry and before any off-track report can throw,
+            // so a retry after that report threw does not append the same write again.
+            recorder.append(queueTaskId, generationId, entry, _ -> fileChanges.written(path));
             observed++;
         }
-        observer.committed();
+        fileChanges.committed();
         return observed;
     }
 

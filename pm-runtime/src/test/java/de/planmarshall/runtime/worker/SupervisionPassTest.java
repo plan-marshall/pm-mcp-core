@@ -50,6 +50,7 @@ import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -394,6 +395,42 @@ class SupervisionPassTest {
 
     private void lease() {
         calls.waitOpened(generation.generationId(), task, generation.configurationDigest());
+    }
+
+    @Test
+    @DisplayName("the hand-over begins the observation before the pass reads the log")
+    void handOverBeginsTheObservation() throws Exception {
+        writeRunning(generation);
+        var journal = journal("hand-over");
+        var baselines = new AtomicInteger();
+        var opened = new AtomicInteger();
+        WorkTreeStatus status = createMock(WorkTreeStatus.class);
+        expect(status.porcelainLines()).andAnswer(() -> {
+            baselines.incrementAndGet();
+            return Optional.of(List.of());
+        }).anyTimes();
+        expect(status.digest(anyString())).andStubReturn(Optional.of("one"));
+        replay(status);
+        var observing = new SupervisionPass(supervisor, calls, ending, recycling, tasks, silentDetector(),
+                _ -> {
+                    opened.incrementAndGet();
+                    var mapping = ActivityEventMapping.of(JsonDocument.parse(EVENTS.getBytes(StandardCharsets.UTF_8),
+                            "events")).orElseThrow();
+                    var recorder = new ActivityRecorder(journal, tasks, fixture.protocol, new OffTrackDetector(),
+                            InstantSource.fixed(AT));
+                    return new WorkerActivityPump(new ActivityEventMapper(mapping, Map.of()), recorder,
+                            ServedModelWatch.recordingNothing(), new FileChangeObserver(status));
+                });
+
+        lease();
+        var openedByHandOver = opened.get();
+        var baselineByHandOver = baselines.get();
+        observing.run();
+
+        assertAll(
+                () -> assertEquals(1, openedByHandOver, "the hand-over opened the generation's pump"),
+                () -> assertEquals(1, baselineByHandOver, "the hand-over took the baseline"),
+                () -> assertEquals(1, baselines.get(), "the pass does not retake the baseline"));
     }
 
     @Test

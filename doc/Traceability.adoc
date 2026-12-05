@@ -3845,14 +3845,19 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/OffTrackScenario
 (each signal and each action as a scenario of the fixture harness's scripted output stream, raised at its threshold
 and never one entry before it, the action recorded with its signal, its measured value and its threshold),
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/FileChangeObserverTest.java[FileChangeObserverTest]
-(the per-path comparison, the dedup against a harness `file_changed`, the ignored path, the no-observation cases, the
-sanitised `git` argument list and environment, and a hostile `.git` whose fsmonitor leaves no canary),
+(the per-path comparison, the dedup against a harness `file_changed` and its normalised path spelling, the baseline at
+the hand-over and at a warm worker's switch, its resumption after a failed take, the retry that owes only the unwritten
+paths, the ignored path and an ignored submodule, the no-observation cases, the sanitised `git` argument list and
+allowlisted environment, the bound, the output cap, the refused inventory, a `=`-named driver, a `worktreeConfig`
+repository, and a hostile `.git` whose fsmonitor leaves no canary),
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/EditChurnGuardScenarioTest.java[EditChurnGuardScenarioTest]
-(eight shell writes of one file with no harness line raise `edit_churn`, a harness line dedups the write, an ignored
-path and a call that writes nothing raise nothing),
+(eight shell writes of one file with no harness line raise `edit_churn`, a harness line dedups the write, a batched read
+whose harness line follows a result counts one write once, a retry after the write's report threw appends it once, a
+closed tail records its harness line and observes nothing, an ignored path and a call that writes nothing raise nothing),
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/SupervisionPassTest.java[SupervisionPassTest]
-(the scheduled pass pumping each gained line once, the `agent_started` signal ending the worker once, and the attempt's
-end appended with the reason the cause and the loss signal name),
+(the pass registers the task hand-over and takes the observation's baseline before it reads the log, the scheduled pass
+pumping each gained line once, the `agent_started` signal ending the worker once, and the attempt's end appended with
+the reason the cause and the loss signal name),
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/task/TaskProtocolReOfferTest.java[TaskProtocolReOfferTest]
 (the `agent_started` journal entry and the off-track signal entry),
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/web/ActivityServiceTest.java[ActivityServiceTest]
@@ -3872,6 +3877,7 @@ link:../pm-core/doc/adr/core-queue/012-the-signal-set-is-repeating-no-progress-f
 link:../pm-core/doc/adr/core-queue/013-the-observed-file-change-carries-the-runtime-source.adoc[ADR core-queue/013],
 link:../pm-runtime/doc/adr/runtime-worker/010-the-activity-recorder-evaluates-signals-at-the-entry.adoc[ADR runtime-worker/010],
 link:../pm-runtime/doc/adr/runtime-worker/028-the-observation-runs-a-sanitised-git-in-a-worker-writable-tree.adoc[ADR runtime-worker/028],
+link:../pm-runtime/doc/adr/runtime-worker/029-the-observation-begins-when-the-task-is-handed-over.adoc[ADR runtime-worker/029],
 link:../pm-runtime/doc/adr/runtime-worker/011-the-stream-reader-is-a-pump-over-the-job-log.adoc[ADR runtime-worker/011],
 link:../pm-runtime/doc/adr/runtime-worker/014-the-inbound-calls-and-the-scheduled-pass.adoc[ADR runtime-worker/014],
 link:../pm-runtime/doc/adr/runtime-launch/006-the-events-stage-maps-a-recorded-output.adoc[ADR runtime-launch/006],

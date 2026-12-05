@@ -10,6 +10,7 @@
 package de.planmarshall.core.profile;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -33,6 +34,16 @@ import org.junit.jupiter.params.provider.CsvSource;
 // Every datum in this class is a contract: the endpoint wire names, the schema member names and the refusal pointers.
 @DisplayName("Endpoint profile validation")
 class EndpointProfileValidatorTest {
+
+    @Test
+    @DisplayName("a malformed escape in the models pointer is admitted by the bare slash check")
+    void malformedEscapeInModelsPointerIsAdmitted() {
+        var document = EndpointProfileFixtures.variant("\"models_pointer\": \"/models\"",
+                "\"models_pointer\": \"/a~2b\"");
+
+        assertDoesNotThrow(() -> EndpointProfileFixtures.validate(document),
+                "models_pointer keeps the bare slash check");
+    }
 
     @Test
     @DisplayName("a loopback endpoint profile validates and projects its values")
