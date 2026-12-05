@@ -132,9 +132,31 @@ single place a new code is added, are read with these additions.
 
 The developer guide of `runtime.worker` states the exemption as the code reads it.
 
+== Amendment (2026-12-05): What the Closed List Holds the Record To, and the Prerequisites Cited
+
+`PLAN-V2-261` (deliverables 4 and 5) corrects three statements of this record and adds one code.
+
+* *The reason the per-stage closure was rejected.* The second alternative said the reader cannot hold a code to its stage
+  because the `values[]` entry carries no stage. The writer side knows the stage —
+  `CandidateAssembler.value(pointer, stage, ...)` takes it — so a map from pointer to stage is not what is missing. The
+  closure was rejected on the record's shape and on the closed list: the record's `values[]` entry is closed data
+  without a `stage` member, and the specification gives no per-value stage the reader could check against, so the reader
+  holds a code to the whole closed vocabulary and does not invent a mapping the record does not carry.
+* *The reader accepts a code of a foreign stage.* Beside the closed list, stated plainly: `VerificationRecord.read`
+  refuses a code that no stage writes, and accepts a code that some stage writes, even where the value's pointer belongs
+  to another stage (`VerificationRecordClosedTest` pins it). The closure is of the vocabulary, not of the pairing.
+* *The prerequisites are the specification's.* The Decision's prerequisites (`identity` first, `launch` after it, every
+  other stage after `launch`) are stated once, in the specification's prerequisite table
+  (link:../../../../doc/specification/harness-profiles/01-profile-schema.adoc#stage-prerequisites[Harness Profiles §
+  Profile Verification, Prerequisites]); `VerificationStages` implements that table.
+* *A measured unreached detection signal has its own code.* `DetectionEvaluation` wrote `reaches_not_measured` for added
+  names the probe command was measured *not* to reach the harness by, which says the opposite of what was observed. It
+  now writes `added_not_reached`, a new member of the `detection` codes, added under the same operator decision as the
+  deliverable-2 codes (Q1, answer A). `reaches_not_measured` stays a member; no member is renamed or removed.
+
 == Source
 
-PLAN-V2-147 deliverables 1 and 2; PLAN-V2-261 deliverables 2 and 3 (the amendments);
+PLAN-V2-147 deliverables 1 and 2; PLAN-V2-261 deliverables 2, 3, 4 and 5 (the amendments);
 `doc/specification/harness-profiles/01-profile-schema.adoc#profile-verification`;
 `pm-core/src/main/resources/de/planmarshall/core/profile/harness-profile-v1.schema.json`;
 `pm-runtime/src/main/java/de/planmarshall/runtime/worker/ProfileWorkerEligibility.java`.

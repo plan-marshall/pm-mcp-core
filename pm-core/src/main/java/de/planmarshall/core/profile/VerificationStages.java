@@ -21,9 +21,9 @@ import lombok.experimental.UtilityClass;
  * The stage model of the profile verification (PM-CLIENT-5, Harness Profiles § Profile Verification): the ordered stages,
  * their prerequisites, the endpoint subset, the selection of a run, and the closed outcome code of every stage.
  * <p>
- * The order is the specification's stage table, so a run executes the stages in the order an operator reads them. A
- * stage whose prerequisite did not pass is {@code not_run}: the prerequisite is the stage that produces the observation
- * a later stage reads, and a later stage that ran on a missing observation would record a measurement of nothing. The
+ * The order is the specification's stage table, so a run executes the stages in the order an operator reads them. The
+ * prerequisites are the specification's prerequisite table (Harness Profiles § Profile Verification, Prerequisites),
+ * which this class implements and does not restate: a stage whose prerequisite did not pass is {@code not_run}. The
  * selection validates a requested stage list against the closed order and returns it in the order of the table, so a
  * caller cannot reorder a run; a name twice in one run is refused, because a stage that settles a value once cannot
  * settle it twice.

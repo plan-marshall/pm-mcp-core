@@ -105,7 +105,9 @@ the unchanged gate, in `ProfileWorkerEligibilityTest`: `aMissingPathsStageRefuse
 `anotherDigestRefuses` (`DIGEST_MISMATCH`) and `unenforcedEgressWithoutAcceptanceRefuses` (`EGRESS_UNENFORCED`).
 Positive controls: `aConformingRecordIsEligible`, `acceptedUnenforcedEgressIsEligible` and
 `theRefusalDoesNotDependOnStageOrder`, the last stating that no refusal depends on the order the record lists its stages
-in. The acceptance of unenforced egress reaches the gate as an input value that defaults to not accepted (ADR
+in. The resumability pair: `aNotRunOptionalStageIsEligible` (a `resumability` object that declares no form, with a
+`not_run` stage, is eligible) and `aDeclaredResumabilityFormRefusesANotRunStage` (a declared form with a `not_run` stage
+is refused `STAGE_NOT_RUN`). The acceptance of unenforced egress reaches the gate as an input value that defaults to not accepted (ADR
 runtime-worker/015), so the narrower reading holds while the act that accepts it is open
 (link:../../../plan-marshall-documentation/doc/discussions/open-questions.adoc#unenforced-egress-acceptance[Open Questions, The Act That Accepts Unenforced Egress]),
 and the `egress` stage states the unenforced case in its `results` as `"enforcement": "unenforced"`
@@ -196,6 +198,11 @@ The evaluators are `IsolationEvaluation` and
 link:../../pm-core/src/main/java/de/planmarshall/core/profile/stage/IsolationEvaluation.java[`stage/IsolationEvaluation`];
 the home-reading stub, the data-home-reading stub and the three-run fallback are the fixtures of
 link:../../pm-core/src/test/java/de/planmarshall/core/profile/stage/StageEvaluationsTest.java[`StageEvaluationsTest`].
+The two memory observations are observations of `IsolationEvaluation`: `decoyMemoryNoteKnown` (the worker knew the decoy
+note) and `memoryFileWritten` (it wrote a file of the harness's memory), each required absent by `extensionIsolation()`,
+each with its failing fixture and the matched control in `StageEvaluationsTest`. The three-run fallback is driven by the
+fact `instructionFileFallback` from the harness integration table: three runs with a fallback, none without, and a
+fallback harness with fewer than three runs fails.
 Source:: Article analysis `claude-code-killer-six-months-goose` of plan-marshall-documentation (goose resolves its global
 skill directories from the home directory, not from its data-home root); article analysis
 `cursor-openai-exit-audit` of plan-marshall-documentation (Claude Code reads `AGENTS.md` only where no `CLAUDE.md` is
@@ -257,8 +264,12 @@ row equals the sum of the turns' own figures, for a profile with `accumulation: 
 writes running totals with `accumulation: running_total`; the same run with its final result line added gives the
 same warm-worker rows; a stub whose total restarts records that turn as `0`, never negative. Matched control: a
 one-turn run gives the same row under either accumulation.
-Fixtures: `UsageTurns` (the window and the difference) and `SessionLog` (the harness's own record) in `pm-core`, with
-`UsageTurnsTest`, `SessionLogTest` and `ProfileStagesUsageTest`; the `per_turn` and `running_total` stubs are the
+Fixtures: `UsageTurns` (the window, and a running total counted as the increase over the highest value seen before in
+the same worker, below `0` counting `0`) and `SessionLog` (the harness's own record) in `pm-core`, with
+`UsageTurnsTest`, `SessionLogTest` and `ProfileStagesUsageTest`; beside the restart case
+(`UsageTurnsTest.aRestartCountsZero`, the turn after the restart included) the dip-and-recover case
+`UsageTurnsTest.aDipAndRecoverCountsOnlyTheIncrease` reads the totals 10, 25, 5, 12 as 10, 15, 0, 0 for each figure and
+the cost; the `per_turn` and `running_total` stubs are the
 synthetic documents of
 link:../../pm-core/src/test/resources/de/planmarshall/core/profile/recorded/README.adoc[`recorded/usage-acme-per-turn.json`
 and `recorded/usage-acme-running-total.json`], read by `RecordedOutputsTest`, and the one-turn control is
