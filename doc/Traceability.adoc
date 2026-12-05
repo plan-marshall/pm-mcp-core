@@ -300,7 +300,7 @@ link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/AddressResolut
 
 Verified by (the addressing of a bootstrap): link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/EntityAddressingTest.java[EntityAddressingTest]
 
-Implementation (the re-composition of a changed unit in bullet 6, as far as the library module `pm-workflow` carries it: a changed unit is composed into a new version of the plan's instance with the event `config_adopted`; the version is composed only when it verifies and contains the current state and every state of the call stack, and is otherwise refused as a value while the version in force stays; the composition log of the plan records every attempt with its result. Not implemented yet: the detection of a changed unit at the phase handshake, the `config_drift` condition with its decision and audit record, and the engine's switch to the adopted version): link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanInstanceComposer.java[PlanInstanceComposer],
+Implementation (the re-composition of a changed unit in bullet 6, as far as the library module `pm-workflow` carries it: a changed unit is composed into a new version of the plan's instance with the event `config_adopted`, and the event `realized` composes the version that reads the plan's realized footprint; the version is composed only when it verifies and contains the current state and every state of the call stack, and is otherwise refused as a value while the version in force stays; the composition log of the plan records every attempt with its result. Not implemented yet: the detection of a changed unit at the phase handshake, the `config_drift` condition with its decision and audit record, and the engine's switch to the adopted version): link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanInstanceComposer.java[PlanInstanceComposer],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/CompositionRequest.java[CompositionRequest],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanInstanceStore.java[PlanInstanceStore],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/CompositionRecord.java[CompositionRecord],
@@ -547,7 +547,8 @@ link:../pm-core/src/main/java/de/planmarshall/core/store/ProtectedPaths.java[Pro
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/ProtectedPathsTest.java[ProtectedPathsTest]
 
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_protected_paths[Scope Stores Developer Guide § Protected Paths],
-link:../pm-core/doc/adr/core-store/071-the-protected-path-matcher-is-a-pure-core-class.adoc[ADR core-store/071]
+link:../pm-core/doc/adr/core-store/071-the-protected-path-matcher-is-a-pure-core-class.adoc[ADR core-store/071],
+link:../pm-core/doc/adr/core-store/091-a-declared-path-lifts-no-protection.adoc[ADR core-store/091]
 
 Implementation (the change type of a plan and of its deliverables, the closed set orthogonal to the domain and the harness profile, as far as `pm-workflow` carries it; its derivation and recording are not traced here): link:../pm-workflow/src/main/java/de/planmarshall/workflow/classification/ChangeType.java[ChangeType]
 
@@ -1022,7 +1023,10 @@ Implementation (the composition side of bullets 1 to 3, as far as the library mo
 axis pinned to the variant the previous version binds at every event that cannot change it (`outline`, `realized`, `plan`,
 `replan`, `waiver`, `empty_harvest`, `fallback`), so a caller whose facts carry a changed project- or machine-level
 variant cannot rebind it and a version that binds no landing variant has none to keep (`PlanInstanceComposer`, ADR
-workflow-plan/021 as amended 2026-12-04); the reading and writing of the plan's own values, `overrides.json`, under the
+workflow-plan/021 as amended 2026-12-04); the realized footprint the event `realized` reads and the later carrying
+events carry, absent where it could not be read and masked at `start`, `outline`, `plan` and `replan`, with the request
+refusing a carrying event that supplies none or another one; the reading and writing of the plan's own values,
+`overrides.json`, under the
 plan's transaction and revision rule. Not implemented yet: the writing of the project's and the machine's other axis-level documents and the operator's acts that set them, the `phase-6-finalize` and landing-variant units of the assembly (the composition is delivered as an algorithm, proved over the fixtures), and the qualification of an override): link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanFacts.java[PlanFacts],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanAxisLevels.java[PlanAxisLevels],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/LandingStepComposition.java[LandingStepComposition],
@@ -1060,9 +1064,11 @@ link:../pm-workflow/doc/adr/workflow-plan/015-axis-levels-and-overrides-carried-
 link:../pm-workflow/doc/adr/workflow-plan/021-the-landing-variant-is-checked-where-the-composition-binds-it.adoc[ADR workflow-plan/021],
 link:../pm-workflow/doc/adr/workflow-plan/022-an-unknown-project-answer-is-a-refusal.adoc[ADR workflow-plan/022],
 link:../pm-workflow/doc/adr/workflow-plan/023-the-landing-step-states-compose-into-the-finalize-phase.adoc[ADR workflow-plan/023],
+link:../pm-workflow/doc/adr/workflow-plan/029-the-composition-reads-the-realized-change.adoc[ADR workflow-plan/029],
 link:../pm-runtime/doc/adr/runtime-config/005-plan-defaults-are-a-written-member-of-the-machine-configuration.adoc[ADR runtime-config/005],
 link:../pm-core/doc/adr/core-store/069-the-plan-overrides-are-written-through-the-plan-transaction.adoc[ADR core-store/069],
-link:../pm-workflow/doc/adr/workflow-verify/028-axis-variant-declarations-as-enum-values.adoc[ADR workflow-verify/028]
+link:../pm-workflow/doc/adr/workflow-verify/028-axis-variant-declarations-as-enum-values.adoc[ADR workflow-verify/028],
+link:../pm-workflow/doc/adr/workflow-verify/044-the-lane-entries-follow-the-specification.adoc[ADR workflow-verify/044]
 
 Implementation (the machine's own half and the project's half of the landing validation: a `landing.pull-request` needs a
 forge the machine serves, `landing.main` and `landing.files` need none, and no repository is consulted at the machine;
@@ -3048,7 +3054,7 @@ link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanInstanceComp
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanInstanceStoreTest.java[PlanInstanceStoreTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/diagram/WorkflowDiagramGeneratorTest.java[WorkflowDiagramGeneratorTest]
 
-Implementation (the plan instance aligned with its specification, as far as the library module `pm-workflow` carries it: the closed prune reasons, fallback causes, element kinds and composition events equal to their enumerations of the specification, `other_lane`, `merge_by_operator`, `plan_default`, the pruned `call` and the event `override` among them, and the shipped rule file without the rules on `merge.auto_merge` and `recipe_id` and with the rule that prunes the merge execution with `merge_by_operator` where the bound asking variant declares `self_merge = false`; the adjudication unit `adjudicate.decisions` listed in the header's sub-units and its text stored; the `diff_summary` of every composed version after the first as five flat arrays; the pruning of the other lane's states with `other_lane` from the `outline` event on, the shared states before the split kept; the outcomes a prune record settles counted as routed by Rule 2 for the composition alone; `INV-INIT-2` per lane with the lane as an input of the compiled invariants; the empty list `[]` as a call value of the grammar): link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PruneReason.java[PruneReason],
+Implementation (the plan instance aligned with its specification, as far as the library module `pm-workflow` carries it: the closed prune reasons, fallback causes, element kinds and composition events equal to their enumerations of the specification, `other_lane`, `merge_by_operator`, `plan_default`, `realized`, the pruned `call` and the event `override` among them, and the shipped rule file without the rules on `merge.auto_merge` and `recipe_id` and with the rule that prunes the merge execution with `merge_by_operator` where the bound asking variant declares `self_merge = false`; the realized footprint the event `realized` reads, carried by the later carrying events and masked before it; the adjudication unit `adjudicate.decisions` listed in the header's sub-units and its text stored; the `diff_summary` of every composed version after the first as five flat arrays; the pruning of the other lane's states with `other_lane` from the `outline` event on, the shared states before the split kept; the outcomes a prune record settles counted as routed by Rule 2 for the composition alone; `INV-INIT-2` per lane with the lane as an input of the compiled invariants; the empty list `[]` as a call value of the grammar): link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PruneReason.java[PruneReason],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/CompositionCause.java[CompositionCause],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PrunedElement.java[PrunedElement],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/CompositionEvent.java[CompositionEvent],
@@ -3157,7 +3163,7 @@ link:../pm-workflow/doc/developer/workflow-plan.adoc#_the_rule_file[§ The Rule 
 link:../pm-workflow/doc/developer/workflow-verify.adoc#_inv_init_2_per_lane[Workflow Verification Developer Guide § INV-INIT-2 per Lane],
 link:../pm-workflow/doc/developer/workflow-dsl.adoc#call-values[Workflow DSL Developer Guide § Call Values and the Empty List],
 ADRs link:../pm-workflow/doc/adr/workflow-plan/012-per-lane-routes-and-other-lane-pruning.adoc[workflow-plan/012] to link:../pm-workflow/doc/adr/workflow-plan/016-pruned-merge-gate-settles-in-the-engine.adoc[016], link:../pm-workflow/doc/adr/workflow-verify/029-inv-init-2-per-lane-with-a-lane-input.adoc[workflow-verify/029], link:../pm-workflow/doc/adr/workflow-dsl/006-empty-list-admitted-as-a-call-value.adoc[workflow-dsl/006],
-link:../pm-workflow/doc/adr/workflow-plan/017-per-lane-rework-fixture.adoc[workflow-plan/017], link:../pm-workflow/doc/adr/workflow-plan/024-the-position-is-a-pair-of-unit-and-state.adoc[workflow-plan/024] to link:../pm-workflow/doc/adr/workflow-plan/027-the-plan-history-is-read-whole-until-it-is-long.adoc[027], link:../pm-workflow/doc/adr/workflow-verify/030-lane-entry-ids-in-one-holder.adoc[workflow-verify/030],
+link:../pm-workflow/doc/adr/workflow-plan/017-per-lane-rework-fixture.adoc[workflow-plan/017], link:../pm-workflow/doc/adr/workflow-plan/024-the-position-is-a-pair-of-unit-and-state.adoc[workflow-plan/024] to link:../pm-workflow/doc/adr/workflow-plan/029-the-composition-reads-the-realized-change.adoc[workflow-plan/029], link:../pm-workflow/doc/adr/workflow-verify/030-lane-entry-ids-in-one-holder.adoc[workflow-verify/030] to link:../pm-workflow/doc/adr/workflow-verify/044-the-lane-entries-follow-the-specification.adoc[workflow-verify/044],
 link:../pm-workflow/doc/developer/workflow-diagram.adoc#instance-forms[Workflow Diagrams Developer Guide § Instance forms],
 link:../pm-core/doc/developer/core-spi.adoc#_the_contract_of_a_primitive[Developer Guide § The Contract of a Primitive], link:../pm-core/doc/developer/core-spi.adoc#_the_registry[Developer Guide § The Registry]
 

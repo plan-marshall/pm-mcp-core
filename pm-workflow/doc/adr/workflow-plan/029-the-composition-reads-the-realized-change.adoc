@@ -75,8 +75,9 @@ reserves to `realized`, and a caller that omits it at a `waiver` would silently 
   composed with the steps restored.
 * The prune reason `no_code_delta` is now set by the composition at `realized`; `no_production_delta` stays with
   `finalize-prune-and-land-files`.
-* ADR link:008-rule-family-targets-derived.adoc[008] is superseded: its families `no-code-delta` (over the declared
-  footprint) and `report-change-type` no longer hold.
+* ADR link:008-rule-family-targets-derived.adoc[008] is amended: its families `no-code-delta` (over the declared
+  footprint) and `report-change-type` no longer hold; its derived-target decision and its refusal of a rule over
+  `recipe_id` or `merge.auto_merge` stand.
 
 == Source
 
