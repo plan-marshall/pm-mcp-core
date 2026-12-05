@@ -83,7 +83,7 @@ class CheckoutScriptsTest {
     }
 
     @Test
-    @DisplayName("Should refuse an absent script and a directory as script")
+    @DisplayName("Should refuse an absent script, a directory and an absent or non-directory component")
     void refusesWhatIsNoRegularFile() throws Exception {
         Files.createDirectories(checkout.resolve("scripts"));
         var absent = List.of("scripts/absent.sh");
