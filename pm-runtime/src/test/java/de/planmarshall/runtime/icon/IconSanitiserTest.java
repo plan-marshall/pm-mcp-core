@@ -304,8 +304,11 @@ class IconSanitiserTest {
             var candidate = (XML_DECLARATION_UTF_16 + "<!DOCTYPE svg>" + SVG_OPEN + SAFE_PATH + SVG_CLOSE)
                     .getBytes(StandardCharsets.UTF_16LE);
 
-            assertRefused(IconRefusal.NOT_SVG_OR_PNG, candidate,
+            var refusal = assertThrows(IconRefusal.class, () -> IconSanitiser.accept(candidate),
                     "the scan refuses what it cannot decode");
+
+            assertEquals(IconRefusal.NOT_SVG_OR_PNG, refusal.code(),
+                    "the refusal names icon_not_svg_or_png");
         }
 
         /**
