@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-V2-146",
+  "slug": "worker-read-set-and-confined-probes",
+  "workstream": "WS-06",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "v2-146-worker-read-set-and-confined-probes",
+  "pr": "748",
+  "landing": "landings/PLAN-V2-146.md",
+  "seq": 134
+}
