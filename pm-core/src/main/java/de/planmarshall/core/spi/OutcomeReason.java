@@ -11,6 +11,7 @@ package de.planmarshall.core.spi;
 
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * The closed reason of an outcome that explains why an operation failed, was skipped or stayed indeterminate
@@ -26,6 +27,13 @@ import java.util.Set;
  * @since 0.1
  */
 public interface OutcomeReason {
+
+    /**
+     * The grammar of a reason's wire name, {@code [a-z][a-z0-9_]{0,31}} — the outcome grammar without the hyphen, the
+     * form the history line stores. The registry and the settlement read this one definition (ADR {@code core-spi/020},
+     * ADR {@code core-spi/013}).
+     */
+    Pattern WIRE_NAME_GRAMMAR = Pattern.compile("[a-z][a-z0-9_]{0,31}");
 
     /**
      * The condition kinds a reason may map to: {@code footprint_violation} and {@code precondition_unmet}, the two

@@ -1,0 +1,60 @@
+= ADR 020: The wire-name grammars live with their types
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-05
+
+== Context
+
+Two classes of `pm-core` `core.spi` checked the same two grammars with their own private `Pattern`: `PrimitiveRegistry`
+refused an outcome or a reason whose wire name does not match, and `CommandSettlement` refuses the same two on a value
+that may be built outside the engine. Both wrote the grammar text out a second time, so a change of either grammar was
+a change in two classes that no test bound together: the settlement could admit a name the registry never admits, or
+refuse one it admits, and nothing failed until an engine wrote a settlement the registry would have refused. ADR
+`core-spi/013` and `core-spi/017` state the two grammars and name the registry, the settlement and the history line as
+the places a change must reach.
+
+The history line's own pattern is a different text on purpose: it stabilises a stored format and admits any length
+(its format version stays `1`), while the registry bounds the name a primitive declares to 32 characters. ADR
+`core-spi/013` states that a reason the registry admits is one the history line can always store; the history line
+therefore stays a reader of the stored form and is not this record's subject.
+
+== Decision
+
+Each grammar is declared once, on the type whose name it is: `PrimitiveOutcome.WIRE_NAME_GRAMMAR`,
+`[a-z][a-z0-9_-]{0,31}`, and `OutcomeReason.WIRE_NAME_GRAMMAR`, `[a-z][a-z0-9_]{0,31}`, the outcome grammar without the
+hyphen. `PrimitiveRegistry` and `CommandSettlement` read those constants instead of their own literals; the registry's
+`IDENTIFIER` (the grammar of a primitive id) reads the outcome grammar as well, since a primitive id is two of those
+identifiers joined by a dot. The messages that print a grammar print the constant's `pattern()`, so a change of either
+grammar moves the refusal text with it. The two patterns are unanchored; every caller matches through
+`Matcher.matches()`, which anchors either way, so the text keeps its meaning wherever it is printed.
+
+== Alternatives Considered
+
+* *A third class in `core.id` that both packages read.* Rejected: the grammar belongs to the SPI type whose name it
+  describes, and a reader of `PrimitiveOutcome` already has it; a separate holder would add a type no caller names.
+* *One shared grammar for outcomes and reasons.* Rejected: ADR `core-spi/017` refuses it, because the history line
+  stores no hyphen in a reason.
+* *No settlement check, since the engine copies checked names.* Rejected by ADR `core-spi/017`: the record is public.
+* *Narrowing the history line's pattern to the registry's bound.* Rejected: it stabilises a stored format, and the
+  registry's bound is the producer's rule, not the stored line's.
+
+== Consequences
+
+A change of either grammar changes `PrimitiveOutcome` or `OutcomeReason`, the two readers named here and ADR
+`core-spi/013` together. `CommandSettlementTest` keeps pinning that a hyphen is admitted in an outcome and refused in
+a reason; the group *Wire names of the outcome and the reason* reads the settlement, so it fails if the settlement
+stops following the shared constant.
+
+== Source
+
+* The plan `PLAN-V2-266` (`v2-266-remainder-of-264-group-c-the-carried-items`), carried item 78(d) of the archived
+  `PLAN-V2-161` spec
+* link:../../../../doc/specification/workflow-dsl/05-primitives.adoc#command-and-settlement[Workflow DSL § The Command
+  and its Settlement]
+* ADR `core-spi/013`, ADR `core-spi/016`, ADR `core-spi/017`

@@ -10,6 +10,7 @@
 package de.planmarshall.core.spi;
 
 import java.util.Optional;
+import java.util.regex.Pattern;
 
 /**
  * One outcome of a primitive (PM-IMPL-5). The outcomes of a primitive are the constants of one enum that implements
@@ -20,8 +21,15 @@ import java.util.Optional;
 public interface PrimitiveOutcome {
 
     /**
+     * The grammar of an outcome's wire name, {@code [a-z][a-z0-9_-]{0,31}}: a lower-case letter, then at most 31
+     * lower-case letters, digits, {@code _} or {@code -}. The registry, the settlement and the history line read this
+     * one definition (ADR {@code core-spi/020}).
+     */
+    Pattern WIRE_NAME_GRAMMAR = Pattern.compile("[a-z][a-z0-9_-]{0,31}");
+
+    /**
      * @return the name a workflow routes this outcome by, for example {@code nothing_to_commit}; unique within the
-     *         outcome enum of its primitive
+     *         outcome enum of its primitive, and one of {@link #WIRE_NAME_GRAMMAR}
      */
     String wireName();
 

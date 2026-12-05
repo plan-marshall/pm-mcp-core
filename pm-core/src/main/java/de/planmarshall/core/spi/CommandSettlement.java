@@ -56,9 +56,9 @@ Map<String, Object> facts,
 @Nullable String raisedCondition,
 Instant settledAt) {
 
-    private static final Pattern OUTCOME_WIRE_NAME = Pattern.compile("[a-z][a-z0-9_-]{0,31}");
+    private static final Pattern OUTCOME_WIRE_NAME = PrimitiveOutcome.WIRE_NAME_GRAMMAR;
 
-    private static final Pattern REASON_WIRE_NAME = Pattern.compile("[a-z][a-z0-9_]{0,31}");
+    private static final Pattern REASON_WIRE_NAME = OutcomeReason.WIRE_NAME_GRAMMAR;
 
     /**
      * @throws NullPointerException     if a required component, a fact name or a fact value is {@code null}
