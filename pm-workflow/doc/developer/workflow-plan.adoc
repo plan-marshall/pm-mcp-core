@@ -261,7 +261,8 @@ and keep the variant the plan admitted, so a base branch that became protected a
 waiver, a replan, the plan's own outline or its realized change. All seven make that keeping true in the
 code: `PlanInstanceComposer.previousLandingVariant` reads the variant the version in force calls — from the plan unit,
 else from a composed file — and pins the landing axis to it before anything is composed, so a caller whose facts carry a
-changed project- or machine-level variant cannot rebind it (a version that binds no landing variant has none to keep)
+changed project- or machine-level variant cannot rebind it (a version that binds no landing variant has none to keep, so
+the caller's facts stand and the digest covers them)
 (link:../adr/workflow-plan/021-the-landing-variant-is-checked-where-the-composition-binds-it.adoc[ADR 021]).
 
 The pin is visible in two places and both are intended. It sets the axis at the plan level, so the header's

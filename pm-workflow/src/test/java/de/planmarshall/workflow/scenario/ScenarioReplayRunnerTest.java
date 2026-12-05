@@ -916,6 +916,7 @@ class ScenarioReplayRunnerTest {
         }
 
         @Test
+        // every job, queue-task and generation id in the scripts below is the fixture's contract value
         @DisplayName("Should refuse an end_turn on a task the worker has not acknowledged")
         void shouldRefuseAnEndTurnOnAnOffer() {
             var runner = runner();

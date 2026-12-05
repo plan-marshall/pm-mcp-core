@@ -20,10 +20,11 @@ import org.jspecify.annotations.Nullable;
  * setup.entry}): it is derived from server facts and the entry the caller named, never from a model, and an interrupted
  * first run keeps the run it already recorded.
  * <p>
- * The rule reads: the recorded run wins, because an interrupted first run whose {@code .marshall/config/} already exists
- * is still a first run; a project whose primary checkout carries no {@code .marshall/config/} is on its first run, an
- * entry at {@code aspect} is that one aspect, an entry at {@code integrations} continues the first run, and every other
- * call is a reconcile run.
+ * The rule reads: a recorded first run or reconcile run wins, because an interrupted onboarding is continued rather than
+ * restarted (a first run whose {@code .marshall/config/} already exists is still a first run); a recorded {@code aspect}
+ * run continues only on an aspect entry, so the entry the operator names is not silently replaced; a project whose
+ * primary checkout carries no {@code .marshall/config/} is on its first run, an entry at {@code aspect} is that one
+ * aspect, an entry at {@code integrations} continues the first run, and every other call is a reconcile run.
  *
  * @since 0.1
  */

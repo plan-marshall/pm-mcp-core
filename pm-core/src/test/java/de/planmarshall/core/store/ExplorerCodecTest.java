@@ -15,12 +15,21 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.time.LocalDate;
+import java.util.ArrayDeque;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+
+import com.fasterxml.jackson.core.JsonFactory;
 
 import de.planmarshall.core.SchemaResource;
 
@@ -42,25 +51,59 @@ class ExplorerCodecTest {
     Path directory;
 
     @Test
-    @DisplayName("Should write every member the schema names")
+    @DisplayName("Should write every member the schema names, at the location it declares")
     void writesTheSchemaMembers() {
         var schema = SchemaResource.load("de/planmarshall/core/store/explorer.schema.json");
-        var properties = SchemaResource.object(schema.get("properties")).keySet().stream()
-                .map(String::valueOf).toList();
-        var required = SchemaResource.array(schema.get("required")).stream().map(String::valueOf).toList();
+        var rootMembers = Set.copyOf(SchemaResource.object(schema.get("properties")).keySet().stream()
+                .map(String::valueOf).toList());
+        var required = Set.copyOf(SchemaResource.array(schema.get("required")).stream()
+                .map(String::valueOf).toList());
         var activity = SchemaResource.object(SchemaResource.object(schema.get("properties")).get("activity"))
                 .get("additionalProperties");
-        var activityMembers = SchemaResource.object(activity).get("properties");
-        var encoded = new String(ExplorerCodec.write(file(), ExplorerCodec.read(file(), VALID.getBytes(UTF_8))),
-                UTF_8);
+        var activityMembers = Set.copyOf(SchemaResource.object(
+                SchemaResource.object(activity).get("properties")).keySet().stream()
+                .map(String::valueOf).toList());
+        var encoded = ExplorerCodec.write(file(), ExplorerCodec.read(file(), VALID.getBytes(UTF_8)));
+        var written = fieldsByLocation(encoded);
 
         assertAll(
-                () -> assertEquals(properties, required, "the schema requires every member it declares"),
-                () -> properties.forEach(member -> assertTrue(encoded.contains("\"" + member + "\":"),
-                        "the codec writes the schema member " + member)),
-                () -> SchemaResource.object(activityMembers).keySet().forEach(member -> assertTrue(
-                        encoded.contains("\"" + member + "\":"),
-                        "the codec writes the activity member " + member)));
+                () -> assertEquals(required, rootMembers, "the schema requires every member it declares"),
+                () -> assertEquals(rootMembers, written.get(""),
+                        "the codec writes the schema members at the root"),
+                () -> assertTrue(written.entrySet().stream()
+                                .filter(entry -> entry.getKey().startsWith("/activity/"))
+                                .filter(entry -> entry.getKey().split("/").length == 3)
+                                .allMatch(entry -> entry.getValue().equals(activityMembers)),
+                        "the codec writes the activity members in the entry object"));
+    }
+
+    /**
+     * @param json an encoded document
+     * @return the member names of every object, by the JSON path of the object (empty for the root)
+     */
+    private static Map<String, Set<String>> fieldsByLocation(byte[] json) {
+        var fields = new LinkedHashMap<String, Set<String>>();
+        var paths = new ArrayDeque<String>();
+        paths.push("");
+        var field = new String[] {""};
+        try (var parser = new JsonFactory().createParser(json)) {
+            while (parser.nextToken() != null) {
+                switch (parser.currentToken()) {
+                    case FIELD_NAME -> {
+                        field[0] = parser.currentName();
+                        fields.computeIfAbsent(paths.peek(), path -> new LinkedHashSet<>()).add(field[0]);
+                    }
+                    case START_OBJECT -> paths.push(
+                            field[0].isEmpty() ? paths.peek() : paths.peek() + "/" + field[0]);
+                    case END_OBJECT -> paths.pop();
+                    default -> {
+                    }
+                }
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException("the encoded document should parse", e);
+        }
+        return fields;
     }
 
     @Test

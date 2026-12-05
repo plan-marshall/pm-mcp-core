@@ -20,6 +20,7 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 
 
@@ -410,10 +411,10 @@ class HeaderSchemaCheckTest {
         var policyCalls = SchemaResource.object(properties("policy_calls"));
         var unit = SchemaResource.object(SchemaResource.object(policyCalls.get("items")).get("properties"))
                 .get("unit");
-        var admitted = SchemaResource.array(SchemaResource.object(unit).get("enum")).stream()
-                .map(String::valueOf).toList();
+        var admitted = Set.copyOf(SchemaResource.array(SchemaResource.object(unit).get("enum")).stream()
+                .map(String::valueOf).toList());
 
-        assertEquals(HeaderSchemaCheck.POLICY_UNITS, admitted,
+        assertEquals(Set.copyOf(HeaderSchemaCheck.POLICY_UNITS), admitted,
                 "the policy units follow the schema");
     }
 
@@ -421,15 +422,16 @@ class HeaderSchemaCheckTest {
     @DisplayName("the call's required and optional members are the schema's")
     void callMembersFollowTheSchema() {
         var items = SchemaResource.object(SchemaResource.object(properties("policy_calls")).get("items"));
-        var required = SchemaResource.array(items.get("required")).stream().map(String::valueOf).toList();
+        var required = Set.copyOf(SchemaResource.array(items.get("required")).stream()
+                .map(String::valueOf).toList());
         var declared = SchemaResource.object(items.get("properties")).keySet().stream()
                 .map(String::valueOf).toList();
 
         assertAll(
-                () -> assertEquals(HeaderSchemaCheck.CALL_REQUIRED, required,
+                () -> assertEquals(Set.copyOf(HeaderSchemaCheck.CALL_REQUIRED), required,
                         "the required members are the schema's"),
-                () -> assertEquals(
-                        HeaderSchemaCheck.CALL_OPTIONAL, declared.stream().filter(name -> !required.contains(name)).toList(),
+                () -> assertEquals(Set.copyOf(HeaderSchemaCheck.CALL_OPTIONAL),
+                        Set.copyOf(declared.stream().filter(name -> !required.contains(name)).toList()),
                         "the optional members are the schema's"));
     }
 
