@@ -131,7 +131,7 @@ public final class SupervisorCalls implements WorkerCalls {
             return new WaitAnswer.WaitAgain();
         }
         try {
-            return answerTo(generation, queueTaskId, roleDigest, at, detection);
+            return answerTo(generation, queueTaskId, roleDigest, detection);
         } finally {
             // The answer closes the wait: a held wait suppresses the silence signal, and the answer re-arms it.
             detection.waitClosed(at);
@@ -150,7 +150,7 @@ public final class SupervisorCalls implements WorkerCalls {
      * @param detection   the generation's loss detection
      * @return the answer the transport receives
      */
-    private WaitAnswer answerTo(WorkerGeneration generation, String queueTaskId, String roleDigest, Instant at,
+    private WaitAnswer answerTo(WorkerGeneration generation, String queueTaskId, String roleDigest,
             LossDetection detection) {
         var generationId = generation.generationId();
         if (ending.endRequested(generationId)) {
@@ -163,8 +163,15 @@ public final class SupervisorCalls implements WorkerCalls {
             return result.recycleCause() != null ? new WaitAnswer.End() : new WaitAnswer.WaitAgain();
         }
         roleDigests.put(generationId, roleDigest);
-        detection.offered(queueTaskId, at);
-        supervisor.replaced(offered(generation, queueTaskId));
+        var leased = offered(generation, queueTaskId);
+        supervisor.replaced(leased);
+        // Take the observation's baseline at the hand-over, before the answer reaches the worker: a write the worker
+        // makes before its first output line is then observed instead of being folded into the baseline (answer (A)
+        // to the observation's attempt-start question).
+        supervisor.taskOffered(leased);
+        // The acknowledgement deadline starts when the answer is delivered, not before the baseline: the baseline's
+        // bounded git reads must not count against the worker's acknowledgement interval.
+        detection.offered(queueTaskId, supervisor.environment().clock().instant());
         return new WaitAnswer.Offered(queueTaskId, roleDigest);
     }
 

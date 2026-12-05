@@ -75,6 +75,15 @@ public record ChangeLedgerRecord(Kind kind, String worktreeSha, int worktreeShaV
             "(compile|test-compile|module-tests|integration-tests|e2e|coverage|quality-gate|arch-gate|verify|ci_check:[\\x20-\\x7E]{1,128})");
     private static final String UNAVAILABLE = "unavailable";
 
+    /**
+     * @param digest a {@code worktree_sha} value
+     * @return whether the value is a measured digest; {@code unavailable} is the record that git failed, not a digest,
+     *         so it never equals another
+     */
+    public static boolean isMeasuredDigest(String digest) {
+        return !UNAVAILABLE.equals(digest);
+    }
+
     /** The kind of a change-ledger row. */
     public enum Kind {
         /** A build execution. */
