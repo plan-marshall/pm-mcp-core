@@ -164,7 +164,12 @@ public final class SupervisorCalls implements WorkerCalls {
         }
         roleDigests.put(generationId, roleDigest);
         detection.offered(queueTaskId, at);
-        supervisor.replaced(offered(generation, queueTaskId));
+        var leased = offered(generation, queueTaskId);
+        supervisor.replaced(leased);
+        // Take the observation's baseline at the hand-over, before the answer reaches the worker: a write the worker
+        // makes before its first output line is then observed instead of being folded into the baseline (answer (A)
+        // to the observation's attempt-start question).
+        supervisor.taskOffered(leased);
         return new WaitAnswer.Offered(queueTaskId, roleDigest);
     }
 

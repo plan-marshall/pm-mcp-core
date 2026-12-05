@@ -48,6 +48,9 @@ public final class OffTrackDetector {
 
     private static final String PM_BUILD = "pm_build";
 
+    /** The ledger's wire value of a working-tree digest a failed git invocation left unmeasured. */
+    private static final String UNAVAILABLE = "unavailable";
+
     /**
      * @param attempt       the attempt of the task
      * @param entries       the task's activity journal
@@ -196,6 +199,22 @@ public final class OffTrackDetector {
     }
 
     /**
+     * Whether two build rows name one working-tree digest. A digest the ledger records as {@code unavailable} never
+     * equals another — not a real digest and not another unavailable one — because it is no digest, only the record
+     * that a git invocation failed ({@link ChangeLedgerRecord}).
+     *
+     * @param first  one row's digest
+     * @param second the other row's digest
+     * @return whether the two digests are the same measured digest
+     */
+    static boolean sameDigest(String first, String second) {
+        if (UNAVAILABLE.equals(first) || UNAVAILABLE.equals(second)) {
+            return false;
+        }
+        return first.equals(second);
+    }
+
+    /**
      * @return whether the build continues the run of one signature at different digests
      */
     private static boolean continuesBuildRun(ChangeLedgerRecord build, @Nullable Set<String> signature,
@@ -209,7 +228,7 @@ public final class OffTrackDetector {
         if (signature != null && !signature.equals(new TreeSet<>(build.failedTests()))) {
             return false;
         }
-        return previousSha == null || !previousSha.equals(build.worktreeSha());
+        return previousSha == null || !sameDigest(previousSha, build.worktreeSha());
     }
 
     /**

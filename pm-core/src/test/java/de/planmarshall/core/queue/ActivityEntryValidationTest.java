@@ -67,6 +67,7 @@ class ActivityEntryValidationTest {
                 base(ActivityEntry.Source.HARNESS, ActivityEntry.Kind.TOOL_RESULT)
                         .result(new ActivityEntry.Result(resultBytes, failed)).build(),
                 base(ActivityEntry.Source.HARNESS, ActivityEntry.Kind.FILE_CHANGED).path(path).build(),
+                base(ActivityEntry.Source.RUNTIME, ActivityEntry.Kind.FILE_CHANGED).path(path).build(),
                 base(ActivityEntry.Source.HARNESS, ActivityEntry.Kind.TURN)
                         .stopReason(ActivityEntry.StopReason.END_TURN)
                         .usage("{\"input_tokens\":" + inputTokens + ",\"note\":\"ü\"}").build(),
@@ -96,9 +97,17 @@ class ActivityEntryValidationTest {
     @Test
     @DisplayName("a kind is recorded by its own source")
     void source() {
-        assertThrows(IllegalArgumentException.class,
-                () -> base(ActivityEntry.Source.SERVER, ActivityEntry.Kind.TEXT).text("x").build(),
-                "text is recorded by the harness source");
+        assertAll(
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> base(ActivityEntry.Source.SERVER, ActivityEntry.Kind.TEXT).text("x").build(),
+                        "text is recorded by the harness source"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> base(ActivityEntry.Source.RUNTIME, ActivityEntry.Kind.TEXT).text("x").build(),
+                        "the runtime source records only a file_changed"),
+                () -> assertEquals(ActivityEntry.Source.RUNTIME,
+                        base(ActivityEntry.Source.RUNTIME, ActivityEntry.Kind.FILE_CHANGED)
+                                .path(Generators.letterStrings(1, 20).next()).build().source(),
+                        "the runtime source records the observed file change"));
     }
 
     static Stream<Arguments> memberRefusals() {

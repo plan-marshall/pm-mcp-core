@@ -131,7 +131,8 @@ public final class ActivityRecorder {
      * <p>
      * The journal commits the line inside its lock transaction and its close can still throw after that write, so a
      * caller that retried on the throw must not append a second end. The committed entry is the authority: the retry
-     * reads the journal and answers the attempt's end it finds, whatever the failed call kept in memory.
+     * reads the journal's last end of the attempt and answers it only when it names the retry's own end; a retry with
+     * a different end appends that one.
      *
      * @param queueTaskId  the task
      * @param generationId the worker's generation
@@ -140,10 +141,10 @@ public final class ActivityRecorder {
      * @return the attempt's one end entry
      * @throws TaskNotOpenException if the task's facts cannot be read
      */
-    ActivityEntry appendEnd(String queueTaskId, String generationId, ActivityEntry.ActivityEntryBuilder builder,
-            Consumer<ActivityEntry> onWritten) {
+    ActivityEntry appendEnd(String queueTaskId, String generationId, String end,
+            ActivityEntry.ActivityEntryBuilder builder, Consumer<ActivityEntry> onWritten) {
         var facts = tasks.facts(queueTaskId).orElseThrow(() -> new TaskNotOpenException(queueTaskId));
-        var committed = committedEnd(queueTaskId, facts.attempt());
+        var committed = committedEnd(queueTaskId, facts.attempt(), end);
         if (committed.isPresent()) {
             return committed.get();
         }
@@ -158,8 +159,9 @@ public final class ActivityRecorder {
      * @param builder     the end entry, without its sequence, attempt and instant
      * @return the attempt's one end entry
      */
-    ActivityEntry appendClosedEnd(String queueTaskId, int attempt, ActivityEntry.ActivityEntryBuilder builder) {
-        var committed = committedEnd(queueTaskId, attempt);
+    ActivityEntry appendClosedEnd(String queueTaskId, int attempt, String end,
+            ActivityEntry.ActivityEntryBuilder builder) {
+        var committed = committedEnd(queueTaskId, attempt, end);
         if (committed.isPresent()) {
             return committed.get();
         }
@@ -167,17 +169,26 @@ public final class ActivityRecorder {
     }
 
     /**
+     * Reads the journal's last end entry of the attempt and compares it with the end the retry intends to write. Only
+     * an end that names the same end is that retry's, so a retry with a different end (a loss after a finished close,
+     * say) appends its own instead of silently answering the earlier one.
+     *
      * @param queueTaskId the task
      * @param attempt     the attempt
-     * @return the attempt's committed end entry, or empty when the journal holds none
+     * @param end         the end the caller intends to write
+     * @return the attempt's committed end entry when it names the same end, empty otherwise
      */
-    private Optional<ActivityEntry> committedEnd(String queueTaskId, int attempt) {
+    private Optional<ActivityEntry> committedEnd(String queueTaskId, int attempt, String end) {
+        ActivityEntry last = null;
         for (var entry : journal.entries(queueTaskId)) {
             if (entry.kind() == ActivityEntry.Kind.ATTEMPT_END && entry.attempt() == attempt) {
-                return Optional.of(SecretRedactor.redact(entry));
+                last = entry;
             }
         }
-        return Optional.empty();
+        if (last == null || !end.equals(last.end())) {
+            return Optional.empty();
+        }
+        return Optional.of(SecretRedactor.redact(last));
     }
 
     /**

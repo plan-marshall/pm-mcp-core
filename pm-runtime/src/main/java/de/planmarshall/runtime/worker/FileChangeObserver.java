@@ -10,7 +10,9 @@
 package de.planmarshall.runtime.worker;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -36,6 +38,16 @@ import de.planmarshall.core.role.RoleClass;
  * cases are tested without a repository. Ignored paths never reach the observer because the real status reads
  * {@code git status}, which lists no ignored path. Nothing is retried and no timer polls: an observation happens only
  * at the two points the specification names.
+ * <p>
+ * The attempt's start is the caller's call for it: the assembly begins the observation when it hands the task to the
+ * worker ({@link WorkerActivityPump#begin}), so a write the worker makes before its first output line is compared
+ * against the tree as it was before the worker received the task. A take that fails (the metadata check refused, git
+ * over its bound or exited non-zero) does not disable the attempt: the next take that succeeds becomes the baseline,
+ * so the observation resumes instead of staying dead for the whole attempt.
+ * <p>
+ * A take is bounded in the work it does: it digests at most {@value #MAX_PATHS_PER_TAKE} paths and stops taking new
+ * digests after {@value #MAX_TAKE_MILLIS} milliseconds, so a worker cannot make one {@code tool_result} line pay for an
+ * unbounded tree walk. A path the runtime cannot read is marked {@value #UNREADABLE} and never throws out of a take.
  *
  * @since 0.1
  */
@@ -44,16 +56,40 @@ public final class FileChangeObserver {
     /** The bound of a path the activity entry admits; a longer porcelain path is not observed. */
     private static final int MAX_PATH = ActivityEntry.PATH_BOUND;
 
+    /** The bound of the paths one take digests; the rest of the tree is left to the next take. */
+    static final int MAX_PATHS_PER_TAKE = 4096;
+
+    /** The bound of the time one take spends digesting; a slower take stops taking new digests. */
+    static final long MAX_TAKE_MILLIS = 2000;
+
+    /** The marker of a path the worktree no longer holds; it never equals a digest the status produces. */
+    private static final String ABSENT = "absent";
+
+    /** The marker of a path the runtime cannot read. */
+    static final String UNREADABLE = "unreadable";
+
     private final WorkTreeStatus status;
+    private final @Nullable Path workingDirectory;
     private final Set<String> harnessReported = new HashSet<>();
-    private @Nullable Map<String, Optional<String>> baseline;
-    private @Nullable Map<String, Optional<String>> pending;
+    private @Nullable Map<String, String> baseline;
+    private @Nullable Map<String, String> pending;
+    private List<String> owed = List.of();
 
     /**
      * @param status the worktree as the observation reads it
      */
     public FileChangeObserver(WorkTreeStatus status) {
+        this(status, null);
+    }
+
+    /**
+     * @param status           the worktree as the observation reads it
+     * @param workingDirectory the worker's working directory, against which a harness path is normalised; {@code null}
+     *                         when the harness paths are already repository-relative
+     */
+    FileChangeObserver(WorkTreeStatus status, @Nullable Path workingDirectory) {
         this.status = Objects.requireNonNull(status, "status");
+        this.workingDirectory = workingDirectory == null ? null : workingDirectory.toAbsolutePath().normalize();
     }
 
     /**
@@ -71,7 +107,7 @@ public final class FileChangeObserver {
             return Optional.empty();
         }
         return GitWorkTreeStatus.forWorkingDirectory(workingDirectory, metadataTrusted)
-                .map(FileChangeObserver::new);
+                .map(status -> new FileChangeObserver(status, workingDirectory));
     }
 
     /**
@@ -83,10 +119,14 @@ public final class FileChangeObserver {
         return roleClass != RoleClass.ZERO_TOOL && gitWorkTree;
     }
 
-    /** Takes the attempt's first observation, which is the baseline of every later comparison. */
+    /**
+     * Takes the attempt's first observation, which is the baseline of every later comparison. The caller takes it when
+     * it hands the task to the worker, before the worker can write.
+     */
     void beginAttempt() {
         harnessReported.clear();
         pending = null;
+        owed = List.of();
         baseline = snapshot();
     }
 
@@ -95,7 +135,7 @@ public final class FileChangeObserver {
      */
     void harnessReported(@Nullable String path) {
         if (path != null) {
-            harnessReported.add(path);
+            harnessReported.add(normalise(path));
         }
     }
 
@@ -103,21 +143,35 @@ public final class FileChangeObserver {
      * Takes the observation after a {@code tool_result} entry and returns the paths a runtime {@code file_changed} entry
      * is owed for: every path whose presence or digest differs from the previous take, except one the harness named
      * since that take.
+     * <p>
+     * A retry after a write threw returns only the paths not yet written, so the retry appends the rest instead of the
+     * paths the journal already holds. A take that fails keeps the baseline: the next take that succeeds becomes the
+     * baseline, so a refused first take does not leave the attempt unobserved.
      *
-     * @return the changed paths, sorted; empty when no observation can be taken or nothing changed
+     * @return the changed paths still owed, sorted; empty when no observation can be taken or nothing changed
      */
     List<String> afterToolResult() {
-        var previous = baseline;
+        if (!owed.isEmpty()) {
+            return List.copyOf(owed);
+        }
         var current = snapshot();
-        if (previous == null || current == null) {
-            // A failed take keeps the baseline and the harness reports: the next take compares against the last good
-            // observation, so the changes of the failed window are not lost.
+        if (current == null) {
+            // A failed take keeps the baseline and the harness reports: the next good take compares against the last
+            // good observation, so the changes of the failed window are not lost.
+            return List.of();
+        }
+        var previous = baseline;
+        if (previous == null) {
+            // The attempt's first take failed: this good take becomes the baseline, so the attempt resumes instead of
+            // staying unobserved for its whole life.
+            baseline = current;
+            harnessReported.clear();
             return List.of();
         }
         // A path whose git status row disappeared may still be present with unchanged content (the change was
         // committed). Ask the worktree for its digest before it counts as a removal; a real deletion digests empty.
         for (var path : previous.keySet()) {
-            current.computeIfAbsent(path, status::digest);
+            current.computeIfAbsent(path, this::digest);
         }
         var changed = new TreeSet<String>();
         var paths = new TreeSet<>(previous.keySet());
@@ -129,7 +183,22 @@ public final class FileChangeObserver {
         }
         changed.removeAll(harnessReported);
         pending = current;
+        owed = List.copyOf(changed);
         return List.copyOf(changed);
+    }
+
+    /**
+     * Records that the pump wrote the runtime entry of one path, so a retry after a later write threw does not append
+     * that path again.
+     *
+     * @param path the path whose entry the journal committed
+     */
+    void written(String path) {
+        if (!owed.isEmpty() && owed.contains(path)) {
+            var rest = new ArrayList<>(owed);
+            rest.remove(path);
+            owed = List.copyOf(rest);
+        }
     }
 
     /**
@@ -142,6 +211,7 @@ public final class FileChangeObserver {
             baseline = pending;
         }
         pending = null;
+        owed = List.of();
         harnessReported.clear();
     }
 
@@ -149,23 +219,65 @@ public final class FileChangeObserver {
     void forget() {
         baseline = null;
         pending = null;
+        owed = List.of();
         harnessReported.clear();
     }
 
-    private @Nullable Map<String, Optional<String>> snapshot() {
+    private @Nullable Map<String, String> snapshot() {
         var lines = status.porcelainLines().orElse(null);
         if (lines == null) {
             return null;
         }
-        var snapshot = new TreeMap<String, Optional<String>>();
+        var started = System.nanoTime();
+        var snapshot = new TreeMap<String, String>();
         for (var line : lines) {
             for (var path : paths(line)) {
-                if (!path.isEmpty() && path.length() <= MAX_PATH) {
-                    snapshot.put(path, status.digest(path));
+                var shown = normalise(path);
+                if (!shown.isEmpty() && shown.length() <= MAX_PATH && !snapshot.containsKey(shown)) {
+                    if (snapshot.size() >= MAX_PATHS_PER_TAKE
+                            || System.nanoTime() - started > MAX_TAKE_MILLIS * 1_000_000L) {
+                        return snapshot;
+                    }
+                    snapshot.put(shown, digest(shown));
                 }
             }
         }
         return snapshot;
+    }
+
+    private String digest(String path) {
+        return status.digest(path).orElse(ABSENT);
+    }
+
+    /**
+     * Normalises one path the way the dedup compares it: relative to the worker's working directory, without a
+     * {@code ./} prefix and with forward slashes. A harness reports a pointer as the tool wrote it (absolute or
+     * {@code ./}-prefixed) while git reports a repository-relative path, so both sides are normalised before they meet.
+     *
+     * @param path a path from a porcelain line or a harness pointer
+     * @return the path as the dedup compares it
+     */
+    String normalise(String path) {
+        var candidate = path;
+        if (workingDirectory != null) {
+            Path raw;
+            try {
+                raw = Path.of(candidate);
+            } catch (InvalidPathException _) {
+                return candidate;
+            }
+            if (raw.isAbsolute()) {
+                try {
+                    candidate = workingDirectory.relativize(raw.normalize()).toString();
+                } catch (IllegalArgumentException _) {
+                    return candidate;
+                }
+            }
+        }
+        while (candidate.startsWith("./") || candidate.startsWith(".\\")) {
+            candidate = candidate.substring(2);
+        }
+        return candidate.replace(File.separatorChar, '/');
     }
 
     /**

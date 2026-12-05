@@ -109,6 +109,7 @@
 |PM_RUNTIME-157 |The self-watch check failed, the next tick checks again: %s
 |PM_RUNTIME-158 |The read set of job '%s' leaves out the refused path(s) %s
 |PM_RUNTIME-159 |The file-change observation could not run git, no observation was taken: %s
+|PM_RUNTIME-160 |The file-change observation is unavailable for '%s', no observation was taken: %s
 |===
 
 === ERROR Level (200-299)

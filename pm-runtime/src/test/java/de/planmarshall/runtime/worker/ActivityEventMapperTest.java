@@ -94,6 +94,18 @@ class ActivityEventMapperTest {
     }
 
     @Test
+    @DisplayName("a pointer with a malformed escape resolves as absent")
+    void malformedEscapeResolvesAsAbsent() {
+        var document = JsonDocument.parse("{\"a/b\":1}".getBytes(StandardCharsets.UTF_8), "line");
+
+        assertAll(
+                () -> assertTrue(ActivityEventMapper.resolve(document, "/a~1b").isPresent(),
+                        "the escaped pointer resolves the member"),
+                () -> assertTrue(ActivityEventMapper.resolve(document, "/a~2b").isEmpty(),
+                        "a malformed escape reads as absent"));
+    }
+
+    @Test
     @DisplayName("the model a line reports is read whatever kind the line maps to")
     void servedModel() {
         var model = Generators.letterStrings(3, 24).next();

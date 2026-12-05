@@ -25,12 +25,14 @@ import de.cuioss.test.juli.LogAsserts;
 import de.cuioss.test.juli.TestLogLevel;
 import de.cuioss.test.juli.junit5.EnableTestLogger;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
 import java.util.ArrayList;
@@ -39,8 +41,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import org.easymock.EasyMock;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -188,6 +194,107 @@ class FileChangeObserverTest {
     }
 
     @Test
+    @DisplayName("the hand-over takes the baseline before the worker's first line")
+    void handOverTakesTheBaselineBeforeTheFirstLine(@TempDir Path base) {
+        var path = Generators.letterStrings(1, 12).next() + ".java";
+        var digests = new HashMap<String, Optional<String>>();
+        digests.put(path, Optional.of("one"));
+        var lines = new AtomicReference<Optional<List<String>>>(Optional.of(List.of(" M " + path)));
+        var journal = journal(base);
+        var log = base.resolve("worker.log");
+        var task = RuntimeGenerators.queueTaskIds().next();
+        var generation = RuntimeGenerators.jobIds(JobId.Kind.LLM).next();
+        var pump = pump(journal, new FileChangeObserver(status(lines, digests)));
+
+        pump.begin(task, generation, 1, new JobLog(log));
+        digests.put(path, Optional.of("two"));
+        append(log, "{\"type\":\"tool_result\",\"size\":10,\"failed\":false}");
+        pump.pump(task, generation, 1, new JobLog(log));
+
+        var runtime = journal.entries(task).stream()
+                .filter(entry -> entry.source() == ActivityEntry.Source.RUNTIME).toList();
+        assertAll(
+                () -> assertEquals(1, runtime.size(), "the write after the hand-over is one entry"),
+                () -> assertEquals(path, runtime.getFirst().path(), "the entry names the changed path"));
+    }
+
+    @Test
+    @DisplayName("a failed first take does not disable the attempt")
+    void failedFirstTakeResumesAtTheNextGoodTake() {
+        var path = Generators.letterStrings(1, 12).next() + ".java";
+        var lines = new AtomicReference<Optional<List<String>>>(Optional.empty());
+        var digests = new HashMap<String, Optional<String>>();
+        var observer = new FileChangeObserver(status(lines, digests));
+        observer.beginAttempt();
+        lines.set(Optional.of(List.of(" M " + path)));
+        digests.put(path, Optional.of("one"));
+
+        var resuming = observer.afterToolResult();
+        observer.committed();
+        digests.put(path, Optional.of("two"));
+        var later = observer.afterToolResult();
+
+        assertAll(
+                () -> assertTrue(resuming.isEmpty(), "the good take becomes the baseline quietly"),
+                () -> assertEquals(List.of(path), later, "the next change is observed again"));
+    }
+
+    @Test
+    @DisplayName("an absolute harness path dedups the relative porcelain path")
+    void absoluteHarnessPathIsNormalised(@TempDir Path base) {
+        var path = Generators.letterStrings(1, 12).next() + ".java";
+        var observer = new FileChangeObserver(changingDigest(path, "one", "two"), base);
+        observer.beginAttempt();
+        observer.harnessReported(base.resolve(path).toAbsolutePath().toString());
+
+        assertTrue(observer.afterToolResult().isEmpty(), "the absolute harness path dedups the write");
+    }
+
+    @Test
+    @DisplayName("a retry returns only the paths whose entries were not written yet")
+    void retryReturnsOnlyTheUnwrittenPaths() {
+        var first = Generators.letterStrings(1, 12).next() + ".java";
+        var second = Generators.letterStrings(1, 12).next() + ".java";
+        var digests = new HashMap<String, Optional<String>>();
+        digests.put(first, Optional.of("one"));
+        digests.put(second, Optional.of("one"));
+        var lines = new AtomicReference<Optional<List<String>>>(
+                Optional.of(List.of(" M " + first, " M " + second)));
+        var observer = new FileChangeObserver(status(lines, digests));
+        observer.beginAttempt();
+        digests.put(first, Optional.of("two"));
+        digests.put(second, Optional.of("two"));
+
+        var all = observer.afterToolResult();
+        observer.written(first);
+        var retried = observer.afterToolResult();
+
+        assertAll(
+                () -> assertEquals(2, all.size(), "both changed paths are owed first"),
+                () -> assertEquals(List.of(second), retried, "the written path is not owed again"));
+    }
+
+    @Test
+    @DisplayName("a path that changes twice within one take is one entry")
+    void oneEntryPerTake() {
+        var path = Generators.letterStrings(1, 12).next() + ".java";
+        var digests = new HashMap<String, Optional<String>>();
+        digests.put(path, Optional.of("one"));
+        var lines = new AtomicReference<Optional<List<String>>>(Optional.of(List.of(" M " + path)));
+        var observer = new FileChangeObserver(status(lines, digests));
+        observer.beginAttempt();
+        digests.put(path, Optional.of("two"));
+
+        var first = observer.afterToolResult();
+        observer.committed();
+        var second = observer.afterToolResult();
+
+        assertAll(
+                () -> assertEquals(List.of(path), first, "the take owes the changed path once"),
+                () -> assertTrue(second.isEmpty(), "the committed take owes it no more"));
+    }
+
+    @Test
     @DisplayName("a git that cannot start is logged and takes no observation")
     void gitFailureIsLogged(@TempDir Path base) throws Exception {
         var worktree = Files.createDirectories(base.resolve("tree"));
@@ -247,6 +354,7 @@ class FileChangeObserverTest {
         var worktree = Files.createDirectories(base.resolve("tree"));
         Files.createDirectories(worktree.resolve(".git"));
         Files.createDirectories(worktree.resolve("sub"));
+        Files.createSymbolicLink(worktree.resolve("link"), Path.of("sub"));
         var large = worktree.resolve("large.bin");
         Files.write(large, new byte[4 * 1024 * 1024 + 1]);
         var status = GitWorkTreeStatus.forWorkingDirectory(worktree, () -> true).orElseThrow();
@@ -254,6 +362,8 @@ class FileChangeObserverTest {
         assertAll(
                 () -> assertEquals(Optional.of("directory"), status.digest("sub"),
                         "a directory has the directory marker"),
+                () -> assertTrue(status.digest("link").orElseThrow().startsWith("link:"),
+                        "a symlink is digested by its target"),
                 () -> assertEquals(Optional.empty(), status.digest("absent"), "an absent path digests empty"),
                 () -> assertTrue(status.digest("large.bin").orElseThrow().startsWith("large:"),
                         "a large file is identified by size and time"),
@@ -449,6 +559,193 @@ class FileChangeObserverTest {
                         "the untracked file is observed"),
                 () -> assertTrue(lines.stream().noneMatch(line -> line.endsWith("ignored.txt")),
                         "the ignored file is not observed"));
+    }
+
+    @Test
+    @DisplayName("a git over its bound is ended, logged and the observation backs off")
+    void gitOverItsBoundIsEnded(@TempDir Path base) throws Exception {
+        var worktree = Files.createDirectories(base.resolve("tree"));
+        Files.createDirectories(worktree.resolve(".git"));
+        var pidFile = base.resolve("pid");
+        var runs = base.resolve("runs");
+        var git = executable(base.resolve("slow-git"), """
+                #!/bin/sh
+                if [ "$1" = "config" ]; then exit 1; fi
+                echo started >> "%s"
+                echo $$ > "%s"
+                sleep 30
+                """.formatted(runs, pidFile));
+        var status = (GitWorkTreeStatus) GitWorkTreeStatus
+                .forFixture(worktree, () -> true, git, Duration.ofMillis(300)).orElseThrow();
+
+        var first = status.porcelainLines();
+        var pid = Long.parseLong(Files.readString(pidFile, StandardCharsets.UTF_8).strip());
+        var runsBefore = Files.readAllLines(runs, StandardCharsets.UTF_8).size();
+        var second = status.porcelainLines();
+
+        assertAll(
+                () -> assertTrue(first.isEmpty(), "the slow git takes no observation"),
+                () -> assertTrue(awaitExit(pid), "the git over its bound is ended"),
+                () -> assertTrue(second.isEmpty(), "the backed-off take takes no observation"),
+                () -> assertEquals(runsBefore, Files.readAllLines(runs, StandardCharsets.UTF_8).size(),
+                        "the back-off starts no second git"));
+        LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
+                RuntimeLogMessages.WARN.OBSERVATION_UNAVAILABLE.resolveIdentifierString());
+    }
+
+    @Test
+    @DisplayName("a git that floods its output is ended and logged")
+    void floodingGitIsRefused(@TempDir Path base) throws Exception {
+        var worktree = Files.createDirectories(base.resolve("tree"));
+        Files.createDirectories(worktree.resolve(".git"));
+        var git = executable(base.resolve("flooding-git"), """
+                #!/bin/sh
+                if [ "$1" = "config" ]; then exit 1; fi
+                yes a | head -c 5000000
+                """);
+        var status = GitWorkTreeStatus.forFixture(worktree, () -> true, git).orElseThrow();
+
+        assertTrue(status.porcelainLines().isEmpty(), "a flooding git takes no observation");
+        LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
+                RuntimeLogMessages.WARN.OBSERVATION_UNAVAILABLE.resolveIdentifierString());
+    }
+
+    @Test
+    @DisplayName("a configuration read that exits non-zero refuses the observation")
+    void configExitFailureIsLogged(@TempDir Path base) throws Exception {
+        var worktree = Files.createDirectories(base.resolve("tree"));
+        Files.createDirectories(worktree.resolve(".git"));
+        var git = executable(base.resolve("failing-config"), "#!/bin/sh\nexit 3\n");
+        var status = GitWorkTreeStatus.forFixture(worktree, () -> true, git).orElseThrow();
+
+        assertTrue(status.porcelainLines().isEmpty(), "a non-zero config read observes nothing");
+        LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
+                RuntimeLogMessages.WARN.OBSERVATION_UNAVAILABLE.resolveIdentifierString());
+    }
+
+    @Test
+    @DisplayName("a truncated filter-driver inventory refuses the observation")
+    void truncatedInventoryIsRefused(@TempDir Path base) throws Exception {
+        var worktree = Files.createDirectories(base.resolve("tree"));
+        Files.createDirectories(worktree.resolve(".git"));
+        var git = executable(base.resolve("flooding-config"), """
+                #!/bin/sh
+                if [ "$1" = "config" ]; then yes a | head -c 5000000; exit 0; fi
+                printf ' M a.txt\\n'
+                """);
+        var status = GitWorkTreeStatus.forFixture(worktree, () -> true, git).orElseThrow();
+
+        assertTrue(status.porcelainLines().isEmpty(), "a truncated inventory observes nothing");
+        LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
+                RuntimeLogMessages.WARN.OBSERVATION_UNAVAILABLE.resolveIdentifierString());
+    }
+
+    @Test
+    @DisplayName("an output stream that cannot be read is logged and takes no observation")
+    void unreadableOutputStreamIsLogged(@TempDir Path base) throws Exception {
+        var worktree = Files.createDirectories(base.resolve("tree"));
+        Files.createDirectories(worktree.resolve(".git"));
+        var status = (GitWorkTreeStatus) GitWorkTreeStatus
+                .forFixture(worktree, () -> true, base.resolve("git"), Duration.ofMillis(300)).orElseThrow();
+        Process process = EasyMock.createMock(Process.class);
+        InputStream stream = EasyMock.createNiceMock(InputStream.class);
+        expect(stream.readNBytes(EasyMock.anyInt())).andThrow(new IOException("stream closed"));
+        replay(stream);
+        expect(process.getInputStream()).andReturn(stream).anyTimes();
+        expect(process.destroyForcibly()).andReturn(process).anyTimes();
+        replay(process);
+
+        assertTrue(status.readBounded(process).isEmpty(), "an unreadable stream takes no observation");
+        LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
+                RuntimeLogMessages.WARN.OBSERVATION_GIT_FAILED.resolveIdentifierString());
+    }
+
+    @Test
+    @DisplayName("the git environment is an allowlist, not a blocklist")
+    void environmentIsAnAllowlist() {
+        var builder = new ProcessBuilder("git");
+        builder.environment().put("GIT_CONFIG_COUNT", "1");
+        builder.environment().put("GIT_CEILING_DIRECTORIES", "/outside");
+        builder.environment().put("GIT_DIR", "/outside/.git");
+
+        GitWorkTreeStatus.sanitisedEnvironment(builder);
+
+        var environment = builder.environment();
+        assertAll(
+                () -> assertFalse(environment.containsKey("GIT_CONFIG_COUNT"),
+                        "the inherited config count is dropped"),
+                () -> assertFalse(environment.containsKey("GIT_CEILING_DIRECTORIES"),
+                        "the inherited ceiling is dropped"),
+                () -> assertFalse(environment.containsKey("GIT_DIR"),
+                        "no inherited repository location survives"),
+                () -> assertEquals("", environment.get("GIT_CONFIG_GLOBAL"), "the global config is emptied"),
+                () -> assertEquals("0", environment.get("GIT_OPTIONAL_LOCKS"), "the optional locks are off"),
+                () -> assertEquals("1", environment.get("GIT_ATTR_NOSYSTEM"), "the system attributes are off"));
+    }
+
+    @Test
+    @DisplayName("a filter driver whose name carries '=' is refused after real git selects it")
+    void driverNameWithEqualsIsRefused(@TempDir Path base) throws Exception {
+        var worktree = Files.createDirectories(base.resolve("tree"));
+        var canary = base.resolve("equals-canary");
+        var script = executable(base.resolve("clean.sh"), "#!/bin/sh\necho ran >> " + canary + "\ncat\n");
+        run(worktree, "init");
+        run(worktree, "config", "filter.x=y.clean", script.toString());
+        Files.writeString(worktree.resolve(".gitattributes"), "*.txt filter=x=y\n", StandardCharsets.UTF_8);
+        Files.writeString(worktree.resolve("a.txt"), "one\n", StandardCharsets.UTF_8);
+        run(worktree, "add", "a.txt");
+        run(worktree, "-c", "user.name=pm-test", "-c", "user.email=pm-test@example.com",
+                "commit", "-m", "init");
+        Files.writeString(worktree.resolve("a.txt"), "two\n", StandardCharsets.UTF_8);
+        // The unsanitised control shows that real git selects the '='-named driver: -c filter.x=y.clean=cat would
+        // neutralise the key 'filter.x' instead, so the observation must refuse this repository.
+        var control = new ProcessBuilder("git", "status", "--porcelain").directory(worktree.toFile()).start();
+        control.waitFor();
+        var selectedByRealGit = Files.exists(canary);
+        Files.deleteIfExists(canary);
+        var status = GitWorkTreeStatus.forWorkingDirectory(worktree, () -> true).orElseThrow();
+
+        assertAll(
+                () -> assertTrue(selectedByRealGit, "real git selects a driver named 'x=y'"),
+                () -> assertTrue(status.porcelainLines().isEmpty(), "the '='-named driver refuses the observation"));
+    }
+
+    @Test
+    @DisplayName("a porcelain rename line names both of its paths")
+    void renameLineNamesBothPaths() {
+        var source = Generators.letterStrings(1, 12).next() + ".java";
+        var destination = Generators.letterStrings(1, 12).next() + ".java";
+        var digests = new HashMap<String, Optional<String>>();
+        digests.put(source, Optional.of("one"));
+        digests.put(destination, Optional.of("one"));
+        var lines = new AtomicReference<Optional<List<String>>>(
+                Optional.of(List.of("R  " + source + " -> " + destination)));
+        var observer = new FileChangeObserver(status(lines, digests));
+        observer.beginAttempt();
+        lines.set(Optional.of(List.of(" M " + destination)));
+        digests.remove(source);
+
+        assertEquals(List.of(source), observer.afterToolResult(), "the renamed source is observed");
+    }
+
+    private static boolean awaitExit(long pid) throws InterruptedException {
+        var handle = ProcessHandle.of(pid).orElse(null);
+        if (handle == null) {
+            return true;
+        }
+        try {
+            handle.onExit().get(5, TimeUnit.SECONDS);
+            return true;
+        } catch (ExecutionException | TimeoutException _) {
+            return false;
+        }
+    }
+
+    private static ActivityJournal journal(Path base) {
+        return ActivityJournal.ofScope(base, RuntimeGenerators.projectIds().next(),
+                new QueueTaskRecord.Scope(QueueTaskRecord.ScopeType.PLAN, RuntimeGenerators.planIds().next()),
+                new FileLockManager(_ -> {
+                }));
     }
 
     private static WorkerActivityPump pump(ActivityJournal journal, FileChangeObserver observer) {

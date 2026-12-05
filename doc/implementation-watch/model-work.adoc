@@ -910,25 +910,33 @@ Source:: `codeaf`.
 
 Anchor:: link:../specification/model-work/03-supervision-and-recycling.adoc#worker-off-track[Model Work § A Worker Off Track] (signals `failing_again` and `edit_churn`),
 link:../specification/harness-profiles/01-profile-schema.adoc#observed-file-changes[Harness Profiles § File Changes the Runtime Observes Itself]
-Hazard:: `failing_again` compares failure messages, so a run whose message carries a changing timestamp or address is a
-new signature every time and the loop is never counted, or an expected-red run or a run against an unchanged tree counts
-as a failure in a row. `edit_churn` reads only the harness's `file_changed` entries, so a shell write or a harness that
-maps none (the shipped `claude` declaration maps none) counts as nothing, while the runtime's own observation can count
-one write twice, or it counts the edits of one long, planned change to one file, so a `nudge` or `yield` chosen by a role
+Hazard:: `failing_again` counts builds that repeat one failure instead of one attempt's loop: a run at the same working-tree
+digest, an expected-red run, or a build without located failures must not continue the count, and an unavailable digest
+is no digest at all, so two of them never count as one. `edit_churn` must see a shell write a harness never reports, so
+it reads the runtime's own observation beside the harness's `file_changed` entries; that observation can count one
+write twice when the take is taken per line rather than per pass and the harness line follows an earlier result, or when
+a retry appends the paths the journal already holds, or after the lease ended, so a `nudge` or `yield` chosen by a role
 interrupts work that was progressing. The observation's own `git status` runs in a tree the worker can write, so a
 `core.fsmonitor` program, a hook or a filter driver in the git directory would run outside every confinement
-(link:job-runtime.adoc#PM-WATCH-JOB-48[PM-WATCH-JOB-48]).
-Guard:: Scenarios over scripted output streams and build results: three failed builds with equal `(file, rule_or_test)`
-pairs and different messages raise `failing_again` once; controls: one pair more or less, an `expect: red` run, a
-succeeded build and a run against the same digest each restart the count. Eight `file_changed` entries of one path
-without a `pm_build` call raise `edit_churn`, and a `pm_build` after the seventh restarts it. In a temporary git work
-tree, eight shell writes of one file with no harness `file_changed` line raise `edit_churn` from the runtime's
-observation; controls: a reported write yields one entry, an ignored path and a call that writes nothing yield none. The
-compiled threshold is checked against recorded envelope tasks before the shipped roles choose an action other than `show`.
-Kept after PLAN-V2-150: the observation scenarios and the `edit_churn` and `failing_again` guards are covered by
-`FileChangeObserverTest`, `EditChurnGuardScenarioTest`, `OffTrackScenarioTest` and `OffTrackDetectorTest` (the
-`failing_again` signature, digest, expect-red and unparsed controls included), but the compiled threshold has not yet
-been checked against recorded envelope tasks.
+(link:job-runtime.adoc#PM-WATCH-JOB-48[PM-WATCH-JOB-48]); its inventory read blocks like the status read must not, and
+its digest walk must stay bounded.
+Guard:: (file, rule_or_test) pairs:
+* `OffTrackDetectorTest` — one signature at different digests raises `failing_again`; a succeeded build, an `expect: red`
+  run, a build without located failures, another signature, the same digest and two unavailable digests each stop or do
+  not continue the count.
+* `EditChurnGuardScenarioTest` — eight shell writes with no harness line raise `edit_churn`; a harness line of the same
+  path dedups the runtime entry; an ignored path and a no-write attempt raise nothing; a batched read whose harness line
+  follows an earlier `tool_result` counts one write once; a closed tail records its harness line and observes nothing.
+* `FileChangeObserverTest` — the hand-over takes the baseline before the first line; a failed first take resumes at the
+  next good take; an absolute harness path dedups the relative porcelain path; a retry returns only the unwritten paths;
+  a real repository with a configured clean filter leaves its canary absent; a driver name carrying `=` is refused after
+  the real-git control shows it runs; the bound, `destroyForcibly`, the output cap, the truncated-inventory refusal, the
+  non-zero config exit and the allowlisted environment are each asserted; `PM_RUNTIME-159` and `PM_RUNTIME-160` are
+  asserted.
+* `WorkerActivityPumpTest` — the close path keeps the closing attempt's served models readable; a retry with a different
+  end appends its own.
+* The compiled threshold is checked against recorded envelope tasks before the shipped roles choose an action other than
+  `show`; that check is not made here.
 Source:: `claude-code-bill-tokeneconomizer` and `orkas`.
 
 [#PM-WATCH-DISP-72]

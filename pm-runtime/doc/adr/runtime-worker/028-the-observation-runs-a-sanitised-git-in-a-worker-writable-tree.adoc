@@ -24,18 +24,39 @@ on 2026-12-04 (option (a) of the spec's ask-at-refine).
 
 == Decision
 
-`GitWorkTreeStatus` runs `git -c core.fsmonitor=false -c core.hooksPath=<empty directory> -c diff.external=
---no-optional-locks status --porcelain --untracked-files=all` with `GIT_CONFIG_GLOBAL` and `GIT_CONFIG_SYSTEM` empty,
-`GIT_OPTIONAL_LOCKS=0`, `GIT_ATTR_NOSYSTEM=1`, the git repository-location variables (`GIT_DIR`, `GIT_WORK_TREE`,
-`GIT_INDEX_FILE`, `GIT_COMMON_DIR`, `GIT_OBJECT_DIRECTORY`) removed, and only after the caller's git-metadata check
-reports the metadata unchanged. The empty hooks path is a fresh temporary directory, so no hook the worker writes can
-be found. Before the status it reads the local configuration's filter drivers and passes
+`GitWorkTreeStatus` runs `git -c core.fsmonitor=false -c core.hooksPath=<one empty directory of the daemon> -c diff.external=
+--no-optional-locks status --ignore-submodules=all --porcelain --untracked-files=all`, with an environment built from an
+allowlist: the global and system git configuration are emptied, `GIT_OPTIONAL_LOCKS=0` and `GIT_ATTR_NOSYSTEM=1` are
+set, and nothing else the parent holds is inherited except the search path a scripted git needs and the Windows system
+directories, so `GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE`, `GIT_COMMON_DIR`, `GIT_OBJECT_DIRECTORY`,
+`GIT_CONFIG_COUNT`, `GIT_CONFIG_PARAMETERS` and `GIT_CEILING_DIRECTORIES` can neither redirect nor reconfigure the
+observation. The invocation runs only after the caller's git-metadata check reports the metadata unchanged. The one
+empty hooks directory is created once per daemon with `Files.createTempDirectory`, so no hook the worker writes can be
+found; a directory that cannot be created refuses the observation instead of falling back to a guessable fixed path.
+
+Before the status it reads the local configuration's filter drivers and passes
 `-c filter.<driver>.clean=cat`, `-c filter.<driver>.smudge=cat` and `-c filter.<driver>.process=` for every one, so a
 `.gitattributes` the worker writes can select a driver but the worker's program never runs (the runtime's passthrough
-does); a configuration it cannot read refuses the observation. A refused metadata
-check or a failed git answers no observation, never an invented one. `FileChangeObserver.forWorker` builds the
-observation for a worker whose role is not `zero_tool` and whose working directory is a git work tree; the assembly
-supplies the check and the working directory.
+does). The inventory read is bounded exactly like the status read, and three shapes it cannot neutralise are refused as
+a whole rather than neutralised partially:
+
+* a driver whose configured name carries `=`: git would parse `-c filter.x=y.clean=cat` as the key `filter.x`, so the
+  override would neutralise another driver and leave the observed one running (a real-git test shows the driver is
+  selectable);
+* a repository whose `extensions.worktreeConfig` is on: a second configuration file may define drivers the local
+  inventory does not read;
+* an inventory that cannot be read, or that exceeds the output bound: no driver is neutralised from a prefix.
+
+`--ignore-submodules=all` keeps `git status` from running a child status in a gitlink's own configuration, whose drivers
+the inventory cannot see. A refused metadata check, a refused configuration, a git that exits non-zero, overruns its
+bound or floods its output answers no observation, never an invented one; the observation then backs off for a while
+after a bound overrun and logs the dead observation once per work tree. A path the JVM cannot map answers the marker
+`unreadable` instead of throwing out of the take, and one take digests at most a bounded number of paths within a
+bounded time, so a worker cannot make one `tool_result` line pay for an unbounded tree walk.
+
+A refused metadata check or a failed git answers no observation, never an invented one. `FileChangeObserver.forWorker`
+builds the observation for a worker whose role is not `zero_tool` and whose working directory is a git work tree; the
+assembly supplies the check and the working directory.
 
 == Alternatives Considered
 
@@ -46,14 +67,16 @@ supplies the check and the working directory.
 
 == Consequences
 
-No program the worker writes into the git directory can start during an observation — including a clean filter a
-`.gitattributes` selects; the tests pin the argument list and the environment at the constructed process, a hostile
-`.git` with a `core.fsmonitor` and a hook leaves no canary, and a real repository with a configured clean filter leaves
-its canary absent. The
-invocation is only as safe as the git binary the runtime resolves: a worker that can replace the `git` on the
-runtime's `PATH` is a separate hazard, and a later change must not widen the argument list or the environment. The
-observation still runs `git` while the worker is alive, so it must stay ordered after the metadata check and must
-never hold the worker.
+No program the worker writes into the git directory can start through the surfaces the observation neutralises or
+refuses — the fsmonitor, the hooks, the local filter drivers, an external diff, and the submodule configurations it
+ignores — including a clean filter a `.gitattributes` selects; the tests pin the argument list and the allowlisted
+environment at the constructed process, a hostile `.git` with a `core.fsmonitor` and a hook leaves no canary, a real
+repository with a configured clean filter leaves its canary absent, and a real repository whose driver name carries
+`=` is refused after the test shows that git selects it. What is *not* neutralised is a program that does not go
+through git at all (the worker's own commands, which its confinement governs) and a git binary the worker replaced on
+the runtime's `PATH`; the latter is a separate hazard, and a later change must not widen the argument list or the
+environment. The observation still runs `git` while the worker is alive, so it must stay ordered after the metadata
+check and must never hold a running worker; it runs when the task is handed over (ADR 029), while the worker waits.
 
 == Source
 

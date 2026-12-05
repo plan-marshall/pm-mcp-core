@@ -138,13 +138,17 @@ class EditChurnGuardScenarioTest {
                 new FileChangeObserver(status));
     }
 
-    private void write(String line) {
+    private void append(String line) {
         try {
             Files.writeString(log, line + "\n", StandardCharsets.UTF_8, StandardOpenOption.CREATE,
                     StandardOpenOption.APPEND);
         } catch (IOException e) {
             throw new UncheckedIOException("the fixture log cannot be written", e);
         }
+    }
+
+    private void write(String line) {
+        append(line);
         pump.pump(task, generation, 1, new JobLog(log));
     }
 
@@ -193,6 +197,35 @@ class EditChurnGuardScenarioTest {
                         "the harness entries are the eight writes"),
                 () -> assertEquals(1, churn.size(), "the eight writes raise one edit_churn"),
                 () -> assertEquals(8.0, churn.getFirst().measurement(), "no write is counted twice"));
+    }
+
+    @Test
+    @DisplayName("a batched read whose harness line follows the result counts the write once")
+    void batchedHarnessLineAfterTheResultCountsOnce() {
+        append(toolResult());
+        append("{\"type\":\"file\",\"path\":\"" + path + "\"}");
+        pump.pump(task, generation, 1, new JobLog(log));
+
+        assertAll(
+                () -> assertEquals(0, fileChanges(ActivityEntry.Source.RUNTIME),
+                        "the batched write is not observed as well"),
+                () -> assertEquals(1, fileChanges(ActivityEntry.Source.HARNESS),
+                        "the harness line is the one entry"));
+    }
+
+    @Test
+    @DisplayName("a closed tail records its harness line and observes nothing after the lease")
+    void closedTailCountsOneEntry() {
+        write("{\"type\":\"unknown\"}");
+        append(toolResult());
+        append("{\"type\":\"file\",\"path\":\"" + path + "\"}");
+        pump.close(generation, new JobLog(log));
+
+        assertAll(
+                () -> assertEquals(0, fileChanges(ActivityEntry.Source.RUNTIME),
+                        "no runtime entry is appended after the lease"),
+                () -> assertEquals(1, fileChanges(ActivityEntry.Source.HARNESS),
+                        "the harness line of the tail is the one entry"));
     }
 
     @Test

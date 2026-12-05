@@ -117,6 +117,23 @@ class OffTrackDetectorTest {
                 .build();
     }
 
+    /** A row whose digest is the ledger's wire value {@code unavailable}: no git measured it. */
+    private static ChangeLedgerRecord unavailableBuild(String... failedTests) {
+        return ChangeLedgerRecord.builder()
+                .kind(ChangeLedgerRecord.Kind.BUILD)
+                .worktreeSha("unavailable")
+                .worktreeShaFailure(ChangeLedgerRecord.WorktreeShaFailure.builder()
+                        .command(List.of("git", "rev-parse", "HEAD"))
+                        .failure(ChangeLedgerRecord.WorktreeShaFailure.FailureKind.EXIT_CODE)
+                        .exitCode(1)
+                        .build())
+                .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION)
+                .outcome(ChangeLedgerRecord.Outcome.FAILED)
+                .failedTests(List.of(failedTests))
+                .recordedAt(AT)
+                .build();
+    }
+
     @Test
     @DisplayName("repeating holds at its lowered threshold and not below it")
     void repeating() {
@@ -212,6 +229,26 @@ class OffTrackDetectorTest {
                 () -> assertEquals(RoleArtifact.OffTrackSignal.FAILING_AGAIN, signals.getFirst().signal(),
                         "the firing fixture raises failing_again"),
                 () -> assertEquals(3.0, signals.getFirst().measurement(), "the measurement is three"));
+    }
+
+    @Test
+    @DisplayName("two unavailable digests never count as one digest")
+    void failingAgainTreatsUnavailableDigestsAsDistinct() {
+        var one = "src/A.java#testA";
+        var unavailable = List.of(unavailableBuild(one), unavailableBuild(one), unavailableBuild(one));
+        var mixed = List.of(build("1".repeat(64), ChangeLedgerRecord.Outcome.FAILED, null, one),
+                unavailableBuild(one),
+                build("2".repeat(64), ChangeLedgerRecord.Outcome.FAILED, null, one));
+
+        assertAll(
+                () -> assertEquals(3.0, OffTrackDetector.failingAgain(unavailable),
+                        "three unavailable digests are three digests"),
+                () -> assertEquals(3.0, OffTrackDetector.failingAgain(mixed),
+                        "an unavailable digest differs from a real one"),
+                () -> assertFalse(OffTrackDetector.sameDigest("unavailable", "unavailable"),
+                        "an unavailable digest never equals another"),
+                () -> assertFalse(OffTrackDetector.sameDigest("unavailable", "1".repeat(64)),
+                        "an unavailable digest is no real digest"));
     }
 
     @Test

@@ -1361,6 +1361,20 @@ public final class RuntimeLogMessages {
                 .identifier(159)
                 .template("The file-change observation could not run git, no observation was taken: %s")
                 .build();
+
+        /**
+         * Logged once per observation when the file-change observation is dead for an attempt: the git metadata check
+         * refused, git exited non-zero, answered outside its bound or produced more output than the observation admits.
+         * A refused take no longer disables the attempt, so the next take retries; naming it once keeps a dead
+         * observation visible without a line per {@code tool_result}.
+         * <p>
+         * The component is {@code GitWorkTreeStatus}.
+         */
+        public static final LogRecord OBSERVATION_UNAVAILABLE = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(160)
+                .template("The file-change observation is unavailable for '%s', no observation was taken: %s")
+                .build();
     }
 
     /** ERROR level messages. */

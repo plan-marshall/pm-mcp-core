@@ -23,6 +23,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.profile.CanonicalJson;
@@ -85,6 +86,8 @@ public final class WorkerSupervisor implements GradingWorkers {
     private final SupervisorEnvironment environment;
     private final Object startLock = new Object();
     private final Map<String, WorkerGeneration> generations = new LinkedHashMap<>();
+    private volatile Consumer<WorkerGeneration> observationBegin = _ -> {
+    };
     private boolean admitting = true;
 
     /**
@@ -304,6 +307,27 @@ public final class WorkerSupervisor implements GradingWorkers {
     /** @return the environment this supervisor was built with */
     public SupervisorEnvironment environment() {
         return environment;
+    }
+
+    /**
+     * Registers the action that takes the observation's baseline when a task is handed to a worker. The assembly wires
+     * it to the {@link WorkerActivityPump} of the generation, so a write the worker makes before its first output line
+     * is observed instead of being folded into the baseline. One action serves the supervisor; a later registration
+     * replaces it.
+     *
+     * @param action the action, called with the generation that was handed a task
+     */
+    public void onTaskOffered(Consumer<WorkerGeneration> action) {
+        observationBegin = Objects.requireNonNull(action, "action");
+    }
+
+    /**
+     * Tells the registered action that the generation was handed a task.
+     *
+     * @param generation the generation that now leases the task
+     */
+    public void taskOffered(WorkerGeneration generation) {
+        observationBegin.accept(generation);
     }
 
     /**
