@@ -72,8 +72,9 @@ public final class UsageTurns {
                 continue;
             }
             var current = pointers.read(line);
-            own.add(accumulation == Accumulation.RUNNING_TOTAL && previous != null && highest != null
-                    ? increase(current, previous, highest) : current);
+            // highest is assigned with previous below, so a line that has a previous line has a highest value too
+            own.add(accumulation == Accumulation.RUNNING_TOTAL && previous != null
+                    ? increase(current, previous, Objects.requireNonNull(highest, "highest")) : current);
             highest = highest == null ? current : highest(current, highest);
             previous = current;
         }
