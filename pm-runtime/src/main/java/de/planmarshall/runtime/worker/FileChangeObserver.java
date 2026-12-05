@@ -175,14 +175,26 @@ public final class FileChangeObserver {
         }
         // A path whose git status row disappeared may still be present with unchanged content (the change was
         // committed). Ask the worktree for its digest before it counts as a removal; a real deletion digests empty.
-        // These digests share the take's budget. A digest the budget skips leaves the skipped marker, so a row that
-        // vanished over the cap (a commit or a deletion) is not read as a change: a deletion beyond the cap is left to
-        // a take that digests it, which the class documents as the cap's limit.
+        // These digests share the take's budget. A digest the budget skips leaves the skipped marker, so a status row
+        // that vanished over the cap (a commit or a deletion) is not read as a change.
         for (var path : previous.keySet()) {
             if (!current.containsKey(path)) {
                 current.put(path, budget.digest(status, path));
             }
         }
+        var changed = changedPaths(previous, current);
+        changed.removeAll(harnessReported);
+        pending = current;
+        owed = List.copyOf(changed);
+        return List.copyOf(changed);
+    }
+
+    /**
+     * @param previous the take the comparison starts from
+     * @param current  the take it compares with
+     * @return the paths whose presence or digest differs, with a path either take skipped compared by presence only
+     */
+    private static Set<String> changedPaths(Map<String, String> previous, Map<String, String> current) {
         var changed = new TreeSet<String>();
         var paths = new TreeSet<>(previous.keySet());
         paths.addAll(current.keySet());
@@ -194,23 +206,16 @@ public final class FileChangeObserver {
                 if (before == null) {
                     changed.add(path);
                 }
-                continue;
-            }
-            if (isSkipped(before)) {
+            } else if (isSkipped(before)) {
                 // The path was over the cap last time: a deletion is reported once a take measures it as absent.
                 if (WorkTreeDigest.ABSENT.equals(after)) {
                     changed.add(path);
                 }
-                continue;
-            }
-            if (!Objects.equals(before, after)) {
+            } else if (!Objects.equals(before, after)) {
                 changed.add(path);
             }
         }
-        changed.removeAll(harnessReported);
-        pending = current;
-        owed = List.copyOf(changed);
-        return List.copyOf(changed);
+        return changed;
     }
 
     /**

@@ -454,16 +454,12 @@ final class GitWorkTreeStatus implements WorkTreeStatus {
             return null;
         }
         for (var directory : searchPath.split(File.pathSeparator)) {
-            if (directory.isEmpty()) {
-                continue;
-            }
-            var base = Path.of(directory);
-            if (!base.isAbsolute()) {
-                continue;
-            }
-            var candidate = base.resolve(program);
-            if (Files.isRegularFile(candidate) && Files.isExecutable(candidate)) {
-                return candidate.toAbsolutePath().normalize().toString();
+            var base = directory.isEmpty() ? null : Path.of(directory);
+            if (base != null && base.isAbsolute()) {
+                var candidate = base.resolve(program);
+                if (Files.isRegularFile(candidate) && Files.isExecutable(candidate)) {
+                    return candidate.toAbsolutePath().normalize().toString();
+                }
             }
         }
         return null;

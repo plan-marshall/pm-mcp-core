@@ -264,33 +264,10 @@ public final class WorkerActivityPump {
         var index = 0;
         for (var line : lines.lines()) {
             index++;
-            if (index <= batchSkipped) {
-                // A line of this batch the failed pass already appended: a retry resumes after it instead of appending
-                // the batch's committed entries again. Its observation, if that was the step which threw, runs now.
-                if (index == batchObserved) {
-                    appended += observe(queueTaskId, generationId);
-                    batchObserved = 0;
-                }
-                continue;
-            }
-            if (appendModelChange(queueTaskId, generationId, attempt, line, closed)) {
-                appended++;
-            }
-            var mapped = mapper.map(line);
-            if (mapped.isEmpty()) {
-                unmapped++;
-                batchSkipped = index;
-                continue;
-            }
-            if (closed) {
-                recorder.appendClosed(queueTaskId, attempt, builder(mapped.get()));
-            } else {
-                recorder.append(queueTaskId, generationId, builder(mapped.get()));
-            }
-            appended++;
-            batchSkipped = index;
-            if (!closed && mapped.get().kind() == ActivityEntry.Kind.TOOL_RESULT) {
-                batchObserved = index;
+            if (index > batchSkipped) {
+                appended += appendLine(queueTaskId, generationId, attempt, line, closed, index);
+            } else if (index == batchObserved) {
+                // The failed pass committed this line's entry and threw while observing it: the observation runs now.
                 appended += observe(queueTaskId, generationId);
                 batchObserved = 0;
             }
@@ -299,6 +276,39 @@ public final class WorkerActivityPump {
         batchOffset = -1;
         batchSkipped = 0;
         batchObserved = 0;
+        return appended;
+    }
+
+    /**
+     * Appends one line of the batch and its observation, and records how much of the batch is committed so a retry
+     * resumes after it.
+     *
+     * @return the number of entries appended
+     */
+    private int appendLine(String queueTaskId, String generationId, int attempt, String line, boolean closed,
+            int index) {
+        var appended = 0;
+        if (appendModelChange(queueTaskId, generationId, attempt, line, closed)) {
+            appended++;
+        }
+        var mapped = mapper.map(line);
+        if (mapped.isEmpty()) {
+            unmapped++;
+            batchSkipped = index;
+            return appended;
+        }
+        if (closed) {
+            recorder.appendClosed(queueTaskId, attempt, builder(mapped.get()));
+        } else {
+            recorder.append(queueTaskId, generationId, builder(mapped.get()));
+        }
+        appended++;
+        batchSkipped = index;
+        if (!closed && mapped.get().kind() == ActivityEntry.Kind.TOOL_RESULT) {
+            batchObserved = index;
+            appended += observe(queueTaskId, generationId);
+            batchObserved = 0;
+        }
         return appended;
     }
 
