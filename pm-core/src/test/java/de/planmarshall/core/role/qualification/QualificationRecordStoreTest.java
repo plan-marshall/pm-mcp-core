@@ -39,6 +39,7 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 @DisplayName("Qualification record store")
 class QualificationRecordStoreTest {
 
+    // static: only written into the judge record and read back from the store unchanged
     private static final String DIGEST = "%064x".formatted(Generators.longs().next());
 
     @TempDir

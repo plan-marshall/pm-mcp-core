@@ -185,7 +185,7 @@ class QualificationCheckTest {
         var check = check(QualificationFixtures.bothTopics());
 
         var staleDigest = check.check(QualificationFixtures.ROLE, qualification,
-                "%064x".formatted(Generators.longs().next()), QualificationFixtures.CORPUS_REVISION, RoleForm.FRESH);
+                otherDigest(QualificationFixtures.DIGEST), QualificationFixtures.CORPUS_REVISION, RoleForm.FRESH);
         var staleCorpus = check.check(QualificationFixtures.ROLE, qualification, QualificationFixtures.DIGEST,
                 QualificationFixtures.CORPUS_REVISION + "-stale", RoleForm.FRESH);
 
@@ -413,5 +413,10 @@ class QualificationCheckTest {
 
     private static List<Code> codes(QualificationCheck.Verdict verdict) {
         return verdict.reasons().stream().map(QualificationCheck.Reason::code).toList();
+    }
+
+    /** @return a 64-hex digest that differs from the given one in its first character */
+    private static String otherDigest(String digest) {
+        return (digest.charAt(0) == '0' ? '1' : '0') + digest.substring(1);
     }
 }

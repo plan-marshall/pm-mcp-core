@@ -59,7 +59,9 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 @DisplayName("Workflow status store")
 class WorkflowStatusStoreTest {
 
+    // static: only the directory name; every expected path is derived from this same value.
     private static final String PROJECT = "project-" + CoreGenerators.lowerCaseWords(3, 12).next();
+    // static: only the directory name; every expected path is derived from this same value.
     private static final String PLAN = "plan-" + CoreGenerators.lowerCaseWords(3, 12).next();
     // Layout contract: the status file below the metadata directory of a plan.
     private static final String STATUS = "mcp/status.json";

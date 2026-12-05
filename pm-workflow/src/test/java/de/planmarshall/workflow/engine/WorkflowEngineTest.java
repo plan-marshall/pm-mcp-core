@@ -121,6 +121,7 @@ class WorkflowEngineTest {
 
     private final EngineFixtures fixtures = new EngineFixtures();
 
+    // static: the same project id is stubbed into the mock expectation and returned by the port
     private static final String PROJECT = "project-" + Generators.letterStrings(3, 12).next();
 
     @Test

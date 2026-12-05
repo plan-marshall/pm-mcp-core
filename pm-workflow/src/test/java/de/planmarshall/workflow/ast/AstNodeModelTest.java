@@ -50,6 +50,7 @@ import org.jspecify.annotations.Nullable;
 @DisplayName("Node model of the tree")
 class AstNodeModelTest {
 
+    // static: any location is accepted and the records only carry it, so no assertion reads it
     private static final SourceLocation LOCATION = WorkflowGenerators.sourceLocations().next();
 
     private static final AtomicInteger UNIQUE = new AtomicInteger();
@@ -328,7 +329,9 @@ class AstNodeModelTest {
     @DisplayName("Invariants")
     class Invariants {
 
+        // static: the 0..100 range keeps LOW below HIGH's 101..200, so the pair is always valid
         private static final Integer LOW = Generators.integers(0, 100).next();
+        // static: drawn at least 101, HIGH stays above LOW, and the records only carry both
         private static final Integer HIGH = Generators.integers(101, 200).next();
         private static final @Nullable Integer NONE = null;
 

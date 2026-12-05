@@ -42,8 +42,11 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 @DisplayName("Shipped harness profiles")
 class ShippedProfilesTest {
 
+    // static: an arbitrary jar file name in a temp directory, never asserted
     private static final String JAR = Generators.letterStrings(3, 10).next() + ".jar";
+    // static: the literal 'profiles/nested/' keeps the entry out of the shipped set for every draw
     private static final String NESTED = "profiles/nested/" + Generators.letterStrings(3, 10).next() + ".json";
+    // static: the literal 'elsewhere/' keeps the entry out of the shipped set for every draw
     private static final String ELSEWHERE = "elsewhere/" + Generators.letterStrings(3, 10).next() + ".json";
 
     @Test

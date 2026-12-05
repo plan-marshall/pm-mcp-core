@@ -26,7 +26,6 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -36,6 +35,7 @@ import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.store.AtomicStoreFile;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.StoreRefusal;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The consent store {@code consents.json} (PM-SEC-8, Store Schemas § Consent Before Acting): the closed list of kinds,
@@ -46,16 +46,20 @@ import de.planmarshall.core.store.StoreRefusal;
 @DisplayName("Consent store")
 class ConsentStoreTest {
 
+    // static: the grant instant is read straight back from the stored entry, so no seed can change it
     private static final Instant GRANTED = Instant.ofEpochSecond(
             Generators.longs(1_600_000_000L, 1_900_000_000L).next());
-    private static final String SHA = "%064x".formatted(Generators.longs().next());
-    private static final String OTHER_SHA = "%064x".formatted(Generators.longs().next());
-    private static final String PROJECT = "p" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
-    private static final String OTHER_PROJECT = "o" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
-    private static final String ANY_PROJECT = "a" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
-    private static final String SCRIPT_BASE = Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);
+    // static: the "p" prefix keeps it apart from OTHER_PROJECT whatever the seed draws
+    private static final String PROJECT = "p" + CoreGenerators.lowerCaseWords(3, 10).next();
+    // static: the "o" prefix keeps it apart from PROJECT whatever the seed draws
+    private static final String OTHER_PROJECT = "o" + CoreGenerators.lowerCaseWords(3, 10).next();
+    // static: only passed to a machine kind, which ignores the project, so its value never matters
+    private static final String ANY_PROJECT = "a" + CoreGenerators.lowerCaseWords(3, 10).next();
+    // static: an arbitrary base; SCRIPT and OTHER_SCRIPT derive from it and differ by their suffix
+    private static final String SCRIPT_BASE = CoreGenerators.lowerCaseWords(3, 8).next();
     private static final String SCRIPT = "scripts/" + SCRIPT_BASE + ".sh";
     private static final String OTHER_SCRIPT = "scripts/" + SCRIPT_BASE + "-other.sh";
+    // static: a valid dev-<hex> device echoed by the stored consent, its grammar holds for every seed
     private static final String DEVICE = "dev-"
             + "%012x".formatted(Generators.longs(0L, 0xFFFF_FFFF_FFFFL).next());
 
@@ -66,12 +70,21 @@ class ConsentStoreTest {
     private TestLocks locks;
     private final List<AuditEvent> events = new ArrayList<>();
     private ConsentStore store;
+    private String sha;
+    private String otherSha;
 
     @BeforeEach
     void createStore() {
         locks = new TestLocks();
         store = new ConsentStore(ConsentStore.file(base), locks, events::add);
         file = base.resolve("consents.json");
+    }
+
+    @BeforeEach
+    void drawDigests() {
+        var seed = Generators.longs().next();
+        sha = "%064x".formatted(seed);
+        otherSha = "%064x".formatted(seed + 1L);
     }
 
     private static Consent machine(ConsentKind kind) {
@@ -145,7 +158,7 @@ class ConsentStoreTest {
     @Test
     @DisplayName("run_checkout_scripts is remembered per script digest, and asks again for a changed one")
     void checkoutScripts() {
-        var granted = new ConsentScript(SCRIPT, SHA);
+        var granted = new ConsentScript(SCRIPT, sha);
         store.grant(Consent.checkoutScripts(PROJECT, List.of(granted), GRANTED, Consent.Channel.WEB,
                 DEVICE), 0L);
 
@@ -154,9 +167,9 @@ class ConsentStoreTest {
                 () -> assertTrue(read.isRemembered(ConsentKind.RUN_CHECKOUT_SCRIPTS, PROJECT,
                         List.of(granted)), "the granted script digest runs"),
                 () -> assertFalse(read.isRemembered(ConsentKind.RUN_CHECKOUT_SCRIPTS, PROJECT,
-                        List.of(new ConsentScript(SCRIPT, OTHER_SHA))), "a changed digest asks again"),
+                        List.of(new ConsentScript(SCRIPT, otherSha))), "a changed digest asks again"),
                 () -> assertFalse(read.isRemembered(ConsentKind.RUN_CHECKOUT_SCRIPTS, PROJECT,
-                        List.of(new ConsentScript(OTHER_SCRIPT, SHA))), "another script asks again"));
+                        List.of(new ConsentScript(OTHER_SCRIPT, sha))), "another script asks again"));
     }
 
     @Test

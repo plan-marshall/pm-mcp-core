@@ -117,20 +117,25 @@ class WorkflowStatusCodecTest {
             + "\"retry_counters\":{},\"commit_attempt_caps\":null,\"active_jobs\":{},\"active_job\":null,\"active_tasks\":{},"
             + "\"pending_condition\":null,\"updated_at\":\"2026-10-12T10:04:00Z\"}";
 
+    // static: only the source of the derived request ids, which are compared with themselves.
     private static final int REQUEST_NUMBER = Generators.integers(1, 99_000).next();
     static final String REQUEST_ID = "WR-" + REQUEST_NUMBER;
     static final String SECOND_REQUEST_ID = "WR-" + (REQUEST_NUMBER + 1);
+    // static: only the source of the derived waiver ids, which are compared with themselves.
     private static final int WAIVER_NUMBER = Generators.integers(1, 99_000).next();
     private static final String WAIVED_ID = "W-" + WAIVER_NUMBER;
     private static final String RAISED_ID = "W-" + (WAIVER_NUMBER + 1);
     private static final String RATIONALE = text(3);
     private static final String DECLINE_REASON = text(2);
     private static final String DEVICE = WaiverRecordCodecTest.deviceId();
+    // static: an arbitrary evidence uri, only written and read back by the fixtures.
     private static final String EVIDENCE_URI = "pm://plan/" + CoreGenerators.lowerCaseWords(3, 12).next()
             + "/evidence/EV-"
             + Generators.integers(1, 999).next();
+    // static: an arbitrary comment ref, only written and read back by the fixtures.
     private static final String PR_COMMENT_REF = "IC_" + Generators.letterStrings(4, 12).next();
     private static final Instant REQUESTED_AT = instant();
+    // static: an arbitrary offset after REQUESTED_AT, so the answer follows the request by construction.
     private static final Instant ANSWERED_AT = REQUESTED_AT.plusSeconds(Generators.integers(1, 86_400).next());
 
     static byte[] bytes(String document) {
