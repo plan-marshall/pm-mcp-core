@@ -54,10 +54,8 @@ after a bound overrun and logs the dead observation once per work tree. A path t
 `unreadable` instead of throwing out of the take, and one take digests at most a bounded number of paths within a
 bounded time, so a worker cannot make one `tool_result` line pay for an unbounded tree walk.
 
-A refused metadata check or a failed git answers no observation, never an invented one. `FileChangeObserver.forWorker`
-builds the observation for a worker whose role is not `zero_tool` and whose working directory is a git work tree; the
-assembly supplies the check and the working directory.
-
+`FileChangeObserver.forWorker` builds the observation for a worker whose role is not `zero_tool` and whose working
+directory is a git work tree; the assembly supplies the check and the working directory.
 == Alternatives Considered
 
 * Observe only where `git_metadata` is enforced: it would leave every tree without a read-only mount unobserved, which

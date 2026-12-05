@@ -127,7 +127,8 @@ public final class ActivityRecorder {
     }
 
     /**
-     * Appends the attempt's end, or answers the end the journal already holds for the attempt.
+     * Appends the attempt's end, or answers the end the journal already holds for the attempt when it names the same
+     * end.
      * <p>
      * The journal commits the line inside its lock transaction and its close can still throw after that write, so a
      * caller that retried on the throw must not append a second end. The committed entry is the authority: the retry
@@ -136,9 +137,10 @@ public final class ActivityRecorder {
      *
      * @param queueTaskId  the task
      * @param generationId the worker's generation
+     * @param end          the end this call writes
      * @param builder      the end entry, without its sequence, attempt and instant
      * @param onWritten    receives the entry as the journal wrote it
-     * @return the attempt's one end entry
+     * @return the attempt's end entry for that end
      * @throws TaskNotOpenException if the task's facts cannot be read
      */
     ActivityEntry appendEnd(String queueTaskId, String generationId, String end,
@@ -152,12 +154,14 @@ public final class ActivityRecorder {
     }
 
     /**
-     * Appends the end of an attempt whose task closed, or answers the end the journal already holds for the attempt.
+     * Appends the end of an attempt whose task closed, or answers the end the journal already holds for the attempt
+     * when it names the same end.
      *
      * @param queueTaskId the task
      * @param attempt     the attempt the entry belongs to
+     * @param end         the end this call writes
      * @param builder     the end entry, without its sequence, attempt and instant
-     * @return the attempt's one end entry
+     * @return the attempt's end entry for that end
      */
     ActivityEntry appendClosedEnd(String queueTaskId, int attempt, String end,
             ActivityEntry.ActivityEntryBuilder builder) {

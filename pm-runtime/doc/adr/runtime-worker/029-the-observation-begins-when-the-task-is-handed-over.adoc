@@ -31,14 +31,18 @@ and opens the generation's pump through `WorkerActivityPump.begin`, which closes
 starts the model watch over and takes the observation's baseline *before* the worker can write. `begin` reads no log
 line: the next `pump` reads the lines the worker wrote after the hand-over and compares them with that baseline.
 
-The pass also begins an observation in its own step for a generation that leases a task and has no active pump, so a
-task handed over before the pass was registered (or by another path) still gets its baseline before its lines are read.
-`pump` keeps its own take for the first pass of a task that reached it without a `begin` call, so the observation is
-never absent.
+The pass also begins an observation in its own step for every generation that leases a task, so a task handed over
+before the pass was registered (or by another path) still gets its baseline before its lines are read. `pump` keeps its
+own take for the first pass of a task that reached it without a `begin` call, so the observation is never absent.
 
 The baseline is a `git status` run, bounded like every other observation read (ADR 028). The supervisor calls it from
 the offer path while the worker is waiting for its task, not while it runs; the cost is a bounded delay before the task
 answer, and it is the price the operator chose over a documented blind window.
+
+**Limit.** `begin` answers `false` when the previous attempt's tail cannot be read yet, and the offer is still answered:
+the pass then retries `begin` on its next step, before it reads the log. The writes between the offer and that succeeding
+retry are folded into the baseline the retry takes, so the guarantee is "the baseline precedes every line the pass
+reads", not "no write is ever missed" on that edge.
 
 == Alternatives Considered
 
@@ -60,7 +64,8 @@ the earlier baseline, because the supervisor drives it through the pass.
 
 The offer is a supervisor call, so the baseline is taken while the calls' monitor is held: a repository whose `git`
 runs into the observation's bound delays that monitor for the bound, and the observation backs off afterwards. The
-normal case is one fast `git status`; the cost is stated here rather than hidden.
+pass's own step takes the same baseline under its own monitor, so with several generations it can be delayed by one
+such bound each. The normal case is one fast `git status`; the cost is stated here rather than hidden.
 
 == Source
 

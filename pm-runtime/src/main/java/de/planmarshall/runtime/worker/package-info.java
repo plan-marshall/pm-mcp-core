@@ -19,9 +19,9 @@
  * {@link de.planmarshall.runtime.worker.SupervisorEnvironment}).
  * <p>
  * The package composes and starts through the landed contracts of {@code runtime.launch} and {@code runtime.job} — it
- * keeps no launch composition, and the only program it spawns itself is the {@code git status} of its own file-change
- * observation, a bounded and sanitised read (ADR {@code runtime-worker/028}) — and it reaches the task protocol, which
- * {@code pm-runtime}
+ * keeps no launch composition, and the only programs it spawns itself are the {@code git status} and {@code git config}
+ * reads of its own file-change observation, both bounded and sanitised (ADR {@code runtime-worker/028}) — and it reaches
+ * the task protocol, which {@code pm-runtime}
  * may not reference, through {@link de.planmarshall.runtime.worker.WorkerProtocol}, adapted by the assembly
  * {@code pm-mcp-server}. The machine model slots are reached through
  * {@link de.planmarshall.runtime.worker.ModelSlots}, whose production adapter delegates to the landed

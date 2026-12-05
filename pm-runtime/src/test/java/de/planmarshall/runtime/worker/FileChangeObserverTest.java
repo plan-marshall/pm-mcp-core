@@ -220,6 +220,38 @@ class FileChangeObserverTest {
     }
 
     @Test
+    @DisplayName("a warm worker's next attempt gets its own baseline at the hand-over")
+    void handOverSwitchTakesItsOwnBaseline(@TempDir Path base) {
+        var path = Generators.letterStrings(1, 12).next() + ".java";
+        var digests = new HashMap<String, Optional<String>>();
+        digests.put(path, Optional.of("one"));
+        var lines = new AtomicReference<Optional<List<String>>>(Optional.of(List.of(" M " + path)));
+        var journal = journal(base);
+        var firstLog = base.resolve("first.log");
+        var secondLog = base.resolve("second.log");
+        var firstTask = RuntimeGenerators.queueTaskIds().next();
+        var secondTask = RuntimeGenerators.queueTaskIds().next();
+        var generation = RuntimeGenerators.jobIds(JobId.Kind.LLM).next();
+        var pump = pump(journal, new FileChangeObserver(status(lines, digests)));
+
+        pump.begin(firstTask, generation, 1, new JobLog(firstLog));
+        pump.pump(firstTask, generation, 1, new JobLog(firstLog));
+        digests.put(path, Optional.of("two"));
+        pump.begin(secondTask, generation, 2, new JobLog(secondLog));
+        digests.put(path, Optional.of("three"));
+        append(secondLog, "{\"type\":\"tool_result\",\"size\":10,\"failed\":false}");
+        pump.pump(secondTask, generation, 2, new JobLog(secondLog));
+
+        var firstObserved = journal.entries(firstTask).stream()
+                .filter(entry -> entry.source() == ActivityEntry.Source.RUNTIME).count();
+        var secondObserved = journal.entries(secondTask).stream()
+                .filter(entry -> entry.source() == ActivityEntry.Source.RUNTIME).count();
+        assertAll(
+                () -> assertEquals(0, firstObserved, "the closing attempt observes nothing after the switch"),
+                () -> assertEquals(1, secondObserved, "the next attempt observes its write after hand-over"));
+    }
+
+    @Test
     @DisplayName("a failed first take does not disable the attempt")
     void failedFirstTakeResumesAtTheNextGoodTake() {
         var path = Generators.letterStrings(1, 12).next() + ".java";
@@ -293,6 +325,18 @@ class FileChangeObserverTest {
         assertAll(
                 () -> assertEquals(List.of(path), first, "the take owes the changed path once"),
                 () -> assertTrue(second.isEmpty(), "the committed take owes it no more"));
+    }
+
+    @Test
+    @DisplayName("a git that cannot start the filter-driver inventory is logged and observes nothing")
+    void inventoryStartFailureIsLogged(@TempDir Path base) throws Exception {
+        var worktree = Files.createDirectories(base.resolve("tree"));
+        Files.createDirectories(worktree.resolve(".git"));
+        var status = GitWorkTreeStatus.forFixture(worktree, () -> true, base.resolve("missing-git")).orElseThrow();
+
+        assertTrue(status.porcelainLines().isEmpty(), "a git that cannot start observes nothing");
+        LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
+                RuntimeLogMessages.WARN.OBSERVATION_GIT_FAILED.resolveIdentifierString());
     }
 
     @Test
@@ -750,6 +794,41 @@ class FileChangeObserverTest {
                 () -> assertTrue(selectedByRealGit, "real git runs a worktree-config driver"),
                 () -> assertTrue(status.porcelainLines().isEmpty(),
                         "the second configuration file refuses the observation"));
+    }
+
+    @Test
+    @DisplayName("a submodule's own clean filter is ignored, which the unsanitised control runs")
+    void submoduleDriverIsIgnored(@TempDir Path base) throws Exception {
+        var sub = Files.createDirectories(base.resolve("sub"));
+        var canary = base.resolve("submodule-canary");
+        var script = executable(base.resolve("sub-clean.sh"), "#!/bin/sh\necho ran >> " + canary + "\ncat\n");
+        run(sub, "init");
+        run(sub, "config", "filter.sub.clean", script.toString());
+        Files.writeString(sub.resolve(".gitattributes"), "*.txt filter=sub\n", StandardCharsets.UTF_8);
+        Files.writeString(sub.resolve("a.txt"), "one\n", StandardCharsets.UTF_8);
+        run(sub, "add", "-A");
+        run(sub, "-c", "user.name=pm-test", "-c", "user.email=pm-test@example.com", "commit", "-m", "init");
+        var superRepo = Files.createDirectories(base.resolve("super"));
+        run(superRepo, "init");
+        run(superRepo, "-c", "protocol.file.allow=always", "submodule", "add", "-q", sub.toString(), "mod");
+        run(superRepo, "-c", "user.name=pm-test", "-c", "user.email=pm-test@example.com",
+                "commit", "-m", "init");
+        Files.writeString(superRepo.resolve("mod").resolve("a.txt"), "two\n", StandardCharsets.UTF_8);
+        // The unsanitised control shows that git runs a gitlink's own filter in a child status; the observation
+        // ignores the submodules instead, so the worker's program never starts from that configuration.
+        var control = new ProcessBuilder("git", "status", "--porcelain").directory(superRepo.toFile()).start();
+        control.waitFor();
+        var controlRanIt = Files.exists(canary);
+        Files.deleteIfExists(canary);
+        var status = GitWorkTreeStatus.forWorkingDirectory(superRepo, () -> true).orElseThrow();
+
+        var lines = status.porcelainLines().orElseThrow();
+
+        assertAll(
+                () -> assertTrue(controlRanIt, "the unsanitised control runs the submodule filter"),
+                () -> assertFalse(Files.exists(canary), "the observation runs no submodule filter"),
+                () -> assertTrue(lines.stream().noneMatch(line -> line.endsWith("mod")),
+                        "the ignored submodule names no path"));
     }
 
     @Test

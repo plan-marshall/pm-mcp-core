@@ -177,7 +177,14 @@ public final class FileChangeObserver {
         var paths = new TreeSet<>(previous.keySet());
         paths.addAll(current.keySet());
         for (var path : paths) {
-            if (!Objects.equals(previous.get(path), current.get(path))) {
+            var before = previous.get(path);
+            var after = current.get(path);
+            // A path either take did not digest is compared by presence only: the cap's marker is no value, so it must
+            // not read as a change when it appears beside a digest.
+            if (isSkipped(before) || isSkipped(after)) {
+                continue;
+            }
+            if (!Objects.equals(before, after)) {
                 changed.add(path);
             }
         }
@@ -257,6 +264,14 @@ public final class FileChangeObserver {
             digests++;
             return status.digest(path).orElse(WorkTreeDigest.ABSENT);
         }
+    }
+
+    /**
+     * @param digest a digest as the comparison holds it
+     * @return whether the take did not digest the path, so its presence alone is compared
+     */
+    private static boolean isSkipped(@Nullable String digest) {
+        return WorkTreeDigest.SKIPPED.equals(digest);
     }
 
     /**

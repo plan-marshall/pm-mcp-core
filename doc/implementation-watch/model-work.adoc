@@ -927,12 +927,16 @@ Guard:: (file, rule_or_test) pairs:
 * `EditChurnGuardScenarioTest` — eight shell writes with no harness line raise `edit_churn`; a harness line of the same
   path dedups the runtime entry; an ignored path and a no-write attempt raise nothing; a batched read whose harness line
   follows an earlier `tool_result` counts one write once; a closed tail records its harness line and observes nothing.
-* `FileChangeObserverTest` — the hand-over takes the baseline before the first line; a failed first take resumes at the
-  next good take; an absolute harness path dedups the relative porcelain path; a retry returns only the unwritten paths;
-  a real repository with a configured clean filter leaves its canary absent; a driver name carrying `=` is refused after
-  the real-git control shows it runs; the bound, `destroyForcibly`, the output cap, the truncated-inventory refusal, the
-  non-zero config exit and the allowlisted environment are each asserted; `PM_RUNTIME-159` and `PM_RUNTIME-160` are
-  asserted.
+* `FileChangeObserverTest` — the hand-over takes the baseline before the first line (and at a warm worker's switch);
+  a failed first take resumes at the next good take; an absolute harness path dedups the relative porcelain path; a
+  retry returns only the unwritten paths; a real repository with a configured clean filter leaves its canary absent; a
+  driver name carrying `=` is refused after the real-git control shows it runs; a repository with
+  `extensions.worktreeConfig` and a worktree driver is refused after the real-git control shows it runs; a submodule's
+  own driver is ignored while the control runs it; the bound, `destroyForcibly`, the output cap, the
+  truncated-inventory refusal, the non-zero config exit and the allowlisted environment are each asserted;
+  `PM_RUNTIME-159` and `PM_RUNTIME-160` are asserted.
+* `EditChurnGuardScenarioTest` — …; a retry after the report of the observed write threw appends the write once.
+* `SupervisionPassTest` — the pass registers the hand-over and takes the baseline before it reads the log.
 * `WorkerActivityPumpTest` — the close path keeps the closing attempt's served models readable; a retry with a different
   end appends its own.
 * The compiled threshold is checked against recorded envelope tasks before the shipped roles choose an action other than

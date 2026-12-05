@@ -3792,13 +3792,16 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/OffTrackScenario
 and never one entry before it, the action recorded with its signal, its measured value and its threshold),
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/FileChangeObserverTest.java[FileChangeObserverTest]
 (the per-path comparison, the dedup against a harness `file_changed` and its normalised path spelling, the baseline at
-the hand-over and its resumption after a failed take, the retry that owes only the unwritten paths, the ignored path,
-the no-observation cases, the sanitised `git` argument list and allowlisted environment, the bound, the output cap, the
-refused inventory and a hostile `.git` whose fsmonitor leaves no canary),
+the hand-over and at a warm worker's switch, its resumption after a failed take, the retry that owes only the unwritten
+paths, the ignored path and an ignored submodule, the no-observation cases, the sanitised `git` argument list and
+allowlisted environment, the bound, the output cap, the refused inventory, a `=`-named driver, a `worktreeConfig`
+repository, and a hostile `.git` whose fsmonitor leaves no canary),
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/EditChurnGuardScenarioTest.java[EditChurnGuardScenarioTest]
 (eight shell writes of one file with no harness line raise `edit_churn`, a harness line dedups the write, a batched read
-whose harness line follows a result counts one write once, a closed tail records its harness line and observes nothing,
-an ignored path and a call that writes nothing raise nothing),
+whose harness line follows a result counts one write once, a retry after the write's report threw appends it once, a
+closed tail records its harness line and observes nothing, an ignored path and a call that writes nothing raise nothing),
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/SupervisionPassTest.java[SupervisionPassTest]
+(the pass registers the task hand-over and takes the observation's baseline before it reads the log),
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/SupervisionPassTest.java[SupervisionPassTest]
 (the scheduled pass pumping each gained line once, the `agent_started` signal ending the worker once, and the attempt's
 end appended with the reason the cause and the loss signal name),

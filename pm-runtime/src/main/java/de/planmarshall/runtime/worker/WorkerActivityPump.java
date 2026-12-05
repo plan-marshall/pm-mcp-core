@@ -200,7 +200,7 @@ public final class WorkerActivityPump {
     }
 
     /**
-     * Appends the attempt's end with the count of the lines that matched no mapping, once per attempt.
+     * Appends the attempt's end with the count of the lines that matched no mapping, once per end reason.
      * <p>
      * The pump keeps the end the journal committed before anything later in the call can throw — the report of an
      * off-track signal the end raised is such a step. A retry of a finish that threw after the commit therefore

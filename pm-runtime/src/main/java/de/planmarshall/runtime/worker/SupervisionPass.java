@@ -72,6 +72,7 @@ public final class SupervisionPass {
     private final AgentStartedDetector detector;
     private final Function<WorkerGeneration, WorkerActivityPump> pumps;
     private final Map<String, WorkerActivityPump> active = new ConcurrentHashMap<>();
+    private final Set<String> beginFailed = ConcurrentHashMap.newKeySet();
     private final Set<String> finished = new HashSet<>();
 
     /**
@@ -113,8 +114,13 @@ public final class SupervisionPass {
     public void begin(WorkerGeneration generation) {
         try {
             beginAttempt(generation);
+            beginFailed.remove(generation.generationId());
         } catch (StoreRefusal | UncheckedIOException | IllegalStateException | IllegalArgumentException failure) {
-            LOGGER.warn(failure, WARN.WORKER_ADVANCE_FAILED, generation.generationId(), failure.getMessage());
+            // One line per generation while the failure persists: the next pass retries silently, so a dead observation
+            // does not flood the log with one entry per pass.
+            if (beginFailed.add(generation.generationId())) {
+                LOGGER.warn(failure, WARN.WORKER_ADVANCE_FAILED, generation.generationId(), failure.getMessage());
+            }
         }
     }
 
