@@ -106,7 +106,8 @@ Not surface (R19): `doc/plans/README.adoc`, `doc/adr/README.adoc`, `doc/Traceabi
 
 ## Dependencies and Sequencing
 
-- Depends on: PLAN-V2-140, PLAN-V2-125, PLAN-V2-126
+- Depends on: PLAN-V2-140, PLAN-V2-268, PLAN-V2-126
+- Dependency note (2026-12-05, analyze of the landing of PLAN-V2-125): PLAN-V2-125 landed only its Deliverables 1 and 2 (#762); its Deliverables 3 to 6, the sweeps of the same test trees this plan reads, are PLAN-V2-268, so the bullet above names 268 where it named 125.
 - Dependency notes (the previous wording of the bullet above, moved here because the bullet is machine-read): PLAN-V2-140 (shipped, #403, `91a131f9`), and **runs after PLAN-V2-125 and 126** (PLAN-V2-136 is shipped, #411 `6aa55a56` and #416 `df666305`: that predecessor is met): they edit the same test trees (136 converts the hand-written doubles of `core.store`, `engine`, `scenario`, `model`, `task`, `lock`, `start`, `worker`; 125 and 126 conform the assertion messages, draws and statements of the classes this plan merges), and a merge of classes under them would conflict on every class; a class a conformance plan has just rewritten is merged once, not twice.
 - Also after PLAN-V2-101 to 105 (assertion messages: the merged `@Nested` classes carry the messages those plans give) and PLAN-V2-137 (the builder residue: the records this plan's generated check iterates).
 - Overlaps at file level are decided by the disjointness gate at emit from the Expected Surface (every plan of WS-11 touches the same test trees; the gate prompts, and the order above answers it).
