@@ -47,9 +47,10 @@ import de.planmarshall.core.role.RoleClass;
  * <p>
  * A take is bounded in the work it does: it digests at most {@value #MAX_PATHS_PER_TAKE} paths within
  * {@value #MAX_TAKE_MILLIS} milliseconds; a path beyond either bound is compared by presence only (marked
- * {@link WorkTreeDigest#SKIPPED} instead of carrying a digest), so a large tree costs no unbounded walk, a creation or
- * deletion is still observed, and a content change made while the path is over the cap is not — the cap's stated
- * limit. A path the runtime cannot read is marked {@link WorkTreeDigest#UNREADABLE} and never throws out of a take.
+ * {@link WorkTreeDigest#SKIPPED} instead of carrying a digest), so a large tree costs no unbounded walk and a path that
+ * appears beyond the cap is still observed. A content change of such a path, and a status row that vanishes beyond the
+ * cap (a commit or a deletion), is not observed while the tree is over it — the cap's stated limit. A path the runtime
+ * cannot read is marked {@link WorkTreeDigest#UNREADABLE} and never throws out of a take.
  *
  * @since 0.1
  */
@@ -169,14 +170,12 @@ public final class FileChangeObserver {
         }
         // A path whose git status row disappeared may still be present with unchanged content (the change was
         // committed). Ask the worktree for its digest before it counts as a removal; a real deletion digests empty.
-        // These digests share the take's budget: a path whose digest the budget skips stays absent from the take, so its
-        // deletion still reads as a presence change.
+        // These digests share the take's budget. A digest the budget skips leaves the skipped marker, so a row that
+        // vanished over the cap (a commit or a deletion) is not read as a change: a deletion beyond the cap is left to
+        // a take that digests it, which the class documents as the cap's limit.
         for (var path : previous.keySet()) {
             if (!current.containsKey(path)) {
-                var digest = budget.digest(status, path);
-                if (!isSkipped(digest)) {
-                    current.put(path, digest);
-                }
+                current.put(path, budget.digest(status, path));
             }
         }
         var changed = new TreeSet<String>();

@@ -308,8 +308,8 @@ class FileChangeObserverTest {
     }
 
     @Test
-    @DisplayName("a path beyond the take's cap is observed when it appears or vanishes")
-    void cappedTakeComparesPresence() {
+    @DisplayName("a path that appears beyond the take's cap is observed; a vanished row over it is not")
+    void cappedTakeObservesAPathThatAppears() {
         var porcelain = new ArrayList<String>();
         for (var index = 0; index < FileChangeObserver.MAX_PATHS_PER_TAKE + 1; index++) {
             porcelain.add(" M f" + index);
@@ -328,11 +328,12 @@ class FileChangeObserverTest {
         observer.committed();
         porcelain.remove(" M beyond");
         lines.set(Optional.of(List.copyOf(porcelain)));
-        var deleted = observer.afterToolResult();
+        var vanished = observer.afterToolResult();
 
         assertAll(
                 () -> assertTrue(created.contains("beyond"), "a path beyond the cap is seen when it appears"),
-                () -> assertTrue(deleted.contains("beyond"), "a path beyond the cap is seen when it vanishes"));
+                () -> assertFalse(vanished.contains("beyond"),
+                        "a vanished row beyond the cap is not read as a deletion"));
     }
 
     @Test
