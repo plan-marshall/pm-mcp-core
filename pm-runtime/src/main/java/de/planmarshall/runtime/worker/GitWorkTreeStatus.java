@@ -22,6 +22,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ExecutionException;
@@ -394,7 +395,7 @@ final class GitWorkTreeStatus implements WorkTreeStatus {
      * @return whether git reads it as true; an unknown spelling is refused as true (the fail-closed direction)
      */
     static boolean isGitTrue(String value) {
-        return switch (value.toLowerCase(java.util.Locale.ROOT)) {
+        return switch (value.toLowerCase(Locale.ROOT)) {
             case "false", "no", "off", "0", "" -> false;
             default -> true;
         };

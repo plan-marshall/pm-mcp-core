@@ -25,6 +25,7 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.cuioss.test.juli.LogAsserts;
 import de.cuioss.test.juli.TestLogLevel;
 import de.cuioss.test.juli.junit5.EnableTestLogger;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -824,7 +825,7 @@ class FileChangeObserverTest {
         assertAll(
                 () -> assertNull(GitWorkTreeStatus.resolveProgram("git", "relative-bin"),
                         "a relative PATH entry resolves no program"),
-                () -> assertNull(GitWorkTreeStatus.resolveProgram("git", java.io.File.pathSeparator),
+                () -> assertNull(GitWorkTreeStatus.resolveProgram("git", File.pathSeparator),
                         "an empty PATH resolves no program"),
                 () -> assertEquals(git.toAbsolutePath().normalize().toString(),
                         GitWorkTreeStatus.resolveProgram("git", bin.toString()),
