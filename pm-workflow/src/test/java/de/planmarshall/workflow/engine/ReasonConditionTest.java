@@ -314,8 +314,9 @@ class ReasonConditionTest {
             var engine = fixtures.engine(ReasonFixtures.autoUnit());
             ReasonFixtures.switchConditionKind("config_drift");
             fixtures.check.then(CheckOutcome.FAILED, CheckReason.SWITCHED_CONDITION, Map.of(factName(), factValue()));
+            var before = at(CHECK_STATE);
 
-            var thrown = assertThrows(IllegalArgumentException.class, () -> engine.advance(at(CHECK_STATE)),
+            var thrown = assertThrows(IllegalArgumentException.class, () -> engine.advance(before),
                     "a condition kind no primitive can originate is refused");
 
             assertAll(
