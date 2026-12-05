@@ -17,6 +17,7 @@ import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -315,9 +316,11 @@ class FileChangeObserverTest {
             porcelain.add(" M f" + index);
         }
         var lines = new AtomicReference<Optional<List<String>>>(Optional.of(List.copyOf(porcelain)));
+        var digests = new HashMap<String, Optional<String>>();
         WorkTreeStatus status = createNiceMock(WorkTreeStatus.class);
         expect(status.porcelainLines()).andStubAnswer(lines::get);
-        expect(status.digest(anyString())).andStubReturn(Optional.of("one"));
+        expect(status.digest(anyString())).andStubAnswer(() -> digests.computeIfAbsent(
+                (String) getCurrentArguments()[0], _ -> Optional.of("one")));
         replay(status);
         var observer = new FileChangeObserver(status);
         observer.beginAttempt();
@@ -327,13 +330,23 @@ class FileChangeObserverTest {
         var created = observer.afterToolResult();
         observer.committed();
         porcelain.remove(" M beyond");
+        digests.put("beyond", Optional.empty());
         lines.set(Optional.of(List.copyOf(porcelain)));
         var vanished = observer.afterToolResult();
+        observer.committed();
+        porcelain.clear();
+        for (var index = 0; index < 10; index++) {
+            porcelain.add(" M f" + index);
+        }
+        lines.set(Optional.of(List.copyOf(porcelain)));
+        var measurable = observer.afterToolResult();
 
         assertAll(
                 () -> assertTrue(created.contains("beyond"), "a path beyond the cap is seen when it appears"),
                 () -> assertFalse(vanished.contains("beyond"),
-                        "a vanished row beyond the cap is not read as a deletion"));
+                        "a vanished row beyond the cap is not read as a deletion"),
+                () -> assertTrue(measurable.contains("beyond"),
+                        "a deletion is reported once a take can digest it"));
     }
 
     @Test
@@ -357,6 +370,60 @@ class FileChangeObserverTest {
         var take = observer.afterToolResult();
 
         assertFalse(take.contains(tracked), "a path that becomes capped is not read as changed");
+    }
+
+    @Test
+    @DisplayName("a harness report received while a take is pending dedups the retried path")
+    void pendingTakeRemovesALaterHarnessReport() {
+        var path = Generators.letterStrings(1, 12).next() + ".java";
+        var digests = new HashMap<String, Optional<String>>();
+        digests.put(path, Optional.of("one"));
+        var lines = new AtomicReference<Optional<List<String>>>(Optional.of(List.of(" M " + path)));
+        var observer = new FileChangeObserver(status(lines, digests));
+        observer.beginAttempt();
+        digests.put(path, Optional.of("two"));
+
+        var first = observer.afterToolResult();
+        observer.harnessReported(path);
+        var retried = observer.afterToolResult();
+
+        assertAll(
+                () -> assertEquals(List.of(path), first, "the take owes the changed path first"),
+                () -> assertTrue(retried.isEmpty(), "the later harness report dedups the retried path"));
+    }
+
+    @Test
+    @DisplayName("a failed take keeps the harness reports for the next successful take")
+    void failedTakeKeepsTheHarnessReports() {
+        var path = Generators.letterStrings(1, 12).next() + ".java";
+        var digests = new HashMap<String, Optional<String>>();
+        digests.put(path, Optional.of("one"));
+        var lines = new AtomicReference<Optional<List<String>>>(Optional.of(List.of(" M " + path)));
+        var observer = new FileChangeObserver(status(lines, digests));
+        observer.beginAttempt();
+        digests.put(path, Optional.of("two"));
+        observer.harnessReported(path);
+        lines.set(Optional.empty());
+
+        var failed = observer.afterToolResult();
+        observer.committed();
+        lines.set(Optional.of(List.of(" M " + path)));
+        var recovered = observer.afterToolResult();
+
+        assertAll(
+                () -> assertTrue(failed.isEmpty(), "the failed take observes nothing"),
+                () -> assertTrue(recovered.isEmpty(), "the harness report still dedups the write"));
+    }
+
+    @Test
+    @DisplayName("a relative harness path with a parent segment meets the porcelain path")
+    void parentSegmentsAreNormalised(@TempDir Path base) {
+        var path = Generators.letterStrings(1, 12).next() + ".java";
+        var observer = new FileChangeObserver(changingDigest(path, "one", "two"), base);
+        observer.beginAttempt();
+        observer.harnessReported("nested/../" + path);
+
+        assertTrue(observer.afterToolResult().isEmpty(), "the normalised harness path dedups the write");
     }
 
     @Test
@@ -683,14 +750,22 @@ class FileChangeObserverTest {
     void floodingGitIsRefused(@TempDir Path base) throws Exception {
         var worktree = Files.createDirectories(base.resolve("tree"));
         Files.createDirectories(worktree.resolve(".git"));
+        var pidFile = base.resolve("flood-pid");
         var git = executable(base.resolve("flooding-git"), """
                 #!/bin/sh
                 if [ "$1" = "config" ]; then exit 1; fi
+                echo $$ > "%s"
                 yes a | head -c 5000000
-                """);
+                sleep 30
+                """.formatted(pidFile));
         var status = GitWorkTreeStatus.forFixture(worktree, () -> true, git).orElseThrow();
 
-        assertTrue(status.porcelainLines().isEmpty(), "a flooding git takes no observation");
+        var lines = status.porcelainLines();
+        var pid = awaitPid(pidFile);
+
+        assertAll(
+                () -> assertTrue(lines.isEmpty(), "a flooding git takes no observation"),
+                () -> assertTrue(awaitExit(pid), "the flooding git is ended at the output cap"));
         LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
                 RuntimeLogMessages.WARN.OBSERVATION_UNAVAILABLE.resolveIdentifierString());
     }
@@ -700,7 +775,12 @@ class FileChangeObserverTest {
     void configExitFailureIsLogged(@TempDir Path base) throws Exception {
         var worktree = Files.createDirectories(base.resolve("tree"));
         Files.createDirectories(worktree.resolve(".git"));
-        var git = executable(base.resolve("failing-config"), "#!/bin/sh\nexit 3\n");
+        // Only the inventory read fails: the status would succeed, so the assertion is the inventory's own refusal.
+        var git = executable(base.resolve("failing-config"), """
+                #!/bin/sh
+                if [ "$1" = "config" ]; then exit 3; fi
+                printf ' M a.txt\\n'
+                """);
         var status = GitWorkTreeStatus.forFixture(worktree, () -> true, git).orElseThrow();
 
         assertTrue(status.porcelainLines().isEmpty(), "a non-zero config read observes nothing");
@@ -709,20 +789,78 @@ class FileChangeObserverTest {
     }
 
     @Test
-    @DisplayName("a truncated filter-driver inventory refuses the observation")
+    @DisplayName("a truncated filter-driver inventory refuses the observation and ends the git")
     void truncatedInventoryIsRefused(@TempDir Path base) throws Exception {
         var worktree = Files.createDirectories(base.resolve("tree"));
         Files.createDirectories(worktree.resolve(".git"));
+        var pidFile = base.resolve("inventory-pid");
         var git = executable(base.resolve("flooding-config"), """
                 #!/bin/sh
-                if [ "$1" = "config" ]; then yes a | head -c 5000000; exit 0; fi
+                if [ "$1" = "config" ]; then
+                  echo $$ > "%s"
+                  yes a | head -c 5000000
+                  sleep 30
+                fi
                 printf ' M a.txt\\n'
-                """);
+                """.formatted(pidFile));
         var status = GitWorkTreeStatus.forFixture(worktree, () -> true, git).orElseThrow();
 
-        assertTrue(status.porcelainLines().isEmpty(), "a truncated inventory observes nothing");
+        var lines = status.porcelainLines();
+        var pid = awaitPid(pidFile);
+
+        assertAll(
+                () -> assertTrue(lines.isEmpty(), "a truncated inventory observes nothing"),
+                () -> assertTrue(awaitExit(pid), "the flooding inventory git is ended at the cap"));
         LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
                 RuntimeLogMessages.WARN.OBSERVATION_UNAVAILABLE.resolveIdentifierString());
+    }
+
+    @Test
+    @DisplayName("the git program is resolved to an absolute path, never a relative PATH entry")
+    void programResolutionIsAbsolute(@TempDir Path base) throws Exception {
+        var bin = Files.createDirectories(base.resolve("bin"));
+        var git = executable(bin.resolve("git"), "#!/bin/sh\nexit 0\n");
+
+        assertAll(
+                () -> assertNull(GitWorkTreeStatus.resolveProgram("git", "relative-bin"),
+                        "a relative PATH entry resolves no program"),
+                () -> assertNull(GitWorkTreeStatus.resolveProgram("git", java.io.File.pathSeparator),
+                        "an empty PATH resolves no program"),
+                () -> assertEquals(git.toAbsolutePath().normalize().toString(),
+                        GitWorkTreeStatus.resolveProgram("git", bin.toString()),
+                        "an absolute PATH entry resolves the absolute program"));
+    }
+
+    @Test
+    @DisplayName("every true spelling git accepts refuses the worktree configuration")
+    void gitBooleanSpellings() {
+        assertAll(
+                () -> assertTrue(GitWorkTreeStatus.isGitTrue("true"), "true is a true spelling"),
+                () -> assertTrue(GitWorkTreeStatus.isGitTrue("yes"), "yes is a true spelling"),
+                () -> assertTrue(GitWorkTreeStatus.isGitTrue("on"), "on is a true spelling"),
+                () -> assertTrue(GitWorkTreeStatus.isGitTrue("1"), "1 is a true spelling"),
+                () -> assertFalse(GitWorkTreeStatus.isGitTrue("false"), "the false spelling is not true"),
+                () -> assertFalse(GitWorkTreeStatus.isGitTrue("no"), "the no spelling is not true"),
+                () -> assertFalse(GitWorkTreeStatus.isGitTrue(""), "an empty value is not true"),
+                () -> assertTrue(GitWorkTreeStatus.isGitTrue("maybe"), "an unknown spelling fails closed"));
+    }
+
+    @Test
+    @DisplayName("the metadata is checked again after the inventory and before the status")
+    void metadataIsRecheckedBeforeTheStatus(@TempDir Path base) throws Exception {
+        var worktree = Files.createDirectories(base.resolve("tree"));
+        Files.createDirectories(worktree.resolve(".git"));
+        var porcelain = Files.writeString(base.resolve("porcelain"), " M a.txt\n");
+        var recordFile = base.resolve("args");
+        var git = fixture(base, porcelain, recordFile);
+        var checks = new AtomicInteger();
+        var status = GitWorkTreeStatus.forFixture(worktree, () -> checks.getAndIncrement() == 0, git).orElseThrow();
+
+        var lines = status.porcelainLines();
+
+        assertAll(
+                () -> assertTrue(lines.isEmpty(), "a metadata change after the inventory refuses the take"),
+                () -> assertFalse(Files.exists(recordFile), "the status is never started"));
     }
 
     @Test
@@ -814,9 +952,10 @@ class FileChangeObserverTest {
         var canary = base.resolve("worktree-canary");
         var script = executable(base.resolve("clean.sh"), "#!/bin/sh\necho ran >> " + canary + "\ncat\n");
         run(worktree, "init");
-        // The extension is what a worker needs for a second configuration file: git prints its key lowercased.
+        // The extension is what a worker needs for a second configuration file: git prints its key lowercased and
+        // accepts every true spelling, so the test uses one that is not the literal `true`.
         run(worktree, "config", "core.repositoryformatversion", "1");
-        run(worktree, "config", "extensions.worktreeConfig", "true");
+        run(worktree, "config", "extensions.worktreeConfig", "yes");
         run(worktree, "config", "--worktree", "filter.probe.clean", script.toString());
         Files.writeString(worktree.resolve(".gitattributes"), "*.txt filter=probe\n", StandardCharsets.UTF_8);
         Files.writeString(worktree.resolve("a.txt"), "one\n", StandardCharsets.UTF_8);

@@ -257,8 +257,12 @@ class EditChurnGuardScenarioTest {
                 () -> pump.pump(task, generation, 1, retryLog), "the eighth write's report fails");
         pump.pump(task, generation, 1, retryLog);
 
-        assertEquals(8, fileChanges(ActivityEntry.Source.RUNTIME),
-                "the retried observation appends the write once");
+        assertAll(
+                () -> assertEquals(8, fileChanges(ActivityEntry.Source.RUNTIME),
+                        "the retried observation appends the write once"),
+                () -> assertEquals(1, journal.entries(task).stream()
+                                .filter(entry -> entry.kind() == ActivityEntry.Kind.TOOL_RESULT).count(),
+                        "the committed tool result is not appended again"));
     }
 
     @Test

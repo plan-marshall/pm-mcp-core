@@ -12,7 +12,6 @@ package de.planmarshall.runtime.worker;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -149,8 +148,14 @@ public final class FileChangeObserver {
      */
     List<String> afterToolResult() {
         if (pending != null) {
-            // A take is in progress: the retry owes the paths whose entries are not yet in the journal, which may be
-            // none. Recomputing here would re-observe a take the journal already holds.
+            // A take is in progress: the retry owes the paths whose entries are not yet in the journal. A path the
+            // harness reported since then is removed, because the harness's entry records that write. Recomputing here
+            // would re-observe a take the journal already holds.
+            if (!harnessReported.isEmpty() && !owed.isEmpty()) {
+                var rest = new ArrayList<>(owed);
+                rest.removeAll(harnessReported);
+                owed = List.copyOf(rest);
+            }
             return List.copyOf(owed);
         }
         var budget = new Budget();
@@ -184,10 +189,16 @@ public final class FileChangeObserver {
         for (var path : paths) {
             var before = previous.get(path);
             var after = current.get(path);
-            if (isSkipped(before) || isSkipped(after)) {
-                // One side did not digest the path: only its presence is compared. A content change made while a path
-                // is over the take's cap is not observed, which the class documents as the cap's limit.
-                if ((before == null) != (after == null)) {
+            if (isSkipped(after)) {
+                // A path the take did not digest: its appearance is a change, a content change under the cap is not.
+                if (before == null) {
+                    changed.add(path);
+                }
+                continue;
+            }
+            if (isSkipped(before)) {
+                // The path was over the cap last time: a deletion is reported once a take measures it as absent.
+                if (WorkTreeDigest.ABSENT.equals(after)) {
                     changed.add(path);
                 }
                 continue;
@@ -223,11 +234,13 @@ public final class FileChangeObserver {
      */
     void committed() {
         if (pending != null) {
+            // Only a successful take becomes the baseline and clears the harness reports: after a failed take the batch
+            // may be read again, and its harness paths must still dedup the observation of that batch.
             baseline = pending;
+            harnessReported.clear();
         }
         pending = null;
         owed = List.of();
-        harnessReported.clear();
     }
 
     /** Forgets the attempt's baseline and pending take, so a successor attempt starts from its own first take. */
@@ -293,23 +306,19 @@ public final class FileChangeObserver {
      */
     String normalise(String path) {
         var candidate = path;
+        // On Unix a backslash is a filename character: only the platform's own relative prefix is stripped.
+        while (candidate.startsWith("./")
+                || (File.separatorChar == '\\' && candidate.startsWith(".\\"))) {
+            candidate = candidate.substring(2);
+        }
         if (workingDirectory != null) {
-            Path raw;
             try {
-                raw = Path.of(candidate);
-            } catch (InvalidPathException _) {
+                var raw = Path.of(candidate);
+                var absolute = raw.isAbsolute() ? raw.normalize() : workingDirectory.resolve(raw).normalize();
+                candidate = workingDirectory.relativize(absolute).toString();
+            } catch (IllegalArgumentException _) {
                 return candidate;
             }
-            if (raw.isAbsolute()) {
-                try {
-                    candidate = workingDirectory.relativize(raw.normalize()).toString();
-                } catch (IllegalArgumentException _) {
-                    return candidate;
-                }
-            }
-        }
-        while (candidate.startsWith("./") || candidate.startsWith(".\\")) {
-            candidate = candidate.substring(2);
         }
         return candidate.replace(File.separatorChar, '/');
     }

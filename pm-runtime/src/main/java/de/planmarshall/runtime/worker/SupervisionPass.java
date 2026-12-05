@@ -111,7 +111,7 @@ public final class SupervisionPass {
      *
      * @param generation the generation the task was handed to
      */
-    public void begin(WorkerGeneration generation) {
+    void begin(WorkerGeneration generation) {
         try {
             beginAttempt(generation);
             beginFailed.remove(generation.generationId());

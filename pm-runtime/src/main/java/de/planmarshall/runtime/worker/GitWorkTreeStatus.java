@@ -98,7 +98,13 @@ final class GitWorkTreeStatus implements WorkTreeStatus {
         if (!Files.exists(root.resolve(".git"))) {
             return Optional.empty();
         }
-        return Optional.of(new GitWorkTreeStatus(root, metadataTrusted, resolveProgram(GIT), GIT_BOUND));
+        var program = resolveProgram(GIT, System.getenv("PATH"));
+        if (program == null) {
+            // No absolute git on the search path: the observation refuses rather than letting the child resolve a
+            // relative PATH entry against the worker's directory.
+            return Optional.empty();
+        }
+        return Optional.of(new GitWorkTreeStatus(root, metadataTrusted, program, GIT_BOUND));
     }
 
     /**
@@ -145,6 +151,12 @@ final class GitWorkTreeStatus implements WorkTreeStatus {
         if (drivers.isEmpty()) {
             return Optional.empty();
         }
+        // The inventory is a second git read of a tree the worker can write: the metadata is checked again right before
+        // the status starts, so a configuration changed after the inventory cannot select a driver it never saw.
+        if (!metadataTrusted.getAsBoolean()) {
+            dead("the git metadata check refused after the inventory");
+            return Optional.empty();
+        }
         var builder = new ProcessBuilder(command(drivers.get(), hooks.get()))
                 .directory(workingDirectory.toFile()).redirectError(ProcessBuilder.Redirect.DISCARD);
         sanitisedEnvironment(builder);
@@ -159,6 +171,7 @@ final class GitWorkTreeStatus implements WorkTreeStatus {
         if (output.isEmpty() || output.get().length > MAX_OUTPUT_BYTES) {
             if (output.isPresent()) {
                 process.destroyForcibly();
+                backOff();
                 dead("git produced more output than the observation admits");
             }
             return Optional.empty();
@@ -278,6 +291,7 @@ final class GitWorkTreeStatus implements WorkTreeStatus {
         if (output.isEmpty() || output.get().length > MAX_OUTPUT_BYTES) {
             if (output.isPresent()) {
                 process.destroyForcibly();
+                backOff();
                 dead("the filter-driver inventory was truncated");
             }
             return Optional.empty();
@@ -310,7 +324,7 @@ final class GitWorkTreeStatus implements WorkTreeStatus {
             var key = space < 0 ? line : line.substring(0, space);
             var value = space < 0 ? "" : line.substring(space + 1);
             if (WORKTREE_EXTENSION.equalsIgnoreCase(key)) {
-                if ("true".equals(value)) {
+                if (isGitTrue(value)) {
                     dead("the repository may define drivers in a second configuration file");
                     return Optional.empty();
                 }
@@ -375,6 +389,17 @@ final class GitWorkTreeStatus implements WorkTreeStatus {
         }
     }
 
+    /**
+     * @param value a value git reads as a boolean
+     * @return whether git reads it as true; an unknown spelling is refused as true (the fail-closed direction)
+     */
+    static boolean isGitTrue(String value) {
+        return switch (value.toLowerCase(java.util.Locale.ROOT)) {
+            case "false", "no", "off", "0", "" -> false;
+            default -> true;
+        };
+    }
+
     private static Optional<String> driverName(String key) {
         var prefix = FILTER;
         var suffix = key.lastIndexOf('.');
@@ -414,25 +439,33 @@ final class GitWorkTreeStatus implements WorkTreeStatus {
     }
 
     /**
-     * @param program a git program name or path
-     * @return the absolute path of the program when it is named without a separator and resolved on the parent's
-     *         {@code PATH}; the program unchanged otherwise
+     * @param program    a git program name or path
+     * @param searchPath the {@code PATH} the parent holds
+     * @return the absolute path of the program when it is found on an absolute entry of the search path; {@code null}
+     *         when a named program has no absolute candidate, because a relative or empty {@code PATH} entry would let
+     *         the child resolve the program against the worker's own directory
      */
-    static String resolveProgram(String program) {
+    static @Nullable String resolveProgram(String program, @Nullable String searchPath) {
         if (program.indexOf('/') >= 0 || program.indexOf('\\') >= 0) {
-            return program;
+            return Path.of(program).toAbsolutePath().normalize().toString();
         }
-        var path = System.getenv("PATH");
-        if (path == null) {
-            return program;
+        if (searchPath == null) {
+            return null;
         }
-        for (var directory : path.split(File.pathSeparator)) {
-            var candidate = Path.of(directory).resolve(program);
+        for (var directory : searchPath.split(File.pathSeparator)) {
+            if (directory.isEmpty()) {
+                continue;
+            }
+            var base = Path.of(directory);
+            if (!base.isAbsolute()) {
+                continue;
+            }
+            var candidate = base.resolve(program);
             if (Files.isRegularFile(candidate) && Files.isExecutable(candidate)) {
-                return candidate.toString();
+                return candidate.toAbsolutePath().normalize().toString();
             }
         }
-        return program;
+        return null;
     }
 
     private static List<String> porcelain(String output) {

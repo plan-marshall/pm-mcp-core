@@ -44,6 +44,9 @@ public final class WorkerActivityPump {
     private int attempt;
     private long offset;
     private int unmapped;
+    private int batchSkipped;
+    private int batchObserved;
+    private long batchOffset = -1;
     private @Nullable Ended ended;
 
     /**
@@ -90,7 +93,7 @@ public final class WorkerActivityPump {
      * @param log          the worker's job log
      * @return whether the hand-over may take place: {@code false} when the previous attempt's tail cannot be read yet
      */
-    public synchronized boolean begin(String queueTaskId, String generationId, int attempt, JobLog log) {
+    synchronized boolean begin(String queueTaskId, String generationId, int attempt, JobLog log) {
         Objects.requireNonNull(queueTaskId, QUEUE_TASK_ARGUMENT);
         Objects.requireNonNull(log, "log");
         var switching = task != null && (!task.equals(queueTaskId) || this.attempt != attempt);
@@ -242,6 +245,12 @@ public final class WorkerActivityPump {
     }
 
     private int appendLines(String queueTaskId, String generationId, int attempt, JobLog.Lines lines, boolean closed) {
+        if (batchOffset != offset) {
+            // A new batch: nothing of it has been appended yet.
+            batchOffset = offset;
+            batchSkipped = 0;
+            batchObserved = 0;
+        }
         var appended = 0;
         // Register the batch's harness paths before the first take of the batch: a harness line that follows an earlier
         // tool_result of the same batch names a write the take already sees, so the runtime would append the same write
@@ -252,13 +261,25 @@ public final class WorkerActivityPump {
                 observerReported(mapped.get().path());
             }
         }
+        var index = 0;
         for (var line : lines.lines()) {
+            index++;
+            if (index <= batchSkipped) {
+                // A line of this batch the failed pass already appended: a retry resumes after it instead of appending
+                // the batch's committed entries again. Its observation, if that was the step which threw, runs now.
+                if (index == batchObserved) {
+                    appended += observe(queueTaskId, generationId);
+                    batchObserved = 0;
+                }
+                continue;
+            }
             if (appendModelChange(queueTaskId, generationId, attempt, line, closed)) {
                 appended++;
             }
             var mapped = mapper.map(line);
             if (mapped.isEmpty()) {
                 unmapped++;
+                batchSkipped = index;
                 continue;
             }
             if (closed) {
@@ -266,12 +287,18 @@ public final class WorkerActivityPump {
             } else {
                 recorder.append(queueTaskId, generationId, builder(mapped.get()));
             }
-            if (!closed && mapped.get().kind() == ActivityEntry.Kind.TOOL_RESULT) {
-                appended += observe(queueTaskId, generationId);
-            }
             appended++;
+            batchSkipped = index;
+            if (!closed && mapped.get().kind() == ActivityEntry.Kind.TOOL_RESULT) {
+                batchObserved = index;
+                appended += observe(queueTaskId, generationId);
+                batchObserved = 0;
+            }
         }
         offset = lines.nextOffset();
+        batchOffset = -1;
+        batchSkipped = 0;
+        batchObserved = 0;
         return appended;
     }
 

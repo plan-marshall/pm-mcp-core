@@ -173,26 +173,23 @@ public final class ActivityRecorder {
     }
 
     /**
-     * Reads the journal's last end entry of the attempt and compares it with the end the retry intends to write. Only
-     * an end that names the same end is that retry's, so a retry with a different end (a loss after a finished close,
-     * say) appends its own instead of silently answering the earlier one.
+     * Reads the journal's end entry of the attempt that names the end the caller intends to write. Any recorded row of
+     * that end is the retry's own, not only the last one, so a retry after an end of another reason was appended does
+     * not duplicate the end it already wrote; a retry naming an end the journal does not hold appends that one.
      *
      * @param queueTaskId the task
      * @param attempt     the attempt
      * @param end         the end the caller intends to write
-     * @return the attempt's committed end entry when it names the same end, empty otherwise
+     * @return the attempt's committed end entry for that end, empty otherwise
      */
     private Optional<ActivityEntry> committedEnd(String queueTaskId, int attempt, String end) {
-        ActivityEntry last = null;
         for (var entry : journal.entries(queueTaskId)) {
-            if (entry.kind() == ActivityEntry.Kind.ATTEMPT_END && entry.attempt() == attempt) {
-                last = entry;
+            if (entry.kind() == ActivityEntry.Kind.ATTEMPT_END && entry.attempt() == attempt
+                    && end.equals(entry.end())) {
+                return Optional.of(SecretRedactor.redact(entry));
             }
         }
-        if (last == null || !end.equals(last.end())) {
-            return Optional.empty();
-        }
-        return Optional.of(SecretRedactor.redact(last));
+        return Optional.empty();
     }
 
     /**

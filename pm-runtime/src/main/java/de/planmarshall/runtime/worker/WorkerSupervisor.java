@@ -319,7 +319,7 @@ public final class WorkerSupervisor implements GradingWorkers {
      *
      * @param action the action, called with the generation that was handed a task
      */
-    public void onTaskOffered(Consumer<WorkerGeneration> action) {
+    void onTaskOffered(Consumer<WorkerGeneration> action) {
         observationBegin.set(Objects.requireNonNull(action, "action"));
     }
 
@@ -328,7 +328,7 @@ public final class WorkerSupervisor implements GradingWorkers {
      *
      * @param generation the generation that now leases the task
      */
-    public void taskOffered(WorkerGeneration generation) {
+    void taskOffered(WorkerGeneration generation) {
         observationBegin.get().accept(generation);
     }
 
