@@ -12,10 +12,13 @@ package de.planmarshall.runtime.job;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.Inet4Address;
+import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
@@ -35,12 +38,17 @@ import de.planmarshall.core.service.AuditSink;
  * generation, that admits a tunnel only to a host and port of the harness profile's {@code headless.endpoints} and
  * refuses every other destination.
  * <p>
- * The proxy reads no content of a tunnel. Every refused destination is an activity entry of the worker and counts
- * toward an audit record {@code egress_refused} per worker generation. The proxy is the worker's only route out where
- * the platform can enforce it (the {@code pm-exec} launcher, the sandbox profile or the worker's network namespace);
- * this class enforces the destination allowlist of the tunnel and records the refusals.
+ * The proxy matches the requested host by name before it resolves anything (ASCII case-insensitive, one trailing dot
+ * removed, an IP literal compared as an address), resolves an admitted name through the {@link Resolver} seam and
+ * refuses a name whose address is not public with the reason {@link RefusalReason#ADDRESS_NOT_PUBLIC}, and opens the
+ * tunnel to exactly the address it checked. The proxy reads no content of a tunnel. Every refused destination is an
+ * activity entry of the worker and counts toward an audit record {@code egress_refused} per worker generation. The
+ * proxy is the worker's only route out where the platform can enforce it (the {@code pm-exec} launcher, the sandbox
+ * profile or the worker's network namespace); this class enforces the destination allowlist of the tunnel and records
+ * the refusals.
  * <p>
- * Specification: {@code doc/specification/job-runtime/02-confinement-and-environment.adoc} (Worker Egress Proxy).
+ * Specification: {@code doc/specification/job-runtime/02-confinement-and-environment.adoc} (Worker Egress Proxy,
+ * Name Resolution).
  *
  * @since 0.1
  */
@@ -58,27 +66,96 @@ public final class WorkerEgressProxy implements AutoCloseable {
     /** How long a client may take to send the request head. */
     private static final int REQUEST_HEAD_TIMEOUT_MILLIS = 10_000;
 
+    /** The released resolver: the platform's name lookup. */
+    private static final Resolver SYSTEM_RESOLVER = host -> List.of(InetAddress.getAllByName(host));
+
+    /** The released connector: a direct socket to the address the proxy checked. */
+    private static final TunnelConnector DIRECT_CONNECTOR = (socket, address, port) -> socket
+            .connect(new InetSocketAddress(address, port), CONNECT_TIMEOUT_MILLIS);
+
+    /**
+     * Resolves an admitted name before the proxy opens a tunnel, so that a test can hand in a recording resolver.
+     */
+    @FunctionalInterface
+    public interface Resolver {
+
+        /**
+         * Resolves a name.
+         *
+         * @param host the name to resolve
+         * @return the addresses the name points to; not empty
+         * @throws UnknownHostException if the name cannot be resolved
+         */
+        List<InetAddress> resolve(String host) throws UnknownHostException;
+    }
+
+    /**
+     * Opens the tunnel to the address the proxy checked, so that a test can observe the connected address.
+     */
+    @FunctionalInterface
+    public interface TunnelConnector {
+
+        /**
+         * Connects a socket to the checked address.
+         *
+         * @param socket  the socket to connect
+         * @param address the address the proxy checked
+         * @param port    the requested port
+         * @throws IOException if the connection fails
+         */
+        void connect(Socket socket, InetAddress address, int port) throws IOException;
+    }
+
+    /** The closed reason a destination is refused, by its wire name in the {@code egress_refused} record. */
+    public enum RefusalReason {
+
+        /** The requested destination is no {@code host:port} or no endpoint of the profile. */
+        DESTINATION_NOT_ADMITTED(AuditEvent.REASON_DESTINATION_NOT_ADMITTED),
+
+        /** The requested destination resolves to an address that is not public. */
+        ADDRESS_NOT_PUBLIC(AuditEvent.REASON_ADDRESS_NOT_PUBLIC),
+
+        /** The name of the requested destination cannot be resolved. */
+        NAME_UNRESOLVABLE(AuditEvent.REASON_NAME_UNRESOLVABLE);
+
+        private final String wireName;
+
+        RefusalReason(String wireName) {
+            this.wireName = wireName;
+        }
+
+        /** @return the wire name of the reason in the {@code egress_refused} record */
+        public String wireName() {
+            return wireName;
+        }
+    }
+
     private final String generationId;
     private final Set<String> endpoints;
+    private final List<Endpoint> admitted;
     private final Consumer<String> activity;
     private final AuditSink audit;
+    private final Resolver resolver;
+    private final TunnelConnector connector;
     private final ServerSocket server;
     private final Set<Socket> open = ConcurrentHashMap.newKeySet();
     private final AtomicLong refused = new AtomicLong();
     private volatile boolean closed;
 
     private WorkerEgressProxy(String generationId, List<String> endpoints, Consumer<String> activity, AuditSink audit,
-            ServerSocket server) {
+            Resolver resolver, TunnelConnector connector, ServerSocket server) {
         this.generationId = generationId;
-        this.endpoints = endpoints.stream().map(endpoint -> endpoint.toLowerCase(Locale.ROOT))
-                .collect(Collectors.toUnmodifiableSet());
+        this.endpoints = endpoints.stream().map(WorkerEgressProxy::endpointText).collect(Collectors.toUnmodifiableSet());
+        this.admitted = endpoints.stream().map(Endpoint::parse).flatMap(Optional::stream).toList();
         this.activity = activity;
         this.audit = audit;
+        this.resolver = resolver;
+        this.connector = connector;
         this.server = server;
     }
 
     /**
-     * Starts a proxy on a loopback port of the machine.
+     * Starts a proxy on a loopback port of the machine, resolving and connecting through the platform.
      *
      * @param generationId the worker generation the proxy serves
      * @param endpoints    the {@code host:port} destinations the proxy admits; not empty
@@ -91,10 +168,31 @@ public final class WorkerEgressProxy implements AutoCloseable {
      */
     public static WorkerEgressProxy start(String generationId, List<String> endpoints, Consumer<String> activity,
             AuditSink audit) throws IOException {
+        return start(generationId, endpoints, activity, audit, SYSTEM_RESOLVER, DIRECT_CONNECTOR);
+    }
+
+    /**
+     * Starts a proxy on a loopback port of the machine with the given name resolver and tunnel connector.
+     *
+     * @param generationId the worker generation the proxy serves
+     * @param endpoints    the {@code host:port} destinations the proxy admits; not empty
+     * @param activity     where a refused destination is recorded as an activity entry of the worker
+     * @param audit        where the {@code egress_refused} records are handed over
+     * @param resolver     the resolver of an admitted name
+     * @param connector    the connector of the checked address
+     * @return the started proxy
+     * @throws IOException              if the loopback port cannot be bound
+     * @throws IllegalArgumentException if the generation id is empty or no endpoint is given
+     * @throws NullPointerException     if an argument is {@code null}
+     */
+    public static WorkerEgressProxy start(String generationId, List<String> endpoints, Consumer<String> activity,
+            AuditSink audit, Resolver resolver, TunnelConnector connector) throws IOException {
         Objects.requireNonNull(generationId, "generationId");
         Objects.requireNonNull(endpoints, "endpoints");
         Objects.requireNonNull(activity, "activity");
         Objects.requireNonNull(audit, "audit");
+        Objects.requireNonNull(resolver, "resolver");
+        Objects.requireNonNull(connector, "connector");
         if (generationId.isEmpty()) {
             throw new IllegalArgumentException("A proxy serves a generation");
         }
@@ -102,7 +200,7 @@ public final class WorkerEgressProxy implements AutoCloseable {
             throw new IllegalArgumentException("A proxy admits at least one endpoint");
         }
         var server = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"));
-        var proxy = new WorkerEgressProxy(generationId, endpoints, activity, audit, server);
+        var proxy = new WorkerEgressProxy(generationId, endpoints, activity, audit, resolver, connector, server);
         Thread.startVirtualThread(proxy::accept);
         return proxy;
     }
@@ -155,14 +253,24 @@ public final class WorkerEgressProxy implements AutoCloseable {
                 respond(client.getOutputStream(), "405 Method Not Allowed");
                 return;
             }
-            var destination = parts[1].toLowerCase(Locale.ROOT);
-            if (!isHostPort(destination) || !endpoints.contains(destination)) {
-                refuse(client.getOutputStream(), destination);
+            var requested = parts[1];
+            var destination = Destination.parse(requested);
+            if (destination.isEmpty()) {
+                refuse(client.getOutputStream(), requested, RefusalReason.DESTINATION_NOT_ADMITTED);
+                return;
+            }
+            if (admit(destination.get()).isEmpty()) {
+                refuse(client.getOutputStream(), requested, RefusalReason.DESTINATION_NOT_ADMITTED);
                 return;
             }
             drainHeaders(input);
             client.setSoTimeout(0);
-            tunnel(client, destination);
+            var checked = checkAddress(destination.get());
+            if (checked instanceof Refused refusal) {
+                refuse(client.getOutputStream(), requested, refusal.reason());
+                return;
+            }
+            tunnel(client, destination.get(), ((Resolved) checked).address());
         } catch (IOException _) {
             // A broken client or destination ends its tunnel only; the proxy stays up
         } finally {
@@ -170,39 +278,58 @@ public final class WorkerEgressProxy implements AutoCloseable {
         }
     }
 
-    /** @return whether the text is a host and a decimal port, the shape of an admitted endpoint */
-    private static boolean isHostPort(String text) {
-        var separator = text.lastIndexOf(':');
-        if (separator <= 0 || separator == text.length() - 1) {
-            return false;
-        }
-        var port = text.substring(separator + 1);
-        if (port.length() > 5 || port.charAt(0) == '0') {
-            return false;
-        }
-        for (var index = 0; index < port.length(); index++) {
-            if (port.charAt(index) < '0' || port.charAt(index) > '9') {
-                return false;
+    /** @return the admitted endpoint the destination names, or empty if it names none */
+    private Optional<Endpoint> admit(Destination destination) {
+        var literal = destination.literal();
+        for (var endpoint : admitted) {
+            if (endpoint.port() != destination.port()) {
+                continue;
+            }
+            if (literal != null && endpoint.literal() != null && literal.equals(endpoint.literal())) {
+                return Optional.of(endpoint);
+            }
+            if (literal == null && endpoint.literal() == null && endpoint.host().equals(destination.host())) {
+                return Optional.of(endpoint);
             }
         }
-        return Integer.parseInt(port) <= 65535;
+        return Optional.empty();
     }
 
-    private void refuse(OutputStream out, String destination) throws IOException {
+    /** @return the address the proxy checked, or the reason it refused the tunnel */
+    private Resolution checkAddress(Destination destination) {
+        var literal = destination.literal();
+        if (literal != null) {
+            return isPublic(literal) ? new Resolved(literal) : new Refused(RefusalReason.ADDRESS_NOT_PUBLIC);
+        }
+        List<InetAddress> addresses;
+        try {
+            addresses = resolver.resolve(destination.host());
+        } catch (UnknownHostException _) {
+            return new Refused(RefusalReason.NAME_UNRESOLVABLE);
+        }
+        if (addresses.isEmpty()) {
+            return new Refused(RefusalReason.NAME_UNRESOLVABLE);
+        }
+        for (var address : addresses) {
+            if (!isPublic(address)) {
+                return new Refused(RefusalReason.ADDRESS_NOT_PUBLIC);
+            }
+        }
+        return new Resolved(addresses.getFirst());
+    }
+
+    private void refuse(OutputStream out, String destination, RefusalReason reason) throws IOException {
         refused.incrementAndGet();
         activity.accept(destination);
-        audit.append(AuditEvent.egressRefused(generationId, destination));
+        audit.append(AuditEvent.egressRefused(generationId, destination, reason.wireName()));
         respond(out, "403 Forbidden");
     }
 
-    private void tunnel(Socket client, String destination) throws IOException {
-        var separator = destination.lastIndexOf(':');
-        var host = destination.substring(0, separator);
-        var port = Integer.parseInt(destination.substring(separator + 1));
+    private void tunnel(Socket client, Destination destination, InetAddress address) throws IOException {
         try (var remote = new Socket()) {
             open.add(remote);
             try {
-                remote.connect(new InetSocketAddress(host, port), CONNECT_TIMEOUT_MILLIS);
+                connector.connect(remote, address, destination.port());
                 respond(client.getOutputStream(), "200 Connection Established");
                 var up = Thread.startVirtualThread(() -> copy(client, remote));
                 copy(remote, client);
@@ -278,5 +405,229 @@ public final class WorkerEgressProxy implements AutoCloseable {
             }
         }
         open.clear();
+    }
+
+    /** @return the endpoint text in the normalized form the proxy matches: lower-case, one trailing dot removed */
+    private static String endpointText(String endpoint) {
+        return Destination.parse(endpoint).map(destination -> destination.host() + ":" + destination.port())
+                .orElseGet(() -> endpoint.toLowerCase(Locale.ROOT));
+    }
+
+    /** @return the address the text is a literal of, or {@code null} if the text is a name */
+    private static InetAddress asLiteral(String host) {
+        if (host.isEmpty()) {
+            return null;
+        }
+        var looksLikeLiteral = host.indexOf(':') >= 0 || isDottedQuad(host);
+        if (!looksLikeLiteral) {
+            return null;
+        }
+        try {
+            return InetAddress.getByName(host);
+        } catch (UnknownHostException _) {
+            return null;
+        }
+    }
+
+    /** @return whether the text is four decimal octets, the shape of an IPv4 literal */
+    private static boolean isDottedQuad(String text) {
+        var parts = text.split("\\.", -1);
+        if (parts.length != 4) {
+            return false;
+        }
+        for (var part : parts) {
+            if (part.isEmpty() || part.length() > 3) {
+                return false;
+            }
+            for (var index = 0; index < part.length(); index++) {
+                if (!Character.isDigit(part.charAt(index))) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /**
+     * @param address an address
+     * @return whether the address may carry a tunnel: neither loopback, link-local, private, carrier-grade NAT,
+     *         unspecified, multicast nor an IPv6 form that carries such an IPv4 address
+     */
+    private static boolean isPublic(InetAddress address) {
+        if (address instanceof Inet4Address inet4) {
+            return isPublicV4(inet4.getAddress());
+        }
+        if (address instanceof Inet6Address inet6) {
+            return isPublicV6(inet6.getAddress());
+        }
+        return false;
+    }
+
+    private static boolean isPublicV4(byte[] octets) {
+        var first = octets[0] & 0xff;
+        var second = octets[1] & 0xff;
+        if (first == 0 || first == 127 || first == 10) {
+            return false;
+        }
+        if (first == 172 && (second & 0xf0) == 16) {
+            return false;
+        }
+        if (first == 192 && second == 168) {
+            return false;
+        }
+        if (first == 169 && second == 254) {
+            return false;
+        }
+        if (first == 100 && (second & 0xc0) == 64) {
+            return false;
+        }
+        return (first & 0xf0) != 224 && first < 240;
+    }
+
+    private static boolean isPublicV6(byte[] octets) {
+        var embedded = embeddedV4(octets);
+        if (embedded != null) {
+            return isPublicV4(embedded);
+        }
+        var allZero = true;
+        for (var octet : octets) {
+            allZero = allZero && octet == 0;
+        }
+        if (allZero) {
+            return false;
+        }
+        if (isLoopbackV6(octets)) {
+            return false;
+        }
+        var first = octets[0] & 0xff;
+        var second = octets[1] & 0xff;
+        if (first == 0xfe && (second & 0xc0) == 0x80) {
+            return false;
+        }
+        if (first == 0xfe && (second & 0xc0) == 0xc0) {
+            return false;
+        }
+        if ((first & 0xfe) == 0xfc) {
+            return false;
+        }
+        return first != 0xff;
+    }
+
+    private static boolean isLoopbackV6(byte[] octets) {
+        for (var index = 0; index < 15; index++) {
+            if (octets[index] != 0) {
+                return false;
+            }
+        }
+        return octets[15] == 1;
+    }
+
+    /** @return the IPv4 address the IPv6 form carries, or {@code null} if it carries none */
+    private static byte[] embeddedV4(byte[] octets) {
+        if (matches(octets, 0, 0x20, 0x02)) {
+            return lastFour(octets, 2);
+        }
+        if (matches(octets, 0, 0x20, 0x01, 0x00, 0x00)) {
+            return invert(lastFour(octets, 12));
+        }
+        if (matches(octets, 0, 0x00, 0x64, 0xff, 0x9b)) {
+            if (matches(octets, 4, 0, 0, 0, 0, 0, 0, 0, 0) || matches(octets, 4, 0x00, 0x01, 0, 0, 0, 0, 0, 0)) {
+                return lastFour(octets, 12);
+            }
+        }
+        if (matches(octets, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0) && matches(octets, 10, 0xff, 0xff)) {
+            return lastFour(octets, 12);
+        }
+        if (matches(octets, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)) {
+            return lastFour(octets, 12);
+        }
+        return null;
+    }
+
+    private static boolean matches(byte[] octets, int offset, int... values) {
+        if (offset + values.length > octets.length) {
+            return false;
+        }
+        for (var index = 0; index < values.length; index++) {
+            if ((octets[offset + index] & 0xff) != values[index]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static byte[] lastFour(byte[] octets, int offset) {
+        return new byte[] { octets[offset], octets[offset + 1], octets[offset + 2], octets[offset + 3] };
+    }
+
+    private static byte[] invert(byte[] octets) {
+        var inverted = new byte[octets.length];
+        for (var index = 0; index < octets.length; index++) {
+            inverted[index] = (byte) ~octets[index];
+        }
+        return inverted;
+    }
+
+    /** A {@code host:port} destination of a {@code CONNECT} request. */
+    private record Destination(String host, int port, InetAddress literal) {
+
+        static Optional<Destination> parse(String text) {
+            var separator = text.lastIndexOf(':');
+            if (separator <= 0 || separator == text.length() - 1) {
+                return Optional.empty();
+            }
+            var portText = text.substring(separator + 1);
+            if (!isPort(portText)) {
+                return Optional.empty();
+            }
+            var host = normalizeHost(text.substring(0, separator));
+            if (host.isEmpty()) {
+                return Optional.empty();
+            }
+            return Optional.of(new Destination(host, Integer.parseInt(portText), asLiteral(host)));
+        }
+
+        private static boolean isPort(String text) {
+            if (text.length() > 5 || text.charAt(0) == '0') {
+                return false;
+            }
+            for (var index = 0; index < text.length(); index++) {
+                if (!Character.isDigit(text.charAt(index))) {
+                    return false;
+                }
+            }
+            return Integer.parseInt(text) <= 65535;
+        }
+
+        private static String normalizeHost(String host) {
+            var value = host;
+            if (value.startsWith("[") && value.endsWith("]")) {
+                value = value.substring(1, value.length() - 1);
+            }
+            value = value.toLowerCase(Locale.ROOT);
+            if (value.endsWith(".")) {
+                value = value.substring(0, value.length() - 1);
+            }
+            return value;
+        }
+    }
+
+    /** An admitted endpoint of the profile. */
+    private record Endpoint(String host, int port, InetAddress literal) {
+
+        static Optional<Endpoint> parse(String endpoint) {
+            return Destination.parse(endpoint).map(destination ->
+                    new Endpoint(destination.host(), destination.port(), destination.literal()));
+        }
+    }
+
+    /** The result of a check of the address an admitted destination reached. */
+    private sealed interface Resolution permits Resolved, Refused {
+    }
+
+    private record Resolved(InetAddress address) implements Resolution {
+    }
+
+    private record Refused(RefusalReason reason) implements Resolution {
     }
 }
