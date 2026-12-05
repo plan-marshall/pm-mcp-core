@@ -90,6 +90,18 @@ public class FakePmExec {
             exit @CODE@
             """;
 
+    /** The self-check mode of the test launcher: one result line with every check enforced. */
+    private static final String SELF_CHECK = """
+            #!/bin/sh
+            # FakePmExec: the self-check mode of the test launcher
+            if [ "$1" = "--self-check" ]; then
+              printf '%s\\n' '{"pm_exec":"self_check","checks":{"filesystem":"enforced","egress":"enforced","resolver":"enforced","seccomp":"enforced","signal":"not_applicable"}}'
+              exit 0
+            fi
+            echo "pm-exec: usage: pm-exec --self-check" >&2
+            exit 64
+            """;
+
     /**
      * How the fake launcher behaves.
      *
@@ -133,7 +145,18 @@ public class FakePmExec {
      */
     public static Path install(Path home, Mode mode) throws IOException {
         Objects.requireNonNull(mode, "mode");
-        return write(home, body(mode));
+        return write(home, HEADER + body(mode));
+    }
+
+    /**
+     * Writes a launcher whose {@code --self-check} mode answers one result line with every check enforced.
+     *
+     * @param home the temporary {@code PM_MCP_HOME}
+     * @return the home, for a {@link ConfinementSelfCheck}
+     * @throws IOException if the launcher cannot be written
+     */
+    public static Path installSelfCheck(Path home) throws IOException {
+        return write(home, SELF_CHECK);
     }
 
     /**
@@ -147,13 +170,13 @@ public class FakePmExec {
      * @throws IOException if the launcher cannot be written
      */
     public static Path installReportingPid(Path home, long reportedPid) throws IOException {
-        return write(home, body(Mode.REPORT).replace("\"$$\"", Long.toString(reportedPid)));
+        return write(home, HEADER + body(Mode.REPORT).replace("\"$$\"", Long.toString(reportedPid)));
     }
 
     private static Path write(Path home, String body) throws IOException {
         var launcher = home.resolve(PmExecLauncher.LAUNCHER);
         Files.createDirectories(launcher.getParent());
-        Files.writeString(launcher, HEADER + body);
+        Files.writeString(launcher, body);
         Files.setPosixFilePermissions(launcher, PosixFilePermissions.fromString("rwx------"));
         return home;
     }
