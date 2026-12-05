@@ -24,7 +24,11 @@ a file name) and delegates to one of the two sanitisers. It is the only entry a 
 The allow-list filter of one SVG document. It parses with the JDK's StAX reader without a DTD and without external
 entities, refuses a DOCTYPE before the reader sees it, refuses `script`, `foreignObject`, `use`, every `on*` attribute
 and every reference outside the document, drops an attribute outside the allow-list, and renders the result in the SVG
-namespace. Its element, attribute and bound lists are closed; a new entry is a decision recorded in
+namespace. The DOCTYPE scan decodes by the byte order mark (UTF-8, UTF-16) and reads a document without one as
+ISO-8859-1; a document it cannot decode — a NUL in the first four bytes without a recognised mark, a UTF-32 mark, a
+UTF-16 document without a mark that opens with an XML declaration — is refused as `icon_not_svg_or_png` before the
+reader sees it. The `style` test strips comments before it looks for `position:fixed`, and reads a quoted string as CSS
+does: the string ends at its closing quote or at an unescaped `\n`, `\r` or `\f`. Its element, attribute and bound lists are closed; a new entry is a decision recorded in
 link:../adr/runtime-launch/012-the-icon-sanitiser-is-an-allow-list.adoc[ADR 012].
 
 `PngSanitiser`::
@@ -61,13 +65,22 @@ IconStore.accept(harnessId, sourceUrl, fetchedAt, bytes) ───────�
 A caller hands the bytes over; the store never fetches them, so the fetch that produces them is the deferred profile
 `source` form's. A stored icon is served to both clients from the runtime's own origin: a file that differs from its
 index entry, or one above the bound, is not served and is fetched again only on a new consent.
+
 == Invariants
 
 * A stored SVG contains only the elements and attributes of the allow-list, and none of them carries an event handler or
   a reference outside the document.
 * A stored PNG carries none of the chunks that carry free text (`tEXt`, `zTXt`, `iTXt`, `iCCP`, `sPLT`, `eXIf`); a
   private ancillary chunk is copied with the image and is not claimed to be clean.
-* A PNG whose header claims more than `4096 * 4096` pixels is refused, so a small file cannot claim a huge canvas.
+* An SVG in an encoding the DOCTYPE scan cannot decode is refused before the reader sees it, so every document the
+  reader is given is one the scan read.
+* A PNG whose header claims more than `MAX_PIXELS` (`4096` by `4096`) pixels is refused. The check reads the header's
+  claim only: the data are not inflated, so a stream of a few bytes can still claim the full bound (about `64` MiB of
+  RGBA8 once decoded), and bounding the decoded size is the renderer's.
+* `id` and `class` are kept with their values unchanged. A client shows a stored icon as an image (`<img>` or a CSS
+  background) and never places it inline in its own page, where the icon's `id` could collide with the page's and its
+  `class` match the page's style rules; the sanitiser does not enforce this rule
+  (link:../adr/runtime-launch/012-the-icon-sanitiser-is-an-allow-list.adoc[ADR 012]).
 * An unreadable index is repaired by `recover()`, which moves it aside and sweeps the icons it no longer names; a later
   `accept` or `remove` then proceeds.
 * A `harness_id` that is not a `HarnessId` never reaches a path, so no separator or dot segment can leave the directory.

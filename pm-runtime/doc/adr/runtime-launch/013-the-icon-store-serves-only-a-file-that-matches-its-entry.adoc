@@ -68,6 +68,11 @@ every later `accept` refuses, which is why the repair path is part of the decisi
 An icon whose source is not `https` is refused before anything is written. A harness that changes media type keeps one
 file.
 
+The store writes only the sanitiser's rendering of an accepted candidate. An SVG in an encoding the sanitiser's DOCTYPE
+scan cannot decode is refused as `icon_not_svg_or_png` before anything is written
+(link:012-the-icon-sanitiser-is-an-allow-list.adoc[ADR 012], amendment of 2026-12-05), so a stored SVG is always one the
+scan read, and the match check of `find` serves those bytes and no others.
+
 The store still has no production caller: the fetch and the operator path that would call `accept` are owed to the
 profile that declares the `source` form, which no shipped profile does.
 
