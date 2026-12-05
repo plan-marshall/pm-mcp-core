@@ -52,7 +52,9 @@ All references are read at `55ca80ef1` (`origin/main` after #749) and re-read at
 ## Claim Labels
 
 - HYPOTHESIS: the surface below is the surface of the archived spec's carried items 71, 78 and 84 (read by the analysis leaves at `aab5ccdb`, `aaa7c002` and `cf7b34b6` on 2026-11-21 and 2026-11-28); nothing of it was read at `55ca80ef1` by this ledger, because PLAN-V2-264 did not start the group.
+  - verdict: corroborated | checked_at: 4e0ee0cfb9ff301dab16d7061ee78d405db1b58a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: All 23 files of the Expected Surface exist at HEAD; git log 55ca80ef1..HEAD shows no commit touching them except Traceability rows of #747, #748, #754; the item text itself was not read
 - Verify-first clause: if a merge since then settled an item, the deliverable shrinks to what is left; say so in the landing message.
+  - verdict: unverifiable | checked_at: 4e0ee0cfb9ff301dab16d7061ee78d405db1b58a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Process clause; no merge since 55ca80ef1 (#747 #748 #754) changed WorkflowEngine, CommandSettlement, CommandId, PlanFacts, CompositionRule(s), CompositionRequest or their guides and tests, so nothing visible is settled
 
 ## Expected Surface
 
@@ -62,7 +64,8 @@ All references are read at `55ca80ef1` (`origin/main` after #749) and re-read at
 
 ## Dependencies and Sequencing
 
-- Depends on: none (PLAN-V2-161 is merged, #698; PLAN-V2-264 is merged, #749).
+- Depends on: none
+- Dependency notes (the previous wording of the bullet above, moved here because the bullet is machine-read): none (PLAN-V2-161 is merged, #698; PLAN-V2-264 is merged, #749).
 - Overlaps with: the gate decides against the in-flight plans at emit. `doc/Traceability.adoc`, `WorkflowEngine.java` and `workflow-engine.adoc` are named by PLAN-V2-265 and others; whichever merges second re-reads its lines.
 - Adjacent to: PLAN-V2-265 (groups A and B and the closeout), PLAN-V2-260.
 
