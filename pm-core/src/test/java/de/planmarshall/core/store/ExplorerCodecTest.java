@@ -15,6 +15,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fasterxml.jackson.core.JsonFactory;
+import com.fasterxml.jackson.core.JsonToken;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
@@ -28,9 +30,6 @@ import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-
-import com.fasterxml.jackson.core.JsonFactory;
-import com.fasterxml.jackson.core.JsonToken;
 
 import de.planmarshall.core.SchemaResource;
 
@@ -86,7 +85,7 @@ class ExplorerCodecTest {
         var fields = new LinkedHashMap<String, Set<String>>();
         var paths = new ArrayDeque<String>();
         paths.push("");
-        var field = new String[] {""};
+        var field = new String[]{""};
         try (var parser = new JsonFactory().createParser(json)) {
             while (parser.nextToken() != null) {
                 var token = parser.currentToken();
