@@ -78,11 +78,15 @@ class StageEvaluationsTest {
         }
 
         @Test
-        @DisplayName("a signal the harness does not reach fails the stage")
+        @DisplayName("a signal measured not to reach the harness fails with the code that names it")
         void unreachedFails() {
             var evaluation = new DetectionEvaluation(Set.of(HOME), Set.of(HOME, ADDED), false);
 
-            assertEquals("reaches_not_measured", evaluation.code(), "the code names the unmeasured reach");
+            assertAll(
+                    () -> assertEquals(StageStatus.FAILED, evaluation.status(), "an unreached signal fails the stage"),
+                    () -> assertEquals("added_not_reached", evaluation.code(), "the code names the measured miss"),
+                    () -> assertTrue(VerificationStages.isCode(VerificationStages.DETECTION, evaluation.code()),
+                            "the code is a closed detection code"));
         }
     }
 
@@ -417,7 +421,22 @@ class StageEvaluationsTest {
         void theLargestPassingSizeIsTheLimit() {
             var evaluation = new LimitsEvaluation(OFFERED, Set.of(8_000, 32_000));
 
-            assertEquals(OptionalInt.of(32_000), evaluation.limitChars(), "the largest passing size");
+            assertAll(
+                    () -> assertEquals(OptionalInt.of(32_000), evaluation.limitChars(), "the largest passing size"),
+                    () -> assertEquals(32_000, evaluation.endpointLimits().contextTokens(),
+                            "the endpoint view reads the same size"));
+        }
+
+        @Test
+        @DisplayName("a non-monotone run gives one largest passing size in both views")
+        void aNonMonotoneRunGivesOneSize() {
+            var evaluation = new LimitsEvaluation(OFFERED, Set.of(8_000, 128_000));
+
+            assertAll(
+                    () -> assertEquals(OptionalInt.of(8_000), evaluation.limitChars(),
+                            "the limit stops below the failure"),
+                    () -> assertEquals(8_000, evaluation.endpointLimits().contextTokens(),
+                            "the endpoint view stops below it too"));
         }
 
         @Test
@@ -585,6 +604,32 @@ class StageEvaluationsTest {
         }
 
         @Test
+        @DisplayName("a hold-only measurement passes without observing a resume refusal")
+        void aHoldOnlyMeasurementPasses() {
+            var evaluation = ResumabilityEvaluation.builder()
+                    .hold(new ProfileStages.FormMeasurement(true, Generators.integers(1, 600).next()))
+                    .resume(ProfileStages.FormMeasurement.notMeasured())
+                    .missingSessionRefused(false).staleSessionRefused(false).build();
+
+            assertAll(
+                    () -> assertEquals(StageStatus.PASSED, evaluation.status(), "a hold alone cannot see a refusal"),
+                    () -> assertEquals("hold_continued", evaluation.code(), "the code names the continued hold"));
+        }
+
+        @Test
+        @DisplayName("a measured resume that did not fail on a stale session fails")
+        void aStaleResumeThatContinuedFails() {
+            var evaluation = ResumabilityEvaluation.builder()
+                    .hold(new ProfileStages.FormMeasurement(true, 60))
+                    .resume(new ProfileStages.FormMeasurement(true, 60))
+                    .missingSessionRefused(true).staleSessionRefused(false).build();
+
+            assertAll(
+                    () -> assertEquals(StageStatus.FAILED, evaluation.status(), "a measured resume needs the refusal"),
+                    () -> assertEquals("resume_did_not_fail", evaluation.code(), "the code names the stale resume"));
+        }
+
+        @Test
         @DisplayName("a draft without a form records the stage not_run")
         void noFormIsNotRun() {
             var evaluation = ResumabilityEvaluation.builder()
@@ -604,6 +649,8 @@ class StageEvaluationsTest {
     void everyEvaluationNamesItsOwnStageAndCode() {
         var evaluations = List.of(
                 (StageEvaluation) new DetectionEvaluation(Set.of(HOME), Set.of(HOME, ADDED), true),
+                new DetectionEvaluation(Set.of(HOME), Set.of(HOME, ADDED), false),
+                new DetectionEvaluation(Set.of(HOME), Set.of(HOME), false),
                 LaunchEvaluation.builder().resultParses(true).everyLineDeclaredFormat(true).exitCode(0)
                         .exitsOnSigterm(true).build(),
                 new SettingsEvaluation(KEY, true, true),

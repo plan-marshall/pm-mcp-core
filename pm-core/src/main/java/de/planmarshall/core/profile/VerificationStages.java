@@ -136,7 +136,8 @@ public final class VerificationStages {
     private static Map<String, Set<String>> codes() {
         var map = new LinkedHashMap<String, Set<String>>();
         map.put(IDENTITY, Set.of("version_probe_matched", "version_probe_mismatched"));
-        map.put(DETECTION, Set.of("added_for_commands_only", "no_signal_added", "reaches_not_measured"));
+        map.put(DETECTION, Set.of("added_for_commands_only", "no_signal_added", "reaches_not_measured",
+                "added_not_reached"));
         map.put(LAUNCH, Set.of("output_parsed", "result_unparsed", "line_format_unexpected", "exit_nonzero",
                 "sigterm_did_not_exit", "sigterm_left_relay"));
         map.put(EVENTS, Set.of("activity_reported", "activity_missing"));

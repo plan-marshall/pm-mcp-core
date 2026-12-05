@@ -12,7 +12,6 @@ package de.planmarshall.core.profile;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -21,6 +20,7 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
@@ -57,8 +57,10 @@ class CandidateAssemblerTest {
         assertAll(
                 () -> assertTrue(assembler.workerEligible(), "the eligible claim holds"),
                 () -> assertTrue(assembler.zeroToolRunnable(), "the zero-tool claim holds"),
-                () -> assertEquals(ClassesEvaluation.ENFORCED, assembler.toolSetOf(RoleClass.WRITER),
+                () -> assertEquals(Optional.of(ClassesEvaluation.ENFORCED), assembler.toolSetOf(RoleClass.WRITER),
                         "the writer's tool set is claimed"),
+                () -> assertEquals(Optional.empty(), assembler.toolSetOf(RoleClass.ZERO_TOOL),
+                        "the zero-tool class claims no tool set"),
                 () -> assertEquals(OptionalInt.of(32_000), assembler.toolResultLimitChars(),
                         "the largest passing size is claimed"),
                 () -> assertEquals(ValueStatus.MEASURED, assembler.values().get(0).status(), "the claim is measured"));
@@ -80,7 +82,10 @@ class CandidateAssemblerTest {
     void nineTrialsAreNotEligible() {
         var assembler = measured().faults(new FaultsEvaluation(nineTrials(), Set.of())).build();
 
-        assertFalse(assembler.workerEligible(), "nine trials settle no eligible claim");
+        assertAll(
+                () -> assertFalse(assembler.workerEligible(), "nine trials settle no eligible claim"),
+                () -> assertEquals(ValueStatus.NOT_MEASURED, assembler.values().get(0).status(),
+                        "nine trials measure no eligible value"));
     }
 
     @Test
@@ -88,7 +93,10 @@ class CandidateAssemblerTest {
     void anUnconfinedPlatformIsIneligible() {
         var assembler = measured().confined(false).build();
 
-        assertFalse(assembler.workerEligible(), "the confinement is required");
+        assertAll(
+                () -> assertFalse(assembler.workerEligible(), "the confinement is required"),
+                () -> assertEquals(ValueStatus.NOT_MEASURED, assembler.values().get(0).status(),
+                        "an unconfined run measures no eligible value"));
     }
 
     @Test
@@ -116,9 +124,13 @@ class CandidateAssemblerTest {
         var advisory = measured().writer(classes("writer", true)).build();
 
         assertAll(
-                () -> assertNull(withoutIsolation.toolSetOf(RoleClass.WRITER), "no isolation claims no class"),
-                () -> assertNull(unexclusive.toolSetOf(RoleClass.WRITER), "a shared config claims no class"),
-                () -> assertEquals(ClassesEvaluation.ADVISORY, advisory.toolSetOf(RoleClass.WRITER),
+                () -> assertEquals(Optional.empty(), withoutIsolation.toolSetOf(RoleClass.WRITER),
+                        "no isolation claims no class"),
+                () -> assertEquals(Optional.empty(), unexclusive.toolSetOf(RoleClass.WRITER),
+                        "a shared config claims no class"),
+                () -> assertEquals(ValueStatus.NOT_MEASURED, unexclusive.values().get(2).status(),
+                        "a shared config measures no writer set"),
+                () -> assertEquals(Optional.of(ClassesEvaluation.ADVISORY), advisory.toolSetOf(RoleClass.WRITER),
                         "an advisory set is the measured claim"),
                 () -> assertEquals(StageStatus.PASSED, classes("writer", false).status(), "a refused call passes"));
     }
@@ -131,7 +143,8 @@ class CandidateAssemblerTest {
         var assembler = measured().writer(unattempted).build();
 
         assertAll(
-                () -> assertNull(assembler.toolSetOf(RoleClass.WRITER), "an unattempted call claims no set"),
+                () -> assertEquals(Optional.empty(), assembler.toolSetOf(RoleClass.WRITER),
+                        "an unattempted call claims no set"),
                 () -> assertEquals(ValueStatus.NOT_MEASURED, assembler.values().get(2).status(),
                         "the writer's tool set is not measured"));
     }
@@ -144,8 +157,11 @@ class CandidateAssemblerTest {
         var assembler = measured().isolation(leaky).build();
 
         assertAll(
-                () -> assertNull(assembler.toolSetOf(RoleClass.WRITER), "a leaky isolation claims no class"),
-                () -> assertFalse(assembler.zeroToolRunnable(), "a leaky isolation claims no zero-tool"));
+                () -> assertEquals(Optional.empty(), assembler.toolSetOf(RoleClass.WRITER),
+                        "a leaky isolation claims no class"),
+                () -> assertFalse(assembler.zeroToolRunnable(), "a leaky isolation claims no zero-tool"),
+                () -> assertEquals(ValueStatus.NOT_MEASURED, assembler.values().get(1).status(),
+                        "a leaky isolation measures no zero-tool"));
     }
 
     @Test

@@ -15,6 +15,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.OptionalInt;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
@@ -118,22 +119,21 @@ public record CandidateAssembler(Map<String, String> stageStatuses, boolean conf
 
     /**
      * @param roleClass the class of a role
-     * @return the claim of a {@code writer} or {@code read_only} class: the measured tool set, or {@code null} when the
-     *         class may not be claimed
+     * @return the claim of a {@code writer} or {@code read_only} class: the measured tool set, or empty when the class
+     *         may not be claimed
      */
-    public @Nullable String toolSetOf(RoleClass roleClass) {
-        var evaluation = evaluationOf(roleClass);
-        if (!exclusive || evaluation == null || !classesPassed(evaluation) || !isolationMeasured()) {
-            return null;
+    public Optional<String> toolSetOf(RoleClass roleClass) {
+        if (!exclusive || !isolationMeasured()) {
+            return Optional.empty();
         }
-        return evaluation.toolSet();
+        return evaluationOf(roleClass).filter(this::classesPassed).map(ClassesEvaluation::toolSet);
     }
 
-    private @Nullable ClassesEvaluation evaluationOf(RoleClass roleClass) {
+    private Optional<ClassesEvaluation> evaluationOf(RoleClass roleClass) {
         if (roleClass == RoleClass.WRITER) {
-            return writer;
+            return Optional.ofNullable(writer);
         }
-        return roleClass == RoleClass.READ_ONLY ? readOnly : null;
+        return roleClass == RoleClass.READ_ONLY ? Optional.ofNullable(readOnly) : Optional.empty();
     }
 
     /**
@@ -148,19 +148,22 @@ public record CandidateAssembler(Map<String, String> stageStatuses, boolean conf
     }
 
     /**
-     * @return the {@code values[]} of the record, in the specification's order: each value measured, declared or not
-     *         measured by the state of the stage that settles it
+     * @return the {@code values[]} of the record, in the specification's order: each value declared when the stage that
+     *         settles it did not run, and measured only where the claim it carries is held — {@code /worker/eligible}
+     *         by {@link #workerEligible()}, the zero-tool class by {@link #zeroToolRunnable()}, a tool set by
+     *         {@link #toolSetOf(RoleClass)} being present — and not measured otherwise
      */
     public List<CandidateValue> values() {
         var values = new ArrayList<CandidateValue>();
-        values.add(value(ELIGIBLE, VerificationStages.FAULTS, eligibleSettled(),
+        values.add(value(ELIGIBLE, VerificationStages.FAULTS, workerEligible(),
                 faults == null ? null : faults.code(),
                 faults == null ? Map.of() : Map.of("trials", (long) faults.minimumTrials())));
-        values.add(value(ZERO_TOOL, VerificationStages.CLASSES, classesPassed(zeroTool), codeOf(zeroTool), Map.of()));
-        values.add(value("/headless/classes/writer/tool_set", VerificationStages.CLASSES, classesPassed(writer),
-                codeOf(writer), Map.of()));
-        values.add(value("/headless/classes/read_only/tool_set", VerificationStages.CLASSES, classesPassed(readOnly),
-                codeOf(readOnly), Map.of()));
+        values.add(value(ZERO_TOOL, VerificationStages.CLASSES, zeroToolRunnable(), codeOf(zeroTool).orElse(null),
+                Map.of()));
+        values.add(value("/headless/classes/writer/tool_set", VerificationStages.CLASSES,
+                toolSetOf(RoleClass.WRITER).isPresent(), codeOf(writer).orElse(null), Map.of()));
+        values.add(value("/headless/classes/read_only/tool_set", VerificationStages.CLASSES,
+                toolSetOf(RoleClass.READ_ONLY).isPresent(), codeOf(readOnly).orElse(null), Map.of()));
         values.add(limit());
         return List.copyOf(values);
     }
@@ -177,12 +180,6 @@ public record CandidateAssembler(Map<String, String> stageStatuses, boolean conf
         return zeroTool != null && zeroTool.zeroTool() && isolationMeasured();
     }
 
-    /** @return whether the stages that settle {@code worker.eligible} all passed, whatever the claim's own conditions */
-    private boolean eligibleSettled() {
-        return faults != null && faults.passed() && stagePassed(VerificationStages.PATHS)
-                && stagePassed(VerificationStages.EGRESS) && egress != null && egress.passed();
-    }
-
     private boolean classesPassed(@Nullable ClassesEvaluation evaluation) {
         return evaluation != null && stagePassed(VerificationStages.CLASSES) && evaluation.passed();
     }
@@ -192,8 +189,8 @@ public record CandidateAssembler(Map<String, String> stageStatuses, boolean conf
                 && isolation.projectSettingsControl();
     }
 
-    private @Nullable String codeOf(@Nullable ClassesEvaluation evaluation) {
-        return evaluation == null ? null : evaluation.code();
+    private static Optional<String> codeOf(@Nullable ClassesEvaluation evaluation) {
+        return Optional.ofNullable(evaluation).map(ClassesEvaluation::code);
     }
 
     private CandidateValue value(String pointer, String stage, boolean settled, @Nullable String code,

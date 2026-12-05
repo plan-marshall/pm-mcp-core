@@ -146,10 +146,17 @@ class VerificationStagesTest {
     @ParameterizedTest(name = "{0} {1}")
     @CsvSource({"classes, outside_call_not_attempted", "isolation, decoy_endpoint_requested",
             "isolation, canary_variable_present", "isolation, decoy_memory_note_known",
-            "isolation, memory_file_written"})
+            "isolation, memory_file_written", "detection, added_not_reached"})
     @DisplayName("the codes of the further observations are members of their stage")
     void furtherObservationCodesAreMembers(String stage, String code) {
         assertTrue(VerificationStages.isCode(stage, code), "the code belongs to its stage");
+    }
+
+    @Test
+    @DisplayName("the detection codes are the closed set with the measured-unreached member")
+    void detectionCodesAreTheClosedSet() {
+        assertEquals(Set.of("added_for_commands_only", "no_signal_added", "reaches_not_measured", "added_not_reached"),
+                VerificationStages.codesOf("detection"), "the detection codes are the closed four");
     }
 
     @Test
