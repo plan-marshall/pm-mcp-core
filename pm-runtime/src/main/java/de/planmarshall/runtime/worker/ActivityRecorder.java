@@ -127,23 +127,26 @@ public final class ActivityRecorder {
     }
 
     /**
-     * Appends the attempt's end, or answers the end the journal already holds for the attempt.
+     * Appends the attempt's end, or answers the end the journal already holds for the attempt when it names the same
+     * end.
      * <p>
      * The journal commits the line inside its lock transaction and its close can still throw after that write, so a
      * caller that retried on the throw must not append a second end. The committed entry is the authority: the retry
-     * reads the journal and answers the attempt's end it finds, whatever the failed call kept in memory.
+     * reads the journal's last end of the attempt and answers it only when it names the retry's own end; a retry with
+     * a different end appends that one.
      *
      * @param queueTaskId  the task
      * @param generationId the worker's generation
+     * @param end          the end this call writes
      * @param builder      the end entry, without its sequence, attempt and instant
      * @param onWritten    receives the entry as the journal wrote it
-     * @return the attempt's one end entry
+     * @return the attempt's end entry for that end
      * @throws TaskNotOpenException if the task's facts cannot be read
      */
-    ActivityEntry appendEnd(String queueTaskId, String generationId, ActivityEntry.ActivityEntryBuilder builder,
-            Consumer<ActivityEntry> onWritten) {
+    ActivityEntry appendEnd(String queueTaskId, String generationId, String end,
+            ActivityEntry.ActivityEntryBuilder builder, Consumer<ActivityEntry> onWritten) {
         var facts = tasks.facts(queueTaskId).orElseThrow(() -> new TaskNotOpenException(queueTaskId));
-        var committed = committedEnd(queueTaskId, facts.attempt());
+        var committed = committedEnd(queueTaskId, facts.attempt(), end);
         if (committed.isPresent()) {
             return committed.get();
         }
@@ -151,15 +154,18 @@ public final class ActivityRecorder {
     }
 
     /**
-     * Appends the end of an attempt whose task closed, or answers the end the journal already holds for the attempt.
+     * Appends the end of an attempt whose task closed, or answers the end the journal already holds for the attempt
+     * when it names the same end.
      *
      * @param queueTaskId the task
      * @param attempt     the attempt the entry belongs to
+     * @param end         the end this call writes
      * @param builder     the end entry, without its sequence, attempt and instant
-     * @return the attempt's one end entry
+     * @return the attempt's end entry for that end
      */
-    ActivityEntry appendClosedEnd(String queueTaskId, int attempt, ActivityEntry.ActivityEntryBuilder builder) {
-        var committed = committedEnd(queueTaskId, attempt);
+    ActivityEntry appendClosedEnd(String queueTaskId, int attempt, String end,
+            ActivityEntry.ActivityEntryBuilder builder) {
+        var committed = committedEnd(queueTaskId, attempt, end);
         if (committed.isPresent()) {
             return committed.get();
         }
@@ -167,13 +173,19 @@ public final class ActivityRecorder {
     }
 
     /**
+     * Reads the journal's end entry of the attempt that names the end the caller intends to write. Any recorded row of
+     * that end is the retry's own, not only the last one, so a retry after an end of another reason was appended does
+     * not duplicate the end it already wrote; a retry naming an end the journal does not hold appends that one.
+     *
      * @param queueTaskId the task
      * @param attempt     the attempt
-     * @return the attempt's committed end entry, or empty when the journal holds none
+     * @param end         the end the caller intends to write
+     * @return the attempt's committed end entry for that end, empty otherwise
      */
-    private Optional<ActivityEntry> committedEnd(String queueTaskId, int attempt) {
+    private Optional<ActivityEntry> committedEnd(String queueTaskId, int attempt, String end) {
         for (var entry : journal.entries(queueTaskId)) {
-            if (entry.kind() == ActivityEntry.Kind.ATTEMPT_END && entry.attempt() == attempt) {
+            if (entry.kind() == ActivityEntry.Kind.ATTEMPT_END && entry.attempt() == attempt
+                    && end.equals(entry.end())) {
                 return Optional.of(SecretRedactor.redact(entry));
             }
         }

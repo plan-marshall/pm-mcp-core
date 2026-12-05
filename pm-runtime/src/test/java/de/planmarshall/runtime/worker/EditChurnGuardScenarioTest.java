@@ -18,6 +18,7 @@ import static org.easymock.EasyMock.getCurrentArguments;
 import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -113,6 +114,18 @@ class EditChurnGuardScenarioTest {
     }
 
     private WorkerActivityPump pump(AtomicReference<Optional<List<String>>> lines, AtomicInteger digests) {
+        WorkerProtocol protocol = createNiceMock(WorkerProtocol.class);
+        protocol.offTrack(anyObject(WorkerProtocol.OffTrackReport.class));
+        expectLastCall().andAnswer(() -> {
+            reports.add((WorkerProtocol.OffTrackReport) getCurrentArguments()[0]);
+            return null;
+        }).anyTimes();
+        replay(protocol);
+        return pump(lines, digests, protocol);
+    }
+
+    private WorkerActivityPump pump(AtomicReference<Optional<List<String>>> lines, AtomicInteger digests,
+            WorkerProtocol protocol) {
         var mapping = ActivityEventMapping.of(
                 JsonDocument.parse(EVENTS.getBytes(StandardCharsets.UTF_8), "events")).orElseThrow();
         var mapper = new ActivityEventMapper(mapping, Map.of());
@@ -122,13 +135,6 @@ class EditChurnGuardScenarioTest {
         expect(tasks.facts(anyString())).andStubReturn(Optional.of(
                 new WorkerTaskActivity.TaskActivity(1, role, Set.of(), List.of())));
         replay(tasks);
-        WorkerProtocol protocol = createNiceMock(WorkerProtocol.class);
-        protocol.offTrack(anyObject(WorkerProtocol.OffTrackReport.class));
-        expectLastCall().andAnswer(() -> {
-            reports.add((WorkerProtocol.OffTrackReport) getCurrentArguments()[0]);
-            return null;
-        }).anyTimes();
-        replay(protocol);
         var recorder = new ActivityRecorder(journal, tasks, protocol, new OffTrackDetector(), InstantSource.fixed(AT));
         WorkTreeStatus status = createNiceMock(WorkTreeStatus.class);
         expect(status.porcelainLines()).andStubAnswer(lines::get);
@@ -138,13 +144,17 @@ class EditChurnGuardScenarioTest {
                 new FileChangeObserver(status));
     }
 
-    private void write(String line) {
+    private void append(String line) {
         try {
             Files.writeString(log, line + "\n", StandardCharsets.UTF_8, StandardOpenOption.CREATE,
                     StandardOpenOption.APPEND);
         } catch (IOException e) {
             throw new UncheckedIOException("the fixture log cannot be written", e);
         }
+    }
+
+    private void write(String line) {
+        append(line);
         pump.pump(task, generation, 1, new JobLog(log));
     }
 
@@ -193,6 +203,66 @@ class EditChurnGuardScenarioTest {
                         "the harness entries are the eight writes"),
                 () -> assertEquals(1, churn.size(), "the eight writes raise one edit_churn"),
                 () -> assertEquals(8.0, churn.getFirst().measurement(), "no write is counted twice"));
+    }
+
+    @Test
+    @DisplayName("a batched read whose harness line follows the result counts the write once")
+    void batchedHarnessLineAfterTheResultCountsOnce() {
+        append(toolResult());
+        append("{\"type\":\"file\",\"path\":\"" + path + "\"}");
+        pump.pump(task, generation, 1, new JobLog(log));
+
+        assertAll(
+                () -> assertEquals(0, fileChanges(ActivityEntry.Source.RUNTIME),
+                        "the batched write is not observed as well"),
+                () -> assertEquals(1, fileChanges(ActivityEntry.Source.HARNESS),
+                        "the harness line is the one entry"));
+    }
+
+    @Test
+    @DisplayName("a closed tail records its harness line and observes nothing after the lease")
+    void closedTailCountsOneEntry() {
+        write("{\"type\":\"unknown\"}");
+        append(toolResult());
+        append("{\"type\":\"file\",\"path\":\"" + path + "\"}");
+        pump.close(generation, new JobLog(log));
+
+        assertAll(
+                () -> assertEquals(0, fileChanges(ActivityEntry.Source.RUNTIME),
+                        "no runtime entry is appended after the lease"),
+                () -> assertEquals(1, fileChanges(ActivityEntry.Source.HARNESS),
+                        "the harness line of the tail is the one entry"));
+    }
+
+    @Test
+    @DisplayName("a retry after the observed write's report threw appends the write once")
+    void retryAfterTheReportThrewAppendsOnce() {
+        for (var index = 0; index < 7; index++) {
+            journal.appendNext(task, seq -> ActivityEntry.builder().seq(seq).attempt(1)
+                    .source(ActivityEntry.Source.RUNTIME).kind(ActivityEntry.Kind.FILE_CHANGED).path(path)
+                    .at(AT).build());
+        }
+        WorkerProtocol failing = createNiceMock(WorkerProtocol.class);
+        failing.offTrack(anyObject(WorkerProtocol.OffTrackReport.class));
+        expectLastCall().andThrow(new IllegalStateException("the report fails")).once();
+        failing.offTrack(anyObject(WorkerProtocol.OffTrackReport.class));
+        expectLastCall().anyTimes();
+        replay(failing);
+        pump = pump(porcelain, digestCalls, failing);
+        write("{\"type\":\"unknown\"}");
+        append(toolResult());
+        var retryLog = new JobLog(log);
+
+        assertThrows(IllegalStateException.class,
+                () -> pump.pump(task, generation, 1, retryLog), "the eighth write's report fails");
+        pump.pump(task, generation, 1, retryLog);
+
+        assertAll(
+                () -> assertEquals(8, fileChanges(ActivityEntry.Source.RUNTIME),
+                        "the retried observation appends the write once"),
+                () -> assertEquals(1, journal.entries(task).stream()
+                                .filter(entry -> entry.kind() == ActivityEntry.Kind.TOOL_RESULT).count(),
+                        "the committed tool result is not appended again"));
     }
 
     @Test
