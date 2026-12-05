@@ -198,10 +198,11 @@ re-read from its bytes and each protocol worker is rebuilt over its own generati
 a fence and a queue record survive, and so does the replay's own furniture — the manual clock, the lock manager, the
 question reader, the job-request capture and the scripted outcomes the test declared, which are the test's, not the
 runtime's. The worker's handle is rebuilt from the durable attempt, so the instant of its last call is the
-acknowledgement's (or the offer's) and not a later consultation call's. When the restarted worker holds an acknowledged
-`EXECUTING` attempt, the first `worker_wait` after the restart ends that attempt `waited_again` and spends one re-offer;
-an unacknowledged offer is returned again as the existing offer, and a worker that held no task at the restart has no
-lease to end (§ Runner).
+acknowledgement's (or the offer's) and not a later consultation call's. When the same attempt is still executing at a
+`worker_wait` after the restart, that wait ends it `waited_again` and spends one re-offer; a `kill_worker` after the
+restart ends the acknowledged attempt `worker_lost` and releases its lease, so the next `worker_wait` starts a successor
+instead. An unacknowledged offer is returned again as the existing offer, and a worker that held no task at the restart
+has no lease to end (§ Runner).
 |===
 
 Every other directive the specification names is refused by name when the script is read, with its line and the work
@@ -241,9 +242,9 @@ a fixture unit that breaks a verifier rule never runs. `run(script)` replays the
 * `restart_runtime` rebuilds the engine, the task protocol and the stores' objects over the same directory, re-reads
   the status from its bytes and rebuilds each protocol worker over its generation and the lease the queue still names;
   the rebuilt attempt's last call is the acknowledgement or the offer, not a consultation call the old instance held, and
-  for a restarted worker that holds an acknowledged `EXECUTING` attempt the first `worker_wait` after the restart ends
-  that attempt `waited_again` and spends one re-offer (an unacknowledged offer is returned again, and a worker that held
-  no task has no lease to end);
+  where the same attempt is still executing at the first `worker_wait` after the restart, that wait ends it `waited_again`
+  and spends one re-offer (a `kill_worker` after the restart ends it `worker_lost` first, so the wait starts a successor;
+  an unacknowledged offer is returned again, and a worker that held no task has no lease to end);
 * the assertions read the stored status, the queue record of a protocol worker's task, the `Ended` step of the engine
   and the direct worker's record, and change nothing.
 

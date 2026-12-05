@@ -459,9 +459,9 @@ between the two.
   value or reporting a value as absent that no port could read. An input with a compiled default keeps resolving to it and
   an optional one keeps reading as absent, so a required input is the one the no-context guard refuses. A parsed unit
   cannot pair the optional form with an `input_fallback` at all (`UnitFrontmatterReader` refuses the pair); a directly
-  constructed AST input that carries both reads as absent without a context and binds the configured value, validated like
-  any other input, with one. The assembly supplies the context instead of relying on the optional form. A mis-wired
-  assembly fails closed at the call.
+  constructed AST input that carries both reads as absent without a context only where it has no compiled default, binds
+  the compiled default where it has one, and with a context binds the configured value only when the key has a value. The
+  assembly supplies the context instead of relying on the optional form. A mis-wired assembly fails closed at the call.
 * *A slot filled for the wrong unit.* Slots are keyed `<declaring unit id>:<slot name>`; a fill that names another unit's
   slot never reaches this unit's bind and the call reports `input_unbound`.
 * *A value bound twice.* A resume re-reads the frame's `bound_args`, it does not re-resolve the inputs, so a changed

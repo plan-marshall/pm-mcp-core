@@ -70,6 +70,8 @@ class ExplorerCodecTest {
                 () -> assertEquals(required, rootMembers, "the schema requires every member it declares"),
                 () -> assertEquals(rootMembers, written.get(""),
                         "the codec writes the schema members at the root"),
+                () -> assertTrue(written.containsKey("/activity/pm-core"),
+                        "the codec writes the expected activity entry"),
                 () -> assertTrue(written.entrySet().stream()
                                 .filter(entry -> entry.getKey().startsWith("/activity/"))
                                 .filter(entry -> entry.getKey().split("/").length == 3)
