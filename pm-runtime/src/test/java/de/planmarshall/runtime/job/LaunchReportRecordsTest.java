@@ -35,7 +35,11 @@ class LaunchReportRecordsTest {
         var pid = Generators.longs(1, 100_000).next();
         var processStartedAt = Instant.ofEpochSecond(Generators.longs(0, 1_900_000_000).next());
         var confinement = Generators.enumValues(JobRecord.Confinement.class).next();
-        var landlockAbi = Generators.integers(2, 6).next();
+        var landlockAbi = switch (confinement) {
+            case CONFINED -> Generators.integers(3, 6).next();
+            case PARTIAL_ABI_2 -> 2;
+            default -> Generators.integers(2, 6).next();
+        };
         var gitMetadata = Generators.enumValues(JobRecord.GitMetadata.class).next();
         var seccomp = Generators.enumValues(JobRecord.Seccomp.class).next();
 

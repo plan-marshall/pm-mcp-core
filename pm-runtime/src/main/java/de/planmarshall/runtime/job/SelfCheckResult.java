@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.store.JobRecord.Confinement;
 import de.planmarshall.core.store.JobRecord.Egress;
@@ -266,7 +267,7 @@ public record SelfCheckResult(Map<Check, Outcome> checks) {
      * @param stated the system call filter a launch report states; {@code null} when it names none
      * @return the filter a job may record: {@code unavailable} when the check refused nothing
      */
-    public Seccomp seccomp(Seccomp stated) {
+    public Seccomp seccomp(@Nullable Seccomp stated) {
         return seccompEnforced() && stated != null ? stated : Seccomp.UNAVAILABLE;
     }
 

@@ -185,6 +185,17 @@ class LaunchReportTest {
                     () -> assertEquals(Seccomp.UNAVAILABLE, unavailableReading.report().seccomp(),
                             "unavailable is read as the unavailable value"));
         }
+
+        @Test
+        @DisplayName("the egress the launcher states is accepted")
+        void egressMember() {
+            var log = report.replace("}", ",\"egress\":\"enforced\"}");
+
+            var reading = assertInstanceOf(Reported.class, LaunchReport.read(log + "\n"),
+                    "a report that states egress is read");
+
+            assertEquals(pid, reading.report().pid(), "the egress member changes no field");
+        }
     }
 
     @Nested
@@ -217,6 +228,10 @@ class LaunchReportTest {
                 "{\"pid\":1,\"process_started_at\":\"2026-10-17T10:00:00Z\","
                         + "\"confinement\":\"confined\",\"landlock_abi\":5,\"git_metadata\":\"enforced\","
                         + "\"git_metadata\":\"unenforced\"}\n",
+                "{\"pid\":1,\"process_started_at\":\"2026-10-17T10:00:00Z\","
+                        + "\"confinement\":\"confined\",\"landlock_abi\":2}\n",
+                "{\"pid\":1,\"process_started_at\":\"2026-10-17T10:00:00Z\","
+                        + "\"confinement\":\"confined\",\"landlock_abi\":5,\"egress\":\"partial\"}\n",
                 "{\"pm_exec\":\"error\",\"pid\":1,\"process_started_at\":\"2026-10-17T10:00:00Z\","
                         + "\"confinement\":\"confined\",\"landlock_abi\":5}\n",
                 "{\"pid\":1,\"process_started_at\":\"2026-10-17T10:00:00Z\","

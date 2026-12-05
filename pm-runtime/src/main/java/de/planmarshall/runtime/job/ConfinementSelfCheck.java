@@ -42,6 +42,9 @@ public final class ConfinementSelfCheck {
     /** The fixed budget of one probe (Timeouts &amp; Budgets Specification, Job Budgets). */
     private static final Duration BUDGET = Duration.ofSeconds(30);
 
+    /** How long a forcibly destroyed self-check may take to end before its directory is removed. */
+    private static final Duration GRACE = Duration.ofSeconds(5);
+
     private final PmExecLauncher launcher;
     private final Duration budget;
 
@@ -98,6 +101,7 @@ public final class ConfinementSelfCheck {
         try {
             if (!process.waitFor(budget.toMillis(), TimeUnit.MILLISECONDS)) {
                 process.destroyForcibly();
+                process.waitFor(GRACE.toMillis(), TimeUnit.MILLISECONDS);
                 throw new IOException("The confinement self-check outlived its budget of " + budget);
             }
         } catch (InterruptedException e) {

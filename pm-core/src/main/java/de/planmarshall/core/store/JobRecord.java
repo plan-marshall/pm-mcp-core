@@ -669,11 +669,14 @@ Instant createdAt, @Nullable Instant spawnedAt, @Nullable Instant endedAt, @Null
         }
     }
 
-    /** Enforces the ABI floor of the confinement: the full ruleset needs Landlock ABI 3 or more, never a partial level. */
+    /** Enforces the ABI floor of the confinement: `confined` needs Landlock ABI 3 or more, `partial(abi=2)` names 2. */
     private static void requireConfinement(Confinement confinement, @Nullable Integer landlockAbi) {
         if (confinement == Confinement.CONFINED && (landlockAbi == null || landlockAbi < MIN_CONFINED_ABI)) {
             throw new IllegalArgumentException("'confinement' confined requires a Landlock ABI of at least "
                     + MIN_CONFINED_ABI + ": " + landlockAbi);
+        }
+        if (confinement == Confinement.PARTIAL_ABI_2 && (landlockAbi == null || landlockAbi != 2)) {
+            throw new IllegalArgumentException("'confinement' partial(abi=2) requires the ABI 2, not: " + landlockAbi);
         }
     }
 

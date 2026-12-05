@@ -415,15 +415,35 @@ public final class WorkerEgressProxy implements AutoCloseable {
 
     /** @return the address the text is a literal of, or {@code null} if the text is a name */
     private static InetAddress asLiteral(String host) {
-        if (host.isEmpty()) {
-            return null;
+        if (isDottedQuad(host)) {
+            return ipv4(host);
         }
-        var looksLikeLiteral = host.indexOf(':') >= 0 || isDottedQuad(host);
-        if (!looksLikeLiteral) {
+        if (!host.contains(":")) {
             return null;
         }
         try {
             return InetAddress.getByName(host);
+        } catch (UnknownHostException _) {
+            return null;
+        }
+    }
+
+    /**
+     * @param text four decimal octets
+     * @return the IPv4 address the text names, or {@code null} when an octet is above 255; never a name lookup
+     */
+    private static InetAddress ipv4(String text) {
+        var parts = text.split("\\.", -1);
+        var octets = new byte[4];
+        for (var index = 0; index < parts.length; index++) {
+            var value = Integer.parseInt(parts[index]);
+            if (value > 255) {
+                return null;
+            }
+            octets[index] = (byte) value;
+        }
+        try {
+            return InetAddress.getByAddress(octets);
         } catch (UnknownHostException _) {
             return null;
         }

@@ -178,10 +178,15 @@ class WorkerEgressProxyAddressTest {
     }
 
     @Test
-    @DisplayName("an admitted name is resolved once and the tunnel opens to the checked address")
+    @DisplayName("a name that resolves public first and private after it connects to the checked address")
     void resolvesOnceAndConnectsChecked() throws Exception {
         var host = name();
-        var resolver = fixed(address(PUBLIC_V4));
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        WorkerEgressProxy.Resolver resolver = createMock(WorkerEgressProxy.Resolver.class);
+        expect(resolver.resolve(host)).andAnswer(() -> calls.incrementAndGet() == 1
+                ? List.of(address(PUBLIC_V4))
+                : List.of(address("127.0.0.1"))).anyTimes();
+        replay(resolver);
         var connector = recording();
         try (var proxy = start(host + ":443", resolver, connector);
              var client = new Socket("127.0.0.1", proxy.port())) {
@@ -190,7 +195,29 @@ class WorkerEgressProxyAddressTest {
             assertAll(
                     () -> assertEquals("HTTP/1.1 200 Connection Established", status, "the tunnel is admitted"),
                     () -> assertEquals(List.of(address(PUBLIC_V4)), connected,
-                            "the tunnel opens to the checked address, not a second lookup"));
+                            "the tunnel opens to the checked address, not a second lookup"),
+                    () -> assertEquals(1, calls.get(), "the name is resolved exactly once"));
+        }
+        verify(resolver);
+        verify(connector);
+    }
+
+    @Test
+    @DisplayName("an out-of-range dotted quad is no literal and is never resolved")
+    void invalidDottedQuadIsNoLiteral() throws Exception {
+        var resolver = unusedResolver();
+        var connector = unusedConnector();
+        try (var proxy = start(name() + ":443", resolver, connector);
+             var client = new Socket("127.0.0.1", proxy.port())) {
+            var status = WorkerEgressProxyTest.connect(client.getInputStream(), client, "999.1.1.1:443");
+
+            assertAll(
+                    () -> assertEquals("HTTP/1.1 403 Forbidden", status,
+                            "a dotted quad outside the octet range names no endpoint"),
+                    () -> assertEquals(AuditEvent.REASON_DESTINATION_NOT_ADMITTED, refusalReason(),
+                            "the destination is not admitted"),
+                    () -> assertTrue(activity.contains("999.1.1.1:443"),
+                            "the requested text is the activity entry"));
         }
         verify(resolver);
         verify(connector);

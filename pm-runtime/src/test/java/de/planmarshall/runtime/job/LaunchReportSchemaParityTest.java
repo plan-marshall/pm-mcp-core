@@ -30,9 +30,10 @@ import de.planmarshall.core.store.JobRecord.GitMetadata;
 import de.planmarshall.core.store.JobRecord.Seccomp;
 
 /**
- * {@link LaunchReport} keeps parity with {@code launch-report.schema.json}: the five members in schema order, the four
- * required members, the {@code confinement} and {@code git_metadata} enumerations, the Landlock minimum and the closed
- * object. The schema is the file beside the class, read from the class path through {@link SchemaResource}.
+ * {@link LaunchReport} keeps parity with {@code launch-report.schema.json}: the nine members in schema order, the four
+ * required members, the {@code confinement}, {@code seccomp}, {@code egress} and {@code git_metadata} enumerations, the
+ * Landlock minimum and the closed object. The schema is the file beside the class, read from the class path through
+ * {@link SchemaResource}.
  * <p>
  * Every datum in this class is a contract: the schema file, its members and bounds are the specification.
  */
@@ -43,7 +44,7 @@ class LaunchReportSchemaParityTest {
 
     /** The members of the report in the order the schema declares them. */
     private static final List<String> MEMBERS = List.of("pm_exec", "pid", "process_started_at", "confinement",
-            "landlock_abi", "seccomp", "git_metadata", "no_new_privs");
+            "landlock_abi", "seccomp", "egress", "git_metadata", "no_new_privs");
 
     private static Map<?, ?> schema;
     private static Map<?, ?> properties;
@@ -76,6 +77,8 @@ class LaunchReportSchemaParityTest {
                         enumOf("git_metadata"), "the git metadata values are the parser's"),
                 () -> assertEquals(wireNames(Seccomp.values(), Seccomp::wireName),
                         enumOf("seccomp"), "the seccomp values are the parser's"),
+                () -> assertEquals(Set.of("enforced", "unenforced", "open"), enumOf("egress"),
+                        "the egress values are the launcher's"),
                 () -> assertEquals(2, ((Number) SchemaResource.object(properties.get("landlock_abi"))
                         .get("minimum")).intValue(), "the Landlock ABI minimum is the parser's"));
     }

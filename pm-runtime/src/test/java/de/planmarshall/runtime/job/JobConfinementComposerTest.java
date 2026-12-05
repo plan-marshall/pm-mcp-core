@@ -869,34 +869,62 @@ class JobConfinementComposerTest {
         }
 
         @Test
-        @DisplayName("a worker's write set leaves out every class of credential location")
-        void workerWriteSetRefusesCredentialEntries() {
-            var worker = new JobId(jobIds(JobId.Kind.LLM).next());
-            var build = new JobId(jobIds(JobId.Kind.BUILD).next());
+        @DisplayName("a worker's write set leaves out a directory that contains a credential file")
+        void workerWriteSetRefusesAContainingDirectory() {
             var home = absolute();
             var containing = home.resolve(".gradle");
+            var ordinary = absolute();
+
+            assertAll("a containing directory is refused and the controls stay",
+                    () -> assertFalse(workerWriteSet(home, containing).writePaths().contains(containing),
+                            "a directory that contains a credential file is refused"),
+                    () -> assertTrue(workerWriteSet(home, ordinary).writePaths().contains(ordinary),
+                            "an ordinary cache stays writable"),
+                    () -> assertTrue(buildWriteSet(containing).writePaths().contains(containing),
+                            "a build job keeps the toolchain cache"));
+        }
+
+        @Test
+        @DisplayName("a worker's write set leaves out a credential file itself")
+        void workerWriteSetRefusesTheCredentialFile() {
+            var home = absolute();
             var itself = home.resolve(".m2/settings.xml");
+            var ordinary = absolute();
+
+            assertAll("a credential file itself is refused",
+                    () -> assertFalse(workerWriteSet(home, itself).writePaths().contains(itself),
+                            "a credential file itself is refused"),
+                    () -> assertTrue(workerWriteSet(home, ordinary).writePaths().contains(ordinary),
+                            "an ordinary cache stays writable"));
+        }
+
+        @Test
+        @DisplayName("a worker's write set leaves out a path inside a credential directory")
+        void workerWriteSetRefusesAPathInsideACredentialDirectory() {
+            var home = absolute();
             var inside = home.resolve(".aws/config");
             var ordinary = absolute();
-            var enrolment = ConfinementFixture.enrolment(project, null,
-                    List.of(containing.toString(), itself.toString(), inside.toString(), ordinary.toString()),
-                    Map.of(), List.of());
 
-            var workerConfinement = workerComposer().forJob(enrolment, worker,
-                    WorkerReadSet.builder().home(home).build(), List.of(), RoleClass.WRITER, planWorktree(), false);
-            var buildConfinement = composer().forJob(enrolment, build, List.of(), null, null, false);
-
-            assertAll("every refused class is left out and the control stays",
-                    () -> assertFalse(workerConfinement.writePaths().contains(containing),
-                            "a directory that contains a credential file is refused"),
-                    () -> assertFalse(workerConfinement.writePaths().contains(itself),
-                            "a credential file itself is refused"),
-                    () -> assertFalse(workerConfinement.writePaths().contains(inside),
+            assertAll("a path inside a credential directory is refused",
+                    () -> assertFalse(workerWriteSet(home, inside).writePaths().contains(inside),
                             "a path inside a credential directory is refused"),
-                    () -> assertTrue(workerConfinement.writePaths().contains(ordinary),
-                            "an ordinary cache stays writable"),
-                    () -> assertTrue(buildConfinement.writePaths().contains(containing),
-                            "a build job keeps the toolchain cache"));
+                    () -> assertTrue(workerWriteSet(home, ordinary).writePaths().contains(ordinary),
+                            "an ordinary cache stays writable"));
+        }
+
+        private JobConfinement workerWriteSet(Path home, Path entry) {
+            var worker = new JobId(jobIds(JobId.Kind.LLM).next());
+            var enrolment = ConfinementFixture.enrolment(project, null, List.of(entry.toString()), Map.of(),
+                    List.of());
+            return workerComposer().forJob(enrolment, worker, WorkerReadSet.builder().home(home).build(), List.of(),
+                    RoleClass.WRITER, planWorktree(), false);
+        }
+
+        private JobConfinement buildWriteSet(Path entry) {
+            var build = new JobId(jobIds(JobId.Kind.BUILD).next());
+            var enrolment = ConfinementFixture.enrolment(project, null, List.of(entry.toString()), Map.of(),
+                    List.of());
+            return composer().forJob(enrolment, build, List.of(), null, null, false);
         }
 
         @Test

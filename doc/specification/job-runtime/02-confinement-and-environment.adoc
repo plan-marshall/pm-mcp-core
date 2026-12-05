@@ -137,7 +137,7 @@ Every probe of a program the runtime found and did not enrol yet runs as a job o
 [#worker-egress]
 == Worker Egress Proxy
 _See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SEC-5[PM-SEC-5: Subprocess Environment Sanitization & Linux Filesystem Confinement]_
-_Developer guide: link:../../../pm-runtime/doc/developer/runtime-job.adoc#_confinement_and_environment[Job Runtime Developer Guide, Confinement and Job Environment]_ +
+_Developer guide: link:../../../pm-runtime/doc/developer/runtime-job.adoc#_confinement_and_job_environment[Job Runtime Developer Guide, Confinement and Job Environment]_ +
 _Implementation watch: link:../../implementation-watch/job-runtime.adoc#PM-WATCH-JOB-50[PM-WATCH-JOB-50]_
 
 A worker needs the network only for its harness's model provider; its builds run as `build` jobs through `pm_build`. The runtime therefore serves each worker an egress proxy and admits nothing else:
@@ -158,7 +158,7 @@ The proxy decides which hosts a worker reaches, not what they return. A host of 
 [#worker-name-resolution]
 === Name Resolution
 _Implementation watch: link:../../implementation-watch/job-runtime.adoc#PM-WATCH-JOB-40[PM-WATCH-JOB-40], link:../../implementation-watch/job-runtime.adoc#PM-WATCH-JOB-50[PM-WATCH-JOB-50]_ +
-_Developer guide: link:../../../pm-runtime/doc/developer/runtime-job.adoc#_confinement_and_environment[Job Runtime Developer Guide, Confinement and Job Environment]_
+_Developer guide: link:../../../pm-runtime/doc/developer/runtime-job.adoc#_confinement_and_job_environment[Job Runtime Developer Guide, Confinement and Job Environment]_
 
 A name lookup leaves the machine: a resolver that looks up `<data>.attacker.example` delivers `<data>` to whoever serves that domain, without any connection to it. A route out that admits no tunnel can therefore still carry what a worker read, through the resolver of the machine or through the proxy's own lookup. A worker needs no name resolution of its own, since its harness names the host in its `CONNECT` request:
 

@@ -30,9 +30,9 @@ import de.planmarshall.core.store.StrictJson;
  * its process-group id, the process start instant, the confinement applied and the Landlock ABI of the ruleset; a
  * worker's report also names whether the git metadata of its project is unwritable for it.
  * <p>
- * The report of the launcher may also carry its marker {@code pm_exec: launched}, the system call filter
- * {@code seccomp} and {@code no_new_privs}. The marker and {@code no_new_privs} are accepted and not stored, so the
- * runtime reads the launcher's real output; {@code seccomp} is recorded for the job.
+ * The report of the launcher may also carry its marker {@code pm_exec: launched}, the egress the launcher states, the
+ * system call filter {@code seccomp} and {@code no_new_privs}. The marker, the egress and {@code no_new_privs} are
+ * accepted and not stored, so the runtime reads the launcher's real output; {@code seccomp} is recorded for the job.
  * <p>
  * Exactly the first line of the log is the report: {@link #read(String)} takes it, and the job's own output is
  * everything after it, byte for byte. A first line of the job's own output that looks like a report stays in the
@@ -60,8 +60,11 @@ public record LaunchReport(long pid, Instant processStartedAt, Confinement confi
     /** The exit codes of the launcher itself: usage, confinement not applied, {@code execve} failed. */
     public static final Set<Integer> LAUNCHER_FAILURE_EXITS = Set.of(64, 126, 127);
 
-    /** The lowest Landlock ABI a ruleset is recorded with; ABI 1 is the confinement {@code partial(abi=1)}. */
+    /** The lowest Landlock ABI a ruleset is recorded with; an ABI-2-only ruleset is {@code partial(abi=2)}. */
     private static final int MIN_LANDLOCK_ABI = 2;
+
+    /** The lowest Landlock ABI a report may call {@code confined}; below it the level is {@code partial(abi=2)}. */
+    private static final int MIN_CONFINED_ABI = 3;
 
     private static final String PID_MEMBER = "pid";
     private static final String PROCESS_STARTED_AT = "process_started_at";
@@ -71,6 +74,7 @@ public record LaunchReport(long pid, Instant processStartedAt, Confinement confi
     private static final String PM_EXEC = "pm_exec";
     private static final String NO_NEW_PRIVS = "no_new_privs";
     private static final String SECCOMP = "seccomp";
+    private static final String EGRESS = "egress";
     private static final String LAUNCHED = "launched";
 
     /**
@@ -83,6 +87,10 @@ public record LaunchReport(long pid, Instant processStartedAt, Confinement confi
         }
         Objects.requireNonNull(processStartedAt, "processStartedAt");
         Objects.requireNonNull(confinement, CONFINEMENT_MEMBER);
+        if (confinement == Confinement.CONFINED && (landlockAbi == null || landlockAbi < MIN_CONFINED_ABI)) {
+            throw new IllegalArgumentException(
+                    "a confined report needs a Landlock ABI of at least " + MIN_CONFINED_ABI + ": " + landlockAbi);
+        }
     }
 
     /**
@@ -181,6 +189,7 @@ public record LaunchReport(long pid, Instant processStartedAt, Confinement confi
                             : abi(StrictJson.integer(parser, field));
                     case GIT_METADATA -> gitMetadata = gitMetadata(StrictJson.string(parser, field));
                     case SECCOMP -> seccomp = seccomp(StrictJson.string(parser, field));
+                    case EGRESS -> egress(StrictJson.string(parser, field));
                     case PM_EXEC -> launched(StrictJson.string(parser, field));
                     case NO_NEW_PRIVS -> StrictJson.bool(parser, field);
                     default -> throw StrictJson.undeclared(field);
@@ -229,6 +238,13 @@ public record LaunchReport(long pid, Instant processStartedAt, Confinement confi
     private static void launched(String marker) {
         if (!LAUNCHED.equals(marker)) {
             throw StrictJson.unreadable("'%s' has the undeclared value '%s'".formatted(PM_EXEC, marker));
+        }
+    }
+
+    /** The report may state the job's egress; the record's value is composed from it by its own rule. */
+    private static void egress(String wireName) {
+        if (!Set.of("enforced", "unenforced", "open").contains(wireName)) {
+            throw StrictJson.unreadable("'%s' has the undeclared value '%s'".formatted(EGRESS, wireName));
         }
     }
 }

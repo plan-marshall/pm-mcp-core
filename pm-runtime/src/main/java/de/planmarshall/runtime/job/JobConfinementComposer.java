@@ -734,8 +734,9 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
 
     private static boolean isEngineSocket(Path socket) {
         var normalized = socket.toAbsolutePath().normalize();
+        var resolved = resolvedThroughExistingAncestor(normalized);
         return CONTAINER_SOCKETS.stream().map(candidate -> Path.of(candidate).toAbsolutePath().normalize())
-                .anyMatch(engine -> normalized.startsWith(engine));
+                .anyMatch(engine -> normalized.startsWith(engine) || resolved.startsWith(engine));
     }
 
     private List<Path> cliConfigDirectories(SortedMap<String, String> environment) {
