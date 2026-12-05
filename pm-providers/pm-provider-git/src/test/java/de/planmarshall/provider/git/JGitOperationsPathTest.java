@@ -344,6 +344,8 @@ class JGitOperationsPathTest extends JGitOperationsFixtures {
         write(patternMatch, text());
         commit(text());
         Files.delete(repo.resolve(literal));
+        // the wildcard match leaves the worktree too, so an over-broad staging would drop it from the index
+        Files.delete(repo.resolve(patternMatch));
         try (Git jgit = Git.open(repo.toFile())) {
             jgit.add().setUpdate(true).addFilepattern(literal).call();
             var index = jgit.getRepository().readDirCache();

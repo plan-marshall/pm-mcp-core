@@ -170,8 +170,10 @@ public final class EffectiveConfigKeys {
             key("local-config.commit_trailer", OBJECT, true),
             key("local-config.commit_trailer.name", TEXT, false),
             key("local-config.commit_trailer.email", TEXT, false),
-            // The 400000 the configuration compiles as its fallback is a compiled default, so the key is never absent;
-            // the description states it in prose rather than a `default` keyword (the parity test's PROSE_DEFAULTS).
+            // The 400000 the configuration compiles is the last fallback of the resolved budget, used only when the
+            // operator, role and profile values are absent; the operator key itself can be absent, while the resolved
+            // budget never is. The description states the figure in prose rather than a `default` keyword (the parity
+            // test's PROSE_DEFAULTS).
             key("local-config.envelope_budget_tokens", new ConfigValueDomain.IntegerRange(10000, null), true),
             key("local-config.derivation_resolvers", OBJECT, false),
             key("local-config.derivation_resolvers.*", OBJECT, false),

@@ -30,6 +30,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import com.fasterxml.jackson.core.JsonFactory;
+import com.fasterxml.jackson.core.JsonToken;
 
 import de.planmarshall.core.SchemaResource;
 
@@ -88,16 +89,14 @@ class ExplorerCodecTest {
         var field = new String[] {""};
         try (var parser = new JsonFactory().createParser(json)) {
             while (parser.nextToken() != null) {
-                switch (parser.currentToken()) {
-                    case FIELD_NAME -> {
-                        field[0] = parser.currentName();
-                        fields.computeIfAbsent(paths.peek(), path -> new LinkedHashSet<>()).add(field[0]);
-                    }
-                    case START_OBJECT -> paths.push(
-                            field[0].isEmpty() ? paths.peek() : paths.peek() + "/" + field[0]);
-                    case END_OBJECT -> paths.pop();
-                    default -> {
-                    }
+                var token = parser.currentToken();
+                if (token == JsonToken.FIELD_NAME) {
+                    field[0] = parser.currentName();
+                    fields.computeIfAbsent(paths.peek(), path -> new LinkedHashSet<>()).add(field[0]);
+                } else if (token == JsonToken.START_OBJECT) {
+                    paths.push(field[0].isEmpty() ? paths.peek() : paths.peek() + "/" + field[0]);
+                } else if (token == JsonToken.END_OBJECT) {
+                    paths.pop();
                 }
             }
         } catch (IOException e) {

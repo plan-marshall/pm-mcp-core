@@ -203,7 +203,7 @@ The graph the invariants are decided over is the *call-resolved graph of the com
 
 |`INV-PLAN-1`
 |`plan`
-|Every path into Phase 5 that passes the plan phase passes task derivation with the DAG check, `plan.qgate` (with `remediation.qgate-findings` on `blocking`), and the composition of the instance version of event `plan`. The land lane leaves `init` into `execute.land` by design and reaches Phase 5 without a plan-phase state, so the compiled invariant makes no dominance claim over it and the plan-phase states do not dominate every execute target (link:../../../pm-workflow/doc/adr/workflow-verify/047-the-plan-entry-start-guard-is-cut-over-the-land-lane.adoc[ADR workflow-verify 047]).
+|The plan phase declares that every path into Phase 5 which passes it passes task derivation with the DAG check, `plan.qgate` (with `remediation.qgate-findings` on `blocking`), and the composition of the instance version of event `plan`. The compiled invariant enforces the `plan.qgate` presence and the blocking route only: task derivation and the `plan` composition are the default unit's plan-phase states, and Rule 1 binds each primitive a state names without fixing which primitive that is, so no verifier check requires them. The land lane leaves `init` into `execute.land` by design and reaches Phase 5 without a plan-phase state, so no plan-phase state dominates every execute target (link:../../../pm-workflow/doc/adr/workflow-verify/047-the-plan-entry-start-guard-is-cut-over-the-land-lane.adoc[ADR workflow-verify 047]).
 
 |`INV-EXEC-1`
 |`execute`, `land`

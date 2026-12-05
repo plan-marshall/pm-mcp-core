@@ -454,13 +454,13 @@ between the two.
 ==== Failure Modes
 
 * *An engine without an `InputBindingContext`.* A typed input cannot be bound: a `path` or `list<path>` input is refused
-  with `precondition_unmet` / `input_refused` and the rule `path.no-context`, and a required input without a default that
+  with `precondition_unmet` / `input_refused` and the rule `path.no-context`, and a *required* input without a default that
   names an `input_fallback` key with `input_refused` and the rule `input.no-context`, instead of binding an unvalidated
   value or reporting a value as absent that no port could read. An input with a compiled default keeps resolving to it and
-  an optional one keeps reading as absent — an optional input that also names an `input_fallback` reads as absent too, so
-  the configured value is skipped rather than validated; the assembly supplies the context instead of relying on the
-  optional form. Without a context that is the only reading; *with* an `InputBindingContext` the same optional input binds
-  the configured value and validates it like any other input, so the skip is the no-context path alone. A mis-wired
+  an optional one keeps reading as absent, so a required input is the one the no-context guard refuses. A parsed unit
+  cannot pair the optional form with an `input_fallback` at all (`UnitFrontmatterReader` refuses the pair); a directly
+  constructed AST input that carries both reads as absent without a context and binds the configured value, validated like
+  any other input, with one. The assembly supplies the context instead of relying on the optional form. A mis-wired
   assembly fails closed at the call.
 * *A slot filled for the wrong unit.* Slots are keyed `<declaring unit id>:<slot name>`; a fill that names another unit's
   slot never reaches this unit's bind and the call reports `input_unbound`.

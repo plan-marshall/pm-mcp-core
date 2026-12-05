@@ -49,8 +49,10 @@ the specification authority to add it.
 
 `INV-PLAN-1` keeps the parts it can check, and `PlanInvariants` keeps them: `plan.qgate` is present
 (`requirePresent`), a `blocking` verdict calls `remediation.qgate-findings`
-(`RefineInvariants.requireRemediationOnBlocking`), and the task derivation and the `plan` composition are compiled
-into the primitives of the plan-phase states, which Rule 1 binds.
+(`RefineInvariants.requireRemediationOnBlocking`). The task derivation and the `plan` composition are the default unit's
+plan-phase states; Rule 1 checks that each primitive a state names is registered and that a link's free parameters match
+its parameter record, but no verifier check fixes which primitive a plan-phase state uses, so this record does not claim
+they are enforced.
 
 == Alternatives Considered
 
