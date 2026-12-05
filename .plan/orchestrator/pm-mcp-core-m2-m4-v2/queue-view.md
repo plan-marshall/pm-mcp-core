@@ -4,7 +4,7 @@
 
 ## START HERE
 
-**Resume anchor**: Twenty-third pass (analyze, land, emit, 2026-12-05): PLAN-V2-261 reconciled (shipped #754, landings/PLAN-V2-261.md, row stamped, pair archived); 3 lessons forwarded to plan-marshall lessons-routing (410-412, uncommitted there until its land). Running: 149, 265, 267 (3 of 5 slots). NOTHING EMITTABLE: 78/125/141/259 blocked by contradicted claims not re-scoped; 148/198/203/260/266 pass prep-ready but the dependency test reads all 48 specs indeterminate (prose in the Depends-on bullet; rewrite to plan ids or none at re-ground; see Open Defects); 266 also overlaps 265 (WorkflowEngine.java), 203 needs 125. NEXT: analyze 149, 265, 267 as they arrive; re-ground 148, 198, 260, 266 (normalise Depends-on, settle the overlap prompts: 148 7 files, 198 16, 260 9, 266 3 with in-flight work) then emit; 261 residue sits in Open Defects and the 148 annotation, no plan staged without the operator's word. handle-open: no operator question open.
+**Resume anchor**: Twenty-third pass, emit (2026-12-05): EMITTED PLAN-V2-125 (runbook lane), row still staged until the operator confirms the start; 1 of 2 free slots used, the other left free on purpose (125 and 259 share 13 test files). Running: 149, 265, 267. Held back by the operator: 148 (7 files with 149), 198 (16 with 149); 259 waits behind 125; 260 and 266 unasked (266 overlaps 265 on WorkflowEngine.java). Blocked: 141 and 203 on 125; 78 indeterminate. NEXT: operator launches 125 and confirms the running transition; analyze 149, 265, 267 as they land; then re-run next for 259, 260, 266, 148, 198. Ledger landed before the emit.
 **Phase**: orchestrating
 **Archived**: 219 rows in queue/archive/, 219 files in plans/archive/ and 1 charters in workstreams/archive/
 **Running**:
