@@ -9,7 +9,10 @@
  */
 package de.planmarshall.core.profile;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -31,6 +34,21 @@ class JsonNodeContractTest implements ShouldHandleObjectContracts<JsonNode> {
     public JsonNode getUnderTest() {
         return JsonNode.object(Map.of(Generators.letterStrings(1, 8).next(),
                 JsonNode.string(Generators.letterStrings(1, 20).next())));
+    }
+
+    @Test
+    @DisplayName("two trees carrying equal members and values are equal and hash alike, a changed value is not")
+    void shouldCompareTreesByValue() {
+        var key = Generators.letterStrings(1, 8).next();
+        var value = Generators.letterStrings(1, 20).next();
+        var first = JsonNode.object(Map.of(key, JsonNode.string(value)));
+        var second = JsonNode.object(Map.of(key, JsonNode.string(value)));
+        var different = JsonNode.object(Map.of(key, JsonNode.string(value + "x")));
+
+        assertAll(
+                () -> assertEquals(first, second, "equal tree content should be equal"),
+                () -> assertEquals(first.hashCode(), second.hashCode(), "equal trees should hash alike"),
+                () -> assertNotEquals(first, different, "a changed value should not be equal"));
     }
 
     /**
