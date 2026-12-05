@@ -3748,8 +3748,10 @@ link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WORK-7[PM-WORK-7
 
 Implementation (the mapping of a worker's output line onto the closed activity kinds through the profile's
 `headless.events`, the reading of a running worker's job log line by line, the activity journal's mask and its archive
-and delete surfaces, the `egress` server entry of a destination the worker's egress proxy refused, the four activity
-signals with their thresholds and actions, the `agent_started` journal entry, the activity page and pull stream, the `events` stage of the profile verification, and the scheduled pass that drives the
+and delete surfaces, the `egress` server entry of a destination the worker's egress proxy refused, the runtime's own
+observation of a worker's file changes through a sanitised `git status`, the `repeating`, `no_progress`,
+`failing_again` and `edit_churn` signals with their thresholds and actions (`failing_again` from the failed-test
+identities of the change-ledger build rows), the `agent_started` journal entry, the activity page and pull stream, the `events` stage of the profile verification, and the scheduled pass that drives the
 pump, the `agent_started` detection and the attempt's end; the assembly's HTTP routes and the scheduling of that pass
 are `pm-mcp-server`'s):
 link:../pm-core/src/main/java/de/planmarshall/core/queue/ActivityEventMapping.java[ActivityEventMapping],
@@ -3758,6 +3760,9 @@ link:../pm-core/src/main/java/de/planmarshall/core/queue/ActivityJournal.java[Ac
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/worker/ActivityEventMapper.java[ActivityEventMapper],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/worker/WorkerActivityPump.java[WorkerActivityPump],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/worker/SupervisionPass.java[SupervisionPass],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/worker/FileChangeObserver.java[FileChangeObserver],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/worker/WorkTreeStatus.java[WorkTreeStatus],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/worker/GitWorkTreeStatus.java[GitWorkTreeStatus],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/worker/ActivityRecorder.java[ActivityRecorder],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/worker/OffTrackDetector.java[OffTrackDetector],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/worker/WorkerTaskActivity.java[WorkerTaskActivity],
@@ -3779,10 +3784,18 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/WorkerActivityPu
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/ActivityRecorderTest.java[ActivityRecorderTest]
 (the stream read while the worker runs, one action per attempt),
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/OffTrackDetectorTest.java[OffTrackDetectorTest]
-(each signal at its threshold and not below it, a lowered threshold applied and a raised one refused),
+(each signal at its threshold and not below it, a lowered threshold applied and a raised one refused; `failing_again`
+fires on one signature at different digests and a succeeded build, an `expect: red` run, another signature, the same
+digest and an unparsed failure each stop the count),
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/OffTrackScenarioTest.java[OffTrackScenarioTest]
 (each signal and each action as a scenario of the fixture harness's scripted output stream, raised at its threshold
 and never one entry before it, the action recorded with its signal, its measured value and its threshold),
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/FileChangeObserverTest.java[FileChangeObserverTest]
+(the per-path comparison, the dedup against a harness `file_changed`, the ignored path, the no-observation cases, the
+sanitised `git` argument list and environment, and a hostile `.git` whose fsmonitor leaves no canary),
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/EditChurnGuardScenarioTest.java[EditChurnGuardScenarioTest]
+(eight shell writes of one file with no harness line raise `edit_churn`, a harness line dedups the write, an ignored
+path and a call that writes nothing raise nothing),
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/SupervisionPassTest.java[SupervisionPassTest]
 (the scheduled pass pumping each gained line once, the `agent_started` signal ending the worker once, and the attempt's
 end appended with the reason the cause and the loss signal name),
@@ -3801,7 +3814,10 @@ and Its Verification),
 link:../pm-core/doc/adr/core-queue/007-the-events-mapping-is-projected.adoc[ADR core-queue/007],
 link:../pm-core/doc/adr/core-queue/008-the-journal-masks-at-its-write-boundary.adoc[ADR core-queue/008],
 link:../pm-core/doc/adr/core-queue/010-the-refused-destination-is-an-activity-entry-kind.adoc[ADR core-queue/010],
+link:../pm-core/doc/adr/core-queue/012-the-signal-set-is-repeating-no-progress-failing-again-edit-churn-and-agent-started.adoc[ADR core-queue/012],
+link:../pm-core/doc/adr/core-queue/013-the-observed-file-change-carries-the-runtime-source.adoc[ADR core-queue/013],
 link:../pm-runtime/doc/adr/runtime-worker/010-the-activity-recorder-evaluates-signals-at-the-entry.adoc[ADR runtime-worker/010],
+link:../pm-runtime/doc/adr/runtime-worker/028-the-observation-runs-a-sanitised-git-in-a-worker-writable-tree.adoc[ADR runtime-worker/028],
 link:../pm-runtime/doc/adr/runtime-worker/011-the-stream-reader-is-a-pump-over-the-job-log.adoc[ADR runtime-worker/011],
 link:../pm-runtime/doc/adr/runtime-worker/014-the-inbound-calls-and-the-scheduled-pass.adoc[ADR runtime-worker/014],
 link:../pm-runtime/doc/adr/runtime-launch/006-the-events-stage-maps-a-recorded-output.adoc[ADR runtime-launch/006],

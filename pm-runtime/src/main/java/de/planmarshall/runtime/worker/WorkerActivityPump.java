@@ -37,6 +37,7 @@ public final class WorkerActivityPump {
     private final ActivityEventMapper mapper;
     private final ActivityRecorder recorder;
     private final ServedModelWatch watch;
+    private final @Nullable FileChangeObserver observer;
     private @Nullable String task;
     private int attempt;
     private long offset;
@@ -48,7 +49,7 @@ public final class WorkerActivityPump {
      * @param recorder where a mapped entry is written
      */
     public WorkerActivityPump(ActivityEventMapper mapper, ActivityRecorder recorder) {
-        this(mapper, recorder, ServedModelWatch.recordingNothing());
+        this(mapper, recorder, ServedModelWatch.recordingNothing(), null);
     }
 
     /**
@@ -57,9 +58,22 @@ public final class WorkerActivityPump {
      * @param watch    the attempt's watch of the model that answered its turns
      */
     public WorkerActivityPump(ActivityEventMapper mapper, ActivityRecorder recorder, ServedModelWatch watch) {
+        this(mapper, recorder, watch, null);
+    }
+
+    /**
+     * @param mapper   the harness's line mapper
+     * @param recorder where a mapped entry is written
+     * @param watch    the attempt's watch of the model that answered its turns
+     * @param observer the runtime's own observation of the worker's worktree; {@code null} when the role or the
+     *                 working directory is not observed
+     */
+    public WorkerActivityPump(ActivityEventMapper mapper, ActivityRecorder recorder, ServedModelWatch watch,
+            @Nullable FileChangeObserver observer) {
         this.mapper = Objects.requireNonNull(mapper, "mapper");
         this.recorder = Objects.requireNonNull(recorder, "recorder");
         this.watch = Objects.requireNonNull(watch, "watch");
+        this.observer = observer;
     }
 
     /**
@@ -80,6 +94,14 @@ public final class WorkerActivityPump {
         if (switching && !closeTracked(generationId, log).switched()) {
             // The previous attempt's tail cannot be read yet: switching now would append its lines to the next task.
             return 0;
+        }
+        if (task == null || switching) {
+            // The closing attempt's served models stay readable until the next attempt begins, when the watch starts
+            // over from the launch model (ADR 023, amended 2026-12-04).
+            watch.restart();
+            if (observer != null) {
+                observer.beginAttempt();
+            }
         }
         var read = log.readLines(offset);
         var appended = read instanceof JobLog.Lines lines ? appendLines(queueTaskId, generationId, attempt, lines, false)
@@ -131,7 +153,7 @@ public final class WorkerActivityPump {
         }
         var kept = ended;
         var written = kept != null && kept.queueTaskId().equals(closed) ? kept.entry()
-                : recorder.appendClosed(closed, attempt, ActivityEntry.builder()
+                : recorder.appendClosedEnd(closed, attempt, ActivityEntry.builder()
                 .source(ActivityEntry.Source.SERVER)
                 .kind(ActivityEntry.Kind.ATTEMPT_END)
                 .end(QueueTaskRecord.AttemptEnd.CLOSED.wireName())
@@ -139,7 +161,9 @@ public final class WorkerActivityPump {
         unmapped = 0;
         task = null;
         recorder.forget(closed);
-        watch.restart();
+        if (observer != null) {
+            observer.forget();
+        }
         ended = null;
         return new Closed(true, written);
     }
@@ -162,7 +186,7 @@ public final class WorkerActivityPump {
         Objects.requireNonNull(end, "end");
         var kept = ended;
         var written = kept != null && kept.queueTaskId().equals(queueTaskId) ? kept.entry()
-                : recorder.append(queueTaskId, generationId, ActivityEntry.builder()
+                : recorder.appendEnd(queueTaskId, generationId, ActivityEntry.builder()
                 .source(ActivityEntry.Source.SERVER)
                 .kind(ActivityEntry.Kind.ATTEMPT_END)
                 .end(end.wireName())
@@ -170,7 +194,9 @@ public final class WorkerActivityPump {
         unmapped = 0;
         task = null;
         recorder.forget(queueTaskId);
-        watch.restart();
+        if (observer != null) {
+            observer.forget();
+        }
         ended = null;
         return written;
     }
@@ -195,11 +221,53 @@ public final class WorkerActivityPump {
                 recorder.appendClosed(queueTaskId, attempt, builder(mapped.get()));
             } else {
                 recorder.append(queueTaskId, generationId, builder(mapped.get()));
+                if (mapped.get().kind() == ActivityEntry.Kind.FILE_CHANGED) {
+                    observerReported(mapped.get().path());
+                }
+            }
+            if (mapped.get().kind() == ActivityEntry.Kind.TOOL_RESULT) {
+                appended += observe(queueTaskId, generationId, attempt, closed);
             }
             appended++;
         }
         offset = lines.nextOffset();
         return appended;
+    }
+
+    /**
+     * Tells the observation that the harness itself named a path, so the runtime does not count the same write twice.
+     */
+    private void observerReported(@Nullable String path) {
+        if (observer != null) {
+            observer.harnessReported(path);
+        }
+    }
+
+    /**
+     * Takes the observation a {@code tool_result} entry owes and appends one runtime {@code file_changed} entry per
+     * changed path.
+     *
+     * @return the number of entries appended
+     */
+    private int observe(String queueTaskId, String generationId, int attempt, boolean closed) {
+        if (observer == null) {
+            return 0;
+        }
+        var observed = 0;
+        for (var path : observer.afterToolResult()) {
+            var entry = ActivityEntry.builder()
+                    .source(ActivityEntry.Source.RUNTIME)
+                    .kind(ActivityEntry.Kind.FILE_CHANGED)
+                    .path(path);
+            if (closed) {
+                recorder.appendClosed(queueTaskId, attempt, entry);
+            } else {
+                recorder.append(queueTaskId, generationId, entry);
+            }
+            observed++;
+        }
+        observer.committed();
+        return observed;
     }
 
     /**
@@ -209,7 +277,13 @@ public final class WorkerActivityPump {
      */
     private boolean appendModelChange(String queueTaskId, String generationId, int attempt, @Nullable String line,
             boolean closed) {
-        var change = mapper.servedModel(line).flatMap(watch::see).orElse(null);
+        var model = mapper.servedModel(line).orElse(null);
+        if (model == null) {
+            // A line that reported no model offers no decision, so it commits none: committing here would advance the
+            // watch past the pending change of an earlier line whose entry write failed.
+            return false;
+        }
+        var change = watch.see(model).orElse(null);
         if (change == null) {
             watch.recorded();
             return false;

@@ -319,7 +319,7 @@ class TaskProtocolOfferTest {
         queue.create(asking(openConsultation()));
         var protocol = protocol(queue, locks);
         var signal = OffTrackSignal.builder()
-                .signal(QueueTaskRecord.SignalName.OUTSIDE_FOOTPRINT)
+                .signal(QueueTaskRecord.SignalName.EDIT_CHURN)
                 .action(QueueTaskRecord.SignalAction.RESTART)
                 .measurement(8)
                 .threshold(7)

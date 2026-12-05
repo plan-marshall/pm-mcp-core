@@ -24,9 +24,13 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.profile.JsonDocument;
 import de.planmarshall.core.profile.JsonNode;
@@ -172,24 +176,24 @@ class UsagePointersTest {
                             "129 characters should read as not reported"));
         }
 
-        @Test
-        @DisplayName("is not reported when the pointer is null, does not resolve or the value is no identifier")
-        void notReported() {
+        static Stream<Arguments> notReportedCases() {
             var pointers = UsagePointers.builder().model("/message/model").build();
             var nullPointer = UsagePointers.builder().model(null).build();
-            var absent = parse("{\"message\":{}}");
-            var nonString = parse("{\"message\":{\"model\":42}}");
-            var empty = parse("{\"message\":{\"model\":\"\"}}");
-            var control = parse("{\"message\":{\"model\":\"a\\u0007b\"}}");
-            var number = parse("{\"message\":{\"model\":7}}");
+            return Stream.of(
+                    Arguments.of(pointers, parse("{\"message\":{}}"), "a line without a model reads empty"),
+                    Arguments.of(nullPointer, parse("{\"message\":{}}"), "a null pointer reads empty"),
+                    Arguments.of(pointers, parse("{\"message\":{\"model\":42}}"), "a number reads as not reported"),
+                    Arguments.of(pointers, parse("{\"message\":{\"model\":7}}"), "a numeric identifier reads empty"),
+                    Arguments.of(pointers, parse("{\"message\":{\"model\":\"\"}}"), "an empty identifier reads empty"),
+                    Arguments.of(pointers, parse("{\"message\":{\"model\":\"a\\u0007b\"}}"),
+                            "a control character reads empty"));
+        }
 
-            assertAll(
-                    () -> assertTrue(pointers.readModel(absent).isEmpty(), "a line without a model reads empty"),
-                    () -> assertTrue(nullPointer.readModel(absent).isEmpty(), "a null pointer reads empty"),
-                    () -> assertTrue(pointers.readModel(nonString).isEmpty(), "a number reads as not reported"),
-                    () -> assertTrue(pointers.readModel(number).isEmpty(), "a numeric identifier reads empty"),
-                    () -> assertTrue(pointers.readModel(empty).isEmpty(), "an empty identifier reads empty"),
-                    () -> assertTrue(pointers.readModel(control).isEmpty(), "a control character reads empty"));
+        @ParameterizedTest(name = "{2}")
+        @MethodSource("notReportedCases")
+        @DisplayName("is not reported when the pointer is null, does not resolve or the value is no identifier")
+        void notReported(UsagePointers pointers, JsonNode document, String description) {
+            assertTrue(pointers.readModel(document).isEmpty(), description);
         }
     }
 

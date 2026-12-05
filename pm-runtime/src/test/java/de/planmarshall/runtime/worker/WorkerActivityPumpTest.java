@@ -11,6 +11,8 @@ package de.planmarshall.runtime.worker;
 
 import static org.easymock.EasyMock.anyObject;
 import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.createNiceMock;
+import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.expectLastCall;
 import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
@@ -33,6 +35,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -44,7 +47,10 @@ import de.planmarshall.core.queue.ActivityEventMapping;
 import de.planmarshall.core.queue.ActivityJournal;
 import de.planmarshall.core.queue.QueueTaskRecord;
 import de.planmarshall.core.role.RoleArtifact;
+import de.planmarshall.core.service.LockManager;
+import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.store.JobId;
+import de.planmarshall.core.store.ServedModels;
 import de.planmarshall.runtime.job.JobLog;
 import de.planmarshall.runtime.lock.FileLockManager;
 import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
@@ -103,24 +109,32 @@ class WorkerActivityPumpTest {
 
     private static WorkerActivityPump pump(ActivityJournal journal, Map<String, String> usagePointers,
             ServedModelWatch watch) {
-        return pump(journal, usagePointers, watch, -1, noSignals());
+        return pump(journal, usagePointers, watch, noSignals());
     }
 
     /**
-     * @param unplannedChanges the unplanned changed files every task reports; {@code -1} outside an envelope task
-     * @param protocol         where the recorder reports an off-track signal
+     * @param protocol where the recorder reports an off-track signal
      */
     private static WorkerActivityPump pump(ActivityJournal journal, Map<String, String> usagePointers,
-            ServedModelWatch watch, int unplannedChanges, WorkerProtocol protocol) {
+            ServedModelWatch watch, WorkerProtocol protocol) {
         var mapping = ActivityEventMapping.of(
                 JsonDocument.parse(EVENTS.getBytes(StandardCharsets.UTF_8), "events")).orElseThrow();
         var mapper = new ActivityEventMapper(mapping, usagePointers);
         var role = OffTrackDetectorTest.role(Map.of());
         WorkerTaskActivity tasks = queueTaskId -> Optional.of(
-                new WorkerTaskActivity.TaskActivity(1, role, Set.of(), null, unplannedChanges));
+                new WorkerTaskActivity.TaskActivity(1, role, Set.of(), List.of()));
         var recorder = new ActivityRecorder(journal, tasks, protocol, new OffTrackDetector(),
                 InstantSource.fixed(AT));
         return new WorkerActivityPump(mapper, recorder, watch);
+    }
+
+    /** Seeds the journal with the compiled edit-churn threshold of one path, without evaluating a signal. */
+    private static void seedEditChurn(ActivityJournal journal, String task, String path) {
+        for (var index = 1; index <= RoleArtifact.OffTrackSignal.EDIT_CHURN.compiledThreshold(); index++) {
+            journal.appendNext(task, seq -> ActivityEntry.builder().seq(seq).attempt(1)
+                    .source(ActivityEntry.Source.RUNTIME).kind(ActivityEntry.Kind.FILE_CHANGED).path(path)
+                    .at(AT).build());
+        }
     }
 
     /** @return the protocol double whose first off-track report fails, and which takes every later one */
@@ -282,11 +296,10 @@ class WorkerActivityPumpTest {
                 }));
         var failure = Generators.letterStrings(8, 24).next();
         var end = Generators.enumValues(QueueTaskRecord.AttemptEnd.class).next();
-        // At the threshold of outside_footprint, so the end's own append raises the signal and its report throws once
+        // At the threshold of edit_churn, so the end's own append raises the signal and its report throws once
         // — after the journal committed the entry.
-        var unplanned = (int) Math.ceil(RoleArtifact.OffTrackSignal.OUTSIDE_FOOTPRINT.compiledThreshold());
-        var pump = pump(journal, Map.of(), ServedModelWatch.recordingNothing(), unplanned,
-                offTrackFailingOnce(failure));
+        seedEditChurn(journal, task, file);
+        var pump = pump(journal, Map.of(), ServedModelWatch.recordingNothing(), offTrackFailingOnce(failure));
 
         var thrown = assertThrows(IllegalStateException.class, () -> pump.finish(task, generation, end),
                 "the report of the end's signal fails");
@@ -316,11 +329,10 @@ class WorkerActivityPumpTest {
         var log = new JobLog(base.resolve("worker.log"));
         var failure = Generators.letterStrings(8, 24).next();
         var end = Generators.enumValues(QueueTaskRecord.AttemptEnd.class).next();
-        // At the threshold of outside_footprint, so the end's own append raises the signal and its report throws once
+        // At the threshold of edit_churn, so the end's own append raises the signal and its report throws once
         // — after the journal committed the entry.
-        var unplanned = (int) Math.ceil(RoleArtifact.OffTrackSignal.OUTSIDE_FOOTPRINT.compiledThreshold());
-        var pump = pump(journal, Map.of(), ServedModelWatch.recordingNothing(), unplanned,
-                offTrackFailingOnce(failure));
+        seedEditChurn(journal, task, file);
+        var pump = pump(journal, Map.of(), ServedModelWatch.recordingNothing(), offTrackFailingOnce(failure));
         pump.pump(task, generation, 1, log);
 
         var thrown = assertThrows(IllegalStateException.class, () -> pump.finish(task, generation, end),
@@ -340,5 +352,135 @@ class WorkerActivityPumpTest {
                         "the answered end keeps the finish's end"),
                 () -> assertEquals(1, attemptEnds(journal.entries(next)).size(),
                         "the next task's finish appends its own end"));
+    }
+
+    @Test
+    @DisplayName("a no-model line commits no pending change, so the retried batch writes one model_differs")
+    void noModelLineCommitsNoPendingChange(@TempDir Path base) {
+        var launch = "launch-" + Generators.letterStrings(3, 12).next();
+        var fallback = "fallback-" + Generators.letterStrings(3, 12).next();
+        var real = new FileLockManager(_ -> {
+        });
+        LockTransaction failing = createNiceMock(LockTransaction.class);
+        failing.acquire(anyObject());
+        expectLastCall().andThrow(new IllegalStateException("busy")).once();
+        replay(failing);
+        LockManager locks = createMock(LockManager.class);
+        expect(locks.openTransaction()).andReturn(failing).once();
+        expect(locks.openTransaction()).andDelegateTo(real).anyTimes();
+        replay(locks);
+        var journal = ActivityJournal.ofScope(base, project,
+                new QueueTaskRecord.Scope(QueueTaskRecord.ScopeType.PLAN, plan), locks);
+        var log = base.resolve("worker.log");
+        var pump = pump(journal, Map.of("model", "/message/model"), new ServedModelWatch(launch));
+        append(log, "{\"type\":\"unknown\"}");
+        pump.pump(task, generation, 1, new JobLog(log));
+        append(log, "{\"type\":\"unknown\"}");
+        append(log, line(fallback));
+        var retried = new JobLog(log);
+
+        assertThrows(IllegalStateException.class, () -> pump.pump(task, generation, 1, retried),
+                "the first write of the batch fails");
+        pump.pump(task, generation, 1, retried);
+
+        var models = journal.entries(task).stream()
+                .filter(entry -> entry.kind() == ActivityEntry.Kind.MODEL_DIFFERS).toList();
+        assertAll(
+                () -> assertEquals(1, models.size(), "the retried batch writes one model_differs"),
+                () -> assertEquals(fallback, models.getFirst().servedModel(),
+                        "the one entry names the fallback model"));
+    }
+
+    @Test
+    @DisplayName("each task through one pump records the fallback model once")
+    void eachTaskRecordsTheFallbackOnce(@TempDir Path base) {
+        var launch = "launch-" + Generators.letterStrings(3, 12).next();
+        var fallback = "fallback-" + Generators.letterStrings(3, 12).next();
+        var journal = ActivityJournal.ofScope(base, project,
+                new QueueTaskRecord.Scope(QueueTaskRecord.ScopeType.PLAN, plan),
+                new FileLockManager(_ -> {
+                }));
+        var log = base.resolve("worker.log");
+        var pump = pump(journal, Map.of("model", "/message/model"), new ServedModelWatch(launch));
+        var next = RuntimeGenerators.queueTaskIds().next();
+
+        append(log, line(fallback));
+        pump.pump(task, generation, 1, new JobLog(log));
+        pump.pump(next, generation, 1, new JobLog(log));
+        append(log, line(fallback));
+        pump.pump(next, generation, 1, new JobLog(log));
+
+        assertAll(
+                () -> assertEquals(1, journal.entries(task).stream()
+                                .filter(entry -> entry.kind() == ActivityEntry.Kind.MODEL_DIFFERS).count(),
+                        "the first task records the fallback once"),
+                () -> assertEquals(1, journal.entries(next).stream()
+                                .filter(entry -> entry.kind() == ActivityEntry.Kind.MODEL_DIFFERS).count(),
+                        "the second task records the fallback again"));
+    }
+
+    @Test
+    @DisplayName("the closing attempt's served models stay readable until the next attempt begins")
+    void closingAttemptServedModelsStayReadable(@TempDir Path base) {
+        var launch = "launch-" + Generators.letterStrings(3, 12).next();
+        var fallback = "fallback-" + Generators.letterStrings(3, 12).next();
+        var journal = ActivityJournal.ofScope(base, project,
+                new QueueTaskRecord.Scope(QueueTaskRecord.ScopeType.PLAN, plan),
+                new FileLockManager(_ -> {
+                }));
+        var log = base.resolve("worker.log");
+        var watch = new ServedModelWatch(launch);
+        var pump = pump(journal, Map.of("model", "/message/model"), watch);
+        append(log, line(fallback));
+        pump.pump(task, generation, 1, new JobLog(log));
+
+        pump.finish(task, generation, QueueTaskRecord.AttemptEnd.CLOSED);
+        var closing = watch.served();
+        var next = RuntimeGenerators.queueTaskIds().next();
+        pump.pump(next, generation, 1, new JobLog(log));
+        var afterRestart = watch.served();
+
+        assertAll(
+                () -> assertEquals(ServedModels.of(List.of(fallback)), closing,
+                        "the closing attempt's served models are readable"),
+                () -> assertEquals(ServedModels.unmeasured(), afterRestart,
+                        "the next attempt starts over from the launch model"));
+    }
+
+    @Test
+    @DisplayName("a release that throws after the end was written still appends one attempt end")
+    void aReleaseFailureAfterTheEndAppendsOneEnd(@TempDir Path base) {
+        var closes = new AtomicInteger();
+        LockTransaction transaction = createNiceMock(LockTransaction.class);
+        transaction.close();
+        expectLastCall().andAnswer(() -> {
+            if (closes.getAndIncrement() == 0) {
+                throw new IllegalStateException("unlock failed");
+            }
+            return null;
+        }).anyTimes();
+        replay(transaction);
+        LockManager locks = createMock(LockManager.class);
+        expect(locks.openTransaction()).andReturn(transaction).anyTimes();
+        replay(locks);
+        var journal = ActivityJournal.ofScope(base, project,
+                new QueueTaskRecord.Scope(QueueTaskRecord.ScopeType.PLAN, plan), locks);
+        var pump = pump(journal, Map.of(), ServedModelWatch.recordingNothing());
+        var end = QueueTaskRecord.AttemptEnd.CLOSED;
+
+        var thrown = assertThrows(IllegalStateException.class, () -> pump.finish(task, generation, end),
+                "the release failure reaches the caller");
+        var retried = pump.finish(task, generation, end);
+
+        assertAll(
+                () -> assertEquals("unlock failed", thrown.getMessage(), "the failure is the release's"),
+                () -> assertEquals(1, attemptEnds(journal.entries(task)).size(),
+                        "the failed release wrote one end"),
+                () -> assertEquals(1, journal.entries(task).stream()
+                                .filter(entry -> entry.kind() == ActivityEntry.Kind.ATTEMPT_END
+                                        && entry.attempt() == 1).count(),
+                        "the retry appends no second end"),
+                () -> assertEquals(journal.entries(task).getLast().seq(), retried.seq(),
+                        "the retry answers the committed end"));
     }
 }

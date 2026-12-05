@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
@@ -104,8 +105,7 @@ public final class ActivityRecorder {
             raised.addAll(facts.alreadyRaised());
             raised.addAll(OffTrackDetector.raisedOf(entries, facts.attempt()));
             raised.addAll(reported.getOrDefault(key, Set.of()));
-            detected.addAll(detector.detect(facts.attempt(), entries, facts.role(), raised,
-                    facts.predictedCostTokens(), facts.unplannedChanges()));
+            detected.addAll(detector.detect(facts.attempt(), entries, facts.role(), raised, facts.builds()));
         });
         var entry = SecretRedactor.redact(written[0]);
         onWritten.accept(entry);
@@ -124,6 +124,60 @@ public final class ActivityRecorder {
                     .add(signal.signal());
         }
         return entry;
+    }
+
+    /**
+     * Appends the attempt's end, or answers the end the journal already holds for the attempt.
+     * <p>
+     * The journal commits the line inside its lock transaction and its close can still throw after that write, so a
+     * caller that retried on the throw must not append a second end. The committed entry is the authority: the retry
+     * reads the journal and answers the attempt's end it finds, whatever the failed call kept in memory.
+     *
+     * @param queueTaskId  the task
+     * @param generationId the worker's generation
+     * @param builder      the end entry, without its sequence, attempt and instant
+     * @param onWritten    receives the entry as the journal wrote it
+     * @return the attempt's one end entry
+     * @throws TaskNotOpenException if the task's facts cannot be read
+     */
+    ActivityEntry appendEnd(String queueTaskId, String generationId, ActivityEntry.ActivityEntryBuilder builder,
+            Consumer<ActivityEntry> onWritten) {
+        var facts = tasks.facts(queueTaskId).orElseThrow(() -> new TaskNotOpenException(queueTaskId));
+        var committed = committedEnd(queueTaskId, facts.attempt());
+        if (committed.isPresent()) {
+            return committed.get();
+        }
+        return append(queueTaskId, generationId, builder, onWritten);
+    }
+
+    /**
+     * Appends the end of an attempt whose task closed, or answers the end the journal already holds for the attempt.
+     *
+     * @param queueTaskId the task
+     * @param attempt     the attempt the entry belongs to
+     * @param builder     the end entry, without its sequence, attempt and instant
+     * @return the attempt's one end entry
+     */
+    ActivityEntry appendClosedEnd(String queueTaskId, int attempt, ActivityEntry.ActivityEntryBuilder builder) {
+        var committed = committedEnd(queueTaskId, attempt);
+        if (committed.isPresent()) {
+            return committed.get();
+        }
+        return appendClosed(queueTaskId, attempt, builder);
+    }
+
+    /**
+     * @param queueTaskId the task
+     * @param attempt     the attempt
+     * @return the attempt's committed end entry, or empty when the journal holds none
+     */
+    private Optional<ActivityEntry> committedEnd(String queueTaskId, int attempt) {
+        for (var entry : journal.entries(queueTaskId)) {
+            if (entry.kind() == ActivityEntry.Kind.ATTEMPT_END && entry.attempt() == attempt) {
+                return Optional.of(SecretRedactor.redact(entry));
+            }
+        }
+        return Optional.empty();
     }
 
     /**

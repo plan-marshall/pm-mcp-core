@@ -33,6 +33,9 @@ role and its class, the scope (`plan`, `epic`, `workspace` or `machine`), the en
 the continuation after a question, the current lease, the attempts, the signals, the consultations and the closed
 outcome with its reason. Its nested types are the closed vocabularies of the schema (`Status`, `Outcome`, `LostReason`,
 `AttemptEnd`, `SignalName`, `SignalAction`, `ContinuationForm`, `FallbackReason`, `ConsultationStatus`, `DeliveredTo`).
+`SignalName` is the closed set `repeating`, `no_progress`, `failing_again`, `edit_churn` and `agent_started`
+(link:../adr/core-queue/012-the-signal-set-is-repeating-no-progress-failing-again-edit-churn-and-agent-started.adoc[ADR
+012]).
 `validate()` holds the combinations the schema rules out; it runs when a record is written and when one is read, never
 on an intermediate value, so a record can be built member by member through its `with` methods
 (link:../adr/core-queue/005-record-combinations-checked-at-the-write-boundary.adoc[ADR 005]).
@@ -61,7 +64,10 @@ record and the listing skips it.
 `ActivityEntry` and `ActivityEntryCodec`::
 One line of `tasks/activity/<queue_task_id>.jsonl`: what a worker did (the harness kinds `text`, `tool_call`,
 `tool_result`, `file_changed`, `turn`) or what the server recorded (`link`, `question`, `answer_ack`, `signal`,
-`egress`, `attempt_end`). An `egress` entry carries the `host:port` a worker's egress proxy refused in its
+`egress`, `attempt_end`). A `file_changed` entry is recorded by the harness or by the runtime's own observation
+(`Source.RUNTIME`), which is why the kind admits both sources; every other kind keeps its one source
+(link:../adr/core-queue/013-the-observed-file-change-carries-the-runtime-source.adoc[ADR 013]). An `egress`
+entry carries the `host:port` a worker's egress proxy refused in its
 `egress.destination`, at most 259 characters; the journal masks it like a link target
 (link:../adr/core-queue/010-the-refused-destination-is-an-activity-entry-kind.adoc[ADR 010]). One entry per distinct
 destination per attempt is a requirement for the producer that is owed

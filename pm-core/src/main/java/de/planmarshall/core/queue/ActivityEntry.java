@@ -13,9 +13,11 @@ import com.fasterxml.jackson.core.JsonToken;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import lombok.Builder;
 import lombok.With;
 import org.jspecify.annotations.Nullable;
@@ -79,6 +81,9 @@ boolean truncated, @Nullable Tool tool, @Nullable Result result, @Nullable Strin
     /** The bound of a model identifier on a {@code model_differs} entry. */
     public static final int MODEL_BOUND = 128;
 
+    /** The bound of the {@code path} member, which the runtime observation reads before it builds an entry. */
+    public static final int PATH_BOUND = 1000;
+
     private static final Pattern QUESTION_ID = Pattern.compile("Q-\\d{3,6}");
 
     /** The label of the signal member in a refusal. */
@@ -92,6 +97,8 @@ boolean truncated, @Nullable Tool tool, @Nullable Result result, @Nullable Strin
     public enum Source {
         /** A line of the worker's output stream. */
         HARNESS("harness"),
+        /** The runtime's own observation of the worker's worktree. */
+        RUNTIME("runtime"),
         /** A record of the server. */
         SERVER("server");
 
@@ -127,8 +134,8 @@ boolean truncated, @Nullable Tool tool, @Nullable Result result, @Nullable Strin
         TOOL_CALL("tool_call", Source.HARNESS),
         /** The size of a tool result and whether it failed. */
         TOOL_RESULT("tool_result", Source.HARNESS),
-        /** A path of the worktree. */
-        FILE_CHANGED("file_changed", Source.HARNESS),
+        /** A path of the worktree: reported by the harness or observed by the runtime itself. */
+        FILE_CHANGED("file_changed", Source.HARNESS, Source.RUNTIME),
         /** A turn's usage and stop reason. */
         TURN("turn", Source.HARNESS),
         /** A link of the task the worker followed. */
@@ -147,11 +154,11 @@ boolean truncated, @Nullable Tool tool, @Nullable Result result, @Nullable Strin
         ATTEMPT_END("attempt_end", Source.SERVER);
 
         private final String wireName;
-        private final Source source;
+        private final List<Source> sources;
 
-        Kind(String wireName, Source source) {
+        Kind(String wireName, Source source, Source... alsoRecordedBy) {
             this.wireName = wireName;
-            this.source = source;
+            this.sources = Stream.concat(Stream.of(source), Stream.of(alsoRecordedBy)).toList();
         }
 
         /** @return the name of the value in a record */
@@ -159,9 +166,24 @@ boolean truncated, @Nullable Tool tool, @Nullable Result result, @Nullable Strin
             return wireName;
         }
 
-        /** @return the source that records an entry of this kind */
+        /**
+         * @return the first source that records an entry of this kind; a harness kind for every kind but the server's
+         */
         public Source source() {
-            return source;
+            return sources.getFirst();
+        }
+
+        /**
+         * @param source a source
+         * @return whether a source may record an entry of this kind
+         */
+        public boolean recordedBy(Source source) {
+            return sources.contains(source);
+        }
+
+        /** @return the sources that may record an entry of this kind, in declaration order */
+        public List<Source> sources() {
+            return sources;
         }
 
         /**
@@ -387,10 +409,10 @@ boolean truncated, @Nullable Tool tool, @Nullable Result result, @Nullable Strin
         Objects.requireNonNull(source, "source");
         Objects.requireNonNull(kind, "kind");
         Objects.requireNonNull(at, "at");
-        if (kind.source() != source) {
+        if (!kind.recordedBy(source)) {
             throw new IllegalArgumentException(
-                    "The kind '%s' is recorded by the %s, not the %s".formatted(kind.wireName(),
-                            kind.source().wireName(), source.wireName()));
+                    "The kind '%s' is recorded by %s, not by the %s".formatted(kind.wireName(),
+                            kind.sources().stream().map(Source::wireName).toList(), source.wireName()));
         }
         onlyOn(kind, Kind.TEXT, text, "text");
         if (truncated && kind != Kind.TEXT) {
@@ -454,8 +476,8 @@ boolean truncated, @Nullable Tool tool, @Nullable Result result, @Nullable Strin
                         .formatted(TEXT_BOUND, length));
             }
         }
-        if (path != null && path.length() > 1000) {
-            throw new IllegalArgumentException("A path has at most 1000 characters");
+        if (path != null && path.length() > PATH_BOUND) {
+            throw new IllegalArgumentException("A path has at most %d characters".formatted(PATH_BOUND));
         }
         if (questionId != null && !QUESTION_ID.matcher(questionId).matches()) {
             throw new IllegalArgumentException("Not a question id: " + questionId);
