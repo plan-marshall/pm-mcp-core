@@ -141,7 +141,8 @@ class QualificationSettingsStoreTest {
         Files.writeString(file, document, UTF_8);
         var current = store.read();
         var replacement = generatedSettings();
-        var staleRevision = current.revision() - Generators.longs(1, current.revision()).next();
+        // The one-behind revision is the first stale value, the boundary of the contract, so it stays derived.
+        var staleRevision = current.revision() - 1;
 
         var refusal = assertThrows(StoreRefusal.class, () -> store.write(replacement, staleRevision),
                 "a stale revision should be refused");

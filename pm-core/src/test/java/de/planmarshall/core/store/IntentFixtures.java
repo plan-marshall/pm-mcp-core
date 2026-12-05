@@ -11,6 +11,8 @@ package de.planmarshall.core.store;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
@@ -39,6 +41,8 @@ final class IntentFixtures {
     /** The plan id of the fixture: an identifier the record and its acceptance are addressed by. */
     static final String PLAN_ID = "106-plan-intent-and-outline-records";
 
+    // The instant is the fixture's fixed clock so revision timestamps stay stable; its exact value is arbitrary and
+    // no contract depends on it.
     static final Instant AT = Instant.parse("2026-10-28T11:00:00Z");
 
     private IntentFixtures() {
@@ -46,15 +50,15 @@ final class IntentFixtures {
 
     static IntentRecord valid() {
         return new IntentRecord(
-                Generators.letterStrings(20, 60).next(),
-                Generators.letterStrings(10, 40).next(),
+                CoreGenerators.punctuatedTexts(20, 60).next(),
+                CoreGenerators.punctuatedTexts(10, 40).next(),
                 List.of(criterion("AC-1", CriterionKind.NEW, VerifiedBy.TEST),
                         criterion("AC-2", CriterionKind.UNCHANGED, VerifiedBy.TEST)),
                 null,
                 null,
                 List.of(new NonGoal("NG-1", Generators.letterStrings(5, 40).next())),
-                List.of(new Constraint("CN-1", Generators.letterStrings(10, 60).next(), ConstraintSource.OPERATOR,
-                        null)),
+                List.of(new Constraint("CN-1", CoreGenerators.punctuatedTexts(10, 60).next(),
+                        ConstraintSource.OPERATOR, null)),
                 List.of(new Decision("DC-1", Generators.letterStrings(10, 60).next(), options(), Decider.ROLE, null,
                         null, null)),
                 List.of(new Assumption("AN-1", Generators.letterStrings(5, 40).next(), AssumptionStatus.VERIFIED,

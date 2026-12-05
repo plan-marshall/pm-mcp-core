@@ -32,6 +32,7 @@ import de.planmarshall.core.store.WaiverRequest;
 import de.planmarshall.core.store.WaiverRequestOutcome;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusCodec;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.ast.StateBehavior;
 import de.planmarshall.workflow.ast.UnitOrigin;
 import de.planmarshall.workflow.dsl.ParseResult;
@@ -82,8 +83,8 @@ class WaiverDeclineTest {
         var requestId = "WR-" + Generators.integers(1, 999_999).next();
         var gate = "gate-" + Generators.letterStrings(1, 8).next();
         var policy = "remediation-" + Generators.letterStrings(1, 8).next();
-        var rationale = Generators.letterStrings(1, 80).next();
-        var answerReason = Generators.letterStrings(1, 80).next();
+        var rationale = CoreGenerators.punctuatedTexts(1, 80).next();
+        var answerReason = CoreGenerators.punctuatedTexts(1, 80).next();
         var declined = new WaiverRequest(requestId, gate, policy, rationale, null, requested,
                 WaiverRequestOutcome.DECLINED, null,
                 new WaiverRequest.Answered(WaiverRecord.Channel.WEB, "dev-0123456789ab", answerReason,
