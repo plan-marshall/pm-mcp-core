@@ -88,6 +88,7 @@ import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.JobRecord.BudgetDerivation;
 import de.planmarshall.core.store.JobRecord.Fate;
 import de.planmarshall.core.store.JobRecord.Scope;
+import de.planmarshall.core.store.JobRecord.Seccomp;
 import de.planmarshall.core.store.JobRecord.Status;
 import de.planmarshall.core.store.JobRecordStore;
 import de.planmarshall.core.store.LockKey;
@@ -296,6 +297,19 @@ class SubprocessJobRunnerTest {
                         "a hooks job gets the build toolchain environment"),
                 () -> assertTrue(disabledLog.contains("TOOLCHAIN:unset"),
                         "a no-hooks job gets no build toolchain environment"));
+    }
+
+    @Test
+    @EnabledOnOs(OS.LINUX)
+    @DisplayName("the launch report's seccomp reaches the job record")
+    void seccompReachesTheRecord() throws Exception {
+        FakePmExec.install(home, FakePmExec.Mode.REPORT_SECCOMP);
+
+        var jobId = started(runner.start(git(30, "ok")));
+        var settled = settled(jobId);
+
+        assertEquals(Seccomp.ENFORCED, settled.seccomp(),
+                "the report's system call filter is recorded");
     }
 
     @Test
