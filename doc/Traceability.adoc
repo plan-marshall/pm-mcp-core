@@ -300,7 +300,7 @@ link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/AddressResolut
 
 Verified by (the addressing of a bootstrap): link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/EntityAddressingTest.java[EntityAddressingTest]
 
-Implementation (the re-composition of a changed unit in bullet 6, as far as the library module `pm-workflow` carries it: a changed unit is composed into a new version of the plan's instance with the event `config_adopted`; the version is composed only when it verifies and contains the current state and every state of the call stack, and is otherwise refused as a value while the version in force stays; the composition log of the plan records every attempt with its result. Not implemented yet: the detection of a changed unit at the phase handshake, the `config_drift` condition with its decision and audit record, and the engine's switch to the adopted version): link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanInstanceComposer.java[PlanInstanceComposer],
+Implementation (the re-composition of a changed unit in bullet 6, as far as the library module `pm-workflow` carries it: a changed unit is composed into a new version of the plan's instance with the event `config_adopted`, and the event `realized` composes the version that reads the plan's realized footprint; the version is composed only when it verifies and contains the current state and every state of the call stack, and is otherwise refused as a value while the version in force stays; the composition log of the plan records every attempt with its result. Not implemented yet: the detection of a changed unit at the phase handshake, the `config_drift` condition with its decision and audit record, and the engine's switch to the adopted version): link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanInstanceComposer.java[PlanInstanceComposer],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/CompositionRequest.java[CompositionRequest],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanInstanceStore.java[PlanInstanceStore],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/CompositionRecord.java[CompositionRecord],
@@ -547,7 +547,8 @@ link:../pm-core/src/main/java/de/planmarshall/core/store/ProtectedPaths.java[Pro
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/ProtectedPathsTest.java[ProtectedPathsTest]
 
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_protected_paths[Scope Stores Developer Guide § Protected Paths],
-link:../pm-core/doc/adr/core-store/071-the-protected-path-matcher-is-a-pure-core-class.adoc[ADR core-store/071]
+link:../pm-core/doc/adr/core-store/071-the-protected-path-matcher-is-a-pure-core-class.adoc[ADR core-store/071],
+link:../pm-core/doc/adr/core-store/091-a-declared-path-lifts-no-protection.adoc[ADR core-store/091]
 
 Implementation (the change type of a plan and of its deliverables, the closed set orthogonal to the domain and the harness profile, as far as `pm-workflow` carries it; its derivation and recording are not traced here): link:../pm-workflow/src/main/java/de/planmarshall/workflow/classification/ChangeType.java[ChangeType]
 
@@ -1022,7 +1023,10 @@ Implementation (the composition side of bullets 1 to 3, as far as the library mo
 axis pinned to the variant the previous version binds at every event that cannot change it (`outline`, `realized`, `plan`,
 `replan`, `waiver`, `empty_harvest`, `fallback`), so a caller whose facts carry a changed project- or machine-level
 variant cannot rebind it and a version that binds no landing variant has none to keep (`PlanInstanceComposer`, ADR
-workflow-plan/021 as amended 2026-12-04); the reading and writing of the plan's own values, `overrides.json`, under the
+workflow-plan/021 as amended 2026-12-04); the realized footprint the event `realized` reads and the later carrying
+events carry, absent where it could not be read and masked at `start`, `outline`, `plan` and `replan`, with the request
+refusing a carrying event that supplies none or another one; the reading and writing of the plan's own values,
+`overrides.json`, under the
 plan's transaction and revision rule. Not implemented yet: the writing of the project's and the machine's other axis-level documents and the operator's acts that set them, the `phase-6-finalize` and landing-variant units of the assembly (the composition is delivered as an algorithm, proved over the fixtures), and the qualification of an override): link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanFacts.java[PlanFacts],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanAxisLevels.java[PlanAxisLevels],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/LandingStepComposition.java[LandingStepComposition],
@@ -1060,9 +1064,11 @@ link:../pm-workflow/doc/adr/workflow-plan/015-axis-levels-and-overrides-carried-
 link:../pm-workflow/doc/adr/workflow-plan/021-the-landing-variant-is-checked-where-the-composition-binds-it.adoc[ADR workflow-plan/021],
 link:../pm-workflow/doc/adr/workflow-plan/022-an-unknown-project-answer-is-a-refusal.adoc[ADR workflow-plan/022],
 link:../pm-workflow/doc/adr/workflow-plan/023-the-landing-step-states-compose-into-the-finalize-phase.adoc[ADR workflow-plan/023],
+link:../pm-workflow/doc/adr/workflow-plan/029-the-composition-reads-the-realized-change.adoc[ADR workflow-plan/029],
 link:../pm-runtime/doc/adr/runtime-config/005-plan-defaults-are-a-written-member-of-the-machine-configuration.adoc[ADR runtime-config/005],
 link:../pm-core/doc/adr/core-store/069-the-plan-overrides-are-written-through-the-plan-transaction.adoc[ADR core-store/069],
-link:../pm-workflow/doc/adr/workflow-verify/028-axis-variant-declarations-as-enum-values.adoc[ADR workflow-verify/028]
+link:../pm-workflow/doc/adr/workflow-verify/028-axis-variant-declarations-as-enum-values.adoc[ADR workflow-verify/028],
+link:../pm-workflow/doc/adr/workflow-verify/044-the-lane-entries-follow-the-specification.adoc[ADR workflow-verify/044]
 
 Implementation (the machine's own half and the project's half of the landing validation: a `landing.pull-request` needs a
 forge the machine serves, `landing.main` and `landing.files` need none, and no repository is consulted at the machine;
