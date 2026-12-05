@@ -88,10 +88,15 @@ class CheckoutScriptsTest {
         Files.createDirectories(checkout.resolve("scripts"));
         var absent = List.of("scripts/absent.sh");
         var directory = List.of("scripts");
+        var absentIntermediate = List.of("absent/run.sh");
+        var fileAsIntermediate = List.of("plain.sh/child.sh");
+        Files.writeString(checkout.resolve("plain.sh"), "#!/bin/sh\n", UTF_8);
 
         assertAll(
                 () -> assertRefused(absent, "An absent script is refused"),
-                () -> assertRefused(directory, "A directory is refused as a script"));
+                () -> assertRefused(directory, "A directory is refused as a script"),
+                () -> assertRefused(absentIntermediate, "An absent intermediate directory is refused"),
+                () -> assertRefused(fileAsIntermediate, "A file used as a directory is refused"));
     }
 
     @Test

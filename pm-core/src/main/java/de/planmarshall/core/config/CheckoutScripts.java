@@ -17,6 +17,7 @@ import java.nio.channels.Channels;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
+import java.nio.file.NotDirectoryException;
 import java.nio.file.Path;
 import java.nio.file.SecureDirectoryStream;
 import java.nio.file.StandardOpenOption;
@@ -102,6 +103,8 @@ public final class CheckoutScripts {
         requireNoSymbolicLink(root, path);
         try {
             return new ConsentScript(portable(path), sha256(root, path));
+        } catch (NoSuchFileException | NotDirectoryException e) {
+            throw new IllegalArgumentException("A checkout script is a regular file: " + given, e);
         } catch (IOException e) {
             throw new UncheckedIOException("A checkout script cannot be read: " + given, e);
         }
@@ -168,7 +171,8 @@ public final class CheckoutScripts {
             var last = components.getLast();
             // the type is read through the secure directory before the open and again after it: a FIFO or a device
             // swapped in for the script hangs the open or reads without bound, and an opened channel cannot be asked
-            // for its type, so the directory handle is the one place the check is race-free with the open
+            // for its type, so the directory handle sees the entry the open will use; the window between the check and
+            // the open is narrowed, not removed
             requireRegularFile(current, last, relative);
             try (var channel = current.newByteChannel(last,
                          Set.of(StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS));
