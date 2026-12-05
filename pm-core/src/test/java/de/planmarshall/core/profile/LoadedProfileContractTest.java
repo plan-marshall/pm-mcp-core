@@ -10,7 +10,10 @@
 package de.planmarshall.core.profile;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -34,6 +37,35 @@ class LoadedProfileContractTest implements ShouldHandleObjectContracts<LoadedPro
                 JsonNode.string(Generators.letterStrings(1, 20).next())));
         return new LoadedProfile(Generators.letterStrings(1, 20).next(), ProfileSetKind.MACHINE, document,
                 Generators.letterStrings(1, 40).next().getBytes(UTF_8), LoadedProfile.State.VERIFIED, null);
+    }
+
+    @Test
+    @DisplayName("two profiles built from equal bytes in separate arrays are equal and hash alike, different bytes or document are not")
+    void shouldCompareValuesByContent() {
+        var harnessId = Generators.letterStrings(1, 20).next();
+        var key = Generators.letterStrings(1, 8).next();
+        var value = Generators.letterStrings(1, 20).next();
+        var document = JsonNode.object(Map.of(key, JsonNode.string(value)));
+        var equalDocument = JsonNode.object(Map.of(key, JsonNode.string(value)));
+        var bytes = Generators.letterStrings(1, 40).next().getBytes(UTF_8);
+        var first = new LoadedProfile(harnessId, ProfileSetKind.MACHINE, document, bytes.clone(),
+                LoadedProfile.State.VERIFIED, null);
+        var second = new LoadedProfile(harnessId, ProfileSetKind.MACHINE, equalDocument, bytes.clone(),
+                LoadedProfile.State.VERIFIED, null);
+        // The flipped byte must differ from the generated one, which is the contract of this case.
+        var changed = bytes.clone();
+        changed[0] ^= 0x01;
+        var different = new LoadedProfile(harnessId, ProfileSetKind.MACHINE, document, changed,
+                LoadedProfile.State.VERIFIED, null);
+        var otherDocument = JsonNode.object(Map.of(key, JsonNode.string(value + "x")));
+        var differentDocument = new LoadedProfile(harnessId, ProfileSetKind.MACHINE, otherDocument, bytes.clone(),
+                LoadedProfile.State.VERIFIED, null);
+
+        assertAll(
+                () -> assertEquals(first, second, "equal content in two arrays should be equal"),
+                () -> assertEquals(first.hashCode(), second.hashCode(), "equal profiles should hash alike"),
+                () -> assertNotEquals(first, different, "different bytes should not be equal"),
+                () -> assertNotEquals(first, differentDocument, "different document should not be equal"));
     }
 
     /**
