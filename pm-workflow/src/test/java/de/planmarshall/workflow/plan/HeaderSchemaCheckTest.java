@@ -413,7 +413,7 @@ class HeaderSchemaCheckTest {
         var admitted = SchemaResource.array(SchemaResource.object(unit).get("enum")).stream()
                 .map(String::valueOf).toList();
 
-        assertEquals(admitted, HeaderSchemaCheck.POLICY_UNITS,
+        assertEquals(HeaderSchemaCheck.POLICY_UNITS, admitted,
                 "the policy units follow the schema");
     }
 
@@ -426,10 +426,10 @@ class HeaderSchemaCheckTest {
                 .map(String::valueOf).toList();
 
         assertAll(
-                () -> assertEquals(required, HeaderSchemaCheck.CALL_REQUIRED,
+                () -> assertEquals(HeaderSchemaCheck.CALL_REQUIRED, required,
                         "the required members are the schema's"),
-                () -> assertEquals(declared.stream().filter(name -> !required.contains(name)).toList(),
-                        HeaderSchemaCheck.CALL_OPTIONAL,
+                () -> assertEquals(
+                        HeaderSchemaCheck.CALL_OPTIONAL, declared.stream().filter(name -> !required.contains(name)).toList(),
                         "the optional members are the schema's"));
     }
 
