@@ -214,30 +214,12 @@ class SubprocessJobRunnerTest {
             SubprocessJobRunner.OutputParser parser, SubprocessJobRunner.PrimitiveJobs primitives,
             InstantSource clock, Map<Name, SettlementStep> settlementSteps, VerifyNotResolvePipeline pipeline) {
         return SubprocessJobRunner.builder().base(fixture.base).lockManager(locks).pipeline(pipeline)
-                .launcher(new PmExecLauncher(home)).termination(termination).environment(recording(environment))
-                .probeEnvironment((candidate, jobId) -> ENVIRONMENT).parser(parser).primitives(primitives).clock(clock)
+                .launcher(new PmExecLauncher(home)).termination(termination).environment((job, ignoredJobId) -> {
+            observations.add(new Observation(jobs.records(),
+                    locks.anyOpenHolds(fixture.store.lockKey(fixture.project))));
+            return environment.of(job, ignoredJobId);
+        }).probeEnvironment((candidate, jobId) -> ENVIRONMENT).parser(parser).primitives(primitives).clock(clock)
                 .settlementSteps(settlementSteps).build();
-    }
-
-    /**
-     * Wraps the environment seam so that the observation is taken right before the launch, passing the job's hook flag
-     * on to the delegate: the interface's default would drop it.
-     */
-    private SubprocessJobRunner.Environment recording(SubprocessJobRunner.Environment delegate) {
-        return new SubprocessJobRunner.Environment() {
-
-            @Override
-            public Map<String, String> of(VerifiedJob job, JobId jobId) {
-                return of(job, jobId, false);
-            }
-
-            @Override
-            public Map<String, String> of(VerifiedJob job, JobId jobId, boolean runRepositoryHooks) {
-                observations.add(new Observation(jobs.records(),
-                        locks.anyOpenHolds(fixture.store.lockKey(fixture.project))));
-                return delegate.of(job, jobId, runRepositoryHooks);
-            }
-        };
     }
 
     /** @return whether the process of a PID still lives; a reaped process does not */
@@ -288,10 +270,12 @@ class SubprocessJobRunnerTest {
     @DisplayName("the request's repository-hook flag decides the git job's socket and environment")
     void repositoryHookFlagDecidesSocketAndEnvironment() throws Exception {
         FakePmExec.install(home, FakePmExec.Mode.REPORT_ARGV);
-        runner = runner(new TerminationProtocol(ProcessGroupSignals.system()),
-                new JobEnvironmentComposer(fixture.base, Path.of("/tmp"), Path.of("/dev")),
-                (job, output, cut) -> output.contains("done") ? SUCCESS : ParseResult.NOTHING,
-                request -> Optional.empty());
+        runner = SubprocessJobRunner.builder().base(fixture.base).lockManager(locks).pipeline(fixture.pipeline())
+                .launcher(new PmExecLauncher(home)).termination(new TerminationProtocol(ProcessGroupSignals.system()))
+                .environment(new JobEnvironmentComposer(fixture.base, Path.of("/tmp"), Path.of("/dev")))
+                .probeEnvironment((candidate, jobId) -> ENVIRONMENT)
+                .parser((job, output, cut) -> output.contains("done") ? SUCCESS : ParseResult.NOTHING)
+                .primitives(request -> Optional.empty()).build();
         var daemonStore = JobConfinementComposer.daemonStore(fixture.base, Path.of("/tmp"), Path.of("/dev"),
                 fixture.enrolment());
 
