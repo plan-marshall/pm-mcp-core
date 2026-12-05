@@ -162,7 +162,8 @@
         "verification-feedback": "level-3",
         "post-run-review": "level-4"
       },
-      "removed_steps": []
+      "removed_steps": [],
+      "max_wait_iterations": 10
     }
   },
   "orchestrator": {
@@ -170,7 +171,8 @@
     "effort": {},
     "parallelization_scope": 1,
     "use_worktree": true,
-    "decision_confidence_threshold": 90
+    "decision_confidence_threshold": 90,
+    "epic_md_warn_bytes": 80000
   },
   "build": {
     "queue": {
@@ -313,7 +315,7 @@
       "plugin_cache_keep_versions": 5,
       "plugin_cache_keep_days": 3
     },
-    "provisioned_version": "0.1.2155",
-    "config_seed_fingerprint": "97639602"
+    "provisioned_version": "0.1.2241",
+    "config_seed_fingerprint": "2ad42b57"
   }
 }
