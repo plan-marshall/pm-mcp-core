@@ -324,7 +324,7 @@ public final class ActivityEventMapper {
         for (var index = 0; index < token.length(); index++) {
             if (token.charAt(index) == '~'
                     && (index + 1 >= token.length() || (token.charAt(index + 1) != '0'
-                            && token.charAt(index + 1) != '1'))) {
+                    && token.charAt(index + 1) != '1'))) {
                 return false;
             }
         }

@@ -21,6 +21,7 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -321,7 +322,7 @@ final class GitWorkTreeStatus implements WorkTreeStatus {
             dead("the filter-driver inventory exited " + exit);
             return Optional.empty();
         }
-        var drivers = new java.util.LinkedHashSet<String>();
+        var drivers = new LinkedHashSet<String>();
         for (var line : new String(output.get(), StandardCharsets.UTF_8).lines().toList()) {
             var space = line.indexOf(' ');
             var key = space < 0 ? line : line.substring(0, space);
