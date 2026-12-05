@@ -474,6 +474,152 @@ class IconStoreTest {
     }
 
     @Test
+    @DisplayName("sweeps past a non-empty directory named like a staged leftover")
+    void sweepsPastAStagedDirectory() throws Exception {
+        var kept = store.accept(harnessId(), "https://example.invalid/a.svg", fetchedAt, SVG);
+        var icons = base.resolve("icons");
+        var stagedDirectory = icons.resolve(Generators.letterStrings(4, 8).next() + ".staged");
+        Files.createDirectories(stagedDirectory);
+        Files.writeString(stagedDirectory.resolve("inside"), "inside", StandardCharsets.UTF_8);
+        var orphan = icons.resolve("orphan.png");
+        Files.writeString(orphan, "orphan", StandardCharsets.UTF_8);
+
+        store.recover();
+
+        assertAll(
+                () -> assertTrue(Files.isDirectory(stagedDirectory), "a directory named .staged is left alone"),
+                () -> assertTrue(Files.notExists(orphan), "the sweep goes on past the directory"),
+                () -> assertTrue(Files.exists(kept.file()), "a named icon is kept"));
+    }
+
+    @Test
+    @DisplayName("keeps the first quarantined index when a second recovery quarantines another")
+    void keepsTheFirstQuarantinedIndex() throws Exception {
+        var icons = base.resolve("icons");
+        Files.createDirectories(icons);
+        var first = "{first " + Generators.letterStrings(4, 12).next();
+        var second = "{second " + Generators.letterStrings(4, 12).next();
+        Files.writeString(icons.resolve("index.json"), first, StandardCharsets.UTF_8);
+        store.recover();
+        Files.writeString(icons.resolve("index.json"), second, StandardCharsets.UTF_8);
+
+        store.recover();
+
+        assertAll(
+                () -> assertEquals(first, Files.readString(icons.resolve("index.json.corrupt")),
+                        "the first quarantined index is kept"),
+                () -> assertEquals(second, Files.readString(icons.resolve("index.json.corrupt.1")),
+                        "the second goes to the next free name"),
+                () -> assertTrue(Files.notExists(icons.resolve("index.json")),
+                        "no index is left at its name"));
+    }
+
+    @Test
+    @DisplayName("takes the next free quarantine name past an occupied one")
+    void takesTheNextFreeQuarantineName() throws Exception {
+        var icons = base.resolve("icons");
+        Files.createDirectories(icons);
+        Files.writeString(icons.resolve("index.json.corrupt"), "first", StandardCharsets.UTF_8);
+        Files.writeString(icons.resolve("index.json.corrupt.1"), "second", StandardCharsets.UTF_8);
+        var third = "{third " + Generators.letterStrings(4, 12).next();
+        Files.writeString(icons.resolve("index.json"), third, StandardCharsets.UTF_8);
+
+        store.recover();
+
+        assertAll(
+                () -> assertEquals("first", Files.readString(icons.resolve("index.json.corrupt")),
+                        "the first quarantined index is untouched"),
+                () -> assertEquals("second", Files.readString(icons.resolve("index.json.corrupt.1")),
+                        "the second quarantined index is untouched"),
+                () -> assertEquals(third, Files.readString(icons.resolve("index.json.corrupt.2")),
+                        "the third goes to the next free name"));
+    }
+
+    @Test
+    @DisplayName("removes nothing and reports false for a harness the store does not know")
+    void removesNothingForAnUnknownHarness() {
+        var known = harnessId();
+        var unknown = distinctFrom(known);
+        var stored = store.accept(known, "https://example.invalid/a.svg", fetchedAt, SVG);
+
+        var removed = store.remove(unknown);
+
+        assertAll(
+                () -> assertFalse(removed, "nothing is reported removed"),
+                () -> assertTrue(Files.exists(stored.file()), "the known icon file is kept"),
+                () -> assertTrue(store.index().find(known).isPresent(), "the known entry is kept"));
+    }
+
+    @Test
+    @DisplayName("repairs an unreadable index on remove without sweeping and reports false")
+    void removeRepairsTheIndexOnly() throws Exception {
+        var known = harnessId();
+        var unknown = distinctFrom(known);
+        var stored = store.accept(known, "https://example.invalid/a.svg", fetchedAt, SVG);
+        var icons = base.resolve("icons");
+        Files.writeString(icons.resolve("index.json"), "{not an index", StandardCharsets.UTF_8);
+
+        var removed = store.remove(unknown);
+
+        assertAll(
+                () -> assertFalse(removed, "nothing is reported removed"),
+                () -> assertTrue(Files.exists(icons.resolve("index.json.corrupt")),
+                        "the unreadable index is moved aside"),
+                () -> assertTrue(Files.exists(stored.file()), "remove does not sweep the other icon"),
+                () -> assertTrue(store.index().entries().isEmpty(), "the repaired index reads empty"));
+    }
+
+    @Test
+    @DisplayName("sweeps a file whose entry names the other media type")
+    void sweepsTheOtherMediaOfAnEntry() throws Exception {
+        var harnessId = harnessId();
+        var kept = store.accept(harnessId, "https://example.invalid/a.svg", fetchedAt, SVG);
+        var otherMedia = base.resolve("icons").resolve(harnessId + ".png");
+        Files.write(otherMedia, PngFixtures.png());
+
+        store.recover();
+
+        assertAll(
+                () -> assertTrue(Files.notExists(otherMedia), "the file of the other media type is swept"),
+                () -> assertTrue(Files.exists(kept.file()), "the file the entry names is kept"));
+    }
+
+    @Test
+    @DisplayName("leaves every quarantined index alone when it sweeps")
+    void leavesTheQuarantinedIndexAlone() throws Exception {
+        store.accept(harnessId(), "https://example.invalid/a.svg", fetchedAt, SVG);
+        var icons = base.resolve("icons");
+        var corrupt = icons.resolve("index.json.corrupt");
+        var corruptNext = icons.resolve("index.json.corrupt.1");
+        Files.writeString(corrupt, "first", StandardCharsets.UTF_8);
+        Files.writeString(corruptNext, "second", StandardCharsets.UTF_8);
+
+        store.recover();
+
+        assertAll(
+                () -> assertTrue(Files.exists(corrupt), "index.json.corrupt is not swept"),
+                () -> assertTrue(Files.exists(corruptNext), "index.json.corrupt.1 is not swept"));
+    }
+
+    @Test
+    @DisplayName("sweeps every icon file, intact ones included, when the index is unreadable")
+    void unreadableIndexSweepsIntactIcons() throws Exception {
+        var firstId = harnessId();
+        var first = store.accept(firstId, "https://example.invalid/a.svg", fetchedAt, SVG);
+        var second = store.accept(distinctFrom(firstId), "https://example.invalid/b.png", fetchedAt,
+                PngFixtures.png());
+        Files.writeString(base.resolve("icons").resolve("index.json"), "{not an index", StandardCharsets.UTF_8);
+
+        store.recover();
+
+        assertAll(
+                () -> assertTrue(Files.notExists(first.file()), "an intact SVG icon is swept"),
+                () -> assertTrue(Files.notExists(second.file()), "an intact PNG icon is swept"),
+                () -> assertTrue(Files.exists(base.resolve("icons").resolve("index.json.corrupt")),
+                        "the unreadable index is kept aside"));
+    }
+
+    @Test
     @DisplayName("accepts a UTF-16 and a non-UTF-8 SVG document")
     void acceptsUtf16AndNonUtf8Documents() {
         var utf16 = store.accept(harnessId(), "https://example.invalid/a.svg", fetchedAt,
@@ -505,5 +651,13 @@ class IconStoreTest {
 
     private static String harnessId() {
         return shortWords().next();
+    }
+
+    private static String distinctFrom(String other) {
+        var candidate = harnessId();
+        while (candidate.equals(other)) {
+            candidate = harnessId();
+        }
+        return candidate;
     }
 }
