@@ -26,7 +26,13 @@ import org.jspecify.annotations.Nullable;
  * @param subUnits                 every sub-unit a call site of the instance calls
  * @param compositionRulesRevision the revision of the composition rule file
  * @param compositionRulesDigest   the SHA-256 of the composition rule file
- * @param planFactsDigest          the SHA-256 over the plan facts read
+ * @param planFactsDigest          the SHA-256 over the pinned plan facts at a landing-immune event: the digest is taken
+ *                                 over the facts the composition used, and at {@code outline}, {@code realized},
+ *                                 {@code plan}, {@code replan}, {@code waiver}, {@code empty_harvest} and
+ *                                 {@code fallback} the landing axis is pinned to the variant the previous version binds,
+ *                                 so the digest covers those pinned facts and not necessarily the facts the caller
+ *                                 supplied; a previous version that binds no landing variant uses the caller's facts and
+ *                                 the check is skipped there
  * @param realizedFootprintDigest  the SHA-256 over the canonical JSON list of the realized footprint the composition
  *                                 read, computed by the composer from that fact
  *                                 ({@link PlanFacts#realizedFootprintDigest()}); {@code null} if it read none
@@ -47,7 +53,10 @@ String compositionRulesRevision, String compositionRulesDigest, String planFacts
      * @param subUnits                 every sub-unit a call site of the instance calls
      * @param compositionRulesRevision the revision of the composition rule file
      * @param compositionRulesDigest   the SHA-256 of the composition rule file
-     * @param planFactsDigest          the SHA-256 over the plan facts read
+     * @param planFactsDigest          the SHA-256 over the plan facts the composition used: at a landing-immune event the
+     *                                 landing axis is pinned to the variant the previous version binds, so the digest
+     *                                 covers those pinned facts (and a previous version that binds no landing variant
+     *                                 uses the caller's facts, the check skipped)
      * @param realizedFootprintDigest  the SHA-256 over the realized footprint read, {@code null} if none
      * @param providersDigest          the SHA-256 over the provider configuration, {@code null} if none
      */

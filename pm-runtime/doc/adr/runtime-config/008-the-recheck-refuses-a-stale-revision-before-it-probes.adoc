@@ -23,8 +23,10 @@ answer) was spent on a change the store was going to discard.
 `MachineConfigurationStore.requireRevision(revision)` reads the document and answers the `Snapshot` whose revision it
 checked, refusing a different revision with `SettingsConflict`. `MachineSettingsStates.reverify` calls it first and
 runs the probes over the defaults of that returned snapshot, so the provenances and the probes belong to the revision
-the caller read. `writeProviders` keeps its own revision check under the lock, so a writer that advances the revision
-between the check and the write still refuses this change.
+the caller read. The check is unconditional: a recheck refuses a stale revision even where no probe would run — the
+operator declined the consent, or no provider is selected — because the refusal is the caller's stale view of the
+document, not a consequence of probing. `writeProviders` keeps its own revision check under the lock, so a writer that
+advances the revision between the check and the write still refuses this change.
 
 == Alternatives Considered
 
@@ -36,6 +38,8 @@ between the check and the write still refuses this change.
 == Consequences
 
 * A recheck against a consumed revision runs no probe; the caller sees `SettingsConflict` before any external call.
+  The refusal does not depend on a probe being due: a declined consent or a document with no provider selected is
+  refused the same way, because the check precedes everything the recheck would do.
 * The probes read the defaults of the snapshot the revision names, not a later document; a concurrent change is still
   refused by the write.
 * A later change that moves the revision check must keep it before the probes and keep the probe input the checked

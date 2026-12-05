@@ -50,8 +50,8 @@ import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
  *
  * <p>
  * The instants, the HMAC key, the stale digests, the version inside the fixture profile's supported range, the
- * operator-added client id and the probed texts are generated. The literals that stay are the contract: the fixture
- * profile's client id {@code claude} and its supported range {@code >=1.0.0 <2.0.0} with the out-of-range bounds
+ * operator-added harness id and the probed texts are generated. The literals that stay are the contract: the fixture
+ * profile's harness id {@code claude} and its supported range {@code >=1.0.0 <2.0.0} with the out-of-range bounds
  * {@code 2.0.0} and {@code 0.9.9} that the version test pins, the version pattern under test, the store's file name
  * {@code harnesses.json}, the shell script shape of the fixture executable, and the usage figure and event names with
  * their stage result {@code reported}.
@@ -62,7 +62,7 @@ import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 class HarnessVerifierTest {
 
     private static final String USER = System.getProperty("user.name");
-    private static final String CLIENT = "claude";
+    private static final String HARNESS = "claude";
     private static final String VERSION_PATTERN = "(\\d+\\.\\d+\\.\\d+)";
 
     @TempDir
@@ -84,7 +84,7 @@ class HarnessVerifierTest {
                 EnrolmentKey.ALGORITHM);
         store = new HarnessEnrolmentStore(base, () -> key, new FileLockManager(event -> {
         }), USER);
-        executable = base.resolve("bin").resolve(CLIENT);
+        executable = base.resolve("bin").resolve(HARNESS);
         Files.createDirectories(executable.getParent());
         Files.writeString(executable, script(version), StandardCharsets.UTF_8);
         executable.toFile().setExecutable(true);
@@ -93,7 +93,7 @@ class HarnessVerifierTest {
     @Test
     @DisplayName("a harness that is not enrolled refuses the launch")
     void notEnrolled() {
-        var verification = verifier().verify(CLIENT, LaunchFixtures.block());
+        var verification = verifier().verify(HARNESS, LaunchFixtures.block());
         assertEquals(LaunchRefusal.HARNESS_NOT_ENROLLED, refusal(verification),
                 "a harness not enrolled refuses the launch");
         LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
@@ -105,7 +105,7 @@ class HarnessVerifierTest {
     void tampered() throws Exception {
         store.enrol(enrolment(digest(), version));
         Files.writeString(base.resolve("harnesses.json"), "{}", StandardCharsets.UTF_8);
-        var verification = verifier().verify(CLIENT, LaunchFixtures.block());
+        var verification = verifier().verify(HARNESS, LaunchFixtures.block());
         assertEquals(LaunchRefusal.HARNESS_TAMPERED, refusal(verification), "a tampered store refuses the launch");
         assertTrue(audit.stream().anyMatch(event -> AuditEvent.ENROLMENT_TAMPERED.equals(event.event())),
                 "the tampered store is audited");
@@ -115,7 +115,7 @@ class HarnessVerifierTest {
     @DisplayName("an unchanged executable is accepted without a probe")
     void unchanged() {
         store.enrol(enrolment(digest(), version));
-        var verification = verifier().verify(CLIENT, LaunchFixtures.block());
+        var verification = verifier().verify(HARNESS, LaunchFixtures.block());
         assertInstanceOf(HarnessVerification.Accepted.class, verification, "an unchanged executable is accepted");
         assertEquals(0, probes.get(), "an unchanged executable is not probed");
     }
@@ -125,7 +125,7 @@ class HarnessVerifierTest {
     void changedWithoutEvidence() {
         store.enrol(enrolment(RuntimeGenerators.sha256Digests().next(), version));
         evidence.set(false);
-        var verification = verifier().verify(CLIENT, LaunchFixtures.block());
+        var verification = verifier().verify(HARNESS, LaunchFixtures.block());
         assertEquals(LaunchRefusal.HARNESS_UPDATE_UNVERIFIED, refusal(verification),
                 "a change without evidence refuses the launch");
         assertEquals(0, probes.get(), "the probe is not run without evidence");
@@ -139,10 +139,10 @@ class HarnessVerifierTest {
         // The exclusive upper and inclusive lower bounds of >=1.0.0 <2.0.0 are the contract edges.
         var above = "2.0.0";
         var below = "0.9.9";
-        var verification = verifier(CLIENT + " " + above).verify(CLIENT, LaunchFixtures.block());
+        var verification = verifier(HARNESS + " " + above).verify(HARNESS, LaunchFixtures.block());
         assertEquals(LaunchRefusal.HARNESS_VERSION_UNSUPPORTED, refusal(verification),
                 "an above-range version refuses the launch");
-        var lowVerification = verifier(CLIENT + " " + below).verify(CLIENT, LaunchFixtures.block());
+        var lowVerification = verifier(HARNESS + " " + below).verify(HARNESS, LaunchFixtures.block());
         assertEquals(LaunchRefusal.HARNESS_VERSION_UNSUPPORTED, refusal(lowVerification),
                 "a below-range version refuses the launch");
         assertEquals(2, probes.get(), "the changed executable was probed once per version");
@@ -155,12 +155,12 @@ class HarnessVerifierTest {
         var old = version + "-" + shortWords().next();
         store.enrol(enrolment(stale, old));
         evidence.set(true);
-        var verification = verifier().verify(CLIENT, LaunchFixtures.block());
+        var verification = verifier().verify(HARNESS, LaunchFixtures.block());
         var accepted = assertInstanceOf(HarnessVerification.Accepted.class, verification,
                 "a verified self-update is accepted");
         assertEquals(version, accepted.enrolment().version(), "the accepted entry has the probed version");
         assertEquals(digest(), accepted.enrolment().sha256(), "the accepted entry has the new digest");
-        assertEquals(version, store.find(CLIENT).orElseThrow().version(), "the store holds the probed version");
+        assertEquals(version, store.find(HARNESS).orElseThrow().version(), "the store holds the probed version");
         var event = audit.stream().filter(entry -> AuditEvent.HARNESS_UPDATED.equals(entry.event())).findFirst()
                 .orElseThrow();
         assertEquals(old, event.details().get(AuditEvent.DETAIL_OLD_VERSION), "the audit names the old version");
@@ -176,21 +176,21 @@ class HarnessVerifierTest {
     @Test
     @DisplayName("a harness the operator added from a verified profile is enrolled and accepted like a shipped one")
     void operatorAddedHarness() {
-        var client = "c" + shortWords().next() + "-cli";
-        var added = base.resolve("bin").resolve(client);
+        var harness = "c" + shortWords().next() + "-cli";
+        var added = base.resolve("bin").resolve(harness);
         try {
             Files.writeString(added, script(version), StandardCharsets.UTF_8);
         } catch (IOException e) {
             throw new IllegalStateException(e);
         }
         var digest = HarnessVerifier.digestExecutable(added).orElseThrow();
-        store.enrol(new HarnessEnrolment(client, added, digest, version, now, now,
+        store.enrol(new HarnessEnrolment(harness, added, digest, version, now, now,
                 new HarnessEnrolment.UsageReport(HarnessEnrolment.UsageSource.DECLARED, Map.of("input", "reported")),
                 Map.of("text", "reported"), Map.of()));
-        var verification = verifier().verify(client, HeadlessBlock.of(LaunchFixtures.profileForClient(client)));
+        var verification = verifier().verify(harness, HeadlessBlock.of(LaunchFixtures.profileForHarness(harness)));
         var accepted = assertInstanceOf(HarnessVerification.Accepted.class, verification,
                 "an operator-added harness is accepted");
-        assertEquals(client, accepted.enrolment().harnessId(), "the accepted entry is the operator's client");
+        assertEquals(harness, accepted.enrolment().harnessId(), "the accepted entry is the operator's harness");
     }
 
     @Test
@@ -207,7 +207,7 @@ class HarnessVerifierTest {
             }
             return Optional.of(version);
         }, (declared, file) -> evidence.get(), audit::add, InstantSource.fixed(now));
-        var verification = verifier.verify(CLIENT, LaunchFixtures.block());
+        var verification = verifier.verify(HARNESS, LaunchFixtures.block());
         assertEquals(LaunchRefusal.HARNESS_UPDATE_UNVERIFIED, refusal(verification),
                 "a second change during the probe is refused");
     }
@@ -216,7 +216,7 @@ class HarnessVerifierTest {
     @DisplayName("the version matcher reports an absent pattern or no match as empty")
     void versionMatching() {
         var probed = supportedVersion();
-        assertTrue(HarnessVerifier.matchVersion(CLIENT + " " + probed, null).isEmpty(),
+        assertTrue(HarnessVerifier.matchVersion(HARNESS + " " + probed, null).isEmpty(),
                 "an absent pattern matches no version");
         assertTrue(HarnessVerifier.matchVersion(shortWords().next() + " " + shortWords().next(), VERSION_PATTERN)
                 .isEmpty(), "a text without a version matches nothing");
@@ -225,7 +225,7 @@ class HarnessVerifierTest {
     }
 
     private HarnessVerifier verifier() {
-        return verifier(CLIENT + " " + version);
+        return verifier(HARNESS + " " + version);
     }
 
     private HarnessVerifier verifier(String output) {
@@ -236,7 +236,7 @@ class HarnessVerifierTest {
     }
 
     private HarnessEnrolment enrolment(String sha256, String enrolledVersion) {
-        return new HarnessEnrolment(CLIENT, executable, sha256, enrolledVersion, now, now,
+        return new HarnessEnrolment(HARNESS, executable, sha256, enrolledVersion, now, now,
                 new HarnessEnrolment.UsageReport(HarnessEnrolment.UsageSource.DECLARED, Map.of("input", "reported")),
                 Map.of("text", "reported"), Map.of());
     }

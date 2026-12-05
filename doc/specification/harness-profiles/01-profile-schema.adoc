@@ -418,6 +418,23 @@ pm-operator profile remove <harness_id> [--project]                             
 |`worker.eligible`, `ack_deadline_seconds`, `ack_informational`, `silence_grace_seconds`, `idle_wakeups`; `connection` timing values
 |===
 
+[#stage-prerequisites]
+*Prerequisites.* A stage runs only when every stage it depends on passed in the same run; otherwise it is `not_run`, and a prerequisite that `--stage` leaves out of the run did not pass. The prerequisite is the stage that produces the observation the later stage reads:
+
+[cols="1,3"]
+|===
+|Stage |Prerequisite
+
+|`identity`
+|none
+
+|`launch`
+|`identity`
+
+|`detection`, `events`, `usage`, `settings`, `egress`, `isolation`, `classes`, `limits`, `paths`, `resumability`, `faults`
+|`launch`
+|===
+
 *Endpoint harnesses.* A draft whose profile is an endpoint profile is verified by the stages of
 link:03-endpoint-harness.adoc#endpoint-verification[Endpoint Harness § Verification of an Endpoint] — `identity`,
 `launch`, `classes` and `limits` — and not by the stages above: an endpoint harness has no process to launch, no tool and

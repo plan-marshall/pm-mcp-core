@@ -49,7 +49,7 @@ import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
  *
  * <p>
  * The generation id, the enrolled harness version, the plan and envelope ids, the zero-tool prompt, the link and
- * parameter names, the operator-added client id, the unmapped tier and the endpoint origin and credential key are
+ * parameter names, the operator-added harness id, the unmapped tier and the endpoint origin and credential key are
  * generated. The literals that stay are the contract: the composed command-line format (flags, tier models, effort
  * values and the tool list the fixture profile renders), the worker block's member names and wire values
  * ({@code job_private}, {@code lost}, {@code writer}), the MCP config's server name {@code pm-job} and its token
@@ -300,7 +300,7 @@ class LaunchComposerTest {
     @DisplayName("a harness the operator added from a verified profile is launched like a shipped one")
     void operatorAddedHarness() {
         var client = "c" + shortWords().next() + "-cli";
-        var profile = LaunchFixtures.profileForClient(client);
+        var profile = LaunchFixtures.profileForHarness(client);
         var block = HeadlessBlock.of(profile);
         var role = LaunchFixtures.roleWithHarness(client, skills);
         var jobPrivate = root.resolve("run/jobs").resolve(generation);

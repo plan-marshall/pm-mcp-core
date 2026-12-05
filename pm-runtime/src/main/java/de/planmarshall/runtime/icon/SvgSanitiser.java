@@ -30,7 +30,7 @@ import lombok.experimental.UtilityClass;
  * <p>
  * The document is parsed with the JDK's StAX reader configured without a DTD and without external entities, and a
  * document that declares a DOCTYPE is refused before the reader sees it, so no entity expansion and no external DTD is
- * ever reached. The rendered result keeps only the elements and attributes of the allow-list: an element outside it, or
+ * ever reached; a document in an encoding that scan cannot decode is refused before the reader as well. The rendered result keeps only the elements and attributes of the allow-list: an element outside it, or
  * one in a namespace other than the SVG one, is refused, an attribute outside it is dropped, an {@code on*} attribute
  * and a reference outside the document are refused, and a {@code style} that reaches a URL, imports a sheet or escapes a
  * name is refused. The rendered result is therefore the allow-list of the input and nothing else, which is what the
@@ -74,10 +74,11 @@ public class SvgSanitiser {
     /**
      * @param document an SVG document
      * @return the allow-listed rendering of the document, in the SVG namespace
-     * @throws IconRefusal if the document declares a DOCTYPE, does not parse, carries a refused element or attribute,
-     *                     or is deeper or larger than the bound
+     * @throws IconRefusal if the document is in an encoding the DOCTYPE scan cannot decode, declares a DOCTYPE, does
+     *                     not parse, carries a refused element or attribute, or is deeper or larger than the bound
      */
     static byte[] sanitise(byte[] document) {
+        requireDecodable(document);
         if (declaresDoctype(document)) {
             throw new IconRefusal(IconRefusal.SVG_DOCTYPE,
                     "An SVG that declares a DOCTYPE is refused, so no entity is expanded");
@@ -140,6 +141,34 @@ public class SvgSanitiser {
         }
         rendered.requireRoot();
         return out.toString();
+    }
+
+    /**
+     * The DOCTYPE scan reads UTF-8 and UTF-16 by their byte order mark and everything else as ISO-8859-1, so it holds
+     * only for what it can decode. A UTF-32 mark, or a NUL in the first four bytes without a UTF-8 or UTF-16 mark (a
+     * UTF-16 or UTF-32 document without a mark, an XML declaration included), shows an encoding the reader may decode
+     * and the scan cannot, so such a document is refused before the reader sees it.
+     *
+     * @param document the candidate's bytes
+     * @throws IconRefusal if the first bytes show an encoding the scan cannot decode
+     */
+    private static void requireDecodable(byte[] document) {
+        var utf32Mark = startsWith(document, 0x00, 0x00, 0xFE, 0xFF) || startsWith(document, 0xFF, 0xFE, 0x00, 0x00);
+        var readableMark = startsWith(document, 0xFF, 0xFE) || startsWith(document, 0xFE, 0xFF)
+                || startsWith(document, 0xEF, 0xBB, 0xBF);
+        if (utf32Mark || !readableMark && leadingNul(document)) {
+            throw new IconRefusal(IconRefusal.NOT_SVG_OR_PNG,
+                    "The SVG is in an encoding the DOCTYPE scan cannot decode");
+        }
+    }
+
+    private static boolean leadingNul(byte[] document) {
+        for (var index = 0; index < Math.min(4, document.length); index++) {
+            if (document[index] == 0) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean declaresDoctype(byte[] document) {
@@ -328,18 +357,28 @@ public class SvgSanitiser {
             return index + 1 < value.length() && value.charAt(index + 1) == '*';
         }
 
+        /**
+         * Copies a quoted CSS string as CSS reads it: it ends at its closing quote or at a line break, which is left for
+         * the caller, so a comment behind a quote left open is a comment. A backslash needs no branch: a {@code style}
+         * that holds one is refused whatever the stripper returns.
+         *
+         * @param value the style text
+         * @param index the index of the opening quote
+         * @param out   the text without comments
+         * @return the index after the closing quote, or of the line break that ended the string
+         */
         private static int copyQuoted(String value, int index, StringBuilder out) {
             var quote = value.charAt(index);
             out.append(quote);
             var next = index + 1;
             while (next < value.length()) {
                 var character = value.charAt(next);
+                if (character == '\n' || character == '\r' || character == '\f') {
+                    return next;
+                }
                 out.append(character);
                 next++;
-                if (character == '\\' && next < value.length()) {
-                    out.append(value.charAt(next));
-                    next++;
-                } else if (character == quote) {
+                if (character == quote) {
                     return next;
                 }
             }
