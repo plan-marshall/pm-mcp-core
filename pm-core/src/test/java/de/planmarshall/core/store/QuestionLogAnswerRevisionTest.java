@@ -63,7 +63,8 @@ class QuestionLogAnswerRevisionTest extends QuestionLogFixture {
     void otherRevisions() {
         askSet();
         write(t -> log.revise(t, List.of(revised("Q-001", 2), revised("Q-002", 2), revised("Q-003", 2))));
-        var future = Generators.integers(3, 100).next();
+        // 3 is the first revision above the current one (2), the boundary of the contract, so it stays a literal
+        var future = 3;
 
         assertAll(
                 () -> assertEquals(Optional.of(new Conflict("Q-001", 2)),

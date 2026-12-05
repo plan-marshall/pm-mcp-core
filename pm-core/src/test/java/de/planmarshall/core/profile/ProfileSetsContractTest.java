@@ -10,7 +10,10 @@
 package de.planmarshall.core.profile;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -31,6 +34,22 @@ class ProfileSetsContractTest implements ShouldHandleObjectContracts<ProfileSets
     @Override
     public ProfileSets.ShippedProfile getUnderTest() {
         return new ProfileSets.ShippedProfile(Generators.letterStrings(1, 40).next().getBytes(UTF_8));
+    }
+
+    @Test
+    @DisplayName("two profiles built from equal content in separate arrays are equal and hash alike, a different content is not")
+    void shouldCompareValuesByContent() {
+        var content = Generators.letterStrings(1, 40).next().getBytes(UTF_8);
+        var first = new ProfileSets.ShippedProfile(content.clone());
+        var second = new ProfileSets.ShippedProfile(content.clone());
+        var changed = content.clone();
+        changed[0] ^= 0x01;
+        var different = new ProfileSets.ShippedProfile(changed);
+
+        assertAll(
+                () -> assertEquals(first, second, "equal content in two arrays should be equal"),
+                () -> assertEquals(first.hashCode(), second.hashCode(), "equal profiles should hash alike"),
+                () -> assertNotEquals(first, different, "different content should not be equal"));
     }
 
     /** The document is handed on as bytes; Java serialization is not part of its contract. */

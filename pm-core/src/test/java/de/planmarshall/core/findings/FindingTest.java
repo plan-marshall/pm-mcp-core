@@ -212,7 +212,8 @@ class FindingTest {
             var lessonRef = Generators.letterStrings(3, 12).next();
             var evidenceRef = FILE_PATH + ":" + LINE;
             var spanStart = Generators.integers(0, 10).next();
-            var spanEnd = Generators.integers(0, 10).next();
+            // The end is drawn at or after the start so the test states the span it means.
+            var spanEnd = Generators.integers(spanStart, 10).next();
             var builder = analysis()
                     .status(FindingStatus.CARRIED)
                     .disposition(Disposition.SUPPRESS)

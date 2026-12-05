@@ -54,4 +54,13 @@ public class CoreGenerators {
     public static TypedGenerator<Command> commands() {
         return new CommandGenerator();
     }
+
+    /**
+     * @param minLength the shortest text the generator yields
+     * @param maxLength the longest text the generator yields
+     * @return a generator of free text carrying spaces, a quote, a backslash and a non-ASCII character
+     */
+    public static TypedGenerator<String> punctuatedTexts(int minLength, int maxLength) {
+        return new PunctuatedTextGenerator(minLength, maxLength);
+    }
 }
