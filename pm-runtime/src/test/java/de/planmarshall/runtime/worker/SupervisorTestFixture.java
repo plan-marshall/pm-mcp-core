@@ -85,7 +85,7 @@ import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
  * The identifiers of one fixture — its project, plan, digest and generation — are drawn in field initializers by
  * design when the fixture is constructed; a test that builds it in its {@code @BeforeEach} draws them under the
  * per-test seed, and a test that builds it in the body draws them at that point. The remaining literals are fixture
- * contracts and naming: the client id {@code claude}
+ * contracts and naming: the harness id {@code claude}
  * and its executable, the {@code skill://} fixture URIs, the shim line, the role and model names, the harness version and
  * the profile document, which is a wire format the launch contract parses.
  */

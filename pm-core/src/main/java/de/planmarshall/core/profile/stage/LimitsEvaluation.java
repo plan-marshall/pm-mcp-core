@@ -24,9 +24,11 @@ import de.planmarshall.core.profile.VerificationStages;
  * the offered task-input sizes passed.
  * <p>
  * The specification offers 8,000, 32,000 and 128,000 characters and checks that the submitted result names the identifier
- * at the end of each. {@code tool_result_limit_chars} is the largest offered size that passed when a larger one failed,
- * and {@code null} only when every offered size passed; a stage whose smallest size fails does not settle a limit and
- * fails.
+ * at the end of each. There is one notion of the largest passing size: the largest offered size such that it and every
+ * smaller offered size passed. {@link #limitChars()} and {@link #endpointLimits()} both use it, so a non-monotone run
+ * (8,000 and 128,000 accepted, 32,000 failed) reads 8,000 in both. {@code tool_result_limit_chars} is that size when a
+ * larger one failed, and {@code null} only when every offered size passed; a stage whose smallest size fails does not
+ * settle a limit and fails.
  *
  * @param offered  the task-input sizes the stage offered, in the order it offered them
  * @param accepted the sizes whose submitted result named the identifier at the end
@@ -46,7 +48,7 @@ public record LimitsEvaluation(List<Integer> offered, Set<Integer> accepted) imp
             throw new IllegalArgumentException("The stage offers at least one size");
         }
         for (var size : offered) {
-            if (size == null || size < 1) {
+            if (size < 1) {
                 throw new IllegalArgumentException("An offered size is positive: " + size);
             }
         }
@@ -56,19 +58,26 @@ public record LimitsEvaluation(List<Integer> offered, Set<Integer> accepted) imp
     }
 
     /**
-     * @return the largest accepted size below an offered size that failed, or empty when every offered size passed or
-     *         none did
+     * @return the largest passing size when a larger offered size failed, or empty when every offered size passed or
+     *         the smallest did not
      */
     public OptionalInt limitChars() {
-        var sorted = offered.stream().sorted().toList();
-        for (var index = sorted.size() - 1; index > 0; index--) {
-            var size = sorted.get(index);
+        return everySizeAccepted() ? OptionalInt.empty() : largestPassing();
+    }
+
+    /**
+     * @return the largest offered size such that it and every smaller offered size passed; empty when the smallest
+     *         failed
+     */
+    private OptionalInt largestPassing() {
+        var largest = OptionalInt.empty();
+        for (var size : offered.stream().sorted().toList()) {
             if (!accepted.contains(size)) {
-                return sorted.subList(0, index).stream().filter(accepted::contains)
-                        .mapToInt(Integer::intValue).max();
+                break;
             }
+            largest = OptionalInt.of(size);
         }
-        return OptionalInt.empty();
+        return largest;
     }
 
     /** @return whether every offered size passed, which settles no limit */
@@ -94,9 +103,9 @@ public record LimitsEvaluation(List<Integer> offered, Set<Integer> accepted) imp
 
     /**
      * @return the endpoint's context limit, fed by this evaluation: passed when the smallest size was accepted, with the
-     *         largest accepted size
+     *         largest passing size, {@code 0} when none passed
      */
     public ProfileStages.EndpointLimits endpointLimits() {
-        return new ProfileStages.EndpointLimits(passed(), accepted.stream().mapToInt(Integer::intValue).max().orElse(0));
+        return new ProfileStages.EndpointLimits(passed(), largestPassing().orElse(0));
     }
 }

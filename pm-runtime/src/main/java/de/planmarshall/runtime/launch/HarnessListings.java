@@ -45,8 +45,11 @@ public class HarnessListings {
      * @param scan            the scan the list shows
      * @param enrolments      the enrolled harnesses by harness id, as the caller read them from the store
      * @param storeUnreadable whether the enrolment store could not be read
-     * @return the scan's rows, with each harness's recorded usage coverage at the version it was enrolled with, plus a
-     *         row for every enrolment whose harness the scan has no candidate for
+     * @return the scan's rows, with each harness's recorded usage coverage at the version it was enrolled with; an
+     *         enrolment whose harness the scan lists as not found replaces that candidate's row, and an enrolment whose
+     *         harness the scan has no candidate for adds a row. The list orders every row by its harness id, as
+     *         {@link HarnessList} does, so an added row takes the place of its id among the scan's rows rather than the
+     *         end of the list
      * @throws NullPointerException if a component is {@code null}
      */
     public static HarnessList of(HarnessScan scan, Map<String, HarnessEnrolment> enrolments, boolean storeUnreadable) {

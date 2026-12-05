@@ -2406,9 +2406,6 @@ link:../pm-runtime/src/main/java/de/planmarshall/runtime/launch/LaunchComposer.j
 link:../pm-core/src/main/java/de/planmarshall/core/profile/ProfileValidator.java[ProfileValidator]
 
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/role/RoleValidationTableTest.java[RoleValidationTableTest],
-link:../pm-core/src/test/java/de/planmarshall/core/profile/UsageTurnsTest.java[UsageTurnsTest],
-link:../pm-core/src/test/java/de/planmarshall/core/profile/SessionLogTest.java[SessionLogTest],
-link:../pm-core/src/test/java/de/planmarshall/core/profile/ProfileStagesUsageTest.java[ProfileStagesUsageTest],
 link:../pm-core/src/test/java/de/planmarshall/core/role/RoleEffectiveConfigurationTest.java[RoleEffectiveConfigurationTest],
 link:../pm-core/src/test/java/de/planmarshall/core/profile/EndpointProfileValidatorTest.java[EndpointProfileValidatorTest],
 link:../pm-core/src/test/java/de/planmarshall/core/role/HarnessProfileEndpointTest.java[HarnessProfileEndpointTest],
@@ -2422,9 +2419,6 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/launch/WorkerVectorChec
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/launch/LaunchComposerTest.java[LaunchComposerTest]
 
 Documentation: link:../pm-core/doc/developer/core-role.adoc[Role Artifacts Developer Guide],
-link:../pm-core/doc/developer/core-profile.adoc#_the_usage_accumulation_and_the_multi_turn_window[Harness Profiles
-Developer Guide § The Usage Accumulation and the Multi-Turn Window],
-link:../pm-core/doc/adr/core-profile/020-the-usage-accumulation-is-the-profiles.adoc[ADR core-profile/020],
 link:../pm-core/doc/developer/core-profile.adoc#_reading_and_validation[Profile Loader and Schema Developer Guide
 § Reading and Validation], link:../pm-core/doc/developer/core-profile.adoc#_endpoint_profiles[§ Endpoint profiles],
 link:../pm-runtime/doc/developer/runtime-endpoint.adoc[Endpoint Harness Developer Guide],
@@ -2433,6 +2427,25 @@ Composed-Vector Check],
 link:../pm-runtime/doc/adr/runtime-launch/010-the-composed-vector-is-parsed-back.adoc[ADR runtime-launch/010],
 link:../pm-runtime/doc/adr/runtime-launch/014-the-vector-check-bounds-a-slot-by-known-values-and-both-ends.adoc[ADR
 runtime-launch/014]
+
+Implementation (the usage accumulation and the multi-turn window of `headless.usage`: the closed `per_turn` or
+`running_total` name, absent read as `per_turn`; the window that excludes the result line and counts a running total as
+the increase over the highest value seen, below `0` counting `0`; and the harness's own record read through the same
+pointers and window):
+link:../pm-core/src/main/java/de/planmarshall/core/profile/Accumulation.java[Accumulation],
+link:../pm-core/src/main/java/de/planmarshall/core/profile/UsageTurns.java[UsageTurns],
+link:../pm-core/src/main/java/de/planmarshall/core/profile/SessionLog.java[SessionLog]
+
+Verified by (the usage accumulation):
+link:../pm-core/src/test/java/de/planmarshall/core/profile/AccumulationTest.java[AccumulationTest],
+link:../pm-core/src/test/java/de/planmarshall/core/profile/UsageTurnsTest.java[UsageTurnsTest],
+link:../pm-core/src/test/java/de/planmarshall/core/profile/SessionLogTest.java[SessionLogTest],
+link:../pm-core/src/test/java/de/planmarshall/core/profile/ProfileStagesUsageTest.java[ProfileStagesUsageTest]
+
+Documentation (the usage accumulation):
+link:../pm-core/doc/developer/core-profile.adoc#_the_usage_accumulation_and_the_multi_turn_window[Harness Profiles
+Developer Guide § The Usage Accumulation and the Multi-Turn Window],
+link:../pm-core/doc/adr/core-profile/020-the-usage-accumulation-is-the-profiles.adoc[ADR core-profile/020]
 
 Implementation (the usage model pointer of `headless.usage`: a required member beside the seven numeric figures, `null`
 or a JSON Pointer of at most 256 characters, which the runtime reads per line of the output stream):
@@ -2455,9 +2468,10 @@ Implementation (the whole-document loader of the shipped, machine and project se
 closed schema and the hardening rules with the refusing pointer; the verification record and its HMAC sidecar; the
 supported version range; the role-class, update-evidence, path and resume rules and the refusal of two adjacent slots in
 one launch argument; and the recorded results of the stages
-`isolation`, `egress` and `usage`, including the field-by-field comparison with the harness's own record. Not implemented
-here: writing the sets, the scan, the login probe and the stages themselves, which are the onboarding's and the
-verification's): link:../pm-core/src/main/java/de/planmarshall/core/profile/ProfileLoader.java[ProfileLoader],
+`isolation`, `egress` and `usage`, including the field-by-field comparison with the harness's own record. The stage model
+and the evaluators of the stages are implemented here too (the stage-model block below). Not implemented here: writing
+the sets, the scan and the login probe, which are the onboarding's, and the runner that runs the stages against a
+harness and produces their observations, which is PLAN-V2-148's): link:../pm-core/src/main/java/de/planmarshall/core/profile/ProfileLoader.java[ProfileLoader],
 link:../pm-core/src/main/java/de/planmarshall/core/profile/ProfileValidator.java[ProfileValidator],
 link:../pm-core/src/main/java/de/planmarshall/core/profile/VerificationRecord.java[VerificationRecord],
 link:../pm-core/src/main/java/de/planmarshall/core/profile/CanonicalJson.java[CanonicalJson],
@@ -2555,6 +2569,12 @@ Writer],
 link:../pm-core/doc/adr/core-profile/018-the-stage-model-owns-the-records-closed-vocabulary.adoc[ADR core-profile/018],
 link:../pm-core/doc/adr/core-profile/019-the-candidate-and-the-record-writer.adoc[ADR core-profile/019]
 
+What stays PLAN-V2-148's, the one list of it: the per-value completeness of `values[]` beyond the five claim-bearing
+entries; the recorded fixtures of the stage `events`; the checks of `headless.inline_settings` and `headless.loaded` in
+`ProfileValidator`; the real recordings that replace the synthetic fixtures below `recorded/`; and the `StageTokens`
+figures `HarnessVerification.requireStageTokens` does not hold the caller to. Owed in `pm-mcp-clients`: the five shipped
+`pm-api` profiles declare `headless.usage.accumulation`.
+
 Verified by (the scan, the list and the verification gate):
 link:../pm-core/src/test/java/de/planmarshall/core/profile/HarnessScanTest.java[HarnessScanTest],
 link:../pm-core/src/test/java/de/planmarshall/core/profile/HarnessListTest.java[HarnessListTest],
@@ -2594,7 +2614,11 @@ link:../pm-core/src/test/java/de/planmarshall/core/profile/ProfileStagesTest.jav
 link:../pm-core/src/test/java/de/planmarshall/core/profile/ShippedProfilesTest.java[ShippedProfilesTest],
 link:../pm-core/src/test/java/de/planmarshall/core/profile/CanonicalJsonTest.java[CanonicalJsonTest],
 link:../pm-core/src/test/java/de/planmarshall/core/role/LongContextThresholdsTest.java[LongContextThresholdsTest],
-link:../pm-core/src/test/java/de/planmarshall/core/profile/ProfileNeutralityArchTest.java[ProfileNeutralityArchTest]
+link:../pm-core/src/test/java/de/planmarshall/core/profile/ProfileNeutralityArchTest.java[ProfileNeutralityArchTest],
+link:../pm-core/src/test/java/de/planmarshall/core/id/HarnessIdGrammarParityTest.java[HarnessIdGrammarParityTest] (the
+harness-id grammar of the registry, `id-harness-id`, in the two schemas, the graded configuration and the role artifact
+validator; the one-character refusal of the file-name and bundled-icon copies is pinned by `ShippedProfilesTest` and
+`ProfileValidatorTest`)
 
 Documentation: link:../pm-core/doc/developer/core-profile.adoc[Harness Profiles Developer Guide],
 link:../pm-core/doc/developer/core-role.adoc[Role Artifacts Developer Guide],

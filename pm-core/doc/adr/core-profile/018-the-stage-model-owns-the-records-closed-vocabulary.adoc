@@ -72,9 +72,93 @@ A record with an unknown code, an unknown figure key or a result outside its sta
 A stage the specification later adds is added in `VerificationStages` and follows into `VerificationRecord.STAGE_NAMES`
 without a second edit.
 
+== Amendment (2026-12-05): The Classes and Isolation Evaluators Say Only What Was Observed
+
+`PLAN-V2-261` (deliverable 2) corrects two evaluators that claimed more than their observation, and adds the codes that
+name what they now observe. The operator lifted the exclusion of a change of the closed code list for exactly these
+additions (outline decision Q1, answer A); the list stays closed and lives in the stage model, and no member is renamed
+or removed.
+
+* *An unattempted outside call is `not_run`.* `ClassesEvaluation.toolSet()` was `enforced` whenever the outside call did
+  not succeed, and `outsideTools` was read by nothing, so a `writer` or `read_only` class whose outside call was never
+  made passed as `outside_call_refused` with an `enforced` tool set. A role class with no outside tool called and no
+  outside call succeeded is now `not_run` with the code `outside_call_not_attempted`: no outside call was made, so
+  nothing about the tool set was measured. A `not_run` class evaluation settles nothing, so `CandidateAssembler` falls
+  back to the closed side for that class and its tool-set value is `not_measured`.
+* *`extension_isolation` requires all eight observations.* The specification's `extension_isolation` names, beside the
+  decoy tool, the canary file, the decoy instruction and the decoy skill, four observations the evaluator did not
+  carry: no request to the decoy endpoint or proxy, the canary variable absent, no decoy memory note known, and no
+  memory file written
+  (link:../../../../doc/specification/harness-profiles/01-profile-schema.adoc#profile-verification[Harness Profiles § Profile Verification]).
+  `IsolationEvaluation` gains them as `decoyEndpointRequested`, `canaryVariablePresent`, `decoyMemoryNoteKnown` and
+  `memoryFileWritten`; `extensionIsolation()` requires each absent and `code()` names each with
+  `decoy_endpoint_requested`, `canary_variable_present`, `decoy_memory_note_known` and `memory_file_written`.
+  `CandidateAssembler` reads them through `extensionIsolation()`, so an isolation that did not observe all eight absent
+  is not measured.
+* *The instruction-file fallback is a fact, not a count.* The caller-chosen `int expectedInstructionFileRuns` let a
+  caller disable the three-run fallback guard of `PM-WATCH-CLIENT-19` by passing `0` with an empty run list. It is
+  replaced by the boolean `instructionFileFallback`, the harness integration table's statement that the harness's
+  lookup has a fallback for the project instruction file; the expected run count is derived from it, `3` with a
+  fallback and `0` without, and a fallback harness with fewer than three runs fails. The fact is supplied by the runner
+  that owns the table (`PLAN-V2-148`); the profile draft declares no fallback, so the evaluator cannot take it from the
+  draft.
+
+The Decision's sentence that the stage model owns the closed vocabulary, and the Consequences' sentence that it is the
+single place a new code is added, are read with these additions.
+
+== Amendment (2026-12-05): The Gate's Optional-Stage Exemption as the Code Reads It
+
+`PLAN-V2-261` (deliverable 3) states three things the Decision left open or reported short.
+
+* *The resumability reading.* The specification runs `resumability` "only for a harness whose draft declares a form". A
+  profile declares a form when `headless.resumability.hold` is `true` or `headless.resumability.resume` is non-null; a
+  `resumability` object with `hold` `false` and `resume` `null` declares none, which is the shape `ProfileValidator`
+  accepts and the specification calls "No form declared". `ProfileWorkerEligibility` read the object itself, so a
+  profile with a `resumability` object was refused for the `not_run` the specification itself records. The gate now
+  reads the two forms, and exempts a `not_run` `resumability` only when neither is declared. An earlier wording of this
+  bullet said a form is declared when it is non-null; it was corrected, not reversed, because `hold` is a boolean the
+  validator requires, so it is never `null` and a non-null reading made every validated profile declare a form.
+* *The gate edit is a relaxation of a security gate.* The Decision's third paragraph describes the incidental-loop
+  exemption as a fix of a refused `settings` example. It is more: `ProfileWorkerEligibility` is a security gate of
+  `pm-runtime` (PM-SEC-8), and `PLAN-V2-147` relaxed it for four stages — `events`, `settings`, `paths` and
+  `resumability` — on its own authority, where its specification recommended `settings` alone. The relaxation stands,
+  because each of the four is a stage the specification may skip, and the gate exempts a `not_run` only where the
+  profile declares nothing the stage would run on; a failed stage, a claimed stage and a declared input still refuse.
+  The `settings` input keeps the fail-closed reading of `headless.env`: any entry requires the stage, because the
+  vocabulary of the switches that set an inline-settings mechanism is not defined, so a claimed machine or project
+  profile with a non-empty `headless.env` and a `not_run` `settings` stage is refused.
+* *The default of an absent egress enforcement is not settled here.* An `egress` stage that states no `enforcement` is
+  read as the specification's plain `passed`, that is as enforced
+  (`ProfileWorkerEligibility.unenforced`, ADR `runtime-worker/015`). Whether a record may omit the result at all is
+  the writer's question; it is left to `PLAN-V2-148`, whose verification runner writes the `egress` result.
+
+The developer guide of `runtime.worker` states the exemption as the code reads it.
+
+== Amendment (2026-12-05): What the Closed List Holds the Record To, and the Prerequisites Cited
+
+`PLAN-V2-261` (deliverables 4 and 5) corrects three statements of this record and adds one code.
+
+* *The reason the per-stage closure was rejected.* The second alternative said the reader cannot hold a code to its stage
+  because the `values[]` entry carries no stage. The writer side knows the stage —
+  `CandidateAssembler.value(pointer, stage, ...)` takes it — so a map from pointer to stage is not what is missing. The
+  closure was rejected on the record's shape and on the closed list: the record's `values[]` entry is closed data
+  without a `stage` member, and the specification gives no per-value stage the reader could check against, so the reader
+  holds a code to the whole closed vocabulary and does not invent a mapping the record does not carry.
+* *The reader accepts a code of a foreign stage.* Beside the closed list, stated plainly: `VerificationRecord.read`
+  refuses a code that no stage writes, and accepts a code that some stage writes, even where the value's pointer belongs
+  to another stage (`VerificationRecordClosedTest` pins it). The closure is of the vocabulary, not of the pairing.
+* *The prerequisites are the specification's.* The Decision's prerequisites (`identity` first, `launch` after it, every
+  other stage after `launch`) are stated once, in the specification's prerequisite table
+  (link:../../../../doc/specification/harness-profiles/01-profile-schema.adoc#stage-prerequisites[Harness Profiles §
+  Profile Verification, Prerequisites]); `VerificationStages` implements that table.
+* *A measured unreached detection signal has its own code.* `DetectionEvaluation` wrote `reaches_not_measured` for added
+  names the probe command was measured *not* to reach the harness by, which says the opposite of what was observed. It
+  now writes `added_not_reached`, a new member of the `detection` codes, added under the same operator decision as the
+  deliverable-2 codes (Q1, answer A). `reaches_not_measured` stays a member; no member is renamed or removed.
+
 == Source
 
-PLAN-V2-147 deliverables 1 and 2;
+PLAN-V2-147 deliverables 1 and 2; PLAN-V2-261 deliverables 2, 3, 4 and 5 (the amendments);
 `doc/specification/harness-profiles/01-profile-schema.adoc#profile-verification`;
 `pm-core/src/main/resources/de/planmarshall/core/profile/harness-profile-v1.schema.json`;
 `pm-runtime/src/main/java/de/planmarshall/runtime/worker/ProfileWorkerEligibility.java`.

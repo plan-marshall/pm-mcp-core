@@ -38,7 +38,7 @@ import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
  * the compiled cap on that wait, the release by a previous exit and the collision the start-failure guard counts. The
  * controls are the two cases the spacing must not delay: another harness and a harness with no pending start.
  * <p>
- * The client id, the owners, the role, the project and the failure text are generated in {@code @BeforeEach}; the
+ * The harness id, the owners, the role, the project and the failure text are generated in {@code @BeforeEach}; the
  * 30-second spacing bound and the timing tolerances are the contract values the test pins.
  */
 @EnableGeneratorController
@@ -47,7 +47,7 @@ class HarnessStartSpacingTest {
 
     private static final Instant NOW = Instant.parse("2026-10-25T10:00:00Z");
 
-    private String client;
+    private String harness;
 
     private String role;
 
@@ -61,7 +61,7 @@ class HarnessStartSpacingTest {
 
     @BeforeEach
     void draw() {
-        client = RuntimeGenerators.words().next();
+        harness = RuntimeGenerators.words().next();
         role = RuntimeGenerators.words().next();
         project = RuntimeGenerators.words().next();
         failure = Generators.letterStrings(3, 40).next();
@@ -73,11 +73,11 @@ class HarnessStartSpacingTest {
     @DisplayName("a second start waits until the previous worker made its first call")
     void aSecondStartWaitsForTheFirstCall() throws Exception {
         var spacing = new HarnessStartSpacing(Duration.ofSeconds(5));
-        spacing.awaitTurn(client, owner);
+        spacing.awaitTurn(harness, owner);
         var released = new CountDownLatch(1);
         var waiting = new Thread(() -> {
             try {
-                spacing.awaitTurn(client, successor);
+                spacing.awaitTurn(harness, successor);
             } catch (InterruptedException _) {
                 Thread.currentThread().interrupt();
             } finally {
@@ -87,7 +87,7 @@ class HarnessStartSpacingTest {
 
         waiting.start();
         var releasedEarly = released.await(200, TimeUnit.MILLISECONDS);
-        spacing.firstCall(client, owner);
+        spacing.firstCall(harness, owner);
         var releasedAfterTheFirstCall = released.await(2, TimeUnit.SECONDS);
         waiting.join(Duration.ofSeconds(2).toMillis());
 
@@ -100,10 +100,10 @@ class HarnessStartSpacingTest {
     @DisplayName("the wait is capped at the compiled bound")
     void theWaitIsCapped() throws Exception {
         var spacing = new HarnessStartSpacing(Duration.ofMillis(150));
-        spacing.awaitTurn(client, owner);
+        spacing.awaitTurn(harness, owner);
 
         var started = System.nanoTime();
-        spacing.awaitTurn(client, successor);
+        spacing.awaitTurn(harness, successor);
         var waited = Duration.ofNanos(System.nanoTime() - started);
 
         assertAll(
@@ -119,11 +119,11 @@ class HarnessStartSpacingTest {
     @DisplayName("a start after the previous exit proceeds at once")
     void aStartAfterTheExitProceedsAtOnce() throws Exception {
         var spacing = new HarnessStartSpacing(Duration.ofSeconds(5));
-        spacing.awaitTurn(client, owner);
-        spacing.ended(client, owner);
+        spacing.awaitTurn(harness, owner);
+        spacing.ended(harness, owner);
 
         var started = System.nanoTime();
-        spacing.awaitTurn(client, successor);
+        spacing.awaitTurn(harness, successor);
         var waited = Duration.ofNanos(System.nanoTime() - started);
 
         assertTrue(waited.compareTo(Duration.ofMillis(500)) < 0, "the exit releases the next start at once");
@@ -133,8 +133,8 @@ class HarnessStartSpacingTest {
     @DisplayName("the starts of two harnesses are not spaced")
     void twoHarnessesAreNotSpaced() throws Exception {
         var spacing = new HarnessStartSpacing(Duration.ofSeconds(5));
-        var other = client + "-other";
-        spacing.awaitTurn(client, owner);
+        var other = harness + "-other";
+        spacing.awaitTurn(harness, owner);
 
         var started = System.nanoTime();
         spacing.awaitTurn(other, successor);
@@ -149,7 +149,7 @@ class HarnessStartSpacingTest {
         var spacing = new HarnessStartSpacing(Duration.ofSeconds(5));
 
         var started = System.nanoTime();
-        spacing.awaitTurn(client, owner);
+        spacing.awaitTurn(harness, owner);
         var waited = Duration.ofNanos(System.nanoTime() - started);
 
         assertTrue(waited.compareTo(Duration.ofMillis(500)) < 0, "the first start of a harness proceeds at once");
@@ -163,15 +163,15 @@ class HarnessStartSpacingTest {
         var guard = new StartFailureGuard(project, List::of, silentProtocol(), events::add,
                 InstantSource.fixed(NOW));
 
-        spacing.awaitTurn(client, owner);
-        spacing.awaitTurn(client, successor);
-        guard.startFailed(role, client, failure);
+        spacing.awaitTurn(harness, owner);
+        spacing.awaitTurn(harness, successor);
+        guard.startFailed(role, harness, failure);
 
         assertAll(
                 () -> assertEquals(1, events.size(), "the collision is one counted start failure"),
                 () -> assertEquals(AuditEvent.WORKER_START_FAILED, events.getFirst().event(),
                         "the counted failure is the start failure"),
-                () -> assertFalse(guard.holds(role, client), "one collision does not hold the guard"));
+                () -> assertFalse(guard.holds(role, harness), "one collision does not hold the guard"));
     }
 
     /** @return an EasyMock protocol that closes nothing and fences nothing */

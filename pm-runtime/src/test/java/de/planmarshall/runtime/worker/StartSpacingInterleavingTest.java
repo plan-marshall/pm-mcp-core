@@ -49,7 +49,7 @@ import de.planmarshall.core.role.RoleForm;
  * proceed after a release is run in a thread and awaited by a latch, so a missing release shows up as the await that
  * does not return.
  * <p>
- * The failure detail is generated; the harness client id, the role and the profile are the fixture's contracts.
+ * The failure detail is generated; the harness id, the role and the profile are the fixture's contracts.
  */
 @EnableGeneratorController
 @DisplayName("Start spacing interleavings")

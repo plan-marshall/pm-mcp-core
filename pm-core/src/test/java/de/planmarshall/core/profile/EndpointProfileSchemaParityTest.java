@@ -174,6 +174,7 @@ class EndpointProfileSchemaParityTest {
                         "The file does not name the former member"),
                 () -> assertTrue(properties.containsAll(expected), "The projection's members are the file's"),
                 () -> assertTrue(schemaValid(canonical), "The file accepts the harness-named document"),
+                // 'local-runner' is a contract fixture: the harness id EndpointProfileFixtures.VALID names
                 () -> assertEquals("local-runner", EndpointProfile.of(profile).harnessId(),
                         "The reader accepts the harness-named document"),
                 () -> assertFalse(schemaValid(legacy), "The file refuses the former member"),
@@ -256,6 +257,7 @@ class EndpointProfileSchemaParityTest {
     }
 
     private static String both(String document) {
+        // 'local-runner' is a contract fixture: the harness id of EndpointProfileFixtures.VALID, as the former member
         return document.replaceFirst("\\{", "{\"" + LEGACY_ID_MEMBER + "\": \"local-runner\",");
     }
 

@@ -20,10 +20,13 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
-import java.util.Set;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * The sanitising accept step of a candidate harness icon: every refusal the specification names, and the allow-list the
@@ -41,6 +44,8 @@ class IconSanitiserTest {
     private static final String SVG_OPEN = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 16 16\">";
     private static final String SVG_CLOSE = "</svg>";
     private static final String SAFE_PATH = "<path d=\"M0 0h16v16H0z\" fill=\"#336699\"/>";
+    private static final String XML_DECLARATION = "<?xml version=\"1.0\"?>";
+    private static final String XML_DECLARATION_UTF_16 = "<?xml version=\"1.0\" encoding=\"UTF-16\"?>";
 
     @Test
     @DisplayName("keeps an allow-listed SVG and its allow-listed attributes")
@@ -294,16 +299,57 @@ class IconSanitiserTest {
         }
 
         @Test
-        @DisplayName("refuses a BOM-less UTF-16 DOCTYPE")
+        @DisplayName("refuses a BOM-less UTF-16 document with an XML declaration by its bytes alone")
         void refusesBomlessUtf16Doctype() {
-            var candidate = ("<!DOCTYPE svg>" + SVG_OPEN + SAFE_PATH + SVG_CLOSE)
+            var candidate = (XML_DECLARATION_UTF_16 + "<!DOCTYPE svg>" + SVG_OPEN + SAFE_PATH + SVG_CLOSE)
                     .getBytes(StandardCharsets.UTF_16LE);
 
             var refusal = assertThrows(IconRefusal.class, () -> IconSanitiser.accept(candidate),
-                    "a BOM-less UTF-16 DOCTYPE is refused");
+                    "the scan refuses what it cannot decode");
 
-            assertTrue(Set.of(IconRefusal.SVG_DOCTYPE, IconRefusal.SVG_MALFORMED).contains(refusal.code()),
-                    "the refusal names a DOCTYPE or a parse failure");
+            assertEquals(IconRefusal.NOT_SVG_OR_PNG, refusal.code(),
+                    "the refusal names icon_not_svg_or_png");
+        }
+
+        /**
+         * The leading bytes are the wire forms the scan must judge: the UTF-32 byte order marks and the encodings whose
+         * first four bytes hold a NUL without a mark; the document behind them declares a DOCTYPE the scan cannot see.
+         */
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("de.planmarshall.runtime.icon.IconSanitiserTest#undecodableEncodings")
+        @DisplayName("refuses an encoding the DOCTYPE scan cannot decode before the reader sees it")
+        void refusesUndecodableEncoding(String encoding, byte[] candidate) {
+            var refusal = assertThrows(IconRefusal.class, () -> SvgSanitiser.sanitise(candidate),
+                    "an undecodable encoding is refused");
+
+            assertEquals(IconRefusal.NOT_SVG_OR_PNG, refusal.code(), "the refusal names no SVG or PNG");
+        }
+
+        /** A CSS string ends at a line break, so the comment behind it is a comment (the CSS syntax rule). */
+        @Test
+        @DisplayName("ends a quoted style string at a line break, so a comment behind it cannot hide fixed")
+        void endsAQuotedStringAtALineBreak() {
+            assertAll(
+                    () -> assertRefused(IconRefusal.SVG_EXTERNAL_REFERENCE,
+                            svg("<rect width=\"4\" height=\"4\" style=\"content:'x&#10;position:/*'*/fixed\"/>"),
+                            "a newline ends the string before fixed"),
+                    () -> assertRefused(IconRefusal.SVG_EXTERNAL_REFERENCE,
+                            svg("<rect width=\"4\" height=\"4\" style=\"content:'x&#13;position:/*'*/fixed\"/>"),
+                            "a carriage return ends the string too"));
+        }
+
+        /** U+0130 and U+0131 are the characters whose case mapping changes length or meaning; they are the contract. */
+        @Test
+        @DisplayName("keeps a fragment url( behind a dotted or dotless I")
+        void keepsAFragmentUrlBehindATurkishI() {
+            var dotted = IconSanitiser.accept(svg("<path d=\"M0 0\" fill=\"İ url(#a)\"/>"));
+            var dotless = IconSanitiser.accept(svg("<path d=\"M0 0\" fill=\"ı URL(#a)\"/>"));
+
+            assertAll(
+                    () -> assertTrue(new String(dotted.content(), StandardCharsets.UTF_8).contains("url(#a)"),
+                            "a fragment after U+0130 is kept"),
+                    () -> assertTrue(new String(dotless.content(), StandardCharsets.UTF_8).contains("URL(#a)"),
+                            "a fragment after U+0131 is kept"));
         }
 
         @Test
@@ -531,6 +577,28 @@ class IconSanitiserTest {
         var text = new String(sanitised.content(), StandardCharsets.UTF_8);
         assertFalse(text.contains("xml-stylesheet"), "a processing instruction is dropped");
         assertFalse(text.contains("note"), "a comment is dropped");
+    }
+
+    static Stream<Arguments> undecodableEncodings() {
+        var document = XML_DECLARATION + "<!DOCTYPE svg>" + SVG_OPEN + SAFE_PATH + SVG_CLOSE;
+        var utf32be = Charset.forName("UTF-32BE");
+        var utf32le = Charset.forName("UTF-32LE");
+        return Stream.of(
+                Arguments.of("UTF-32BE with its mark", marked(new byte[] {0, 0, (byte) 0xFE, (byte) 0xFF},
+                        document.getBytes(utf32be))),
+                Arguments.of("UTF-32LE with its mark", marked(new byte[] {(byte) 0xFF, (byte) 0xFE, 0, 0},
+                        document.getBytes(utf32le))),
+                Arguments.of("UTF-32LE without a mark", document.getBytes(utf32le)),
+                Arguments.of("UTF-16BE without a mark",
+                        (XML_DECLARATION_UTF_16 + "<!DOCTYPE svg>" + SVG_OPEN + SAFE_PATH + SVG_CLOSE)
+                                .getBytes(StandardCharsets.UTF_16BE)));
+    }
+
+    private static byte[] marked(byte[] mark, byte[] body) {
+        var marked = new byte[mark.length + body.length];
+        System.arraycopy(mark, 0, marked, 0, mark.length);
+        System.arraycopy(body, 0, marked, mark.length, body.length);
+        return marked;
     }
 
     private static void assertRefused(String code, byte[] candidate, String message) {

@@ -19,6 +19,7 @@ import java.util.TreeSet;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.profile.JsonNode;
 import de.planmarshall.core.profile.LoadedProfile;
 import de.planmarshall.core.profile.ProfileSetKind;
 import de.planmarshall.core.profile.ProfileStages;
@@ -81,6 +82,9 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
     private static final String SETTINGS_STAGE = "settings";
     private static final String RESUMABILITY_STAGE = "resumability";
 
+    /** The profile member {@code headless} the optional-stage inputs are read from. */
+    private static final String HEADLESS = "headless";
+
     /** The trials the stage {@code faults} needs before an eligible claim may rest on it. */
     private static final int MINIMUM_FAULTS_TRIALS = 10;
 
@@ -102,7 +106,9 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
     /**
      * The stages the specification may record as {@code not_run} for a draft that declares nothing to run them on: the
      * stage {@code events} only for a draft whose {@code headless.events} is null, {@code settings} only for a draft
-     * without inline settings or a harness switch, {@code resumability} only for a draft that declares no form, and
+     * without inline settings or a harness switch, {@code resumability} only for a draft that declares no form
+     * ({@code headless.resumability.hold} is not {@code true} and {@code headless.resumability.resume} is {@code null}),
+     * and
      * {@code paths} only where the platform confines jobs. In the incidental loop — a stage the record carries beside the
      * claim — a {@code not_run} of one of them is not a refusal, because the specification itself skipped the stage
      * (ADR core-profile/018). A claimed stage is still refused when it did not run ({@code paths} is a claimed stage of an
@@ -314,7 +320,7 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
         return switch (name) {
             case EVENTS_STAGE -> declared(profile, "/events");
             case SETTINGS_STAGE -> declared(profile, "/inline_settings") || envDeclared(profile);
-            case RESUMABILITY_STAGE -> declared(profile, "/resumability");
+            case RESUMABILITY_STAGE -> formDeclared(profile);
             case PATHS_STAGE -> pathsExpected;
             default -> true;
         };
@@ -322,12 +328,39 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
 
     /**
      * @param profile the profile under test
+     * @return whether the profile declares a resumability form: {@code headless.resumability.hold} is the boolean
+     *         {@code true}, or {@code headless.resumability.resume} is present and not the JSON {@code null}. A
+     *         {@code resumability} object with {@code hold} {@code false} and {@code resume} {@code null} declares none
+     *         — the shape {@code ProfileValidator} accepts and the specification calls "No form declared" — so the
+     *         specification skips the stage for it. {@code hold} is a boolean the validator requires, so it is never
+     *         {@code null}, and a {@code false} declares nothing.
+     */
+    private static boolean formDeclared(LoadedProfile profile) {
+        // the specification names the profile member headless.resumability as it names the verification stage
+        return profile.document().member(HEADLESS)
+                .flatMap(headless -> headless.member(RESUMABILITY_STAGE))
+                .filter(resumability -> holdDeclared(resumability) || resumeDeclared(resumability))
+                .isPresent();
+    }
+
+    private static boolean holdDeclared(JsonNode resumability) {
+        return resumability.member("hold").flatMap(JsonNode::booleanValue).orElse(false);
+    }
+
+    private static boolean resumeDeclared(JsonNode resumability) {
+        return resumability.member("resume").filter(value -> !value.isNull()).isPresent();
+    }
+
+    /**
+     * @param profile the profile under test
      * @return whether {@code headless.env} names a switch at all. The switch vocabulary that sets an inline-settings
      *         mechanism is not defined yet, so the fail-closed reading holds: an environment the launch sets makes the
-     *         stage {@code settings} required.
+     *         stage {@code settings} required. The consequence: a claimed machine or project profile with a non-empty
+     *         {@code headless.env} whose record carries {@code settings} as {@code not_run} is refused, while a shipped
+     *         profile is never examined.
      */
     private static boolean envDeclared(LoadedProfile profile) {
-        return profile.document().member("headless")
+        return profile.document().member(HEADLESS)
                 .flatMap(headless -> headless.member("env"))
                 .filter(env -> env.isObject() && !env.members().isEmpty())
                 .isPresent();
@@ -335,7 +368,7 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
 
     private static boolean declared(LoadedProfile profile, String pointer) {
         var name = pointer.startsWith("/") ? pointer.substring(1) : pointer;
-        return profile.document().member("headless")
+        return profile.document().member(HEADLESS)
                 .flatMap(headless -> headless.member(name))
                 .filter(value -> !value.isNull())
                 .isPresent();

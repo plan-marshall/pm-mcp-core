@@ -66,7 +66,30 @@ member is indistinguishable from a legitimate value by shape alone. What bounds 
 that could carry a name are the executable name, the version, the commit, the operating system and the architecture — and
 `Platform` and `Tool` are built by the runner from the verification's own observation, not from the draft.
 
+== Amendment (2026-12-05): The Values Follow the Claims, and What a Shape Cannot Tell
+
+`PLAN-V2-261` (deliverable 4) corrects the candidate and states the writer's residual in full.
+
+* *A value is `measured` only where its claim is held.* `values()` marked `/worker/eligible` `measured` when the stages
+  that settle it passed, although `workerEligible()` also needs the confinement and the ten trials; and it marked a
+  tool-set value `measured` when the class passed, although `toolSetOf` also needs the measured isolation and the
+  exclusive configuration. The value and the claim now read one condition: `/worker/eligible` is `measured` exactly when
+  `workerEligible()` holds, the `zero_tool` value exactly when `zeroToolRunnable()` holds, and a tool-set value exactly
+  when `toolSetOf` answers a tool set. `toolSetOf` answers
+  `Optional<String>`, empty for the closed side, as every absence of this repository is returned.
+* *The writer refuses a negative trial count*, as it already refuses a negative token count.
+* *The residual of a token's shape.* The bounds refuse a path separator, a control character, an `=` and an
+  over-long string, and that is all a shape can tell. A bounded token can still be a host name, a user name, or an
+  environment value written without its `=`; the writer cannot tell any of the three from a legitimate value. The
+  Consequences' residual, which named the host name and the user name only, is read with the environment value added.
+  What bounds all three is unchanged: the record's shape leaves them only the executable name, the version, the commit,
+  the operating system and the architecture, and `Platform` and `Tool` are built by the runner from the verification's
+  own observation. `RecordTexts.token` states the residual in its Javadoc.
+
+The Decision's sentence that a value whose stage passed is `measured` is read with the first bullet: the stage passing
+is necessary, the claim holding is what makes the value `measured`.
+
 == Source
 
-PLAN-V2-147 deliverable 4;
+PLAN-V2-147 deliverable 4; PLAN-V2-261 deliverable 4 (the amendment);
 `doc/specification/harness-profiles/01-profile-schema.adoc#profile-verification`.

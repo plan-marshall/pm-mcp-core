@@ -21,7 +21,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * The canonical object methods of a loaded profile (PM-CLIENT-5): the client id, the set, the document and the bytes
+ * The canonical object methods of a loaded profile (PM-CLIENT-5): the harness id, the set, the document and the bytes
  * identify the value, and the mutable byte array is compared by content rather than by identity.
  */
 @EnableGeneratorController

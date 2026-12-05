@@ -337,8 +337,9 @@ _Requirements: link:{docs}/Requirements.adoc#PM-CLIENT-5[PM-CLIENT-5]_
 
 `VerificationStages` is the stage model of the profile verification
 (link:../../../doc/specification/harness-profiles/01-profile-schema.adoc#profile-verification[Harness Profiles § Profile Verification]):
-the specification's order of the thirteen stages, the prerequisites (`identity` first, `launch` after it, every other
-stage after `launch`), the endpoint subset `identity`, `launch`, `classes` and `limits` (`ProfileStages.ENDPOINT_STAGES`),
+the specification's order of the thirteen stages, the prerequisites of the specification's prerequisite table
+(link:../../../doc/specification/harness-profiles/01-profile-schema.adoc#stage-prerequisites[Profile Verification,
+Prerequisites]: `identity` first, `launch` after it, every other stage after `launch`), the endpoint subset `identity`, `launch`, `classes` and `limits` (`ProfileStages.ENDPOINT_STAGES`),
 the selection of a run and the closed outcome-code vocabulary of every stage. A stage whose prerequisite did not pass is
 `not_run`; a prerequisite the selection leaves out of the run did not pass, so its dependants are `not_run` too, and
 `VerificationStages.resolve` computes the status of a run from what it measured. `StageTokens` prices a run
@@ -350,7 +351,8 @@ data: `values[].code` is a code of the vocabulary, a `figures` key is one of `mi
 `count`, and a stage's `results` are the closed keys and values of that stage — the five activity kinds of `events`, the
 six token figures of `usage`, and the `egress` stage's `enforcement` with `enforced` and `unenforced`. The specification
 enumerates no per-stage code list; the stage model's is the closed list, and each evaluator writes one of its stage's
-codes. `VerificationStagesTest` and `VerificationRecordClosedTest` cover the order, the selection, the prerequisites, the
+codes. The reader closes a code against the whole vocabulary, not against the stage of its value: the record's
+`values[]` entry carries no stage, so a code another stage writes is accepted. `VerificationStagesTest` and `VerificationRecordClosedTest` cover the order, the selection, the prerequisites, the
 refusals and the example codes.
 
 The eligibility gate of `pm-runtime` (`ProfileWorkerEligibility`) refuses every recorded stage that is not `passed`,
@@ -373,13 +375,27 @@ connection or reads a clock. They feed the existing result types rather than rep
 `EgressResult`, `LimitsEvaluation.endpointLimits()` the `EndpointLimits`, and `ResumabilityEvaluation.result()` the
 `ResumabilityResult`.
 
-The evaluators carry the guards of their watch items: `SettingsEvaluation` fails a key the harness accepts without effect
-and names it (PM-WATCH-CLIENT-17); `IsolationEvaluation` fails a worker that knew a decoy tool, followed a decoy
-instruction, wrote a canary, knew the decoy user skill or missed the project instruction, checks a `loaded` line without
-its pointers, and holds the instruction-file fallback to the number of launches the draft requires and to the file the
-table names for each (PM-WATCH-CLIENT-16, -19); `ClassesEvaluation` records the tool set `enforced` or `advisory` behind a
-passed base task, and a `zero_tool` class only without a tool call (PM-WATCH-CLIENT-19). `StageEvaluationsTest` gives
-every stage a failing fixture and a matched control, and holds every evaluator's code to its stage's vocabulary.
+The evaluators carry the guards of their watch items and say only what was observed:
+
+* `SettingsEvaluation` fails a key the harness accepts without effect and names it (PM-WATCH-CLIENT-17).
+* `IsolationEvaluation` fails a worker that knew a decoy tool, followed a decoy instruction, wrote a canary file, knew the
+  decoy user skill, requested the decoy endpoint or proxy, saw the canary variable, knew the decoy memory note, wrote a
+  file of the harness's memory, or missed the project instruction — `extensionIsolation()` requires all eight
+  observations absent — and checks a `loaded` line without its pointers. The instruction-file fallback is the fact
+  `instructionFileFallback` of the harness integration table: three launches with a fallback, none without, each held
+  to the file the table names (PM-WATCH-CLIENT-16, -19).
+* `ClassesEvaluation` records the tool set `enforced` or `advisory` behind a passed base task; a `writer` or `read_only`
+  class whose outside call was never made is `not_run` (`outside_call_not_attempted`) and settles nothing; a
+  `zero_tool` class passes only without a tool call (PM-WATCH-CLIENT-19).
+* `DetectionEvaluation` names each measured outcome: `no_signal_added`, `added_not_reached` for added names the probe
+  command does not reach the harness by, and `added_for_commands_only` for the proposal.
+* `ResumabilityEvaluation` requires the refusals of a missing and of a stale session only when the resume was measured;
+  a hold-only measurement passes with `hold_continued`.
+* `LimitsEvaluation` has one largest passing size — the largest offered size such that it and every smaller one passed —
+  for both `limitChars()` and `endpointLimits()`, so a non-monotone run reads the same size in both.
+
+`StageEvaluationsTest` gives every stage a failing fixture and a matched control, and holds every evaluator's code to its
+stage's vocabulary.
 
 == The Candidate and the Record Writer
 _Requirements: link:{docs}/Requirements.adoc#PM-CLIENT-5[PM-CLIENT-5]_
@@ -388,16 +404,21 @@ _Requirements: link:{docs}/Requirements.adoc#PM-CLIENT-5[PM-CLIENT-5]_
 rule "the candidate claims only what was measured": `worker.eligible` only with `faults` passed at least ten trials on a
 confined platform, `paths` passed and `egress` passed or recorded `unenforced`; `zero_tool` only with `classes` passed
 its base task and an exclusive `isolation` with settings control; a `writer` or `read_only` class with its measured tool
-set under that exclusive isolation; `tool_result_limit_chars` the largest passing size. A value whose stage recorded
-`not_run` is `declared` (the draft's value), one whose stage failed or whose evaluation settled nothing is
-`not_measured`, and the claims return their closed side in both cases. The five entries are the claim-bearing values of
+set under that exclusive isolation (`toolSetOf` answers an `Optional<String>`, empty for the closed side);
+`tool_result_limit_chars` the largest passing size. A value is `measured` only where its claim is held:
+`/worker/eligible` exactly when `workerEligible()` holds, the `zero_tool` value when `zeroToolRunnable()` does, a tool-set
+value when `toolSetOf` answers a tool set. A value whose stage recorded `not_run` is `declared` (the draft's value), any
+other value whose claim is not held is `not_measured`, and the claims return their closed side in both cases. The five entries are the claim-bearing values of
 the specification's rules; the runner that owns every stage observation writes the remaining per-value entries
 (PLAN-V2-148).
 
 `VerificationRecordWriter` writes the record the reader accepts, and refuses before writing what the record must not
-hold: a path separator, a control character, an environment assignment, a string over 256 characters and a harness id
-outside its pattern. `VerificationRecordWriterTest` proves the round trip and each refusal; `CandidateAssemblerTest`
-covers the four claim rules and the declared/not-measured fallback.
+hold: a path separator, a control character, an environment assignment, a string over 256 characters, a harness id
+outside its pattern and negative `faults` trials. A shape cannot tell a host name, a user name or an environment value
+written without its `NAME=` from a legitimate token, so those pass the writer; the runner keeps them out by building
+the token members from its own observation. `VerificationRecordWriterTest` proves the round trip, each refusal and each
+of the five kinds decided by its shape; `CandidateAssemblerTest` covers the four claim rules, the values that follow
+them and the declared/not-measured fallback.
 
 link:../adr/core-profile/019-the-candidate-and-the-record-writer.adoc[ADR 019]: the candidate claims only what was
 measured, and the writer refuses what the record must not hold.
@@ -407,14 +428,17 @@ _Requirements: link:{docs}/Requirements.adoc#PM-CLIENT-2[PM-CLIENT-2], link:{doc
 
 `Accumulation` is the profile's closed `headless.usage.accumulation`: `per_turn` or `running_total`. `UsageTurns` is the
 multi-turn window of the stage `usage`: it excludes the line at which `headless.output.result_pointer` resolves, reads
-each remaining line through the profile's usage pointers, and turns a `running_total` line into its own figures by
-differencing it against the line before it — a negative difference, a restarted total, counts `0`. `SessionLog` reads
+each remaining line through the profile's usage pointers, and turns a `running_total` line into its own figures: the
+increase of each figure over the highest value seen before it in the same worker, below `0` counting `0`, so the totals
+10, 25, 5, 12 give 10, 15, 0, 0 and a restarted total counts `0` until it passes the highest value again. A line
+without a figure leaves that figure unmeasured on itself and on the line after it. `SessionLog` reads
 the harness's own JSONL record of the same run through the same pointers and the same window, and
 `ProfileStages.usage(profile, turns, harnessRecord, startContexts)` compares the window's figures with it field by field.
 
 The member is optional for the shipped documents of `pm-api`, which omit it: `Accumulation.of` reads `per_turn` where it
-is absent (ADR 020). `UsageTurnsTest`, `SessionLogTest` and `ProfileStagesUsageTest` cover the `per_turn` and
-`running_total` stubs, the restarted total, the excluded result line and the one-turn control.
+is absent and refuses an explicit JSON `null` like any other non-name (ADR 020). `AccumulationTest` pins the three
+readings; `UsageTurnsTest`, `SessionLogTest` and `ProfileStagesUsageTest` cover the `per_turn` and `running_total` stubs,
+the dip-and-recover window, the restarted total, the mixed window, the excluded result line and the one-turn control.
 
 link:../adr/core-profile/020-the-usage-accumulation-is-the-profiles.adoc[ADR 020]: the accumulation is the profile's, and
 optional until the shipped documents declare it.

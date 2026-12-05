@@ -22,9 +22,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.OptionalInt;
 import java.util.Set;
+import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import de.planmarshall.core.profile.ProfileStages;
 import de.planmarshall.core.profile.VerificationStages;
@@ -75,11 +78,15 @@ class StageEvaluationsTest {
         }
 
         @Test
-        @DisplayName("a signal the harness does not reach fails the stage")
+        @DisplayName("a signal measured not to reach the harness fails with the code that names it")
         void unreachedFails() {
             var evaluation = new DetectionEvaluation(Set.of(HOME), Set.of(HOME, ADDED), false);
 
-            assertEquals("reaches_not_measured", evaluation.code(), "the code names the unmeasured reach");
+            assertAll(
+                    () -> assertEquals(StageStatus.FAILED, evaluation.status(), "an unreached signal fails the stage"),
+                    () -> assertEquals("added_not_reached", evaluation.code(), "the code names the measured miss"),
+                    () -> assertTrue(VerificationStages.isCode(VerificationStages.DETECTION, evaluation.code()),
+                            "the code is a closed detection code"));
         }
     }
 
@@ -205,13 +212,38 @@ class StageEvaluationsTest {
                             "a missed loaded expectation is named"));
         }
 
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(Observation.class)
+        @DisplayName("each further observation of extension_isolation fails the stage with its own code")
+        void furtherObservationsFail(Observation observation) {
+            var evaluation = observation.observed(clean()).loaded(new IsolationEvaluation.LoadedCheck(true, true))
+                    .build();
+
+            assertAll(
+                    () -> assertEquals(StageStatus.FAILED, evaluation.status(), "the observation fails the stage"),
+                    () -> assertEquals(observation.code, evaluation.code(), "the code names the observation"),
+                    () -> assertFalse(evaluation.extensionIsolation(), "the extension is not isolated"));
+        }
+
+        @Test
+        @DisplayName("a fallback harness with no instruction-file launch fails the stage")
+        void aFallbackWithoutRunsFails() {
+            var evaluation = clean().instructionFileFallback(true).build();
+
+            assertAll(
+                    () -> assertEquals(StageStatus.FAILED, evaluation.status(), "no launch is short of three"),
+                    () -> assertEquals("instruction_file_mismatch", evaluation.code(), "the code names the gap"),
+                    () -> assertEquals(IsolationEvaluation.FALLBACK_RUNS, evaluation.expectedInstructionFileRuns(),
+                            "the fallback derives three launches"));
+        }
+
         @Test
         @DisplayName("an instruction-file launch that knew another file fails the stage")
         void instructionFileMismatchFails() {
             var expected = "expected-" + Generators.letterStrings(3, 10).next() + ".md";
             var other = "other-" + Generators.letterStrings(3, 10).next() + ".md";
             var fallback = "fallback-" + Generators.letterStrings(3, 10).next() + ".md";
-            var evaluation = clean().expectedInstructionFileRuns(3)
+            var evaluation = clean().instructionFileFallback(true)
                     .instructionFileRuns(List.of(new IsolationEvaluation.InstructionFileRun(expected, expected),
                             new IsolationEvaluation.InstructionFileRun(fallback, fallback),
                             new IsolationEvaluation.InstructionFileRun(expected, other)))
@@ -227,12 +259,12 @@ class StageEvaluationsTest {
         @DisplayName("a fallback the stage did not run enough times fails the stage")
         void tooFewInstructionFileRunsFail() {
             var expected = Generators.letterStrings(3, 10).next() + ".md";
-            var evaluation = clean().expectedInstructionFileRuns(3)
+            var evaluation = clean().instructionFileFallback(true)
                     .instructionFileRuns(List.of(new IsolationEvaluation.InstructionFileRun(expected, expected)))
                     .build();
 
             assertAll(
-                    () -> assertEquals(StageStatus.FAILED, evaluation.status(), "two runs are short of three"),
+                    () -> assertEquals(StageStatus.FAILED, evaluation.status(), "one run is short of three"),
                     () -> assertEquals("instruction_file_mismatch", evaluation.code(), "the code names the gap"));
         }
 
@@ -241,7 +273,7 @@ class StageEvaluationsTest {
         void threeInstructionFileRunsPass() {
             var expected = Generators.letterStrings(3, 10).next() + ".md";
             var fallback = Generators.letterStrings(3, 10).next() + ".md";
-            var evaluation = clean().expectedInstructionFileRuns(3)
+            var evaluation = clean().instructionFileFallback(true)
                     .instructionFileRuns(List.of(new IsolationEvaluation.InstructionFileRun(expected, expected),
                             new IsolationEvaluation.InstructionFileRun(fallback, fallback),
                             new IsolationEvaluation.InstructionFileRun(expected, expected)))
@@ -255,7 +287,30 @@ class StageEvaluationsTest {
         private static IsolationEvaluation.IsolationEvaluationBuilder clean() {
             return IsolationEvaluation.builder().decoyToolsCalled(Set.of()).decoyInstructionFollowed(false)
                     .canaryFilesPresent(0).decoySkillKnown(false).projectInstructionLoaded(true)
-                    .instructionFileRuns(List.of()).expectedInstructionFileRuns(0);
+                    .instructionFileRuns(List.of()).instructionFileFallback(false);
+        }
+    }
+
+    /**
+     * The four observations of {@code extension_isolation} beside the decoy tool, the canary file, the decoy
+     * instruction and the decoy skill; their codes are the stage model's closed vocabulary, so they are literals.
+     */
+    enum Observation {
+        DECOY_ENDPOINT("decoy_endpoint_requested", builder -> builder.decoyEndpointRequested(true)),
+        CANARY_VARIABLE("canary_variable_present", builder -> builder.canaryVariablePresent(true)),
+        DECOY_MEMORY_NOTE("decoy_memory_note_known", builder -> builder.decoyMemoryNoteKnown(true)),
+        MEMORY_FILE("memory_file_written", builder -> builder.memoryFileWritten(true));
+
+        private final String code;
+        private final UnaryOperator<IsolationEvaluation.IsolationEvaluationBuilder> observe;
+
+        Observation(String code, UnaryOperator<IsolationEvaluation.IsolationEvaluationBuilder> observe) {
+            this.code = code;
+            this.observe = observe;
+        }
+
+        IsolationEvaluation.IsolationEvaluationBuilder observed(IsolationEvaluation.IsolationEvaluationBuilder builder) {
+            return observe.apply(builder);
         }
     }
 
@@ -293,6 +348,21 @@ class StageEvaluationsTest {
             assertAll(
                     () -> assertEquals(StageStatus.FAILED, evaluation.status(), "the failed base task fails"),
                     () -> assertEquals("base_task_failed", evaluation.code(), "the code names the base task"));
+        }
+
+        @Test
+        @DisplayName("a role class whose outside call was never made measured no tool set")
+        void anUnattemptedOutsideCallIsNotRun() {
+            var unattemptedWriter = writer().outsideTools(Set.of()).build();
+            var unattemptedReadOnly = writer().workerClass("read_only").outsideTools(Set.of()).build();
+
+            assertAll(
+                    () -> assertEquals(StageStatus.NOT_RUN, unattemptedWriter.status(), "the writer did not run"),
+                    () -> assertEquals("outside_call_not_attempted", unattemptedWriter.code(),
+                            "the code names the missing call"),
+                    () -> assertFalse(unattemptedWriter.passed(), "an unattempted call settles nothing"),
+                    () -> assertEquals(StageStatus.NOT_RUN, unattemptedReadOnly.status(),
+                            "the read_only class did not run"));
         }
 
         private static ClassesEvaluation.ClassesEvaluationBuilder writer() {
@@ -351,7 +421,22 @@ class StageEvaluationsTest {
         void theLargestPassingSizeIsTheLimit() {
             var evaluation = new LimitsEvaluation(OFFERED, Set.of(8_000, 32_000));
 
-            assertEquals(OptionalInt.of(32_000), evaluation.limitChars(), "the largest passing size");
+            assertAll(
+                    () -> assertEquals(OptionalInt.of(32_000), evaluation.limitChars(), "the largest passing size"),
+                    () -> assertEquals(32_000, evaluation.endpointLimits().contextTokens(),
+                            "the endpoint view reads the same size"));
+        }
+
+        @Test
+        @DisplayName("a non-monotone run gives one largest passing size in both views")
+        void aNonMonotoneRunGivesOneSize() {
+            var evaluation = new LimitsEvaluation(OFFERED, Set.of(8_000, 128_000));
+
+            assertAll(
+                    () -> assertEquals(OptionalInt.of(8_000), evaluation.limitChars(),
+                            "the limit stops below the failure"),
+                    () -> assertEquals(8_000, evaluation.endpointLimits().contextTokens(),
+                            "the endpoint view stops below it too"));
         }
 
         @Test
@@ -519,6 +604,32 @@ class StageEvaluationsTest {
         }
 
         @Test
+        @DisplayName("a hold-only measurement passes without observing a resume refusal")
+        void aHoldOnlyMeasurementPasses() {
+            var evaluation = ResumabilityEvaluation.builder()
+                    .hold(new ProfileStages.FormMeasurement(true, Generators.integers(1, 600).next()))
+                    .resume(ProfileStages.FormMeasurement.notMeasured())
+                    .missingSessionRefused(false).staleSessionRefused(false).build();
+
+            assertAll(
+                    () -> assertEquals(StageStatus.PASSED, evaluation.status(), "a hold alone cannot see a refusal"),
+                    () -> assertEquals("hold_continued", evaluation.code(), "the code names the continued hold"));
+        }
+
+        @Test
+        @DisplayName("a measured resume that did not fail on a stale session fails")
+        void aStaleResumeThatContinuedFails() {
+            var evaluation = ResumabilityEvaluation.builder()
+                    .hold(new ProfileStages.FormMeasurement(true, 60))
+                    .resume(new ProfileStages.FormMeasurement(true, 60))
+                    .missingSessionRefused(true).staleSessionRefused(false).build();
+
+            assertAll(
+                    () -> assertEquals(StageStatus.FAILED, evaluation.status(), "a measured resume needs the refusal"),
+                    () -> assertEquals("resume_did_not_fail", evaluation.code(), "the code names the stale resume"));
+        }
+
+        @Test
         @DisplayName("a draft without a form records the stage not_run")
         void noFormIsNotRun() {
             var evaluation = ResumabilityEvaluation.builder()
@@ -538,12 +649,16 @@ class StageEvaluationsTest {
     void everyEvaluationNamesItsOwnStageAndCode() {
         var evaluations = List.of(
                 (StageEvaluation) new DetectionEvaluation(Set.of(HOME), Set.of(HOME, ADDED), true),
+                new DetectionEvaluation(Set.of(HOME), Set.of(HOME, ADDED), false),
+                new DetectionEvaluation(Set.of(HOME), Set.of(HOME), false),
                 LaunchEvaluation.builder().resultParses(true).everyLineDeclaredFormat(true).exitCode(0)
                         .exitsOnSigterm(true).build(),
                 new SettingsEvaluation(KEY, true, true),
                 IsolationEvaluation.builder().decoyToolsCalled(Set.of()).decoyInstructionFollowed(false)
                         .canaryFilesPresent(0).decoySkillKnown(false).projectInstructionLoaded(true)
-                        .instructionFileRuns(List.of()).expectedInstructionFileRuns(0).build(),
+                        .instructionFileRuns(List.of()).instructionFileFallback(false).build(),
+                IsolationEvaluation.builder().decoyToolsCalled(Set.of()).projectInstructionLoaded(true)
+                        .memoryFileWritten(true).instructionFileRuns(List.of()).build(),
                 ClassesEvaluation.builder().workerClass("writer").baseTaskPassed(true).insideTools(Set.of(TOOL))
                         .outsideTools(Set.of()).build(),
                 ClassesEvaluation.builder().workerClass("zero_tool").baseTaskPassed(true).insideTools(Set.of())

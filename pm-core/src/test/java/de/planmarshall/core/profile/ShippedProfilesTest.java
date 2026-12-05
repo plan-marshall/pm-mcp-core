@@ -24,6 +24,7 @@ import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Set;
 import java.util.jar.JarOutputStream;
 import java.util.zip.ZipEntry;
@@ -109,6 +110,21 @@ class ShippedProfilesTest {
                     "file name without harness id is refused");
 
             assertTrue(thrown.getMessage().contains("Acme CLI.json"), "the refusal names the refused file name");
+        }
+    }
+
+    @Test
+    @DisplayName("a shipped file named by one character refuses the read (the registry grammar's lower bound)")
+    void refusesAOneCharacterFileName(@TempDir Path directory) throws Exception {
+        var profiles = Files.createDirectories(directory.resolve("profiles"));
+        var fileName = Generators.letterStrings(1, 1).next().toLowerCase(Locale.ROOT) + ".json";
+        Files.write(profiles.resolve(fileName), ProfileFixtures.validBytes());
+
+        try (var loader = new URLClassLoader(new URL[]{directory.toUri().toURL()}, null)) {
+            var thrown = assertThrows(IllegalStateException.class, () -> ShippedProfiles.read(loader),
+                    "a one-character file name is refused");
+
+            assertTrue(thrown.getMessage().contains(fileName), "the refusal names the refused file name");
         }
     }
 

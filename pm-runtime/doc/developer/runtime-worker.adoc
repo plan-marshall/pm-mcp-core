@@ -414,6 +414,27 @@ No value of a profile is believed because the profile says so:
   when the record measured the `classes` and `isolation` stages that establish it. Beyond the claim's own stages, every
   stage the record carries must be `passed`: a record that measured a failure anywhere does not establish the profile's
   claims.
+* *The optional-stage exemption*: a stage the record carries beside the claim may be `not_run` only when it is one of
+  the four the specification skips for a draft that declares nothing to run it on, and the profile declares nothing for
+  it. The gate reads the declaration from the loaded document:
++
+--
+** `events` — `headless.events` is absent or `null`.
+** `settings` — `headless.inline_settings` is absent or `null`, and `headless.env` is absent or empty. The vocabulary of
+   the harness switches that set an inline-settings mechanism is not defined yet, so the gate reads fail-closed: any
+   entry of `headless.env` requires the stage. A claimed machine or project profile with a non-empty `headless.env`
+   whose record carries `settings` as `not_run` is therefore refused; a shipped profile is never examined.
+** `resumability` — `headless.resumability.hold` is not `true` and `headless.resumability.resume` is absent or `null`.
+   A `resumability` object with `hold` `false` and `resume` `null` — the shape `ProfileValidator` accepts and the
+   specification calls "No form declared" — is no declaration, so its `not_run` is exempt; a `hold` of `true` or a
+   present `resume` declares a form and requires the stage. An earlier wording read a form as declared when it is
+   non-null; it was corrected because `hold` is a boolean the validator requires, so it is never `null`.
+** `paths` — the platform of the record confines no jobs.
+--
++
+A `not_run` of any other stage, a `not_run` of an optional stage whose input the profile declares, a claimed stage that
+did not run (`paths` of an eligible profile) and a stage that `failed` all refuse (ADR
+xref:../../../pm-core/doc/adr/core-profile/018-the-stage-model-owns-the-records-closed-vocabulary.adoc[`core-profile/018`]).
 * The record must be the one written for this document: its `profile_digest` is compared with the canonical-JSON digest
   of the loaded profile, so a record verified for another document of the same harness refuses.
 * The `egress` stage states unenforced egress in its `results` as `"enforcement": "unenforced"`, and states

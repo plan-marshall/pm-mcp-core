@@ -20,8 +20,12 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * The writer of the verification record (PM-CLIENT-5, Harness Profiles § Profile Verification): the record round-trips
@@ -167,6 +171,51 @@ class VerificationRecordWriterTest {
         assertThrows(IllegalArgumentException.class,
                 () -> writer().toBuilder().stages(stages).build().write(),
                 "an unlisted start-context model is refused");
+    }
+
+    /**
+     * The five kinds the specification keeps out of the record ("no path, no host name, no user name, no environment
+     * value, and no model output"), each fed into a token member and decided by its shape: what a shape can tell is
+     * refused, what it cannot tell is written.
+     */
+    static Stream<Arguments> theFiveKinds() {
+        var word = Generators.letterStrings(3, 10);
+        return Stream.of(
+                Arguments.of("path", "/home/" + word.next() + "/" + word.next(), true),
+                Arguments.of("environment assignment", word.next().toUpperCase(Locale.ROOT) + "=" + word.next(), true),
+                Arguments.of("model output over the bound", Generators.letterStrings(300, 400).next(), true),
+                Arguments.of("model output on two lines", word.next() + "\n" + word.next(), true),
+                Arguments.of("host name", word.next() + "." + word.next() + ".example", false),
+                Arguments.of("user name", word.next().toLowerCase(Locale.ROOT), false),
+                Arguments.of("environment value without its name", word.next() + "-" + word.next(), false));
+    }
+
+    @ParameterizedTest(name = "{0}: refused by its shape = {2}")
+    @MethodSource("theFiveKinds")
+    @DisplayName("each of the five kinds is decided by what its shape can tell")
+    void eachKindIsDecidedByItsShape(String kind, String value, boolean refused) {
+        var builder = writer().toBuilder().tool(new VerificationRecord.Tool(VERSION, value));
+
+        if (refused) {
+            assertThrows(IllegalArgumentException.class, () -> builder.build().write(),
+                    "a shape that tells the kind is refused");
+        } else {
+            var parsedRecord = VerificationRecord.read(builder.build().write(), "record");
+            assertEquals(value, parsedRecord.tool().commit(), "a shape that cannot tell it is written");
+        }
+    }
+
+    @Test
+    @DisplayName("negative trials of the stage faults are refused")
+    void negativeTrialsAreRefused() {
+        var stages = Map.of("faults", new VerificationRecord.Stage("passed", Map.of(),
+                -Generators.integers(1, 100).next()));
+
+        var refusal = assertThrows(IllegalArgumentException.class,
+                () -> writer().toBuilder().stages(stages).build().write(), "negative trials are refused");
+
+        assertEquals("The trials of the stage 'faults' are not negative", refusal.getMessage(),
+                "the refusal names the negative trials");
     }
 
     @Test

@@ -21,12 +21,16 @@ import de.planmarshall.core.profile.VerificationStages;
  * <p>
  * A worker that resumed a missing session by starting a new one and exiting {@code 0} fails the check, because the server
  * could then not tell a lost session from a continued one; a resume of a session older than the chosen limit must fail at
- * once, never hang. A stage whose draft declares no form is {@code not_run}.
+ * once, never hang. The two refusals are observations of the resume form, so they are required only when the resume was
+ * measured; a harness whose stage measured the hold alone cannot observe a resume refusal, and its stage passes with
+ * {@code hold_continued}. A stage whose draft declares no form is {@code not_run}.
  *
  * @param hold                 what the stage measured of a worker holding its task for the answer
  * @param resume               what the stage measured of a generation resumed from a stored session
- * @param missingSessionRefused whether a resume of a missing session failed at once
- * @param staleSessionRefused  whether a resume of a session older than the chosen limit failed at once
+ * @param missingSessionRefused whether a resume of a missing session failed at once; read only when the resume was
+ *                              measured
+ * @param staleSessionRefused  whether a resume of a session older than the chosen limit failed at once; read only when
+ *                              the resume was measured
  * @since 0.1
  */
 @Builder
@@ -56,7 +60,8 @@ boolean missingSessionRefused, boolean staleSessionRefused) implements StageEval
         if (!measured()) {
             return StageStatus.NOT_RUN;
         }
-        return missingSessionRefused && staleSessionRefused ? StageStatus.PASSED : StageStatus.FAILED;
+        return !resume.measured() || missingSessionRefused && staleSessionRefused ? StageStatus.PASSED
+                : StageStatus.FAILED;
     }
 
     @Override
@@ -64,10 +69,10 @@ boolean missingSessionRefused, boolean staleSessionRefused) implements StageEval
         if (!measured()) {
             return "form_not_measured";
         }
-        if (!missingSessionRefused) {
+        if (resume.measured() && !missingSessionRefused) {
             return "resume_of_missing_session_started";
         }
-        if (!staleSessionRefused) {
+        if (resume.measured() && !staleSessionRefused) {
             return "resume_did_not_fail";
         }
         return hold.measured() ? "hold_continued" : "resume_continued";
