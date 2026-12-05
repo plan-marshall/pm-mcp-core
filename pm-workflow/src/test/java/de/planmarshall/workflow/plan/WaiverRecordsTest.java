@@ -16,8 +16,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * Proves that the builder of {@link Waiver} builds the value of its canonical constructor.
@@ -29,8 +29,8 @@ class WaiverRecordsTest {
     @Test
     @DisplayName("the builder builds the waiver the constructor builds")
     void waiverBuilderEqualsConstructor() {
-        var id = Generators.letterStrings(1, 20).next();
-        var gate = Generators.letterStrings(1, 20).next();
+        var id = WorkflowGenerators.identifiers(1, 20).next();
+        var gate = WorkflowGenerators.identifiers(1, 20).next();
         var mode = Waiver.Mode.MET;
 
         var constructed = new Waiver(id, gate, mode, null);
@@ -47,7 +47,7 @@ class WaiverRecordsTest {
     @DisplayName("the builder refuses a missing waiver id")
     void waiverBuilderRefusesMissingId() {
         var builder = Waiver.builder()
-                .gate(Generators.letterStrings(1, 20).next())
+                .gate(WorkflowGenerators.identifiers(1, 20).next())
                 .mode(Waiver.Mode.MET);
         var exception = assertThrows(NullPointerException.class, builder::build,
                 "the builder names the missing id");

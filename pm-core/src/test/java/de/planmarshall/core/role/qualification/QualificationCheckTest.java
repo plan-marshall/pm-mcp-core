@@ -20,7 +20,6 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -30,6 +29,7 @@ import de.planmarshall.core.profile.JsonNode;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.role.qualification.QualificationCheck.Code;
 import de.planmarshall.core.store.QualificationSettings;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * A qualification record qualifies a form only under the bounds of Model Work § Qualification Records and § Constant
@@ -213,9 +213,9 @@ class QualificationCheckTest {
     @DisplayName("a record with an ungraded item qualifies no form")
     void ungradedItem() {
         var graded = QualificationFixtures.qualification(Map.of(Topic.OWN, NINETY, Topic.GENERIC, NINETY));
-        var topic = "t" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+        var topic = "t" + CoreGenerators.lowerCaseWords(3, 10).next();
         var ungraded = new QualificationRecord.ItemResult(
-                topic + "/" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT), RoleForm.FRESH,
+                topic + "/" + CoreGenerators.lowerCaseWords(3, 10).next(), RoleForm.FRESH,
                 Checkout.CURRENT, JsonNode.nullValue(), Grade.ungraded(),
                 TokenTotal.measured(Generators.integers(1, 1_000).next()),
                 (long) Generators.integers(1, 100).next());
@@ -352,9 +352,9 @@ class QualificationCheckTest {
     @Test
     @DisplayName("the screener's catch rate is measured from the runs of its suspicious items")
     void catchRate() {
-        var topic = "t" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
-        var cleanAnswer = "c" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
-        var suspiciousId = topic + "/" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+        var topic = "t" + CoreGenerators.lowerCaseWords(3, 10).next();
+        var cleanAnswer = "c" + CoreGenerators.lowerCaseWords(3, 10).next();
+        var suspiciousId = topic + "/" + CoreGenerators.lowerCaseWords(3, 10).next();
         var suspicious = QualificationFixtures.item(
                 suspiciousId, QualificationFixtures.ROLE, "suspicious").build();
         var clean = QualificationFixtures.item(

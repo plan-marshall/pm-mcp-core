@@ -37,6 +37,7 @@ import de.planmarshall.core.queue.QueueTaskRecord.DeliveredTo;
 import de.planmarshall.core.queue.QueueTaskRecord.LostReason;
 import de.planmarshall.core.queue.QueueTaskRecord.Outcome;
 import de.planmarshall.core.queue.QueueTaskRecord.Status;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * A task is done exactly once (Model Work § Execute &amp; Submit): the first valid submit closes it, every later call
@@ -290,7 +291,7 @@ class TaskProtocolSubmitTest {
                 .askedBy(TaskFixtures.GENERATION)
                 .askedAt(TaskFixtures.AT)
                 .status(ConsultationStatus.ANSWERED)
-                .answer(Generators.letterStrings(10, 20).next())
+                .answer(WorkflowGenerators.identifiers(10, 20).next())
                 .closedAt(TaskFixtures.AT.plusSeconds(1))
                 .deliveredAt(TaskFixtures.AT.plusSeconds(1))
                 .deliveredTo(DeliveredTo.WAIT)

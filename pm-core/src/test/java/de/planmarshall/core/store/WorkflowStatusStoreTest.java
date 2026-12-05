@@ -28,7 +28,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
@@ -46,6 +45,7 @@ import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.InternalFaultException;
 import de.planmarshall.core.store.RetryCounters.RetryRule;
 import de.planmarshall.core.store.ScopeTransaction.Step;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The workflow state store of a scope (PM-ARCH-6, PM-ARCH-4, PM-WF-7): it is written only through the transaction
@@ -59,8 +59,8 @@ import de.planmarshall.core.store.ScopeTransaction.Step;
 @DisplayName("Workflow status store")
 class WorkflowStatusStoreTest {
 
-    private static final String PROJECT = "project-" + lower();
-    private static final String PLAN = "plan-" + lower();
+    private static final String PROJECT = "project-" + CoreGenerators.lowerCaseWords(3, 12).next();
+    private static final String PLAN = "plan-" + CoreGenerators.lowerCaseWords(3, 12).next();
     // Layout contract: the status file below the metadata directory of a plan.
     private static final String STATUS = "mcp/status.json";
     private static final String MERGE_SYNC = stateId();
@@ -95,12 +95,9 @@ class WorkflowStatusStoreTest {
         audit = AuditSinkDoubles.capturing(newCapture(CaptureType.ALL));
     }
 
-    private static String lower() {
-        return Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
-    }
-
     private static String stateId() {
-        return lower() + "." + lower();
+        return CoreGenerators.lowerCaseWords(3, 12).next() + "."
+                + CoreGenerators.lowerCaseWords(3, 12).next();
     }
 
     private static Instant instant() {
@@ -189,7 +186,7 @@ class WorkflowStatusStoreTest {
         void storePaths() {
             var root = LockKey.projectStore(base, PROJECT);
             var lessons = JournalScope.lessons(base, PROJECT);
-            var epic = "epic-" + lower();
+            var epic = "epic-" + CoreGenerators.lowerCaseWords(3, 12).next();
             assertAll(
                     () -> assertEquals(root.resolve("plans/" + PLAN + "/mcp/status.json"), store.store(),
                             "the plan status should lie below mcp"),
@@ -222,7 +219,8 @@ class WorkflowStatusStoreTest {
         @Test
         @DisplayName("the status of another scope is refused; the status of this scope is a control")
         void refusesStatusOfAnotherScope() {
-            var other = planStatus(MERGE_GATE).withScopeId("other-" + lower());
+            var other = planStatus(MERGE_GATE)
+                    .withScopeId("other-" + CoreGenerators.lowerCaseWords(3, 12).next());
             var status = planStatus(MERGE_GATE);
             try (var transaction = locks.openTransaction()) {
                 transaction.acquire(scope.lockKey());

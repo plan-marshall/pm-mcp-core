@@ -21,7 +21,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.List;
-import java.util.Locale;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -34,6 +33,7 @@ import de.planmarshall.core.store.LessonFrontMatter.Retired;
 import de.planmarshall.core.store.LessonFrontMatter.Revision;
 import de.planmarshall.core.store.LessonFrontMatter.Source;
 import de.planmarshall.core.store.LessonFrontMatter.Status;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The rules the specification states beside the {@code LessonFrontMatter} schema (Store Schemas § Lesson Record;
@@ -51,7 +51,7 @@ class LessonFrontMatterTest {
     @BeforeEach
     void generateValues() {
         recurrence = Generators.integers(LessonFrontMatter.MIN_RECURRENCE_COUNT, 10).next();
-        planId = "plan-" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+        planId = "plan-" + CoreGenerators.lowerCaseWords(3, 10).next();
     }
 
     private static Retired retired() {

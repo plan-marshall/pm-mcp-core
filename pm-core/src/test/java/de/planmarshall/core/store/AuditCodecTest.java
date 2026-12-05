@@ -25,7 +25,6 @@ import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -37,6 +36,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import de.planmarshall.core.store.AuditRecord.Category;
 import de.planmarshall.core.store.AuditRecord.Outcome;
 import de.planmarshall.core.store.AuditRecord.Scope;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The codec of the three files of the audit trail (PM-SEC-6, PM-IMPL-2): every shape round trips, is written in one
@@ -68,7 +68,7 @@ class AuditCodecTest {
 
     @BeforeEach
     void createRecord() {
-        scopeId = Generators.letterStrings(3, 20).next().toLowerCase(Locale.ROOT);
+        scopeId = CoreGenerators.lowerCaseWords(3, 20).next();
         planRecord = AuditRecord.builder()
                 .eventId(EVENT_ID)
                 .prevHash(HASH)

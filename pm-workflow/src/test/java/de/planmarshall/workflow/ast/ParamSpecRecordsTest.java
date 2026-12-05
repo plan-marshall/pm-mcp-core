@@ -32,8 +32,8 @@ class ParamSpecRecordsTest {
     @Test
     @DisplayName("the builder builds the parameter spec the constructor builds")
     void paramSpecBuilderEqualsConstructor() {
-        var name = Generators.letterStrings(1, 20).next();
-        var type = new ParamType.EnumOf(List.of(Generators.letterStrings(1, 10).next()));
+        var name = WorkflowGenerators.identifiers(1, 20).next();
+        var type = new ParamType.EnumOf(List.of(WorkflowGenerators.identifiers(1, 10).next()));
         var optional = Generators.booleans().next();
         var location = WorkflowGenerators.sourceLocations().next();
 

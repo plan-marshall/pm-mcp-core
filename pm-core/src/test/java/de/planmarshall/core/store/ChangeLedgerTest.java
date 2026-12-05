@@ -26,7 +26,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Consumer;
 import org.easymock.CaptureType;
@@ -41,6 +40,7 @@ import de.planmarshall.core.store.ChangeLedgerRecord.ChangeOrigin;
 import de.planmarshall.core.store.ChangeLedgerRecord.Kind;
 import de.planmarshall.core.store.ChangeLedgerRecord.Outcome;
 import de.planmarshall.core.store.ChangeLedgerRecord.WorktreeShaFailure;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The change ledger (Store Schemas § Change Ledger Record): the append-only rows a freshness gate reads, each carrying
@@ -75,8 +75,8 @@ class ChangeLedgerTest {
         recordedAt = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 1_800_000_000L).next());
         clock = Clock.fixed(Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 1_800_000_000L).next()),
                 ZoneOffset.UTC);
-        plan = "plan-" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
-        otherPlan = "other-" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+        plan = "plan-" + CoreGenerators.lowerCaseWords(3, 10).next();
+        otherPlan = "other-" + CoreGenerators.lowerCaseWords(3, 10).next();
         taskId = "TASK-" + Generators.integers(1, 999).next();
         deliverableId = "D" + Generators.integers(1, 99).next();
         scope = JournalScope.plan(base, PROJECT, plan);

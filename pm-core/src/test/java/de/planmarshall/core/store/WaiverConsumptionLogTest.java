@@ -28,7 +28,6 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Locale;
 import org.easymock.CaptureType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -36,6 +35,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The waiver consumption log of a plan (PM-SEC-3, PM-IMPL-2, PM-IMPL-7): one line per evaluation that relied on a
@@ -47,7 +47,7 @@ import de.planmarshall.core.service.AuditSink;
 @DisplayName("Waiver consumption log")
 class WaiverConsumptionLogTest {
 
-    private static final String PROJECT = "project-" + lower();
+    private static final String PROJECT = "project-" + CoreGenerators.lowerCaseWords(3, 12).next();
     private static final Clock CLOCK = Clock.fixed(Instant.ofEpochSecond(Generators.longs(0, 4_000_000_000L).next()),
             ZoneOffset.UTC);
 
@@ -64,7 +64,7 @@ class WaiverConsumptionLogTest {
 
     @BeforeEach
     void createScope() throws IOException {
-        scope = JournalScope.plan(base, PROJECT, "plan-" + lower());
+        scope = JournalScope.plan(base, PROJECT, "plan-" + CoreGenerators.lowerCaseWords(3, 12).next());
         Files.createDirectories(scope.journalFile().getParent());
         log = new WaiverConsumptionLog(scope);
         locks = new RecordingLockManager();
@@ -75,12 +75,9 @@ class WaiverConsumptionLogTest {
         absentWaiver = "W-" + (number + 2);
     }
 
-    private static String lower() {
-        return Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
-    }
-
     private static String stateId() {
-        return lower() + "." + lower();
+        return CoreGenerators.lowerCaseWords(3, 12).next() + "."
+                + CoreGenerators.lowerCaseWords(3, 12).next();
     }
 
     /** Appends a line in a transaction of its own and commits it. */
@@ -187,7 +184,7 @@ class WaiverConsumptionLogTest {
     @Test
     @DisplayName("is refused for a transaction of another scope")
     void otherScope() throws Exception {
-        var other = JournalScope.plan(base, PROJECT, "other-" + lower());
+        var other = JournalScope.plan(base, PROJECT, "other-" + CoreGenerators.lowerCaseWords(3, 12).next());
         Files.createDirectories(other.journalFile().getParent());
         var consumption = consumption(waiver, stateId());
         try (var transaction = locks.openTransaction()) {
@@ -203,7 +200,7 @@ class WaiverConsumptionLogTest {
     @Test
     @DisplayName("lies at the path base of a plan; no other scope has one (the file name is the layout contract)")
     void location() {
-        var epic = JournalScope.epic(base, PROJECT, "epic-" + lower());
+        var epic = JournalScope.epic(base, PROJECT, "epic-" + CoreGenerators.lowerCaseWords(3, 12).next());
         var workspace = JournalScope.workspace(base, PROJECT);
 
         assertAll(

@@ -22,7 +22,6 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.OptionalLong;
 import java.util.stream.Stream;
@@ -37,6 +36,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import de.planmarshall.core.profile.JsonNode;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.store.StoreRefusal;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * A qualification record has exactly one wire shape (Store Schemas § Role Qualification Record): every member is
@@ -307,7 +307,7 @@ class QualificationRecordCodecTest {
     }
 
     private static QualificationRecord fullRecord() {
-        var itemId = "t" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT) + "/clean-plan";
+        var itemId = "t" + CoreGenerators.lowerCaseWords(3, 10).next() + "/clean-plan";
         var itemAnswer = Generators.letterStrings(3, 10).next();
         var fresh = new QualificationRecord.FormResult(
                 Map.of(

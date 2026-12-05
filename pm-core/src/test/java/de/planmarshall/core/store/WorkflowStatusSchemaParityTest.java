@@ -46,6 +46,7 @@ import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.store.RetryCounters.RetryRule;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The closed lists of the status codec keep parity with the schema of the workflow state store (PM-ARCH-6, PM-WF-7):
@@ -214,7 +215,7 @@ class WorkflowStatusSchemaParityTest {
         private static final Map<String, String> FULL_REQUEST = ordered("request_id",
                 quoted("WR-" + Generators.integers(1, 99_999).next()), "gate", "\"retry_budget:ci-failure\"",
                 "policy", "\"remediation.ci-failure\"", "rationale", quoted(text(3)), "evidence_uri",
-                quoted("pm://plan/" + WaiverRecordCodecTest.lower() + "/evidence/EV-"
+                quoted("pm://plan/" + CoreGenerators.lowerCaseWords(3, 12).next() + "/evidence/EV-"
                         + Generators.integers(1, 999).next()),
                 "requested_at", quoted(REQUESTED_AT.toString()), "outcome", "\"waived\"", "waiver_id",
                 quoted("W-" + Generators.integers(1, 99_999).next()), ANSWERED, json(FULL_ANSWER), "pr_comment_ref",

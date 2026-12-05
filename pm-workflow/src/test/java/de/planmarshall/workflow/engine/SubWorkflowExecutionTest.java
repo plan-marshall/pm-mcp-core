@@ -66,6 +66,7 @@ import de.planmarshall.workflow.ast.CallValue;
 import de.planmarshall.workflow.ast.ResultGuard;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
 import de.planmarshall.workflow.engine.EngineFixtures.StepOutcome;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 import de.planmarshall.workflow.verify.VerificationRule;
 import de.planmarshall.workflow.verify.Violation;
 import de.planmarshall.workflow.verify.WorkflowCatalog;
@@ -515,7 +516,7 @@ class SubWorkflowExecutionTest {
     class Return {
 
         static Stream<Arguments> resultRecords() {
-            var present = Generators.letterStrings(1, 8).next();
+            var present = WorkflowGenerators.identifiers(1, 8).next();
             return Stream.of(
                     Arguments.of(Map.of("pushed", true), "completed"),
                     Arguments.of(Map.of("pushed", false), "execute.local"),

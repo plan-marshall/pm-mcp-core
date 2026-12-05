@@ -18,8 +18,8 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * Proves that the builder of {@link SetupGate.Refused} builds the value of its canonical constructor.
@@ -33,8 +33,8 @@ class SetupGateRecordsTest {
     void refusedBuilderEqualsConstructor() {
         var reason = SetupGate.MACHINE_NOT_ONBOARDED;
         var httpStatus = SetupGate.CONFLICT;
-        var missingStep = Generators.letterStrings(1, 20).next();
-        var clients = List.of(Generators.letterStrings(1, 8).next());
+        var missingStep = WorkflowGenerators.identifiers(1, 20).next();
+        var clients = List.of(WorkflowGenerators.identifiers(1, 8).next());
         var constructed = new SetupGate.Refused(reason, httpStatus, missingStep, clients);
         var built = SetupGate.Refused.builder()
                 .reason(reason)
@@ -51,7 +51,7 @@ class SetupGateRecordsTest {
     void refusedBuilderRefusesMissingReason() {
         var builder = SetupGate.Refused.builder()
                 .httpStatus(SetupGate.CONFLICT)
-                .missingStep(Generators.letterStrings(1, 20).next())
+                .missingStep(WorkflowGenerators.identifiers(1, 20).next())
                 .clients(List.of());
         var exception = assertThrows(NullPointerException.class, builder::build,
                 "the builder names the missing reason");

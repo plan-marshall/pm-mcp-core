@@ -221,7 +221,7 @@ class WorkflowEngineTest {
 
             var ended = assertInstanceOf(EngineStep.Ended.class,
                     engine.start(JournalScopeType.EPIC,
-                            "scope-" + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT)),
+                            "scope-" + CoreGenerators.lowerCaseWords(3, 12).next()),
                     "the epic ends in its abort terminal");
 
             assertAll(
@@ -869,7 +869,7 @@ class WorkflowEngineTest {
         private static CommandSettlement settlement() {
             return CommandSettlement.builder()
                     .command(CoreGenerators.commands().next())
-                    .outcome(Generators.letterStrings(1, 20).next().toLowerCase(Locale.ROOT))
+                    .outcome(CoreGenerators.lowerCaseWords(1, 20).next())
                     .outcomeClass(Generators.enumValues(OutcomeClass.class).next())
                     .facts(Map.of())
                     .settledAt(T0)

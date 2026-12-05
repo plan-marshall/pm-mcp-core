@@ -22,7 +22,6 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
 import java.time.Instant;
-import java.util.Locale;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -32,6 +31,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.store.StoreRefusal.Outcome;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The identity record {@code store.json} of a per-project machine store (PM-ARCH-1, PM-IMPL-2): read strictly by the
@@ -108,7 +108,7 @@ class ProjectStoreIdentityCodecTest {
         void generatedIdentity() {
             var createdAt = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 1_800_000_000L).next());
             var identity = new ProjectStoreIdentity(
-                    "project-" + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT),
+                    "project-" + CoreGenerators.lowerCaseWords(3, 12).next(),
                     "/" + Generators.letterStrings(1, 12).next() + "/" + Generators.letterStrings(1, 12).next(),
                     Generators.letterStrings(1, 20).next() + " \"" + Generators.letterStrings(1, 20).next()
                             + "\" \\ /;",
@@ -215,7 +215,7 @@ class ProjectStoreIdentityCodecTest {
         @DisplayName("an identity outside the schema cannot be built, so it is never written")
         void notBuilt() {
             var createdAt = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 1_800_000_000L).next());
-            var projectId = "project-" + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+            var projectId = "project-" + CoreGenerators.lowerCaseWords(3, 12).next();
             var root = "/" + Generators.letterStrings(1, 12).next();
             var relative = Generators.letterStrings(1, 12).next();
             var name = Generators.letterStrings(1, 20).next();

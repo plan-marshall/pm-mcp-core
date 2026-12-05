@@ -24,7 +24,6 @@ import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashSet;
-import java.util.Locale;
 import java.util.Set;
 import java.util.jar.JarOutputStream;
 import java.util.zip.ZipEntry;
@@ -32,6 +31,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.api.io.TempDir;
+
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The build test of the shipped profile set (PM-CLIENT-5, Profile Sets): every profile the release ships loads and
@@ -117,7 +118,7 @@ class ShippedProfilesTest {
     @DisplayName("a shipped file named by one character refuses the read (the registry grammar's lower bound)")
     void refusesAOneCharacterFileName(@TempDir Path directory) throws Exception {
         var profiles = Files.createDirectories(directory.resolve("profiles"));
-        var fileName = Generators.letterStrings(1, 1).next().toLowerCase(Locale.ROOT) + ".json";
+        var fileName = CoreGenerators.lowerCaseWords(1, 1).next() + ".json";
         Files.write(profiles.resolve(fileName), ProfileFixtures.validBytes());
 
         try (var loader = new URLClassLoader(new URL[]{directory.toUri().toURL()}, null)) {

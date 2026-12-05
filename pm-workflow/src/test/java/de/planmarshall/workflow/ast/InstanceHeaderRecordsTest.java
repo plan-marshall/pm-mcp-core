@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * Proves that the builder of {@link InstanceHeader} builds the value its canonical constructor builds. Every value is
@@ -31,17 +32,17 @@ class InstanceHeaderRecordsTest {
     @Test
     @DisplayName("the builder builds the instance header the constructor builds")
     void instanceHeaderBuilderEqualsConstructor() {
-        var planId = Generators.letterStrings(1, 20).next();
+        var planId = WorkflowGenerators.identifiers(1, 20).next();
         var version = Generators.integers(1, 99).next();
-        var event = Generators.letterStrings(1, 20).next();
-        var inputs = new InstanceInputs(Generators.letterStrings(1, 40).next(),
-                List.of(new InstanceInputs.UnitRef(Generators.letterStrings(1, 20).next(), null,
-                        Generators.letterStrings(1, 64).next(), "project")),
+        var event = WorkflowGenerators.identifiers(1, 20).next();
+        var inputs = new InstanceInputs(WorkflowGenerators.identifiers(1, 40).next(),
+                List.of(new InstanceInputs.UnitRef(WorkflowGenerators.identifiers(1, 20).next(), null,
+                        WorkflowGenerators.identifiers(1, 64).next(), "project")),
                 List.of(),
-                new InstanceInputs.CompositionRules(Generators.letterStrings(1, 20).next(),
-                        Generators.letterStrings(1, 64).next()),
-                Generators.letterStrings(1, 64).next(), null, null);
-        var json = Generators.letterStrings(1, 40).next();
+                new InstanceInputs.CompositionRules(WorkflowGenerators.identifiers(1, 20).next(),
+                        WorkflowGenerators.identifiers(1, 64).next()),
+                WorkflowGenerators.identifiers(1, 64).next(), null, null);
+        var json = WorkflowGenerators.identifiers(1, 40).next();
 
         var constructed = new InstanceHeader(planId, version, event, inputs, json);
         var built = InstanceHeader.builder()

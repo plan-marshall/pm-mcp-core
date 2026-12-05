@@ -33,21 +33,21 @@ import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 class StateBehaviorRecordsTest {
 
     private static OutcomeTransition transition() {
-        return new OutcomeTransition(Generators.letterStrings(1, 20).next(),
-                Generators.letterStrings(1, 20).next(),
-                new ResultGuard(Generators.letterStrings(1, 20).next(), Generators.booleans().next()),
+        return new OutcomeTransition(WorkflowGenerators.identifiers(1, 20).next(),
+                WorkflowGenerators.identifiers(1, 20).next(),
+                new ResultGuard(WorkflowGenerators.identifiers(1, 20).next(), Generators.booleans().next()),
                 List.of(), WorkflowGenerators.sourceLocations().next());
     }
 
     @Test
     @DisplayName("the builder builds the model job the constructor builds")
     void modelJobBuilderEqualsConstructor() {
-        var entityKind = Generators.letterStrings(1, 20).next();
-        var roleName = Generators.letterStrings(1, 20).next();
-        var fanOutPrimitiveId = Generators.letterStrings(1, 20).next();
-        var rolesPrimitiveId = Generators.letterStrings(1, 20).next();
+        var entityKind = WorkflowGenerators.identifiers(1, 20).next();
+        var roleName = WorkflowGenerators.identifiers(1, 20).next();
+        var fanOutPrimitiveId = WorkflowGenerators.identifiers(1, 20).next();
+        var rolesPrimitiveId = WorkflowGenerators.identifiers(1, 20).next();
         var askForm = Generators.enumValues(StateBehavior.AskForm.class).next();
-        var consultRoles = List.of(Generators.letterStrings(1, 20).next());
+        var consultRoles = List.of(WorkflowGenerators.identifiers(1, 20).next());
         var transitions = List.of(transition());
 
         var constructed = new StateBehavior.ModelJob(entityKind, roleName, fanOutPrimitiveId, rolesPrimitiveId,
@@ -68,10 +68,10 @@ class StateBehaviorRecordsTest {
     @Test
     @DisplayName("the builder builds the sub-workflow call the constructor builds")
     void subWorkflowCallBuilderEqualsConstructor() {
-        var subWorkflowId = Generators.letterStrings(1, 20).next();
-        var entry = Generators.letterStrings(1, 20).next();
-        var paramBindings = Map.<String, CallValue>of(Generators.letterStrings(1, 20).next(),
-                new CallValue.EnumValue(Generators.letterStrings(1, 20).next()));
+        var subWorkflowId = WorkflowGenerators.identifiers(1, 20).next();
+        var entry = WorkflowGenerators.identifiers(1, 20).next();
+        var paramBindings = Map.<String, CallValue>of(WorkflowGenerators.identifiers(1, 20).next(),
+                new CallValue.EnumValue(WorkflowGenerators.identifiers(1, 20).next()));
         var transitions = List.of(transition());
 
         var constructed = new StateBehavior.SubWorkflowCall(subWorkflowId, entry, paramBindings, transitions);

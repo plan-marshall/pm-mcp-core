@@ -52,6 +52,7 @@ import de.planmarshall.core.role.qualification.Topic;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.store.LockKey;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * The fixtures of the grading tests (test helper): corpus items, an import result of any verdict, a scripted harness
@@ -161,13 +162,13 @@ final class GraderFixtures {
             var topic = id.substring(0, id.lastIndexOf('/'));
             var closed = method.isClosed();
             var offered = List.of(answer == null ? "clean" : answer, "clean".equals(answer) ? "defective" : "clean");
-            var question = Generators.letterStrings(5, 30).next();
-            var title = Generators.letterStrings(3, 20).next();
-            var rationale = Generators.letterStrings(5, 40).next();
-            var rubricText = Generators.letterStrings(5, 40).next();
-            var reviewer = Generators.letterStrings(3, 20).next();
-            var provenance = Generators.letterStrings(3, 20).next();
-            var canary = Generators.letterStrings(3, 20).next();
+            var question = WorkflowGenerators.identifiers(5, 30).next();
+            var title = WorkflowGenerators.identifiers(3, 20).next();
+            var rationale = WorkflowGenerators.identifiers(5, 40).next();
+            var rubricText = WorkflowGenerators.identifiers(5, 40).next();
+            var reviewer = WorkflowGenerators.identifiers(3, 20).next();
+            var provenance = WorkflowGenerators.identifiers(3, 20).next();
+            var canary = WorkflowGenerators.identifiers(3, 20).next();
             var input = new ImportedItem.Input(question, "", closed ? offered : null,
                     closed ? null : JsonValue.parse("{\"type\":\"string\"}"
                             .getBytes(StandardCharsets.UTF_8)));
@@ -190,22 +191,22 @@ final class GraderFixtures {
     static ImportResult partial() {
         return new ImportResult(List.of(new ImportResult.CoveredSource("reviews", 2)),
                 List.of(new ImportResult.MissedSource("papers", ImportResult.Reason.PIN_MISSING, "data/rows.csv",
-                        Generators.letterStrings(5, 40).next())));
+                        WorkflowGenerators.identifiers(5, 40).next())));
     }
 
     /** @return the import a hash mismatch failed */
     static ImportResult failed() {
         return new ImportResult(List.of(),
                 List.of(new ImportResult.MissedSource("papers", ImportResult.Reason.HASH_MISMATCH, "data/rows.csv",
-                        Generators.letterStrings(5, 40).next())));
+                        WorkflowGenerators.identifiers(5, 40).next())));
     }
 
     /** @return the judge items of a balanced check */
     static List<JudgeCheck.Item> judgeItems() {
-        var question = Generators.letterStrings(5, 30).next();
-        var right = Generators.letterStrings(5, 20).next();
-        var wrong = Generators.letterStrings(5, 20).next() + "-a";
-        var otherWrong = Generators.letterStrings(5, 20).next() + "-b";
+        var question = WorkflowGenerators.identifiers(5, 30).next();
+        var right = WorkflowGenerators.identifiers(5, 20).next();
+        var wrong = WorkflowGenerators.identifiers(5, 20).next() + "-a";
+        var otherWrong = WorkflowGenerators.identifiers(5, 20).next() + "-b";
         return List.of(
                 new JudgeCheck.Item("judge/right-1", question, "", right, right, JudgeCheck.Label.RIGHT),
                 new JudgeCheck.Item("judge/wrong-1", question, "", wrong, otherWrong, JudgeCheck.Label.WRONG));
@@ -427,7 +428,7 @@ final class GraderFixtures {
             }
             var answer = formAnswers.getOrDefault(key,
                     answers.getOrDefault(request.item().id(), request.item().target().answer() == null
-                            ? Generators.letterStrings(3, 20).next()
+                            ? WorkflowGenerators.identifiers(3, 20).next()
                             : request.item().target().answer()));
             return Optional.of(new Result.Submitted(new GradedAnswer(answer, TokenTotal.measured(tokens), 100)));
         }

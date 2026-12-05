@@ -41,6 +41,7 @@ import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.workflow.engine.EngineFixtures.StepOutcome;
 import de.planmarshall.workflow.engine.ReasonFixtures.CheckOutcome;
 import de.planmarshall.workflow.engine.ReasonFixtures.CheckReason;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * Proves that the engine runs every primitive as a {@link de.planmarshall.core.spi.Command} and returns one
@@ -195,6 +196,6 @@ class CommandDispatchTest {
     }
 
     private static Map<String, Object> fact() {
-        return Map.of(Generators.letterStrings(3, 12).next(), Generators.letterStrings(1, 40).next());
+        return Map.of(WorkflowGenerators.identifiers(3, 12).next(), WorkflowGenerators.identifiers(1, 40).next());
     }
 }

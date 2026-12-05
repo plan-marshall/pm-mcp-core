@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * Proves that the builder of {@link SimplifyStep.ReviewTask} builds the value of its canonical constructor.
@@ -29,8 +30,8 @@ class SimplifyStepRecordsTest {
     @Test
     @DisplayName("the builder builds the review task the constructor builds")
     void reviewTaskBuilderEqualsConstructor() {
-        var role = Generators.letterStrings(1, 20).next();
-        var skill = Generators.letterStrings(1, 40).next();
+        var role = WorkflowGenerators.identifiers(1, 20).next();
+        var skill = WorkflowGenerators.identifiers(1, 40).next();
         var carriesWriteTool = Generators.booleans().next();
         var takesWriterSlot = Generators.booleans().next();
         var constructed = new SimplifyStep.ReviewTask(role, skill, carriesWriteTool, takesWriterSlot);
@@ -48,7 +49,7 @@ class SimplifyStepRecordsTest {
     @DisplayName("the builder refuses a missing role like the constructor")
     void reviewTaskBuilderRefusesMissingRole() {
         var builder = SimplifyStep.ReviewTask.builder()
-                .skill(Generators.letterStrings(1, 40).next());
+                .skill(WorkflowGenerators.identifiers(1, 40).next());
         var exception = assertThrows(NullPointerException.class, builder::build,
                 "the builder names the missing role");
 

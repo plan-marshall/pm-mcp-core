@@ -26,7 +26,6 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
-import java.util.Locale;
 import java.util.Map;
 import java.util.OptionalInt;
 import java.util.stream.Collectors;
@@ -44,6 +43,7 @@ import de.planmarshall.core.store.WaiverRecord.Event;
 import de.planmarshall.core.store.WaiverRecord.Mode;
 import de.planmarshall.core.store.WaiverRecord.Operator;
 import de.planmarshall.core.store.WaiverRecord.ReasonClass;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The line of the waiver log (PM-SEC-3, PM-IMPL-2): written in the order of its schema, read back equal per event and
@@ -67,15 +67,12 @@ class WaiverRecordCodecTest {
     /** The number of the waiver of {@link #met()}; its id is {@code W-} and this number. */
     static final int WAIVER_NUMBER = Generators.integers(1, 99_000).next();
     static final String WAIVER_ID = "W-" + WAIVER_NUMBER;
-    static final String GATE = lower() + "-" + lower();
+    static final String GATE = CoreGenerators.lowerCaseWords(3, 12).next() + "-"
+            + CoreGenerators.lowerCaseWords(3, 12).next();
     static final String REASON = text(3);
     static final String REQUEST_ID = "WR-" + Generators.integers(1, 99_999).next();
-    static final String PRINCIPAL = lower();
+    static final String PRINCIPAL = CoreGenerators.lowerCaseWords(3, 12).next();
     private static final long RAISE_VALUE = Generators.longs(1, 1_000_000).next();
-
-    static String lower() {
-        return Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
-    }
 
     /** @return a device id of the grammar of the record, {@code dev-} and 12 lower-case hex digits */
     static String deviceId() {
@@ -138,8 +135,9 @@ class WaiverRecordCodecTest {
         @Test
         @DisplayName("a raise carries its ceiling as value, after the mode, and is read back equal")
         void raise() {
-            var raise = met().toBuilder().gate("fix_budget:" + lower()).mode(Mode.RAISE).value(RAISE_VALUE)
-                    .reasonClass(ReasonClass.DELIBERATE_DEFERRAL).requestId(null).build();
+            var raise = met().toBuilder()
+                    .gate("fix_budget:" + CoreGenerators.lowerCaseWords(3, 12).next()).mode(Mode.RAISE)
+                    .value(RAISE_VALUE).reasonClass(ReasonClass.DELIBERATE_DEFERRAL).requestId(null).build();
 
             var written = WaiverRecordCodec.write(raise);
 
@@ -296,7 +294,7 @@ class WaiverRecordCodecTest {
             ofRecord.put("expires_at", json(AT.plusSeconds(86_400).toString()));
             var operator = members();
             operator.put("operator", "{\"channel\":\"cli\",\"os_principal\":" + json(PRINCIPAL) + ",\"host\":"
-                    + json(lower()) + "}");
+                    + json(CoreGenerators.lowerCaseWords(3, 12).next()) + "}");
 
             assertAll(
                     () -> assertTrue(assertRefused(Outcome.UNREADABLE, document(ofRecord)).getMessage()

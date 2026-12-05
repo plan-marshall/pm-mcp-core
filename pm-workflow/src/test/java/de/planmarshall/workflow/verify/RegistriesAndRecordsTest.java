@@ -19,7 +19,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Stream;
 
@@ -27,13 +26,14 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.QuestionRecord;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.ast.StateBehavior;
 import de.planmarshall.workflow.ast.UnitOrigin;
 import de.planmarshall.workflow.dsl.ParseResult;
 import de.planmarshall.workflow.dsl.WorkflowParser;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 @EnableGeneratorController
 @DisplayName("Registries and Records")
@@ -57,8 +57,8 @@ class RegistriesAndRecordsTest {
                 () -> assertNull(withoutUnit.entityUnit(), "an absent entity unit is null")
         );
 
-        var name = Generators.letterStrings(1, 8).next();
-        var evaluation = Generators.letterStrings(1, 8).next();
+        var name = WorkflowGenerators.identifiers(1, 8).next();
+        var evaluation = WorkflowGenerators.identifiers(1, 8).next();
         assertAll(
                 () -> assertThrows(NullPointerException.class, () -> new EntityKind(null, null, evaluation),
                         "a null entity kind name is refused"),
@@ -140,8 +140,8 @@ class RegistriesAndRecordsTest {
     @DisplayName("EntityKindRegistry should add a custom kind to a new registry only")
     void entityKindRegistryWith() {
         var defaults = EntityKindRegistry.defaults();
-        var customName = "custom-" + Generators.letterStrings(1, 8).next();
-        var customEvaluation = "eval-" + Generators.letterStrings(1, 8).next();
+        var customName = "custom-" + WorkflowGenerators.identifiers(1, 8).next();
+        var customEvaluation = "eval-" + WorkflowGenerators.identifiers(1, 8).next();
         var custom = new EntityKind(customName, null, customEvaluation);
         var updated = defaults.with(custom);
         assertTrue(updated.find(customName).isPresent(), "the registry with the custom kind finds it");
@@ -165,8 +165,8 @@ class RegistriesAndRecordsTest {
     @DisplayName("QuestionClass should support record components and null validation")
     void questionClass() {
         var qc = new QuestionClass("clarification", Set.of("answered"));
-        var outcomes = Set.of(Generators.letterStrings(1, 8).next());
-        var name = Generators.letterStrings(1, 8).next();
+        var outcomes = Set.of(WorkflowGenerators.identifiers(1, 8).next());
+        var name = WorkflowGenerators.identifiers(1, 8).next();
         assertAll(
                 () -> assertEquals("clarification", qc.name(), "the question class keeps its name"),
                 () -> assertEquals(Set.of("answered"), qc.outcomes(), "the question class keeps its outcomes"),
@@ -206,9 +206,9 @@ class RegistriesAndRecordsTest {
                         "ask answers with the answered outcome")
         );
 
-        var customName = "custom-" + Generators.letterStrings(1, 8).next();
-        var custom = new QuestionClass(customName, Set.of("yes-" + Generators.letterStrings(1, 8).next(),
-                "no-" + Generators.letterStrings(1, 8).next()));
+        var customName = "custom-" + WorkflowGenerators.identifiers(1, 8).next();
+        var custom = new QuestionClass(customName, Set.of("yes-" + WorkflowGenerators.identifiers(1, 8).next(),
+                "no-" + WorkflowGenerators.identifiers(1, 8).next()));
         var updated = defaults.with(custom);
         assertTrue(updated.find(customName).isPresent(), "the registry with the custom class finds it");
         assertFalse(defaults.find(customName).isPresent(),
@@ -280,7 +280,7 @@ class RegistriesAndRecordsTest {
     }
 
     private static String unknownWord(QuestionClassRegistry registry) {
-        return Stream.generate(() -> Generators.letterStrings(1, 8).next().toLowerCase(Locale.ROOT))
+        return Stream.generate(() -> CoreGenerators.lowerCaseWords(1, 8).next())
                 .filter(word -> registry.find(word).isEmpty())
                 .filter(word -> QuestionRecord.fromWireName(QuestionRecord.QuestionClass.class, word).isEmpty())
                 .filter(word -> !"init".equals(word))
@@ -308,11 +308,11 @@ class RegistriesAndRecordsTest {
                         "the defaults contain the outline-record schema"),
                 () -> assertTrue(defaults.contains("commit-result"),
                         "the defaults contain the commit-result schema"),
-                () -> assertFalse(defaults.contains("unknown-" + Generators.letterStrings(1, 8).next()),
+                () -> assertFalse(defaults.contains("unknown-" + WorkflowGenerators.identifiers(1, 8).next()),
                         "an unknown schema name is not registered")
         );
 
-        var schema = "new-" + Generators.letterStrings(1, 8).next();
+        var schema = "new-" + WorkflowGenerators.identifiers(1, 8).next();
         var updated = defaults.with(schema);
         assertTrue(updated.contains(schema), "the registry with the new schema contains it");
         assertFalse(defaults.contains(schema), "the untouched defaults do not contain the new schema");
@@ -330,9 +330,9 @@ class RegistriesAndRecordsTest {
     void workflowCatalog() {
         var empty = WorkflowCatalog.empty();
         assertAll(
-                () -> assertFalse(empty.find("missing-" + Generators.letterStrings(1, 8).next()).isPresent(),
+                () -> assertFalse(empty.find("missing-" + WorkflowGenerators.identifiers(1, 8).next()).isPresent(),
                         "an empty catalog finds no unit"),
-                () -> assertFalse(empty.contains("missing-" + Generators.letterStrings(1, 8).next()),
+                () -> assertFalse(empty.contains("missing-" + WorkflowGenerators.identifiers(1, 8).next()),
                         "an empty catalog contains no unit"),
                 () -> assertTrue(empty.definitions().isEmpty(), "an empty catalog has no definitions")
         );

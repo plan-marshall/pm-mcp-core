@@ -13,12 +13,12 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.List;
-import java.util.Locale;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 @EnableGeneratorController
 @DisplayName("Qualification settings builder contract")
@@ -27,7 +27,7 @@ class QualificationSettingsBuilderContractTest {
     @Test
     @DisplayName("the builder builds the constructor's qualification settings")
     void builderBuildsSettings() {
-        var skipRole = Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+        var skipRole = CoreGenerators.lowerCaseWords(3, 12).next();
         var canonical = new QualificationSettings(80, 5, List.of(skipRole), false);
 
         var built = QualificationSettings.builder().agreementLevel(canonical.agreementLevel())

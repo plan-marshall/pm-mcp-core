@@ -25,7 +25,6 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import org.easymock.CaptureType;
 import org.junit.jupiter.api.BeforeEach;
@@ -40,6 +39,7 @@ import de.planmarshall.core.store.PlanOverrides.Channel;
 import de.planmarshall.core.store.PlanOverrides.Providers;
 import de.planmarshall.core.store.PlanOverrides.Role;
 import de.planmarshall.core.store.PlanOverrides.UpdatedBy;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * {@link PlanOverridesStore} writes a plan's {@code overrides.json} through the plan's transaction (Store Schemas § Plan
@@ -69,8 +69,8 @@ class PlanOverridesStoreTest {
     void createScope() throws IOException {
         clock = Clock.fixed(Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next()),
                 ZoneOffset.UTC);
-        project = "project-" + Generators.letterStrings(3, 20).next().toLowerCase(Locale.ROOT);
-        plan = "plan-" + Generators.letterStrings(3, 20).next().toLowerCase(Locale.ROOT);
+        project = "project-" + CoreGenerators.lowerCaseWords(3, 20).next();
+        plan = "plan-" + CoreGenerators.lowerCaseWords(3, 20).next();
         scope = JournalScope.plan(base, project, plan);
         Files.createDirectories(scope.journalFile().getParent());
         store = new PlanOverridesStore(scope);
@@ -183,7 +183,7 @@ class PlanOverridesStoreTest {
     @DisplayName("a transaction of another scope is refused")
     void foreignScopeRefused() throws Exception {
         var epic = JournalScope.epic(base, project,
-                "epic-" + Generators.letterStrings(3, 20).next().toLowerCase(Locale.ROOT));
+                "epic-" + CoreGenerators.lowerCaseWords(3, 20).next());
         Files.createDirectories(epic.journalFile().getParent());
         var stamp = new UpdatedBy(Channel.CLI, null);
         var now = clock.instant();
