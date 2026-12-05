@@ -56,9 +56,9 @@ Map<String, Object> facts,
 @Nullable String raisedCondition,
 Instant settledAt) {
 
-    private static final Pattern OUTCOME_WIRE_NAME = Pattern.compile("[a-z][a-z0-9_-]{0,31}");
+    private static final Pattern OUTCOME_WIRE_NAME = PrimitiveOutcome.WIRE_NAME_GRAMMAR;
 
-    private static final Pattern REASON_WIRE_NAME = Pattern.compile("[a-z][a-z0-9_]{0,31}");
+    private static final Pattern REASON_WIRE_NAME = OutcomeReason.WIRE_NAME_GRAMMAR;
 
     /**
      * @throws NullPointerException     if a required component, a fact name or a fact value is {@code null}
@@ -73,11 +73,11 @@ Instant settledAt) {
         Objects.requireNonNull(settledAt, "settledAt");
         if (!OUTCOME_WIRE_NAME.matcher(outcome).matches()) {
             throw new IllegalArgumentException(
-                    "the outcome '%s' is not a wire name ([a-z][a-z0-9_-]{0,31})".formatted(outcome));
+                    "the outcome '%s' is not a wire name (%s)".formatted(outcome, OUTCOME_WIRE_NAME.pattern()));
         }
         if (reason != null && !REASON_WIRE_NAME.matcher(reason).matches()) {
             throw new IllegalArgumentException(
-                    "the reason '%s' is not a reason wire name ([a-z][a-z0-9_]{0,31})".formatted(reason));
+                    "the reason '%s' is not a reason wire name (%s)".formatted(reason, REASON_WIRE_NAME.pattern()));
         }
         if (raisedCondition != null) {
             if (!OutcomeReason.MAPPABLE_CONDITION_KINDS.contains(raisedCondition)) {

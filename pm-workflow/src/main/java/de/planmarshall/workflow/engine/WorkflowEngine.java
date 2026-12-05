@@ -462,10 +462,12 @@ public final class WorkflowEngine {
     /**
      * Advances a scope from its current state. A scope that ended, that carries a condition, or that rests in a parked
      * state or a link or question state is returned unchanged; a job, composite job or task state the store binds
-     * nothing to is parked now; from any other state the engine chains until the scope rests or ends.
+     * nothing to is parked now; from any other state the engine chains until the scope rests or ends. A primitive whose
+     * result carries a reason that maps to a condition raises that condition instead of taking its transition, so any
+     * state that runs a primitive can end the advance in {@link EngineStep.ConditionRaised}.
      *
      * @param status the status of the scope as the store holds it
-     * @return the step the advance ends in
+     * @return the step the advance ends in, the condition a reason raised included
      * @throws InternalFaultException if the status names a state or sub-workflow the verified units do not hold, a
      *                                primitive returns an outcome its state does not route, or the chain does not end
      */
@@ -500,7 +502,8 @@ public final class WorkflowEngine {
      * @param status the status of the scope as the store holds it
      * @param event  the event
      * @return the step the advance ends in; the raised condition {@code precondition_unmet} when the question record
-     *         of a resolution cannot be read; the status unchanged when the scope carries a condition
+     *         of a resolution cannot be read; the condition a resolved primitive's reason maps to instead of its
+     *         transition; the status unchanged when the scope carries a condition
      * @throws IllegalArgumentException if the event is not the one the current state waits for, or the question record
      *                                  is still open or resolved with another outcome; the status stays as it is
      * @throws InternalFaultException   see {@link #advance(WorkflowStatus)}
@@ -1703,11 +1706,16 @@ public final class WorkflowEngine {
             var declaredType = result.outcome().reasonType().orElse(null);
             var declared = reason == null ? declaredType == null : declaredType != null && declaredType.isInstance(reason);
             if (!declared) {
+                if (reason == null) {
+                    throw fault(Reason.UNDECLARED_OUTCOME,
+                            "the primitive '%s' of the state '%s' returned the outcome '%s' with no reason, although "
+                                    + "the outcome declares one",
+                            primitive.id(), node.id(), result.outcome().wireName());
+                }
                 throw fault(Reason.UNDECLARED_OUTCOME,
                         "the primitive '%s' of the state '%s' returned the outcome '%s' with the reason '%s', which the "
                                 + "outcome does not declare",
-                        primitive.id(), node.id(), result.outcome().wireName(),
-                        reason == null ? "none" : reason.wireName());
+                        primitive.id(), node.id(), result.outcome().wireName(), reason.wireName());
             }
         }
 

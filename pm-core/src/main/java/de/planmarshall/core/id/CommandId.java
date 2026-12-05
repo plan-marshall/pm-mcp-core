@@ -18,11 +18,11 @@ import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The {@code command_id} of a call frame: {@code cmd-} and 16 random lower-case hexadecimal digits,
+ * The {@code command_id} of a command: {@code cmd-} and 16 random lower-case hexadecimal digits,
  * {@code ^cmd-[0-9a-f]{16}$}.
  * <p>
- * The id names one pushed call frame of a workflow engine advance: one per call, drawn by the engine from the
- * {@code ids} component of its ports when it pushes the frame. It is a reference, not a secret or a capability:
+ * The id names one command of a workflow engine advance: one per pushed call frame and one per primitive run, each
+ * drawn by the engine from the {@code ids} component of its ports. It is a reference, not a secret or a capability:
  * unique within the scope that owns the status, never reused.
  *
  * @param value the id in its one written form

@@ -136,8 +136,8 @@ _Requirements: link:{docs}/Requirements.adoc#PM-IMPL-5[PM-IMPL-5], link:{docs}/R
 A mounted `InstanceComposition` makes the plan compose versions (Workflow DSL § Versions & Composition Events,
 link:../adr/workflow-engine/016-the-composition-runs-in-the-entering-transactions.adoc[ADR 016]):
 
-* *A server event* (`outline`, `plan`, `fallback`, `empty_harvest`, `replan`) is composed by the advance, in the
-  transaction that enters its target state, before the state's own behaviour runs: `serverEventAt(state)` names the
+* *A server event* (`outline`, `realized`, `plan`, `fallback`, `empty_harvest`, `replan`) is composed by the advance, in
+  the transaction that enters its target state, before the state's own behaviour runs: `serverEventAt(state)` names the
   event, the composition reads the position of the advance, and the version takes force immediately, so the rest of the
   chain selects from it. A refused composition raises `precondition_unmet` on the composing transition with the
   refusal's reason as its facts, and the version in force stays.
@@ -204,8 +204,11 @@ says so and names the code that establishes it.
 * *The raise*: a reason whose `conditionKind()` is present raises that condition instead of the transition, with the
   clock's instant as `raised_at`; state, phase and call stack stay as they were, and a second advance of the raised
   status returns it unchanged without running the primitive again, while an advance after the condition is cleared runs
-  it again (group *A reason mapped to a condition*). The engine holds no table of reasons: it reads the kind the
-  primitive's reason answers (link:../adr/workflow-engine/019-a-reason-with-a-condition-raises-it-instead-of-the-transition.adoc[ADR 019],
+  it again (group *A reason mapped to a condition*). In an `auto` state that clear enters the state a second time — the
+  history records a second `entered` line before the `left` line — and runs the primitive a second time, an idempotency
+  hazard for an effectful primitive; a composite job state parks again and an operator link rests, so neither re-runs
+  (`compositeJobRestsAfterTheClear`, `operatorLinkRestsAfterTheClear`). The engine holds no table of reasons: it reads
+  the kind the primitive's reason answers (link:../adr/workflow-engine/019-a-reason-with-a-condition-raises-it-instead-of-the-transition.adoc[ADR 019],
   link:../adr/workflow-engine/021-the-reason-table-belongs-to-the-primitive.adoc[ADR 021]).
 * *Where the raise lands*: an `auto` state raises from the chain over the status the chain reached, so inside a
   sub-workflow frame the scope rests at the callee's state with its frame pushed; a resumed composite job state and an
@@ -223,11 +226,16 @@ says so and names the code that establishes it.
   not hold, while a result fact of that name does reach it (group *A routed reason inside a sub-workflow*,
   `staysOutOfTheResultRecord` and `keepsTheResultFacts`;
   link:../adr/workflow-engine/022-a-reason-stays-out-of-the-sub-workflow-result-record.adoc[ADR 022]).
+* *A mapped condition the engine cannot set*: a reason whose `conditionKind()` is not one a primitive can originate is
+  refused with `IllegalArgumentException` naming the kind, from the settlement the raised exit builds before the
+  condition is set (`refusesAnInvalidConditionKind`). A reason mapped to `precondition_unmet` raises that kind like one
+  mapped to `footprint_violation` (`raisesPreconditionUnmet`).
 * *Not observable by a test*: a raise merges no fact of the result into the frame's result record. This is established
   by reading the code, not by a test: in `Run.runPrimitive` of `WorkflowEngine` the raise returns
   `PrimitiveRun.Raised` before the merge `results.peek().putAll(result.updatedFacts())`, and the raise ends the advance,
   so the result records of the run, which live only for one advance, are never read again; no outcome of the engine can
-  tell a merged record from an unmerged one.
+  tell a merged record from an unmerged one. A test that asserted the invariant would pass on either order, so none is
+  written and the item that asked for one is named as not delivered in the landing.
 
 [#_commands_and_settlements]
 === Commands and Settlements
@@ -246,7 +254,8 @@ statement names the test that proves it.
   `raisedCondition` set and no transition taken. The step of the advance carries the list in run order
   (`shouldSettleChainInRunOrder`; group *Settlements of a reason*, `shouldSettleMappedReasonWithCondition` and
   `shouldSettleUnmappedReasonWithoutCondition`). A fault of the outcome or reason check ends the advance before a
-  settlement exists.
+  step, and so before a settlement, exists: `shouldWriteNothingOnAFault` shows the advance writes no status and no
+  history line when a later primitive of a chain faults.
 * *The trigger per entry point*: `start` runs with `START`, `advance(status)` and its transaction forms with `RESUME`,
   `advance(status, event)` with the trigger of the event (`JobSettled` with the job id, `TasksSettled`,
   `QuestionResolved` with the question id, `OperatorAct` with `<state id>/<link id>`, `TimeElapsed`), `stepOut` with
@@ -258,7 +267,8 @@ statement names the test that proves it.
   is established by the code, `Objects.requireNonNull(provenance, "provenance")` in `Run.runPrimitive`, because no
   public operation reaches a primitive from those two runs.
 * *One correlation per advance*: every command of one advance carries the run's correlation id, the one its pushed
-  frames carry, and every command its own command id (`shouldSettleChainInRunOrder`).
+  frames carry, and every command its own command id (`shouldCarryTheFrameCorrelation`: the command of a called unit
+  carries the correlation of the frame the call pushed, and a command id of its own).
 * *The settlements on the step*: `Resting`, `Ended` and `ConditionRaised` keep an unmodifiable copy and refuse `null`;
   an out-of-chain raise and the step of a status that already carries a condition carry none (group *Settlements of a
   step* of `WorkflowEngineTest`).
@@ -266,6 +276,7 @@ statement names the test that proves it.
   advance (`shouldBeDeterministicUnderEqualSeeds`).
 * *Not persisted, not logged*: the engine writes neither the command nor the settlement and logs nothing about them;
   the caller may write them in the transaction of the advance
+  (`shouldPersistNeitherCommandNorSettlement`: no command id reaches the stored status or the history)
   (link:../adr/workflow-engine/026-the-command-and-its-settlement-are-not-persisted.adoc[ADR 026]). The facts of a
   settlement are the raw facts of the result, not the bounded text of a raised condition
   (link:../adr/workflow-engine/027-the-settlement-carries-the-raw-facts.adoc[ADR 027]).

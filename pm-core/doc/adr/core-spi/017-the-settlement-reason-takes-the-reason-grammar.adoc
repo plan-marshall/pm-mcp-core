@@ -32,7 +32,9 @@ a reason raises a condition from a primitive.
 
 * `CommandSettlementTest` (group *Wire names of the outcome and the reason*) pins that a hyphen is admitted in an
   outcome and refused in a reason, and the group *Raised condition* the two condition rules.
-* A change of either grammar changes this record together with the registry and the history line.
+* A change of either grammar changes this record together with the registry and the history line. Since ADR
+  link:020-the-wire-name-grammars-live-with-their-types.adoc[020] the registry and the settlement read one constant per
+  grammar on `PrimitiveOutcome` and `OutcomeReason`; this record's decision stands on those two constants.
 
 == Source
 

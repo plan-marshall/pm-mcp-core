@@ -236,10 +236,10 @@ The following rules apply to every identifier in the registry; a table row state
 
 |[[id-command-id]]`command_id`
 |`^cmd-[0-9a-f]{16}$`, 20: the prefix `cmd-` and 16 random hex digits (64 bits).
-|server (random, drawn by the engine from the generator of its ports when it pushes a call frame); the frame, the primitive command it runs and the command log carry the same id
+|server (random, drawn by the engine from the generator of its ports: one when it pushes a call frame and one for each primitive run)
 |Scope; random 64 bits, no collision lookup
 |Never reused
-|The `call_stack` frame of the workflow state store link:../store-schemas/02-workflow-state-store.adoc[Store Schemas, Workflow State Store]; the primitive command and the command log
+|The `call_stack` frame of the workflow state store link:../store-schemas/02-workflow-state-store.adoc[Store Schemas, Workflow State Store]; the primitive command (each run draws its own) and the command log
 
 |[[id-correlation-id]]`correlation_id`
 |`^cor-[0-9a-f]{16}$`, 20: the prefix `cor-` and 16 random hex digits (64 bits).

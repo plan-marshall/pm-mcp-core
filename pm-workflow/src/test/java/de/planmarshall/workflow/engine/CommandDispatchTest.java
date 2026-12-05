@@ -14,33 +14,51 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.ZoneOffset;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.service.InternalFaultException;
 import de.planmarshall.core.spi.CommandSettlement;
 import de.planmarshall.core.spi.OutcomeClass;
+import de.planmarshall.core.spi.PrimitiveResult;
 import de.planmarshall.core.spi.Provenance;
 import de.planmarshall.core.spi.Provenance.Trigger;
+import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.JournalScopeType;
+import de.planmarshall.core.store.PlanHistory;
+import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.core.store.WorkflowStatusCodec;
+import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.workflow.engine.EngineFixtures.StepOutcome;
 import de.planmarshall.workflow.engine.ReasonFixtures.CheckOutcome;
 import de.planmarshall.workflow.engine.ReasonFixtures.CheckReason;
+import de.planmarshall.workflow.engine.ReasonFixtures.ForeignReason;
+import de.planmarshall.workflow.engine.ReasonFixtures.SwitchOutcome;
 
 /**
  * Proves that the engine runs every primitive as a {@link de.planmarshall.core.spi.Command} and returns one
@@ -49,6 +67,14 @@ import de.planmarshall.workflow.engine.ReasonFixtures.CheckReason;
 @EnableGeneratorController
 @DisplayName("Command dispatch of the workflow engine")
 class CommandDispatchTest {
+
+    @TempDir
+    Path base;
+
+    @AfterEach
+    void resetSwitch() {
+        ReasonFixtures.resetSwitch();
+    }
 
     @Nested
     @DisplayName("Settlements of a chain")
@@ -111,6 +137,94 @@ class CommandDispatchTest {
             assertAll(
                     () -> assertEquals(one.settlements(), other.settlements(), "equal seeds give equal settlements"),
                     () -> assertEquals(one.status(), other.status(), "equal seeds give equal statuses"));
+        }
+
+        @Test
+        @DisplayName("Should carry on the command of a called unit the correlation id its frame carries")
+        void shouldCarryTheFrameCorrelation() {
+            var reasons = new ReasonFixtures();
+            reasons.check.then(CheckOutcome.FAILED, CheckReason.OUTSIDE_FOOTPRINT, fact());
+
+            var step = reasons.engine(ReasonFixtures.callingUnit(), ReasonFixtures.subUnit())
+                    .start(JournalScopeType.PLAN, PLAN_ID);
+
+            var frame = step.status().callStack().getFirst();
+            var command = step.settlements().getFirst().command();
+            assertAll(
+                    () -> assertEquals(frame.correlationId(), command.correlationId(),
+                            "the command carries the frame's correlation"),
+                    () -> assertNotEquals(frame.commandId(), command.commandId(),
+                            "the run draws a command id of its own"));
+        }
+
+        @Test
+        @DisplayName("Should write no command id of a settlement into the status or the history")
+        void shouldPersistNeitherCommandNorSettlement() throws Exception {
+            var dispatch = new CommandDispatchFixtures();
+            var facts = fact();
+            dispatch.fixtures.step.then(StepOutcome.DONE, facts);
+            dispatch.fixtures.mark.then(StepOutcome.DONE, facts);
+            dispatch.fixtures.proceed.then(StepOutcome.DONE, facts);
+            var scope = JournalScope.plan(base, "pm-mcp-core", PLAN_ID);
+            Files.createDirectories(scope.journalFile().getParent());
+            var history = new PlanHistory(scope);
+            var store = new WorkflowStatusStore(scope);
+            var engine = dispatch.engine(CommandDispatchFixtures.chainUnit());
+
+            EngineStep step;
+            try (var lock = EngineFixtures.holdingEverything()) {
+                var transaction = ScopeTransaction.open(lock, scope, event -> {
+                    // no audit record is owed
+                }, Clock.fixed(EngineFixtures.T0, ZoneOffset.UTC));
+                step = engine.start(JournalScopeType.PLAN, PLAN_ID, store, transaction, history);
+                transaction.commit();
+            }
+
+            var written = new String(WorkflowStatusCodec.write(store.read().orElseThrow()), StandardCharsets.UTF_8)
+                    + Files.readString(history.read().store());
+            var commandIds = step.settlements().stream()
+                    .map(settlement -> settlement.command().commandId().value()).toList();
+            assertAll(
+                    () -> assertEquals(3, commandIds.size(), "the advance settled three commands"),
+                    () -> assertTrue(commandIds.stream().noneMatch(written::contains),
+                            "no command id is written into the status or the history"));
+        }
+    }
+
+    @Nested
+    @DisplayName("A fault of the advance")
+    class Fault {
+
+        @Test
+        @DisplayName("Should write no status and no history line when a later primitive faults")
+        void shouldWriteNothingOnAFault() throws Exception {
+            var reasons = new ReasonFixtures();
+            var engine = reasons.engine(ReasonFixtures.chainedUnit());
+            reasons.check.then(CheckOutcome.SUCCEEDED, null, fact());
+            reasons.switching.then(PrimitiveResult.<SwitchOutcome>builder().outcome(SwitchOutcome.FAILED)
+                    .reason(CheckReason.TESTS_RED).build());
+            ReasonFixtures.switchReasonType(ForeignReason.class);
+            var scope = JournalScope.plan(base, "pm-mcp-core", PLAN_ID);
+            Files.createDirectories(scope.journalFile().getParent());
+            var history = new PlanHistory(scope);
+            var store = new WorkflowStatusStore(scope);
+
+            try (var lock = EngineFixtures.holdingEverything()) {
+                var transaction = ScopeTransaction.open(lock, scope, event -> {
+                    // no audit record is owed
+                }, Clock.fixed(EngineFixtures.T0, ZoneOffset.UTC));
+                assertThrows(InternalFaultException.class,
+                        () -> engine.start(JournalScopeType.PLAN, PLAN_ID, store, transaction, history),
+                        "the foreign reason faults the advance");
+                var noWrite = assertThrows(IllegalStateException.class, transaction::commit,
+                        "the fault staged no write");
+                assertTrue(noWrite.getMessage().contains("has no target"),
+                        "the aborted advance has nothing to commit");
+            }
+
+            assertAll(
+                    () -> assertTrue(store.read().isEmpty(), "the fault writes no status"),
+                    () -> assertTrue(history.read().records().isEmpty(), "the fault writes no history line"));
         }
     }
 

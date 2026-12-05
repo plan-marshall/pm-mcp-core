@@ -75,7 +75,9 @@ wire names of the nine triggers are pinned (link:{test}/ProvenanceTest.java[`Pro
 the result reported and the condition the reason raised. The outcome follows the outcome grammar
 `[a-z][a-z0-9_-]{0,31}`, the reason the narrower reason grammar `[a-z][a-z0-9_]{0,31}`; a raised condition is a kind a
 primitive can originate and requires a reason; the facts are an unmodifiable copy in their order
-(link:{test}/CommandSettlementTest.java[`CommandSettlementTest`]).
+(link:{test}/CommandSettlementTest.java[`CommandSettlementTest`]). Each grammar is declared once, on
+`PrimitiveOutcome.WIRE_NAME_GRAMMAR` and `OutcomeReason.WIRE_NAME_GRAMMAR`, and the registry and the settlement read
+those constants; the history line keeps its own, wider stored-format patterns (link:../adr/core-spi/020-the-wire-name-grammars-live-with-their-types.adoc[ADR core-spi/020]).
 |===
 
 The command and the settlement live in memory only: the engine returns them on the step of an advance and persists

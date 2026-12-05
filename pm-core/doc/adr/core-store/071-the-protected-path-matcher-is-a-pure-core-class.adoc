@@ -3,7 +3,8 @@
 
 == Status
 
-Superseded by link:091-a-declared-path-lifts-no-protection.adoc[ADR 091]
+Amended by link:091-a-declared-path-lifts-no-protection.adoc[ADR 091]: the lift of a declared path is removed. The
+placement of the matcher in `pm-core` and its matching rules stand.
 
 == Date
 

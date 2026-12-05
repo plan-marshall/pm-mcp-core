@@ -150,6 +150,20 @@ class ReasonPrimitives {
     }
 
     /**
+     * Switches the wire name {@link WellFormedReason#SWITCHED} answers, for the grammar's length bound.
+     *
+     * @param wireName the wire name the constant answers from now on
+     */
+    static void switchWireName(String wireName) {
+        switchedReasonWireName = wireName;
+    }
+
+    /** Restores the wire name {@link WellFormedReason#SWITCHED} answers. */
+    static void resetWireName() {
+        switchedReasonWireName = "switched";
+    }
+
+    /**
      * @return a primitive whose first outcome declares a malformed reason type and whose second has a malformed wire
      *         name, so the old check must decide the refusal
      */
@@ -197,7 +211,8 @@ class ReasonPrimitives {
         FOOTPRINT("footprint_violation", "footprint_violation"),
         PRECONDITION_UNMET("precondition_unmet", "precondition_unmet"),
         MESSAGE_REFUSED("message_refused", null),
-        COMMIT_FAILED("commit_failed", null);
+        COMMIT_FAILED("commit_failed", null),
+        SWITCHED("switched", null);
 
         private final String wireName;
         private final String conditionKind;
@@ -209,7 +224,7 @@ class ReasonPrimitives {
 
         @Override
         public String wireName() {
-            return wireName;
+            return this == SWITCHED ? switchedReasonWireName : wireName;
         }
 
         @Override
@@ -217,6 +232,12 @@ class ReasonPrimitives {
             return Optional.ofNullable(conditionKind);
         }
     }
+
+    /**
+     * The wire name {@link WellFormedReason#SWITCHED} answers: valid while the registry is built, moved to the
+     * grammar's length bound by the test that reads it.
+     */
+    private static volatile String switchedReasonWireName = "switched";
 
     enum UpperCaseWireReason implements OutcomeReason {
         UPPER("Upper");
