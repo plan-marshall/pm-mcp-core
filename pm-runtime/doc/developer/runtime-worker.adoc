@@ -531,9 +531,13 @@ A stage the run selects without a task or an evaluator is recorded `not_run`; no
 never retried, so a timeout is an observation.
 
 The runner owns the run's `ProbeWorkspace`: it creates it before the first stage, observes it after every job it started
-and removes it in a `finally` on a clean run, a refused consent, a cancel and a failure alike. The production adapter that
-implements `StageWorkers` — the harness scan, the probes through `SubprocessJobRunner.startProbe`, the stage tasks and
-the decoy placement — is built by the later deliverables of PLAN-V2-148.
+and removes it in a `finally` on a clean run, a refused consent, a cancel and a failure alike. The production adapter
+`de.planmarshall.runtime.job.SubprocessProbes` digests the task's executable, verifies the probe against its candidate
+record and starts it through `SubprocessJobRunner.startProbe` under the fixed budget of its kind (15 s version, 30 s
+models, 120 s login); an executable that is no regular file starts nothing. `HarnessScanner` runs the version, login and
+model probes through the port with their consents (`scan_harnesses`, `probe_harness_login`, `probe_harness_models`) and
+builds `HarnessScan` and `HarnessProbe`. The stage tasks and the decoy placement are built by the later deliverables of
+PLAN-V2-148.
 
 == Ports and the Assembly Adapter
 

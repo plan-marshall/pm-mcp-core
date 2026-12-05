@@ -54,9 +54,12 @@ observation it is.
 
 The runner's tests are the scripted fixture harness: an `EasyMock` port answers per stage, so the order, a failed
 prerequisite, a cancelled run, a refused consent and a single start per probe are asserted without a process. A stage
-the request names no task or evaluator for is recorded `not_run`; nothing is invented for it. The production adapter
-and the stage tasks belong to the later deliverables of PLAN-V2-148 (the harness scan and probes, the stages and the
-decoy placement), and they consume this port unchanged.
+the request names no task or evaluator for is recorded `not_run`; nothing is invented for it.
+
+The production probe adapter lives in `runtime.job` (`SubprocessProbes`) rather than in `runtime.verify`, because it
+reads the job runtime's own digest and record store, which that package keeps package-private; `runtime.verify` keeps the
+port and the stage orchestration only. The adapter and the stage tasks belong to the later deliverables of PLAN-V2-148
+(the harness scan and probes, the stages and the decoy placement), and they consume this port unchanged.
 
 == Source
 
