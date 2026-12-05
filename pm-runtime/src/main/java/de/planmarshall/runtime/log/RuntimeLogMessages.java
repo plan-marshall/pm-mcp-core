@@ -1363,7 +1363,7 @@ public final class RuntimeLogMessages {
                 .build();
 
         /**
-         * Logged once per observation when the file-change observation is dead for an attempt: the git metadata check
+         * Logged once per work tree when the file-change observation is unavailable for a take: the git metadata check
          * refused, git exited non-zero, answered outside its bound or produced more output than the observation admits.
          * A refused take no longer disables the attempt, so the next take retries; naming it once keeps a dead
          * observation visible without a line per {@code tool_result}.

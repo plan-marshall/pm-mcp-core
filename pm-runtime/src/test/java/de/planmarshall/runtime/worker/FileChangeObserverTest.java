@@ -579,7 +579,7 @@ class FileChangeObserverTest {
                 .forFixture(worktree, () -> true, git, Duration.ofMillis(300)).orElseThrow();
 
         var first = status.porcelainLines();
-        var pid = Long.parseLong(Files.readString(pidFile, StandardCharsets.UTF_8).strip());
+        var pid = awaitPid(pidFile);
         var runsBefore = Files.readAllLines(runs, StandardCharsets.UTF_8).size();
         var second = status.porcelainLines();
 
@@ -667,6 +667,10 @@ class FileChangeObserverTest {
         builder.environment().put("GIT_CONFIG_COUNT", "1");
         builder.environment().put("GIT_CEILING_DIRECTORIES", "/outside");
         builder.environment().put("GIT_DIR", "/outside/.git");
+        builder.environment().put("GIT_WORK_TREE", "/outside");
+        builder.environment().put("GIT_INDEX_FILE", "/outside/index");
+        builder.environment().put("GIT_COMMON_DIR", "/outside/common");
+        builder.environment().put("GIT_OBJECT_DIRECTORY", "/outside/objects");
 
         GitWorkTreeStatus.sanitisedEnvironment(builder);
 
@@ -678,6 +682,14 @@ class FileChangeObserverTest {
                         "the inherited ceiling is dropped"),
                 () -> assertFalse(environment.containsKey("GIT_DIR"),
                         "no inherited repository location survives"),
+                () -> assertFalse(environment.containsKey("GIT_WORK_TREE"),
+                        "no inherited work tree survives"),
+                () -> assertFalse(environment.containsKey("GIT_INDEX_FILE"),
+                        "no inherited index file survives"),
+                () -> assertFalse(environment.containsKey("GIT_COMMON_DIR"),
+                        "no inherited common directory survives"),
+                () -> assertFalse(environment.containsKey("GIT_OBJECT_DIRECTORY"),
+                        "no inherited object directory survives"),
                 () -> assertEquals("", environment.get("GIT_CONFIG_GLOBAL"), "the global config is emptied"),
                 () -> assertEquals("0", environment.get("GIT_OPTIONAL_LOCKS"), "the optional locks are off"),
                 () -> assertEquals("1", environment.get("GIT_ATTR_NOSYSTEM"), "the system attributes are off"));
@@ -711,6 +723,35 @@ class FileChangeObserverTest {
     }
 
     @Test
+    @DisplayName("a repository with extensions.worktreeConfig is refused after real git runs its driver")
+    void worktreeConfigDriverIsRefused(@TempDir Path base) throws Exception {
+        var worktree = Files.createDirectories(base.resolve("tree"));
+        var canary = base.resolve("worktree-canary");
+        var script = executable(base.resolve("clean.sh"), "#!/bin/sh\necho ran >> " + canary + "\ncat\n");
+        run(worktree, "init");
+        // The extension is what a worker needs for a second configuration file: git prints its key lowercased.
+        run(worktree, "config", "core.repositoryformatversion", "1");
+        run(worktree, "config", "extensions.worktreeConfig", "true");
+        run(worktree, "config", "--worktree", "filter.probe.clean", script.toString());
+        Files.writeString(worktree.resolve(".gitattributes"), "*.txt filter=probe\n", StandardCharsets.UTF_8);
+        Files.writeString(worktree.resolve("a.txt"), "one\n", StandardCharsets.UTF_8);
+        run(worktree, "add", "a.txt");
+        run(worktree, "-c", "user.name=pm-test", "-c", "user.email=pm-test@example.com",
+                "commit", "-m", "init");
+        Files.writeString(worktree.resolve("a.txt"), "two\n", StandardCharsets.UTF_8);
+        var control = new ProcessBuilder("git", "status", "--porcelain").directory(worktree.toFile()).start();
+        control.waitFor();
+        var selectedByRealGit = Files.exists(canary);
+        Files.deleteIfExists(canary);
+        var status = GitWorkTreeStatus.forWorkingDirectory(worktree, () -> true).orElseThrow();
+
+        assertAll(
+                () -> assertTrue(selectedByRealGit, "real git runs a worktree-config driver"),
+                () -> assertTrue(status.porcelainLines().isEmpty(),
+                        "the second configuration file refuses the observation"));
+    }
+
+    @Test
     @DisplayName("a porcelain rename line names both of its paths")
     void renameLineNamesBothPaths() {
         var source = Generators.letterStrings(1, 12).next() + ".java";
@@ -739,6 +780,21 @@ class FileChangeObserverTest {
         } catch (ExecutionException | TimeoutException _) {
             return false;
         }
+    }
+
+    /** Waits bounded for the fixture git to record its pid, so a loaded machine cannot race the read. */
+    private static long awaitPid(Path pidFile) throws IOException, InterruptedException {
+        var deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (System.nanoTime() < deadline) {
+            if (Files.exists(pidFile)) {
+                var text = Files.readString(pidFile, StandardCharsets.UTF_8).strip();
+                if (!text.isEmpty()) {
+                    return Long.parseLong(text);
+                }
+            }
+            java.util.concurrent.locks.LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(10));
+        }
+        throw new AssertionError("the fixture git did not record its pid");
     }
 
     private static ActivityJournal journal(Path base) {

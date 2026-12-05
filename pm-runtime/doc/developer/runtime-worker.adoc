@@ -913,7 +913,9 @@ every `tool_result` entry, compares each path's presence and digest, and returns
 entry is owed for. A path the harness reported since the previous take is deduplicated, so one write is one entry; the
 paths a pass's harness lines name are registered before that pass's first observation, so a batched read counts a write
 once whichever line of the batch reported it; both sides of the dedup are normalised against the working directory, so
-an absolute or `./`-prefixed harness pointer meets git's repository-relative path. A take that fails does not disable
+an absolute or `./`-prefixed harness pointer meets git's repository-relative path. That normalisation rests on the
+worker's working directory being the repository root, which the launch sets; a launch that ran a worker in a
+subdirectory would have to relativise both sides against the repository root instead. A take that fails does not disable
 the attempt: the next take that succeeds becomes the baseline. A retry after a write threw returns only the paths whose
 entries are not yet in the journal. An ignored path never reaches the observer because `git status` lists none; a
 `zero_tool` worker or a directory without a git work tree has no observation; the closed (tail) pass records the harness

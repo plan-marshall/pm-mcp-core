@@ -310,10 +310,10 @@ public final class WorkerSupervisor implements GradingWorkers {
     }
 
     /**
-     * Registers the action that takes the observation's baseline when a task is handed to a worker. The assembly wires
-     * it to the {@link WorkerActivityPump} of the generation, so a write the worker makes before its first output line
-     * is observed instead of being folded into the baseline. One action serves the supervisor; a later registration
-     * replaces it.
+     * Registers the action that takes the observation's baseline when a task is handed to a worker. The
+     * {@link SupervisionPass} registers its own begin step, so a write the worker makes before its first output line is
+     * observed instead of being folded into the baseline. One action serves the supervisor; a later registration
+     * replaces it, and the action must not throw at the calls' transport.
      *
      * @param action the action, called with the generation that was handed a task
      */

@@ -26,9 +26,9 @@ import de.planmarshall.runtime.job.JobLog;
  * The pump keeps the byte offset of the log it has read and the task the offset belongs to, so a line the warm worker
  * wrote for one task is never appended to the next one: a pump that is asked for another task first closes the attempt
  * it read — its tail and its {@code attempt_end} — and only then reads the new task. That close is also what a task
- * whose lease ended without an end path gets, so every attempt carries its own lines and one end entry. A finish keeps
- * the end the journal committed until the finish completes, so neither a retry after a later step threw nor a close of
- * the task before that retry appends a second one.
+ * whose lease ended without an end path gets, so every attempt carries its own lines and one end entry per end reason:
+ * a retry of a finish that threw after its end was committed appends no second end of the same reason, and a retry that
+ * names another end appends that one because the journal does not hold it.
  *
  * @since 0.1
  */
@@ -290,6 +290,7 @@ public final class WorkerActivityPump {
      * @return the number of entries appended
      */
     private int observe(String queueTaskId, String generationId, int attempt) {
+        var observer = this.observer;
         if (observer == null) {
             return 0;
         }
@@ -299,8 +300,9 @@ public final class WorkerActivityPump {
                     .source(ActivityEntry.Source.RUNTIME)
                     .kind(ActivityEntry.Kind.FILE_CHANGED)
                     .path(path);
-            recorder.append(queueTaskId, generationId, entry);
-            observer.written(path);
+            // The acknowledgement runs once the journal committed the entry and before any off-track report can throw,
+            // so a retry after that report threw does not append the same write again.
+            recorder.append(queueTaskId, generationId, entry, _ -> observer.written(path));
             observed++;
         }
         observer.committed();

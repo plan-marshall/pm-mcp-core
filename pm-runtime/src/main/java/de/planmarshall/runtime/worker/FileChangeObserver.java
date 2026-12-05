@@ -45,9 +45,11 @@ import de.planmarshall.core.role.RoleClass;
  * over its bound or exited non-zero) does not disable the attempt: the next take that succeeds becomes the baseline,
  * so the observation resumes instead of staying dead for the whole attempt.
  * <p>
- * A take is bounded in the work it does: it digests at most {@value #MAX_PATHS_PER_TAKE} paths and stops taking new
- * digests after {@value #MAX_TAKE_MILLIS} milliseconds, so a worker cannot make one {@code tool_result} line pay for an
- * unbounded tree walk. A path the runtime cannot read is marked {@value #UNREADABLE} and never throws out of a take.
+ * A take is bounded in the work it does: it digests at most {@value #MAX_PATHS_PER_TAKE} paths within
+ * {@value #MAX_TAKE_MILLIS} milliseconds; a path beyond either bound is still compared by presence (marked
+ * {@link WorkTreeDigest#SKIPPED} instead of carrying a digest), so a large tree costs no unbounded walk and no path is
+ * reported as vanished because the take stopped early. A path the runtime cannot read is marked
+ * {@link WorkTreeDigest#UNREADABLE} and never throws out of a take.
  *
  * @since 0.1
  */
@@ -56,17 +58,11 @@ public final class FileChangeObserver {
     /** The bound of a path the activity entry admits; a longer porcelain path is not observed. */
     private static final int MAX_PATH = ActivityEntry.PATH_BOUND;
 
-    /** The bound of the paths one take digests; the rest of the tree is left to the next take. */
+    /** The bound of the paths one take digests; the paths beyond it are compared by presence only. */
     static final int MAX_PATHS_PER_TAKE = 4096;
 
-    /** The bound of the time one take spends digesting; a slower take stops taking new digests. */
+    /** The bound of the time one take spends digesting; the paths beyond it are compared by presence only. */
     static final long MAX_TAKE_MILLIS = 2000;
-
-    /** The marker of a path the worktree no longer holds; it never equals a digest the status produces. */
-    private static final String ABSENT = "absent";
-
-    /** The marker of a path the runtime cannot read. */
-    static final String UNREADABLE = "unreadable";
 
     private final WorkTreeStatus status;
     private final @Nullable Path workingDirectory;
@@ -127,7 +123,7 @@ public final class FileChangeObserver {
         harnessReported.clear();
         pending = null;
         owed = List.of();
-        baseline = snapshot();
+        baseline = snapshot(new Budget());
     }
 
     /**
@@ -151,10 +147,13 @@ public final class FileChangeObserver {
      * @return the changed paths still owed, sorted; empty when no observation can be taken or nothing changed
      */
     List<String> afterToolResult() {
-        if (!owed.isEmpty()) {
+        if (pending != null) {
+            // A take is in progress: the retry owes the paths whose entries are not yet in the journal, which may be
+            // none. Recomputing here would re-observe a take the journal already holds.
             return List.copyOf(owed);
         }
-        var current = snapshot();
+        var budget = new Budget();
+        var current = snapshot(budget);
         if (current == null) {
             // A failed take keeps the baseline and the harness reports: the next good take compares against the last
             // good observation, so the changes of the failed window are not lost.
@@ -170,8 +169,9 @@ public final class FileChangeObserver {
         }
         // A path whose git status row disappeared may still be present with unchanged content (the change was
         // committed). Ask the worktree for its digest before it counts as a removal; a real deletion digests empty.
+        // These digests share the take's budget, so a tree that lists and then removes many paths cannot exceed it.
         for (var path : previous.keySet()) {
-            current.computeIfAbsent(path, this::digest);
+            current.computeIfAbsent(path, removed -> budget.digest(status, removed));
         }
         var changed = new TreeSet<String>();
         var paths = new TreeSet<>(previous.keySet());
@@ -223,30 +223,40 @@ public final class FileChangeObserver {
         harnessReported.clear();
     }
 
-    private @Nullable Map<String, String> snapshot() {
+    private @Nullable Map<String, String> snapshot(Budget budget) {
         var lines = status.porcelainLines().orElse(null);
         if (lines == null) {
             return null;
         }
-        var started = System.nanoTime();
         var snapshot = new TreeMap<String, String>();
         for (var line : lines) {
             for (var path : paths(line)) {
                 var shown = normalise(path);
                 if (!shown.isEmpty() && shown.length() <= MAX_PATH && !snapshot.containsKey(shown)) {
-                    if (snapshot.size() >= MAX_PATHS_PER_TAKE
-                            || System.nanoTime() - started > MAX_TAKE_MILLIS * 1_000_000L) {
-                        return snapshot;
-                    }
-                    snapshot.put(shown, digest(shown));
+                    snapshot.put(shown, budget.digest(status, shown));
                 }
             }
         }
         return snapshot;
     }
 
-    private String digest(String path) {
-        return status.digest(path).orElse(ABSENT);
+    /**
+     * The digest budget of one take: at most {@value #MAX_PATHS_PER_TAKE} paths within {@value #MAX_TAKE_MILLIS}
+     * milliseconds. A path beyond the budget is compared by presence only, never dropped, so a large tree costs no
+     * unbounded walk and no path is reported as vanished because the take stopped early.
+     */
+    private static final class Budget {
+
+        private final long started = System.nanoTime();
+        private int digests;
+
+        private String digest(WorkTreeStatus status, String path) {
+            if (digests >= MAX_PATHS_PER_TAKE || (System.nanoTime() - started) / 1_000_000 > MAX_TAKE_MILLIS) {
+                return WorkTreeDigest.SKIPPED;
+            }
+            digests++;
+            return status.digest(path).orElse(WorkTreeDigest.ABSENT);
+        }
     }
 
     /**

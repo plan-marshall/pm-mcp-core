@@ -102,12 +102,23 @@ public final class SupervisionPass {
     /**
      * Begins the attempt of a task the generation was just handed: takes the observation's baseline before the worker
      * receives the task, so a write that precedes the attempt's first output line is observed. A generation that holds
-     * no task, or whose task facts cannot be read, has nothing to begin; the first {@link WorkerActivityPump#pump}
-     * then takes the baseline as before.
+     * no task, or whose task facts cannot be read, has nothing to begin; the pass retries on its next step, before it
+     * reads the log, so the baseline still precedes the lines of that pass.
+     * <p>
+     * The hand-over is a supervisor call, so nothing may escape here: a store that refuses, an unreadable log and a
+     * refused observation are reported as the generation's failure and the call returns.
      *
      * @param generation the generation the task was handed to
      */
     public void begin(WorkerGeneration generation) {
+        try {
+            beginAttempt(generation);
+        } catch (StoreRefusal | UncheckedIOException | IllegalStateException | IllegalArgumentException failure) {
+            LOGGER.warn(failure, WARN.WORKER_ADVANCE_FAILED, generation.generationId(), failure.getMessage());
+        }
+    }
+
+    private void beginAttempt(WorkerGeneration generation) {
         var task = generation.leasedTask();
         if (task == null) {
             return;
@@ -119,6 +130,8 @@ public final class SupervisionPass {
         var environment = supervisor.environment();
         var jobs = JobRecordStore.ofProject(environment.base(), environment.projectId());
         var pump = active.computeIfAbsent(generation.generationId(), ignored -> pumps.apply(generation));
+        // A false answer means the previous attempt's tail cannot be read yet: the attempt stays unbegun and the next
+        // pass retries this call before reading the log, so the baseline is never taken after that pass's lines.
         pump.begin(task, generation.generationId(), facts.attempt(), new JobLog(jobs.logPath(generation.jobId())));
     }
 
@@ -132,18 +145,12 @@ public final class SupervisionPass {
         var now = environment.clock().instant();
         var jobs = JobRecordStore.ofProject(environment.base(), environment.projectId());
         try {
-            // A task handed over before this pass was registered (or by another path) still gets its baseline before
-            // its lines are read, so the attempt's first write is observed.
+            // A task handed over by another path still gets its baseline before its lines are read: the call is a
+            // no-op for an attempt already begun, and it retries an attempt whose tail could not be closed at the
+            // hand-over.
             for (var generation : supervisor.generations()) {
-                if (!generation.terminal() && generation.leasedTask() != null
-                        && !active.containsKey(generation.generationId())) {
-                    try {
-                        begin(generation);
-                    } catch (StoreRefusal | UncheckedIOException | IllegalStateException
-                            | IllegalArgumentException failure) {
-                        LOGGER.warn(failure, WARN.WORKER_ADVANCE_FAILED, generation.generationId(),
-                                failure.getMessage());
-                    }
+                if (!generation.terminal() && generation.leasedTask() != null) {
+                    begin(generation);
                 }
             }
             for (var generation : supervisor.generations()) {

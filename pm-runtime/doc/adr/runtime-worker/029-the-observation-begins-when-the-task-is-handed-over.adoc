@@ -53,9 +53,10 @@ answer, and it is the price the operator chose over a documented blind window.
 == Consequences
 
 A write the worker makes after it receives the task and before its first output line is observed. The hand-over now
-carries one bounded `git status` per offered task, and a repository the observation refuses (ADR 028) delays the answer
-by the refusal's own bound, never longer. The assembly keeps its `FileChangeObserver.forWorker` construction; it needs
-no change to receive the earlier baseline, because the supervisor drives it through the pass.
+carries one observation per offered task: the filter-driver inventory and the status, each bounded by the observation's
+git bound, plus the take's own digest budget, so a repository the observation refuses (ADR 028) delays the answer by at
+most those bounds. The assembly keeps its `FileChangeObserver.forWorker` construction; it needs no change to receive
+the earlier baseline, because the supervisor drives it through the pass.
 
 The offer is a supervisor call, so the baseline is taken while the calls' monitor is held: a repository whose `git`
 runs into the observation's bound delays that monitor for the bound, and the observation backs off afterwards. The

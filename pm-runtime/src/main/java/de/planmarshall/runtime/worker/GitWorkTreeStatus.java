@@ -52,17 +52,13 @@ import de.planmarshall.runtime.log.RuntimeLogMessages;
  * worker-written {@code .git/config} that makes git block on its output cannot hang the pump. A git that overruns its
  * bound is ended and the observation backs off for a while, and a take that is refused is logged once per tree. The
  * read is bounded in its output too: a larger file is identified by its size and modification time instead of its
- * bytes, and a path the JVM cannot map is marked {@value #UNREADABLE} instead of throwing out of the take.
+ * bytes, and a path the JVM cannot map is marked {@link WorkTreeDigest#UNREADABLE} instead of throwing out of the take.
  *
  * @since 0.1
  */
 final class GitWorkTreeStatus implements WorkTreeStatus {
 
     private static final CuiLogger LOGGER = new CuiLogger(GitWorkTreeStatus.class);
-    private static final String DIRECTORY = "directory";
-    private static final String UNREADABLE = "unreadable";
-    private static final String LARGE = "large:";
-    private static final String LINK = "link:";
     private static final String GIT = "git";
     private static final String CONFIG = "-c";
     private static final String FILTER = "filter.";
@@ -194,20 +190,20 @@ final class GitWorkTreeStatus implements WorkTreeStatus {
         } catch (InvalidPathException _) {
             // A path the JVM cannot map is still a path of the tree: the marker keeps it visible without throwing out
             // of the take.
-            return Optional.of(UNREADABLE);
+            return Optional.of(WorkTreeDigest.UNREADABLE);
         }
         if (!candidate.startsWith(workingDirectory)) {
             return Optional.empty();
         }
         if (Files.isSymbolicLink(candidate)) {
             try {
-                return Optional.of(LINK + Files.readSymbolicLink(candidate));
+                return Optional.of(WorkTreeDigest.LINK + Files.readSymbolicLink(candidate));
             } catch (IOException _) {
-                return Optional.of(UNREADABLE);
+                return Optional.of(WorkTreeDigest.UNREADABLE);
             }
         }
         if (Files.isDirectory(candidate)) {
-            return Optional.of(DIRECTORY);
+            return Optional.of(WorkTreeDigest.DIRECTORY);
         }
         if (!Files.isRegularFile(candidate)) {
             return Optional.empty();
@@ -215,14 +211,14 @@ final class GitWorkTreeStatus implements WorkTreeStatus {
         try (var input = Files.newInputStream(candidate)) {
             var content = input.readNBytes(MAX_CONTENT_BYTES + 1);
             if (content.length > MAX_CONTENT_BYTES) {
-                return Optional.of(LARGE + Files.size(candidate) + ":"
+                return Optional.of(WorkTreeDigest.LARGE + Files.size(candidate) + ":"
                         + Files.getLastModifiedTime(candidate).toMillis());
             }
             return Optional.of(HexFormat.of().formatHex(digest().digest(content)));
         } catch (IOException _) {
             // A path the runtime cannot read is still a path that changed: the marker keeps it visible without
             // failing the observation of the whole tree.
-            return Optional.of(UNREADABLE);
+            return Optional.of(WorkTreeDigest.UNREADABLE);
         }
     }
 
@@ -312,7 +308,7 @@ final class GitWorkTreeStatus implements WorkTreeStatus {
             var space = line.indexOf(' ');
             var key = space < 0 ? line : line.substring(0, space);
             var value = space < 0 ? "" : line.substring(space + 1);
-            if (WORKTREE_EXTENSION.equals(key)) {
+            if (WORKTREE_EXTENSION.equalsIgnoreCase(key)) {
                 if ("true".equals(value)) {
                     dead("the repository may define drivers in a second configuration file");
                     return Optional.empty();

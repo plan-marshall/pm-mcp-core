@@ -48,9 +48,6 @@ public final class OffTrackDetector {
 
     private static final String PM_BUILD = "pm_build";
 
-    /** The ledger's wire value of a working-tree digest a failed git invocation left unmeasured. */
-    private static final String UNAVAILABLE = "unavailable";
-
     /**
      * @param attempt       the attempt of the task
      * @param entries       the task's activity journal
@@ -208,7 +205,7 @@ public final class OffTrackDetector {
      * @return whether the two digests are the same measured digest
      */
     static boolean sameDigest(String first, String second) {
-        if (UNAVAILABLE.equals(first) || UNAVAILABLE.equals(second)) {
+        if (!ChangeLedgerRecord.isMeasuredDigest(first) || !ChangeLedgerRecord.isMeasuredDigest(second)) {
             return false;
         }
         return first.equals(second);

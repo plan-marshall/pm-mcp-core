@@ -239,12 +239,19 @@ class OffTrackDetectorTest {
         var mixed = List.of(build("1".repeat(64), ChangeLedgerRecord.Outcome.FAILED, null, one),
                 unavailableBuild(one),
                 build("2".repeat(64), ChangeLedgerRecord.Outcome.FAILED, null, one));
+        var other = "src/B.java#testB";
+        // A, B, A: the latest build's signature is A, the build before it is B, so only the latest continues the run.
+        var alternating = List.of(build("1".repeat(64), ChangeLedgerRecord.Outcome.FAILED, null, one),
+                build("2".repeat(64), ChangeLedgerRecord.Outcome.FAILED, null, other),
+                build("3".repeat(64), ChangeLedgerRecord.Outcome.FAILED, null, one));
 
         assertAll(
                 () -> assertEquals(3.0, OffTrackDetector.failingAgain(unavailable),
                         "three unavailable digests are three digests"),
                 () -> assertEquals(3.0, OffTrackDetector.failingAgain(mixed),
                         "an unavailable digest differs from a real one"),
+                () -> assertEquals(1.0, OffTrackDetector.failingAgain(alternating),
+                        "the other signature between two A rows stops the count"),
                 () -> assertFalse(OffTrackDetector.sameDigest("unavailable", "unavailable"),
                         "an unavailable digest never equals another"),
                 () -> assertFalse(OffTrackDetector.sameDigest("unavailable", "1".repeat(64)),
