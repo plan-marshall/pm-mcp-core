@@ -4,7 +4,7 @@
 
 ## START HERE
 
-**Resume anchor**: Twenty-third pass, cleanup/re-ground done (2026-12-05): the nine staged specs carry fresh non-stale verdicts at 4e0ee0cfb, no row blocks prep-ready, Depends-on bullets readable for 8 of 9. EMITTABLE once the overlap prompts are answered (2 free slots of 5; running 149, 265, 267): 125 (9 shared files), 148 (7), 198 (16), 259 (5), 260 (9), 266 (3, overlaps 265 on WorkflowEngine.java). Blocked: 141 and 203 on PLAN-V2-125 at staged; 78 indeterminate (PLAN-96 and PLAN-43 have no row, PLAN-V2-77 parked). Read the Re-ground record at the end of 78, 125, 141, 148, 198 and 259 before the outline; 148 first re-reads its startWorker premise. NEXT: next/emit (ask the overlap prompt per candidate), analyze 149, 265 and 267 as they land. handle-open: no operator question open. Ledger committed, not landed.
+**Resume anchor**: Twenty-third pass, emit (2026-12-05): EMITTED PLAN-V2-125 (runbook lane), row still staged until the operator confirms the start; 1 of 2 free slots used, the other left free on purpose (125 and 259 share 13 test files). Running: 149, 265, 267. Held back by the operator: 148 (7 files with 149), 198 (16 with 149); 259 waits behind 125; 260 and 266 unasked (266 overlaps 265 on WorkflowEngine.java). Blocked: 141 and 203 on 125; 78 indeterminate. NEXT: operator launches 125 and confirms the running transition; analyze 149, 265, 267 as they land; then re-run next for 259, 260, 266, 148, 198. Ledger landed before the emit.
 **Phase**: orchestrating
 **Archived**: 219 rows in queue/archive/, 219 files in plans/archive/ and 1 charters in workstreams/archive/
 **Running**:
