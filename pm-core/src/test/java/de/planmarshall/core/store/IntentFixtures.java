@@ -55,17 +55,17 @@ final class IntentFixtures {
                         criterion("AC-2", CriterionKind.UNCHANGED, VerifiedBy.TEST)),
                 null,
                 null,
-                List.of(new NonGoal("NG-1", Generators.letterStrings(5, 40).next())),
+                List.of(new NonGoal("NG-1", CoreGenerators.punctuatedTexts(5, 40).next())),
                 List.of(new Constraint("CN-1", CoreGenerators.punctuatedTexts(10, 60).next(),
                         ConstraintSource.OPERATOR, null)),
-                List.of(new Decision("DC-1", Generators.letterStrings(10, 60).next(), options(), Decider.ROLE, null,
-                        null, null)),
-                List.of(new Assumption("AN-1", Generators.letterStrings(5, 40).next(), AssumptionStatus.VERIFIED,
-                        false, null)),
+                List.of(new Decision("DC-1", CoreGenerators.punctuatedTexts(10, 60).next(), options(), Decider.ROLE,
+                        null, null, null)),
+                List.of(new Assumption("AN-1", CoreGenerators.punctuatedTexts(5, 40).next(),
+                        AssumptionStatus.VERIFIED, false, null)),
                 List.of(),
                 List.of(),
                 List.of(new SourceClaim("The operator wants the intent visible", "goal", null),
-                        new SourceClaim(Generators.letterStrings(10, 60).next(), "CN-1", null)));
+                        new SourceClaim(CoreGenerators.punctuatedTexts(10, 60).next(), "CN-1", null)));
     }
 
     private static List<String> options() {

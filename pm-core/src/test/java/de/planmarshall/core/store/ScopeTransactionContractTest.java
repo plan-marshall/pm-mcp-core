@@ -20,8 +20,13 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.cuioss.test.valueobjects.junit5.contracts.ShouldHandleObjectContracts;
 import java.io.Serializable;
 import java.util.Arrays;
+import java.util.function.Function;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * The value-object contract of a target a scope transaction collects before its commit:
@@ -64,34 +69,42 @@ class ScopeTransactionContractTest implements ShouldHandleObjectContracts<ScopeT
                 "A pending target is an in-memory value, not serialized");
     }
 
-    @Test
-    @DisplayName("a target differs when its path, mode, content or absence flag differs")
-    void shouldDistinguishEveryComponent() {
+    static Stream<Arguments> componentChanges() {
+        Function<ScopeTransaction.PendingTarget, ScopeTransaction.PendingTarget> otherPath =
+                target -> new ScopeTransaction.PendingTarget(target.path() + "x", target.mode(),
+                        target.content().clone(), target.mustBeAbsent());
+        Function<ScopeTransaction.PendingTarget, ScopeTransaction.PendingTarget> otherMode =
+                target -> new ScopeTransaction.PendingTarget(target.path(),
+                        Arrays.stream(TransactionJournal.Mode.values())
+                                .filter(mode -> mode != target.mode())
+                                .findFirst()
+                                .orElseThrow(),
+                        target.content().clone(), target.mustBeAbsent());
+        Function<ScopeTransaction.PendingTarget, ScopeTransaction.PendingTarget> otherContent = target -> {
+            var changed = target.content().clone();
+            if (changed.length == 0) {
+                changed = new byte[]{1};
+            } else {
+                changed[0] ^= 0x01;
+            }
+            return new ScopeTransaction.PendingTarget(target.path(), target.mode(), changed, target.mustBeAbsent());
+        };
+        Function<ScopeTransaction.PendingTarget, ScopeTransaction.PendingTarget> otherAbsence =
+                target -> new ScopeTransaction.PendingTarget(target.path(), target.mode(),
+                        target.content().clone(), !target.mustBeAbsent());
+        return Stream.of(Arguments.of("path", otherPath), Arguments.of("mode", otherMode),
+                Arguments.of("content", otherContent), Arguments.of("absence flag", otherAbsence));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("componentChanges")
+    @DisplayName("a target differs when one component differs")
+    void shouldDistinguishOneComponent(String component,
+            Function<ScopeTransaction.PendingTarget, ScopeTransaction.PendingTarget> change) {
         var target = getUnderTest();
-        var otherMode = Arrays.stream(TransactionJournal.Mode.values())
-                .filter(mode -> mode != target.mode())
-                .findFirst()
-                .orElseThrow();
-        var changedContent = target.content().clone();
-        if (changedContent.length == 0) {
-            changedContent = new byte[]{1};
-        } else {
-            changedContent[0] ^= 0x01;
-        }
 
-        var otherPath = new ScopeTransaction.PendingTarget(target.path() + "x", target.mode(),
-                target.content().clone(), target.mustBeAbsent());
-        var otherModeTarget = new ScopeTransaction.PendingTarget(target.path(), otherMode,
-                target.content().clone(), target.mustBeAbsent());
-        var otherContent = new ScopeTransaction.PendingTarget(target.path(), target.mode(), changedContent,
-                target.mustBeAbsent());
-        var otherAbsence = new ScopeTransaction.PendingTarget(target.path(), target.mode(), target.content().clone(),
-                !target.mustBeAbsent());
+        var changed = change.apply(target);
 
-        assertAll(
-                () -> assertNotEquals(target, otherPath, "a different path should not be equal"),
-                () -> assertNotEquals(target, otherModeTarget, "a different mode should not be equal"),
-                () -> assertNotEquals(target, otherContent, "different content should not be equal"),
-                () -> assertNotEquals(target, otherAbsence, "a different absence flag should not be equal"));
+        assertNotEquals(target, changed, "a different " + component + " should not be equal");
     }
 }

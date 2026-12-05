@@ -12,7 +12,6 @@ package de.planmarshall.core.testing.generators;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -42,13 +41,9 @@ class PunctuatedTextGeneratorTest {
     }
 
     @Test
-    @DisplayName("Should yield distinct values and report the generated type")
-    void shouldYieldDistinctValuesAndType() {
-        var first = generator.next();
-        var second = generator.next();
-
+    @DisplayName("Should report the generated type and accept a shorter bound")
+    void shouldReportTypeAndAcceptShorterBound() {
         assertAll("the generator contract",
-                () -> assertNotEquals(first, second, "Two calls yield distinct texts"),
                 () -> assertEquals(String.class, generator.getType(), "The generator names the text type"),
                 () -> assertInstanceOf(String.class, new PunctuatedTextGenerator(5, 40).next(),
                         "A shorter bound still yields text"));

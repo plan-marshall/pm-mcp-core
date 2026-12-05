@@ -46,10 +46,11 @@ class LoadedProfileContractTest implements ShouldHandleObjectContracts<LoadedPro
         var key = Generators.letterStrings(1, 8).next();
         var value = Generators.letterStrings(1, 20).next();
         var document = JsonNode.object(Map.of(key, JsonNode.string(value)));
+        var equalDocument = JsonNode.object(Map.of(key, JsonNode.string(value)));
         var bytes = Generators.letterStrings(1, 40).next().getBytes(UTF_8);
         var first = new LoadedProfile(harnessId, ProfileSetKind.MACHINE, document, bytes.clone(),
                 LoadedProfile.State.VERIFIED, null);
-        var second = new LoadedProfile(harnessId, ProfileSetKind.MACHINE, document, bytes.clone(),
+        var second = new LoadedProfile(harnessId, ProfileSetKind.MACHINE, equalDocument, bytes.clone(),
                 LoadedProfile.State.VERIFIED, null);
         var changed = bytes.clone();
         changed[0] ^= 0x01;

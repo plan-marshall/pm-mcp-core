@@ -37,18 +37,21 @@ class JsonNodeContractTest implements ShouldHandleObjectContracts<JsonNode> {
     }
 
     @Test
-    @DisplayName("two trees carrying equal members and values are equal and hash alike, a changed value is not")
+    @DisplayName("two trees carrying equal members and values are equal and hash alike, a changed value or member is not")
     void shouldCompareTreesByValue() {
         var key = Generators.letterStrings(1, 8).next();
         var value = Generators.letterStrings(1, 20).next();
         var first = JsonNode.object(Map.of(key, JsonNode.string(value)));
         var second = JsonNode.object(Map.of(key, JsonNode.string(value)));
+        // The changed value and the changed member name must differ from the generated ones, which is the contract.
         var different = JsonNode.object(Map.of(key, JsonNode.string(value + "x")));
+        var differentMember = JsonNode.object(Map.of(key + "y", JsonNode.string(value)));
 
         assertAll(
                 () -> assertEquals(first, second, "equal tree content should be equal"),
                 () -> assertEquals(first.hashCode(), second.hashCode(), "equal trees should hash alike"),
-                () -> assertNotEquals(first, different, "a changed value should not be equal"));
+                () -> assertNotEquals(first, different, "a changed value should not be equal"),
+                () -> assertNotEquals(first, differentMember, "a changed member name should not be equal"));
     }
 
     /**
