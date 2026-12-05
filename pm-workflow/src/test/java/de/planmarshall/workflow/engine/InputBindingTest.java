@@ -39,7 +39,6 @@ import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.WorkflowStatus;
@@ -47,6 +46,7 @@ import de.planmarshall.core.store.WorkflowStatus.BoundArg;
 import de.planmarshall.workflow.ast.InputType;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
 import de.planmarshall.workflow.plan.InstanceUnits;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 import de.planmarshall.workflow.verify.ConfigKeyRegistry;
 import de.planmarshall.workflow.verify.ConfigKeyRegistry.ConfigKey;
 import de.planmarshall.workflow.verify.WorkflowCatalog;
@@ -624,7 +624,7 @@ class InputBindingTest {
     }
 
     private static String generatedMessage() {
-        return COMMIT_TYPE + Generators.letterStrings(1, 40).next();
+        return COMMIT_TYPE + WorkflowGenerators.identifiers(1, 40).next();
     }
 
     private static EngineEvent.TasksSettled submitted(String parameter, String value) {

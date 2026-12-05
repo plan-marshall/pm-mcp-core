@@ -41,7 +41,6 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -64,10 +63,12 @@ import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusCodec;
 import de.planmarshall.core.store.WorkflowStatusStore;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.engine.ReasonFixtures.CheckOutcome;
 import de.planmarshall.workflow.engine.ReasonFixtures.CheckReason;
 import de.planmarshall.workflow.engine.ReasonFixtures.ForeignReason;
 import de.planmarshall.workflow.engine.ReasonFixtures.SwitchOutcome;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * The engine's use of the reason of a primitive's result (PM-IMPL-5, § Outcomes and Reasons of the primitive
@@ -106,12 +107,7 @@ class ReasonConditionTest {
 
     /** @return a generated fact name that is none of the three names the engine writes first */
     private static String factName() {
-        return "fact_" + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
-    }
-
-    /** @return a generated fact value of plain letters, short enough to stay uncut */
-    private static String factValue() {
-        return Generators.letterStrings(1, 40).next();
+        return "fact_" + CoreGenerators.lowerCaseWords(3, 12).next();
     }
 
     /** @return the status of the fixture plan at the state, in the execute phase */
@@ -131,7 +127,7 @@ class ReasonConditionTest {
         @Test
         @DisplayName("takes the transition of its outcome with the same status as an outcome without a reason")
         void routesLikeAnOutcomeWithoutReason() {
-            var facts = Map.<String, Object>of(factName(), factValue());
+            var facts = Map.<String, Object>of(factName(), WorkflowGenerators.identifiers(1, 40).next());
             fixtures.check.then(CheckOutcome.FAILED, CheckReason.TESTS_RED, facts)
                     .then(CheckOutcome.CANCELLED, null, facts);
             var engine = fixtures.engine(ReasonFixtures.autoUnit());
@@ -156,7 +152,7 @@ class ReasonConditionTest {
         @DisplayName("raises the condition with the wire names first and the result facts after them")
         void raisesTheCondition() {
             var name = factName();
-            var value = factValue();
+            var value = WorkflowGenerators.identifiers(1, 40).next();
             fixtures.check.then(CheckOutcome.FAILED, CheckReason.OUTSIDE_FOOTPRINT, Map.of(name, value));
             var engine = fixtures.engine(ReasonFixtures.autoUnit());
             var before = at(CHECK_STATE);
@@ -182,7 +178,7 @@ class ReasonConditionTest {
         @Test
         @DisplayName("drops a result fact named like one of the three wire-name facts")
         void dropsAShadowingFact() {
-            var shadow = factValue();
+            var shadow = WorkflowGenerators.identifiers(1, 40).next();
             fixtures.check.then(CheckOutcome.FAILED, CheckReason.OUTSIDE_FOOTPRINT, Map.of("reason", shadow));
             var engine = fixtures.engine(ReasonFixtures.autoUnit());
 
@@ -196,10 +192,10 @@ class ReasonConditionTest {
         @Test
         @DisplayName("binds no job of a result that carries a spawned job")
         void bindsNoSpawnedJob() {
-            var jobId = "job-" + Generators.letterStrings(4, 12).next();
+            var jobId = "job-" + WorkflowGenerators.identifiers(4, 12).next();
             fixtures.check.then(PrimitiveResult.<CheckOutcome>builder().outcome(CheckOutcome.FAILED)
                     .reason(CheckReason.OUTSIDE_FOOTPRINT).spawnedJobId(jobId)
-                    .updatedFacts(Map.of(factName(), factValue())).build());
+                    .updatedFacts(Map.of(factName(), WorkflowGenerators.identifiers(1, 40).next())).build());
             var engine = fixtures.engine(ReasonFixtures.autoUnit());
 
             var step = engine.advance(at(CHECK_STATE));
@@ -216,7 +212,7 @@ class ReasonConditionTest {
         @Test
         @DisplayName("writes the entered line of the state and no left line")
         void writesNoLeftLine() throws Exception {
-            fixtures.check.then(CheckOutcome.FAILED, CheckReason.OUTSIDE_FOOTPRINT, Map.of(factName(), factValue()));
+            fixtures.check.then(CheckOutcome.FAILED, CheckReason.OUTSIDE_FOOTPRINT, Map.of(factName(), WorkflowGenerators.identifiers(1, 40).next()));
             var engine = fixtures.engine(ReasonFixtures.autoUnit());
             var scope = JournalScope.plan(base, "pm-mcp-core", PLAN_ID);
             Files.createDirectories(scope.journalFile().getParent());
@@ -241,7 +237,7 @@ class ReasonConditionTest {
         @Test
         @DisplayName("returns the raised condition unchanged on a second advance without running the primitive")
         void secondAdvanceReturnsTheCondition() {
-            fixtures.check.then(CheckOutcome.FAILED, CheckReason.OUTSIDE_FOOTPRINT, Map.of(factName(), factValue()));
+            fixtures.check.then(CheckOutcome.FAILED, CheckReason.OUTSIDE_FOOTPRINT, Map.of(factName(), WorkflowGenerators.identifiers(1, 40).next()));
             var engine = fixtures.engine(ReasonFixtures.autoUnit());
             var raised = engine.advance(at(CHECK_STATE)).status();
 
@@ -255,7 +251,7 @@ class ReasonConditionTest {
         @Test
         @DisplayName("runs the primitive again once the condition was cleared")
         void clearedConditionRunsAgain() {
-            fixtures.check.then(CheckOutcome.FAILED, CheckReason.OUTSIDE_FOOTPRINT, Map.of(factName(), factValue()));
+            fixtures.check.then(CheckOutcome.FAILED, CheckReason.OUTSIDE_FOOTPRINT, Map.of(factName(), WorkflowGenerators.identifiers(1, 40).next()));
             var engine = fixtures.engine(ReasonFixtures.autoUnit());
             var raised = engine.advance(at(CHECK_STATE)).status();
 
@@ -274,7 +270,7 @@ class ReasonConditionTest {
         @Test
         @DisplayName("inside a sub-workflow frame the scope stays in the callee")
         void insideASubWorkflowFrame() {
-            fixtures.check.then(CheckOutcome.FAILED, CheckReason.OUTSIDE_FOOTPRINT, Map.of(factName(), factValue()));
+            fixtures.check.then(CheckOutcome.FAILED, CheckReason.OUTSIDE_FOOTPRINT, Map.of(factName(), WorkflowGenerators.identifiers(1, 40).next()));
             var engine = fixtures.engine(ReasonFixtures.callingUnit(), ReasonFixtures.subUnit());
 
             var step = engine.advance(at(INVOKE_STATE));
@@ -293,7 +289,7 @@ class ReasonConditionTest {
             var engine = fixtures.engine(ReasonFixtures.compositeUnit());
             var resting = engine.advance(at(WAIT_STATE)).status();
             fixtures.waiting.then(CheckOutcome.FAILED, CheckReason.OUTSIDE_FOOTPRINT,
-                    Map.of(factName(), factValue()));
+                    Map.of(factName(), WorkflowGenerators.identifiers(1, 40).next()));
 
             var step = engine.advance(resting, new EngineEvent.TimeElapsed(T0.plusSeconds(
                     Generators.integers(1, 120).next())));
@@ -311,8 +307,8 @@ class ReasonConditionTest {
         @Test
         @DisplayName("from an operator link the condition is raised and the fills slot is not written")
         void fromAnOperatorLink() {
-            var note = "fix(engine): " + Generators.letterStrings(1, 40).next();
-            fixtures.answer.then(CheckOutcome.FAILED, CheckReason.OUTSIDE_FOOTPRINT, Map.of(factName(), factValue()));
+            var note = "fix(engine): " + WorkflowGenerators.identifiers(1, 40).next();
+            fixtures.answer.then(CheckOutcome.FAILED, CheckReason.OUTSIDE_FOOTPRINT, Map.of(factName(), WorkflowGenerators.identifiers(1, 40).next()));
             var engine = fixtures.engine(ReasonFixtures.operatorUnit());
             var atLink = engine.start(JournalScopeType.PLAN, PLAN_ID).status();
 
@@ -346,7 +342,7 @@ class ReasonConditionTest {
             var elements = new ArrayList<String>();
             var size = Generators.integers(MAX_FACT_ELEMENTS + 1, MAX_FACT_ELEMENTS + 30).next();
             for (var index = 0; index < size; index++) {
-                elements.add(Generators.letterStrings(1, 3).next());
+                elements.add(WorkflowGenerators.identifiers(1, 3).next());
             }
 
             var facts = raisedFacts(Map.of(name, elements));
@@ -359,7 +355,7 @@ class ReasonConditionTest {
         @DisplayName("a collection of 50 elements or fewer is joined whole")
         void joinsAShortCollection() {
             var name = factName();
-            var elements = List.of(factValue(), factValue(), factValue());
+            var elements = List.of(WorkflowGenerators.identifiers(1, 40).next(), WorkflowGenerators.identifiers(1, 40).next(), WorkflowGenerators.identifiers(1, 40).next());
 
             var facts = raisedFacts(Map.of(name, elements));
 
@@ -370,7 +366,7 @@ class ReasonConditionTest {
         @DisplayName("a 300-character text is cut to 256 characters ending in the marker")
         void cutsALongText() {
             var name = factName();
-            var text = Generators.letterStrings(300, 300).next();
+            var text = WorkflowGenerators.identifiers(300, 300).next();
 
             var facts = raisedFacts(Map.of(name, text));
 
@@ -384,10 +380,10 @@ class ReasonConditionTest {
         @DisplayName("a text whose cut falls inside a surrogate pair is cut before the pair")
         void cutsBeforeASurrogatePair() {
             var name = factName();
-            var head = Generators.letterStrings(MAX_FACT_LENGTH - 2, MAX_FACT_LENGTH - 2).next();
+            var head = WorkflowGenerators.identifiers(MAX_FACT_LENGTH - 2, MAX_FACT_LENGTH - 2).next();
             var pair = new String(Character.toChars(Generators.integers(Character.MIN_SUPPLEMENTARY_CODE_POINT,
                     Character.MAX_CODE_POINT).next()));
-            var text = head + pair + Generators.letterStrings(10, 40).next();
+            var text = head + pair + WorkflowGenerators.identifiers(10, 40).next();
 
             var facts = raisedFacts(Map.of(name, text));
 
@@ -424,7 +420,7 @@ class ReasonConditionTest {
         @Test
         @DisplayName("stays out of the result record the caller's result guard reads")
         void staysOutOfTheResultRecord() {
-            fixtures.check.then(CheckOutcome.FAILED, CheckReason.TESTS_RED, Map.of(factName(), factValue()));
+            fixtures.check.then(CheckOutcome.FAILED, CheckReason.TESTS_RED, Map.of(factName(), WorkflowGenerators.identifiers(1, 40).next()));
             var engine = fixtures.engine(ReasonFixtures.routingUnit(), ReasonFixtures.routedSubUnit());
 
             var step = engine.advance(at(ROUTE_STATE));
@@ -438,7 +434,7 @@ class ReasonConditionTest {
         @Test
         @DisplayName("leaves the result facts in the record, so a fact named reason is read by the guard")
         void keepsTheResultFacts() {
-            fixtures.check.then(CheckOutcome.FAILED, CheckReason.TESTS_RED, Map.of("reason", factValue()));
+            fixtures.check.then(CheckOutcome.FAILED, CheckReason.TESTS_RED, Map.of("reason", WorkflowGenerators.identifiers(1, 40).next()));
             var engine = fixtures.engine(ReasonFixtures.routingUnit(), ReasonFixtures.routedSubUnit());
 
             var step = engine.advance(at(ROUTE_STATE));

@@ -36,7 +36,6 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.workflow.ast.GuardExpr;
 import de.planmarshall.workflow.ast.GuardSpec;
@@ -54,6 +53,7 @@ import de.planmarshall.workflow.ast.UnitOrigin;
 import de.planmarshall.workflow.ast.UnitType;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
 import de.planmarshall.workflow.ast.WorkflowScope;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -314,8 +314,8 @@ class WorkflowPrinterTest {
 
     /** A workspace unit whose only state rests on the given links. */
     private static WorkflowDefinition unitWithLinks(LinkSpec... links) {
-        var frontmatter = new UnitFrontmatter(Generators.letterStrings(3, 20).next(),
-                Generators.letterStrings(1, 40).next(), UnitType.SYSTEM,
+        var frontmatter = new UnitFrontmatter(WorkflowGenerators.identifiers(3, 20).next(),
+                WorkflowGenerators.identifiers(1, 40).next(), UnitType.SYSTEM,
                 "workflow.default", List.of(), List.of(), FIXTURE_DATE, "0.1.0", "plan-marshall", null, NOWHERE);
         return unitWith(frontmatter, links);
     }
@@ -518,7 +518,7 @@ class WorkflowPrinterTest {
         @DisplayName("quotes every value the reader's isPlain refuses and reads it back unchanged, so the printer "
                 + "never emits a value the reader refuses")
         void quotesEveryValuePlainRefuses(String value) {
-            var frontmatter = new UnitFrontmatter(Generators.letterStrings(3, 20).next(), value, UnitType.SYSTEM,
+            var frontmatter = new UnitFrontmatter(WorkflowGenerators.identifiers(3, 20).next(), value, UnitType.SYSTEM,
                     "workflow.default", List.of(),
                     List.of(), FIXTURE_DATE, "0.1.0", "plan-marshall", null, NOWHERE);
             var definition = unitWith(frontmatter, link(LinkRelation.NEXT, LinkForm.NOOP, null));

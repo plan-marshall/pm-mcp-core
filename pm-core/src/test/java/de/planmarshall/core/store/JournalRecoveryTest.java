@@ -21,7 +21,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.cuioss.test.juli.LogAsserts;
 import de.cuioss.test.juli.TestLogLevel;
@@ -39,7 +38,6 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -66,6 +64,7 @@ import de.planmarshall.core.store.JournalRecovery.NothingToRecover;
 import de.planmarshall.core.store.JournalRecovery.Outcome;
 import de.planmarshall.core.store.JournalRecovery.RolledForward;
 import de.planmarshall.core.store.ScopeTransaction.Step;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The roll-forward recovery of a scope (PM-IMPL-7): a commit stopped at any step boundary is completed by the next
@@ -120,8 +119,8 @@ class JournalRecoveryTest {
      */
     @BeforeEach
     void createConsistentScope() throws IOException {
-        project = "project-" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
-        plan = "plan-" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+        project = "project-" + CoreGenerators.lowerCaseWords(3, 10).next();
+        plan = "plan-" + CoreGenerators.lowerCaseWords(3, 10).next();
         scope = JournalScope.plan(base, project, plan);
         Files.createDirectories(scope.journalFile().getParent());
         Files.createDirectories(scope.resolve(WORK_LOG).getParent());
@@ -715,7 +714,7 @@ class JournalRecoveryTest {
             var ownStaged = workspace.resolve("workspace/state.json.tmp." + id);
             var pendingStaged = workspace.resolve("pending/queue.jsonl.append." + id);
             var planStaged = store(STATUS + ".tmp." + id);
-            var anotherPlan = "other-" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+            var anotherPlan = "other-" + CoreGenerators.lowerCaseWords(3, 10).next();
             var otherPlanStaged = JournalScope.plan(base, project, anotherPlan).resolve(STATUS + ".tmp." + id);
             for (var file : List.of(ownStaged, pendingStaged, planStaged, otherPlanStaged)) {
                 Files.createDirectories(file.getParent());
@@ -841,7 +840,7 @@ class JournalRecoveryTest {
                 write.replace(STATUS, bytes(NEW_STATUS));
                 recordId = write.recordId().value();
                 write.owe(AuditEvent.crossScopeReconciled(
-                        Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT), STATUS, recordId));
+                        CoreGenerators.lowerCaseWords(3, 8).next(), STATUS, recordId));
                 write.commit();
                 journal = TransactionJournal.read(scope.journalFile(), Files.readAllBytes(scope.journalFile()));
             }

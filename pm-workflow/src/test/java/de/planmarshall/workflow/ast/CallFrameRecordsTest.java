@@ -18,11 +18,11 @@ import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.id.CommandId;
 import de.planmarshall.core.id.CorrelationId;
 import de.planmarshall.core.store.WorkflowStatus;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * Proves that the builder of {@link CallFrame} builds the value its canonical constructor builds. Every value is
@@ -35,13 +35,13 @@ class CallFrameRecordsTest {
     @Test
     @DisplayName("the builder builds the call frame the constructor builds")
     void callFrameBuilderEqualsConstructor() {
-        var callerWorkflowId = Generators.letterStrings(1, 20).next();
-        var callerStateId = Generators.letterStrings(1, 20).next();
-        var subWorkflowId = Generators.letterStrings(1, 20).next();
-        var entry = Generators.letterStrings(1, 20).next();
-        var boundArgs = Map.<String, CallValue>of(Generators.letterStrings(1, 20).next(),
-                new CallValue.EnumValue(Generators.letterStrings(1, 20).next()));
-        var pushedAt = Generators.letterStrings(1, 20).next();
+        var callerWorkflowId = WorkflowGenerators.identifiers(1, 20).next();
+        var callerStateId = WorkflowGenerators.identifiers(1, 20).next();
+        var subWorkflowId = WorkflowGenerators.identifiers(1, 20).next();
+        var entry = WorkflowGenerators.identifiers(1, 20).next();
+        var boundArgs = Map.<String, CallValue>of(WorkflowGenerators.identifiers(1, 20).next(),
+                new CallValue.EnumValue(WorkflowGenerators.identifiers(1, 20).next()));
+        var pushedAt = WorkflowGenerators.identifiers(1, 20).next();
         var commandId = CommandId.random();
         var correlationId = CorrelationId.random();
 

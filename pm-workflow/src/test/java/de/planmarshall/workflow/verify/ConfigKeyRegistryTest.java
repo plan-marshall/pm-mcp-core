@@ -15,16 +15,16 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.ast.InputType;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * The registry of the closed configuration: its map key and the key of the value it holds are one, so {@code find} and
@@ -36,7 +36,7 @@ class ConfigKeyRegistryTest {
 
     /** @return a dotted configuration key whose segments are generated, as the registry stores arbitrary keys */
     private static String key() {
-        return "project." + Generators.letterStrings(1, 8).next().toLowerCase(Locale.ROOT);
+        return "project." + CoreGenerators.lowerCaseWords(1, 8).next();
     }
 
     @Test

@@ -56,7 +56,7 @@ class AstNodeModelTest {
 
     /** @return a generated text that is unique within this class, for values a map or a list must keep apart */
     private static String text() {
-        return Generators.letterStrings(3, 8).next() + "-" + UNIQUE.incrementAndGet();
+        return WorkflowGenerators.identifiers(3, 8).next() + "-" + UNIQUE.incrementAndGet();
     }
 
     /**
@@ -97,37 +97,37 @@ class AstNodeModelTest {
         @Test
         @DisplayName("every list component of the records is copied")
         void everyListIsCopied() {
-            var value = Generators.letterStrings(1, 8).next();
+            var value = WorkflowGenerators.identifiers(1, 8).next();
             var strings = new ArrayList<>(List.of(value));
             var transitions = new ArrayList<>(List.of(transition(
-                    Generators.letterStrings(1, 8).next(), Generators.letterStrings(1, 8).next())));
+                    WorkflowGenerators.identifiers(1, 8).next(), WorkflowGenerators.identifiers(1, 8).next())));
             var links = new ArrayList<LinkSpec>();
             var completions = new ArrayList<>(List.of(new StepCompletion(
-                    Generators.letterStrings(1, 8).next(), StepCompletionStatus.DONE, LOCATION)));
+                    WorkflowGenerators.identifiers(1, 8).next(), StepCompletionStatus.DONE, LOCATION)));
             var params = new ArrayList<ParamSpec>();
 
             var enumList = new CallValue.EnumList(strings);
             var quorum = new DecisionDeclaration.Quorum(strings, Generators.integers(1, 100).next(), LOCATION);
             var guard = new GuardSpec(new GuardExpr.InWorktree(), strings);
             var interactive = new StateBehavior.InteractiveLinks(links);
-            var auto = new StateBehavior.AutoStep(Generators.letterStrings(1, 8).next(), transitions);
-            var job = new StateBehavior.JobStep(Generators.letterStrings(1, 8).next(), true, transitions);
-            var modelJob = new StateBehavior.ModelJob(Generators.letterStrings(1, 8).next(),
-                    Generators.letterStrings(1, 8).next(), null, null,
+            var auto = new StateBehavior.AutoStep(WorkflowGenerators.identifiers(1, 8).next(), transitions);
+            var job = new StateBehavior.JobStep(WorkflowGenerators.identifiers(1, 8).next(), true, transitions);
+            var modelJob = new StateBehavior.ModelJob(WorkflowGenerators.identifiers(1, 8).next(),
+                    WorkflowGenerators.identifiers(1, 8).next(), null, null,
                     StateBehavior.AskForm.NONE, strings, transitions);
-            var question = new StateBehavior.QuestionWait(Generators.letterStrings(1, 8).next(), transitions);
-            var outcome = new OutcomeTransition(Generators.letterStrings(1, 8).next(),
-                    Generators.letterStrings(1, 8).next(), null, completions, LOCATION);
-            var link = new LinkSpec(LinkRelation.NEXT, Generators.letterStrings(1, 8).next(), LinkForm.NOOP, params,
-                    null, new LinkAction.ExecutePrimitive(Generators.letterStrings(1, 8).next()),
+            var question = new StateBehavior.QuestionWait(WorkflowGenerators.identifiers(1, 8).next(), transitions);
+            var outcome = new OutcomeTransition(WorkflowGenerators.identifiers(1, 8).next(),
+                    WorkflowGenerators.identifiers(1, 8).next(), null, completions, LOCATION);
+            var link = new LinkSpec(LinkRelation.NEXT, WorkflowGenerators.identifiers(1, 8).next(), LinkForm.NOOP, params,
+                    null, new LinkAction.ExecutePrimitive(WorkflowGenerators.identifiers(1, 8).next()),
                     transitions, LOCATION);
 
-            strings.add(Generators.letterStrings(1, 8).next());
-            transitions.add(transition(Generators.letterStrings(1, 8).next(),
-                    Generators.letterStrings(1, 8).next()));
+            strings.add(WorkflowGenerators.identifiers(1, 8).next());
+            transitions.add(transition(WorkflowGenerators.identifiers(1, 8).next(),
+                    WorkflowGenerators.identifiers(1, 8).next()));
             links.add(link);
             completions.clear();
-            params.add(new ParamSpec(Generators.letterStrings(1, 8).next(),
+            params.add(new ParamSpec(WorkflowGenerators.identifiers(1, 8).next(),
                     new ParamType.Int(null, null), false, LOCATION));
 
             assertAll(
@@ -148,16 +148,16 @@ class AstNodeModelTest {
         @Test
         @DisplayName("the unit lists of the instance inputs are copied and cannot be changed through the accessor")
         void instanceInputsAreCopied() {
-            var unit = new InstanceInputs.UnitRef(Generators.letterStrings(1, 8).next(), null,
-                    Generators.letterStrings(1, 8).next(), "default");
+            var unit = new InstanceInputs.UnitRef(WorkflowGenerators.identifiers(1, 8).next(), null,
+                    WorkflowGenerators.identifiers(1, 8).next(), "default");
             var templates = new ArrayList<>(List.of(unit));
             var subUnits = new ArrayList<InstanceInputs.UnitRef>();
-            var inputs = new InstanceInputs(Generators.letterStrings(1, 8).next(), templates, subUnits,
-                    new InstanceInputs.CompositionRules(Generators.letterStrings(1, 8).next(),
-                            Generators.letterStrings(1, 8).next()),
-                    Generators.letterStrings(1, 8).next(), null, null);
+            var inputs = new InstanceInputs(WorkflowGenerators.identifiers(1, 8).next(), templates, subUnits,
+                    new InstanceInputs.CompositionRules(WorkflowGenerators.identifiers(1, 8).next(),
+                            WorkflowGenerators.identifiers(1, 8).next()),
+                    WorkflowGenerators.identifiers(1, 8).next(), null, null);
             // "default" is the origin wire name, "plan" the composition event and "{}" the header JSON document
-            var header = new InstanceHeader(Generators.letterStrings(1, 8).next(),
+            var header = new InstanceHeader(WorkflowGenerators.identifiers(1, 8).next(),
                     Generators.integers(1, 100_000).next(), "plan", inputs, "{}");
 
             templates.clear();
@@ -174,13 +174,13 @@ class AstNodeModelTest {
         @Test
         @DisplayName("the collections of the definition are copied")
         void definitionCollectionsAreCopied() {
-            var stateId = Generators.letterStrings(1, 8).next();
+            var stateId = WorkflowGenerators.identifiers(1, 8).next();
             var migrations = new ArrayList<StateMigration>();
             var states = new LinkedHashMap<String, StateNode>();
             states.put(stateId, terminalState(stateId));
             var definition = definition(migrations, states);
 
-            migrations.add(new StateMigration(Generators.letterStrings(1, 8).next(), stateId, LOCATION));
+            migrations.add(new StateMigration(WorkflowGenerators.identifiers(1, 8).next(), stateId, LOCATION));
             var addedStateId = text();
             states.put(addedStateId, terminalState(addedStateId));
             var copiedStates = definition.states();
@@ -199,10 +199,10 @@ class AstNodeModelTest {
         @Test
         @DisplayName("the entries and exits of the frontmatter are copied and keep their order")
         void frontmatterListsAreCopied() {
-            var review = new UnitFrontmatter.InterfaceElement(Generators.letterStrings(1, 8).next(),
-                    Generators.letterStrings(1, 40).next());
-            var repair = new UnitFrontmatter.InterfaceElement(Generators.letterStrings(1, 8).next(), null);
-            var done = new UnitFrontmatter.InterfaceElement(Generators.letterStrings(1, 8).next(), null);
+            var review = new UnitFrontmatter.InterfaceElement(WorkflowGenerators.identifiers(1, 8).next(),
+                    WorkflowGenerators.identifiers(1, 40).next());
+            var repair = new UnitFrontmatter.InterfaceElement(WorkflowGenerators.identifiers(1, 8).next(), null);
+            var done = new UnitFrontmatter.InterfaceElement(WorkflowGenerators.identifiers(1, 8).next(), null);
             var entries = new ArrayList<>(List.of(review, repair));
             var exits = new ArrayList<>(List.of(done));
             var frontmatter = frontmatter(entries, exits);
@@ -230,8 +230,8 @@ class AstNodeModelTest {
             var pushMode = new InputDecl("push_mode", new InputType.Enumeration(List.of("push", "no_push")), false,
                     null, null, null, LOCATION);
             var inputs = new ArrayList<>(List.of(pushMode));
-            var frontmatter = new UnitFrontmatter(Generators.letterStrings(3, 100).next(),
-                    Generators.letterStrings(1, 100).next(), UnitType.SUBWORKFLOW, "workflow.default", List.of(),
+            var frontmatter = new UnitFrontmatter(WorkflowGenerators.identifiers(3, 100).next(),
+                    WorkflowGenerators.identifiers(1, 100).next(), UnitType.SUBWORKFLOW, "workflow.default", List.of(),
                     List.of(), readsConfig, readsFact, inputs, List.of(), LocalDate.of(2026, 1, 15), "0.1.0", "plan-marshall",
                     null, LOCATION);
 
@@ -273,7 +273,7 @@ class AstNodeModelTest {
             bindings.put(first, new WorkflowDefinition.EntryBinding(reviewState, LOCATION));
             var definition = definition(bindings, states);
 
-            bindings.put(Generators.letterStrings(1, 8).next(),
+            bindings.put(WorkflowGenerators.identifiers(1, 8).next(),
                     new WorkflowDefinition.EntryBinding(reviewState, LOCATION));
             var copied = definition.entryBindings();
 
@@ -293,7 +293,7 @@ class AstNodeModelTest {
         @Test
         @DisplayName("a unit with a start state starts at it alone")
         void startStateAlone() {
-            var stateId = Generators.letterStrings(1, 8).next();
+            var stateId = WorkflowGenerators.identifiers(1, 8).next();
             var states = new LinkedHashMap<String, StateNode>();
             states.put(stateId, terminalState(stateId));
 
@@ -343,8 +343,8 @@ class AstNodeModelTest {
         @Test
         @DisplayName("a call-site list refuses a value that occurs twice and names it")
         void enumListRefusesDuplicate() {
-            var duplicate = Generators.letterStrings(1, 8).next();
-            var other = Generators.letterStrings(1, 8).next();
+            var duplicate = WorkflowGenerators.identifiers(1, 8).next();
+            var other = WorkflowGenerators.identifiers(1, 8).next();
             var values = List.of(duplicate, other, duplicate);
 
             var thrown = assertThrows(IllegalArgumentException.class, () -> new CallValue.EnumList(values),
@@ -356,8 +356,8 @@ class AstNodeModelTest {
         @Test
         @DisplayName("an enum type refuses a value that occurs twice and names it")
         void enumOfRefusesDuplicate() {
-            var duplicate = Generators.letterStrings(1, 8).next();
-            var other = Generators.letterStrings(1, 8).next();
+            var duplicate = WorkflowGenerators.identifiers(1, 8).next();
+            var other = WorkflowGenerators.identifiers(1, 8).next();
             var values = List.of(duplicate, other, duplicate);
 
             var thrown = assertThrows(IllegalArgumentException.class, () -> new ParamType.EnumOf(values),
@@ -509,10 +509,10 @@ class AstNodeModelTest {
             bindings.put(a, new CallValue.EnumValue(text()));
             bindings.put(m, new CallValue.EnumList(List.of(text(), text())));
 
-            var call = new StateBehavior.SubWorkflowCall(Generators.letterStrings(1, 8).next(), null,
+            var call = new StateBehavior.SubWorkflowCall(WorkflowGenerators.identifiers(1, 8).next(), null,
                     bindings, List.of());
-            var frame = new CallFrame(Generators.letterStrings(1, 8).next(), Generators.letterStrings(1, 8).next(),
-                    Generators.letterStrings(1, 8).next(), entry, bindings, Map.of(), null, null,
+            var frame = new CallFrame(WorkflowGenerators.identifiers(1, 8).next(), WorkflowGenerators.identifiers(1, 8).next(),
+                    WorkflowGenerators.identifiers(1, 8).next(), entry, bindings, Map.of(), null, null,
                     "2026-01-01T00:00:00Z");
             var boundArgs = frame.boundArgs();
 
@@ -536,14 +536,14 @@ class AstNodeModelTest {
         void stateBehaviorIsClosed() {
             List<StateBehavior> behaviors = List.of(
                     new StateBehavior.InteractiveLinks(List.of()),
-                    new StateBehavior.AutoStep(Generators.letterStrings(1, 8).next(), List.of()),
-                    new StateBehavior.JobStep(Generators.letterStrings(1, 8).next(), false, List.of()),
-                    new StateBehavior.ModelJob(Generators.letterStrings(1, 8).next(), null,
-                            null, Generators.letterStrings(1, 8).next(),
+                    new StateBehavior.AutoStep(WorkflowGenerators.identifiers(1, 8).next(), List.of()),
+                    new StateBehavior.JobStep(WorkflowGenerators.identifiers(1, 8).next(), false, List.of()),
+                    new StateBehavior.ModelJob(WorkflowGenerators.identifiers(1, 8).next(), null,
+                            null, WorkflowGenerators.identifiers(1, 8).next(),
                             StateBehavior.AskForm.NONE, List.of(), List.of()),
-                    new StateBehavior.SubWorkflowCall(Generators.letterStrings(1, 8).next(),
-                            Generators.letterStrings(1, 8).next(), Map.of(), List.of()),
-                    new StateBehavior.QuestionWait(Generators.letterStrings(1, 8).next(), List.of()),
+                    new StateBehavior.SubWorkflowCall(WorkflowGenerators.identifiers(1, 8).next(),
+                            WorkflowGenerators.identifiers(1, 8).next(), Map.of(), List.of()),
+                    new StateBehavior.QuestionWait(WorkflowGenerators.identifiers(1, 8).next(), List.of()),
                     new StateBehavior.TerminalState());
 
             var kinds = behaviors.stream().map(AstNodeModelTest::kind).toList();
@@ -556,7 +556,7 @@ class AstNodeModelTest {
         @Test
         @DisplayName("a switch over every guard expression needs no default")
         void guardExprIsClosed() {
-            var predicate = Generators.letterStrings(1, 8).next();
+            var predicate = WorkflowGenerators.identifiers(1, 8).next();
             var expr = new GuardExpr.Or(
                     new GuardExpr.And(new GuardExpr.InWorktree(), new GuardExpr.Not(new GuardExpr.HasOpenFindings())),
                     new GuardExpr.And(new GuardExpr.AllTasksCompleted(), new GuardExpr.CustomPredicate(predicate)));
@@ -569,13 +569,13 @@ class AstNodeModelTest {
         @Test
         @DisplayName("a switch over every parameter type needs no default")
         void paramTypeIsClosed() {
-            var schemaName = Generators.letterStrings(1, 8).next();
+            var schemaName = WorkflowGenerators.identifiers(1, 8).next();
             List<ParamType> types = List.of(
                     new ParamType.Text(Generators.integers(0, 10).next(), Generators.integers(11, 100).next()),
                     new ParamType.Int(Generators.integers(0, 10).next(), Generators.integers(11, 100).next()),
                     new ParamType.EnumOf(List.of(text(), text())),
                     new ParamType.SchemaRef(schemaName),
-                    new ParamType.ListOf(new ParamType.EnumOf(List.of(Generators.letterStrings(1, 8).next()))));
+                    new ParamType.ListOf(new ParamType.EnumOf(List.of(WorkflowGenerators.identifiers(1, 8).next()))));
 
             var names = types.stream().map(AstNodeModelTest::name).toList();
 
@@ -586,7 +586,7 @@ class AstNodeModelTest {
         @Test
         @DisplayName("a switch over every call value needs no default")
         void callValueIsClosed() {
-            var value = Generators.letterStrings(1, 8).next();
+            var value = WorkflowGenerators.identifiers(1, 8).next();
             var number = Generators.integers(0, 1_000).next();
             var first = text();
             var second = text();
@@ -602,8 +602,8 @@ class AstNodeModelTest {
         @Test
         @DisplayName("a switch over every decision declaration needs no default")
         void decisionDeclarationIsClosed() {
-            var firstRole = Generators.letterStrings(1, 8).next();
-            var secondRole = Generators.letterStrings(1, 8).next();
+            var firstRole = WorkflowGenerators.identifiers(1, 8).next();
+            var secondRole = WorkflowGenerators.identifiers(1, 8).next();
             var score = Generators.integers(1, 100).next();
             List<DecisionDeclaration> declarations = List.of(new DecisionDeclaration.Ask(LOCATION),
                     new DecisionDeclaration.Quorum(List.of(firstRole, secondRole), score, LOCATION));
@@ -634,7 +634,7 @@ class AstNodeModelTest {
         @Test
         @DisplayName("a switch over every guard result needs no default and keeps the reason")
         void guardResultIsClosed() {
-            var reason = Generators.letterStrings(1, 40).next();
+            var reason = WorkflowGenerators.identifiers(1, 40).next();
             List<GuardResult> results = List.of(new GuardResult.Held(), new GuardResult.NotHeld(),
                     new GuardResult.CouldNotEvaluate(reason));
 
@@ -647,7 +647,7 @@ class AstNodeModelTest {
         @Test
         @DisplayName("the link action is a primitive run")
         void linkActionIsClosed() {
-            var primitiveId = Generators.letterStrings(1, 8).next();
+            var primitiveId = WorkflowGenerators.identifiers(1, 8).next();
             LinkAction action = new LinkAction.ExecutePrimitive(primitiveId);
 
             var primitive = switch (action) {
@@ -682,7 +682,7 @@ class AstNodeModelTest {
         @Test
         @DisplayName("a terminal outcome carries the outcome class of pm-core")
         void terminalOutcomeCarriesClass() {
-            var outcomeId = Generators.letterStrings(1, 8).next();
+            var outcomeId = WorkflowGenerators.identifiers(1, 8).next();
             var outcome = new TerminalOutcome(outcomeId, OutcomeClass.STEPPED_OUT);
 
             assertAll(
@@ -704,8 +704,8 @@ class AstNodeModelTest {
     private static UnitFrontmatter frontmatter(List<UnitFrontmatter.InterfaceElement> entries,
             List<UnitFrontmatter.InterfaceElement> exits) {
         // "workflow.default" is a product icon id, "0.1.0" a release version, "plan-marshall" the compiled-in author
-        return new UnitFrontmatter(Generators.letterStrings(3, 100).next(),
-                Generators.letterStrings(1, 100).next(), UnitType.WORKFLOW, "workflow.default", entries, exits,
+        return new UnitFrontmatter(WorkflowGenerators.identifiers(3, 100).next(),
+                WorkflowGenerators.identifiers(1, 100).next(), UnitType.WORKFLOW, "workflow.default", entries, exits,
                 LocalDate.of(Generators.integers(2000, 2030).next(), Generators.integers(1, 12).next(),
                         Generators.integers(1, 28).next()),
                 "0.1.0", "plan-marshall", null, LOCATION);
@@ -714,7 +714,7 @@ class AstNodeModelTest {
     private static WorkflowDefinition definition(List<StateMigration> migrations,
             Map<String, StateNode> states) {
         return new WorkflowDefinition(frontmatter(List.of(), List.of()),
-                Generators.letterStrings(1, 8).next(), Generators.integers(1, 100).next(), WorkflowScope.PLAN,
+                WorkflowGenerators.identifiers(1, 8).next(), Generators.integers(1, 100).next(), WorkflowScope.PLAN,
                 null, null, Map.of(), Map.of(), 1, UnitOrigin.DEFAULT, Map.of(),
                 states.keySet().iterator().next(), Map.of(), migrations, states, LOCATION);
     }
@@ -722,7 +722,7 @@ class AstNodeModelTest {
     private static WorkflowDefinition definition(Map<String, WorkflowDefinition.EntryBinding> entryBindings,
             Map<String, StateNode> states) {
         return new WorkflowDefinition(frontmatter(List.of(), List.of()),
-                Generators.letterStrings(1, 8).next(), Generators.integers(1, 100).next(), WorkflowScope.SUBWORKFLOW,
+                WorkflowGenerators.identifiers(1, 8).next(), Generators.integers(1, 100).next(), WorkflowScope.SUBWORKFLOW,
                 null, null, Map.of(), Map.of(), 1, UnitOrigin.DEFAULT,
                 Map.of(), null, entryBindings, List.of(), states, LOCATION);
     }

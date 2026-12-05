@@ -32,11 +32,11 @@ class OutcomeTransitionRecordsTest {
     @Test
     @DisplayName("the builder builds the outcome transition the constructor builds")
     void outcomeTransitionBuilderEqualsConstructor() {
-        var outcomeName = Generators.letterStrings(1, 20).next();
-        var targetStateId = Generators.letterStrings(1, 20).next();
-        var resultGuard = new ResultGuard(Generators.letterStrings(1, 20).next(), Generators.booleans().next());
+        var outcomeName = WorkflowGenerators.identifiers(1, 20).next();
+        var targetStateId = WorkflowGenerators.identifiers(1, 20).next();
+        var resultGuard = new ResultGuard(WorkflowGenerators.identifiers(1, 20).next(), Generators.booleans().next());
         var location = WorkflowGenerators.sourceLocations().next();
-        var completions = List.of(new StepCompletion(Generators.letterStrings(1, 20).next(),
+        var completions = List.of(new StepCompletion(WorkflowGenerators.identifiers(1, 20).next(),
                 Generators.enumValues(StepCompletionStatus.class).next(), location));
 
         var constructed = new OutcomeTransition(outcomeName, targetStateId, resultGuard, completions, location);

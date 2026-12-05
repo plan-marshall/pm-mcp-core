@@ -39,7 +39,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -245,7 +244,7 @@ class EnrolmentStoreTest {
         void refused() {
             var enrolment = enrolment(PROJECT, false);
             var sidecar = sidecarOf(enrolment);
-            var otherProject = "project-" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+            var otherProject = "project-" + CoreGenerators.lowerCaseWords(3, 10).next();
 
             try (var transaction = locks.openTransaction()) {
                 transaction.acquire(store.lockKey(otherProject));
@@ -277,7 +276,7 @@ class EnrolmentStoreTest {
         @Test
         @DisplayName("the enrolled projects are the enrolment files of the directory, not sidecars or other entries")
         void projectIds() throws Exception {
-            var zeta = "zeta-" + Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);
+            var zeta = "zeta-" + CoreGenerators.lowerCaseWords(3, 8).next();
             enrol(enrolment(zeta, false));
             enrol(enrolment(PROJECT, false));
             Files.writeString(store.directory().resolve(Generators.letterStrings(1, 8).next() + ".txt"),
@@ -298,7 +297,7 @@ class EnrolmentStoreTest {
         @Test
         @DisplayName("an enrolment whose project_id is not the name of its file is refused as unreadable")
         void foreignProjectId() {
-            var otherProject = "project-" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+            var otherProject = "project-" + CoreGenerators.lowerCaseWords(3, 10).next();
             var content = EnrolmentCodec.write(enrolment(otherProject, false));
 
             var refusal = assertThrows(StoreRefusal.class, () -> store.decode(PROJECT, content),
@@ -533,8 +532,8 @@ class EnrolmentStoreTest {
             @Test
             @DisplayName("the intent file is not an enrolment, and the owing projects are exactly those with an intent")
             void intentIsNotAnEnrolment() throws Exception {
-                var alpha = "alpha-" + Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);
-                var zeta = "zeta-" + Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);
+                var alpha = "alpha-" + CoreGenerators.lowerCaseWords(3, 8).next();
+                var zeta = "zeta-" + CoreGenerators.lowerCaseWords(3, 8).next();
                 enrol(enrolment(PROJECT, false));
                 enrol(enrolment(alpha, false));
                 owe(zeta, AuditEvent.enrolmentRemoved(zeta, transactionId()));
@@ -717,7 +716,7 @@ class EnrolmentStoreTest {
                 var written = written();
                 Capture<AuditEvent> auditEvents = newCapture(CaptureType.ALL);
                 var sink = AuditSinkDoubles.capturing(auditEvents);
-                var otherProject = "project-" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+                var otherProject = "project-" + CoreGenerators.lowerCaseWords(3, 10).next();
 
                 try (var transaction = locks.openTransaction()) {
                     transaction.acquire(store.lockKey(otherProject));

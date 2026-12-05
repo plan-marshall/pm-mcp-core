@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.queue.QueueTaskRecord;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * Proves that the builder of {@link ConsultationFact} builds the value of the canonical constructor.
@@ -33,7 +34,7 @@ class ConsultationFactRecordsTest {
         var consultationId = "qt-" + Generators.strings("0123456789abcdef", 16, 16).next();
         var role = "role-" + Generators.strings("abcdefghijklmnopqrstuvwxyz0123456789", 2, 8).next();
         var status = Generators.enumValues(QueueTaskRecord.ConsultationStatus.class).next();
-        var answer = Generators.letterStrings(1, 40).next();
+        var answer = WorkflowGenerators.identifiers(1, 40).next();
         var constructed = new ConsultationFact(consultationId, role, status, answer);
         var built = ConsultationFact.builder()
                 .consultationId(consultationId)
@@ -53,7 +54,7 @@ class ConsultationFactRecordsTest {
         var builder = ConsultationFact.builder()
                 .consultationId(consultationId)
                 .role(role)
-                .answer(Generators.letterStrings(1, 40).next());
+                .answer(WorkflowGenerators.identifiers(1, 40).next());
         var exception = assertThrows(NullPointerException.class, builder::build,
                 "the builder names the missing status");
 

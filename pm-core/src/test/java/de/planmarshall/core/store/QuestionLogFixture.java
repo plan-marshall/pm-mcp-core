@@ -30,6 +30,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The fixtures of the question-log tests (PM-WF-12, PM-IMPL-2): a plan scope with its question log, a transaction per
@@ -56,7 +57,7 @@ abstract class QuestionLogFixture {
     @BeforeEach
     void createScope() throws IOException {
         scope = JournalScope.plan(base, PROJECT,
-                "plan-" + Generators.letterStrings(3, 20).next().toLowerCase(Locale.ROOT));
+                "plan-" + CoreGenerators.lowerCaseWords(3, 20).next());
         Files.createDirectories(scope.journalFile().getParent());
         log = new QuestionLog(scope);
         locks = new RecordingLockManager();

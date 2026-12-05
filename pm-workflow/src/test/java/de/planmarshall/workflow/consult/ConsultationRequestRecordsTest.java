@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.role.RoleClass;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * Proves that the builder of {@link ConsultationRequest} builds the value of the canonical constructor.
@@ -39,7 +40,7 @@ class ConsultationRequestRecordsTest {
         var roleClass = Generators.enumValues(RoleClass.class).next();
         var formDowngraded = Generators.booleans().next();
         var declaredRoles = List.of(role);
-        var question = Generators.letterStrings(20, 80).next();
+        var question = WorkflowGenerators.identifiers(20, 80).next();
         var at = Instant.EPOCH.plusSeconds(Generators.integers(1, 1_000).next());
         var constructed = new ConsultationRequest(askingTaskId, generationId, role, roleClass, formDowngraded,
                 declaredRoles, question, at);

@@ -20,7 +20,6 @@ import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
@@ -29,6 +28,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.StoreRefusal;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The qualification records of a role set (Store Schemas § Role Qualification Record; § Judge Check Record): one file
@@ -102,7 +102,7 @@ class QualificationRecordStoreTest {
         assertEquals(Optional.of(projectRecord), lookup.lookup("review-code"),
                 "the project record wins the lookup");
         assertEquals(Optional.empty(), lookup.lookup(
-                        "p" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT)),
+                        "p" + CoreGenerators.lowerCaseWords(3, 10).next()),
                 "an unknown role answers empty");
     }
 
@@ -111,7 +111,7 @@ class QualificationRecordStoreTest {
     void judgeCheck() {
         var checks = new JudgeCheckStore(directory(), lock(base), QualificationFixtures.locks());
         var scored = new JudgeCheck.ItemScore(
-                "judge/" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT),
+                "judge/" + CoreGenerators.lowerCaseWords(3, 10).next(),
                 JudgeCheck.Label.RIGHT, Grade.of(true), Grade.of(false),
                 TokenTotal.measured(Generators.integers(1, 1_000).next()),
                 Generators.longs(1, 100).next());

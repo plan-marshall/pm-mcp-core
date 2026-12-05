@@ -45,10 +45,12 @@ import de.planmarshall.core.spi.PendingEntryReader.EntryRead;
 import de.planmarshall.core.store.EntryId;
 import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.WorkflowStatus;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
 import de.planmarshall.workflow.engine.AddressResolution.Reason;
 import de.planmarshall.workflow.engine.AddressResolution.Refused;
 import de.planmarshall.workflow.engine.AddressResolution.Resolved;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 import de.planmarshall.workflow.verify.EntityKindRegistry;
 
 /**
@@ -319,7 +321,7 @@ class EntityAddressingTest {
         @Test
         @DisplayName("An unreadable entry is refused entry_unreadable and never resolved")
         void unreadable() {
-            var reason = "reader-" + Generators.letterStrings(8, 20).next();
+            var reason = "reader-" + WorkflowGenerators.identifiers(8, 20).next();
             fixtures.answerEntry(PLAN_ENTRY, new EntryRead.Unreadable(reason));
 
             var resolution = inWorkspace(PLAN_ENTRY, reviewing());
@@ -350,7 +352,7 @@ class EntityAddressingTest {
             var unregistered = new EntityAddressResolver(fixtures.entryReader, EntityKindRegistry.defaults());
             var lessonAddress = EntityAddress.workspace(LESSON_TASK);
             var otherPlanAddress = EntityAddress.plan(
-                    "scope-" + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT), PLAN_TASK);
+                    "scope-" + CoreGenerators.lowerCaseWords(3, 12).next(), PLAN_TASK);
             var coreAddress = EntityAddress.workspace(CORE_ENRICHMENT);
             var planStatus = planReviewing();
             var planDefinition = planUnit();

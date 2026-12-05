@@ -38,6 +38,7 @@ import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.QualificationSettings;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The fixtures of the qualification tests (test helper): corpus items of any topic, role and status, a record of any
@@ -189,7 +190,7 @@ final class QualificationFixtures {
             var provenance = new ImportedItem.Provenance(
                     LocalDate.ofEpochDay(Generators.longs(19_000, 21_000).next()),
                     new ImportedItem.Origin(repository, commit,
-                            Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT) + "/rows.csv",
+                            CoreGenerators.lowerCaseWords(3, 10).next() + "/rows.csv",
                             Generators.integers(1, 100).next()),
                     List.of(Generators.letterStrings(5, 30).next()));
             var review = new ImportedItem.Review(status, Generators.letterStrings(3, 10).next(),
@@ -270,9 +271,9 @@ final class QualificationFixtures {
 
     /** @return the items of a corpus with one own and one generic item */
     static List<ImportedItem> corpus() {
-        return List.of(item(OWN_TOPIC + "/" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT), ROLE,
+        return List.of(item(OWN_TOPIC + "/" + CoreGenerators.lowerCaseWords(3, 10).next(), ROLE,
                         CORPUS_ANSWER).build(),
-                item(GENERIC_TOPIC + "/" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT),
+                item(GENERIC_TOPIC + "/" + CoreGenerators.lowerCaseWords(3, 10).next(),
                         GENERIC_ROLE, CORPUS_ANSWER).build());
     }
 

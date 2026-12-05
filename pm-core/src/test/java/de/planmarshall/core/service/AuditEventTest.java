@@ -29,6 +29,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import de.planmarshall.core.testing.generators.CoreGenerators;
+
 /**
  * The audit records built by the factories of {@link AuditEvent}: those of the store substrate (PM-IMPL-7) and those
  * of the enrolment store (PM-EXEC-2, PM-SEC-4, PM-SEC-5). Each event has its name, its category, its outcome and
@@ -66,7 +68,7 @@ class AuditEventTest {
     @Test
     @DisplayName("a harness update and a weights update name the harness id under the renamed key")
     void harnessEventsNameTheHarnessId() {
-        var harnessId = "acme-" + Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);
+        var harnessId = "acme-" + CoreGenerators.lowerCaseWords(3, 8).next();
         var updated = AuditEvent.harnessUpdated(harnessId, "1.0.0", "a".repeat(64), "2.0.0", "b".repeat(64));
         var weights = AuditEvent.harnessWeightsUpdated(harnessId, "model", "c".repeat(64), "d".repeat(64));
 
@@ -100,7 +102,7 @@ class AuditEventTest {
             + "only when a caller passes them, which none does yet")
     void planStalled() {
         var progress = Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
-        var scopeId = "p" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+        var scopeId = "p" + CoreGenerators.lowerCaseWords(3, 10).next();
         var idleSeconds = Generators.longs(1, 100_000).next();
         var callPath = List.of(Generators.letterStrings(3, 12).next(), Generators.letterStrings(3, 12).next());
         var instanceVersion = Generators.integers(1, 100).next();
@@ -125,7 +127,7 @@ class AuditEventTest {
     @DisplayName("a stall record leaves the position and the ids it does not have out of its details")
     void planStalledWithoutPositionOrIds() {
         var progress = Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
-        var scopeId = "e" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+        var scopeId = "e" + CoreGenerators.lowerCaseWords(3, 10).next();
         var idleSeconds = Generators.longs(1, 100_000).next();
 
         var event = AuditEvent.planStalled("epic", scopeId, "epic.next-work", "no_progress", progress, idleSeconds,
@@ -146,7 +148,7 @@ class AuditEventTest {
     @DisplayName("a stall record copies the call path it is handed")
     void planStalledCopiesTheCallPath() {
         var progress = Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
-        var scopeId = "p" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+        var scopeId = "p" + CoreGenerators.lowerCaseWords(3, 10).next();
         var callSite = Generators.letterStrings(3, 12).next();
         var deeperCallSite = Generators.letterStrings(3, 12).next();
         var callPath = new ArrayList<>(List.of(callSite));
@@ -163,7 +165,7 @@ class AuditEventTest {
     @DisplayName("a stall record without its scope, state, cause, instant or call path is refused")
     void planStalledRefusesMissingValues() {
         var progress = Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
-        var scopeId = "p" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+        var scopeId = "p" + CoreGenerators.lowerCaseWords(3, 10).next();
         var state = Generators.letterStrings(3, 10).next();
         var idleSeconds = Generators.longs(1, 1_000).next();
 
@@ -247,7 +249,7 @@ class AuditEventTest {
         @Test
         @DisplayName("for a plan scope it names the scope type, the scope id, the transaction and the targets")
         void planScope() {
-            var scopeId = "p" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+            var scopeId = "p" + CoreGenerators.lowerCaseWords(3, 10).next();
             var targets = List.of("mcp/status.json", "findings.jsonl");
 
             var event = AuditEvent.transactionRolledForward("plan", scopeId, TRANSACTION_ID, targets);
@@ -279,7 +281,7 @@ class AuditEventTest {
         @DisplayName("the targets are copied: a later change of the caller's list does not reach the record")
         void targetsCopied() {
             var targets = new ArrayList<>(List.of("mcp/status.json"));
-            var scopeId = "e" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+            var scopeId = "e" + CoreGenerators.lowerCaseWords(3, 10).next();
 
             var event = AuditEvent.transactionRolledForward("epic", scopeId, TRANSACTION_ID, targets);
             targets.add("status.json");
@@ -292,7 +294,7 @@ class AuditEventTest {
     @Test
     @DisplayName("a removed pending entry names the entry, its directory, the run instant and the transaction")
     void pendingEntryRemoved() {
-        var entryId = "ent-" + Generators.letterStrings(4, 8).next().toLowerCase(Locale.ROOT);
+        var entryId = "ent-" + CoreGenerators.lowerCaseWords(4, 8).next();
         var directory = "pending/" + entryId;
         // The instant carries a fraction, so removed_at's documented form (a fraction when there is one) is guarded
         var removedAt = Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next(),
@@ -343,7 +345,7 @@ class AuditEventTest {
             case 6 -> "\\.\\d{6}";
             default -> "\\.\\d{9}";
         };
-        var entryId = "ent-" + Generators.letterStrings(4, 8).next().toLowerCase(Locale.ROOT);
+        var entryId = "ent-" + CoreGenerators.lowerCaseWords(4, 8).next();
         var removedAt = Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next(), nanos);
 
         var event = AuditEvent.pendingEntryRemoved(entryId, "pending/" + entryId, removedAt, TRANSACTION_ID);
@@ -515,8 +517,8 @@ class AuditEventTest {
         var targets = List.of("mcp/status.json");
         var store = Path.of(Generators.letterStrings(3, 10).next());
         var storeName = Generators.letterStrings(5, 20).next();
-        var project = "p" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
-        var scopeId = "p" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+        var project = "p" + CoreGenerators.lowerCaseWords(3, 10).next();
+        var scopeId = "p" + CoreGenerators.lowerCaseWords(3, 10).next();
         var reconciliation = Generators.letterStrings(5, 20).next();
         var reason = Generators.letterStrings(5, 20).next();
         var sha = "%064x".formatted(Generators.longs().next());

@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * Proves that the builder of {@link Token} builds the value of the canonical constructor.
@@ -29,7 +30,7 @@ class TokenRecordsTest {
     @DisplayName("Token builder builds the canonical constructor's value")
     void tokenBuilderEqualsConstructor() {
         var kind = Token.Kind.IDENT;
-        var text = Generators.letterStrings(1, 20).next();
+        var text = WorkflowGenerators.identifiers(1, 20).next();
         var line = Generators.integers(1, 500).next();
         var column = Generators.integers(1, 80).next();
         var constructed = new Token(kind, text, line, column);

@@ -22,7 +22,6 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
@@ -146,7 +145,8 @@ class CommandSettlementTest {
         @MethodSource("de.planmarshall.core.spi.CommandSettlementTest#mappableKinds")
         @DisplayName("a mappable condition raised for a reason is accepted")
         void acceptsMappableCondition(String kind) {
-            var settlement = settlement().reason(lowerCaseWord()).raisedCondition(kind).build();
+            var settlement = settlement().reason(CoreGenerators.lowerCaseWords(1, 20).next()).raisedCondition(kind)
+                    .build();
 
             assertEquals(kind, settlement.raisedCondition(), "the settlement keeps the raised condition");
         }
@@ -155,7 +155,8 @@ class CommandSettlementTest {
         @DisplayName("a condition no primitive can originate is refused (contract literal)")
         void refusesUnmappableCondition() {
             // guard_indeterminate is a condition kind of the engine, a contract literal
-            var builder = settlement().reason(lowerCaseWord()).raisedCondition("guard_indeterminate");
+            var builder = settlement().reason(CoreGenerators.lowerCaseWords(1, 20).next())
+                    .raisedCondition("guard_indeterminate");
 
             assertThrows(IllegalArgumentException.class, builder::build, "an unmappable condition is refused");
         }
@@ -244,14 +245,10 @@ class CommandSettlementTest {
     private static CommandSettlement.CommandSettlementBuilder settlement() {
         return CommandSettlement.builder()
                 .command(CoreGenerators.commands().next())
-                .outcome(lowerCaseWord())
+                .outcome(CoreGenerators.lowerCaseWords(1, 20).next())
                 .outcomeClass(Generators.enumValues(OutcomeClass.class).next())
                 .facts(Map.of())
                 .settledAt(Instant.ofEpochMilli(Generators.integers(0, Integer.MAX_VALUE).next().longValue()));
-    }
-
-    private static String lowerCaseWord() {
-        return Generators.letterStrings(1, 20).next().toLowerCase(Locale.ROOT);
     }
 
     private static String secretText() {
