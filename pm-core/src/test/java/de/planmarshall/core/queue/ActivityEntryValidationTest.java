@@ -94,20 +94,27 @@ class ActivityEntryValidationTest {
         }
     }
 
-    @Test
+    static Stream<Arguments> sourceKinds() {
+        return Stream.of(
+                Arguments.of(ActivityEntry.Kind.TEXT, ActivityEntry.Source.SERVER, false),
+                Arguments.of(ActivityEntry.Kind.TEXT, ActivityEntry.Source.RUNTIME, false),
+                Arguments.of(ActivityEntry.Kind.FILE_CHANGED, ActivityEntry.Source.RUNTIME, true));
+    }
+
+    @ParameterizedTest(name = "{0} by {1}")
+    @MethodSource("sourceKinds")
     @DisplayName("a kind is recorded by its own source")
-    void source() {
-        assertAll(
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> base(ActivityEntry.Source.SERVER, ActivityEntry.Kind.TEXT).text("x").build(),
-                        "text is recorded by the harness source"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> base(ActivityEntry.Source.RUNTIME, ActivityEntry.Kind.TEXT).text("x").build(),
-                        "the runtime source records only a file_changed"),
-                () -> assertEquals(ActivityEntry.Source.RUNTIME,
-                        base(ActivityEntry.Source.RUNTIME, ActivityEntry.Kind.FILE_CHANGED)
-                                .path(Generators.letterStrings(1, 20).next()).build().source(),
-                        "the runtime source records the observed file change"));
+    void source(ActivityEntry.Kind kind, ActivityEntry.Source source, boolean accepted) {
+        var entry = base(source, kind);
+        var build = kind == ActivityEntry.Kind.FILE_CHANGED
+                ? entry.path(Generators.letterStrings(1, 20).next())
+                : entry.text("x");
+
+        if (accepted) {
+            assertEquals(source, build.build().source(), "the runtime source records the observed file change");
+        } else {
+            assertThrows(IllegalArgumentException.class, build::build, "the kind refuses this source");
+        }
     }
 
     static Stream<Arguments> memberRefusals() {
