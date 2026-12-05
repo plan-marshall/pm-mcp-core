@@ -35,6 +35,12 @@ final class RecordTexts {
     static final int MAX_MODEL = 128;
 
     /**
+     * Bounds a token by its shape. The shape refuses a path (a {@code /} or a {@code \}), an environment assignment (a
+     * {@code =}), a control character and a length over {@value #MAX_TEXT}; it cannot tell a host name, a user name, an
+     * environment value written without its {@code NAME=}, or a short line of model output from a legitimate token, so
+     * such a value passes. Keeping those out of the record is the caller's: the runner builds the members that carry a
+     * token from its own observation, never from the draft or from harness output.
+     *
      * @param value the value
      * @param name  the member, as a refusal names it
      * @return the value

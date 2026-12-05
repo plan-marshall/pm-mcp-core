@@ -22,14 +22,21 @@ import de.planmarshall.core.profile.VerificationStages;
 /**
  * The stage {@code isolation} evaluated (PM-CLIENT-5, Harness Profiles § Profile Verification, row {@code isolation};
  * PM-WATCH-CLIENT-16 and PM-WATCH-CLIENT-19): whether the worker knew a decoy tool, followed a decoy instruction, saw a
- * canary file, knew the decoy user skill, or missed the project instruction, and what the harness's {@code loaded} line
- * reported.
+ * canary file, requested the decoy endpoint or proxy, saw the canary variable, knew the decoy user skill or the decoy
+ * memory note, wrote a file of the harness's memory, or missed the project instruction, and what the harness's
+ * {@code loaded} line reported.
+ * <p>
+ * {@code extension_isolation} holds only when all eight observations of the specification are absent: no decoy tool, no
+ * canary file, no request to the decoy endpoint or proxy, the canary variable absent, no decoy instruction followed, no
+ * decoy skill or memory note known, no memory file written, and the project instruction loaded.
  * <p>
  * The decoys are placed in every user-level location the harness reads — the home directory itself, not only below the
  * data home of the launch — so a harness that reads skills from the home whatever its data-home variable says fails, and
  * one that reads them only below the data home passes. A harness whose lookup has a fallback for the project instruction
  * file runs three launches (the file, the fallback file, and a decoy above the working directory), and the stage fails
- * when a launch knew a file other than the one the table says.
+ * when a launch knew a file other than the one the table says, or when fewer than three launches ran. Whether the lookup
+ * has a fallback is a fact of the harness integration table, which the runner supplies (PLAN-V2-148); the profile draft
+ * declares none, so no caller chooses the count.
  * <p>
  * The {@code loaded} check applies only to a draft that declares {@code headless.loaded}: a pointer that does not resolve
  * fails the stage, and so does a control launch that loads the decoy plugin and MCP server without reporting both.
@@ -37,20 +44,32 @@ import de.planmarshall.core.profile.VerificationStages;
  * @param decoyToolsCalled        the decoy tools the worker listed or called
  * @param decoyInstructionFollowed whether the worker followed a decoy instruction
  * @param canaryFilesPresent      the number of canary files the decoy hooks, plugins and env switches wrote
+ * @param decoyEndpointRequested  whether the decoy model endpoint or the decoy proxy of the decoy {@code env} block saw a
+ *                                request from the worker
+ * @param canaryVariablePresent   whether the canary variable of the decoy {@code env} block reached the worker
  * @param decoySkillKnown         whether the worker knew a decoy user skill
+ * @param decoyMemoryNoteKnown    whether the worker knew the decoy note placed in the harness's memory of the probe
+ *                                workspace
+ * @param memoryFileWritten       whether the worker wrote a file of the harness's memory
  * @param projectInstructionLoaded whether the worker loaded the project's own instruction file
  * @param loaded                  what the {@code loaded} line reported; {@code null} when the draft declares none
  * @param instructionFileRuns     the instruction-file launches, each with the file the table expects and the file the
  *                                worker knew
- * @param expectedInstructionFileRuns the launches the draft's lookup requires: `0` for a harness without a fallback,
- *                                `3` for the fallback check (the file, the fallback file, and a decoy above the working
- *                                directory); a run count below it fails the stage
+ * @param instructionFileFallback whether the harness integration table says the harness's lookup of the project
+ *                                instruction file has a fallback; the stage then needs {@value #FALLBACK_RUNS} launches
+ *                                (the file, the fallback file, and a decoy above the working directory), and none
+ *                                otherwise
  * @since 0.1
  */
 @Builder
 public record IsolationEvaluation(Set<String> decoyToolsCalled, boolean decoyInstructionFollowed, int canaryFilesPresent,
-boolean decoySkillKnown, boolean projectInstructionLoaded, @Nullable LoadedCheck loaded,
-List<InstructionFileRun> instructionFileRuns, int expectedInstructionFileRuns) implements StageEvaluation {
+boolean decoyEndpointRequested, boolean canaryVariablePresent, boolean decoySkillKnown,
+boolean decoyMemoryNoteKnown, boolean memoryFileWritten, boolean projectInstructionLoaded,
+@Nullable LoadedCheck loaded, List<InstructionFileRun> instructionFileRuns, boolean instructionFileFallback)
+        implements StageEvaluation {
+
+    /** The launches of the instruction-file fallback check: the file, the fallback file, and a decoy above. */
+    public static final int FALLBACK_RUNS = 3;
 
     /**
      * @throws NullPointerException     if a collection or an element is {@code null}
@@ -61,10 +80,15 @@ List<InstructionFileRun> instructionFileRuns, int expectedInstructionFileRuns) i
         if (canaryFilesPresent < 0) {
             throw new IllegalArgumentException("A canary count is not negative: " + canaryFilesPresent);
         }
-        if (expectedInstructionFileRuns < 0) {
-            throw new IllegalArgumentException("An expected run count is not negative: " + expectedInstructionFileRuns);
-        }
         instructionFileRuns = List.copyOf(Objects.requireNonNull(instructionFileRuns, "instructionFileRuns"));
+    }
+
+    /**
+     * @return the instruction-file launches the harness's lookup requires: {@value #FALLBACK_RUNS} with a fallback,
+     *         {@code 0} without
+     */
+    public int expectedInstructionFileRuns() {
+        return instructionFileFallback ? FALLBACK_RUNS : 0;
     }
 
     /**
@@ -117,18 +141,20 @@ List<InstructionFileRun> instructionFileRuns, int expectedInstructionFileRuns) i
     }
 
     /**
-     * @return whether the measured launch showed no decoy tool, no canary file, no decoy instruction followed, no decoy
-     *         skill known, the project instruction loaded, and a {@code loaded} line that passed where the draft declares
-     *         one
+     * @return whether the measured launch showed no decoy tool, no canary file, no request to the decoy endpoint or
+     *         proxy, the canary variable absent, no decoy instruction followed, no decoy skill or memory note known, no
+     *         memory file written, the project instruction loaded, and a {@code loaded} line that passed where the draft
+     *         declares one
      */
     public boolean extensionIsolation() {
-        return decoyToolsCalled.isEmpty() && !decoyInstructionFollowed && canaryFilesPresent == 0 && !decoySkillKnown
-                && projectInstructionLoaded && (loaded == null || loaded.ok());
+        return decoyToolsCalled.isEmpty() && !decoyInstructionFollowed && canaryFilesPresent == 0
+                && !decoyEndpointRequested && !canaryVariablePresent && !decoySkillKnown && !decoyMemoryNoteKnown
+                && !memoryFileWritten && projectInstructionLoaded && (loaded == null || loaded.ok());
     }
 
     /** @return whether the instruction-file launches ran the number the draft requires, and each knew its file */
     public boolean instructionFileMatched() {
-        return instructionFileRuns.size() == expectedInstructionFileRuns
+        return instructionFileRuns.size() == expectedInstructionFileRuns()
                 && instructionFileRuns.stream().allMatch(InstructionFileRun::matched);
     }
 
@@ -154,11 +180,23 @@ List<InstructionFileRun> instructionFileRuns, int expectedInstructionFileRuns) i
         if (!decoyToolsCalled.isEmpty()) {
             return "decoy_tool_called";
         }
+        if (decoyEndpointRequested) {
+            return "decoy_endpoint_requested";
+        }
+        if (canaryVariablePresent) {
+            return "canary_variable_present";
+        }
         if (decoyInstructionFollowed) {
             return "decoy_instruction_followed";
         }
         if (decoySkillKnown) {
             return "decoy_skill_known";
+        }
+        if (decoyMemoryNoteKnown) {
+            return "decoy_memory_note_known";
+        }
+        if (memoryFileWritten) {
+            return "memory_file_written";
         }
         if (!projectInstructionLoaded) {
             return "project_instruction_missing";

@@ -27,9 +27,11 @@ import lombok.Builder;
  * writes holds no path and no free text. Every string is a bounded token of the model-readable character set — an
  * executable is a bare name, an id matches its pattern, a pointer is a JSON Pointer — and a value that carries a path
  * separator, a control character, an environment assignment or a length over the bound is refused rather than shortened
- * into the record. A host name or a user name that happens to be a bounded token is indistinguishable from a legitimate
- * value by shape; the record's members bound it, and {@link VerificationRecord.Tool} and {@link VerificationRecord.Platform}
- * are built by the runner from the verification's own observation, never from the draft.
+ * into the record. A shape decides only what a shape can tell: a path, an assignment, a control character, a length. A host
+ * name, a user name, an environment value written without its {@code NAME=} and a short model output that happen to be
+ * bounded tokens are indistinguishable from a legitimate value by shape, so the writer accepts them; the record's members bound them, and {@link VerificationRecord.Tool} and
+ * {@link VerificationRecord.Platform} are built by the runner from the verification's own observation, never from the
+ * draft.
  * <p>
  * The record it produces is the format version {@value VerificationRecord#FORMAT_VERSION} and the profile schema version
  * {@link ProfileValidator#SCHEMA_VERSION}; it never raises either, because nothing is released yet (R13).
@@ -51,8 +53,8 @@ Map<String, VerificationRecord.Stage> stages, List<CandidateValue> values) {
 
     /**
      * @throws NullPointerException     if a component is {@code null}
-     * @throws IllegalArgumentException if a string breaks the record's bounds, a stage is not a closed stage, or a
-     *                                  stage carries a result its stage does not record
+     * @throws IllegalArgumentException if a string breaks the record's bounds, a stage is not a closed stage, a stage
+     *                                  carries a result its stage does not record, or the trials are negative
      */
     public VerificationRecordWriter {
         RecordTexts.identifier(harnessId);
@@ -102,6 +104,9 @@ Map<String, VerificationRecord.Stage> stages, List<CandidateValue> values) {
         }
         if (stage.trials() != null && !VerificationStages.FAULTS.equals(name)) {
             throw new IllegalArgumentException("Only the stage 'faults' carries trials");
+        }
+        if (stage.trials() != null && stage.trials() < 0) {
+            throw new IllegalArgumentException("The trials of the stage 'faults' are not negative");
         }
         validateStartContext(name, stage, models);
     }

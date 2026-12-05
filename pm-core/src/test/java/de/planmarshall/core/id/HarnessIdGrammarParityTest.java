@@ -28,6 +28,11 @@ import de.planmarshall.core.role.qualification.GradedConfiguration;
  * The harness-id grammar is the registry's {@link HarnessId#PATTERN}; every copy that reads it — the two schemas, the
  * graded configuration and the role artifact validator — must refuse the one-character id the registry refuses, so no
  * copy drifts back to the one-to-32 character form.
+ * <p>
+ * The two copies a schema does not state, the file-name grammar of {@code ShippedProfiles} and the bundled-icon grammar
+ * of {@code ProfileValidator}, are private to their package; their one-character refusals are pinned beside them, by
+ * {@code ShippedProfilesTest#refusesAOneCharacterFileName} and
+ * {@code ProfileValidatorTest#oneCharacterBundledIconRefused}.
  */
 @DisplayName("Harness-id grammar parity")
 class HarnessIdGrammarParityTest {

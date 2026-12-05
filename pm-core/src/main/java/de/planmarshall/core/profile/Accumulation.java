@@ -19,9 +19,9 @@ import java.util.stream.Collectors;
  * PM-WATCH-CLIENT-21): the closed {@code headless.usage.accumulation} of a harness profile.
  * <p>
  * {@code per_turn} means the figures of a line are that turn's alone. {@code running_total} means they are the totals of
- * the worker's run so far, and the runtime turns two consecutive lines into the turn's own figures: the difference. A
- * total that restarts (a new thread inside the same worker) makes the difference negative, and that turn counts {@code 0},
- * never a negative amount.
+ * the worker's run so far, and the runtime turns each line into the turn's own figures: the increase over the highest
+ * value seen before it in the same worker. A total that restarts (a new thread inside the same worker) or dips below that
+ * highest value counts {@code 0}, never a negative amount (see {@link UsageTurns}).
  *
  * @since 0.1
  */
@@ -60,14 +60,17 @@ public enum Accumulation {
      * Reads the {@code headless.usage.accumulation} of a profile.
      *
      * @param usage the {@code headless.usage} object of a harness profile
-     * @return the declared accumulation; {@code per_turn} when the member is absent or {@code null}
-     * @throws IllegalArgumentException if the member is not a closed name
+     * @return the declared accumulation; {@code per_turn} when the member is absent (the member is optional, ADR
+     *         core-profile/020)
+     * @throws IllegalArgumentException if the member is not a closed name; an explicit JSON {@code null} is no closed
+     *                                  name and is refused like any other
      */
     public static Accumulation of(JsonNode usage) {
-        var declared = usage.member(ProfileStages.ACCUMULATION).orElse(null);
-        if (declared == null) {
+        var member = usage.member(ProfileStages.ACCUMULATION);
+        if (member.isEmpty()) {
             return PER_TURN;
         }
+        var declared = member.get();
         if (!declared.isString()) {
             throw new IllegalArgumentException("'headless.usage.accumulation' must be a closed name");
         }

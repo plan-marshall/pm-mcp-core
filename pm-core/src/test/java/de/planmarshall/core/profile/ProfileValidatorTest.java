@@ -65,6 +65,7 @@ class ProfileValidatorTest {
     @Test
     @DisplayName("the harness id member is read from the document")
     void harnessIdIsRead() {
+        // 'other-harness' is a contract fixture: a valid harness id that differs from the file name's 'acme-cli'
         var document = ProfileFixtures.valid().set("/harness_id", "other-harness").bytes();
 
         var profile = ProfileValidator.validate(document, DOCUMENT, ProfileRules.none());
@@ -83,6 +84,23 @@ class ProfileValidatorTest {
                 "a one-character harness id is refused");
 
         assertEquals("/harness_id", refusal.pointer(), "the refusal names the harness id");
+    }
+
+    @Test
+    @DisplayName("a one-character bundled icon name is refused by the registry's grammar")
+    void oneCharacterBundledIconRefused() {
+        var icon = new LinkedHashMap<String, Object>();
+        icon.put("form", "bundled");
+        icon.put("source", null);
+        icon.put("bundled", "a");
+        var document = ProfileFixtures.valid().set("/icon", icon).bytes();
+        var rules = ProfileRules.none();
+
+        var refusal = assertThrows(ProfileRefusal.class,
+                () -> ProfileValidator.validate(document, DOCUMENT, rules),
+                "a one-character bundled icon name is refused");
+
+        assertEquals("/icon/bundled", refusal.pointer(), "the refusal names the bundled icon");
     }
 
     static Stream<Arguments> loadDirectiveSlots() {

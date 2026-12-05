@@ -1,11 +1,11 @@
 {
-  "id": "PLAN-V2-150",
-  "slug": "worker-activity-observation-and-signals",
+  "id": "PLAN-V2-267",
+  "slug": "closeout-of-150-the-observation-trust-boundary-and-counting",
   "workstream": "WS-06",
   "status": "running",
   "lane": "runbook",
   "plan_marshall_plan_id": "",
   "pr": "",
   "landing": "",
-  "seq": 138
+  "seq": 255
 }

@@ -65,6 +65,8 @@ public final class IconStore {
 
     private static final String ICONS = "icons";
     private static final String INDEX = "index.json";
+    /** The quarantine name of an unreadable index, and the prefix of every later one. */
+    private static final String CORRUPT = INDEX + ".corrupt";
     private static final String FORMAT_VERSION_MEMBER = "format_version";
     private static final String ENTRIES = "entries";
     private static final String SOURCE_URL = "source_url";
@@ -215,10 +217,18 @@ public final class IconStore {
     }
 
     /**
-     * Repairs the store after a crash or a hand-edited index: an index that does not read as the store's index is moved
-     * aside to {@code index.json.corrupt}, every {@code .svg}/{@code .png} file the index does not name (or names under
-     * the other media type) is removed, and a {@code .staged} leftover is removed. An icon removed here is shown by its
-     * monogram until the next accept.
+     * Repairs the store after a crash or a hand-edited index, under the store's lock.
+     * <p>
+     * An index that does not read as the store's index is moved aside to {@code index.json.corrupt}, or to the next free
+     * {@code index.json.corrupt.N} ({@code N} from {@code 1}) when an earlier recovery left that name, so a quarantined
+     * index is never replaced. The directory is then swept against the index read afterwards. After a quarantine no
+     * index is left, so it names no icon and the sweep removes <em>every</em> icon file, intact ones included.
+     * <p>
+     * The sweep deletes a regular file whose name ends in {@code .staged} and a regular {@code .svg} or {@code .png}
+     * file the index does not name under that media type, a name outside the {@link HarnessId} grammar included — the
+     * dot-only names {@code .svg} and {@code .png}, whose harness id is empty, among them. It
+     * leaves {@code index.json}, every name that begins with {@code index.json.corrupt}, every path that is not a
+     * regular file and every other name alone. An icon removed here is shown by its monogram until the next accept.
      *
      * @throws IconRefusal if the index or the directory is a symbolic link
      */
@@ -232,8 +242,11 @@ public final class IconStore {
     }
 
     /**
-     * Removes one harness's icon and its index entry under the store's lock. An unreadable index is repaired first, so
-     * a remove is always possible.
+     * Removes one harness's icon files and its index entry under the store's lock.
+     * <p>
+     * An unreadable index is moved aside first, as {@link #recover()} moves it, so a remove is always possible; the
+     * index then reads empty. A remove repairs the index only: it does not sweep the directory, so the icon files of
+     * other harnesses stay until {@link #recover()} is run.
      *
      * @param harnessId the harness whose icon is removed
      * @return whether an icon file or an index entry was removed
@@ -277,10 +290,17 @@ public final class IconStore {
         }
     }
 
+    /**
+     * Moves the unreadable index to the first free quarantine name. The caller holds the store's lock, so the name
+     * chosen here is still free when the move runs; the move never replaces an existing file.
+     */
     private void quarantine() {
+        var target = directory.resolve(CORRUPT);
+        for (var suffix = 1; Files.exists(target, LinkOption.NOFOLLOW_LINKS); suffix++) {
+            target = directory.resolve(CORRUPT + "." + suffix);
+        }
         try {
-            Files.move(indexFile, indexFile.resolveSibling(INDEX + ".corrupt"),
-                    StandardCopyOption.REPLACE_EXISTING);
+            Files.move(indexFile, target);
         } catch (IOException e) {
             throw new UncheckedIOException("The unreadable icon index cannot be moved aside: " + indexFile, e);
         }
@@ -299,16 +319,16 @@ public final class IconStore {
 
     private static void sweep(Path path, Map<String, IconIndexEntry> entries) throws IOException {
         var name = path.getFileName().toString();
+        if (INDEX.equals(name) || name.startsWith(CORRUPT)
+                || !Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
+            return;
+        }
         if (name.endsWith(STAGED)) {
             Files.deleteIfExists(path);
             return;
         }
-        if (INDEX.equals(name) || name.equals(INDEX + ".corrupt")
-                || !Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
-            return;
-        }
         var dot = name.lastIndexOf('.');
-        if (dot <= 0) {
+        if (dot < 0) {
             return;
         }
         var harnessId = name.substring(0, dot);
