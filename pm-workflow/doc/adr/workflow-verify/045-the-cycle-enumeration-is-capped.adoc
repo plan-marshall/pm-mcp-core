@@ -53,6 +53,11 @@ PLAN-V2-120.
   oracle comparison of `UnitGraphCycleScaleTest`.
 * The refusal is a new verification result for a unit above the cap; no default fixture unit and no generated unit of
   the scale test other than the one built to exceed the cap comes near it.
+* *An unmeasured residual stands* (the archived `PLAN-V2-161` item 80(e), re-read by `PLAN-V2-265`): the cap bounds
+  the number of cycles the search *finds*, not the number of depth-first steps it takes, so a strongly connected unit
+  whose index-restricted paths are exponentially many while the cycles they close are few is not shown to finish
+  inside the bound by the cycle count alone. No such unit has been measured, and `PLAN-V2-265` records the lead here
+  instead of measuring it: the bound this decision states is the cycle count, and the step bound remains open.
 
 == Source
 

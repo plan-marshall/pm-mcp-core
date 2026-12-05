@@ -620,7 +620,10 @@ final class ScenarioReplayRunner {
     /**
      * The runtime restart: the engine, the task protocol and the stores' objects are rebuilt over the same directory,
      * the status is re-read from its bytes, and every protocol worker is rebuilt over its own generation with the lease
-     * the queue record still names. Nothing in memory survives; a lease, a fence and a queue record do.
+     * the queue record still names. A lease, a fence and a queue record survive, and the replay's own furniture (the
+     * manual clock, the lock manager, the question reader and the job-request capture) is the test's and stays; a
+     * rebuilt worker's last call is the durable attempt's acknowledgement or offer, so a consultation call of the old
+     * instance is not its silence mark.
      */
     private void restartRuntime(ScenarioDirective.RestartRuntime restart) {
         if (status == null) {

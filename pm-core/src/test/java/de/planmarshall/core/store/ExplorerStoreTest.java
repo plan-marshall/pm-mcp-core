@@ -298,6 +298,22 @@ class ExplorerStoreTest {
         assertEquals(SettingsConflict.ERROR_CODE, conflict.code(), "the refusal is the conflict");
     }
 
+    @Test
+    @DisplayName("Should write under the explorer document's lock in one transaction")
+    void writesUnderTheDocumentsLock() {
+        var favourite = id();
+
+        store.setFavourites(List.of(favourite), Set.of(favourite), 0);
+
+        assertAll(
+                () -> assertEquals(1, locks.transactions(), "one write opens one transaction"),
+                () -> assertTrue(locks.acquisitions().contains(ExplorerStore.file(base).lockKey()),
+                        "the write takes the document's lock"),
+                () -> assertTrue(locks.holdChecks().getOrDefault(ExplorerStore.file(base).lockKey(), false),
+                        "the write is made while the document lock is held"),
+                () -> assertTrue(locks.held().isEmpty(), "the lock is released after the write"));
+    }
+
     /**
      * @return a favourite the document holds, written at revision zero
      */

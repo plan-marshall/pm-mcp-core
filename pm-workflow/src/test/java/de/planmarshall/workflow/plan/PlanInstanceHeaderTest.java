@@ -882,7 +882,7 @@ class PlanInstanceHeaderTest {
                                     BoundArgument.Source.WAIVER, null, null),
                             "a bound argument without its value is refused"),
                     () -> assertThrows(NullPointerException.class, () -> new PolicyCall("site", null,
-                            new TreeMap<>()), "a policy call without its unit is refused"),
+                            new TreeMap<>(), null), "a policy call without its unit is refused"),
                     () -> assertThrows(NullPointerException.class, () -> new HeaderViolation(null, "reason"),
                             "a header violation without its pointer is refused"),
                     () -> assertThrows(NullPointerException.class, () -> new PlanInstanceHeader("plan-24", 1,

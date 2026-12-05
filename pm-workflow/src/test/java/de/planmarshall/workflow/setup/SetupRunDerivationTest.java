@@ -13,9 +13,14 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.util.stream.Stream;
+
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.config.SetupRun;
 
@@ -77,6 +82,23 @@ class SetupRunDerivationTest {
                 () -> assertEquals(SetupRun.RECONCILE,
                         SetupRunDerivation.derive(SetupRun.INTEGRATIONS, true, SetupRun.RECONCILE),
                         "A recorded run wins over the integrations entry"));
+    }
+
+    static Stream<Arguments> entriesBesideARecordedAspect() {
+        return Stream.of(
+                Arguments.of(SetupRun.ASPECT, SetupRun.ASPECT,
+                        "An interrupted aspect run is continued on an aspect entry"),
+                Arguments.of(SetupRun.RECONCILE, SetupRun.RECONCILE,
+                        "A named reconcile entry is not replaced by the aspect"),
+                Arguments.of(SetupRun.FIRST_RUN, SetupRun.RECONCILE,
+                        "A named first-run entry on a configured checkout reconciles"));
+    }
+
+    @ParameterizedTest(name = "{2}")
+    @MethodSource("entriesBesideARecordedAspect")
+    @DisplayName("Should not let an interrupted aspect run override a named entry")
+    void interruptedAspectKeepsTheNamedEntry(SetupRun entry, SetupRun expected, String message) {
+        assertEquals(expected, SetupRunDerivation.derive(entry, true, SetupRun.ASPECT), message);
     }
 
     @Test

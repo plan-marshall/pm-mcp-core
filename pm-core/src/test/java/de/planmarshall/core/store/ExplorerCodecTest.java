@@ -13,13 +13,25 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fasterxml.jackson.core.JsonFactory;
+import com.fasterxml.jackson.core.JsonToken;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.time.LocalDate;
+import java.util.ArrayDeque;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+
+import de.planmarshall.core.SchemaResource;
 
 /**
  * The strictness of the {@code explorer.json} reader (Store Schemas § The Operator's Projects; Format Versioning): the
@@ -37,6 +49,62 @@ class ExplorerCodecTest {
 
     @TempDir
     Path directory;
+
+    @Test
+    @DisplayName("Should write every member the schema names, at the location it declares")
+    void writesTheSchemaMembers() {
+        var schema = SchemaResource.load("de/planmarshall/core/store/explorer.schema.json");
+        var rootMembers = Set.copyOf(SchemaResource.object(schema.get("properties")).keySet().stream()
+                .map(String::valueOf).toList());
+        var required = Set.copyOf(SchemaResource.array(schema.get("required")).stream()
+                .map(String::valueOf).toList());
+        var activity = SchemaResource.object(SchemaResource.object(schema.get("properties")).get("activity"))
+                .get("additionalProperties");
+        var activityMembers = Set.copyOf(SchemaResource.object(
+                SchemaResource.object(activity).get("properties")).keySet().stream()
+                .map(String::valueOf).toList());
+        var encoded = ExplorerCodec.write(file(), ExplorerCodec.read(file(), VALID.getBytes(UTF_8)));
+        var written = fieldsByLocation(encoded);
+
+        assertAll(
+                () -> assertEquals(required, rootMembers, "the schema requires every member it declares"),
+                () -> assertEquals(rootMembers, written.get(""),
+                        "the codec writes the schema members at the root"),
+                () -> assertTrue(written.containsKey("/activity/pm-core"),
+                        "the codec writes the expected activity entry"),
+                () -> assertTrue(written.entrySet().stream()
+                                .filter(entry -> entry.getKey().startsWith("/activity/"))
+                                .filter(entry -> entry.getKey().split("/").length == 3)
+                                .allMatch(entry -> entry.getValue().equals(activityMembers)),
+                        "the codec writes the activity members in the entry object"));
+    }
+
+    /**
+     * @param json an encoded document
+     * @return the member names of every object, by the JSON path of the object (empty for the root)
+     */
+    private static Map<String, Set<String>> fieldsByLocation(byte[] json) {
+        var fields = new LinkedHashMap<String, Set<String>>();
+        var paths = new ArrayDeque<String>();
+        paths.push("");
+        var field = new String[]{""};
+        try (var parser = new JsonFactory().createParser(json)) {
+            while (parser.nextToken() != null) {
+                var token = parser.currentToken();
+                if (token == JsonToken.FIELD_NAME) {
+                    field[0] = parser.currentName();
+                    fields.computeIfAbsent(paths.peek(), path -> new LinkedHashSet<>()).add(field[0]);
+                } else if (token == JsonToken.START_OBJECT) {
+                    paths.push(field[0].isEmpty() ? paths.peek() : paths.peek() + "/" + field[0]);
+                } else if (token == JsonToken.END_OBJECT) {
+                    paths.pop();
+                }
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException("the encoded document should parse", e);
+        }
+        return fields;
+    }
 
     @Test
     @DisplayName("Should read the one shape of the document")

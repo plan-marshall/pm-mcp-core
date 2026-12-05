@@ -46,10 +46,12 @@ is a functional interface, so the call site owns what it reads; the gate is cons
 `SetupRunDerivation`:: The `setup_run` a setup call records at `setup.entry`
 (link:../../../doc/specification/state-catalogue/06-setup-epic-other.adoc#state-catalogue-setup[State Catalogue § Project
 Setup]). `derive(entry, configDirectoryPresent, recorded)` takes the entry the caller named — one value of `SetupRun`,
-where `integrations` is an entry that derives `FIRST_RUN` and is never a recorded run — and keeps the run an interrupted
-call already recorded; otherwise an `integrations` entry continues the first run, a primary checkout without
-`.marshall/config/` is a first run, an `aspect` entry is that one aspect, and every other call reconciles. The four
-entries (`SetupRun`) and the six aspects (`SetupAspect`) are closed lists of `core.config`, so the names exist once
+where `integrations` is an entry that derives `FIRST_RUN` and is never a recorded run — and continues the run an
+interrupted call already recorded: a recorded first run or reconcile run overrides the entry, and a recorded `aspect`
+run continues only when the caller asks for the aspect again, so a named entry is not silently replaced by the interrupted
+aspect. Otherwise an `integrations` entry continues the first run, a primary checkout without `.marshall/config/` is a
+first run, an `aspect` entry is that one aspect, and every other call reconciles. The four entries (`SetupRun`) and the six
+aspects (`SetupAspect`) are closed lists of `core.config`, so the names exist once
 (link:../adr/workflow-setup/003-the-setup-run-is-derived-from-server-facts.adoc[ADR 003]).
 
 == Invariants
@@ -64,8 +66,10 @@ entries (`SetupRun`) and the six aspects (`SetupAspect`) are closed lists of `co
 * *The machine's guard comes before the checkout*: `ProjectOnboardingStart` consults the gate first, so a refusal of the
   machine cannot be masked by anything the requested checkout would have answered, and an unreadable checkout is never
   touched while the machine is still being onboarded.
-* *The recorded run wins*: a `setup_run` already recorded is never re-derived, so an interrupted first run whose
-  `.marshall/config/` already exists stays a first run rather than turning into a reconcile.
+* *The recorded run wins, with the aspect exception*: a `setup_run` already recorded is never re-derived, so an
+  interrupted first run whose `.marshall/config/` already exists stays a first run rather than turning into a reconcile.
+  The exception is a recorded `aspect` run: it continues only on an aspect entry, because otherwise a named entry would be
+  silently replaced by the aspect that was interrupted.
 
 == Failure Modes
 

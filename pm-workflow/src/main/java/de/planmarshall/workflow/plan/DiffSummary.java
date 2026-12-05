@@ -160,17 +160,6 @@ List<CeilingChange> ceilingsChanged, List<WaivedGate> gatesWaived, List<WaivedGa
     @Nullable CallValue value, @Nullable String inUnit) {
 
         /**
-         * @param callSite the calling state of the policy call
-         * @param argument the bound argument
-         * @param previous the value in the previous version, {@code null} if unbound
-         * @param value    the value in this version, {@code null} if unbound
-         */
-        public CeilingChange(String callSite, String argument, @Nullable CallValue previous,
-                @Nullable CallValue value) {
-            this(callSite, argument, previous, value, null);
-        }
-
-        /**
          * Refuses a missing call site or argument and a change that changes nothing.
          *
          * @param callSite the calling state of the policy call

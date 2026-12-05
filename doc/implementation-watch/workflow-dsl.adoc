@@ -475,6 +475,26 @@ Guard:: Owed: one mutation row per route, each failing when the enforcement is r
 `CompiledInvariantsTest` and the specification's row state only the routes and the completion the check reads.
 Source:: work package `PLAN-V2-262` of the epic `pm-mcp-core-m2-m4-v2`, deliverable 4(d).
 
+[#PM-WATCH-DSL-53]
+=== PM-WATCH-DSL-53: The INV-PLAN-1 entry-start guard is cut over the land lane
+
+Anchor:: link:../specification/workflow-dsl/04-ast-node-model.adoc#project-owned-units[Workflow DSL § Designable
+Workflow Units, Levels & Compiled Invariants] (`INV-PLAN-1`)
+Hazard:: `INV-PLAN-1` reads as a guard that every path into Phase 5 passes the plan-phase states, and its compiled
+clause is inert: `CompiledInvariants.requireDominatorsOf` derives its dominators over the reference from
+`reference.startingStates()` into the execute targets, and the specification's own land lane reaches `execute.land`
+from `init` with no plan-phase state on the path, so the derived candidate list is empty and no project copy is
+refused. The operator selected the entry-start guard for this invariant on 2026-12-01, and the cut was recorded
+only in the landing messages of `PLAN-V2-243` and `PLAN-V2-264`.
+Guard:: The cut is recorded in
+link:../../pm-workflow/doc/adr/workflow-verify/047-the-plan-entry-start-guard-is-cut-over-the-land-lane.adoc[ADR
+workflow-verify 047], with the operator's selection of 2026-12-01. `INV-PLAN-1` keeps the checks it can make:
+`plan.qgate` is present and a `blocking` verdict calls `remediation.qgate-findings` (`PlanInvariants`,
+`CompiledInvariantsTest`). The land lane is the specification's route and is not guarded by this invariant; a change
+that wants it guarded states that in the specification and gives the invariant the lane it reads.
+Source:: work package `PLAN-V2-265` of the epic `pm-mcp-core-m2-m4-v2`, deliverable 1(a); the archived `PLAN-V2-161`
+item 12(a); the operator's selection of 2026-12-01.
+
 == Reusable Compound Sub-Workflows & Call-Stack Execution
 
 [#PM-WATCH-DSL-6]

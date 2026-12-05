@@ -109,7 +109,7 @@ class SessionLogTest {
                 () -> assertEquals(Map.of("input_tokens", BigDecimal.valueOf(25)),
                         log.figures(POINTERS, Accumulation.RUNNING_TOTAL, null), "the log's total is the highest"),
                 () -> assertEquals(UsageTurns.figures(UsageTurns.row(POINTERS, Accumulation.RUNNING_TOTAL, output,
-                        null)), log.figures(POINTERS, Accumulation.RUNNING_TOTAL, null),
+                                null)), log.figures(POINTERS, Accumulation.RUNNING_TOTAL, null),
                         "the log and the output read the same figures"));
     }
 

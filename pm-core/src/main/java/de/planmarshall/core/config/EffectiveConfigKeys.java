@@ -57,6 +57,9 @@ public final class EffectiveConfigKeys {
 
     private static final List<EffectiveConfigKey> TABLE = List.of(
             // project.json: the team file of repository and collaboration policy.
+            // base_branch states a derived fact with a "main" fallback in its description beside the key's absence of
+            // a `default` keyword: the fallback is derived, not compiled, so the key is not classified as a compiled
+            // default (unlike local-config.envelope_budget_tokens below, whose 400000 the configuration compiles).
             key("project.base_branch", TEXT, false),
             key("project.branch_prefix", TEXT, true),
             key("project.ci_provider", new ConfigValueDomain.Enumeration(List.of("github", "gitlab", "forgejo")), false),
@@ -167,6 +170,10 @@ public final class EffectiveConfigKeys {
             key("local-config.commit_trailer", OBJECT, true),
             key("local-config.commit_trailer.name", TEXT, false),
             key("local-config.commit_trailer.email", TEXT, false),
+            // The 400000 the configuration compiles is the last fallback of the resolved budget, used only when the
+            // operator, role and profile values are absent; the operator key itself can be absent, while the resolved
+            // budget never is. The description states the figure in prose rather than a `default` keyword (the parity
+            // test's PROSE_DEFAULTS).
             key("local-config.envelope_budget_tokens", new ConfigValueDomain.IntegerRange(10000, null), true),
             key("local-config.derivation_resolvers", OBJECT, false),
             key("local-config.derivation_resolvers.*", OBJECT, false),

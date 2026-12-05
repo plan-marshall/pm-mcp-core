@@ -151,7 +151,8 @@ public final class PlanAxisLevels {
 
         /**
          * @param level  the level, never the shipped one
-         * @param values the raw values; {@code null} for a level that records none
+         * @param values the raw values, non-null here: {@link #level} skips this call for {@code null} and records no
+         *               value of the level instead
          * @return the validated values by key, in the order of the document
          */
         private static Map<String, String> validate(PlanFacts.Level level, Map<String, String> values) {

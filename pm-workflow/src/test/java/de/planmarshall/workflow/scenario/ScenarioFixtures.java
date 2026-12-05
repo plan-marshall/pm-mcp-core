@@ -247,8 +247,9 @@ final class ScenarioFixtures {
     }
 
     /**
-     * Rebuilds the runtime's objects over the same directory, as a runtime restart does: the stores keep their bytes,
-     * nothing in memory survives. The manual clock and the id counters are the harness's, not the runtime's, and stay.
+     * Rebuilds the runtime's objects over the same directory, as a runtime restart does: the stores keep their bytes and
+     * the runtime's in-memory objects are replaced. The harness's own furniture (the manual clock, the id counters, the
+     * lock manager, the question reader and the job-request capture) is not the runtime's and stays.
      */
     void restart() {
         queue = QueueStore.ofProject(directory, PROJECT, locks);

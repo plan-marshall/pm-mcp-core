@@ -51,20 +51,11 @@ public record PolicyCall(String callSite, String unit, SortedMap<String, BoundAr
     /**
      * @param callSite the state id of the calling state
      * @param unit     the remediation unit called
-     * @param args     the effective arguments by name
-     */
-    public PolicyCall(String callSite, String unit, SortedMap<String, BoundArgument> args) {
-        this(callSite, unit, args, null);
-    }
-
-    /**
-     * @param callSite the state id of the calling state
-     * @param unit     the remediation unit called
      * @param args     the effective arguments by name, in any order
      * @return the policy call of the plan unit with its arguments ordered by name
      */
     public static PolicyCall of(String callSite, String unit, Map<String, BoundArgument> args) {
-        return new PolicyCall(callSite, unit, new TreeMap<>(args));
+        return new PolicyCall(callSite, unit, new TreeMap<>(args), null);
     }
 
     /**

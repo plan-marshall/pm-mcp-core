@@ -62,6 +62,14 @@ import de.planmarshall.core.SchemaResource;
 class EffectiveConfigKeysSchemaParityTest {
 
     private static final String CONFIG_DIRECTORY = "de/planmarshall/core/config/";
+
+    /**
+     * The machine-config schema of `pm-runtime`, read because the cleanup duration's definition is its. The path is
+     * relative to the working directory, which Maven sets to this module's base directory for a Surefire run, and to
+     * the repository root nowhere: a runner that starts the JVM elsewhere must set the working directory to the module
+     * (or the test fails with the {@link java.io.UncheckedIOException} that names the path). The reader is
+     * {@link #parseMachineConfig()}; the class Javadoc states why the file is read by path and not from the class path.
+     */
     private static final String MACHINE_CONFIG =
             "../pm-runtime/src/main/resources/de/planmarshall/runtime/config/machine-config.schema.json";
     private static final String REVIEW_BOT_REGISTRY = "de/planmarshall/core/findings/review-bot-registry.schema.json";

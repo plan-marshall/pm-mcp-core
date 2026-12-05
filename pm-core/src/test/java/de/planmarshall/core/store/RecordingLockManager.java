@@ -11,7 +11,9 @@ package de.planmarshall.core.store;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import de.planmarshall.core.service.LockManager;
@@ -30,6 +32,7 @@ final class RecordingLockManager implements LockManager {
 
     private final List<LockKey> acquisitions = new ArrayList<>();
     private final List<LockKey> held = new ArrayList<>();
+    private final Map<LockKey, Boolean> holdChecks = new LinkedHashMap<>();
     private int transactions;
 
     @Override
@@ -49,7 +52,9 @@ final class RecordingLockManager implements LockManager {
 
             @Override
             public boolean holds(LockKey key) {
-                return own.contains(key);
+                var isHeld = own.contains(key);
+                holdChecks.put(key, isHeld);
+                return isHeld;
             }
 
             @Override
@@ -70,14 +75,20 @@ final class RecordingLockManager implements LockManager {
         return List.copyOf(held);
     }
 
+    /** @return whether the last {@link LockTransaction#holds} of each key found it held */
+    Map<LockKey, Boolean> holdChecks() {
+        return Map.copyOf(holdChecks);
+    }
+
     /** @return the number of transactions opened since the last {@link #reset()} */
     int transactions() {
         return transactions;
     }
 
-    /** Forgets the acquisitions and transactions recorded so far; the keys held now stay held. */
+    /** Forgets the acquisitions, transactions and hold checks recorded so far; the keys held now stay held. */
     void reset() {
         acquisitions.clear();
+        holdChecks.clear();
         transactions = 0;
     }
 }

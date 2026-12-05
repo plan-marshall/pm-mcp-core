@@ -261,7 +261,8 @@ and keep the variant the plan admitted, so a base branch that became protected a
 waiver, a replan, the plan's own outline or its realized change. All seven make that keeping true in the
 code: `PlanInstanceComposer.previousLandingVariant` reads the variant the version in force calls — from the plan unit,
 else from a composed file — and pins the landing axis to it before anything is composed, so a caller whose facts carry a
-changed project- or machine-level variant cannot rebind it (a version that binds no landing variant has none to keep)
+changed project- or machine-level variant cannot rebind it (a version that binds no landing variant has none to keep, so
+the caller's facts stand and the digest covers them)
 (link:../adr/workflow-plan/021-the-landing-variant-is-checked-where-the-composition-binds-it.adoc[ADR 021]).
 
 The pin is visible in two places and both are intended. It sets the axis at the plan level, so the header's
@@ -269,6 +270,10 @@ The pin is visible in two places and both are intended. It sets the axis at the 
 `plan_default` prune record becomes `plan.axes.landing` whatever level the caller's facts named, so a `DiffSummary` can
 show that source fact as changed although no project-, machine- or shipped-level value changed. A caller that compares
 the digest it supplied with the header's must compare the pinned facts (`PlanFacts.withBoundVariant`) instead.
+The pin reads only a *call* of a landing variant: `LandingStepComposition` merges the bound variant's step states into the
+finalize phase instead of calling it, so a version that kept its variant that way has a bound variant the pin cannot find
+and a later projection of the facts can still stand in as the caller supplied it. That limit travels with the merge's
+wiring into the assembly, which is owed.
 The bound variant is the nearest level that set it, so a machine default that does not fit the project is refused for that
 project at its start exactly like a project's own choice — the caller resolves the level, and the reason names the
 variant, not the level. The one-argument

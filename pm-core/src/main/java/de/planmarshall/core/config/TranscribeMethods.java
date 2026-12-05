@@ -18,6 +18,11 @@ import java.util.Objects;
  * Speech Transcription): the one value a project may only narrow. The machine's methods are the outer bound, the project
  * offers a subset of them, and a method the machine does not allow is refused as {@code invalid_arguments} rather than
  * recorded.
+ * <p>
+ * A project cannot narrow to *no* method. The operator file's schema states {@code minItems: 1} for the list, so a project
+ * entry that names no method is refused (Store Schemas 08, the {@code transcribe.methods} member) instead of recorded;
+ * the class refuses the empty list with an {@link IllegalArgumentException} rather than writing an entry the schema does
+ * not admit, and no separate "off" value exists.
  *
  * @param methods the methods the project allows, a subset of the machine's
  * @since 0.1

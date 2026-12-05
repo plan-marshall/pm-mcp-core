@@ -94,8 +94,8 @@ class LandingStepCompositionTest {
             body.append("\nstate ").append(state).append("""
                     
                         auto test.proceed
-                            done -> %s.done
-                    """.formatted(prefix));
+                            done -> finalize.merge-gate
+                    """);
         }
         return PlanFixtures.parse(id.replace('.', '-') + ".pmwf", body.toString(), UnitOrigin.DEFAULT);
     }

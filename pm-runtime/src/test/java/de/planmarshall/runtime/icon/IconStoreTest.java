@@ -125,7 +125,7 @@ class IconStoreTest {
         var harnessId = harnessId();
         var worker = new AtomicReference<Thread>();
         try (var executor = Executors.newSingleThreadExecutor();
-                var held = lockManager.openTransaction()) {
+             var held = lockManager.openTransaction()) {
             held.acquire(LockKey.icons(base));
             Future<StoredIcon> accept = executor.submit(() -> {
                 worker.set(Thread.currentThread());

@@ -34,6 +34,12 @@ import lombok.experimental.UtilityClass;
  * <p>
  * The phase's step list is the composition's own roster ({@code CompositionRequest#finalizeSteps}); this class composes
  * the states and leaves the roster to the version's header.
+ * <p>
+ * A transition of a composed step state into a state the merge does not carry — any state of the variant outside the
+ * {@code finalize.} namespace, which stays with the variant — is not refused by this class: the merged file is the
+ * caller's to verify, and the verifier refuses a transition into a state the unit does not declare (Rule 1). The class
+ * therefore composes structure only, and the fixtures of its test target the phase's hub ({@code finalize.merge-gate})
+ * rather than the variant's own terminal.
  *
  * @since 0.1
  */

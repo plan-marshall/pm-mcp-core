@@ -202,6 +202,27 @@ class MachineConfigurationStoreTest {
     }
 
     @Test
+    @DisplayName("the revision check refuses a stale revision without writing, and answers the checked snapshot")
+    void requireRevision() throws Exception {
+        var document = document();
+        Files.writeString(file, document, UTF_8);
+        long staleRevision = revision - 1;
+
+        var conflict = assertThrows(SettingsConflict.class, () -> store.requireRevision(staleRevision),
+                "a stale revision is refused before any work");
+        var checked = store.requireRevision(revision);
+
+        assertAll(
+                () -> assertEquals(staleRevision, conflict.expectedRevision(),
+                        "the conflict must name the stale revision"),
+                () -> assertEquals(revision, conflict.currentRevision(),
+                        "the conflict must name the current revision"),
+                () -> assertEquals(revision, checked.revision(), "the checked snapshot keeps the revision"),
+                () -> assertEquals(document, Files.readString(file, UTF_8),
+                        "the check writes nothing"));
+    }
+
+    @Test
     @DisplayName("an absent document is created with its required members at their schema defaults")
     void create() throws Exception {
         store.writeProviders(defaults(), 0L);

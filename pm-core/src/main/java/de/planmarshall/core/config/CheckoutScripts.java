@@ -16,9 +16,12 @@ import java.io.UncheckedIOException;
 import java.nio.channels.Channels;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.NotDirectoryException;
 import java.nio.file.Path;
 import java.nio.file.SecureDirectoryStream;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.BasicFileAttributeView;
 import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -43,8 +46,12 @@ import lombok.experimental.UtilityClass;
  * {@code NOFOLLOW_LINKS}, and the script with the same option on the parent handle, so no component of the read can be a
  * symbolic link and no directory can be exchanged for a link between opening it and reading below it. The up-front check
  * names the path; the handles make the read itself link-free. A file system whose provider offers no secure traversal is
- * refused rather than read by path, because the check and the read would otherwise be two different lookups. The recorded
- * path is spelled with {@code /} on every platform.
+ * refused rather than read by path, because the check and the read would otherwise be two different lookups. The script's
+ * type is read through the same parent handle before the open and again through that handle after it, so a directory, an
+ * absent entry, a FIFO or a device that stands at the name is refused before it is read. Java offers no non-blocking open
+ * for a file channel, so the second read narrows the window between the check and the open instead of removing it: a FIFO
+ * swapped in during that window is not prevented from blocking the open. The recorded path is spelled with {@code /} on
+ * every platform.
  *
  * @since 0.1
  */
@@ -94,11 +101,10 @@ public final class CheckoutScripts {
             throw new IllegalArgumentException("A checkout script lies inside the checkout: " + given);
         }
         requireNoSymbolicLink(root, path);
-        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
-            throw new IllegalArgumentException("A checkout script is a regular file: " + given);
-        }
         try {
             return new ConsentScript(portable(path), sha256(root, path));
+        } catch (NoSuchFileException | NotDirectoryException e) {
+            throw new IllegalArgumentException("A checkout script is a regular file: " + given, e);
         } catch (IOException e) {
             throw new UncheckedIOException("A checkout script cannot be read: " + given, e);
         }
@@ -113,6 +119,26 @@ public final class CheckoutScripts {
                 throw new IllegalArgumentException(
                         "A checkout script reaches no symbolic link: " + relative);
             }
+        }
+    }
+
+    /**
+     * Refuses a component the secure directory stream does not read as a regular file: the type is read through the
+     * handle the directory keeps, so a FIFO or a device that stands where the script was checked is refused before it is
+     * opened instead of read. An absent entry is refused the same way, with the same refusal a directory gets.
+     */
+    private static void requireRegularFile(SecureDirectoryStream<Path> directory, Path name, Path relative)
+            throws IOException {
+        var view = directory.getFileAttributeView(name, BasicFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
+        if (view == null) {
+            throw new IllegalArgumentException("A checkout script is a regular file: " + relative);
+        }
+        try {
+            if (!view.readAttributes().isRegularFile()) {
+                throw new IllegalArgumentException("A checkout script is a regular file: " + relative);
+            }
+        } catch (NoSuchFileException e) {
+            throw new IllegalArgumentException("A checkout script is a regular file: " + relative, e);
         }
     }
 
@@ -143,10 +169,16 @@ public final class CheckoutScripts {
                 opened.add(current);
             }
             var last = components.getLast();
+            // the type is read through the secure directory before the open and again after it: a FIFO or a device
+            // swapped in for the script hangs the open or reads without bound, and an opened channel cannot be asked
+            // for its type, so the directory handle sees the entry the open will use; the window between the check and
+            // the open is narrowed, not removed
+            requireRegularFile(current, last, relative);
             try (var channel = current.newByteChannel(last,
                          Set.of(StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS));
                  var digest = new DigestInputStream(Channels.newInputStream(channel),
                          MessageDigest.getInstance("SHA-256"))) {
+                requireRegularFile(current, last, relative);
                 digest.transferTo(OutputStream.nullOutputStream());
                 return HexFormat.of().formatHex(digest.getMessageDigest().digest());
             } catch (NoSuchAlgorithmException e) {

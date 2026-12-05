@@ -36,7 +36,7 @@ class InstancePrunerRecordsTest {
         var states = Map.<String, StateNode>of();
         var pruned = List.of(new PrunedElement(PrunedElement.Kind.STEP,
                 "verify:module-tests", PruneReason.POSTURE, "posture"));
-        var policyCalls = List.of(new PolicyCall("finalize.ci", "ci", new TreeMap<>()));
+        var policyCalls = List.of(new PolicyCall("finalize.ci", "ci", new TreeMap<>(), null));
         var waivedGates = List.of(new WaivedGate("pre-merge", "W-1"));
         var steps = new PlanInstanceHeader.Steps(List.of(), List.of());
         var settled = Map.<String, Set<String>>of();

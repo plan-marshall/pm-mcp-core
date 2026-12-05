@@ -23,7 +23,10 @@ import org.jspecify.annotations.Nullable;
  * @param templates               the phase units the instance was composed from
  * @param subUnits                every sub-unit a call site of the instance calls
  * @param compositionRules        the revision and digest of the composition rule file
- * @param planFactsDigest         the digest over the plan facts read
+ * @param planFactsDigest         the digest over the plan facts the composition used: at a landing-immune event the
+ *                                landing axis is pinned to the variant the previous version binds, so the digest covers
+ *                                the pinned facts; a previous version that binds no landing variant uses the caller's
+ *                                facts and the check is skipped there
  * @param realizedFootprintDigest the digest over the realized footprint, {@code null} when the header names none
  * @param providersDigest         the digest over the provider configuration, {@code null} when the header names none
  * @since 0.1
@@ -40,7 +43,8 @@ CompositionRules compositionRules, String planFactsDigest, @Nullable String real
      * @param templates               the phase units the instance was composed from
      * @param subUnits                every sub-unit a call site of the instance calls
      * @param compositionRules        the revision and digest of the composition rule file
-     * @param planFactsDigest         the digest over the plan facts read
+     * @param planFactsDigest         the digest over the plan facts the composition used, the landing axis pinned at a
+     *                                landing-immune event so the digest covers the pinned facts
      * @param realizedFootprintDigest the digest over the realized footprint, {@code null} when the header names none
      * @param providersDigest         the digest over the provider configuration, {@code null} when the header names none
      */

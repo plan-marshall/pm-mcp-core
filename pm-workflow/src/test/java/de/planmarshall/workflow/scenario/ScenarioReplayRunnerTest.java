@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -818,6 +819,8 @@ class ScenarioReplayRunnerTest {
                             "the same generation kept the lease"),
                     () -> assertEquals(AttemptEnd.WAITED_AGAIN, attempts(task).getFirst().end(),
                             "the restarted wait ended the attempt waited_again"),
+                    () -> assertEquals(1, task.spentReOffers(),
+                            "the first wait after the restart spends one re-offer"),
                     () -> assertTrue(runner.fixtures().fences.fenced().isEmpty(),
                             "an orderly restart writes no fence"));
         }
@@ -910,6 +913,100 @@ class ScenarioReplayRunnerTest {
                     () -> assertEquals("line 5: kill_relay acts on a task the worker of role reviewer has "
                             + "acknowledged, but its task qt-0000000000000001 is 'offered'", failure.getMessage(),
                             "the refusal names the role and the state"));
+        }
+
+        @Test
+        // every job, queue-task and generation id in the scripts below is the fixture's contract value
+        @DisplayName("Should refuse an end_turn on a task the worker has not acknowledged")
+        void shouldRefuseAnEndTurnOnAnOffer() {
+            var runner = runner();
+            var script = ScenarioScript.read("""
+                    scenario end-turn-on-an-offer
+                    start plan scenario-plan
+                    complete_job b-0000000000000001 {"outcome":"succeeded"}
+                    worker_wait reviewer
+                    end_turn reviewer
+                    """);
+
+            var failure = assertThrows(ScenarioFailure.class, () -> runner.run(script),
+                    "an end_turn on an unacknowledged task is refused");
+
+            assertAll(
+                    () -> assertEquals(5, failure.line(), "the failure names the fault's line"),
+                    () -> assertEquals("line 5: end_turn acts on a task the worker of role reviewer has acknowledged,"
+                            + " but its task qt-0000000000000001 is 'offered'", failure.getMessage(),
+                            "the refusal names the role and the state"));
+        }
+
+        @Test
+        @DisplayName("Should lose a worker that stalls up to its acknowledgement deadline on an offer")
+        void shouldLoseAnOfferedWorkerAtTheAckDeadline() {
+            var runner = replayed("""
+                    scenario stall-on-an-offer
+                    start plan scenario-plan
+                    complete_job b-0000000000000001 {"outcome":"succeeded"}
+                    worker_wait reviewer
+                    stall_worker reviewer %d
+                    assert_worker_state reviewer fenced
+                    worker_wait reviewer
+                    worker_do reviewer ack {}
+                    worker_do reviewer submit:change {}
+                    assert_task_outcome reviewer submitted
+                    """.formatted(ScenarioFixtures.ACK_DEADLINE_SECONDS));
+            var lost = attempts(task(runner)).getFirst();
+
+            assertAll(
+                    () -> assertEquals(AttemptEnd.WORKER_LOST, lost.end(), "the unacknowledged worker was lost"),
+                    () -> assertEquals(lost.offeredAt().plusSeconds(ScenarioFixtures.ACK_DEADLINE_SECONDS),
+                            lost.endedAt(), "the loss is at the acknowledgement deadline"),
+                    () -> assertEquals(2, attempts(task(runner)).size(), "the task was offered twice"),
+                    () -> assertEquals(1, closedAttempts(task(runner)), "the successor closed the task"));
+        }
+
+        @Test
+        @DisplayName("Should refuse a fault on a task the protocol no longer leases")
+        void shouldRefuseAFaultOnAClosedTask() {
+            var runner = runner();
+            var script = ScenarioScript.read("""
+                    scenario kill-on-a-closed-task
+                    start plan scenario-plan
+                    complete_job b-0000000000000001 {"outcome":"succeeded"}
+                    worker_wait reviewer
+                    worker_do reviewer ack {}
+                    worker_do reviewer submit:change {}
+                    kill_worker reviewer
+                    """);
+
+            var failure = assertThrows(ScenarioFailure.class, () -> runner.run(script),
+                    "a fault on a closed task is refused");
+
+            assertAll(
+                    () -> assertEquals(7, failure.line(), "the failure names the fault's line"),
+                    () -> assertEquals("line 7: the loss of the worker of role reviewer was refused 'stale_entity'",
+                            failure.getMessage(), "the refusal names the role and the reason"));
+        }
+
+        @Test
+        @DisplayName("Should rebuild the runtime objects over the same stores at a restart")
+        void shouldRebuildTheRuntimeObjects() {
+            var runner = runner();
+            var protocol = runner.fixtures().protocol();
+            var queue = runner.fixtures().queue;
+
+            runner.run(ScenarioScript.read("""
+                    scenario restart-rebuilds
+                    start plan scenario-plan
+                    complete_job b-0000000000000001 {"outcome":"succeeded"}
+                    worker_wait reviewer
+                    worker_do reviewer ack {}
+                    restart_runtime
+                    """));
+
+            assertAll(
+                    () -> assertNotSame(protocol, runner.fixtures().protocol(),
+                            "the task protocol is rebuilt at the restart"),
+                    () -> assertNotSame(queue, runner.fixtures().queue,
+                            "the queue store is rebuilt at the restart"));
         }
 
         @Test

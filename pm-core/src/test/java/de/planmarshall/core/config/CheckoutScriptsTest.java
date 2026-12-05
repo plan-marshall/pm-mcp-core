@@ -23,17 +23,22 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * The digests a {@code run_checkout_scripts} consent is keyed by (Store Schemas § Consent Before Acting): every script
  * the state would run is digested from the checkout at its repository-relative path, and a script that leaves the
  * checkout, repeats another, or is no regular file is refused rather than digested.
  */
+// Every datum in this class is a contract: the script bodies, the relative paths and the checkout layout are the subject.
 @DisplayName("Checkout script digests")
 class CheckoutScriptsTest {
 
@@ -81,16 +86,22 @@ class CheckoutScriptsTest {
                 () -> assertRefused(checkoutItself, "The checkout itself is no script"));
     }
 
-    @Test
-    @DisplayName("Should refuse an absent script and a directory as script")
-    void refusesWhatIsNoRegularFile() throws Exception {
-        Files.createDirectories(checkout.resolve("scripts"));
-        var absent = List.of("scripts/absent.sh");
-        var directory = List.of("scripts");
+    static Stream<Arguments> nonRegularPaths() {
+        return Stream.of(
+                Arguments.of(List.of("scripts/absent.sh"), "An absent script is refused"),
+                Arguments.of(List.of("scripts"), "A directory is refused as a script"),
+                Arguments.of(List.of("absent/run.sh"), "An absent intermediate directory is refused"),
+                Arguments.of(List.of("plain.sh/child.sh"), "A file used as a directory is refused"));
+    }
 
-        assertAll(
-                () -> assertRefused(absent, "An absent script is refused"),
-                () -> assertRefused(directory, "A directory is refused as a script"));
+    @ParameterizedTest(name = "{1}")
+    @MethodSource("nonRegularPaths")
+    @DisplayName("Should refuse a path that names no regular file")
+    void refusesWhatIsNoRegularFile(List<String> paths, String message) throws Exception {
+        Files.createDirectories(checkout.resolve("scripts"));
+        Files.writeString(checkout.resolve("plain.sh"), "#!/bin/sh\n", UTF_8);
+
+        assertRefused(paths, message);
     }
 
     @Test
