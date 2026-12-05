@@ -337,6 +337,29 @@ class FileChangeObserverTest {
     }
 
     @Test
+    @DisplayName("a path that becomes capped after being digested is not reported as changed")
+    void pathBecomingCappedIsNotAChange() {
+        var tracked = "zzz.java";
+        var porcelain = new ArrayList<String>();
+        porcelain.add(" M " + tracked);
+        var lines = new AtomicReference<Optional<List<String>>>(Optional.of(List.copyOf(porcelain)));
+        WorkTreeStatus status = createNiceMock(WorkTreeStatus.class);
+        expect(status.porcelainLines()).andStubAnswer(lines::get);
+        expect(status.digest(anyString())).andStubReturn(Optional.of("one"));
+        replay(status);
+        var observer = new FileChangeObserver(status);
+        observer.beginAttempt();
+
+        for (var index = 0; index < FileChangeObserver.MAX_PATHS_PER_TAKE + 1; index++) {
+            porcelain.add(0, " M f" + index);
+        }
+        lines.set(Optional.of(List.copyOf(porcelain)));
+        var take = observer.afterToolResult();
+
+        assertFalse(take.contains(tracked), "a path that becomes capped is not read as changed");
+    }
+
+    @Test
     @DisplayName("a path that changes twice within one take is one entry")
     void oneEntryPerTake() {
         var path = Generators.letterStrings(1, 12).next() + ".java";
