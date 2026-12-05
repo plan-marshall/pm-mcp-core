@@ -43,7 +43,7 @@ change its media type between fetches.
   at worst an orphan the sweep removes; the old entry is never served against the new bytes.
 - **What the sweep deletes.** The sweep deletes a regular file whose name ends in `.staged` (the leftover of an
   interrupted write) and a regular `.svg` or `.png` file the index does not name under that media type, a name outside
-  the harness-id grammar included. It leaves `index.json`, every name that begins with `index.json.corrupt`, every path
+  the harness-id grammar included — the dot-only names `.svg` and `.png`, whose harness id is empty, among them. It leaves `index.json`, every name that begins with `index.json.corrupt`, every path
   that is not a regular file (a directory named `x.staged` included) and every other name alone. It checks the type of a
   path before it deletes it, so a directory that happens to carry an icon or `.staged` name never stops the sweep.
 - **The staged file is forced** to its medium before the move, and the move is an `ATOMIC_MOVE` where the provider
@@ -83,8 +83,9 @@ file.
 
 The store writes only the sanitiser's rendering of an accepted candidate. An SVG in an encoding the sanitiser's DOCTYPE
 scan cannot decode is refused as `icon_not_svg_or_png` before anything is written
-(link:012-the-icon-sanitiser-is-an-allow-list.adoc[ADR 012], amendment of 2026-12-05), so a stored SVG is always one the
-scan read, and the match check of `find` serves those bytes and no others.
+(link:012-the-icon-sanitiser-is-an-allow-list.adoc[ADR 012], amendment of 2026-12-05). A document that names another
+encoding in its XML declaration reaches the reader, whose DTD event refuses a DOCTYPE, so no stored SVG carries one, and
+the match check of `find` serves the stored bytes and no others.
 
 The store still has no production caller: the fetch and the operator path that would call `accept` are owed to the
 profile that declares the `source` form, which no shipped profile does.

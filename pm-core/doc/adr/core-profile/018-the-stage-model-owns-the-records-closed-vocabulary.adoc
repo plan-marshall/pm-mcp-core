@@ -111,11 +111,13 @@ single place a new code is added, are read with these additions.
 `PLAN-V2-261` (deliverable 3) states three things the Decision left open or reported short.
 
 * *The resumability reading.* The specification runs `resumability` "only for a harness whose draft declares a form". A
-  profile declares a form when at least one of `headless.resumability.hold` and `headless.resumability.resume` is
-  non-null; a `resumability` object whose two forms are both `null` declares none. `ProfileWorkerEligibility` read the
-  object itself, so a profile with an empty `resumability` object was refused for the `not_run` the specification
-  itself records. The gate now reads the two forms, and exempts a `not_run` `resumability` only when neither is
-  declared.
+  profile declares a form when `headless.resumability.hold` is `true` or `headless.resumability.resume` is non-null; a
+  `resumability` object with `hold` `false` and `resume` `null` declares none, which is the shape `ProfileValidator`
+  accepts and the specification calls "No form declared". `ProfileWorkerEligibility` read the object itself, so a
+  profile with a `resumability` object was refused for the `not_run` the specification itself records. The gate now
+  reads the two forms, and exempts a `not_run` `resumability` only when neither is declared. An earlier wording of this
+  bullet said a form is declared when it is non-null; it was corrected, not reversed, because `hold` is a boolean the
+  validator requires, so it is never `null` and a non-null reading made every validated profile declare a form.
 * *The gate edit is a relaxation of a security gate.* The Decision's third paragraph describes the incidental-loop
   exemption as a fix of a refused `settings` example. It is more: `ProfileWorkerEligibility` is a security gate of
   `pm-runtime` (PM-SEC-8), and `PLAN-V2-147` relaxed it for four stages — `events`, `settings`, `paths` and

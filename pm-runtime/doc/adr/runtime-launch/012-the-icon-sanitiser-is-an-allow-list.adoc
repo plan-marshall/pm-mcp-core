@@ -50,9 +50,12 @@ byte scan decodes by the byte order mark it finds, so a UTF-16 DOCTYPE is not hi
 no entity is ever expanded. The scan reads only what it can decode: a candidate whose first bytes show an encoding it
 cannot read — a NUL in the first four bytes without a UTF-16 or UTF-8 byte order mark, a UTF-32 byte order mark
 (`00 00 FE FF`, `FF FE 00 00`), or a UTF-16 document without a byte order mark that opens with an XML declaration — is
-refused as `icon_not_svg_or_png` before the reader sees it, so the claim that a DOCTYPE is refused before the reader
-holds for every document the reader is given. The rendered result is written in the SVG namespace, so it is the
-allow-list of the input and nothing else.
+refused as `icon_not_svg_or_png` before the reader sees it. The claim that a DOCTYPE is refused before the reader
+therefore holds for the encodings the scan decodes, which it detects from the first bytes. A document that starts with
+ASCII bytes and names another encoding in its XML declaration (`Cp037`, for instance) passes both checks and reaches
+the reader, which decodes it in the declared encoding; a DOCTYPE in it is refused by the reader's DTD event, so no
+entity is expanded either way. The rendered result is written in the SVG namespace, so it is the allow-list of the
+input and nothing else.
 
 The PNG sanitiser (`PngSanitiser`) walks the chunks as the format defines them: the signature, an `IHDR` with a positive
 size within the compiled pixel bound `MAX_PIXELS` (`4096` by `4096`) first, at least one `IDAT`, an `IEND` last, a

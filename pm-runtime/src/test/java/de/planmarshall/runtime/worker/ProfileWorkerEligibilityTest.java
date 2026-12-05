@@ -71,11 +71,17 @@ class ProfileWorkerEligibilityTest {
 
     private static final String ADVISORY_WRITER = "\"writer\": {\"tool_set\": \"advisory\"}";
 
-    /** The profile's {@code headless.resumability} with neither form declared: the wire shape the gate reads. */
-    private static final String NO_FORM = "\"resumability\": {\"hold\": null, \"resume\": null}";
+    /**
+     * The profile's {@code headless.resumability} with neither form declared, the shape {@code ProfileValidator} accepts
+     * and the specification calls "No form declared": the wire shape the gate reads.
+     */
+    private static final String NO_FORM = "\"resumability\": {\"hold\": false, \"resume\": null}";
 
     /** The profile's {@code headless.resumability} with the hold form declared: the wire shape the gate reads. */
-    private static final String HOLD_FORM = "\"resumability\": {\"hold\": {}, \"resume\": null}";
+    private static final String HOLD_FORM = "\"resumability\": {\"hold\": true, \"resume\": null}";
+
+    /** The profile's {@code headless.resumability} with the resume form declared: the wire shape the gate reads. */
+    private static final String RESUME_FORM = "\"resumability\": {\"hold\": false, \"resume\": {}}";
 
     /** A non-empty {@code headless.env}: the wire shape the gate reads, its one entry generated. */
     private static final String ENV = "\"env\": {\"%s\": \"1\"}"
@@ -432,7 +438,7 @@ class ProfileWorkerEligibilityTest {
     }
 
     @Test
-    @DisplayName("a not_run resumability stage refuses a profile that declares a hold form")
+    @DisplayName("a not_run resumability stage refuses a profile whose hold is true")
     void aDeclaredResumabilityFormRefusesANotRunStage() {
         var profile = machine(withHeadless(HOLD_FORM).conforming().stage("resumability", "not_run"));
 
@@ -441,6 +447,29 @@ class ProfileWorkerEligibilityTest {
         assertAll(
                 () -> assertEquals(EligibilityRefusal.Reason.STAGE_NOT_RUN, refusal.reason(),
                         "a declared form requires the stage to run"),
+                () -> assertEquals("resumability", refusal.stage(), "the refusal names the resumability stage"));
+    }
+
+    @Test
+    @DisplayName("a not_run resumability stage is eligible for hold false and resume null (no form declared)")
+    void aHoldFalseWithoutResumeDeclaresNoForm() {
+        var profile = machine(withHeadless(NO_FORM).conforming().stage("resumability", "not_run"));
+
+        var verdict = ProfileWorkerEligibility.of(profile, THIS_PLATFORM).verdict();
+
+        assertTrue(verdict.isEligible(), "hold false and resume null declare no form");
+    }
+
+    @Test
+    @DisplayName("a not_run resumability stage refuses a profile that declares a resume form")
+    void aDeclaredResumeFormRefusesANotRunStage() {
+        var profile = machine(withHeadless(RESUME_FORM).conforming().stage("resumability", "not_run"));
+
+        var refusal = refusalOf(profile);
+
+        assertAll(
+                () -> assertEquals(EligibilityRefusal.Reason.STAGE_NOT_RUN, refusal.reason(),
+                        "a declared resume form requires the stage"),
                 () -> assertEquals("resumability", refusal.stage(), "the refusal names the resumability stage"));
     }
 

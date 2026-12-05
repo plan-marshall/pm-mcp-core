@@ -47,7 +47,7 @@ an unreadable index aside to `index.json.corrupt`, or to the next free `index.js
 left that file, and then sweeps the directory against the index it reads afterwards; after a quarantine that index is
 empty, so the sweep removes every icon file, intact ones included. The sweep deletes a regular `.staged` file and a
 regular `.svg` or `.png` file the index does not name under that media type, a name outside the harness-id grammar
-included, and leaves `index.json`, every `index.json.corrupt*` name and every path that is not a regular file alone.
+included (the dot-only names `.svg` and `.png` among them), and leaves `index.json`, every `index.json.corrupt*` name and every path that is not a regular file alone.
 `remove(harnessId)` moves an unreadable index aside the same way and removes one harness's icon files and entry; it
 repairs the index only and does not sweep.
 
@@ -77,8 +77,10 @@ index entry, or one above the bound, is not served and is fetched again only on 
   a reference outside the document.
 * A stored PNG carries none of the chunks that carry free text (`tEXt`, `zTXt`, `iTXt`, `iCCP`, `sPLT`, `eXIf`); a
   private ancillary chunk is copied with the image and is not claimed to be clean.
-* An SVG in an encoding the DOCTYPE scan cannot decode is refused before the reader sees it, so every document the
-  reader is given is one the scan read.
+* An SVG whose first bytes show an encoding the DOCTYPE scan cannot decode is refused before the reader sees it, so a
+  DOCTYPE is refused before the reader for every encoding the scan decodes, which it detects from the first bytes. A
+  document that starts with ASCII bytes and names another encoding in its XML declaration reaches the reader, which
+  decodes it in that encoding and refuses a DOCTYPE by its DTD event, so no entity is expanded either way.
 * A PNG whose header claims more than `MAX_PIXELS` (`4096` by `4096`) pixels is refused. The check reads the header's
   claim only: the data are not inflated, so a stream of a few bytes can still claim the full bound (about `64` MiB of
   RGBA8 once decoded), and bounding the decoded size is the renderer's.

@@ -136,12 +136,14 @@ class IconStoreTest {
                 Thread.onSpinWait();
             }
             var doneWhileHeld = accept.isDone();
+            var contentionObserved = !doneWhileHeld && parkedOnTheLock(worker.get());
             var indexWhileHeld = Files.exists(lockedStore.indexFile());
 
             held.close();
             var stored = accept.get(30, TimeUnit.SECONDS);
 
             assertAll(
+                    () -> assertTrue(contentionObserved, "the accept was seen waiting on the held lock"),
                     () -> assertFalse(doneWhileHeld, "the accept does not finish while the lock is held"),
                     () -> assertFalse(indexWhileHeld, "no index is written while the lock is held"),
                     () -> assertEquals(stored.entry(), lockedStore.index().find(harnessId).orElseThrow(),
@@ -518,6 +520,38 @@ class IconStoreTest {
                 () -> assertTrue(Files.notExists(png.file()), "the replaced PNG is removed"),
                 () -> assertTrue(Files.exists(svg.file()), "the new SVG is written"),
                 () -> assertTrue(Files.exists(keptStored.file()), "the other harness's icon is kept"));
+    }
+
+    @Test
+    @DisplayName("sweeps the dot-only names .svg and .png and keeps .hidden (contract file names)")
+    void sweepsDotOnlyIconNames() throws Exception {
+        var icons = base.resolve("icons");
+        Files.createDirectories(icons);
+        var dotSvg = icons.resolve(".svg");
+        var dotPng = icons.resolve(".png");
+        var hidden = icons.resolve(".hidden");
+        var noDot = icons.resolve(Generators.letterStrings(4, 8).next());
+        var directory = icons.resolve(Generators.letterStrings(4, 8).next() + ".svg");
+        var outside = base.resolve("outside.png");
+        var link = icons.resolve(Generators.letterStrings(4, 8).next() + ".png");
+        Files.writeString(dotSvg, "orphan", StandardCharsets.UTF_8);
+        Files.write(dotPng, PngFixtures.png());
+        Files.writeString(hidden, "hidden", StandardCharsets.UTF_8);
+        Files.writeString(noDot, "plain", StandardCharsets.UTF_8);
+        Files.createDirectories(directory);
+        Files.writeString(outside, "outside", StandardCharsets.UTF_8);
+        Files.createSymbolicLink(link, outside);
+
+        store.recover();
+
+        assertAll(
+                () -> assertTrue(Files.notExists(dotSvg), "a regular .svg file is swept"),
+                () -> assertTrue(Files.notExists(dotPng), "a regular .png file is swept"),
+                () -> assertTrue(Files.exists(hidden), "a regular .hidden file is kept"),
+                () -> assertTrue(Files.exists(noDot), "a file without a dot is kept"),
+                () -> assertTrue(Files.isDirectory(directory), "a directory named like an icon is kept"),
+                () -> assertTrue(Files.isSymbolicLink(link), "a symbolic link named like an icon is kept"),
+                () -> assertTrue(Files.exists(outside), "the target of the symbolic link is kept"));
     }
 
     @Test

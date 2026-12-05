@@ -18,17 +18,22 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.math.BigDecimal;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.BiFunction;
 import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.store.HarnessUsage;
 import de.planmarshall.core.store.Measurement;
@@ -98,9 +103,10 @@ class UsageTurnsTest {
      * (01-profile-schema.adoc, the increase over the highest value seen), so they are literals here.
      */
     @ParameterizedTest(name = "{0}")
-    @EnumSource(Figure.class)
+    @MethodSource("usageFigures")
     @DisplayName("a running total that dips and recovers counts only the increase over the highest value seen")
-    void aDipAndRecoverCountsOnlyTheIncrease(Figure figure) {
+    void aDipAndRecoverCountsOnlyTheIncrease(String name) {
+        var figure = Figure.forName(name);
         var turns = List.of(figure.line(10), figure.line(25), figure.line(5), figure.line(12));
 
         var own = UsageTurns.ownFigures(figure.pointers(), Accumulation.RUNNING_TOTAL, turns, null);
@@ -109,6 +115,29 @@ class UsageTurnsTest {
                 () -> assertEquals(List.of(10L, 15L, 0L, 0L), own.stream().map(figure::read).toList(),
                         "each turn is its increase"),
                 () -> assertEquals(25L, figure.read(UsageTurns.total(own)), "the sum is the highest total seen"));
+    }
+
+    @Test
+    @DisplayName("every figure of ProfileStages.USAGE_FIGURES has an adapter, and every adapter a figure")
+    void theAdaptersMatchTheAuthoritativeFigures() {
+        var authoritative = Set.copyOf(ProfileStages.USAGE_FIGURES);
+        var adapted = Arrays.stream(Figure.values()).map(figure -> figure.member).collect(Collectors.toSet());
+
+        assertAll(
+                () -> assertEquals(Set.of(), difference(authoritative, adapted),
+                        "every authoritative figure has an adapter"),
+                () -> assertEquals(Set.of(), difference(adapted, authoritative),
+                        "no adapter names a figure the list dropped"));
+    }
+
+    static Stream<String> usageFigures() {
+        return ProfileStages.USAGE_FIGURES.stream();
+    }
+
+    private static Set<String> difference(Set<String> from, Set<String> without) {
+        var rest = new TreeSet<>(from);
+        rest.removeAll(without);
+        return rest;
     }
 
     @Test
@@ -214,6 +243,16 @@ class UsageTurnsTest {
             this.member = member;
             this.pointer = pointer;
             this.component = component;
+        }
+
+        /**
+         * @param name a figure name of {@link ProfileStages#USAGE_FIGURES}
+         * @return the adapter of that figure; a name without one fails the test rather than going untested
+         */
+        static Figure forName(String name) {
+            var adapter = Arrays.stream(values()).filter(figure -> figure.member.equals(name)).findFirst();
+            assertTrue(adapter.isPresent(), "the usage figure has a test adapter");
+            return adapter.orElseThrow();
         }
 
         UsagePointers pointers() {

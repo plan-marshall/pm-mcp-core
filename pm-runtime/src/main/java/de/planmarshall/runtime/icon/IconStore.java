@@ -225,7 +225,8 @@ public final class IconStore {
      * index is left, so it names no icon and the sweep removes <em>every</em> icon file, intact ones included.
      * <p>
      * The sweep deletes a regular file whose name ends in {@code .staged} and a regular {@code .svg} or {@code .png}
-     * file the index does not name under that media type, a name outside the {@link HarnessId} grammar included. It
+     * file the index does not name under that media type, a name outside the {@link HarnessId} grammar included — the
+     * dot-only names {@code .svg} and {@code .png}, whose harness id is empty, among them. It
      * leaves {@code index.json}, every name that begins with {@code index.json.corrupt}, every path that is not a
      * regular file and every other name alone. An icon removed here is shown by its monogram until the next accept.
      *
@@ -327,7 +328,7 @@ public final class IconStore {
             return;
         }
         var dot = name.lastIndexOf('.');
-        if (dot <= 0) {
+        if (dot < 0) {
             return;
         }
         var harnessId = name.substring(0, dot);

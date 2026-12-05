@@ -424,9 +424,11 @@ No value of a profile is believed because the profile says so:
    the harness switches that set an inline-settings mechanism is not defined yet, so the gate reads fail-closed: any
    entry of `headless.env` requires the stage. A claimed machine or project profile with a non-empty `headless.env`
    whose record carries `settings` as `not_run` is therefore refused; a shipped profile is never examined.
-** `resumability` — neither `headless.resumability.hold` nor `headless.resumability.resume` is non-null. A
-   `resumability` object that declares no form is no declaration, so its `not_run` is exempt; one form declared requires
-   the stage.
+** `resumability` — `headless.resumability.hold` is not `true` and `headless.resumability.resume` is absent or `null`.
+   A `resumability` object with `hold` `false` and `resume` `null` — the shape `ProfileValidator` accepts and the
+   specification calls "No form declared" — is no declaration, so its `not_run` is exempt; a `hold` of `true` or a
+   present `resume` declares a form and requires the stage. An earlier wording read a form as declared when it is
+   non-null; it was corrected because `hold` is a boolean the validator requires, so it is never `null`.
 ** `paths` — the platform of the record confines no jobs.
 --
 +
