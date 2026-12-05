@@ -82,7 +82,9 @@ A refusal names the rule that rejected the value, so a caller can show or group 
 
 |`input.surrogate`, `input.commit-control`
 |A text that carries a lone surrogate; a commit message whose body carries a control character, ESC or NUL. The line break
-is the one admitted control-character sequence, as LF or the CRLF pair; a lone CR is refused like the tab.
+is the one admitted control-character sequence, as LF or the CRLF pair; a lone CR is refused like the tab. A commit body
+that carries a lone CR was admitted before this rule and is refused now — the behaviour change of the item that tightened
+the rule, named here because a caller that wrote such a body sees a new `input.commit-control` refusal.
 
 |`input.enum`, `input.range`, `input.malformed`
 |A value outside a closed enumeration, an integer outside its range, or a slot or link text the type cannot parse.
