@@ -28,10 +28,11 @@ import lombok.experimental.UtilityClass;
  * {@code --read}, {@code --read-only}, {@code --deny-read} and {@code --socket}, ignores them, and then requires
  * {@code -- <absolute executable> [args…]} (exit {@code 64} otherwise), makes
  * itself the leader of a new process group without changing its PID ({@code setsid}, which leaves the PID alone because
- * the started process is no group leader), writes one launch report line to {@code stderr} with its PID, the start
- * instant and the confinement {@code unavailable}, and replaces itself with the target by {@code exec}. It applies no
- * confinement and verifies nothing. {@link Mode} selects the launcher failures: no report, or exit {@code 64},
- * {@code 126} or {@code 127} without starting the target.
+ * the started process is no group leader), writes one launch report line to {@code stderr} with the real launcher's
+ * shape — the marker {@code pm_exec}, its PID, the start instant, the confinement {@code unavailable},
+ * {@code landlock_abi} {@code null} and {@code no_new_privs} — and replaces itself with the target by {@code exec}. It
+ * applies no confinement and verifies nothing. {@link Mode} selects the launcher failures: no report, or exit
+ * {@code 64}, {@code 126} or {@code 127} without starting the target.
  * <p>
  * Every datum of this class is a contract: the script text, the option names and the exit codes are the launcher's
  * command-line and exit-code contract, the launch report line is its wire format, and the tool directories are the
@@ -63,20 +64,20 @@ public class FakePmExec {
             """;
 
     private static final String REPORT_AND_EXEC = """
-            exec @SETSID@ /bin/sh -c 'printf "{\\"pid\\":%s,\\"process_started_at\\":\\"%s\\",\\"confinement\\":\
-            \\"unavailable\\",\\"landlock_abi\\":null}\\n" "@PID@" "$(@DATE@ -u +%Y-%m-%dT%H:%M:%SZ)" >&2; exec "$@"' \
+            exec @SETSID@ /bin/sh -c 'printf "{\\"pm_exec\\":\\"launched\\",\\"pid\\":%s,\\"process_started_at\\":\\"%s\\",\\"confinement\\":\
+            \\"unavailable\\",\\"landlock_abi\\":null,\\"no_new_privs\\":true}\\n" "@PID@" "$(@DATE@ -u +%Y-%m-%dT%H:%M:%SZ)" >&2; exec "$@"' \
             pm-exec "$@"
             """;
 
     private static final String REPORT_ARGV_AND_EXEC = """
-            exec @SETSID@ /bin/sh -c 'printf "{\\"pid\\":%s,\\"process_started_at\\":\\"%s\\",\\"confinement\\":\
-            \\"unavailable\\",\\"landlock_abi\\":null}\\n" "@PID@" "$(@DATE@ -u +%Y-%m-%dT%H:%M:%SZ)" >&2; \
+            exec @SETSID@ /bin/sh -c 'printf "{\\"pm_exec\\":\\"launched\\",\\"pid\\":%s,\\"process_started_at\\":\\"%s\\",\\"confinement\\":\
+            \\"unavailable\\",\\"landlock_abi\\":null,\\"no_new_privs\\":true}\\n" "@PID@" "$(@DATE@ -u +%Y-%m-%dT%H:%M:%SZ)" >&2; \
             printf "ARGV:%s\\n" "$0" >&2; exec "$@"' "$RAW_ARGS" "$@"
             """;
 
     private static final String REPORT_GIT_METADATA_AND_EXEC = """
-            exec @SETSID@ /bin/sh -c 'printf "{\\"pid\\":%s,\\"process_started_at\\":\\"%s\\",\\"confinement\\":\
-            \\"unavailable\\",\\"landlock_abi\\":null,\\"git_metadata\\":\\"enforced\\"}\\n" "@PID@" \
+            exec @SETSID@ /bin/sh -c 'printf "{\\"pm_exec\\":\\"launched\\",\\"pid\\":%s,\\"process_started_at\\":\\"%s\\",\\"confinement\\":\
+            \\"unavailable\\",\\"landlock_abi\\":null,\\"git_metadata\\":\\"enforced\\",\\"no_new_privs\\":true}\\n" "@PID@" \
             "$(@DATE@ -u +%Y-%m-%dT%H:%M:%SZ)" >&2; exec "$@"' pm-exec "$@"
             """;
 

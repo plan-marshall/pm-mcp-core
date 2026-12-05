@@ -77,6 +77,8 @@ import org.jspecify.annotations.Nullable;
  * @param signal                  the terminating signal; {@code null} when none
  * @param landlockAbi             the Landlock ABI version of the applied ruleset, at least 2; {@code null} when none was
  *                                applied
+ * @param seccomp                 whether the launcher's system call filter is applied; {@code null} when no filter
+ *                                applies or the launch report states none
  * @param egress                  whether the worker's egress proxy is the platform-enforced only route out; {@code null}
  *                                for every kind but a worker
  * @param gitMetadata             whether the git metadata of the project is unwritable for the job; {@code null} for
@@ -97,7 +99,7 @@ public record JobRecord(JobId jobId, Execution execution, Scope scope, @Nullable
 String budgetKey, long budgetSeconds, BudgetDerivation budgetDerivation, @Nullable String argvDigest,
 Status status, @Nullable Fate fate, @Nullable Long pid, @Nullable Instant processStartedAt, Confinement confinement,
 Instant createdAt, @Nullable Instant spawnedAt, @Nullable Instant endedAt, @Nullable Long childWallMs,
-@Nullable Long exitCode, @Nullable String signal, @Nullable Integer landlockAbi,
+@Nullable Long exitCode, @Nullable String signal, @Nullable Integer landlockAbi, @Nullable Seccomp seccomp,
 @Nullable Egress egress, @Nullable GitMetadata gitMetadata, @Nullable Integer outcomeRow,
 @Nullable String refusalReason, boolean cancelBeforeGroup,
 @Nullable SelfReportContradiction selfReportContradiction, List<ClampedValue> clampedValues,
@@ -121,6 +123,7 @@ Instant createdAt, @Nullable Instant spawnedAt, @Nullable Instant endedAt, @Null
     private static final Pattern REASON = Pattern.compile("[a-z][a-z0-9_]*");
     private static final Pattern SCOPE_ID = Pattern.compile("[a-z0-9][a-z0-9-]{1,62}[a-z0-9]");
     private static final int MIN_LANDLOCK_ABI = 2;
+    private static final int MIN_CONFINED_ABI = 3;
 
     /**
      * Whether a job runs as a process or as an in-process operation.
@@ -244,8 +247,8 @@ Instant createdAt, @Nullable Instant spawnedAt, @Nullable Instant endedAt, @Null
     public enum Confinement {
         /** The full ruleset was applied. */
         CONFINED("confined"),
-        /** Only the ruleset of Landlock ABI 1 was applied. */
-        PARTIAL_ABI_1("partial(abi=1)"),
+        /** Only the ruleset of Landlock ABI 2 was applied. */
+        PARTIAL_ABI_2("partial(abi=2)"),
         /** The ruleset was applied, and the container engine the job reaches writes outside it. */
         PARTIAL_CONTAINER_ENGINE("partial(container_engine)"),
         /** The job was confined by the macOS Seatbelt profile. */
@@ -337,6 +340,38 @@ Instant createdAt, @Nullable Instant spawnedAt, @Nullable Instant endedAt, @Null
          * @return the value of that name; empty if no value has it
          */
         public static Optional<GitMetadata> fromWireName(String wireName) {
+            return Arrays.stream(values()).filter(value -> value.wireName.equals(wireName)).findFirst();
+        }
+    }
+
+    /**
+     * Whether the system call filter of the launcher confines a job (PM-SEC-5, Job Runtime § Confinement Self-Check),
+     * as the launch report of {@code pm-exec} states it, or as the runtime's self-check established it.
+     *
+     * @since 0.1
+     */
+    public enum Seccomp {
+        /** The launcher's system call filter is applied to the job. */
+        ENFORCED("enforced"),
+        /** No system call filter is applied: the platform offers none, or the self-check found it refusing nothing. */
+        UNAVAILABLE("unavailable");
+
+        private final String wireName;
+
+        Seccomp(String wireName) {
+            this.wireName = wireName;
+        }
+
+        /** @return the name of the value in a record */
+        public String wireName() {
+            return wireName;
+        }
+
+        /**
+         * @param wireName the name of a value in a record
+         * @return the value of that name; empty if no value has it
+         */
+        public static Optional<Seccomp> fromWireName(String wireName) {
             return Arrays.stream(values()).filter(value -> value.wireName.equals(wireName)).findFirst();
         }
     }
@@ -574,6 +609,7 @@ Instant createdAt, @Nullable Instant spawnedAt, @Nullable Instant endedAt, @Null
         Objects.requireNonNull(createdAt, "createdAt");
         clampedValues = List.copyOf(Objects.requireNonNull(clampedValues, "clampedValues"));
         requireForms(argvDigest, pid, landlockAbi, refusalReason, childWallMs);
+        requireConfinement(confinement, landlockAbi);
         requireRawObject(worker, "worker");
         requireRawObject(gateFacts, "gate_facts");
         requireKindRules(jobId.kind(), execution, scope, worker, selfReportContradiction, gateFacts, egress, gitMetadata);
@@ -630,6 +666,14 @@ Instant createdAt, @Nullable Instant spawnedAt, @Nullable Instant endedAt, @Null
         }
         if (childWallMs != null && childWallMs < 0) {
             throw new IllegalArgumentException("'child_wall_ms' must not be negative: " + childWallMs);
+        }
+    }
+
+    /** Enforces the ABI floor of the confinement: the full ruleset needs Landlock ABI 3 or more, never a partial level. */
+    private static void requireConfinement(Confinement confinement, @Nullable Integer landlockAbi) {
+        if (confinement == Confinement.CONFINED && (landlockAbi == null || landlockAbi < MIN_CONFINED_ABI)) {
+            throw new IllegalArgumentException("'confinement' confined requires a Landlock ABI of at least "
+                    + MIN_CONFINED_ABI + ": " + landlockAbi);
         }
     }
 

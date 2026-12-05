@@ -34,6 +34,7 @@ import de.planmarshall.core.store.JobRecord.Execution;
 import de.planmarshall.core.store.JobRecord.Fate;
 import de.planmarshall.core.store.JobRecord.GitMetadata;
 import de.planmarshall.core.store.JobRecord.Scope;
+import de.planmarshall.core.store.JobRecord.Seccomp;
 import de.planmarshall.core.store.JobRecord.Status;
 import de.planmarshall.core.store.WorkerState.EndReason;
 import de.planmarshall.core.store.WorkerState.Form;
@@ -132,6 +133,9 @@ class JobRecordSchemaParityTest {
                 () -> assertEquals(enumOf(properties, "egress"),
                         wireNames(Egress.values(), Egress::wireName),
                         "the egress values are the schema's"),
+                () -> assertEquals(enumOf(properties, "seccomp"),
+                        wireNames(Seccomp.values(), Seccomp::wireName),
+                        "the seccomp values are the schema's"),
                 () -> assertEquals(enumOf(derivationProperties, "kind"),
                         wireNames(BudgetDerivation.Kind.values(), BudgetDerivation.Kind::wireName),
                         "the derivation kinds are the schema's kinds"),

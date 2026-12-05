@@ -37,14 +37,16 @@ class LaunchReportRecordsTest {
         var confinement = Generators.enumValues(JobRecord.Confinement.class).next();
         var landlockAbi = Generators.integers(2, 6).next();
         var gitMetadata = Generators.enumValues(JobRecord.GitMetadata.class).next();
+        var seccomp = Generators.enumValues(JobRecord.Seccomp.class).next();
 
-        var constructed = new LaunchReport(pid, processStartedAt, confinement, landlockAbi, gitMetadata);
+        var constructed = new LaunchReport(pid, processStartedAt, confinement, landlockAbi, gitMetadata, seccomp);
         var built = LaunchReport.builder()
                 .pid(pid)
                 .processStartedAt(processStartedAt)
                 .confinement(confinement)
                 .landlockAbi(landlockAbi)
                 .gitMetadata(gitMetadata)
+                .seccomp(seccomp)
                 .build();
 
         assertEquals(constructed, built, "the builder builds the same launch report");

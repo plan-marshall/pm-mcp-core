@@ -40,6 +40,7 @@ import de.planmarshall.core.store.JobRecord.Execution;
 import de.planmarshall.core.store.JobRecord.Fate;
 import de.planmarshall.core.store.JobRecord.GitMetadata;
 import de.planmarshall.core.store.JobRecord.Scope;
+import de.planmarshall.core.store.JobRecord.Seccomp;
 import de.planmarshall.core.store.JobRecord.SelfReportContradiction;
 import de.planmarshall.core.store.JobRecord.Status;
 import de.planmarshall.core.store.StoreRefusal.Outcome;
@@ -94,7 +95,7 @@ class JobRecordCodecTest {
     static JobRecord postSpawn(JobId jobId, Scope scope) {
         return writeAhead(jobId, scope).toBuilder().pid(Generators.longs(1, 1_000_000).next())
                 .processStartedAt(PROCESS_STARTED_AT).spawnedAt(SPAWNED_AT).confinement(Confinement.CONFINED)
-                .landlockAbi(Generators.integers(2, 10).next()).build();
+                .landlockAbi(Generators.integers(3, 10).next()).seccomp(Seccomp.ENFORCED).build();
     }
 
     /** The settled record of the job, with its observed exit. */
@@ -233,6 +234,24 @@ class JobRecordCodecTest {
         }
 
         @Test
+        @DisplayName("a job's seccomp round-trips for each value")
+        void seccompRoundTrip() {
+            var documents = Stream.of(Seccomp.values()).map(value -> {
+                var job = ended(BUILD_ID, PLAN_SCOPE, Fate.SUCCEEDED, 7).withSeccomp(value);
+                var document = JobRecordCodec.write(job);
+                assertEquals(job, JobRecordCodec.read(FILE, document), "the record is read back equal");
+                return new String(document, StandardCharsets.UTF_8);
+            }).toList();
+
+            assertAll("every seccomp value round-trips",
+                    () -> assertEquals(Seccomp.values().length, documents.size(), "every value is covered"),
+                    () -> assertTrue(documents.get(0).contains("\"seccomp\":\"enforced\""),
+                            "the enforced value is written by its wire name"),
+                    () -> assertTrue(documents.get(1).contains("\"seccomp\":\"unavailable\""),
+                            "the unavailable value is written by its wire name"));
+        }
+
+        @Test
         @DisplayName("the members are written in the order of the schema")
         void memberOrder() {
             var document = text(ended(BUILD_ID, PLAN_SCOPE, Fate.SUCCEEDED, 7));
@@ -289,6 +308,10 @@ class JobRecordCodecTest {
                             "\"status\":\"waiting\"")),
                     Arguments.of("an undeclared confinement", replace(running, "\"confinement\":\"unavailable\"",
                             "\"confinement\":\"partial\"")),
+                    Arguments.of("the old ABI-1 confinement level", replace(running, "\"confinement\":\"unavailable\"",
+                            "\"confinement\":\"partial(abi=1)\"")),
+                    Arguments.of("an undeclared seccomp value", replace(running, "\"seccomp\":null",
+                            "\"seccomp\":\"partial\"")),
                     Arguments.of("an undeclared scope type", replace(running, "\"type\":\"plan\"",
                             "\"type\":\"session\"")),
                     Arguments.of("a kind other than the one the id names", replace(running, "\"kind\":\"build\"",
@@ -359,6 +382,21 @@ class JobRecordCodecTest {
     class Rules {
 
         private final JobRecord settled = ended(BUILD_ID, PLAN_SCOPE, Fate.SUCCEEDED, 7);
+
+        @Test
+        @DisplayName("a confined record requires Landlock ABI 3 or more")
+        void confinedAbiFloor() {
+            var settled = ended(BUILD_ID, PLAN_SCOPE, Fate.SUCCEEDED, 7);
+            var partial = settled.withConfinement(Confinement.PARTIAL_ABI_2).withLandlockAbi(2);
+
+            assertAll("confined implies ABI 3, ABI 2 is the partial level",
+                    () -> assertThrows(IllegalArgumentException.class, () -> settled.withLandlockAbi(2),
+                            "confined with ABI 2 is refused"),
+                    () -> assertThrows(IllegalArgumentException.class, () -> settled.withLandlockAbi(null),
+                            "confined without an ABI is refused"),
+                    () -> assertEquals(Confinement.PARTIAL_ABI_2, partial.confinement(),
+                            "an ABI-2 ruleset is the partial level"));
+        }
 
         @Test
         @DisplayName("a child wall time equal to the job's wall time is admitted, one millisecond more is not")
