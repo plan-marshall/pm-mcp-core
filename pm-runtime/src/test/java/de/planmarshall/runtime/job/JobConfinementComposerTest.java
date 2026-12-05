@@ -860,8 +860,58 @@ class JobConfinementComposerTest {
                             "the gradle cache is no read path of a worker"),
                     () -> assertFalse(workerConfinement.readPaths().contains(home),
                             "the home is no read path of a worker"),
+                    () -> assertFalse(workerConfinement.writePaths().contains(gradle),
+                            "the gradle cache is no write path of a worker"),
                     () -> assertTrue(buildConfinement.writePaths().contains(gradle),
                             "a build job writes the enrolled toolchain cache"),
+                    () -> LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
+                            RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED.resolveIdentifierString()));
+        }
+
+        @Test
+        @DisplayName("a worker's write set leaves out every class of credential location")
+        void workerWriteSetRefusesCredentialEntries() {
+            var worker = new JobId(jobIds(JobId.Kind.LLM).next());
+            var build = new JobId(jobIds(JobId.Kind.BUILD).next());
+            var home = absolute();
+            var containing = home.resolve(".gradle");
+            var itself = home.resolve(".m2/settings.xml");
+            var inside = home.resolve(".aws/config");
+            var ordinary = absolute();
+            var enrolment = ConfinementFixture.enrolment(project, null,
+                    List.of(containing.toString(), itself.toString(), inside.toString(), ordinary.toString()),
+                    Map.of(), List.of());
+
+            var workerConfinement = workerComposer().forJob(enrolment, worker,
+                    WorkerReadSet.builder().home(home).build(), List.of(), RoleClass.WRITER, planWorktree(), false);
+            var buildConfinement = composer().forJob(enrolment, build, List.of(), null, null, false);
+
+            assertAll("every refused class is left out and the control stays",
+                    () -> assertFalse(workerConfinement.writePaths().contains(containing),
+                            "a directory that contains a credential file is refused"),
+                    () -> assertFalse(workerConfinement.writePaths().contains(itself),
+                            "a credential file itself is refused"),
+                    () -> assertFalse(workerConfinement.writePaths().contains(inside),
+                            "a path inside a credential directory is refused"),
+                    () -> assertTrue(workerConfinement.writePaths().contains(ordinary),
+                            "an ordinary cache stays writable"),
+                    () -> assertTrue(buildConfinement.writePaths().contains(containing),
+                            "a build job keeps the toolchain cache"));
+        }
+
+        @Test
+        @DisplayName("a project root that is the home is no read grant of a worker")
+        void projectRootThatIsHomeIsNoReadGrant() {
+            var job = new JobId(jobIds(JobId.Kind.LLM).next());
+            var home = absolute();
+            var enrolment = ConfinementFixture.enrolment(home, null, List.of(), Map.of(), List.of());
+
+            var confinement = workerComposer().forJob(enrolment, job, WorkerReadSet.builder().home(home).build(),
+                    List.of(), RoleClass.WRITER, null, false);
+
+            assertAll("the home is no read grant of a worker",
+                    () -> assertFalse(confinement.readPaths().contains(home),
+                            "a project root that is the home is refused"),
                     () -> LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
                             RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED.resolveIdentifierString()));
         }
@@ -954,6 +1004,64 @@ class JobConfinementComposerTest {
                     enrolment(null, Map.of("SSH_AUTH_SOCK", bus.toString())), job, List.of(), null, null, false);
 
             assertFalse(confinement.socketPaths().contains(bus), "the session bus is never on a socket list");
+        }
+
+        @Test
+        @DisplayName("a captured SSH_AUTH_SOCK that is a directory is on no socket list")
+        void sshSocketDirectoryIsNotListed() throws IOException {
+            var job = new JobId(jobIds(JobId.Kind.GIT).next());
+            var directory = Files.createDirectories(project.resolve(words().next()));
+
+            var confinement = composer().forJob(
+                    enrolment(null, Map.of("SSH_AUTH_SOCK", directory.toString())), job, List.of(), null, null,
+                    false);
+
+            assertFalse(confinement.socketPaths().contains(directory),
+                    "a directory grants every socket below it and is refused");
+        }
+
+        @Test
+        @DisplayName("a captured SSH_AUTH_SOCK that names the engine socket is on no socket list")
+        void sshSocketAtTheEngineIsNotListed() {
+            var job = new JobId(jobIds(JobId.Kind.GIT).next());
+            var engine = Path.of("/var/run/docker.sock");
+
+            var confinement = composer().forJob(
+                    enrolment(null, Map.of("SSH_AUTH_SOCK", engine.toString())), job, List.of(), null, null, false);
+
+            assertFalse(confinement.socketPaths().contains(engine),
+                    "the container engine socket is no agent socket");
+        }
+
+        @Test
+        @DisplayName("a captured SSH_AUTH_SOCK that is a socket file is listed")
+        void sshSocketFileIsListed() throws IOException {
+            var job = new JobId(jobIds(JobId.Kind.GIT).next());
+            var agent = Files.createFile(project.resolve(words().next() + ".sock"));
+
+            var confinement = composer().forJob(
+                    enrolment(null, Map.of("SSH_AUTH_SOCK", agent.toString())), job, List.of(), null, null, false);
+
+            assertTrue(confinement.socketPaths().contains(agent), "the received SSH agent socket is listed");
+        }
+
+        @Test
+        @DisplayName("a DOCKER_HOST that is a directory or names the session bus is on no socket list")
+        void dockerHostDirectoryOrBusIsNotListed() throws IOException {
+            var job = new JobId(jobIds(JobId.Kind.BUILD).next());
+            var directory = Files.createDirectories(project.resolve(words().next()));
+            var busDirectory = bus.getParent();
+
+            var directoryHost = composer().forJob(enrolment(ContainerEngine.DOCKER,
+                    Map.of("DOCKER_HOST", "unix://" + directory)), job, List.of(), null, null, false);
+            var busHost = composer().forJob(enrolment(ContainerEngine.DOCKER,
+                    Map.of("DOCKER_HOST", "unix://" + busDirectory)), job, List.of(), null, null, false);
+
+            assertAll("a captured DOCKER_HOST is no socket of the job",
+                    () -> assertFalse(directoryHost.socketPaths().contains(directory),
+                            "a DOCKER_HOST that is a directory is refused"),
+                    () -> assertFalse(busHost.socketPaths().contains(busDirectory),
+                            "a DOCKER_HOST naming the session bus is refused"));
         }
 
         @Test

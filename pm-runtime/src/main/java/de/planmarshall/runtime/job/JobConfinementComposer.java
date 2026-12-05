@@ -239,7 +239,8 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
         }
         var write = new ArrayList<Path>();
         if (jobId.kind() == JobId.Kind.LLM) {
-            write.addAll(workerProjectWrites(projectRoot, writePaths, roleClass, planWorktree));
+            write.addAll(workerProjectWrites(projectRoot, writePaths, roleClass, planWorktree, workerReadSet.home(),
+                    jobId));
             // a system temporary directory that equals or contains the project root would make the whole project
             // writable for the worker, so the role-scoped write set leaves it out
             if (!projectUnderSystemTemp(projectRoot, systemTemp)) {
@@ -279,8 +280,13 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
                 write.add(jobPrivate.resolve(DATA));
                 read.add(jobPrivate);
                 // the project root with its worktrees is what the worker works on, readable for every role class
-                // while the write set stays role-scoped
-                read.add(projectRoot);
+                // while the write set stays role-scoped; a root that is the home or contains a credential location is
+                // no grant of a worker's read set (enrolment does not refuse it, so the grant is guarded here)
+                if (CredentialLocations.refuses(projectRoot, workerReadSet.home())) {
+                    LOGGER.warn(RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED, jobId, List.of(projectRoot));
+                } else {
+                    read.add(projectRoot);
+                }
                 sockets.add(base.resolve(RUNTIME_SOCKET));
                 read.addAll(workerReadPaths(jobId, workerReadSet));
                 readOnly.addAll(gitMetadataInside(projectRoot, write));
@@ -364,7 +370,7 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
     private void addAgentSockets(List<Path> sockets, ProjectEnrolment enrolment) {
         var environment = enrolment.buildEnvironment();
         var sshAuthSock = optionalAbsolute(environment.get("SSH_AUTH_SOCK"));
-        if (sshAuthSock.isPresent() && !touchesSessionBus(sshAuthSock.get())) {
+        if (sshAuthSock.isPresent() && !refusesSocket(sshAuthSock.get())) {
             sockets.add(sshAuthSock.get());
         }
         if (namesGpgAgent(environment)) {
@@ -396,11 +402,13 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
      * @param planWorktree the plan worktree the worker runs in; {@code null} when it runs elsewhere. A writer's plan
      *                     worktree below the project root is taken as given: the composer cannot tell it from another
      *                     directory of the checkout, so the start is trusted for the path
+     * @param home         the home directory the credential locations are relative to
+     * @param jobId        the id of the job, named by the refusal record
      * @throws IllegalArgumentException if the role class is absent, or a writer's plan worktree is the project root or
      *                                  lies outside it
      */
     private static List<Path> workerProjectWrites(Path projectRoot, List<Path> writePaths,
-            @Nullable RoleClass roleClass, @Nullable Path planWorktree) {
+            @Nullable RoleClass roleClass, @Nullable Path planWorktree, Path home, JobId jobId) {
         if (roleClass == null) {
             throw new IllegalArgumentException("A worker job needs the role class of its worker");
         }
@@ -422,7 +430,19 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
                     .filter(path -> !contains(projectRoot, path) && !contains(path, projectRoot))
                     .forEach(write::add);
         }
-        return write;
+        return write.stream().filter(path -> keepWorkerWrite(path, home, jobId)).toList();
+    }
+
+    /**
+     * A worker's write set leaves out every entry that equals, contains or lies inside a credential location, after
+     * the link resolution, and names it in the refusal record (PM_RUNTIME-158).
+     */
+    private static boolean keepWorkerWrite(Path path, Path home, JobId jobId) {
+        if (CredentialLocations.refuses(path, home)) {
+            LOGGER.warn(RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED, jobId, List.of(path));
+            return false;
+        }
+        return true;
     }
 
     /**
@@ -690,7 +710,7 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
         }
     }
 
-    private static Optional<Path> unixDockerHost(SortedMap<String, String> environment) {
+    private Optional<Path> unixDockerHost(SortedMap<String, String> environment) {
         var value = environment.get("DOCKER_HOST");
         if (value == null || !value.startsWith("unix:")) {
             return Optional.empty();
@@ -699,7 +719,23 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
         if (path.startsWith("//")) {
             path = path.substring(2);
         }
-        return path.isEmpty() ? Optional.empty() : JobConfinementComposer.optionalAbsolute(path);
+        return path.isEmpty() ? Optional.empty()
+                : JobConfinementComposer.optionalAbsolute(path).filter(candidate -> !refusesSocket(candidate));
+    }
+
+    /**
+     * @param socket a captured socket value
+     * @return whether the value is no socket of the agent the login names: a directory (which grants every socket
+     *         below it), the session bus, or the container engine's socket
+     */
+    private boolean refusesSocket(Path socket) {
+        return Files.isDirectory(socket) || touchesSessionBus(socket) || isEngineSocket(socket);
+    }
+
+    private static boolean isEngineSocket(Path socket) {
+        var normalized = socket.toAbsolutePath().normalize();
+        return CONTAINER_SOCKETS.stream().map(candidate -> Path.of(candidate).toAbsolutePath().normalize())
+                .anyMatch(engine -> normalized.startsWith(engine));
     }
 
     private List<Path> cliConfigDirectories(SortedMap<String, String> environment) {

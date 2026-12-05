@@ -72,7 +72,9 @@ public class FakePmExec {
     private static final String REPORT_ARGV_AND_EXEC = """
             exec @SETSID@ /bin/sh -c 'printf "{\\"pm_exec\\":\\"launched\\",\\"pid\\":%s,\\"process_started_at\\":\\"%s\\",\\"confinement\\":\
             \\"unavailable\\",\\"landlock_abi\\":null,\\"no_new_privs\\":true}\\n" "@PID@" "$(@DATE@ -u +%Y-%m-%dT%H:%M:%SZ)" >&2; \
-            printf "ARGV:%s\\n" "$0" >&2; exec "$@"' "$RAW_ARGS" "$@"
+            printf "ARGV:%s\\n" "$0" >&2; \
+            if [ -n "$MVND_DAEMON_STORAGE" ]; then echo "TOOLCHAIN:set" >&2; else echo "TOOLCHAIN:unset" >&2; fi; \
+            exec "$@"' "$RAW_ARGS" "$@"
             """;
 
     private static final String REPORT_GIT_METADATA_AND_EXEC = """

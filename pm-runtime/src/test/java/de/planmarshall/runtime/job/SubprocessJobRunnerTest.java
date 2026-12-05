@@ -214,12 +214,30 @@ class SubprocessJobRunnerTest {
             SubprocessJobRunner.OutputParser parser, SubprocessJobRunner.PrimitiveJobs primitives,
             InstantSource clock, Map<Name, SettlementStep> settlementSteps, VerifyNotResolvePipeline pipeline) {
         return SubprocessJobRunner.builder().base(fixture.base).lockManager(locks).pipeline(pipeline)
-                .launcher(new PmExecLauncher(home)).termination(termination).environment((job, ignoredJobId) -> {
-            observations.add(new Observation(jobs.records(),
-                    locks.anyOpenHolds(fixture.store.lockKey(fixture.project))));
-            return environment.of(job, ignoredJobId);
-        }).probeEnvironment((candidate, jobId) -> ENVIRONMENT).parser(parser).primitives(primitives).clock(clock)
+                .launcher(new PmExecLauncher(home)).termination(termination).environment(recording(environment))
+                .probeEnvironment((candidate, jobId) -> ENVIRONMENT).parser(parser).primitives(primitives).clock(clock)
                 .settlementSteps(settlementSteps).build();
+    }
+
+    /**
+     * Wraps the environment seam so that the observation is taken right before the launch, passing the job's hook flag
+     * on to the delegate: the interface's default would drop it.
+     */
+    private SubprocessJobRunner.Environment recording(SubprocessJobRunner.Environment delegate) {
+        return new SubprocessJobRunner.Environment() {
+
+            @Override
+            public Map<String, String> of(VerifiedJob job, JobId jobId) {
+                return of(job, jobId, false);
+            }
+
+            @Override
+            public Map<String, String> of(VerifiedJob job, JobId jobId, boolean runRepositoryHooks) {
+                observations.add(new Observation(jobs.records(),
+                        locks.anyOpenHolds(fixture.store.lockKey(fixture.project))));
+                return delegate.of(job, jobId, runRepositoryHooks);
+            }
+        };
     }
 
     /** @return whether the process of a PID still lives; a reaped process does not */
@@ -230,6 +248,15 @@ class SubprocessJobRunnerTest {
     private JobRunner.StartRequest<JobRequest> git(long budgetSeconds, String... arguments) {
         var request = fixture.request(fixture.root.toString(),
                 new JobRequest.HostToolCall(HostToolName.GIT, List.of(arguments)));
+        return new JobRunner.StartRequest<>(JobId.Kind.GIT, WORKSPACE, BUDGET_KEY, budgetSeconds, FLOOR, request,
+                null);
+    }
+
+    private JobRunner.StartRequest<JobRequest> gitWithHooks(long budgetSeconds, boolean hooks, String... arguments) {
+        var base = fixture.request(fixture.root.toString(),
+                new JobRequest.HostToolCall(HostToolName.GIT, List.of(arguments)));
+        var request = new JobRequest(base.projectId(), base.workingDirectory(), base.liveWorktrees(), base.modules(),
+                base.target(), hooks);
         return new JobRunner.StartRequest<>(JobId.Kind.GIT, WORKSPACE, BUDGET_KEY, budgetSeconds, FLOOR, request,
                 null);
     }
@@ -254,6 +281,37 @@ class SubprocessJobRunnerTest {
         assertAll("a git job records no egress",
                 () -> assertEquals(JobId.Kind.GIT, jobId.kind(), "the job is a git job"),
                 () -> assertNull(settled.egress(), "the record leaves the member null"));
+    }
+
+    @Test
+    @EnabledOnOs(OS.LINUX)
+    @DisplayName("the request's repository-hook flag decides the git job's socket and environment")
+    void repositoryHookFlagDecidesSocketAndEnvironment() throws Exception {
+        FakePmExec.install(home, FakePmExec.Mode.REPORT_ARGV);
+        runner = runner(new TerminationProtocol(ProcessGroupSignals.system()),
+                new JobEnvironmentComposer(fixture.base, Path.of("/tmp"), Path.of("/dev")),
+                (job, output, cut) -> output.contains("done") ? SUCCESS : ParseResult.NOTHING,
+                request -> Optional.empty());
+        var daemonStore = JobConfinementComposer.daemonStore(fixture.base, Path.of("/tmp"), Path.of("/dev"),
+                fixture.enrolment());
+
+        var enabled = started(runner.start(gitWithHooks(30, true, "ok")));
+        var disabled = started(runner.start(gitWithHooks(30, false, "ok")));
+        settled(enabled);
+        settled(disabled);
+
+        var enabledLog = Files.readString(jobs.logPath(enabled));
+        var disabledLog = Files.readString(jobs.logPath(disabled));
+
+        assertAll("the caller's flag reaches the confinement and the environment",
+                () -> assertTrue(enabledLog.contains(daemonStore.toString()),
+                        "a hooks job gets the project's daemon store socket"),
+                () -> assertFalse(disabledLog.contains(daemonStore.toString()),
+                        "a no-hooks job gets no daemon store socket"),
+                () -> assertTrue(enabledLog.contains("TOOLCHAIN:set"),
+                        "a hooks job gets the build toolchain environment"),
+                () -> assertTrue(disabledLog.contains("TOOLCHAIN:unset"),
+                        "a no-hooks job gets no build toolchain environment"));
     }
 
     @Test
