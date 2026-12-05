@@ -299,7 +299,7 @@ class ReasonConditionTest {
                     () -> assertEquals(2, fixtures.check.calls(), "the primitive runs again after the clear"),
                     () -> assertEquals("completed", next.status().state(), "the reasonless succeeded routes"),
                     () -> assertEquals(List.of(PlanHistoryLine.Event.ENTERED, PlanHistoryLine.Event.ENTERED,
-                            PlanHistoryLine.Event.LEFT, PlanHistoryLine.Event.ENTERED), events,
+                                    PlanHistoryLine.Event.LEFT, PlanHistoryLine.Event.ENTERED), events,
                             "the cleared state is entered a second time before it is left"));
         }
     }
