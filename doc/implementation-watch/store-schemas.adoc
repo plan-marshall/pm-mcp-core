@@ -857,12 +857,12 @@ the enforcer.
 Source:: landing of `PLAN-V2-169` (`git-commit-primitives-closeout`), carried item 90d; `PLAN-V2-172` deliverable 4; epic
 `pm-mcp-core-m2-m4-v2` decisions of 2026-11-08 (`runtime-schema-validation`).
 
-[#PM-WATCH-STORE-63]
-=== PM-WATCH-STORE-63: An operator-file write carries no audit record yet
+[#PM-WATCH-STORE-64]
+=== PM-WATCH-STORE-64: An operator-file write carries no audit record yet
 
-Anchor:: link:../specification/store-schemas/12-machine-stores.adoc#_operator_files_and_their_revision[Store Schemas §
-Operator Files and Their Revision] ("Every write is audited with its channel and device"),
-link:../specification/store-schemas/12-machine-stores.adoc#audit-log[Store Schemas § Security & Transition Audit Log]
+Anchor:: link:../specification/store-schemas/12-machine-stores.adoc#audit-log[Store Schemas § Security & Transition Audit
+Log] ("Every write is audited with its channel and device"), link:../specification/store-schemas/12-machine-stores.adoc[Store
+Schemas § Operator Files and Their Revision]
 Hazard:: The specification states that every write of an operator file is audited with its channel and device, and the
 explorer store's write (`ExplorerStore.setFavourites`, `recordActivity`, in the machine's own transaction) appends no
 audit record. The store has no channel or device — that fact belongs to the local-API request that precedes the write —

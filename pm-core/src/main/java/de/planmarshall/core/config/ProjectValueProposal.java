@@ -65,10 +65,12 @@ public record ProjectValueProposal<T>(T machineValue, @Nullable T projectValue) 
 
     /**
      * @param chosen the value the operator chose
-     * @return the value to record for the project, or empty when the project is to record nothing: a caller that
-     *         writes the project's file removes the key's or aspect's existing project entry on empty, so a choice that
-     *         accepts the machine's value makes the project follow the machine again rather than leaving an earlier
-     *         project override in place. Empty is the removal signal, never "leave the stored value alone".
+     * @return the value to record for the project, or empty when the project is to record nothing. Empty is the
+     *         removal signal: the writer of the project's file (the assembly's, not this repository) removes the key's
+     *         or aspect's existing project entry when the answer is empty, so a choice that accepts the machine's value
+     *         makes the project follow the machine again instead of leaving an earlier override in place. Empty is
+     *         never "leave the stored value alone". This type has no production caller here; the tests pin the contract
+     *         the assembly's writer reads.
      */
     public Optional<T> recorded(T chosen) {
         return recordsChange(chosen) ? Optional.of(chosen) : Optional.empty();

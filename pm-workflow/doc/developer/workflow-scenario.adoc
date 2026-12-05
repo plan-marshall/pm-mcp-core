@@ -254,10 +254,10 @@ The stores live in the directory the test gives, a `@TempDir`; there is no git r
 
 Three decisions the runner takes are worth stating here, because a script alone does not show them:
 
-* A `submit` (or another call) the task protocol refuses *before* the protocol — no offer, another generation, an ended
-  job, a closed task — raises the harness's `ScenarioFailure`, not a `Refused` result: the call is a defect of the
-  script, not a fact a scenario replays. A refusal *inside* the protocol is a `CallResult.Refused`, and that is what
-  `assert_refused` reads.
+* A protocol call the script expects to succeed but the protocol refuses raises the harness's `ScenarioFailure` at the
+  call's line; the refusal itself is the protocol's `CallResult.Refused`, and a step that follows the call with
+  `assert_refused` reads it instead of failing. A call the harness cannot route at all — the role declares no worker, the
+  worker holds no task — is a harness failure with no protocol answer.
 * `assert_worker_state` reads the queue record at that moment — the state the durable record shows — and calls no
   protocol verb, so it changes nothing and can sit between any two steps.
 * A scenario is never the whole test. The Java test around it holds the unit, the stores and the assertions on the
