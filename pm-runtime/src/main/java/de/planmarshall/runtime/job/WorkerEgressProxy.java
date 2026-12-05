@@ -495,9 +495,10 @@ public final class WorkerEgressProxy implements AutoCloseable {
         if (matches(octets, 0, 0x20, 0x01, 0x00, 0x00)) {
             return Optional.of(invert(lastFour(octets, 12)));
         }
-        if (matches(octets, 0, 0x00, 0x64, 0xff, 0x9b)
-                && (matches(octets, 4, 0, 0, 0, 0, 0, 0, 0, 0)
-                        || matches(octets, 4, 0x00, 0x01, 0, 0, 0, 0, 0, 0))) {
+        if (matches(octets, 0, 0x00, 0x64, 0xff, 0x9b, 0x00, 0x01)) {
+            return Optional.of(new byte[] { octets[6], octets[7], octets[9], octets[10] });
+        }
+        if (matches(octets, 0, 0x00, 0x64, 0xff, 0x9b) && matches(octets, 4, 0, 0, 0, 0, 0, 0, 0, 0)) {
             return Optional.of(lastFour(octets, 12));
         }
         if (matches(octets, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0) && matches(octets, 10, 0xff, 0xff)) {
@@ -549,7 +550,11 @@ public final class WorkerEgressProxy implements AutoCloseable {
             if (host.isEmpty()) {
                 return Optional.empty();
             }
-            return Optional.of(new Destination(host, Integer.parseInt(portText), asLiteral(host)));
+            var literal = asLiteral(host);
+            if (literal == null && isDottedQuad(host)) {
+                return Optional.empty();
+            }
+            return Optional.of(new Destination(host, Integer.parseInt(portText), literal));
         }
 
         /** @return the address the text is a literal of, or {@code null} if the text is a name */

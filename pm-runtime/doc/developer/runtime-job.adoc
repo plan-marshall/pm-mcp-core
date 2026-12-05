@@ -401,7 +401,7 @@ open and the writer then starts with a `TMPDIR` that does not exist (link:../adr
 
 _Requirements:_ link:{req}/08-security.adoc#PM-SEC-5[PM-SEC-5]
 
-A job record that states `confined`, `seatbelt` or `egress: enforced` claims what the launcher applied, not what holds; the runtime therefore checks every mechanism once per start (link:../adr/runtime-job/025-the-self-check-is-a-port-with-a-closed-result-line.adoc[ADR 025], link:{spec}/job-runtime/02-confinement-and-environment.adoc#confinement-self-check[Job Runtime § Confinement Self-Check]).
+A job record that states `confined`, `seatbelt` or `egress: enforced` claims what the launcher applied, not what holds. The runtime provides the self-check port that runs the launcher's check and applies its result to the recorded level and to a profile's needs (link:../adr/runtime-job/025-the-self-check-is-a-port-with-a-closed-result-line.adoc[ADR 025], link:{spec}/job-runtime/02-confinement-and-environment.adoc#confinement-self-check[Job Runtime § Confinement Self-Check]); wiring it into the runtime start and its status and audit records remains owed with the `pm-exec` mode.
 
 `ConfinementSelfCheck.run(runDirectory, confinement, environment)` starts the launcher's `--self-check` mode under the composed confinement, with the fixture sets the caller's confinement names below `<run>/self-check/`, which it creates and removes again. The launcher answers one JSON line, read by `SelfCheckResult.parse`: one outcome per check (`filesystem`, `egress`, `resolver`, `seccomp`, `signal`), each `enforced`, `not_refusing`, `control_failed` or `not_applicable`. A launcher that writes no line, exits non-zero or outlives the probe budget fails the run, and the caller treats every mechanism as absent.
 

@@ -77,6 +77,17 @@ class ConfinementSelfCheckTest {
     }
 
     @Test
+    @DisplayName("a launcher that writes a second result line fails the run")
+    void refusesASecondResultLine(@TempDir Path temp) throws IOException {
+        var home = FakePmExec.installSelfCheckTwice(temp.resolve("home"));
+        var runner = new ConfinementSelfCheck(new PmExecLauncher(home));
+        var run = temp.resolve("run");
+
+        assertThrows(IOException.class, () -> runner.run(run, JobConfinement.none(), ENVIRONMENT),
+                "two result lines violate the one-line contract");
+    }
+
+    @Test
     @DisplayName("a launcher that refuses the self-check fails the run")
     void refusesAFailedLauncher(@TempDir Path temp) throws IOException {
         var home = FakePmExec.install(temp.resolve("home"), FakePmExec.Mode.EXIT_64);

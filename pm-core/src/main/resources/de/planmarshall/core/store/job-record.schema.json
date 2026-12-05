@@ -195,6 +195,8 @@
   },
   "allOf": [
     { "if": { "properties": { "kind": { "const": "llm" } } }, "then": { "properties": { "worker": { "type": "object" }, "execution": { "const": "process" }, "scope": { "properties": { "type": { "enum": ["project", "machine"] } } }, "egress": { "type": "string" }, "git_metadata": { "type": "string" } } }, "else": { "properties": { "worker": { "type": "null" }, "egress": { "type": "null" }, "git_metadata": { "type": "null" } } } },
-    { "if": { "properties": { "kind": { "const": "probe" } } }, "then": { "properties": { "execution": { "const": "process" }, "scope": { "properties": { "type": { "enum": ["machine", "entry"] } } } } } }
+    { "if": { "properties": { "kind": { "const": "probe" } } }, "then": { "properties": { "execution": { "const": "process" }, "scope": { "properties": { "type": { "enum": ["machine", "entry"] } } } } } },
+    { "if": { "properties": { "confinement": { "const": "confined" } } }, "then": { "properties": { "landlock_abi": { "type": "integer", "minimum": 3 } } } },
+    { "if": { "properties": { "confinement": { "const": "partial(abi=2)" } } }, "then": { "properties": { "landlock_abi": { "const": 2 } } } }
   ]
 }

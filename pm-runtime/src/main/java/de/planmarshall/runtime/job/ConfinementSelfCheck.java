@@ -117,11 +117,17 @@ public final class ConfinementSelfCheck {
 
     private static String firstLine(Path log) throws IOException {
         var text = Files.readString(log, StandardCharsets.UTF_8);
-        if (text.isEmpty()) {
-            throw new IOException("The confinement self-check wrote no line");
-        }
         var end = text.indexOf('\n');
-        return end < 0 ? text : text.substring(0, end);
+        if (end < 0) {
+            if (text.isEmpty()) {
+                throw new IOException("The confinement self-check wrote no line");
+            }
+            return text;
+        }
+        if (!text.substring(end + 1).isEmpty()) {
+            throw new IOException("The confinement self-check wrote more than one line");
+        }
+        return text.substring(0, end);
     }
 
     private static void remove(Path directory) {

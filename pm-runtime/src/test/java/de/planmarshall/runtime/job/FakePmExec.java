@@ -110,6 +110,19 @@ public class FakePmExec {
             exit 64
             """;
 
+    /** The self-check mode of the test launcher, answering the same result line twice. */
+    private static final String SELF_CHECK_TWICE = """
+            #!/bin/sh
+            # FakePmExec: the self-check mode of the test launcher, two result lines
+            if [ "$1" = "--self-check" ]; then
+              printf '%s\\n' '{"pm_exec":"self_check","checks":{"filesystem":"enforced","egress":"enforced","resolver":"enforced","seccomp":"enforced","signal":"not_applicable"}}'
+              printf '%s\\n' '{"pm_exec":"self_check","checks":{"filesystem":"enforced","egress":"enforced","resolver":"enforced","seccomp":"enforced","signal":"not_applicable"}}'
+              exit 0
+            fi
+            echo "pm-exec: usage: pm-exec --self-check" >&2
+            exit 64
+            """;
+
     /**
      * How the fake launcher behaves.
      *
@@ -167,6 +180,17 @@ public class FakePmExec {
      */
     public static Path installSelfCheck(Path home) throws IOException {
         return write(home, SELF_CHECK);
+    }
+
+    /**
+     * Writes a launcher whose {@code --self-check} mode answers the same result line twice.
+     *
+     * @param home the temporary {@code PM_MCP_HOME}
+     * @return the home, for a {@link ConfinementSelfCheck}
+     * @throws IOException if the launcher cannot be written
+     */
+    public static Path installSelfCheckTwice(Path home) throws IOException {
+        return write(home, SELF_CHECK_TWICE);
     }
 
     /**

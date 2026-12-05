@@ -155,7 +155,7 @@ class JobRecordSchemaParityTest {
         var probeThen = SchemaResource.object(probe.get("then"));
 
         assertAll("the kind rules are the schema's",
-                () -> assertEquals(2, allOf.size(), "the schema declares two kind rules"),
+                () -> assertEquals(4, allOf.size(), "the schema declares two kind and two ABI rules"),
                 () -> assertEquals("llm", constOf(llm, "if", "kind"), "the first rule is the llm kind"),
                 () -> assertEquals("probe", constOf(probe, "if", "kind"), "the second rule is the probe kind"),
                 () -> assertEquals("object", typeOf(llmThen, "worker"), "an llm job carries a worker block"),

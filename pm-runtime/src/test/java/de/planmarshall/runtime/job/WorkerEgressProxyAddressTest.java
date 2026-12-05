@@ -135,8 +135,8 @@ class WorkerEgressProxyAddressTest {
     @ParameterizedTest(name = "{0} is not a public address")
     @ValueSource(strings = {
             "127.0.0.1", "169.254.169.254", "10.0.0.1", "172.16.0.1", "192.168.1.1", "100.64.0.1", "0.0.0.0",
-            "224.0.0.1", "::1", "fe80::1", "fc00::1", "::ffff:127.0.0.1", "64:ff9b::a00:1", "2002:a00:1::",
-            "2001:0:4136:e378:8000:63bf:f5ff:fffe" })
+            "224.0.0.1", "::1", "fe80::1", "fc00::1", "::ffff:127.0.0.1", "64:ff9b::a00:1",
+            "64:ff9b:1:a00:0:100::", "2002:a00:1::", "2001:0:4136:e378:8000:63bf:f5ff:fffe" })
     @DisplayName("a name that resolves to a non-public address is refused with address_not_public")
     void nonPublicAddress(String literal) throws Exception {
         var host = name();
@@ -158,7 +158,7 @@ class WorkerEgressProxyAddressTest {
     }
 
     @ParameterizedTest(name = "{0} is a public control address")
-    @ValueSource(strings = { PUBLIC_V4, PUBLIC_V6 })
+    @ValueSource(strings = { PUBLIC_V4, PUBLIC_V6, "64:ff9b:1:808:8:800::" })
     @DisplayName("a name that resolves to a public address is admitted")
     void publicControl(String literal) throws Exception {
         var host = name();
@@ -218,6 +218,25 @@ class WorkerEgressProxyAddressTest {
                             "the destination is not admitted"),
                     () -> assertTrue(activity.contains("999.1.1.1:443"),
                             "the requested text is the activity entry"));
+        }
+        verify(resolver);
+        verify(connector);
+    }
+
+    @Test
+    @DisplayName("an out-of-range dotted quad endpoint is no admitted destination")
+    void invalidDottedQuadEndpointIsNotAdmitted() throws Exception {
+        var resolver = unusedResolver();
+        var connector = unusedConnector();
+        try (var proxy = start("999.1.1.1:443", resolver, connector);
+             var client = new Socket("127.0.0.1", proxy.port())) {
+            var status = WorkerEgressProxyTest.connect(client.getInputStream(), client, "999.1.1.1:443");
+
+            assertAll("the invalid endpoint is no destination",
+                    () -> assertEquals("HTTP/1.1 403 Forbidden", status,
+                            "an invalid literal endpoint never admits its text"),
+                    () -> assertEquals(AuditEvent.REASON_DESTINATION_NOT_ADMITTED, refusalReason(),
+                            "the destination is not admitted"));
         }
         verify(resolver);
         verify(connector);
