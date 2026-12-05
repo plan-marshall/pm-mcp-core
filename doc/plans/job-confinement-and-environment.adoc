@@ -65,6 +65,11 @@ residue and the profile's `readable_paths`; the row stays `open`. What is left:
   staged as PLAN-V2-149.
 * *Task 15*, the concept _Job Confinement_: owed in `plan-marshall-documentation`
   (link:../../../plan-marshall-documentation/doc/concepts/[`doc/concepts/`]).
+* *The CLI half of the git identity* (Task 13; removed from this plan's scope on the operator's decision of
+  2026-12-05): `pm-provider-git` carries only `JGitOperations`, and `GitIdentity` resolves a name against a JGit
+  `Repository`, so the CLI variant of the git contract does not exist in this repository. The CLI half of
+  link:../specification/job-runtime/01-pipeline-and-subprocesses.adoc#git-identities[§ Git Identities] stays owed to the
+  plan that builds that variant; the native half is implemented and tested.
 * *The enforcement*, `pm-exec` in `pm-mcp-clients`: the listed read mode (`exec-listed-read-set`), the socket list
   (`exec-socket-list`), the system call filter, the self-check mode, the namespaces and the macOS Seatbelt
   (`exec-hardening`). The runtime composes `--listed-read` and `--socket`; the launcher does not yet parse them.
