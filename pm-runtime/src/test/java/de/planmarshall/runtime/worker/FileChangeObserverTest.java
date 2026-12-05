@@ -665,7 +665,6 @@ class FileChangeObserverTest {
         var status = GitWorkTreeStatus.forWorkingDirectory(worktree, () -> true).orElseThrow();
 
         var lines = status.porcelainLines().orElseThrow();
-
         assertAll(
                 () -> assertTrue(lines.stream().anyMatch(line -> line.endsWith("a.txt")),
                         "the modified file is observed"),
@@ -787,6 +786,66 @@ class FileChangeObserverTest {
         assertTrue(status.porcelainLines().isEmpty(), "a non-zero config read observes nothing");
         LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
                 RuntimeLogMessages.WARN.OBSERVATION_UNAVAILABLE.resolveIdentifierString());
+    }
+
+    @Test
+    @DisplayName("a valueless extensions.worktreeConfig is refused after real git runs its driver")
+    void valuelessWorktreeConfigIsRefused(@TempDir Path base) throws Exception {
+        var worktree = Files.createDirectories(base.resolve("tree"));
+        var canary = base.resolve("bare-canary");
+        var script = executable(base.resolve("clean.sh"), "#!/bin/sh\necho ran >> " + canary + "\ncat\n");
+        run(worktree, "init");
+        run(worktree, "config", "core.repositoryformatversion", "1");
+        // git reads a bare key as true; `git config` cannot write one, so the file is edited directly.
+        Files.writeString(worktree.resolve(".git").resolve("config"), "[extensions]\n\tworktreeConfig\n",
+                StandardCharsets.UTF_8, StandardOpenOption.APPEND);
+        run(worktree, "config", "--worktree", "filter.probe.clean", script.toString());
+        Files.writeString(worktree.resolve(".gitattributes"), "*.txt filter=probe\n", StandardCharsets.UTF_8);
+        Files.writeString(worktree.resolve("a.txt"), "one\n", StandardCharsets.UTF_8);
+        run(worktree, "add", "a.txt");
+        run(worktree, "-c", "user.name=pm-test", "-c", "user.email=pm-test@example.com",
+                "commit", "-m", "init");
+        Files.writeString(worktree.resolve("a.txt"), "two\n", StandardCharsets.UTF_8);
+        Files.deleteIfExists(canary);
+        var control = new ProcessBuilder("git", "status", "--porcelain").directory(worktree.toFile()).start();
+        control.waitFor();
+        var selectedByRealGit = Files.exists(canary);
+        Files.deleteIfExists(canary);
+        var status = GitWorkTreeStatus.forWorkingDirectory(worktree, () -> true).orElseThrow();
+
+        assertAll(
+                () -> assertTrue(selectedByRealGit, "real git reads the bare key as true"),
+                () -> assertTrue(status.porcelainLines().isEmpty(),
+                        "the valueless extension refuses the observation"));
+    }
+
+    @Test
+    @DisplayName("no log line is read while the attempt has no baseline")
+    void noLineIsReadWithoutABaseline(@TempDir Path base) {
+        var path = Generators.letterStrings(1, 12).next() + ".java";
+        var lines = new AtomicReference<Optional<List<String>>>(Optional.empty());
+        var digests = new HashMap<String, Optional<String>>();
+        var journal = journal(base);
+        var log = base.resolve("worker.log");
+        var task = RuntimeGenerators.queueTaskIds().next();
+        var generation = RuntimeGenerators.jobIds(JobId.Kind.LLM).next();
+        var pump = pump(journal, new FileChangeObserver(status(lines, digests)));
+        append(log, "{\"type\":\"tool_result\",\"size\":10,\"failed\":false}");
+
+        pump.begin(task, generation, 1, new JobLog(log));
+        var blocked = pump.pump(task, generation, 1, new JobLog(log));
+        var afterBlocked = journal.entries(task).size();
+        lines.set(Optional.of(List.of(" M " + path)));
+        digests.put(path, Optional.of("one"));
+        var recovered = pump.pump(task, generation, 1, new JobLog(log));
+
+        assertAll(
+                () -> assertEquals(0, blocked, "no line is read while the baseline is absent"),
+                () -> assertEquals(0, afterBlocked, "the blocked pass appends nothing"),
+                () -> assertEquals(1, recovered, "the recovered pass reads the held batch once"),
+                () -> assertEquals(0, journal.entries(task).stream()
+                                .filter(entry -> entry.source() == ActivityEntry.Source.RUNTIME).count(),
+                        "the first good take becomes the baseline"));
     }
 
     @Test
@@ -935,6 +994,7 @@ class FileChangeObserverTest {
         Files.writeString(worktree.resolve("a.txt"), "two\n", StandardCharsets.UTF_8);
         // The unsanitised control shows that real git selects the '='-named driver: -c filter.x=y.clean=cat would
         // neutralise the key 'filter.x' instead, so the observation must refuse this repository.
+        Files.deleteIfExists(canary);
         var control = new ProcessBuilder("git", "status", "--porcelain").directory(worktree.toFile()).start();
         control.waitFor();
         var selectedByRealGit = Files.exists(canary);
@@ -964,6 +1024,7 @@ class FileChangeObserverTest {
         run(worktree, "-c", "user.name=pm-test", "-c", "user.email=pm-test@example.com",
                 "commit", "-m", "init");
         Files.writeString(worktree.resolve("a.txt"), "two\n", StandardCharsets.UTF_8);
+        Files.deleteIfExists(canary);
         var control = new ProcessBuilder("git", "status", "--porcelain").directory(worktree.toFile()).start();
         control.waitFor();
         var selectedByRealGit = Files.exists(canary);
@@ -991,11 +1052,15 @@ class FileChangeObserverTest {
         var superRepo = Files.createDirectories(base.resolve("super"));
         run(superRepo, "init");
         run(superRepo, "-c", "protocol.file.allow=always", "submodule", "add", "-q", sub.toString(), "mod");
+        // A gitlink's child status reads the clone's own configuration: the driver is configured there, and the
+        // .gitattributes the clone carries selects it.
+        run(superRepo.resolve("mod"), "config", "filter.sub.clean", script.toString());
         run(superRepo, "-c", "user.name=pm-test", "-c", "user.email=pm-test@example.com",
                 "commit", "-m", "init");
         Files.writeString(superRepo.resolve("mod").resolve("a.txt"), "two\n", StandardCharsets.UTF_8);
         // The unsanitised control shows that git runs a gitlink's own filter in a child status; the observation
         // ignores the submodules instead, so the worker's program never starts from that configuration.
+        Files.deleteIfExists(canary);
         var control = new ProcessBuilder("git", "status", "--porcelain").directory(superRepo.toFile()).start();
         control.waitFor();
         var controlRanIt = Files.exists(canary);

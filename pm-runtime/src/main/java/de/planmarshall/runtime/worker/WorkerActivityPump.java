@@ -100,7 +100,7 @@ public final class WorkerActivityPump {
         if (switching && !closeTracked(generationId, log).switched()) {
             return false;
         }
-        if (task == null || switching) {
+        if (task == null || switching || (observer != null && !observer.hasBaseline())) {
             watch.restart();
             if (observer != null) {
                 observer.beginAttempt();
@@ -130,13 +130,18 @@ public final class WorkerActivityPump {
             // The previous attempt's tail cannot be read yet: switching now would append its lines to the next task.
             return 0;
         }
-        if (task == null || switching) {
+        if (task == null || switching || (observer != null && !observer.hasBaseline())) {
             // The closing attempt's served models stay readable until the next attempt begins, when the watch starts
             // over from the launch model (ADR 023, amended 2026-12-04).
             watch.restart();
             if (observer != null) {
                 observer.beginAttempt();
             }
+        }
+        if (observer != null && !observer.hasBaseline()) {
+            // No take has succeeded yet, so no line can be compared: the log is left unread and the pass retries the
+            // baseline on its next step instead of folding the worker's writes into the first good take.
+            return 0;
         }
         var read = log.readLines(offset);
         var appended = read instanceof JobLog.Lines lines ? appendLines(queueTaskId, generationId, attempt, lines, false)
@@ -266,7 +271,7 @@ public final class WorkerActivityPump {
             index++;
             if (index > batchSkipped) {
                 appended += appendLine(queueTaskId, generationId, attempt, line, closed, index);
-            } else if (index == batchObserved) {
+            } else if (!closed && index == batchObserved) {
                 // The failed pass committed this line's entry and threw while observing it: the observation runs now.
                 appended += observe(queueTaskId, generationId);
                 batchObserved = 0;

@@ -125,20 +125,31 @@ public final class SupervisionPass {
     }
 
     private void beginAttempt(WorkerGeneration generation) {
-        var task = generation.leasedTask();
-        if (task == null) {
-            return;
-        }
-        var facts = tasks.facts(task).orElse(null);
-        if (facts == null) {
+        if (generation.leasedTask() == null) {
             return;
         }
         var environment = supervisor.environment();
         var jobs = JobRecordStore.ofProject(environment.base(), environment.projectId());
         var pump = active.computeIfAbsent(generation.generationId(), ignored -> pumps.apply(generation));
-        // A false answer means the previous attempt's tail cannot be read yet: the attempt stays unbegun and the next
-        // pass retries this call before reading the log, so the baseline is never taken after that pass's lines.
-        pump.begin(task, generation.generationId(), facts.attempt(), new JobLog(jobs.logPath(generation.jobId())));
+        // The register may have moved on while this step read the task: a stale begin would close the task the worker
+        // now holds. Re-read the lease and repeat with what is current.
+        for (var attempt = 0; attempt < 3; attempt++) {
+            var current = supervisor.generation(generation.generationId()).orElse(null);
+            var leased = current == null ? null : current.leasedTask();
+            if (leased == null) {
+                return;
+            }
+            var currentFacts = tasks.facts(leased).orElse(null);
+            if (currentFacts == null) {
+                return;
+            }
+            pump.begin(leased, generation.generationId(), currentFacts.attempt(),
+                    new JobLog(jobs.logPath(generation.jobId())));
+            var after = supervisor.generation(generation.generationId()).orElse(null);
+            if (after != null && leased.equals(after.leasedTask())) {
+                return;
+            }
+        }
     }
 
     /**

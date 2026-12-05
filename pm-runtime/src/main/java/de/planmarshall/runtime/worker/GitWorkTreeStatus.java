@@ -67,6 +67,7 @@ final class GitWorkTreeStatus implements WorkTreeStatus {
     private static final String WORKTREE_EXTENSION = "extensions.worktreeConfig";
     private static final int MAX_OUTPUT_BYTES = 4 * 1024 * 1024;
     private static final int MAX_CONTENT_BYTES = 4 * 1024 * 1024;
+    private static final int MAX_DRIVERS = 64;
     private static final Duration GIT_BOUND = Duration.ofSeconds(10);
     private static final Duration TIMEOUT_BACKOFF = Duration.ofSeconds(30);
 
@@ -78,7 +79,8 @@ final class GitWorkTreeStatus implements WorkTreeStatus {
     private final String gitProgram;
     private final Duration bound;
     private final AtomicBoolean deadLogged = new AtomicBoolean();
-    private volatile long backoffUntilNanos;
+    private volatile boolean backedOff;
+    private volatile long backoffStartedNanos;
 
     private GitWorkTreeStatus(Path workingDirectory, BooleanSupplier metadataTrusted, String gitProgram,
             Duration bound) {
@@ -319,28 +321,31 @@ final class GitWorkTreeStatus implements WorkTreeStatus {
             dead("the filter-driver inventory exited " + exit);
             return Optional.empty();
         }
-        var drivers = new ArrayList<String>();
+        var drivers = new java.util.LinkedHashSet<String>();
         for (var line : new String(output.get(), StandardCharsets.UTF_8).lines().toList()) {
             var space = line.indexOf(' ');
             var key = space < 0 ? line : line.substring(0, space);
             var value = space < 0 ? "" : line.substring(space + 1);
             if (WORKTREE_EXTENSION.equalsIgnoreCase(key)) {
-                if (isGitTrue(value)) {
+                // A valueless key is printed without a space and git reads it as true; an explicit empty value has a
+                // trailing space and reads as false.
+                if (space < 0 || isGitTrue(value)) {
                     dead("the repository may define drivers in a second configuration file");
                     return Optional.empty();
                 }
-                continue;
-            }
-            var name = driverName(key).orElse(null);
-            if (name == null) {
-                continue;
-            }
-            if (name.indexOf('=') >= 0) {
-                dead("a filter driver's name carries '='");
-                return Optional.empty();
-            }
-            if (!drivers.contains(name)) {
-                drivers.add(name);
+            } else {
+                var name = driverName(key).orElse(null);
+                if (name != null) {
+                    if (name.indexOf('=') >= 0) {
+                        dead("a filter driver's name carries '='");
+                        return Optional.empty();
+                    }
+                    drivers.add(name);
+                    if (drivers.size() > MAX_DRIVERS) {
+                        dead("the repository configures more filter drivers than the observation admits");
+                        return Optional.empty();
+                    }
+                }
             }
         }
         return Optional.of(List.copyOf(drivers));
@@ -377,11 +382,12 @@ final class GitWorkTreeStatus implements WorkTreeStatus {
     }
 
     private boolean backingOff() {
-        return System.nanoTime() < backoffUntilNanos;
+        return backedOff && System.nanoTime() - backoffStartedNanos < TIMEOUT_BACKOFF.toNanos();
     }
 
     private void backOff() {
-        backoffUntilNanos = System.nanoTime() + TIMEOUT_BACKOFF.toNanos();
+        backoffStartedNanos = System.nanoTime();
+        backedOff = true;
     }
 
     private void dead(String reason) {

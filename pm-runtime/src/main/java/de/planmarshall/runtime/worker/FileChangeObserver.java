@@ -67,6 +67,7 @@ public final class FileChangeObserver {
     private final WorkTreeStatus status;
     private final @Nullable Path workingDirectory;
     private final Set<String> harnessReported = new HashSet<>();
+    private @Nullable Set<String> reportedAtTake;
     private @Nullable Map<String, String> baseline;
     private @Nullable Map<String, String> pending;
     private List<String> owed = List.of();
@@ -121,9 +122,18 @@ public final class FileChangeObserver {
      */
     void beginAttempt() {
         harnessReported.clear();
+        reportedAtTake = null;
         pending = null;
         owed = List.of();
         baseline = snapshot(new Budget());
+    }
+
+    /**
+     * @return whether the attempt has a baseline; without one no line may be compared, so the pump reads none until a
+     *         take succeeds
+     */
+    boolean hasBaseline() {
+        return baseline != null;
     }
 
     /**
@@ -178,11 +188,15 @@ public final class FileChangeObserver {
         // These digests share the take's budget. A digest the budget skips leaves the skipped marker, so a status row
         // that vanished over the cap (a commit or a deletion) is not read as a change.
         for (var path : previous.keySet()) {
-            if (!current.containsKey(path)) {
-                current.put(path, budget.digest(status, path));
-            }
+            current.computeIfAbsent(path, removed -> {
+                var digest = budget.digest(status, removed);
+                return isSkipped(digest) && WorkTreeDigest.ABSENT.equals(previous.get(removed))
+                        ? WorkTreeDigest.ABSENT
+                        : digest;
+            });
         }
         var changed = changedPaths(previous, current);
+        reportedAtTake = new HashSet<>(harnessReported);
         changed.removeAll(harnessReported);
         pending = current;
         owed = List.copyOf(changed);
@@ -239,12 +253,15 @@ public final class FileChangeObserver {
      */
     void committed() {
         if (pending != null) {
-            // Only a successful take becomes the baseline and clears the harness reports: after a failed take the batch
-            // may be read again, and its harness paths must still dedup the observation of that batch.
+            // Only a successful take becomes the baseline. The harness reports the take saw are retired; a report that
+            // arrived during the take names a later write and stays, so the next take dedups it too.
             baseline = pending;
-            harnessReported.clear();
+            if (reportedAtTake != null) {
+                harnessReported.removeAll(reportedAtTake);
+            }
         }
         pending = null;
+        reportedAtTake = null;
         owed = List.of();
     }
 
@@ -252,6 +269,7 @@ public final class FileChangeObserver {
     void forget() {
         baseline = null;
         pending = null;
+        reportedAtTake = null;
         owed = List.of();
         harnessReported.clear();
     }
@@ -281,10 +299,15 @@ public final class FileChangeObserver {
      */
     private static final class Budget {
 
-        private final long started = System.nanoTime();
+        private long started;
         private int digests;
 
         private String digest(WorkTreeStatus status, String path) {
+            if (started == 0) {
+                // The clock starts with the first digest, after the git read: a slow status read must not consume the
+                // digest budget.
+                started = System.nanoTime();
+            }
             if (digests >= MAX_PATHS_PER_TAKE || (System.nanoTime() - started) / 1_000_000 > MAX_TAKE_MILLIS) {
                 return WorkTreeDigest.SKIPPED;
             }
