@@ -2614,7 +2614,11 @@ link:../pm-core/src/test/java/de/planmarshall/core/profile/ProfileStagesTest.jav
 link:../pm-core/src/test/java/de/planmarshall/core/profile/ShippedProfilesTest.java[ShippedProfilesTest],
 link:../pm-core/src/test/java/de/planmarshall/core/profile/CanonicalJsonTest.java[CanonicalJsonTest],
 link:../pm-core/src/test/java/de/planmarshall/core/role/LongContextThresholdsTest.java[LongContextThresholdsTest],
-link:../pm-core/src/test/java/de/planmarshall/core/profile/ProfileNeutralityArchTest.java[ProfileNeutralityArchTest]
+link:../pm-core/src/test/java/de/planmarshall/core/profile/ProfileNeutralityArchTest.java[ProfileNeutralityArchTest],
+link:../pm-core/src/test/java/de/planmarshall/core/id/HarnessIdGrammarParityTest.java[HarnessIdGrammarParityTest] (the
+harness-id grammar of the registry, `id-harness-id`, in the two schemas, the graded configuration and the role artifact
+validator; the one-character refusal of the file-name and bundled-icon copies is pinned by `ShippedProfilesTest` and
+`ProfileValidatorTest`)
 
 Documentation: link:../pm-core/doc/developer/core-profile.adoc[Harness Profiles Developer Guide],
 link:../pm-core/doc/developer/core-role.adoc[Role Artifacts Developer Guide],

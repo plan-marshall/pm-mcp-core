@@ -119,6 +119,19 @@ class HarnessListingsTest {
     }
 
     @Test
+    @DisplayName("an enrolment without a scan candidate takes its harness-id place, not the end of the list")
+    void enrolmentWithoutCandidateTakesItsIdPlace() {
+        var middleId = "h-ab" + Generators.letterStrings(2, 4).next().toLowerCase(Locale.ROOT);
+        var enrolments = new LinkedHashMap<String, HarnessEnrolment>();
+        enrolments.put(middleId, enrolment(middleId, version, complete()));
+
+        var list = HarnessListings.of(scan(), enrolments, false);
+
+        assertEquals(List.of(aaaId, middleId, bbbId), list.harnessIds(),
+                "the added row sits between the scan's rows by id");
+    }
+
+    @Test
     @DisplayName("an unreadable store shows the refusal at every row")
     void unreadableStoreShowsTheRefusalAtEveryRow() {
         var list = HarnessListings.of(scan(), Map.of(aaaId, enrolment(version, complete())), true);
