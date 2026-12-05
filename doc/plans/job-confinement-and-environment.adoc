@@ -73,6 +73,12 @@ residue and the profile's `readable_paths`; the row stays `open`. What is left:
   a name against a JGit `Repository`, so the CLI variant of the git contract does not exist in this repository. The CLI
   half of link:../specification/job-runtime/01-pipeline-and-subprocesses.adoc#git-identities[§ Git Identities] stays owed
   to the plan that builds that variant; the native half is implemented and tested.
+* *The statements of the PLAN-V2-146 landing* (its item (f), minors; recorded here, not fixed in PLAN-V2-149):
+  `job-runtime/02:92` does not name `/run/docker/docker.sock`, which `CONTAINER_SOCKETS` holds; `:133` still ends "A
+  version probe writes nothing else" while a version probe now gets the harness data directory and the profile
+  writable paths; `:68` re-adds an implementation gap that belongs in the implementation watch; and ADR
+  `runtime-job/021` says the job-private directory is the one `--read` path although `forJob` adds the project root and
+  every composed grant.
 * *The enforcement*, `pm-exec` in `pm-mcp-clients`: the listed read mode (`exec-listed-read-set`), the socket list
   (`exec-socket-list`), the system call filter, the self-check mode, the namespaces and the macOS Seatbelt
   (`exec-hardening`). The runtime composes `--listed-read` and `--socket`; the launcher does not yet parse them.
