@@ -231,6 +231,8 @@ class LaunchReportTest {
                 "{\"pid\":1,\"process_started_at\":\"2026-10-17T10:00:00Z\","
                         + "\"confinement\":\"confined\",\"landlock_abi\":2}\n",
                 "{\"pid\":1,\"process_started_at\":\"2026-10-17T10:00:00Z\","
+                        + "\"confinement\":\"partial(abi=2)\",\"landlock_abi\":3}\n",
+                "{\"pid\":1,\"process_started_at\":\"2026-10-17T10:00:00Z\","
                         + "\"confinement\":\"confined\",\"landlock_abi\":5,\"egress\":\"partial\"}\n",
                 "{\"pm_exec\":\"error\",\"pid\":1,\"process_started_at\":\"2026-10-17T10:00:00Z\","
                         + "\"confinement\":\"confined\",\"landlock_abi\":5}\n",

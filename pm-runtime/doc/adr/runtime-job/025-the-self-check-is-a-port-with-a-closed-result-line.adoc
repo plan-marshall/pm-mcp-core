@@ -18,8 +18,7 @@ whose check refused nothing, and to refuse every worker when a positive control 
 
 == Decision
 
-`ConfinementSelfCheck` starts the launcher's `--self-check` mode under a composed confinement, with its fixture sets
-below `<run>/self-check/`, which it creates and removes again, and reads exactly one JSON line with
+`ConfinementSelfCheck` starts the launcher's `--self-check` mode under a composed confinement, with the fixture sets the caller's confinement names below `<run>/self-check/`, which it creates and removes again, and reads exactly one JSON line with
 `SelfCheckResult.parse`. The line carries one outcome per check (`filesystem`, `egress`, `resolver`, `seccomp`,
 `signal`) from the closed set `enforced`, `not_refusing`, `control_failed`, `not_applicable`. The result applies its
 own effect: `confinement(applied)` answers `unavailable` when the filesystem check refused nothing, `egress(stated)`

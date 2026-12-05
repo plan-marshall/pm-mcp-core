@@ -449,7 +449,7 @@ public final class WorkerEgressProxy implements AutoCloseable {
         }
     }
 
-    /** @return whether the text is four decimal octets, the shape of an IPv4 literal */
+    /** @return whether the text is four ASCII decimal octets, the shape of an IPv4 literal */
     private static boolean isDottedQuad(String text) {
         var parts = text.split("\\.", -1);
         if (parts.length != 4) {
@@ -460,7 +460,8 @@ public final class WorkerEgressProxy implements AutoCloseable {
                 return false;
             }
             for (var index = 0; index < part.length(); index++) {
-                if (!Character.isDigit(part.charAt(index))) {
+                var digit = part.charAt(index);
+                if (digit < '0' || digit > '9') {
                     return false;
                 }
             }
@@ -612,7 +613,8 @@ public final class WorkerEgressProxy implements AutoCloseable {
                 return false;
             }
             for (var index = 0; index < text.length(); index++) {
-                if (!Character.isDigit(text.charAt(index))) {
+                var digit = text.charAt(index);
+                if (digit < '0' || digit > '9') {
                     return false;
                 }
             }

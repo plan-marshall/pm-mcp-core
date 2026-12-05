@@ -91,6 +91,9 @@ public record LaunchReport(long pid, Instant processStartedAt, Confinement confi
             throw new IllegalArgumentException(
                     "a confined report needs a Landlock ABI of at least " + MIN_CONFINED_ABI + ": " + landlockAbi);
         }
+        if (confinement == Confinement.PARTIAL_ABI_2 && (landlockAbi == null || landlockAbi != 2)) {
+            throw new IllegalArgumentException("a partial(abi=2) report needs the ABI 2: " + landlockAbi);
+        }
     }
 
     /**
@@ -241,7 +244,7 @@ public record LaunchReport(long pid, Instant processStartedAt, Confinement confi
         }
     }
 
-    /** The report may state the job's egress; the record's value is composed from it by its own rule. */
+    /** The report may state the job's egress; it is accepted and not stored, the record's value has its own rule. */
     private static void egress(String wireName) {
         if (!Set.of("enforced", "unenforced", "open").contains(wireName)) {
             throw StrictJson.unreadable("'%s' has the undeclared value '%s'".formatted(EGRESS, wireName));
