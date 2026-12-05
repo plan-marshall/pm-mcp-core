@@ -1,0 +1,53 @@
+= ADR runtime-job/024: The record names ABI 2, seccomp and the launcher's real report
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-05
+
+== Context
+
+The job record's `Confinement` carried `partial(abi=1)` and no ABI-2 level, had no `seccomp` member, and the compact
+constructor accepted `confined` with any Landlock ABI. The Job Runtime Specification (#484) makes an ABI-1-only kernel
+`unavailable` and requires `confined` to mean a ruleset of ABI 3 or more. The launcher's real report carries the marker
+`pm_exec` and `no_new_privs` beside the members `LaunchReport` knew, so the runtime could not read a real `pm-exec`
+output: `LaunchReport.parse` refuses undeclared members, and the fixture launcher omitted them.
+
+== Decision
+
+`Confinement` replaces `partial(abi=1)` with `partial(abi=2)`; the job-record schema pattern and its parity test move
+with it. `JobRecord` carries a nullable `Seccomp` member (`enforced`, `unavailable`) in the record, its schema and the
+codec, and the compact constructor refuses a `confined` record whose Landlock ABI is absent or below 3. `LaunchReport`
+accepts the marker `pm_exec` and `no_new_privs` (parsed and not stored) and the optional `seccomp` and `git_metadata`
+members (stored), and its schema lists them; `FakePmExec` writes the real launcher's shape. `egress` and `git_metadata`
+were already delivered by PLAN-V2-59 and PLAN-V2-134 and are not redone.
+
+== Alternatives Considered
+
+Align the shape in `pm-mcp-clients` instead:: Rejected for this plan. The runtime would still be unable to read the
+launcher it ships with, and the client change would have to land before any runtime test could read a real report; the
+runtime accepting the members as optional is the smaller, testable change, and the clients are told.
+
+Keep `partial(abi=1)` beside the ABI-2 level:: Rejected. The specification makes an ABI-1-only kernel `unavailable`, so
+a record carrying that level would state a mechanism the specification no longer grants.
+
+Record `seccomp` only for workers:: Rejected. The specification's failed self-check sets `seccomp: unavailable` for
+every job, so the member belongs to the record as a whole; it is null only where no filter applies.
+
+== Consequences
+
+A record that claims `confined` on an ABI-2 kernel is refused when it is built, and a launch report claiming the same is
+refused as no report. The real `pm-exec` line parses, so the runtime records the launcher's confinement, seccomp and git
+metadata instead of failing on an undeclared member. `pm-exec` still emits `partial(abi=1)` today; such a report is
+refused, which is the fail-closed direction until the launcher follows the specification.
+
+== Source
+
+Plan PLAN-V2-149 (Deliverable 2), work package
+link:../../../../doc/plans/job-confinement-and-environment.adoc[`job-confinement-and-environment`];
+link:../../../../doc/specification/job-runtime/01-pipeline-and-subprocesses.adoc#launch-report[Job Runtime § Launch Report];
+link:../../../../doc/specification/store-schemas/10-job-and-lesson-records.adoc#job-record[Store Schemas § Job Record].

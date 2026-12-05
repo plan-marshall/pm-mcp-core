@@ -61,15 +61,18 @@ and link:../../pm-core/doc/adr/core-queue/010-the-refused-destination-is-an-acti
 PLAN-V2-146 delivered the composition of the listed worker read set with the credential rule, the socket list, the probe
 residue and the profile's `readable_paths`; the row stays `open`. What is left:
 
-* *Task 1* in its `abi=2` form (the ABI-2 rule set and its floor), *Task 3*'s gaps, *Task 8*, and *Tasks 9 to 12*:
-  staged as PLAN-V2-149.
-* *Task 15*, the concept _Job Confinement_: owed in `plan-marshall-documentation`
+* *Task 1* in its `abi=2` form (the ABI-2 rule set and its floor), *Task 3*'s gaps, *Task 8*, the worker egress proxy,
+  the job record's confinement and members, the self-check and the git identity: staged and delivered as PLAN-V2-149
+  (the entries below name what stays open).
+* *The concept _Job Confinement_* (the task *The concept _Job Confinement_*): owed in `plan-marshall-documentation`
   (link:../../../plan-marshall-documentation/doc/concepts/[`doc/concepts/`]).
-* *The CLI half of the git identity* (Task 13; removed from this plan's scope on the operator's decision of
-  2026-12-05): `pm-provider-git` carries only `JGitOperations`, and `GitIdentity` resolves a name against a JGit
-  `Repository`, so the CLI variant of the git contract does not exist in this repository. The CLI half of
-  link:../specification/job-runtime/01-pipeline-and-subprocesses.adoc#git-identities[§ Git Identities] stays owed to the
-  plan that builds that variant; the native half is implemented and tested.
+* *The `paths` stage of the profile verification* (the second half of the task *The worker read set*): the stage that
+  verifies a profile's `headless.readable_paths` against the confinement is owed with the profile-verification stages.
+* *The CLI half of the git identity* (the task *The git identity check in both variants*; removed from this plan's scope
+  on the operator's decision of 2026-12-05): `pm-provider-git` carries only `JGitOperations`, and `GitIdentity` resolves
+  a name against a JGit `Repository`, so the CLI variant of the git contract does not exist in this repository. The CLI
+  half of link:../specification/job-runtime/01-pipeline-and-subprocesses.adoc#git-identities[§ Git Identities] stays owed
+  to the plan that builds that variant; the native half is implemented and tested.
 * *The enforcement*, `pm-exec` in `pm-mcp-clients`: the listed read mode (`exec-listed-read-set`), the socket list
   (`exec-socket-list`), the system call filter, the self-check mode, the namespaces and the macOS Seatbelt
   (`exec-hardening`). The runtime composes `--listed-read` and `--socket`; the launcher does not yet parse them.
@@ -93,4 +96,4 @@ The starting set of the trace matrix of the project skill `traced-implementation
 == Done When
 
 * Watch: link:../implementation-watch/job-runtime.adoc#PM-WATCH-JOB-34[PM-WATCH-JOB-34], link:../implementation-watch/job-runtime.adoc#PM-WATCH-JOB-35[PM-WATCH-JOB-35], link:../implementation-watch/job-runtime.adoc#PM-WATCH-JOB-36[PM-WATCH-JOB-36], link:../implementation-watch/job-runtime.adoc#PM-WATCH-JOB-38[PM-WATCH-JOB-38], link:../implementation-watch/job-runtime.adoc#PM-WATCH-JOB-40[PM-WATCH-JOB-40], link:https://github.com/plan-marshall/pm-mcp-clients/blob/main/doc/implementation-watch/job-runtime.adoc#PM-WATCH-JOB-41[PM-WATCH-JOB-41], link:../implementation-watch/job-runtime.adoc#PM-WATCH-JOB-45[PM-WATCH-JOB-45], link:../implementation-watch/job-runtime.adoc#PM-WATCH-GEN-59[PM-WATCH-GEN-59].
-* Tests: under Landlock, a write outside the set, a read of `<PM_MCP_BASE>`, a worker's read of a credential location, a confined Gradle build, the Docker socket without the opt-in, a fixture server's socket in `/tmp` outside the socket list, a probe job's reads, writes, environment and `PATH`, ABI 2 against ABI 3; a writer's write to the main checkout or another plan's worktree refused and a `read_only` worker writing nothing of the project; on macOS, the Seatbelt write set, a setuid execution, an unappliable profile; the worker egress proxy with a refused host, a refused name and non-public addresses, unenforced egress with and without the operator's acceptance; the build egress proxy in record mode recording the hosts it admits, `build_credential_files` compiled from the credential locations, and `egress_refused` naming a host a later build misses; the self-check's downgrade and refusal; a branch named like a pinned commit, an abbreviated id, an ambiguous name and a mismatch after each git operation, in JGit and the CLI.
+* Tests: under Landlock, a write outside the set, a read of `<PM_MCP_BASE>`, a worker's read of a credential location, a confined Gradle build, the Docker socket without the opt-in, a fixture server's socket in `/tmp` outside the socket list, a probe job's reads, writes, environment and `PATH`, ABI 2 against ABI 3; a writer's write to the main checkout or another plan's worktree refused and a `read_only` worker writing nothing of the project; on macOS, the Seatbelt write set, a setuid execution, an unappliable profile; the worker egress proxy with a refused host, a refused name and non-public addresses, unenforced egress with and without the operator's acceptance; the build egress proxy in record mode recording the hosts it admits, `build_credential_files` compiled from the credential locations, and `egress_refused` naming a host a later build misses; the self-check's downgrade and refusal; a branch named like a pinned commit, an abbreviated id, an ambiguous name and a mismatch after each git operation, in JGit (the CLI half is owed with the CLI variant).

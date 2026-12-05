@@ -292,6 +292,9 @@ opened; Java turns only the IPv4-mapped form into an `Inet4Address` by itself. A
 `getaddrinfo` for an arbitrary name and fails; on Linux from Landlock ABI 9 the same lookup fails, below ABI 9 it succeeds through the
 resolver socket and the test asserts exactly that, so a kernel upgrade turns the assertion over by itself. Positive
 control: the worker's harness reaches its endpoint through the proxy in both platforms.
+_Kept: the proxy half is covered by `WorkerEgressProxyAddressTest` (a refused name is never resolved, and each
+non-public address class is refused with no connection opened); the resolver socket of macOS and of Linux below Landlock
+ABI 9 is shown only by a confined run on a host, which this repository does not perform, so the item stays._
 Source:: doc/articles/openshell-rogue-agents-openshell.adoc (plan-marshall-documentation); OpenShell routes every
 query to a resolver of its supervisor and checks a DNS round trip before an agent starts.
 doc/articles/browser-built-for-agents-obscura.adoc (plan-marshall-documentation): Obscura checks an IPv4 address
@@ -317,6 +320,9 @@ with no connection opened and one `egress_refused` record; the tunnel connects t
 `proxy.https_proxy` set, a recording outbound proxy receives the `CONNECT` of an admitted name not in
 `proxy.no_proxy`, and a name in `proxy.no_proxy` is connected directly. Positive control: an admitted endpoint
 written plainly reaches the fixture endpoint.
+_Kept: the name match, the address check and the checked-address connection are covered by
+`WorkerEgressProxyAddressTest`; the forwarding through `proxy.https_proxy` (and `proxy.no_proxy`) is not implemented, so
+the item stays for that half._
 Source:: design review.
 
 [#PM-WATCH-JOB-45]
@@ -332,7 +338,10 @@ Guard:: A self-check test whose fixture launcher reports a mechanism applied but
 through: the runtime records `confinement: unavailable` for the following jobs, the runtime status shows the failed
 check, and a `confinement_check_failed` record names it; a fixture whose positive control fails refuses every
 worker start; a fixture whose direct `connect(2)` succeeds sets `egress: unenforced` and holds workers for the
-operator's acceptance. Positive control: on a confining platform every check passes and the records state
+operator's acceptance.
+_Kept: the result's parsing, its effect on the recorded level and its refusal are covered by `SelfCheckResultTest` and
+`ConfinementSelfCheckTest`. The check mode itself is owed in `pm-exec` (`exec-hardening` of `pm-mcp-clients`), and the
+runtime-status and `confinement_self_check` audit wiring is owed with it, so the item stays._ Positive control: on a confining platform every check passes and the records state
 `confined` or `seatbelt` and `egress: enforced`.
 Source:: doc/articles/openshell-rogue-agents-openshell.adoc (plan-marshall-documentation); OpenShell confirms its
 boundary with active probes before the agent starts.

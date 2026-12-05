@@ -157,7 +157,8 @@ The proxy decides which hosts a worker reaches, not what they return. A host of 
 
 [#worker-name-resolution]
 === Name Resolution
-_Implementation watch: link:../../implementation-watch/job-runtime.adoc#PM-WATCH-JOB-40[PM-WATCH-JOB-40], link:../../implementation-watch/job-runtime.adoc#PM-WATCH-JOB-50[PM-WATCH-JOB-50]_
+_Implementation watch: link:../../implementation-watch/job-runtime.adoc#PM-WATCH-JOB-40[PM-WATCH-JOB-40], link:../../implementation-watch/job-runtime.adoc#PM-WATCH-JOB-50[PM-WATCH-JOB-50]_ +
+_Developer guide: link:../../../pm-runtime/doc/developer/runtime-job.adoc#_confinement_and_environment[Job Runtime Developer Guide, Confinement and Job Environment]_
 
 A name lookup leaves the machine: a resolver that looks up `<data>.attacker.example` delivers `<data>` to whoever serves that domain, without any connection to it. A route out that admits no tunnel can therefore still carry what a worker read, through the resolver of the machine or through the proxy's own lookup. A worker needs no name resolution of its own, since its harness names the host in its `CONNECT` request:
 
@@ -185,7 +186,8 @@ Code a worker writes into the project (a test, a build plugin, a script) runs in
 
 [#confinement-self-check]
 == Confinement Self-Check
-_Implementation watch: link:../../implementation-watch/job-runtime.adoc#PM-WATCH-JOB-45[PM-WATCH-JOB-45]_
+_Implementation watch: link:../../implementation-watch/job-runtime.adoc#PM-WATCH-JOB-45[PM-WATCH-JOB-45]_ +
+_Developer guide: link:../../../pm-runtime/doc/developer/runtime-job.adoc#confinement-self-check[Job Runtime Developer Guide, The Confinement Self-Check]_
 
 A job record that states `confined`, `seatbelt`, or `egress: enforced` claims what the launcher applied, not what holds: a kernel backport, a changed sysctl, a security module, or a macOS update can leave a mechanism in place that no longer refuses what it should. The runtime therefore checks every mechanism once per start, before a project's supervisor starts its first worker (link:../runtime-lifecycle/01-startup-recovery-drain.adoc#_startup_sequence[Runtime Lifecycle Specification, Startup Sequence]):
 
