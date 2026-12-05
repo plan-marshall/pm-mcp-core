@@ -37,11 +37,12 @@ calls on its own, leaving the composition free to bind a variant no check had se
   first decided, every event but the post-run-only `fallback` and `empty_harvest` was checked, so a waiver or a replan
   of a running plan was refused with `invariant_failed` once its base branch had become protected after the plan began:
   a fact of the project that changed under the plan blocked work the plan had already been admitted to do.
-* *Amendment of 2026-12-01:* the 2026-11-21 form reopened the fail-open path this ADR exists to close: an `override` or a
-  `config_adopted` can bind a landing variant onto a protected base branch unchecked. The check now runs for the events
-  that can change the variant (`start`, `outline`, `realized`, `override`, `config_adopted`) and is skipped only for the
-  events that cannot (`waiver`, `replan`, `plan`, `empty_harvest`, `fallback`), so the variant a plan keeps is the one its
-  last binding event admitted.
+* *Amendment of 2026-12-01 (history — its list is superseded by the amendments of 2026-12-03 and 2026-12-04 below,
+  which move `outline` and `realized` into the skipped, pinned set):* the 2026-11-21 form reopened the fail-open path
+  this ADR exists to close: an `override` or a `config_adopted` can bind a landing variant onto a protected base branch
+  unchecked. The check now runs for the events that can change the variant (`start`, `outline`, `realized`, `override`,
+  `config_adopted`) and is skipped only for the events that cannot (`waiver`, `replan`, `plan`, `empty_harvest`,
+  `fallback`), so the variant a plan keeps is the one its last binding event admitted.
 * *Amendment of 2026-12-03 (corrected and extended 2026-12-04):* `outline` and `realized` join the skipped events, and
   the pin they introduced covers all seven. Every event of the skipped set pins the landing axis to the variant the
   previous version binds: `PlanInstanceComposer` reads the variant the version in force calls

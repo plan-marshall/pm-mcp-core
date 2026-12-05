@@ -459,7 +459,9 @@ between the two.
   value or reporting a value as absent that no port could read. An input with a compiled default keeps resolving to it and
   an optional one keeps reading as absent — an optional input that also names an `input_fallback` reads as absent too, so
   the configured value is skipped rather than validated; the assembly supplies the context instead of relying on the
-  optional form. A mis-wired assembly fails closed at the call.
+  optional form. Without a context that is the only reading; *with* an `InputBindingContext` the same optional input binds
+  the configured value and validates it like any other input, so the skip is the no-context path alone. A mis-wired
+  assembly fails closed at the call.
 * *A slot filled for the wrong unit.* Slots are keyed `<declaring unit id>:<slot name>`; a fill that names another unit's
   slot never reaches this unit's bind and the call reports `input_unbound`.
 * *A value bound twice.* A resume re-reads the frame's `bound_args`, it does not re-resolve the inputs, so a changed
