@@ -73,7 +73,7 @@ public record LaunchReport(long pid, Instant processStartedAt, Confinement confi
     private static final String GIT_METADATA = "git_metadata";
     private static final String PM_EXEC = "pm_exec";
     private static final String NO_NEW_PRIVS = "no_new_privs";
-    private static final String SECCOMP = "seccomp";
+    private static final String SECCOMP_MEMBER = "seccomp";
     private static final String EGRESS = "egress";
     private static final String LAUNCHED = "launched";
     private static final String UNDECLARED_VALUE = "'%s' has the undeclared value '%s'";
@@ -192,7 +192,7 @@ public record LaunchReport(long pid, Instant processStartedAt, Confinement confi
                     case LANDLOCK_ABI -> landlockAbi = parser.currentToken() == JsonToken.VALUE_NULL ? null
                             : abi(StrictJson.integer(parser, field));
                     case GIT_METADATA -> gitMetadata = gitMetadata(StrictJson.string(parser, field));
-                    case SECCOMP -> seccomp = seccomp(StrictJson.string(parser, field));
+                    case SECCOMP_MEMBER -> seccomp = seccomp(StrictJson.string(parser, field));
                     case EGRESS -> egress(StrictJson.string(parser, field));
                     case PM_EXEC -> launched(StrictJson.string(parser, field));
                     case NO_NEW_PRIVS -> StrictJson.bool(parser, field);
@@ -234,7 +234,7 @@ public record LaunchReport(long pid, Instant processStartedAt, Confinement confi
     }
 
     private static Seccomp seccomp(String wireName) {
-        return Seccomp.fromWireName(wireName).orElseThrow(() -> undeclaredValue(SECCOMP, wireName));
+        return Seccomp.fromWireName(wireName).orElseThrow(() -> undeclaredValue(SECCOMP_MEMBER, wireName));
     }
 
     private static void launched(String marker) {
