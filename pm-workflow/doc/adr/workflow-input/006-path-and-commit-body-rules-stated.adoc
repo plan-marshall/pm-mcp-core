@@ -35,7 +35,10 @@ because a filesystem strips it the same way.
 * *The glob characters are admitted.* Both staging variants name a path literally: the CLI variant stages with
   `--literal-pathspecs add --pathspec-from-file=- --pathspec-file-nul`, and the native variant's `AddCommand` was measured
   to stage the literal name (`JGitOperationsPathTest`, the literal-name premise), for `[`, `*` and `?` alike. `path.glob` and
-  the provider's glob refusal are removed, so `pages/[id].tsx` is bindable and committable under that name.
+  the provider's glob refusal are removed, so `pages/[id].tsx` is bindable and committable under that name. The deletion
+  form was measured as well: `add --update` on the literal name stages that file's deletion and leaves a file a wildcard
+  would match in the index (`JGitOperationsPathTest.addUpdateStagesTheLiteralDeletion`), so the premise holds for a
+  removal, not only for an addition.
 * *A tab stays refused in a commit message body.* A commit body carries no control character; the line break is the one
   control-character sequence the type admits, as LF or the CRLF pair. A lone CR is refused beside ESC and NUL, and so is
   the tab, as `input.commit-control`, so the rule has one shape and no character class of its own.

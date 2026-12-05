@@ -1,0 +1,79 @@
+= ADR workflow-verify 047: The INV-PLAN-1 Entry-Start Guard Is Cut; the Land Lane Reaches Execute Without a Plan-Phase State
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-05
+
+== Context
+
+`INV-PLAN-1` (`doc/specification/workflow-dsl/04-ast-node-model.adoc#project-owned-units`) requires that every path
+into Phase 5 passes task derivation with the DAG check, `plan.qgate` (with `remediation.qgate-findings` on a
+`blocking` verdict) and the composition of the instance version of event `plan`. Its compiled check
+(`PlanInvariants.pathIntoExecution`) calls `CompiledInvariants.requireDominatorsOf` (`:924`) with the execute
+targets and the plan-phase states as its candidates.
+
+`requireDominatorsOf` does not test the paths of the unit against the clause directly: it first derives the
+dominators of the *reference* unit, taking only the candidates that lie on every path of the reference from its
+starting states (`reference.startingStates()`, `:926`) into its targets, and then requires each of them to lie on
+every path of the unit. That derivation is inert for this invariant. The specification's own plan unit declares
+the land lane as `phases.init`'s fourth exit — `land -> phases.execute.land` (`plan.pmwf:29`,
+`doc/specification/phase-workflows/…`, the lane split at `init.ready`) — so an execute target is reachable from the
+reference's start state with no plan-phase state on the path. No plan-phase state is therefore a dominator of the
+execute targets in the reference, the candidate list is empty, and the clause checks nothing on any project copy.
+The only refusing row is the remediation one (`CompiledInvariantsTest`, the `INV_PLAN_1` case).
+
+PLAN-V2-243 and PLAN-V2-264 cut the guard on that reading, and the operator selected the entry-start guard for
+`INV-PLAN-1` on 2026-12-01. The cut was recorded only in the lane's landing messages, which is not a durable
+record. PLAN-V2-265 owes the decision one of the two forms its spec names: build the dominance computation over a
+plan-reachable sub-graph, or record the cut in this directory and in the implementation watch with the operator's
+selection named.
+
+== Decision
+
+The entry-start guard is cut, and the cut is recorded here and in
+`doc/implementation-watch/workflow-dsl.adoc` (`PM-WATCH-DSL-53`). The operator's selection of 2026-12-01 is the
+selection this record answers; the guard is not built.
+
+The reason is the one the reading gives, and it is a property of the specification and not of the compiled helper:
+the land lane is the specification's own route from `init` into `execute.land`, deliberately skipping the refine,
+outline and plan phases, and `INV-PLAN-1`'s clause as written ("every path into Phase 5") is not true of it. A
+dominance over a "plan-reachable sub-graph" would have to define that sub-graph by the lane a version runs — a fact
+the compiled invariant does not read and Rule 1 does not bind into a state — so the guard would encode a lane split
+into a per-unit invariant. That is a different rule from the one `INV-PLAN-1` states, and no lane of this plan has
+the specification authority to add it.
+
+`INV-PLAN-1` keeps the parts it can check, and `PlanInvariants` keeps them: `plan.qgate` is present
+(`requirePresent`), a `blocking` verdict calls `remediation.qgate-findings`
+(`RefineInvariants.requireRemediationOnBlocking`), and the task derivation and the `plan` composition are compiled
+into the primitives of the plan-phase states, which Rule 1 binds.
+
+== Alternatives Considered
+
+1. *Build the dominance over a plan-reachable sub-graph.* Not taken: the sub-graph is the lane's, and the compiled
+   invariant reads no lane; building it would state a lane-specific rule under a unit-wide invariant id.
+2. *Leave the clause inert and say nothing.* Not taken: an inert clause reads as a guard and is none, which is the
+   defect this record removes.
+
+== Consequences
+
+* `INV-PLAN-1` no longer reads as a guard on the land lane. A reader of the invariant, the verification guide or the
+  watch finds the cut and its reason at `PM-WATCH-DSL-53` and here.
+* A future change that wants the land lane to pass `plan.qgate` must state that in the specification (the lane's
+  route) and give the invariant the lane it reads; it does not revive this clause by itself.
+* `CompiledInvariants.requireDominatorsOf` stays as it is: `INV-GEN-4`, `INV-INIT-2` and `INV-GIT-1` use it, and
+  their references do have the plan-phase or gate dominators it derives.
+
+== Source
+
+* Work package `PLAN-V2-265` of the epic `pm-mcp-core-m2-m4-v2`, deliverable 1(a) (the archived `PLAN-V2-161`
+  item 12(a)); the operator's selection of 2026-12-01.
+* `pm-workflow/src/main/java/de/planmarshall/workflow/verify/CompiledInvariants.java` (`requireDominatorsOf`),
+  `PlanInvariants.java` (`pathIntoExecution`).
+* `pm-workflow/src/test/resources/unit-fixtures/defaults/plan.pmwf:29` (the land lane).
+* link:../../../../doc/specification/workflow-dsl/04-ast-node-model.adoc#project-owned-units[Workflow DSL Specification, Compiled Invariants]
+* link:../../../../doc/implementation-watch/workflow-dsl.adoc#PM-WATCH-DSL-53[Workflow DSL Implementation Watch, PM-WATCH-DSL-53]

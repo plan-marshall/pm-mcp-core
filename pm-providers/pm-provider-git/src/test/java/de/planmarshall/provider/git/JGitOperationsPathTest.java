@@ -335,6 +335,25 @@ class JGitOperationsPathTest extends JGitOperationsFixtures {
         }
     }
 
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("globCandidates")
+    @DisplayName("JGit stages the literal name of a deletion whose path carries a glob character")
+    void addUpdateStagesTheLiteralDeletion(String literal, String patternMatch) throws Exception {
+        // the two file names are the contract: the literal name and the name a wildcard would match instead
+        write(literal, text());
+        write(patternMatch, text());
+        commit(text());
+        Files.delete(repo.resolve(literal));
+        try (Git jgit = Git.open(repo.toFile())) {
+            jgit.add().setUpdate(true).addFilepattern(literal).call();
+            var index = jgit.getRepository().readDirCache();
+
+            assertAll(
+                    () -> assertNull(index.getEntry(literal), "the literal deletion is staged"),
+                    () -> assertNotNull(index.getEntry(patternMatch), "no wildcard match is deleted"));
+        }
+    }
+
     @Test
     @DisplayName("a modified submodule is outside the staging set and refused by the commit")
     void modifiedSubmoduleIsRefusedByBoth() throws Exception {
