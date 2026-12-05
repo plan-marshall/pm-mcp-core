@@ -12,12 +12,12 @@ package de.planmarshall.runtime.worker;
 import de.cuioss.tools.logging.CuiLogger;
 import java.io.UncheckedIOException;
 import java.time.Instant;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 
@@ -71,7 +71,7 @@ public final class SupervisionPass {
     private final WorkerTaskActivity tasks;
     private final AgentStartedDetector detector;
     private final Function<WorkerGeneration, WorkerActivityPump> pumps;
-    private final Map<String, WorkerActivityPump> active = new HashMap<>();
+    private final Map<String, WorkerActivityPump> active = new ConcurrentHashMap<>();
     private final Set<String> finished = new HashSet<>();
 
     /**

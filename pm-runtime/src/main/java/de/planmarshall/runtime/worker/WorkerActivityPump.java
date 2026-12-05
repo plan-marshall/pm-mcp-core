@@ -88,7 +88,7 @@ public final class WorkerActivityPump {
      * @param log          the worker's job log
      * @return whether the hand-over may take place: {@code false} when the previous attempt's tail cannot be read yet
      */
-    public boolean begin(String queueTaskId, String generationId, int attempt, JobLog log) {
+    public synchronized boolean begin(String queueTaskId, String generationId, int attempt, JobLog log) {
         Objects.requireNonNull(queueTaskId, "queueTaskId");
         Objects.requireNonNull(log, "log");
         var switching = task != null && (!task.equals(queueTaskId) || this.attempt != attempt);
@@ -117,7 +117,7 @@ public final class WorkerActivityPump {
      * @param log          the worker's job log
      * @return the number of entries appended
      */
-    public int pump(String queueTaskId, String generationId, int attempt, JobLog log) {
+    public synchronized int pump(String queueTaskId, String generationId, int attempt, JobLog log) {
         Objects.requireNonNull(queueTaskId, "queueTaskId");
         Objects.requireNonNull(log, "log");
         var switching = task != null && (!task.equals(queueTaskId) || this.attempt != attempt);
@@ -152,7 +152,7 @@ public final class WorkerActivityPump {
      * @return the attempt's end entry, the one a failed finish committed if there is one; empty when the pump read no
      *         task or the tail cannot be read yet
      */
-    public Optional<ActivityEntry> close(String generationId, JobLog log) {
+    public synchronized Optional<ActivityEntry> close(String generationId, JobLog log) {
         Objects.requireNonNull(log, "log");
         return Optional.ofNullable(closeTracked(generationId, log).entry());
     }
@@ -213,7 +213,7 @@ public final class WorkerActivityPump {
      * @param end          how the attempt ended
      * @return the written entry
      */
-    public ActivityEntry finish(String queueTaskId, String generationId, QueueTaskRecord.AttemptEnd end) {
+    public synchronized ActivityEntry finish(String queueTaskId, String generationId, QueueTaskRecord.AttemptEnd end) {
         Objects.requireNonNull(queueTaskId, "queueTaskId");
         Objects.requireNonNull(end, "end");
         var kept = ended;
