@@ -58,8 +58,8 @@ public interface WorkerProtocol {
      * @param generationId the worker's generation
      * @param queueTaskId  the queue task the generation holds
      * @param attempt      the attempt of that task
-     * @param signal       the signal's wire name, one of {@code repeating}, {@code no_progress}, {@code over_size},
-     *                     {@code outside_footprint}
+     * @param signal       the signal's wire name, one of {@code repeating}, {@code no_progress}, {@code failing_again},
+     *                     {@code edit_churn}, {@code agent_started}
      * @param action       the action's wire name, one of {@code show}, {@code nudge}, {@code yield}, {@code restart}
      * @param measurement  the measured value
      * @param threshold    the threshold in force

@@ -21,12 +21,11 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * The column has the same rule as every figure of the row: a harness that reports no model is recorded {@code
  * unmeasured}, never with the launch model and never as an empty list. An empty list is therefore not a value; the
- * constant {@link #unmeasured()} is.
+ * constant {@link #unmeasured()} is. Absence is read through {@link #measured()}, never through a nullable accessor.
  *
- * @param identifiers the distinct identifiers in order of first appearance, or {@code null} when none was reported
  * @since 0.1
  */
-public record ServedModels(@Nullable List<String> identifiers) {
+public final class ServedModels {
 
     /** The one value of a row no turn reported a model for. */
     private static final ServedModels UNMEASURED = new ServedModels(null);
@@ -34,11 +33,14 @@ public record ServedModels(@Nullable List<String> identifiers) {
     /** The longest identifier a value of the column admits. */
     public static final int MAX_MODEL = MetricsRow.MAX_MODEL;
 
+    private final @Nullable List<String> identifiers;
+
     /**
+     * @param identifiers the distinct identifiers in order of first appearance, or {@code null} when none was reported
      * @throws IllegalArgumentException if the list is empty, because an empty list is not a value of the column
      * @throws NullPointerException     if the list holds {@code null}
      */
-    public ServedModels {
+    private ServedModels(@Nullable List<String> identifiers) {
         if (identifiers != null) {
             if (identifiers.isEmpty()) {
                 throw new IllegalArgumentException("A measured 'served_models' is a non-empty list");
@@ -49,7 +51,9 @@ public record ServedModels(@Nullable List<String> identifiers) {
                             "A served model has 1 to %d characters".formatted(MetricsRow.MAX_MODEL));
                 }
             }
-            identifiers = List.copyOf(new LinkedHashSet<>(identifiers));
+            this.identifiers = List.copyOf(new LinkedHashSet<>(identifiers));
+        } else {
+            this.identifiers = null;
         }
     }
 
@@ -83,5 +87,20 @@ public record ServedModels(@Nullable List<String> identifiers) {
      */
     public Optional<List<String>> measured() {
         return Optional.ofNullable(identifiers);
+    }
+
+    @Override
+    public boolean equals(@Nullable Object other) {
+        return other instanceof ServedModels that && Objects.equals(identifiers, that.identifiers);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hashCode(identifiers);
+    }
+
+    @Override
+    public String toString() {
+        return "ServedModels[identifiers=" + identifiers + "]";
     }
 }

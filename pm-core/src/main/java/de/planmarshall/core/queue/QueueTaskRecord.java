@@ -410,10 +410,10 @@ Instant createdAt, @Nullable Instant closedAt) {
         REPEATING("repeating"),
         /** {@code N} turns without following a link of the task. */
         NO_PROGRESS("no_progress"),
-        /** Far more than the predicted cost of the current plan task. */
-        OVER_SIZE("over_size"),
-        /** Unplanned changes beyond the declared footprint of the current plan task. */
-        OUTSIDE_FOOTPRINT("outside_footprint"),
+        /** {@code N} failed builds of the current plan task with one failure signature. */
+        FAILING_AGAIN("failing_again"),
+        /** {@code N} changes of one file of the current plan task without a build between them. */
+        EDIT_CHURN("edit_churn"),
         /** A process of the worker's process tree runs an enrolled harness executable or {@code pm-operator}. */
         AGENT_STARTED("agent_started");
 

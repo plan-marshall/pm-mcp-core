@@ -19,8 +19,13 @@ import java.nio.file.Path;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.queue.QueueTaskRecord.SignalAction;
 import de.planmarshall.core.queue.QueueTaskRecord.SignalName;
@@ -96,66 +101,53 @@ class ActivityEntryValidationTest {
                 "text is recorded by the harness source");
     }
 
-    @Test
-    @DisplayName("a member belongs to its own kind")
-    void members() {
+    static Stream<Arguments> memberRefusals() {
         var sameModel = Generators.letterStrings(3, 16).next();
-
-        assertAll(
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> base(ActivityEntry.Source.SERVER, ActivityEntry.Kind.SIGNAL).text("x")
-                                .signal(new ActivityEntry.Signal(SignalName.REPEATING, SignalAction.SHOW)).build(),
+        var marked = "model-" + SecretRedactor.REDACTED + "-x";
+        return Stream.of(
+                Arguments.of((Executable) () -> base(ActivityEntry.Source.SERVER, ActivityEntry.Kind.SIGNAL)
+                                .text("x").signal(new ActivityEntry.Signal(SignalName.REPEATING, SignalAction.SHOW)).build(),
                         "a signal entry cannot carry text"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> base(ActivityEntry.Source.HARNESS, ActivityEntry.Kind.TEXT)
-                                .tool(new ActivityEntry.Tool("bash", null)).build(),
-                        "a text entry cannot carry a tool"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> base(ActivityEntry.Source.HARNESS, ActivityEntry.Kind.TEXT).truncated(true)
-                                .text("x").end("closed").build(),
+                Arguments.of((Executable) () -> base(ActivityEntry.Source.HARNESS, ActivityEntry.Kind.TEXT)
+                        .tool(new ActivityEntry.Tool("bash", null)).build(), "a text entry cannot carry a tool"),
+                Arguments.of((Executable) () -> base(ActivityEntry.Source.HARNESS, ActivityEntry.Kind.TEXT)
+                                .truncated(true).text("x").end("closed").build(),
                         "a text entry cannot carry an end reason"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> base(ActivityEntry.Source.SERVER, ActivityEntry.Kind.QUESTION).build(),
+                Arguments.of((Executable) () -> base(ActivityEntry.Source.SERVER, ActivityEntry.Kind.QUESTION).build(),
                         "a question entry needs a question id"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> base(ActivityEntry.Source.HARNESS, ActivityEntry.Kind.TOOL_CALL).build(),
-                        "a tool_call entry needs a tool"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> base(ActivityEntry.Source.SERVER, ActivityEntry.Kind.LINK).build(),
+                Arguments.of((Executable) () -> base(ActivityEntry.Source.HARNESS, ActivityEntry.Kind.TOOL_CALL)
+                        .build(), "a tool_call entry needs a tool"),
+                Arguments.of((Executable) () -> base(ActivityEntry.Source.SERVER, ActivityEntry.Kind.LINK).build(),
                         "a link entry needs a link target"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> base(ActivityEntry.Source.SERVER, ActivityEntry.Kind.SIGNAL).build(),
+                Arguments.of((Executable) () -> base(ActivityEntry.Source.SERVER, ActivityEntry.Kind.SIGNAL).build(),
                         "a signal entry needs a signal"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> base(ActivityEntry.Source.SERVER, ActivityEntry.Kind.SIGNAL)
+                Arguments.of((Executable) () -> base(ActivityEntry.Source.SERVER, ActivityEntry.Kind.SIGNAL)
                                 .signal(new ActivityEntry.Signal(SignalName.REPEATING, SignalAction.SHOW))
                                 .egress(new ActivityEntry.Egress("example.test:443")).build(),
                         "an egress member belongs to an egress entry"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> base(ActivityEntry.Source.SERVER, ActivityEntry.Kind.EGRESS).build(),
+                Arguments.of((Executable) () -> base(ActivityEntry.Source.SERVER, ActivityEntry.Kind.EGRESS).build(),
                         "an egress entry needs its destination"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> base(ActivityEntry.Source.SERVER, ActivityEntry.Kind.ATTEMPT_END).build(),
-                        "an attempt_end entry needs its end reason"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> base(ActivityEntry.Source.SERVER, ActivityEntry.Kind.MODEL_DIFFERS)
+                Arguments.of((Executable) () -> base(ActivityEntry.Source.SERVER, ActivityEntry.Kind.ATTEMPT_END)
+                        .build(), "an attempt_end entry needs its end reason"),
+                Arguments.of((Executable) () -> base(ActivityEntry.Source.SERVER, ActivityEntry.Kind.MODEL_DIFFERS)
                                 .launchModel(Generators.letterStrings(1, 32).next()).build(),
                         "a model_differs entry needs both models"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> base(ActivityEntry.Source.HARNESS, ActivityEntry.Kind.TEXT).text("x")
+                Arguments.of((Executable) () -> base(ActivityEntry.Source.HARNESS, ActivityEntry.Kind.TEXT).text("x")
                                 .launchModel(Generators.letterStrings(1, 32).next()).build(),
                         "a text entry cannot carry a launch model"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> base(ActivityEntry.Source.SERVER, ActivityEntry.Kind.MODEL_DIFFERS)
+                Arguments.of((Executable) () -> base(ActivityEntry.Source.SERVER, ActivityEntry.Kind.MODEL_DIFFERS)
                                 .launchModel(sameModel).servedModel(sameModel).build(),
                         "a model_differs entry names two different models"),
-                () -> {
-                    var marked = "model-" + SecretRedactor.REDACTED + "-x";
-                    assertThrows(IllegalArgumentException.class,
-                            () -> base(ActivityEntry.Source.SERVER, ActivityEntry.Kind.MODEL_DIFFERS)
-                                    .launchModel(marked).servedModel(marked).build(),
-                            "a pair that merely carries the marker is refused");
-                });
+                Arguments.of((Executable) () -> base(ActivityEntry.Source.SERVER, ActivityEntry.Kind.MODEL_DIFFERS)
+                                .launchModel(marked).servedModel(marked).build(),
+                        "a pair that merely carries the marker is refused"));
+    }
+
+    @ParameterizedTest(name = "{1}")
+    @MethodSource("memberRefusals")
+    @DisplayName("a member belongs to its own kind")
+    void members(Executable build, String description) {
+        assertThrows(IllegalArgumentException.class, build, description);
     }
 
     @Test

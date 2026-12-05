@@ -31,9 +31,14 @@ member list in schema order: the figures and `model`.
 
 `ProfileValidator.usage` passes `ProfileStages.USAGE_MEMBERS` as both the required and the allowed member set, so a
 profile without the member is refused with `the member 'model' of 'usage' is missing` and a member the block does not
-declare is still refused. The value is `null`, for a harness that reports no model, or a JSON Pointer: it must start
-with `/` and is at most 256 characters long, the same check `output.result_pointer` applies. `not_applicable` is not a
-value of the member.
+declare is still refused. The value is `null`, for a harness that reports no model, or a JSON Pointer: it must be an
+RFC 6901 pointer (a leading `/`, and `~` only as the escapes `~0` and `~1`) and at most 256 characters long, the same
+scan `output.result_pointer` applies. That scan is a tightening: the earlier check accepted any value that starts with
+`/`, and `ProfileValidator` now refuses a malformed escape because it would load and read as not reported for ever
+(PLAN-V2-150). The other pointer members — `kind_pointer`, `models_pointer` and `session_id` — keep the bare
+leading-slash check deliberately: their consumers read them as locators and a malformed escape reads as absent, while
+the two pointers the runtime resolves as a JSON Pointer into a captured value (`result_pointer`, `usage.model`) need the
+refusal. `not_applicable` is not a value of the member.
 
 The stage `usage` of the profile verification keeps its closed result set of token figures (`REPORT_FIGURES`) and does
 not check `model`, because a profile like the shipped `claude` declares a pointer into a line kind the stage's single

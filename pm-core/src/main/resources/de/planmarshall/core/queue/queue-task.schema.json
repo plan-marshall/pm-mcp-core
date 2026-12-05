@@ -84,10 +84,10 @@
         "required": ["signal", "attempt", "action", "measurement", "threshold", "at"],
         "additionalProperties": false,
         "properties": {
-          "signal": { "type": "string", "enum": ["repeating", "no_progress", "over_size", "outside_footprint", "agent_started"] },
+          "signal": { "type": "string", "enum": ["repeating", "no_progress", "failing_again", "edit_churn", "agent_started"] },
           "attempt": { "type": "integer", "minimum": 1 },
           "action": { "type": "string", "enum": ["show", "nudge", "yield", "restart"] },
-          "measurement": { "type": "number", "description": "The measured value: repeated calls in a row, turns without a link followed, the tokens spent on the plan task as a multiple of its predicted_cost_tokens, or the unplanned changes recorded." },
+          "measurement": { "type": "number", "description": "The measured value: repeated calls in a row, turns without a link followed, the failed builds of one signature, or the changes of one path without a build between the first and the last." },
           "threshold": { "type": "number", "description": "The threshold in force: the compiled one, or the lower one of the role artifact." },
           "at": { "type": "string", "format": "date-time" }
         },

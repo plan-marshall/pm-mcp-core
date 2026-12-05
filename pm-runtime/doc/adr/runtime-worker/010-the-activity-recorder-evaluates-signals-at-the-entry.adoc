@@ -11,7 +11,7 @@ Accepted.
 
 == Context
 
-Model Work § A Worker Off Track requires the four activity signals to be evaluated at every activity entry, in the
+Model Work § A Worker Off Track requires the activity signals to be evaluated at every activity entry, in the
 transaction that appends it, and each signal to hold at most once per attempt and plan task. The journal appends under its
 own leaf lock, outside the queue's transaction (ADR `core-queue/006`), and the task protocol records a signal under the
 queue lock. The runtime must compute the signals; the workflow's task protocol owns the record and the action.
@@ -27,8 +27,12 @@ entry, the action and the re-offer. The recorder keeps the signals it reported p
 of the same attempt does not report the same signal again; the protocol's own once-per-attempt check is the second
 guard. A throwing evaluation writes no entry.
 
-An unmeasurable signal is not evaluated: `over_size` without a predicted cost, and `outside_footprint` outside an
-envelope task, both come from `WorkerTaskActivity` as absent, never as a fabricated zero.
+An unmeasurable signal is not evaluated, never reported as a fabricated zero: `failing_again` has no data path until
+the failed-test identities of the change-ledger build rows land (PLAN-V2-192), so it is absent. **Amended 2026-12-04
+(PLAN-V2-150):** the signal set is `repeating`, `no_progress`, `failing_again`, `edit_churn` and `agent_started`;
+`over_size`, `outside_footprint` and their plan-task figures are removed
+(link:../../../../pm-core/doc/adr/core-queue/012-the-signal-set-is-repeating-no-progress-failing-again-edit-churn-and-agent-started.adoc[ADR
+core-queue 012]).
 
 == Alternatives Considered
 
@@ -45,8 +49,8 @@ envelope task, both come from `WorkerTaskActivity` as absent, never as a fabrica
 
 * The two locks are not nested: the journal lock is released before the protocol takes the queue lock.
 * A signal is reported once per attempt even if two entries arrive concurrently.
-* The plan task's figures (`predicted_cost_tokens`, unplanned changes) arrive through `WorkerTaskActivity`, which the
-  assembly adapts; the runtime reads no queue record or envelope.
+* The attempt, the role and the signals already raised arrive through `WorkerTaskActivity`, which the assembly adapts;
+  the runtime reads no queue record or envelope.
 
 == Source
 

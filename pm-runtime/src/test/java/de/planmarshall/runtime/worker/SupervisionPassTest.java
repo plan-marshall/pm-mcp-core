@@ -209,21 +209,13 @@ class SupervisionPassTest {
 
     /** @return the {@code WorkerTaskActivity} double: the facts of the open tasks, by the attempt the test records */
     private WorkerTaskActivity tasks() {
-        return tasks(-1);
-    }
-
-    /**
-     * @param unplannedChanges the unplanned changed files every open task reports; {@code -1} outside an envelope task
-     * @return the {@code WorkerTaskActivity} double: the facts of the open tasks, by the attempt the test records
-     */
-    private WorkerTaskActivity tasks(int unplannedChanges) {
         WorkerTaskActivity mock = createMock(WorkerTaskActivity.class);
         expect(mock.facts(anyString())).andAnswer(() -> {
             var asked = (String) getCurrentArguments()[0];
             var attempt = openTasks.get(asked);
             return attempt == null ? Optional.<WorkerTaskActivity.TaskActivity>empty()
-                    : Optional.of(new WorkerTaskActivity.TaskActivity(attempt, role.artifact(), Set.of(), null,
-                    unplannedChanges));
+                    : Optional.of(new WorkerTaskActivity.TaskActivity(attempt, role.artifact(), Set.of(),
+                    List.of()));
         }).anyTimes();
         replay(mock);
         return mock;
@@ -1332,15 +1324,15 @@ class SupervisionPassTest {
     @DisplayName("a completion that throws after its attempt end was appended appends no second end on the retry")
     void aCompletionThatThrowsAfterTheAppendAppendsTheEndOnce() throws Exception {
         var failure = Generators.letterStrings(8, 24).next();
-        // At the threshold of outside_footprint, so the attempt end's own append raises the signal and its report
+        // At the threshold of edit_churn, so the attempt end's own append raises the signal and its report
         // throws once — after the journal committed the entry.
-        var unplanned = (int) Math.ceil(RoleArtifact.OffTrackSignal.OUTSIDE_FOOTPRINT.compiledThreshold());
         writeRunning(generation, ProcessHandle.current().pid());
         lease();
         calls.callHeartbeat(generation.generationId(), fixture.clock.instant());
         var journal = journal("throw-after-append");
+        seedEditChurn(journal);
         var pass = new SupervisionPass(supervisor, calls, ending, recycling, tasks, silentDetector(),
-                pumps(journal, tasks(unplanned), offTrackFailingOnce(failure)));
+                pumps(journal, tasks, offTrackFailingOnce(failure)));
         pass.run();
         ending.end(generation, EndCause.DRAIN);
         settle(generation);
@@ -1366,6 +1358,15 @@ class SupervisionPassTest {
 
     private static List<ActivityEntry> attemptEnds(List<ActivityEntry> entries) {
         return entries.stream().filter(entry -> entry.kind() == ActivityEntry.Kind.ATTEMPT_END).toList();
+    }
+
+    /** Seeds the journal with the compiled edit-churn threshold of one path, without evaluating a signal. */
+    private void seedEditChurn(ActivityJournal journal) {
+        for (var index = 1; index <= RoleArtifact.OffTrackSignal.EDIT_CHURN.compiledThreshold(); index++) {
+            journal.appendNext(task, seq -> ActivityEntry.builder().seq(seq).attempt(1)
+                    .source(ActivityEntry.Source.RUNTIME).kind(ActivityEntry.Kind.FILE_CHANGED).path("churn.java")
+                    .at(AT).build());
+        }
     }
 
     /** @return the protocol double whose first off-track report fails, and which takes every later one */

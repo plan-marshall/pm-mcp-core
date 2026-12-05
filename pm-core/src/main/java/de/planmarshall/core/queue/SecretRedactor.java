@@ -731,7 +731,7 @@ public class SecretRedactor {
      * @param value a value of a journal entry
      * @return whether the value is exactly the redaction marker
      */
-    public static boolean isRedactionOf(@Nullable String value) {
+    static boolean isRedactionOf(@Nullable String value) {
         return REDACTED.equals(value);
     }
 

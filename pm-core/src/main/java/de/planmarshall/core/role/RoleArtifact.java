@@ -188,10 +188,10 @@ String harness, String model, EffortValue effort, RoleForm form, int count, List
         REPEATING("repeating", 5.0, 1.0),
         /** Completed turns without following a link of the task. */
         NO_PROGRESS("no_progress", 40.0, 5.0),
-        /** Tokens spent on the current plan task above a multiple of its predicted cost. */
-        OVER_SIZE("over_size", 3.0, 1.5),
-        /** Unplanned changed files recorded for the current plan task. */
-        OUTSIDE_FOOTPRINT("outside_footprint", 3.0, 1.0);
+        /** Failed builds of the current plan task in a row with one failure signature. */
+        FAILING_AGAIN("failing_again", 3.0, 2.0),
+        /** Changes of one file of the current plan task without a build between the first and the last. */
+        EDIT_CHURN("edit_churn", 8.0, 3.0);
 
         private final String wireName;
         private final double compiledThreshold;

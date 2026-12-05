@@ -54,8 +54,6 @@
       "properties": {
         "repeating": { "$ref": "#/$defs/off_track_signal" },
         "no_progress": { "$ref": "#/$defs/off_track_signal" },
-        "over_size": { "$ref": "#/$defs/off_track_signal" },
-        "outside_footprint": { "$ref": "#/$defs/off_track_signal" },
         "failing_again": { "$ref": "#/$defs/off_track_signal" },
         "edit_churn": { "$ref": "#/$defs/off_track_signal" }
       },

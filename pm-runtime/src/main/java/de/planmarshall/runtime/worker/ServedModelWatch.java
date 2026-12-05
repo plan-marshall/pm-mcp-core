@@ -69,7 +69,12 @@ public final class ServedModelWatch {
      * @param sameModel   the comparison that decides whether two identifiers name one model
      */
     public ServedModelWatch(String launchModel, BiPredicate<String, String> sameModel) {
-        this.launchModel = Objects.requireNonNull(launchModel, "launchModel");
+        Objects.requireNonNull(launchModel, "launchModel");
+        if (launchModel.isEmpty() || launchModel.length() > ServedModels.MAX_MODEL) {
+            throw new IllegalArgumentException("A launch model has 1 to %d characters"
+                    .formatted(ServedModels.MAX_MODEL));
+        }
+        this.launchModel = launchModel;
         this.sameModel = Objects.requireNonNull(sameModel, "sameModel");
         this.previous = launchModel;
     }

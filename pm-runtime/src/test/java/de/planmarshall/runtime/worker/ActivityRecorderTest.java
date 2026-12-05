@@ -94,7 +94,7 @@ class ActivityRecorderTest {
         var role = OffTrackDetectorTest.role(Map.of(RoleArtifact.OffTrackSignal.REPEATING,
                 new RoleArtifact.OffTrackSetting(3.0, RoleArtifact.OffTrackAction.SHOW)));
         WorkerTaskActivity tasks = queueTaskId -> Optional.of(
-                new WorkerTaskActivity.TaskActivity(attempt, role, Set.of(), null, -1));
+                new WorkerTaskActivity.TaskActivity(attempt, role, Set.of(), List.of()));
         return new ActivityRecorder(journal, tasks, protocol, new OffTrackDetector(), InstantSource.fixed(AT));
     }
 
