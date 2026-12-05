@@ -201,8 +201,9 @@ runtime's. The worker's handle is rebuilt from the durable attempt, so the insta
 acknowledgement's (or the offer's) and not a later consultation call's. When the same attempt is still executing at a
 `worker_wait` after the restart, that wait ends it `waited_again` and spends one re-offer; a `kill_worker` after the
 restart ends the acknowledged attempt `worker_lost` and releases its lease, so the next `worker_wait` starts a successor
-instead. An unacknowledged offer is returned again as the existing offer, and a worker that held no task at the restart
-has no lease to end (§ Runner).
+while the re-offer budget allows it, and once the budget is spent the task closes `lost` with `attempts_spent` and the
+wait answers `no_task`. An unacknowledged offer is returned again as the existing offer, and a worker that held no task
+at the restart has no lease to end (§ Runner).
 |===
 
 Every other directive the specification names is refused by name when the script is read, with its line and the work
@@ -243,8 +244,9 @@ a fixture unit that breaks a verifier rule never runs. `run(script)` replays the
   the status from its bytes and rebuilds each protocol worker over its generation and the lease the queue still names;
   the rebuilt attempt's last call is the acknowledgement or the offer, not a consultation call the old instance held, and
   where the same attempt is still executing at the first `worker_wait` after the restart, that wait ends it `waited_again`
-  and spends one re-offer (a `kill_worker` after the restart ends it `worker_lost` first, so the wait starts a successor;
-  an unacknowledged offer is returned again, and a worker that held no task has no lease to end);
+  and spends one re-offer (a `kill_worker` after the restart ends it `worker_lost` first, so the wait starts a successor
+  while the re-offer budget allows it and, once it is spent, the task closes `lost` with `attempts_spent` and the wait
+  answers `no_task`; an unacknowledged offer is returned again, and a worker that held no task has no lease to end);
 * the assertions read the stored status, the queue record of a protocol worker's task, the `Ended` step of the engine
   and the direct worker's record, and change nothing.
 
