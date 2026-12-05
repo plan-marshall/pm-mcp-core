@@ -541,7 +541,8 @@ class LessonResolverTest {
         void noListedStateIsAbsent() throws Exception {
             for (var seed = 0; seed < 100; seed++) {
                 resetStore();
-                var ids = buildState(seed);
+                var built = buildState(seed);
+                var ids = built.ids();
                 var label = seed;
 
                 var resolutions = store.list();
@@ -550,9 +551,9 @@ class LessonResolverTest {
                         "No listed state of a generated store is absent",
                         () -> assertFalse(resolutions.stream()
                                         .anyMatch(resolution -> resolution.state() == LessonResolution.State.ABSENT),
-                                "no listed state is absent for seed " + label),
+                                "no listed state is absent for seed " + label + " shape " + built.shape()),
                         () -> assertEquals(ids.size(), resolutions.size(),
-                                "every listed id of seed " + label + " resolves"));
+                                "every listed id of seed " + label + " shape " + built.shape() + " resolves"));
             }
         }
 
@@ -565,8 +566,12 @@ class LessonResolverTest {
             Files.deleteIfExists(lessons.sidecarFile());
         }
 
-        /** Builds one generated store state and returns the ids it lists. */
-        private List<LessonId> buildState(int seed) throws IOException {
+        /** One generated store state: the ids it lists and the drawn shape. */
+        private record BuiltState(List<LessonId> ids, int shape) {
+        }
+
+        /** Builds one generated store state and returns the ids it lists with the drawn shape. */
+        private BuiltState buildState(int seed) throws IOException {
             var shape = Generators.integers(0, 5).next() + seed % 6;
             var ids = new ArrayList<LessonId>();
             for (var index = 0; index < 3; index++) {
@@ -595,7 +600,7 @@ class LessonResolverTest {
             Files.write(lessons.sidecarFile(),
                     DigestSidecar.of(Map.of(ghost.fileName(), StoreDigest.of(ghostBytes))).write());
             ids.add(ghost);
-            return ids;
+            return new BuiltState(ids, shape);
         }
     }
 }

@@ -366,6 +366,10 @@ after a crash, and reflected in the digest sidecar, so a removed store is never 
 transaction. The pending entry record is the first store removed this way
 (link:../adr/core-store/007-delete-mode-of-the-transaction-journal.adoc[ADR 007]).
 
+`ScopeTransaction.PendingTarget` is package-private: it is an in-memory value of the transaction until the commit, not
+part of the store's public API, and that visibility lets the value-object contract test in the same package reach it
+(operator decision at the refine of PLAN-V2-86).
+
 [horizontal]
 `ScopeTransaction.delete(relativePath)`:: Collects a delete target under the same checks as `replace` and `append`: a
 store of the scope, at most one target per store, so a delete and a replace of the same store in one transaction are

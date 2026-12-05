@@ -19,9 +19,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 
@@ -55,6 +57,19 @@ class AstNodeModelTest {
     /** @return a generated text that is unique within this class, for values a map or a list must keep apart */
     private static String text() {
         return Generators.letterStrings(3, 8).next() + "-" + UNIQUE.incrementAndGet();
+    }
+
+    /**
+     * @param count how many texts to yield
+     * @return {@code count} distinct texts in descending order, so a copy that sorts the keys ascending must fail an
+     *         order assertion
+     */
+    private static List<String> descendingTexts(int count) {
+        var values = new TreeSet<>(Comparator.<String>reverseOrder());
+        while (values.size() < count) {
+            values.add(text());
+        }
+        return List.copyOf(values);
     }
 
     @Nested
@@ -251,8 +266,9 @@ class AstNodeModelTest {
             states.put(reviewState, terminalState(reviewState));
             states.put(repairState, terminalState(repairState));
             var bindings = new LinkedHashMap<String, WorkflowDefinition.EntryBinding>();
-            var second = text();
-            var first = text();
+            var keys = descendingTexts(2);
+            var second = keys.get(0);
+            var first = keys.get(1);
             bindings.put(second, new WorkflowDefinition.EntryBinding(repairState, LOCATION));
             bindings.put(first, new WorkflowDefinition.EntryBinding(reviewState, LOCATION));
             var definition = definition(bindings, states);
@@ -296,9 +312,10 @@ class AstNodeModelTest {
             states.put(reviewState, terminalState(reviewState));
             states.put(repairState, terminalState(repairState));
             var bindings = new LinkedHashMap<String, WorkflowDefinition.EntryBinding>();
-            bindings.put(text(), new WorkflowDefinition.EntryBinding(repairState, LOCATION));
-            bindings.put(text(), new WorkflowDefinition.EntryBinding(reviewState, LOCATION));
-            bindings.put(text(), new WorkflowDefinition.EntryBinding(repairState, LOCATION));
+            var keys = descendingTexts(3);
+            bindings.put(keys.get(0), new WorkflowDefinition.EntryBinding(repairState, LOCATION));
+            bindings.put(keys.get(1), new WorkflowDefinition.EntryBinding(repairState, LOCATION));
+            bindings.put(keys.get(2), new WorkflowDefinition.EntryBinding(reviewState, LOCATION));
 
             var definition = definition(bindings, states);
 
@@ -467,7 +484,7 @@ class AstNodeModelTest {
         @Test
         @DisplayName("the states of a definition keep the order in which they were declared")
         void statesKeepOrder() {
-            var ids = List.of(text(), text(), text(), text());
+            var ids = descendingTexts(4);
             var states = new LinkedHashMap<String, StateNode>();
             for (var id : ids) {
                 states.put(id, terminalState(id));
