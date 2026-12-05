@@ -74,7 +74,7 @@ class ScopeTransactionContractTest implements ShouldHandleObjectContracts<ScopeT
                 .orElseThrow();
         var changedContent = target.content().clone();
         if (changedContent.length == 0) {
-            changedContent = new byte[] {1};
+            changedContent = new byte[]{1};
         } else {
             changedContent[0] ^= 0x01;
         }

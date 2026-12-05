@@ -40,11 +40,12 @@ class LoadedProfileContractTest implements ShouldHandleObjectContracts<LoadedPro
     }
 
     @Test
-    @DisplayName("two profiles built from equal content in separate arrays are equal and hash alike, a different document is not")
+    @DisplayName("two profiles built from equal bytes in separate arrays are equal and hash alike, different bytes or document are not")
     void shouldCompareValuesByContent() {
         var harnessId = Generators.letterStrings(1, 20).next();
-        var document = JsonNode.object(Map.of(Generators.letterStrings(1, 8).next(),
-                JsonNode.string(Generators.letterStrings(1, 20).next())));
+        var key = Generators.letterStrings(1, 8).next();
+        var value = Generators.letterStrings(1, 20).next();
+        var document = JsonNode.object(Map.of(key, JsonNode.string(value)));
         var bytes = Generators.letterStrings(1, 40).next().getBytes(UTF_8);
         var first = new LoadedProfile(harnessId, ProfileSetKind.MACHINE, document, bytes.clone(),
                 LoadedProfile.State.VERIFIED, null);
@@ -54,11 +55,15 @@ class LoadedProfileContractTest implements ShouldHandleObjectContracts<LoadedPro
         changed[0] ^= 0x01;
         var different = new LoadedProfile(harnessId, ProfileSetKind.MACHINE, document, changed,
                 LoadedProfile.State.VERIFIED, null);
+        var otherDocument = JsonNode.object(Map.of(key, JsonNode.string(value + "x")));
+        var differentDocument = new LoadedProfile(harnessId, ProfileSetKind.MACHINE, otherDocument, bytes.clone(),
+                LoadedProfile.State.VERIFIED, null);
 
         assertAll(
                 () -> assertEquals(first, second, "equal content in two arrays should be equal"),
                 () -> assertEquals(first.hashCode(), second.hashCode(), "equal profiles should hash alike"),
-                () -> assertNotEquals(first, different, "different bytes should not be equal"));
+                () -> assertNotEquals(first, different, "different bytes should not be equal"),
+                () -> assertNotEquals(first, differentDocument, "different document should not be equal"));
     }
 
     /**

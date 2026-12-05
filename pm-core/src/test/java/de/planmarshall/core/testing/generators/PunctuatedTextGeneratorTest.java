@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -58,5 +59,12 @@ class PunctuatedTextGeneratorTest {
     void shouldBeRegisteredByTheFactory() {
         assertInstanceOf(PunctuatedTextGenerator.class, CoreGenerators.punctuatedTexts(20, 60),
                 "The factory yields the generator");
+    }
+
+    @Test
+    @DisplayName("Should refuse bounds too small for the punctuation")
+    void shouldRefuseBoundsTooSmallForThePunctuation() {
+        assertThrows(IllegalArgumentException.class, () -> new PunctuatedTextGenerator(1, 5),
+                "The bounds must leave room for the punctuation");
     }
 }

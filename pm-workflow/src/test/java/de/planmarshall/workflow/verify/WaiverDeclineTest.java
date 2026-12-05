@@ -111,6 +111,8 @@ class WaiverDeclineTest {
                 () -> assertEquals(1, read.waiverRequests().size(), "the status keeps the one waiver request"),
                 () -> assertEquals(WaiverRequestOutcome.DECLINED, read.waiverRequests().getFirst().outcome(),
                         "the request keeps its declined outcome"),
+                () -> assertEquals(rationale, read.waiverRequests().getFirst().rationale(),
+                        "the rationale survives the round trip"),
                 () -> assertEquals(answerReason,
                         read.waiverRequests().getFirst().answered().reason(),
                         "the answer reason survives the round trip"));

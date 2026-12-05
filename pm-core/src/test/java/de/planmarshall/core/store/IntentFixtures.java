@@ -11,8 +11,6 @@ package de.planmarshall.core.store;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
-
-import de.planmarshall.core.testing.generators.CoreGenerators;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
@@ -33,6 +31,7 @@ import de.planmarshall.core.store.IntentRecord.NonGoal;
 import de.planmarshall.core.store.IntentRecord.SourceClaim;
 import de.planmarshall.core.store.IntentRecord.VerifiedBy;
 import de.planmarshall.core.store.IntentStore.Revision;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /** Records and contexts the intent-store tests share. */
 @EnableGeneratorController
