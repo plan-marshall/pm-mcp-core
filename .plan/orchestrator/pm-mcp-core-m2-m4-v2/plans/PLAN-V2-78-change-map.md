@@ -74,20 +74,20 @@ None beyond the standing rules named in the First Instruction above.
 
 ## Claim Labels
 
-- OBSERVED: no work package builds this: none of the package files under `doc/plans/` names `Change Map`, `change-map`, `change_map`, and the index has no row for `change-map` — `grep` of `doc/plans/` and `ls doc/plans/change-map.adoc` at `4617865`
-  - verdict: contradicted | checked_at: e4ef6ff5a86afb1f19604d331e84ca74652d7b11 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: no | evidence: doc/plans/change-map.adoc exists and README.adoc:228-232 has a blocked row for change-map (Milestone 10); no ChangeMap/ChangeSize class in Java
+- OBSERVED: A work package change-map exists (package file and blocked index row); the code is still absent. (re-scoped at 4e0ee0cfb)
+  - verdict: contradicted | checked_at: 4e0ee0cfb9ff301dab16d7061ee78d405db1b58a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: doc/plans/change-map.adoc exists; README.adoc:228-232 has the row change-map (blocked, Milestone 10); no ChangeMap, change_map or edges_partial in any Java file
 - OBSERVED: the specification this plan builds exists and carries the anchors it names — `doc/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc`, `doc/implementation-watch/phase-workflows.adoc`
-  - verdict: corroborated | checked_at: e4ef6ff5a86afb1f19604d331e84ca74652d7b11 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: 05-finalize-review-metrics-descriptor.adoc:313 Change Map, rendering item :324; phase-workflows watch :1665-1666 PM-WATCH-PHASE-114
+  - verdict: corroborated | checked_at: 4e0ee0cfb9ff301dab16d7061ee78d405db1b58a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: 05-finalize-review-metrics-descriptor.adoc:313 '== Change Map'; implementation-watch/phase-workflows.adoc:1665-1666 PM-WATCH-PHASE-114; both files exist
 - OBSERVED: the dependencies named below are queue rows of this ledger (PLAN-96, PLAN-V2-77, PLAN-43); `PLAN-96` is the plan that writes the package file and the index row
-  - verdict: unverifiable | checked_at: e4ef6ff5a86afb1f19604d331e84ca74652d7b11 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: PLAN-96, PLAN-V2-77 and PLAN-43 are ledger queue rows, not readable from the tree; README.adoc:231 names the dependency packages
-- OBSERVED: the packages this one waits on have no work package — the index and the package files under `doc/plans/` build none of `Dependency Delta`, `module discovery`, `build-file dependency parser`; the index will keep this package `blocked` on them
-  - verdict: contradicted | checked_at: e4ef6ff5a86afb1f19604d331e84ca74652d7b11 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: no | evidence: module discovery has a package domain-extensions-and-architecture.adoc (Task 4); finalize-pipeline-and-merge.adoc exists (README.adoc:276); no work-package doc contains Dependency Delta
+  - verdict: unverifiable | checked_at: 4e0ee0cfb9ff301dab16d7061ee78d405db1b58a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: PLAN-96, PLAN-V2-77 and PLAN-43 are ledger queue rows, not readable from the tree; README.adoc:231 names different dependency packages
+- OBSERVED: The waiting-on packages exist as work packages (module discovery in domain-extensions-and-architecture, the dependencies step in finalize-pipeline-and-merge) and are unbuilt; 'Dependency Delta' has no package. (re-scoped at 4e0ee0cfb)
+  - verdict: contradicted | checked_at: 4e0ee0cfb9ff301dab16d7061ee78d405db1b58a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: domain-extensions-and-architecture.adoc:18 (module discovery, parsers) and finalize-pipeline-and-merge.adoc exist; 'Dependency Delta' and 'build-file dependency parser' appear in no doc/plans file; core/discovery has only package-info.java
 - HYPOTHESIS: the Expected Surface below is inferred from the `Where` line and the specification parts — confirm/refute at the trace matrix (verify-at-outline)
-  - verdict: unverifiable | checked_at: e4ef6ff5a86afb1f19604d331e84ca74652d7b11 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: change-map.adoc no longer has an Expected Surface section and no ChangeMap code exists to compare against; settled only at the trace matrix
-- HYPOTHESIS: the milestone in the `Serves` line and the edges of the `Dependencies` section are the orchestrator's reading of the roadmap and of the specification, not an operator decision — confirm/refute at `doc/plans/README.adoc` and the roadmap items of `plan-marshall-documentation` (verify-at-outline)
-  - verdict: contradicted | checked_at: e4ef6ff5a86afb1f19604d331e84ca74652d7b11 | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: no | evidence: README.adoc:228-232 states Milestone 10 and the dependency edges and change-map.adoc:11 says the index is the only place that states them
+  - verdict: unverifiable | checked_at: 4e0ee0cfb9ff301dab16d7061ee78d405db1b58a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Design hypothesis about the Expected Surface; no ChangeMap or ChangeSize class exists at HEAD; settled only at the trace matrix
+- HYPOTHESIS: Milestone 10 holds; the dependency edges are the four packages of README.adoc:231, not PLAN-V2-83, 96, 77 and 43, and they are stated in the index, not by an orchestrator reading. (re-scoped at 4e0ee0cfb)
+  - verdict: contradicted | checked_at: 4e0ee0cfb9ff301dab16d7061ee78d405db1b58a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: README.adoc:231-232 states Milestone 10 and the edges own-calls, phase-sub-workflows, domain-extensions-and-architecture, finalize-pipeline-and-merge; change-map.adoc:9 says the index is the only place that states them
 - Verify-first clause: before scoping, check that PLAN-96 has landed (the package file and the index row exist), that the packages this one depends on are done or in flight, and list the open pull requests for one that names the package; a refutation loops back to re-scope.
-  - verdict: unverifiable | checked_at: c5f1627a51691cab784f3db5cd629b7216deb7ae | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Procedural clause: open PRs and the dependency packages' state are not readable from git
+  - verdict: unverifiable | checked_at: 4e0ee0cfb9ff301dab16d7061ee78d405db1b58a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Procedural clause: open pull requests and package states are not readable from git; the package file and index row exist (change-map.adoc, README.adoc:228) and the dependency packages are open and unbuilt
 
 ## Expected Surface
 
@@ -187,7 +187,8 @@ Specification changes carried (not yet in the Deliverables above):
 
 ## Dependencies and Sequencing
 
-- Depends on: PLAN-V2-83 (`skills-conformance-foundation`: the dependencies and rule R20); and then: PLAN-96 (`spec-ahead-work-packages`); PLAN-V2-77 (`own-calls`); PLAN-43 (`phase-sub-workflows`)
+- Depends on: PLAN-V2-83, PLAN-96, PLAN-V2-77, PLAN-43
+- Dependency notes (the previous wording of the bullet above, moved here because the bullet is machine-read; the index README.adoc:231 names the four work packages own-calls, phase-sub-workflows, domain-extensions-and-architecture and finalize-pipeline-and-merge as the real edges, see claim 5): PLAN-V2-83 (`skills-conformance-foundation`: the dependencies and rule R20); and then: PLAN-96 (`spec-ahead-work-packages`); PLAN-V2-77 (`own-calls`); PLAN-43 (`phase-sub-workflows`)
 - Parked: the module discovery, the build-file dependency parser, the Dependency Delta Check, and the finalize pipeline of Milestone 10 have no work package; the index keeps this package `blocked` on them
 - Blocks: nothing
 - Overlaps with: computed by `corpus cross-check` at emit time
@@ -288,3 +289,8 @@ Read by a read-only leaf (R21) from the head; each contradicted claim above is a
 
 Three claims were contradicted by the head; none changes the deliverable (the plan stays blocked: no `ChangeMap` code exists in `pm-core`, `pm-workflow` or `pm-runtime`). (Claim 0) `doc/plans/change-map.adoc` exists and `doc/plans/README.adoc:227-232` has its row (blocked, Milestone 10). (Claim 3) `doc/plans/domain-extensions-and-architecture.adoc:18` (module discovery and parsers) and `finalize-pipeline-and-merge.adoc` exist as packages; the headings "Dependency Delta" and "build-file dependency parser" are absent from `doc/plans`, and `pm-core/discovery` holds only `package-info.java`. (Claim 5) the dependency edges are named at `README.adoc:231` (own-calls, phase-sub-workflows, domain-extensions-and-architecture, finalize-pipeline-and-merge); the PLAN-V2-83/96/77/43 list is history.
 
+## Re-ground record (2026-12-05, cleanup, HEAD `4e0ee0cfb`, BINDING over any contradicting older text of this spec)
+
+- Claim 0 corrected: a work package `change-map` exists (package file and a `blocked` index row); the code is still absent.
+- Claim 3 corrected: the waiting-on packages exist as work packages (module discovery in `domain-extensions-and-architecture`, the dependencies step in `finalize-pipeline-and-merge`) and are unbuilt; `Dependency Delta` has no package.
+- Claim 5 corrected: Milestone 10 holds; the real dependency edges are the four packages of `README.adoc:231` (own-calls, phase-sub-workflows, domain-extensions-and-architecture, finalize-pipeline-and-merge), not PLAN-V2-83, 96, 77 and 43. The `Depends on:` bullet still names those ids: PLAN-96 and PLAN-43 have no queue row and PLAN-V2-77 is parked, so the dependency test keeps this spec indeterminate until the bullet is rewritten at the outline.
