@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-V2-125",
+  "slug": "test-conformance-core-and-workflow",
+  "workstream": "WS-11",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "v2-125-test-conformance-core-and-workflow",
+  "pr": "762",
+  "landing": "landings/PLAN-V2-125.md",
+  "seq": 113
+}
