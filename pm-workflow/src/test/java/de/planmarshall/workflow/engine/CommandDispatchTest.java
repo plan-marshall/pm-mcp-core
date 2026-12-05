@@ -216,6 +216,10 @@ class CommandDispatchTest {
                 assertThrows(InternalFaultException.class,
                         () -> engine.start(JournalScopeType.PLAN, PLAN_ID, store, transaction, history),
                         "the foreign reason faults the advance");
+                var noWrite = assertThrows(IllegalStateException.class, transaction::commit,
+                        "the fault staged no write");
+                assertTrue(noWrite.getMessage().contains("has no target"),
+                        "the aborted advance has nothing to commit");
             }
 
             assertAll(
