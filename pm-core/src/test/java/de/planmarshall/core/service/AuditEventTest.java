@@ -71,6 +71,8 @@ class AuditEventTest {
         var weights = AuditEvent.harnessWeightsUpdated(harnessId, "model", "c".repeat(64), "d".repeat(64));
 
         assertAll(
+                // 'harness_id' is the contract: the audit detail key the specification names after the rename
+                () -> assertEquals("harness_id", AuditEvent.DETAIL_HARNESS_ID, "the detail key is the literal harness_id"),
                 () -> assertEquals(harnessId, updated.details().get(AuditEvent.DETAIL_HARNESS_ID),
                         "the update names the harness id"),
                 () -> assertEquals(harnessId, weights.details().get(AuditEvent.DETAIL_HARNESS_ID),

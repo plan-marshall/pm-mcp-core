@@ -24,18 +24,22 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Instant;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
+import de.planmarshall.core.store.LockKey;
 import de.planmarshall.runtime.lock.FileLockManager;
 
 /**
@@ -113,27 +117,40 @@ class IconStoreTest {
     }
 
     @Test
-    @DisplayName("excludes two accepts so neither index entry is lost")
+    @DisplayName("makes an accept wait while another transaction holds the icons lock")
     void excludesTwoAccepts() throws Exception {
-        var ids = new LinkedHashSet<String>();
-        while (ids.size() < 4) {
-            ids.add(harnessId());
-        }
-        var list = List.copyOf(ids);
-        try (var executor = Executors.newFixedThreadPool(list.size())) {
-            var tasks = list.stream()
-                    .map(id -> (Callable<Void>) () -> {
-                        store.accept(id, "https://example.invalid/" + id + ".svg", fetchedAt, SVG);
-                        return null;
-                    })
-                    .toList();
-            for (var future : executor.invokeAll(tasks)) {
-                future.get();
+        var lockManager = new FileLockManager(event -> {
+        });
+        var lockedStore = new IconStore(base, lockManager);
+        var harnessId = harnessId();
+        var worker = new AtomicReference<Thread>();
+        try (var executor = Executors.newSingleThreadExecutor();
+                var held = lockManager.openTransaction()) {
+            held.acquire(LockKey.icons(base));
+            Future<StoredIcon> accept = executor.submit(() -> {
+                worker.set(Thread.currentThread());
+                return lockedStore.accept(harnessId, "https://example.invalid/a.svg", fetchedAt, SVG);
+            });
+            var deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+            while (!accept.isDone() && !parkedOnTheLock(worker.get()) && System.nanoTime() < deadline) {
+                Thread.onSpinWait();
             }
-        }
+            var doneWhileHeld = accept.isDone();
+            var indexWhileHeld = Files.exists(lockedStore.indexFile());
 
-        assertTrue(store.index().entries().keySet().containsAll(list),
-                "every concurrent accept is recorded in the index");
+            held.close();
+            var stored = accept.get(30, TimeUnit.SECONDS);
+
+            assertAll(
+                    () -> assertFalse(doneWhileHeld, "the accept does not finish while the lock is held"),
+                    () -> assertFalse(indexWhileHeld, "no index is written while the lock is held"),
+                    () -> assertEquals(stored.entry(), lockedStore.index().find(harnessId).orElseThrow(),
+                            "the accept completes once the lock is released"));
+        }
+    }
+
+    private static boolean parkedOnTheLock(Thread thread) {
+        return thread != null && thread.getState() == Thread.State.WAITING;
     }
 
     @Test
@@ -175,8 +192,38 @@ class IconStoreTest {
                 () -> store.accept(candidate, "https://example.invalid/a.svg", fetchedAt, SVG),
                 "a harness id outside the grammar is refused");
 
-        assertEquals(IconRefusal.HARNESS_ID_INVALID, refusal.code(), "the refusal names the harness id");
-        assertFalse(Files.exists(base.resolve("outside.svg")), "nothing is written outside the directory");
+        assertAll(
+                () -> assertEquals(IconRefusal.HARNESS_ID_INVALID, refusal.code(),
+                        "the refusal names the harness id"),
+                () -> assertFalse(refusal.getMessage().contains(candidate),
+                        "the refusal message does not echo the id"),
+                () -> assertFalse(Files.exists(base.resolve("outside.svg")),
+                        "nothing is written outside the directory"));
+    }
+
+    @ParameterizedTest(name = "refuses {0}")
+    @DisplayName("refuses an empty userinfo and an encoded @ in the authority (contract URLs, JDK URI measured)")
+    @ValueSource(strings = {"https://@example.invalid/a.svg",
+            "https://user%40example.invalid@example.invalid/a.svg",
+            "https://example.invalid%40other.invalid/a.svg"})
+    void refusesAnAtInTheAuthority(String sourceUrl) {
+        var harnessId = harnessId();
+
+        var refusal = assertThrows(IconRefusal.class,
+                () -> store.accept(harnessId, sourceUrl, fetchedAt, SVG),
+                "an @ form in the authority is refused");
+
+        assertEquals(IconRefusal.SOURCE_URL_INVALID, refusal.code(), "the refusal names the source URL");
+    }
+
+    @Test
+    @DisplayName("accepts an encoded @ in the path of the source URL (contract URL, JDK URI measured)")
+    void acceptsAnEncodedAtInThePath() {
+        var sourceUrl = "https://example.invalid/a%40b.svg";
+
+        var stored = store.accept(harnessId(), sourceUrl, fetchedAt, SVG);
+
+        assertEquals(sourceUrl, stored.entry().sourceUrl(), "the source URL is recorded unchanged");
     }
 
     @Test
@@ -444,7 +491,7 @@ class IconStoreTest {
     @DisplayName("removes one harness's icon and entry and leaves the others")
     void removesOneHarness() {
         var first = harnessId();
-        var second = harnessId();
+        var second = distinctFrom(first);
         var firstStored = store.accept(first, "https://example.invalid/a.svg", fetchedAt, SVG);
         store.accept(second, "https://example.invalid/b.svg", fetchedAt, SVG);
 
@@ -461,7 +508,7 @@ class IconStoreTest {
     @DisplayName("deletes the replaced media type in a directory that holds another icon")
     void deletesTheOtherMediaInANonEmptyDirectory() {
         var kept = harnessId();
-        var replaced = harnessId();
+        var replaced = distinctFrom(kept);
         var keptStored = store.accept(kept, "https://example.invalid/a.svg", fetchedAt, SVG);
         var png = store.accept(replaced, "https://example.invalid/b.png", fetchedAt, PngFixtures.png());
 
