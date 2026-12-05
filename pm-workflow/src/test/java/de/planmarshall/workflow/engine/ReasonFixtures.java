@@ -133,9 +133,7 @@ final class ReasonFixtures {
     private static final String CHAINED_STATES = """
             state execute.check
                 auto reason.check
-                succeeded -> execute.switch
-                failed -> handed_back
-                cancelled -> handed_back
+            """ + routes(CheckOutcome.class, ReasonFixtures::chainedTarget, STATE_ROUTE_INDENT) + """
 
             state execute.switch
                 auto reason.switch
@@ -470,6 +468,18 @@ final class ReasonFixtures {
         return switch (outcome) {
             case DONE -> "completed";
             case FAILED -> "handed_back";
+        };
+    }
+
+    /**
+     * The targets of a {@link CheckOutcome} in {@link #CHAINED_STATES}: success chains into the switch state, every
+     * other outcome hands the plan back. The switch is exhaustive, so a constant added to the enum does not compile
+     * until it is given a target.
+     */
+    private static String chainedTarget(CheckOutcome outcome) {
+        return switch (outcome) {
+            case SUCCEEDED -> SWITCH_STATE;
+            case FAILED, CANCELLED -> "handed_back";
         };
     }
 
