@@ -402,7 +402,7 @@ The shipped rules, revision `3`, in file order:
 |`post-run-returned`, `post-run-handed-back`, `post-run-empty-harvest` |`post_run` = the form |prune `order<900` (the form's reason)
 |===
 
-The targets of the provider and code-delta rules are derived from the step catalogue; the rule `no-code-delta` reads the realized footprint, which only the event `realized` reads and the later carrying events carry (<<_the_realized_footprint>>, link:../adr/workflow-plan/029-the-composition-reads-the-realized-change.adoc[ADR 029], which supersedes link:../adr/workflow-plan/008-rule-family-targets-derived.adoc[ADR 008]).
+The targets of the provider and code-delta rules are derived from the step catalogue; the rule `no-code-delta` reads the realized footprint, which only the event `realized` reads and the later carrying events carry (<<_the_realized_footprint>>, link:../adr/workflow-plan/029-the-composition-reads-the-realized-change.adoc[ADR 029], which amends link:../adr/workflow-plan/008-rule-family-targets-derived.adoc[ADR 008] in its `no-code-delta` and `report-change-type` families).
 No rule reads a change type: the rule `report-change-type` and the prune reasons `footprint_disjoint` and `change_type_exempt` are gone, and neither the facts nor the header's inputs carry `change_type`.
 The `plan_default` prunes of the axis variants and the `other_lane` prunes are not rules of the file: the composer derives them from the bound variants and the lane (<<_the_plan_behaviour_axes>>, <<_lane_pruning>>).
 

@@ -47,9 +47,9 @@ grammar moves the refusal text with it. The two patterns are unanchored; every c
 == Consequences
 
 A change of either grammar changes `PrimitiveOutcome` or `OutcomeReason`, the two readers named here and ADR
-`core-spi/013` together. `CommandSettlementTest` keeps pinning that a hyphen is admitted in an outcome and refused in
-a reason; the group *Wire names of the outcome and the reason* reads the settlement, so it fails if the settlement
-stops following the shared constant.
+`core-spi/013` together. `CommandSettlementTest` keeps pinning the settlement's two grammars (a hyphen is admitted in
+an outcome and refused in a reason); it pins the values, so a third private literal of the same shape would still pass,
+which is the duplication this record removes rather than the test it adds.
 
 == Source
 

@@ -158,7 +158,7 @@ class CommandDispatchTest {
         }
 
         @Test
-        @DisplayName("Should write neither the command nor the settlement into the status or the history")
+        @DisplayName("Should write no command id of a settlement into the status or the history")
         void shouldPersistNeitherCommandNorSettlement() throws Exception {
             var dispatch = new CommandDispatchFixtures();
             var facts = fact();

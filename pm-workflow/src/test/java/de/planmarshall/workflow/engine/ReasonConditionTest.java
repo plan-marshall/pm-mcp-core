@@ -411,6 +411,7 @@ class ReasonConditionTest {
             }
 
             assertAll(
+                    () -> assertTrue(raised.condition().isPresent(), "the primitive raised a condition first"),
                     () -> assertInstanceOf(EngineStep.Resting.class, afterClear, "the cleared composite job rests"),
                     () -> assertEquals(WAIT_STATE, afterClear.status().state(),
                             "the scope stays at the composite job"),
@@ -446,6 +447,7 @@ class ReasonConditionTest {
             }
 
             assertAll(
+                    () -> assertTrue(raised.condition().isPresent(), "the primitive raised a condition first"),
                     () -> assertInstanceOf(EngineStep.Resting.class, afterClear, "the cleared link state rests"),
                     () -> assertEquals(ANSWER_STATE, afterClear.status().state(), "the scope stays at the link"),
                     () -> assertFalse(afterClear.status().slots().containsKey(SLOT_KEY),

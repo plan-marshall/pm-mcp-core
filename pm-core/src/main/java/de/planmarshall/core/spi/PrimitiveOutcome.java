@@ -22,8 +22,8 @@ public interface PrimitiveOutcome {
 
     /**
      * The grammar of an outcome's wire name, {@code [a-z][a-z0-9_-]{0,31}}: a lower-case letter, then at most 31
-     * lower-case letters, digits, {@code _} or {@code -}. The registry, the settlement and the history line read this
-     * one definition (ADR {@code core-spi/020}).
+     * lower-case letters, digits, {@code _} or {@code -}. The registry and the settlement read this one definition (ADR
+     * {@code core-spi/020}); the history line keeps its own, wider stored-format pattern.
      */
     Pattern WIRE_NAME_GRAMMAR = Pattern.compile("[a-z][a-z0-9_-]{0,31}");
 
