@@ -32,12 +32,20 @@ change its media type between fetches.
   whitespace and at most `2048` characters, refused as `icon_source_url_invalid`. The profile validator applies the same
   rule to a profile's `icon.source`; the store states it again because it takes the value from a caller.
 - **A wedged index is repairable.** An index that does not read as the store's index would otherwise make every later
-  `accept` refuse. `recover()` moves it aside to `index.json.corrupt`, sweeps every icon file the index does not name
-  (and a `.staged` leftover), and `remove(harnessId)` removes one entry and its file, so an operator can repair the store
-  without deleting it by hand. The icon write precedes the index write and the other media's deletion follows it, so a
-  crash between the writes leaves the store on the old entry (its old icon still served) or, for a same-media replace, a
-  file its entry does not describe (not served, and shown by its monogram), and at worst an orphan the sweep removes; the
-  old entry is never served against the new bytes.
+  `accept` refuse. `recover()` moves it aside to `index.json.corrupt` — or, when an earlier recovery left that file, to
+  the next free `index.json.corrupt.N` (`N` from `1`), so the first evidence is kept — and then sweeps the directory
+  against the index it reads afterwards. An index moved aside leaves no index, so that sweep removes every icon file,
+  intact ones included. `remove(harnessId)` moves an unreadable index aside the same way and removes one entry and that
+  harness's files, but it does not sweep: it repairs the index only, and `recover()` is the one call that sweeps. An
+  operator can so repair the store without deleting it by hand. The icon write precedes the index write and the other
+  media's deletion follows it, so a crash between the writes leaves the store on the old entry (its old icon still
+  served) or, for a same-media replace, a file its entry does not describe (not served, and shown by its monogram), and
+  at worst an orphan the sweep removes; the old entry is never served against the new bytes.
+- **What the sweep deletes.** The sweep deletes a regular file whose name ends in `.staged` (the leftover of an
+  interrupted write) and a regular `.svg` or `.png` file the index does not name under that media type, a name outside
+  the harness-id grammar included — the dot-only names `.svg` and `.png`, whose harness id is empty, among them. It leaves `index.json`, every name that begins with `index.json.corrupt`, every path
+  that is not a regular file (a directory named `x.staged` included) and every other name alone. It checks the type of a
+  path before it deletes it, so a directory that happens to carry an icon or `.staged` name never stops the sweep.
 - **The staged file is forced** to its medium before the move, and the move is an `ATOMIC_MOVE` where the provider
   supports one. A provider that refuses it falls back to a replacing move, which the match check above covers: an icon
   left incomplete by such a move does not match its entry and is not served. The directory is not forced, so the
@@ -65,13 +73,41 @@ replace, a file that does not match its entry and is not served; no client is se
 is likewise not served. A store whose index was hand-edited or corrupted is wedged until `recover()` is run; without it
 every later `accept` refuses, which is why the repair path is part of the decision rather than a manual deletion.
 
+The repair costs the icons: a recovery of an unreadable index removes every icon file, because no index is left to name
+one, and each harness is shown by its monogram until its icon is accepted again. The unreadable index itself is kept as
+evidence, and a later recovery never replaces an earlier quarantined index; the `index.json.corrupt*` files are left for
+the operator to inspect and delete.
+
 An icon whose source is not `https` is refused before anything is written. A harness that changes media type keeps one
 file.
+
+The store writes only the sanitiser's rendering of an accepted candidate. An SVG in an encoding the sanitiser's DOCTYPE
+scan cannot decode is refused as `icon_not_svg_or_png` before anything is written
+(link:012-the-icon-sanitiser-is-an-allow-list.adoc[ADR 012], amendment of 2026-12-05). A document that names another
+encoding in its XML declaration reaches the reader, whose DTD event refuses a DOCTYPE, so no stored SVG carries one, and
+the match check of `find` serves the stored bytes and no others.
 
 The store still has no production caller: the fetch and the operator path that would call `accept` are owed to the
 profile that declares the `source` form, which no shipped profile does.
 
+== Amendment (2026-12-05): The Recovery, the Remove and the Sweep
+
+`PLAN-V2-261` (deliverable 7) makes the repair path do what this ADR says, and says what it does.
+
+* *An unreadable index sweeps every icon.* The Decision said `recover()` sweeps the icon files the index does not name;
+  after a quarantine no index is left, so it names none and every icon file goes, intact ones included. The behaviour is
+  kept — an unreadable index cannot vouch for any file — and is now stated in the Decision, the Consequences and the
+  Javadoc of `recover()`.
+* *The first evidence is kept.* A second quarantine replaced `index.json.corrupt`, losing the first unreadable index. It
+  now moves to the next free `index.json.corrupt.N`, chosen and moved under `locks/icons.lock`, and the sweep skips every
+  `index.json.corrupt*` name.
+* *`remove` versus `recover`.* `remove(harnessId)` moves an unreadable index aside but does not sweep; it repairs the
+  index only. `recover()` is the one call that sweeps.
+* *The sweep checks the type first.* It deleted a `.staged` name before it checked the path was a regular file, so a
+  non-empty directory of that name made the deletion fail and stopped the sweep. It now deletes only a regular file,
+  and the Decision names what it deletes.
+
 == Source
 
 Staged plan PLAN-V2-142 (`harness-verification-residue`), Deliverable 1, as corrected by its review; Store Schemas
-§ Harness Icon Store; Harness Profiles § Harness Icons; R06 and R09.
+§ Harness Icon Store; Harness Profiles § Harness Icons; R06 and R09; PLAN-V2-261 deliverable 7 (the amendment).

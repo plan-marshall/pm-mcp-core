@@ -33,7 +33,7 @@ import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
 /**
  * The fixture profile, role and enrolment of the launch tests. The instants of the enrolment and the clock and the
- * executable digest are drawn per call from the generator artifacts; the profile document, the client id
+ * executable digest are drawn per call from the generator artifacts; the profile document, the harness id
  * {@code claude}, the tier, effort and skill URIs and the shim text are the fixture profile's contract, which the
  * composer renders and the tests read back.
  */
@@ -62,7 +62,7 @@ final class LaunchFixtures {
         return profile(document());
     }
 
-    static LoadedProfile profileForClient(String harnessId) {
+    static LoadedProfile profileForHarness(String harnessId) {
         return profile(document().replace("\"harness_id\": \"claude\"", "\"harness_id\": \"" + harnessId + "\""));
     }
 

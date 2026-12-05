@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -25,8 +26,9 @@ import de.planmarshall.core.store.UsagePointers;
 
 /**
  * The reader of the harness's own session log (PM-CLIENT-5, Harness Profiles § Profile Verification, row {@code usage}):
- * one JSON value per line, a blank line skipped, a bound on the line count, a refusal of a line that is not JSON, and the
- * figures read through the profile's own pointers. The pointer is the profile's wire contract, so it is a literal here.
+ * one JSON value per line, a blank line skipped however many there are, a bound on the line count, a refusal of a line
+ * that is not JSON, and the figures read through the profile's own pointers and accumulation, a running total counted as
+ * its increase over the highest value seen. The pointer is the profile's wire contract, so it is a literal here.
  */
 @EnableGeneratorController
 @DisplayName("Session log")
@@ -71,6 +73,44 @@ class SessionLogTest {
                 "a broken line is refused");
 
         assertEquals("session.log:2", refusal.document(), "the refusal names the line");
+    }
+
+    @Test
+    @DisplayName("blank lines beyond the line bound are skipped and the lines between them keep their numbers")
+    void manyBlankLinesAreSkipped() {
+        var value = Generators.longs(1, 1_000).next();
+        var blanks = "\n".repeat(SessionLog.MAX_LINES + 1) + " \t\r\n".repeat(SessionLog.MAX_LINES);
+        var bytes = (blanks + line(value) + "\n" + blanks + "not json").getBytes(UTF_8);
+
+        var refusal = assertThrows(ProfileRefusal.class, () -> SessionLog.parse(bytes, "session.log"),
+                "the broken last line is refused");
+        var log = SessionLog.parse((blanks + line(value) + "\n" + blanks).getBytes(UTF_8), "session.log");
+
+        assertAll(
+                () -> assertEquals(1, log.lines().size(), "only the one non-blank line is read"),
+                () -> assertEquals("session.log:" + (4 * SessionLog.MAX_LINES + 4), refusal.document(),
+                        "every blank line is counted in the number"));
+    }
+
+    /**
+     * The totals 10, 25, 5, 12 are the specification's example of a running total that dips and recovers
+     * (01-profile-schema.adoc, the increase over the highest value seen), so they are literals here.
+     */
+    @Test
+    @DisplayName("a running_total log is compared under the increase over the highest value seen")
+    void aRunningTotalLogCountsTheIncrease() {
+        var lines = List.of(line(10), line(25), line(5), line(12));
+        var bytes = String.join("\n", lines).getBytes(UTF_8);
+        var output = lines.stream().map(text -> JsonDocument.parse(text.getBytes(UTF_8), "output")).toList();
+
+        var log = SessionLog.parse(bytes, "session.log");
+
+        assertAll(
+                () -> assertEquals(Map.of("input_tokens", BigDecimal.valueOf(25)),
+                        log.figures(POINTERS, Accumulation.RUNNING_TOTAL, null), "the log's total is the highest"),
+                () -> assertEquals(UsageTurns.figures(UsageTurns.row(POINTERS, Accumulation.RUNNING_TOTAL, output,
+                        null)), log.figures(POINTERS, Accumulation.RUNNING_TOTAL, null),
+                        "the log and the output read the same figures"));
     }
 
     private static String line(long inputTokens) {

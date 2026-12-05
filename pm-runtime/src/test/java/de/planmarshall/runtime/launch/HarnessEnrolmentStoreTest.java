@@ -42,10 +42,10 @@ import de.planmarshall.runtime.lock.FileLockManager;
 import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
 /**
- * The harness enrolment store: its HMAC sidecar, the re-baseline of a tampered file and the client ordering.
+ * The harness enrolment store: its HMAC sidecar, the re-baseline of a tampered file and the harness ordering.
  *
  * <p>
- * The client ids, versions, digests, instants, models and the HMAC key are generated. The literals that stay are the
+ * The harness ids, versions, digests, instants, models and the HMAC key are generated. The literals that stay are the
  * contract: the store's file names ({@code harnesses.json} and its {@code .hmac} sidecar), the stored JSON documents
  * of the malformed-entry, top-level-member and endpoint-member tests (the store's wire format), the usage figure and
  * event names with their stage results ({@code reported}, {@code missing}, {@code not_applicable}), the role classes of
@@ -78,10 +78,10 @@ class HarnessEnrolmentStoreTest {
     @Test
     @DisplayName("writes and reads an enrolment, with the canonical file and its sidecar")
     void writeAndRead() {
-        var client = harnessId();
+        var harness = harnessId();
         var version = version();
-        store.enrol(enrolment(client, version));
-        assertEquals(version, store.find(client).orElseThrow().version(), "the enrolled version is read back");
+        store.enrol(enrolment(harness, version));
+        assertEquals(version, store.find(harness).orElseThrow().version(), "the enrolled version is read back");
         assertTrue(Files.exists(base.resolve(STORE_FILE)), "the canonical store file is written");
         assertTrue(Files.exists(base.resolve(SIDECAR_FILE)), "the HMAC sidecar of the store is written");
     }
@@ -89,38 +89,38 @@ class HarnessEnrolmentStoreTest {
     @Test
     @DisplayName("a tampered file is refused and never parsed")
     void tampered() throws Exception {
-        var client = harnessId();
-        store.enrol(enrolment(client, version()));
+        var harness = harnessId();
+        store.enrol(enrolment(harness, version()));
         // an empty store document in the store's wire format
         Files.writeString(base.resolve(STORE_FILE), "{\"format_version\":1,\"harnesses\":{}}",
                 StandardCharsets.UTF_8);
-        var refusal = assertThrows(HarnessEnrolmentStore.StoreException.class, () -> store.find(client),
+        var refusal = assertThrows(HarnessEnrolmentStore.StoreException.class, () -> store.find(harness),
                 "a tampered store file is refused");
         assertEquals(HarnessEnrolmentStore.Refusal.TAMPERED, refusal.refusal(), "the refusal names the tampering");
     }
 
     @Test
-    @DisplayName("a new enrolment re-baselines a tampered file with the named client only")
+    @DisplayName("a new enrolment re-baselines a tampered file with the named harness only")
     void rebaseline() throws Exception {
-        var client = harnessId();
-        var other = client + "-" + harnessId();
+        var harness = harnessId();
+        var other = harness + "-" + harnessId();
         var newer = version() + "." + Generators.integers(0, 99).next();
-        store.enrol(enrolment(client, version()));
+        store.enrol(enrolment(harness, version()));
         store.enrol(enrolment(other, version()));
         Files.writeString(base.resolve(STORE_FILE), "{}", StandardCharsets.UTF_8);
-        store.enrol(enrolment(client, newer));
-        assertEquals(List.of(client), store.all().stream().map(HarnessEnrolment::harnessId).toList(),
-                "only the named client survives the re-baseline");
-        assertEquals(newer, store.find(client).orElseThrow().version(), "the re-baselined entry has the new version");
-        assertTrue(store.find(other).isEmpty(), "the other client is gone after the re-baseline");
+        store.enrol(enrolment(harness, newer));
+        assertEquals(List.of(harness), store.all().stream().map(HarnessEnrolment::harnessId).toList(),
+                "only the named harness survives the re-baseline");
+        assertEquals(newer, store.find(harness).orElseThrow().version(), "the re-baselined entry has the new version");
+        assertTrue(store.find(other).isEmpty(), "the other harness is gone after the re-baseline");
     }
 
     @Test
     @DisplayName("a new enrolment re-baselines a verified file that does not read as the store")
     void rebaselineUnreadable() throws Exception {
-        var client = harnessId();
-        var other = client + "-" + harnessId();
-        store.enrol(enrolment(client, version()));
+        var harness = harnessId();
+        var other = harness + "-" + harnessId();
+        store.enrol(enrolment(harness, version()));
         var file = base.resolve(STORE_FILE);
         // format_version is the store's version member; 2 is a version the store does not read
         var bytes = Files.readString(file, StandardCharsets.UTF_8)
@@ -129,7 +129,7 @@ class HarnessEnrolmentStoreTest {
         Files.write(base.resolve(SIDECAR_FILE), EnrolmentHmac.sidecar(key, bytes).write());
         store.enrol(enrolment(other, version()));
         assertEquals(List.of(other), store.all().stream().map(HarnessEnrolment::harnessId).toList(),
-                "only the new client is in the re-baselined store");
+                "only the new harness is in the re-baselined store");
     }
 
     @ParameterizedTest(name = "{0}")
@@ -223,12 +223,12 @@ class HarnessEnrolmentStoreTest {
     @Test
     @DisplayName("an accepted self-update rewrites the version and the digest")
     void selfUpdate() {
-        var client = harnessId();
+        var harness = harnessId();
         var newer = version() + "." + Generators.integers(0, 99).next();
         var digest = RuntimeGenerators.sha256Digests().next();
         var seconds = Generators.integers(1, 100_000).next();
-        var enrolled = store.enrol(enrolment(client, version()));
-        var updated = store.acceptSelfUpdate(client, newer, digest, now.plusSeconds(seconds)).orElseThrow();
+        var enrolled = store.enrol(enrolment(harness, version()));
+        var updated = store.acceptSelfUpdate(harness, newer, digest, now.plusSeconds(seconds)).orElseThrow();
         assertEquals(newer, updated.version(), "the self-update rewrites the version");
         assertEquals(digest, updated.sha256(), "the self-update rewrites the digest");
         assertEquals(enrolled.enrolledAt(), updated.enrolledAt(), "the self-update keeps the enrolment instant");
@@ -236,16 +236,16 @@ class HarnessEnrolmentStoreTest {
     }
 
     @Test
-    @DisplayName("an unenrol removes only the named client")
+    @DisplayName("an unenrol removes only the named harness")
     void unenrol() {
-        var client = harnessId();
-        var other = client + "-" + harnessId();
-        store.enrol(enrolment(client, version()));
+        var harness = harnessId();
+        var other = harness + "-" + harnessId();
+        store.enrol(enrolment(harness, version()));
         store.enrol(enrolment(other, version()));
-        assertTrue(store.unenrol(client), "an enrolled client is unenrolled");
-        assertFalse(store.unenrol(client), "an unenrolled client is not unenrolled again");
+        assertTrue(store.unenrol(harness), "an enrolled harness is unenrolled");
+        assertFalse(store.unenrol(harness), "an unenrolled harness is not unenrolled again");
         assertEquals(List.of(other), store.all().stream().map(HarnessEnrolment::harnessId).toList(),
-                "only the other client remains enrolled");
+                "only the other harness remains enrolled");
     }
 
     @Test
@@ -296,22 +296,22 @@ class HarnessEnrolmentStoreTest {
     @Test
     @DisplayName("the start context of a verified usage report round-trips")
     void startContextRoundTrip() {
-        var client = harnessId();
+        var harness = harnessId();
         var model = shortWords().next();
         var report = new HarnessEnrolment.UsageReport(HarnessEnrolment.UsageSource.VERIFIED,
                 Map.of("input", "reported", "cache_creation", "not_applicable"), List.of(
                         new HarnessEnrolment.UsageReport.StartContext("writer", model,
                                 Generators.longs(1, 1_000_000).next()),
                         new HarnessEnrolment.UsageReport.StartContext("zero_tool", model, null)));
-        store.enrol(new HarnessEnrolment(client, Path.of("/usr/local/bin/" + client).toAbsolutePath(),
+        store.enrol(new HarnessEnrolment(harness, Path.of("/usr/local/bin/" + harness).toAbsolutePath(),
                 RuntimeGenerators.sha256Digests().next(), version(), now, now, report, Map.of("text", "reported"),
                 Map.of()));
 
-        assertEquals(report, store.find(client).orElseThrow().usageReport(),
+        assertEquals(report, store.find(harness).orElseThrow().usageReport(),
                 "the start context of the report round-trips");
     }
 
-    /** @return a client id of the store's pattern: a lower-case letter first, at most 32 characters */
+    /** @return a harness id of the store's pattern: a lower-case letter first, at most 32 characters */
     private static String harnessId() {
         return "c" + shortWords().next();
     }

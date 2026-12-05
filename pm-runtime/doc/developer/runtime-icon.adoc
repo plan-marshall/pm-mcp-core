@@ -24,7 +24,11 @@ a file name) and delegates to one of the two sanitisers. It is the only entry a 
 The allow-list filter of one SVG document. It parses with the JDK's StAX reader without a DTD and without external
 entities, refuses a DOCTYPE before the reader sees it, refuses `script`, `foreignObject`, `use`, every `on*` attribute
 and every reference outside the document, drops an attribute outside the allow-list, and renders the result in the SVG
-namespace. Its element, attribute and bound lists are closed; a new entry is a decision recorded in
+namespace. The DOCTYPE scan decodes by the byte order mark (UTF-8, UTF-16) and reads a document without one as
+ISO-8859-1; a document it cannot decode — a NUL in the first four bytes without a recognised mark, a UTF-32 mark, a
+UTF-16 document without a mark that opens with an XML declaration — is refused as `icon_not_svg_or_png` before the
+reader sees it. The `style` test strips comments before it looks for `position:fixed`, and reads a quoted string as CSS
+does: the string ends at its closing quote or at an unescaped `\n`, `\r` or `\f`. Its element, attribute and bound lists are closed; a new entry is a decision recorded in
 link:../adr/runtime-launch/012-the-icon-sanitiser-is-an-allow-list.adoc[ADR 012].
 
 `PngSanitiser`::
@@ -39,8 +43,13 @@ The store `<PM_MCP_BASE>/icons/`. `accept(harnessId, sourceUrl, fetchedAt, bytes
 and removes an icon of the same harness in the other media type after the index write. `find` serves a file only when its
 size, bound and SHA-256 match its index entry
 (link:../adr/runtime-launch/013-the-icon-store-serves-only-a-file-that-matches-its-entry.adoc[ADR 013]). `recover()` moves
-an unreadable index aside to `index.json.corrupt` and sweeps an orphan icon and a `.staged` leftover; `remove(harnessId)`
-removes one harness's icon and entry.
+an unreadable index aside to `index.json.corrupt`, or to the next free `index.json.corrupt.N` when an earlier recovery
+left that file, and then sweeps the directory against the index it reads afterwards; after a quarantine that index is
+empty, so the sweep removes every icon file, intact ones included. The sweep deletes a regular `.staged` file and a
+regular `.svg` or `.png` file the index does not name under that media type, a name outside the harness-id grammar
+included (the dot-only names `.svg` and `.png` among them), and leaves `index.json`, every `index.json.corrupt*` name and every path that is not a regular file alone.
+`remove(harnessId)` moves an unreadable index aside the same way and removes one harness's icon files and entry; it
+repairs the index only and does not sweep.
 
 `IconIndex` and `IconIndexEntry`::
 The index document, its `format_version` and one entry per harness: the source URL, the SHA-256 and size of the file, the
@@ -61,15 +70,31 @@ IconStore.accept(harnessId, sourceUrl, fetchedAt, bytes) ───────�
 A caller hands the bytes over; the store never fetches them, so the fetch that produces them is the deferred profile
 `source` form's. A stored icon is served to both clients from the runtime's own origin: a file that differs from its
 index entry, or one above the bound, is not served and is fetched again only on a new consent.
+
 == Invariants
 
 * A stored SVG contains only the elements and attributes of the allow-list, and none of them carries an event handler or
   a reference outside the document.
 * A stored PNG carries none of the chunks that carry free text (`tEXt`, `zTXt`, `iTXt`, `iCCP`, `sPLT`, `eXIf`); a
   private ancillary chunk is copied with the image and is not claimed to be clean.
-* A PNG whose header claims more than `4096 * 4096` pixels is refused, so a small file cannot claim a huge canvas.
-* An unreadable index is repaired by `recover()`, which moves it aside and sweeps the icons it no longer names; a later
-  `accept` or `remove` then proceeds.
+* An SVG whose first bytes show an encoding the DOCTYPE scan cannot decode is refused before the reader sees it, so a
+  DOCTYPE is refused before the reader for every encoding the scan decodes, which it detects from the first bytes. A
+  document that starts with ASCII bytes and names another encoding in its XML declaration reaches the reader, which
+  decodes it in that encoding and refuses a DOCTYPE by its DTD event, so no entity is expanded either way.
+* A PNG whose header claims more than `MAX_PIXELS` (`4096` by `4096`) pixels is refused. The check reads the header's
+  claim only: the data are not inflated, so a stream of a few bytes can still claim the full bound (about `64` MiB of
+  RGBA8 once decoded), and bounding the decoded size is the renderer's.
+* `id` and `class` are kept with their values unchanged. A client shows a stored icon as an image (`<img>` or a CSS
+  background) and never places it inline in its own page, where the icon's `id` could collide with the page's and its
+  `class` match the page's style rules; the sanitiser does not enforce this rule
+  (link:../adr/runtime-launch/012-the-icon-sanitiser-is-an-allow-list.adoc[ADR 012]).
+* An unreadable index is repaired by `recover()`, which moves it aside and sweeps every icon file, because no index is
+  left to name one; a later `accept` or `remove` then proceeds, and each harness is shown by its monogram until its icon
+  is accepted again.
+* A quarantined index is never replaced: the first unreadable index stays `index.json.corrupt`, a later one takes the
+  next free `index.json.corrupt.N`, and the sweep deletes neither. The name is chosen and the index moved under
+  `locks/icons.lock`.
+* The sweep deletes only regular files, so a directory named like a `.staged` leftover or an icon never stops it.
 * A `harness_id` that is not a `HarnessId` never reaches a path, so no separator or dot segment can leave the directory.
 * A target that is a symbolic link is refused rather than written through.
 * A source URL is an absolute `https` URL with a host, no userinfo, free of whitespace and of at most `2048` characters.
@@ -86,8 +111,9 @@ An `IconRefusal` carries a code that names the fault: `icon_too_large`, `icon_no
 `icon_svg_use`, `icon_svg_element_not_allowed`, `icon_svg_event_attribute`, `icon_svg_external_reference`,
 `icon_svg_too_deep`, `icon_svg_too_complex`), the PNG refusal `icon_png_malformed`, and the store refusals
 `icon_harness_id_invalid`, `icon_source_url_invalid`, `icon_target_is_link` and `icon_index_unreadable`. A store whose
-index is unreadable is wedged until `recover()` is run, which is the one repair path. No refusal and no log line repeats
-any of the candidate's bytes.
+index is unreadable is wedged until `recover()` or `remove(harnessId)` moves the index aside; `recover()` is the one call
+that also sweeps the directory, and a recovery of an unreadable index costs every stored icon. No refusal and no log
+line repeats any of the candidate's bytes.
 
 == Extending it
 

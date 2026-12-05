@@ -41,7 +41,7 @@ import de.planmarshall.runtime.worker.WorkerSupervisor.StartOutcome;
  * records a failed composition, and the {@link WorkerStart} carries the project, the role's floor budget, the
  * harness's writable paths, the launch's role class and, for a plan-worktree start, the plan worktree.
  * <p>
- * The contract data of this test are: the fixture profile's client id, executable, model and role name, the
+ * The contract data of this test are: the fixture profile's harness id, executable, model and role name, the
  * composed prompt's heading, the refusal reason code and the role's floor budget. The project, plan, sha and
  * generation ids are the fixture's draws, not contracts.
  */

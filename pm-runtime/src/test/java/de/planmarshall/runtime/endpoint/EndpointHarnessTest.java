@@ -54,7 +54,7 @@ import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
  * design: the model-endpoint wire format (the chat path, the readiness and models paths of the fixture profile, the
  * JSON field names {@code choices}, {@code message}, {@code content}, {@code usage}, {@code prompt_tokens},
  * {@code completion_tokens}, {@code models}, {@code id}, {@code stream} and {@code tools}); the status codes; the
- * client id and the result schema modes of the fixture profile; the wording of the refusal details. The launch
+ * harness id and the result schema modes of the fixture profile; the wording of the refusal details. The launch
  * prompt, the task, the model, the answer, the token counts, the listed model and the detail of an owner lookup are
  * generated.
  */

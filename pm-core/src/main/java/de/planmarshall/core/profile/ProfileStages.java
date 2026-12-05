@@ -437,7 +437,8 @@ public final class ProfileStages {
         var usage = profile.headless("/usage").orElseThrow(
                 () -> ProfileRefusal.invalid(profile.harnessId() + PROFILE_SUFFIX, "/headless/usage",
                         "a profile that is verified for usage names its usage block"));
-        var row = UsageTurns.row(UsagePointers.of(usage), Accumulation.of(usage), turns, resultPointer(profile));
+        var row = UsageTurns.row(UsagePointers.of(usage), Accumulation.of(usage), turns,
+                resultPointer(profile).orElse(null));
         var figures = new LinkedHashMap<String, UsageStatus>();
         var parsed = new LinkedHashMap<String, BigDecimal>();
         for (var figure : USAGE_FIGURES) {
@@ -481,12 +482,11 @@ public final class ProfileStages {
         parsed.put(figure, number.get());
     }
 
-    private static @Nullable String resultPointer(LoadedProfile profile) {
+    private static Optional<String> resultPointer(LoadedProfile profile) {
         return profile.headless("/output")
                 .flatMap(output -> output.member("result_pointer"))
                 .filter(value -> !value.isNull())
-                .flatMap(JsonNode::text)
-                .orElse(null);
+                .flatMap(JsonNode::text);
     }
 
     private static Optional<BigDecimal> figureValue(HarnessUsage row, String figure) {

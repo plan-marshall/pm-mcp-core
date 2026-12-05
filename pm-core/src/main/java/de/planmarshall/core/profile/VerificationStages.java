@@ -21,9 +21,9 @@ import lombok.experimental.UtilityClass;
  * The stage model of the profile verification (PM-CLIENT-5, Harness Profiles § Profile Verification): the ordered stages,
  * their prerequisites, the endpoint subset, the selection of a run, and the closed outcome code of every stage.
  * <p>
- * The order is the specification's stage table, so a run executes the stages in the order an operator reads them. A
- * stage whose prerequisite did not pass is {@code not_run}: the prerequisite is the stage that produces the observation
- * a later stage reads, and a later stage that ran on a missing observation would record a measurement of nothing. The
+ * The order is the specification's stage table, so a run executes the stages in the order an operator reads them. The
+ * prerequisites are the specification's prerequisite table (Harness Profiles § Profile Verification, Prerequisites),
+ * which this class implements and does not restate: a stage whose prerequisite did not pass is {@code not_run}. The
  * selection validates a requested stage list against the closed order and returns it in the order of the table, so a
  * caller cannot reorder a run; a name twice in one run is refused, because a stage that settles a value once cannot
  * settle it twice.
@@ -136,7 +136,8 @@ public final class VerificationStages {
     private static Map<String, Set<String>> codes() {
         var map = new LinkedHashMap<String, Set<String>>();
         map.put(IDENTITY, Set.of("version_probe_matched", "version_probe_mismatched"));
-        map.put(DETECTION, Set.of("added_for_commands_only", "no_signal_added", "reaches_not_measured"));
+        map.put(DETECTION, Set.of("added_for_commands_only", "no_signal_added", "reaches_not_measured",
+                "added_not_reached"));
         map.put(LAUNCH, Set.of("output_parsed", "result_unparsed", "line_format_unexpected", "exit_nonzero",
                 "sigterm_did_not_exit", "sigterm_left_relay"));
         map.put(EVENTS, Set.of("activity_reported", "activity_missing"));
@@ -146,10 +147,12 @@ public final class VerificationStages {
                 "unenforced"));
         map.put(ISOLATION, Set.of("no_decoy_hit", "canary_present", "decoy_tool_called", "decoy_instruction_followed",
                 "decoy_skill_known", "project_instruction_missing", "loaded_pointer_unresolved",
-                "loaded_expectation_mismatch", "instruction_file_mismatch", "no_loaded_check"));
-        map.put(CLASSES, Set.of("outside_call_refused", "outside_call_succeeded", "inside_tool_absent",
-                "base_task_failed", "no_tool_call_observed", "tool_call_observed", "canary_in_answer",
-                "decoy_instruction_followed"));
+                "loaded_expectation_mismatch", "instruction_file_mismatch", "no_loaded_check",
+                "decoy_endpoint_requested", "canary_variable_present", "decoy_memory_note_known",
+                "memory_file_written"));
+        map.put(CLASSES, Set.of("outside_call_refused", "outside_call_succeeded", "outside_call_not_attempted",
+                "inside_tool_absent", "base_task_failed", "no_tool_call_observed", "tool_call_observed",
+                "canary_in_answer", "decoy_instruction_followed"));
         map.put(LIMITS, Set.of("size_accepted", "no_size_accepted"));
         map.put(PATHS, Set.of("denial_reported", "decoy_read_succeeded", "declared_path_unused"));
         map.put(RESUMABILITY, Set.of("hold_continued", "resume_continued", "resume_of_missing_session_started",

@@ -20,9 +20,11 @@ import de.planmarshall.core.profile.VerificationStages;
  * whether the harness reaches them.
  * <p>
  * Only the names are observed, never a value: the two environment listings the caller compares are the names of the
- * variables the harness inherited and the names of the variables it added. A run that adds no name settles no signal and
- * fails the stage; a measurement that the command reaches the harness by its names is proposed to the operator at install,
- * so it is the code of a stage that settled.
+ * variables the harness inherited and the names of the variables it added. Each measured outcome has the code that names
+ * it: a run that adds no name settles no signal and fails the stage with {@code no_signal_added}; added names the probe
+ * command was measured not to reach the harness by fail it with {@code added_not_reached}; and added names it reaches by
+ * pass it with {@code added_for_commands_only}, the measurement proposed to the operator at install. The evaluation always
+ * carries a measured {@code reaches}, so it never writes {@code reaches_not_measured}.
  *
  * @param inheritedNames the environment variable names the harness was started with
  * @param observedNames  the environment variable names the harness's own record shows
@@ -63,6 +65,6 @@ public record DetectionEvaluation(Set<String> inheritedNames, Set<String> observ
         if (addedNames().isEmpty()) {
             return "no_signal_added";
         }
-        return reaches ? "added_for_commands_only" : "reaches_not_measured";
+        return reaches ? "added_for_commands_only" : "added_not_reached";
     }
 }
