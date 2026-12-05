@@ -89,7 +89,8 @@ public final class WorkerSupervisor implements GradingWorkers {
     private final Map<String, WorkerGeneration> generations = new LinkedHashMap<>();
     private final AtomicReference<Consumer<WorkerGeneration>> observationBegin =
             new AtomicReference<>(_ -> {
-            });    private boolean admitting = true;
+            });
+    private boolean admitting = true;
 
     /**
      * @param environment the collaborators and installation values of the project
