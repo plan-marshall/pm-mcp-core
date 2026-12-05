@@ -584,9 +584,9 @@ class IconSanitiserTest {
         var utf32be = Charset.forName("UTF-32BE");
         var utf32le = Charset.forName("UTF-32LE");
         return Stream.of(
-                Arguments.of("UTF-32BE with its mark", marked(new byte[] {0, 0, (byte) 0xFE, (byte) 0xFF},
+                Arguments.of("UTF-32BE with its mark", marked(new byte[]{0, 0, (byte) 0xFE, (byte) 0xFF},
                         document.getBytes(utf32be))),
-                Arguments.of("UTF-32LE with its mark", marked(new byte[] {(byte) 0xFF, (byte) 0xFE, 0, 0},
+                Arguments.of("UTF-32LE with its mark", marked(new byte[]{(byte) 0xFF, (byte) 0xFE, 0, 0},
                         document.getBytes(utf32le))),
                 Arguments.of("UTF-32LE without a mark", document.getBytes(utf32le)),
                 Arguments.of("UTF-16BE without a mark",

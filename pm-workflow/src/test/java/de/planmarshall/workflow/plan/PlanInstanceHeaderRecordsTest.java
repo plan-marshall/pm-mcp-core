@@ -49,7 +49,7 @@ class PlanInstanceHeaderRecordsTest {
                 .sourceFact(Generators.letterStrings(1, 8).next())
                 .build());
         var policyCalls = List.of(new PolicyCall(Generators.letterStrings(1, 8).next(),
-                Generators.letterStrings(1, 8).next(), new TreeMap<>()));
+                Generators.letterStrings(1, 8).next(), new TreeMap<>(), null));
         var waivedGates = List.of(new WaivedGate(Generators.letterStrings(1, 8).next(),
                 Generators.letterStrings(1, 8).next()));
 

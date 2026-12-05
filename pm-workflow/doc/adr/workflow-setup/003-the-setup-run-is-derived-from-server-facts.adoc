@@ -22,11 +22,12 @@ A derivation that looked only at the config directory would turn an interrupted 
 
 == Decision
 
-`SetupRunDerivation.derive(entry, configDirectoryPresent, recorded)` returns the recorded run when there is one. Otherwise
-an `integrations` entry continues the first run, a checkout without `.marshall/config/` is a first run, an `aspect` entry
-is that one aspect, and every other call is a reconcile run. The four entries (`SetupRun`) and the six aspects
-(`SetupAspect`) are closed lists of `core.config`, because the unit that routes a run and the runtime that serves the
-links read the same names.
+`SetupRunDerivation.derive(entry, configDirectoryPresent, recorded)` returns a recorded first run or reconcile run when
+there is one; a recorded `aspect` run is returned only when the entry is `aspect`, so an interrupted aspect run cannot
+replace an entry the operator named (amendment of PLAN-V2-265, item 53(d)). Otherwise an `integrations` entry continues
+the first run, a checkout without `.marshall/config/` is a first run, an `aspect` entry is that one aspect, and every other
+call is a reconcile run. The four entries (`SetupRun`) and the six aspects (`SetupAspect`) are closed lists of
+`core.config`, because the unit that routes a run and the runtime that serves the links read the same names.
 
 == Alternatives Considered
 

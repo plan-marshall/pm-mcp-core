@@ -154,7 +154,10 @@ rotate or replace. The settings' own audit record — the channel and the paired
 operator: this package writes only what the consent store audits. The hold of a plan that goes on after a rotation is the
 job subsystem's; what this package guarantees is that no consumer keeps a token of the replaced secret
 (link:../adr/runtime-config/006-the-settings-states-run-in-the-runtime-and-drop-derived-tokens-through-a-seam.adoc[ADR
-runtime-config/006]).
+runtime-config/006]). A recheck of the provider settings checks the caller's revision first
+(`MachineConfigurationStore.requireRevision`) and refuses a stale one with `SettingsConflict` before any probe runs —
+including a recheck on which no probe would run, a declined consent or a document with no provider selected
+(link:../adr/runtime-config/008-the-recheck-refuses-a-stale-revision-before-it-probes.adoc[ADR runtime-config/008]).
 
 == Pitfalls
 

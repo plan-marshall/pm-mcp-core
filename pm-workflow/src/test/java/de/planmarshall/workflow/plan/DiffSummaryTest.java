@@ -108,7 +108,7 @@ class DiffSummaryTest {
 
             assertAll(
                     () -> assertEquals(List.of(new CeilingChange(REMEDIATION_SITE, "fix_budget",
-                                    new CallValue.IntValue(3), new CallValue.IntValue(raised))),
+                                    new CallValue.IntValue(3), new CallValue.IntValue(raised), null)),
                             summary.ceilingsChanged(), "the raise changes the fix budget ceiling"),
                     () -> assertEquals(List.of(), summary.prunedAdded(), "a raise prunes no step"),
                     () -> assertEquals(List.of(), summary.gatesWaived(), "a raise waives no gate"));
@@ -170,12 +170,12 @@ class DiffSummaryTest {
             var expectedAdded = with.policyCalls().stream()
                     .flatMap(call -> call.args().entrySet().stream()
                             .map(argument -> new CeilingChange(call.callSite(), argument.getKey(), null,
-                                    argument.getValue().value())))
+                                    argument.getValue().value(), null)))
                     .toList();
             var expectedRemoved = with.policyCalls().stream()
                     .flatMap(call -> call.args().entrySet().stream()
                             .map(argument -> new CeilingChange(call.callSite(), argument.getKey(),
-                                    argument.getValue().value(), null)))
+                                    argument.getValue().value(), null, null)))
                     .toList();
 
             var added = DiffSummary.between(without, with);
@@ -254,7 +254,7 @@ class DiffSummaryTest {
         @DisplayName("the summary is written with its five arrays, a ceiling with its call site, argument and values")
         void canonical() {
             var summary = new DiffSummary(List.of(localOnly("default:push")), List.of(),
-                    List.of(new CeilingChange(REMEDIATION_SITE, "fix_budget", new CallValue.IntValue(3), null)),
+                    List.of(new CeilingChange(REMEDIATION_SITE, "fix_budget", new CallValue.IntValue(3), null, null)),
                     List.of(new WaivedGate("ci_check:build", "W-2")), List.of());
 
             var json = HeaderJson.canonical(summary.toNode());
@@ -270,7 +270,7 @@ class DiffSummaryTest {
         @DisplayName("an argument the previous version did not bind is written with a null previous value")
         void absentPrevious() {
             var summary = new DiffSummary(List.of(), List.of(),
-                    List.of(new CeilingChange(REMEDIATION_SITE, "fix_budget", null, new CallValue.IntValue(4))),
+                    List.of(new CeilingChange(REMEDIATION_SITE, "fix_budget", null, new CallValue.IntValue(4), null)),
                     List.of(), List.of());
 
             var json = HeaderJson.canonical(summary.toNode());
@@ -290,7 +290,7 @@ class DiffSummaryTest {
                     List.of(), List.of());
             var planUnit = new DiffSummary(List.of(), List.of(),
                     List.of(new CeilingChange("finalize.remediate", "fix_budget", new CallValue.IntValue(3),
-                            new CallValue.IntValue(4))),
+                            new CallValue.IntValue(4), null)),
                     List.of(), List.of());
 
             assertAll(
@@ -308,7 +308,7 @@ class DiffSummaryTest {
             var three = new CallValue.IntValue(3);
 
             var refused = assertThrows(IllegalArgumentException.class,
-                    () -> new CeilingChange(REMEDIATION_SITE, "fix_budget", three, three),
+                    () -> new CeilingChange(REMEDIATION_SITE, "fix_budget", three, three, null),
                     "a ceiling that changes nothing is refused");
 
             assertTrue(refused.getMessage().contains("fix_budget"), "the refusal names the fix_budget argument");
@@ -331,7 +331,7 @@ class DiffSummaryTest {
         @DisplayName("a ceiling that binds the argument in neither version is refused")
         void unboundOnBothSides() {
             var refused = assertThrows(IllegalArgumentException.class,
-                    () -> new CeilingChange(REMEDIATION_SITE, "fix_budget", null, null),
+                    () -> new CeilingChange(REMEDIATION_SITE, "fix_budget", null, null, null),
                     "a ceiling unbound on both sides is refused");
 
             assertTrue(refused.getMessage().contains("did not change"), "the refusal says the ceiling did not change");
