@@ -309,7 +309,7 @@ class ExplorerStoreTest {
                 () -> assertEquals(1, locks.transactions(), "one write opens one transaction"),
                 () -> assertTrue(locks.acquisitions().contains(ExplorerStore.file(base).lockKey()),
                         "the write takes the document's lock"),
-                () -> assertTrue(Boolean.TRUE.equals(locks.holdChecks().get(ExplorerStore.file(base).lockKey())),
+                () -> assertTrue(locks.holdChecks().getOrDefault(ExplorerStore.file(base).lockKey(), false),
                         "the write is made while the document lock is held"),
                 () -> assertTrue(locks.held().isEmpty(), "the lock is released after the write"));
     }
