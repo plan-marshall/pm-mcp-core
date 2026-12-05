@@ -56,6 +56,7 @@ bounded time, so a worker cannot make one `tool_result` line pay for an unbounde
 
 `FileChangeObserver.forWorker` builds the observation for a worker whose role is not `zero_tool` and whose working
 directory is a git work tree; the assembly supplies the check and the working directory.
+
 == Alternatives Considered
 
 * Observe only where `git_metadata` is enforced: it would leave every tree without a read-only mount unobserved, which

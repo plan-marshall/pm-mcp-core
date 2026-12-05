@@ -3801,10 +3801,9 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/EditChurnGuardSc
 whose harness line follows a result counts one write once, a retry after the write's report threw appends it once, a
 closed tail records its harness line and observes nothing, an ignored path and a call that writes nothing raise nothing),
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/SupervisionPassTest.java[SupervisionPassTest]
-(the pass registers the task hand-over and takes the observation's baseline before it reads the log),
-link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/SupervisionPassTest.java[SupervisionPassTest]
-(the scheduled pass pumping each gained line once, the `agent_started` signal ending the worker once, and the attempt's
-end appended with the reason the cause and the loss signal name),
+(the pass registers the task hand-over and takes the observation's baseline before it reads the log, the scheduled pass
+pumping each gained line once, the `agent_started` signal ending the worker once, and the attempt's end appended with
+the reason the cause and the loss signal name),
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/task/TaskProtocolReOfferTest.java[TaskProtocolReOfferTest]
 (the `agent_started` journal entry and the off-track signal entry),
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/web/ActivityServiceTest.java[ActivityServiceTest]

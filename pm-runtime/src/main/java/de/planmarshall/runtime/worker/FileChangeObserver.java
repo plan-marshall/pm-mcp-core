@@ -46,10 +46,10 @@ import de.planmarshall.core.role.RoleClass;
  * so the observation resumes instead of staying dead for the whole attempt.
  * <p>
  * A take is bounded in the work it does: it digests at most {@value #MAX_PATHS_PER_TAKE} paths within
- * {@value #MAX_TAKE_MILLIS} milliseconds; a path beyond either bound is still compared by presence (marked
- * {@link WorkTreeDigest#SKIPPED} instead of carrying a digest), so a large tree costs no unbounded walk and no path is
- * reported as vanished because the take stopped early. A path the runtime cannot read is marked
- * {@link WorkTreeDigest#UNREADABLE} and never throws out of a take.
+ * {@value #MAX_TAKE_MILLIS} milliseconds; a path beyond either bound is compared by presence only (marked
+ * {@link WorkTreeDigest#SKIPPED} instead of carrying a digest), so a large tree costs no unbounded walk, a creation or
+ * deletion is still observed, and a content change made while the path is over the cap is not — the cap's stated
+ * limit. A path the runtime cannot read is marked {@link WorkTreeDigest#UNREADABLE} and never throws out of a take.
  *
  * @since 0.1
  */
@@ -169,9 +169,15 @@ public final class FileChangeObserver {
         }
         // A path whose git status row disappeared may still be present with unchanged content (the change was
         // committed). Ask the worktree for its digest before it counts as a removal; a real deletion digests empty.
-        // These digests share the take's budget, so a tree that lists and then removes many paths cannot exceed it.
+        // These digests share the take's budget: a path whose digest the budget skips stays absent from the take, so its
+        // deletion still reads as a presence change.
         for (var path : previous.keySet()) {
-            current.computeIfAbsent(path, removed -> budget.digest(status, removed));
+            if (!current.containsKey(path)) {
+                var digest = budget.digest(status, path);
+                if (!isSkipped(digest)) {
+                    current.put(path, digest);
+                }
+            }
         }
         var changed = new TreeSet<String>();
         var paths = new TreeSet<>(previous.keySet());
@@ -179,9 +185,12 @@ public final class FileChangeObserver {
         for (var path : paths) {
             var before = previous.get(path);
             var after = current.get(path);
-            // A path either take did not digest is compared by presence only: the cap's marker is no value, so it must
-            // not read as a change when it appears beside a digest.
             if (isSkipped(before) || isSkipped(after)) {
+                // One side did not digest the path: only its presence is compared. A content change made while a path
+                // is over the take's cap is not observed, which the class documents as the cap's limit.
+                if ((before == null) != (after == null)) {
+                    changed.add(path);
+                }
                 continue;
             }
             if (!Objects.equals(before, after)) {
@@ -249,8 +258,9 @@ public final class FileChangeObserver {
 
     /**
      * The digest budget of one take: at most {@value #MAX_PATHS_PER_TAKE} paths within {@value #MAX_TAKE_MILLIS}
-     * milliseconds. A path beyond the budget is compared by presence only, never dropped, so a large tree costs no
-     * unbounded walk and no path is reported as vanished because the take stopped early.
+     * milliseconds. A path beyond the budget carries the skipped marker instead of a digest and is compared by presence
+     * only, so a large tree costs no unbounded walk; a content change of such a path is not observed while the tree is
+     * over the cap.
      */
     private static final class Budget {
 

@@ -366,6 +366,7 @@ public final class SupervisionPass {
                 calls.forget(generationId);
             } finally {
                 finished.remove(generationId);
+                beginFailed.remove(generationId);
                 active.remove(generationId);
             }
         }

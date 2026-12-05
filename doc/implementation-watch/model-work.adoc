@@ -926,7 +926,8 @@ Guard:: (file, rule_or_test) pairs:
   not continue the count.
 * `EditChurnGuardScenarioTest` — eight shell writes with no harness line raise `edit_churn`; a harness line of the same
   path dedups the runtime entry; an ignored path and a no-write attempt raise nothing; a batched read whose harness line
-  follows an earlier `tool_result` counts one write once; a closed tail records its harness line and observes nothing.
+  follows an earlier `tool_result` counts one write once; a retry after the report of the observed write threw appends
+  the write once; a closed tail records its harness line and observes nothing.
 * `FileChangeObserverTest` — the hand-over takes the baseline before the first line (and at a warm worker's switch);
   a failed first take resumes at the next good take; an absolute harness path dedups the relative porcelain path; a
   retry returns only the unwritten paths; a real repository with a configured clean filter leaves its canary absent; a
@@ -935,7 +936,6 @@ Guard:: (file, rule_or_test) pairs:
   own driver is ignored while the control runs it; the bound, `destroyForcibly`, the output cap, the
   truncated-inventory refusal, the non-zero config exit and the allowlisted environment are each asserted;
   `PM_RUNTIME-159` and `PM_RUNTIME-160` are asserted.
-* `EditChurnGuardScenarioTest` — …; a retry after the report of the observed write threw appends the write once.
 * `SupervisionPassTest` — the pass registers the hand-over and takes the baseline before it reads the log.
 * `WorkerActivityPumpTest` — the close path keeps the closing attempt's served models readable; a retry with a different
   end appends its own.

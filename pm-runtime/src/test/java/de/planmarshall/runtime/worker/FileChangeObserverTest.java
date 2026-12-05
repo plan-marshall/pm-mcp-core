@@ -308,6 +308,34 @@ class FileChangeObserverTest {
     }
 
     @Test
+    @DisplayName("a path beyond the take's cap is observed when it appears or vanishes")
+    void cappedTakeComparesPresence() {
+        var porcelain = new ArrayList<String>();
+        for (var index = 0; index < FileChangeObserver.MAX_PATHS_PER_TAKE + 1; index++) {
+            porcelain.add(" M f" + index);
+        }
+        var lines = new AtomicReference<Optional<List<String>>>(Optional.of(List.copyOf(porcelain)));
+        WorkTreeStatus status = createNiceMock(WorkTreeStatus.class);
+        expect(status.porcelainLines()).andStubAnswer(lines::get);
+        expect(status.digest(anyString())).andStubReturn(Optional.of("one"));
+        replay(status);
+        var observer = new FileChangeObserver(status);
+        observer.beginAttempt();
+
+        porcelain.add(" M beyond");
+        lines.set(Optional.of(List.copyOf(porcelain)));
+        var created = observer.afterToolResult();
+        observer.committed();
+        porcelain.remove(" M beyond");
+        lines.set(Optional.of(List.copyOf(porcelain)));
+        var deleted = observer.afterToolResult();
+
+        assertAll(
+                () -> assertTrue(created.contains("beyond"), "a path beyond the cap is seen when it appears"),
+                () -> assertTrue(deleted.contains("beyond"), "a path beyond the cap is seen when it vanishes"));
+    }
+
+    @Test
     @DisplayName("a path that changes twice within one take is one entry")
     void oneEntryPerTake() {
         var path = Generators.letterStrings(1, 12).next() + ".java";
