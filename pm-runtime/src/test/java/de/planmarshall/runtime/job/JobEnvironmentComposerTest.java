@@ -23,6 +23,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -36,6 +37,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 
 import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.store.JobId;
+import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.core.store.ProjectEnrolment.ContainerEngine;
 
@@ -416,6 +418,40 @@ class JobEnvironmentComposerTest {
 
             assertEquals(executableDirectory.toString(), environment.get("PATH"),
                     "PATH is the executable alone");
+        }
+
+        @Test
+        @DisplayName("takes its locale from the captured login environment and no MCP variable")
+        void capturedRows() {
+            var executable = absolute().resolve(words().next());
+            var captured = new TreeMap<String, String>();
+            captured.put("LC_ALL", "de_DE.UTF-8");
+            captured.put("LANG", "de_DE.UTF-8");
+            captured.put("PM_MCP_JOB_TOKEN", "ignored");
+            captured.put("MCP_SERVER", "ignored");
+
+            var environment = composer().of(candidate(executable), new JobId(jobIds(JobId.Kind.PROBE).next()),
+                    captured);
+
+            assertAll(
+                    () -> assertEquals("de_DE.UTF-8", environment.get("LC_ALL"),
+                            "the captured locale row is passed"),
+                    () -> assertFalse(environment.keySet().stream().anyMatch(name -> name.contains("MCP")),
+                            "a probe carries no MCP variable"),
+                    () -> assertFalse(environment.containsKey("PM_MCP_JOB_TOKEN"),
+                            "a captured token row is not passed"));
+        }
+
+        private ProbeCandidate candidate(Path executable) {
+            return ProbeCandidate.builder()
+                    .kind(ProbeCandidate.Kind.LOGIN)
+                    .executable(new ProbeCandidate.DigestedFile(executable, "0".repeat(64)))
+                    .arguments(List.of())
+                    .successExitCodes(Set.of(0))
+                    .scope(new JobRecord.Scope(
+                            JobRecord.Scope.Type.MACHINE, null))
+                    .workingDirectory(new ProbeCandidate.JobPrivate())
+                    .build();
         }
     }
 

@@ -43,14 +43,17 @@ import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.core.store.ProjectEnrolment.ContainerEngine;
+import de.planmarshall.runtime.log.RuntimeLogMessages;
 
 /**
  * The composition of a job's confinement (PM-SEC-5): the write set of every kind but a worker and a probe holds the
- * project root, the enrolled caches, the temporary directory and the device nodes; a worker's project writes follow its role class
- * (a writer's plan worktree and {@code .marshall/local/temp/}, nothing of the project for a read-only or zero-tool
- * worker), and a worker leaves out a system temporary directory that equals or contains the project root; the runtime
- * base directory is denied and appears in the write set only as the project's daemon store or a worker's data
- * directory; the session bus and, without the opt-in, the container engine's sockets are denied.
+ * project root, the enrolled caches, the temporary directory and the device nodes; a worker's project writes follow its
+ * role class (a writer's plan worktree and {@code .marshall/local/temp/}, nothing of the project for a read-only or
+ * zero-tool worker), and a worker leaves out a system temporary directory that equals or contains the project root; the
+ * runtime base directory is never writable, never a worker's read path apart from its job-private directory, and
+ * appears in the write set only as the project's daemon store or a worker's or a probe's data directory; a worker's
+ * read set is the listed one, whose socket list carries its runtime socket; the session bus and, without the opt-in, the
+ * container engine's sockets are denied for the enumerated kinds and on no job's socket list.
  * <p>
  * Contract literals that stay: the host directories {@code /tmp} and {@code /dev}, the well-known Docker sockets, the
  * layout of the runtime base ({@code projects}, {@code daemons}, {@code run/jobs}, {@code data},
@@ -198,29 +201,19 @@ class JobConfinementComposerTest {
                     () -> assertTrue(confinement.writePaths().contains(data), "the data directory is writable"));
         }
 
-        /**
-         * The runner calls {@code forProbe} with empty toolchain caches and empty harness profile paths: a script probe
-         * runs with its checkout root alone and a harness probe with its data directory alone. Supplying the rest of the
-         * specification's set later is a decision; this cell pins the composer's empty lists that the runner passes today.
-         */
         @Test
-        @DisplayName("the runner's probe lists are empty: a checkout root or a data directory and nothing more")
-        void probeListsAreEmptyAsTheRunnerPassesThem() {
+        @DisplayName("a probe's toolchain cache at or under the base is refused")
+        void probeCacheUnderBaseRefused() {
             var job = new JobId(jobIds(JobId.Kind.PROBE).next());
-            var data = base.resolve("run/jobs").resolve(job.value()).resolve("data");
+            var probeCache = base.resolve(words().next());
 
-            var script = composer().forProbe(job, project, List.of(), false, List.of());
-            var harness = composer().forProbe(job, null, List.of(), true, List.of());
+            var confinement = composer().forProbe(job, project, List.of(probeCache), false, List.of());
 
             assertAll(
-                    () -> assertTrue(script.writePaths().containsAll(List.of(TMP, DEV, project)),
-                            "a script probe writes its root and no cache"),
-                    () -> assertEquals(3, script.writePaths().size(),
-                            "the runner supplies no toolchain cache to a script probe"),
-                    () -> assertTrue(harness.writePaths().containsAll(List.of(TMP, DEV, data)),
-                            "a harness probe writes its data and no profile path"),
-                    () -> assertEquals(3, harness.writePaths().size(),
-                            "the runner supplies no harness profile path to a probe"));
+                    () -> assertFalse(confinement.writePaths().contains(probeCache),
+                            "the cache under the base is not writable"),
+                    () -> LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
+                            RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED.resolveIdentifierString()));
         }
 
         @Test
@@ -315,8 +308,10 @@ class JobConfinementComposerTest {
                     () -> assertTrue(confinement.writePaths().contains(DEV), "the device nodes are writable"),
                     () -> assertTrue(confinement.readPaths().contains(jobPrivate),
                             "the job-private directory is readable"),
-                    () -> assertTrue(confinement.readPaths().contains(base.resolve("run/runtime.sock")),
-                            "the runtime socket is readable"));
+                    () -> assertTrue(confinement.socketPaths().contains(base.resolve("run/runtime.sock")),
+                            "the runtime socket is on the socket list"),
+                    () -> assertFalse(confinement.readPaths().contains(base.resolve("run/runtime.sock")),
+                            "the runtime socket is no read path"));
         }
 
         @Test
@@ -594,7 +589,7 @@ class JobConfinementComposerTest {
         @DisplayName("a project root that does not exist below a link into the temp keeps the temp out")
         void absentRootBelowALinkIsUnderTheSystemTemp() throws Exception {
             var job = new JobId(jobIds(JobId.Kind.LLM).next());
-            var realTemp = Files.createDirectories(base.resolve(words().next()));
+            var realTemp = Files.createDirectories(systemTemp.resolve(words().next()));
             var tempLink = Files.createSymbolicLink(project.resolve(words().next()), realTemp);
             var absentRoot = tempLink.resolve(words().next());
             var enrolment = ConfinementFixture.enrolment(absentRoot, null, List.of(), Map.of(), List.of());
@@ -800,6 +795,252 @@ class JobConfinementComposerTest {
     }
 
     @Nested
+    @DisplayName("the listed read set of a worker")
+    class ListedReadSet {
+
+        @Test
+        @DisplayName("a worker is listed: it has no denied path and names its read paths")
+        void workerIsListed() {
+            var job = new JobId(jobIds(JobId.Kind.LLM).next());
+            var home = absolute();
+
+            var confinement = composer().forJob(enrolment(null, Map.of()), job,
+                    WorkerReadSet.builder().home(home).build(), List.of(), RoleClass.WRITER, planWorktree(), false);
+
+            var jobPrivate = base.resolve("run/jobs").resolve(job.value());
+            assertAll(
+                    () -> assertTrue(confinement.listedReadSet(), "the worker's read set is the listed one"),
+                    () -> assertEquals(List.of(), confinement.deniedPaths(), "a listed read set denies nothing"),
+                    () -> assertTrue(confinement.launcherArguments().contains("--listed-read"),
+                            "the launcher argument names the listed mode"),
+                    () -> assertTrue(confinement.readPaths().contains(jobPrivate),
+                            "the job-private directory is a read path"),
+                    () -> assertTrue(confinement.readPaths().contains(project),
+                            "the project root is the worker's to read"),
+                    () -> assertTrue(confinement.socketPaths().contains(base.resolve("run/runtime.sock")),
+                            "the runtime socket is on the socket list"));
+        }
+
+        @Test
+        @DisplayName("a harness writable path that links into a credential location is refused")
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        void writablePathLinkedIntoCredentialLocationRefused() throws Exception {
+            var job = new JobId(jobIds(JobId.Kind.LLM).next());
+            var ssh = Files.createDirectories(project.resolve(".ssh"));
+            var link = Files.createSymbolicLink(project.resolve("cache-" + words().next()), ssh);
+
+            var confinement = composer().forJob(enrolment(null, Map.of()), job,
+                    WorkerReadSet.builder().home(project).build(), List.of(link), RoleClass.WRITER,
+                    planWorktree(), false);
+
+            assertAll(
+                    () -> assertFalse(confinement.writePaths().contains(link),
+                            "the linked writable path is not in the write set"),
+                    () -> LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
+                            RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED.resolveIdentifierString()));
+        }
+
+        @Test
+        @DisplayName("a worker never reads the home, a build job still writes the toolchain cache")
+        void gradleCacheIsAWorkerNoReadAndABuildWrite() {
+            var worker = new JobId(jobIds(JobId.Kind.LLM).next());
+            var build = new JobId(jobIds(JobId.Kind.BUILD).next());
+            var home = absolute();
+            var gradle = home.resolve(".gradle");
+            var enrolment = ConfinementFixture.enrolment(project, null, List.of(gradle.toString()), Map.of(),
+                    List.of());
+
+            var workerConfinement = workerComposer().forJob(enrolment, worker,
+                    WorkerReadSet.builder().home(home).profileReadablePaths(List.of(gradle)).build(), List.of(),
+                    RoleClass.WRITER, planWorktree(), false);
+            var buildConfinement = composer().forJob(enrolment, build, List.of(), null, null, false);
+
+            assertAll(
+                    () -> assertFalse(workerConfinement.readPaths().contains(gradle),
+                            "the gradle cache is no read path of a worker"),
+                    () -> assertFalse(workerConfinement.readPaths().contains(home),
+                            "the home is no read path of a worker"),
+                    () -> assertTrue(buildConfinement.writePaths().contains(gradle),
+                            "a build job writes the enrolled toolchain cache"),
+                    () -> LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
+                            RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED.resolveIdentifierString()));
+        }
+
+        @Test
+        @DisplayName("a grant that equals, contains or lies inside the base is never a read path")
+        void baseIsNeverGranted() throws Exception {
+            var job = new JobId(jobIds(JobId.Kind.LLM).next());
+            var home = absolute();
+            var insideBase = Files.createDirectories(base.resolve(words().next()));
+            var executable = Files.createFile(insideBase.resolve(words().next()));
+
+            var confinement = workerComposer().forJob(enrolment(null, Map.of()), job,
+                    WorkerReadSet.builder().home(home).executables(List.of(executable))
+                            .crossProjectGrants(List.of(base, base.getParent())).build(), List.of(),
+                    RoleClass.WRITER, planWorktree(), false);
+
+            var jobPrivate = base.resolve("run/jobs").resolve(job.value());
+            assertAll(
+                    () -> assertTrue(confinement.readPaths().stream()
+                                    .filter(path -> under(base, path) || under(path, base))
+                                    .allMatch(jobPrivate::equals),
+                            "only the job-private directory lies inside the base"),
+                    () -> assertFalse(confinement.readPaths().contains(base),
+                            "a grant equal to the base is dropped"),
+                    () -> assertFalse(confinement.readPaths().contains(base.getParent()),
+                            "a grant that contains the base is dropped"),
+                    () -> LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
+                            RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED.resolveIdentifierString()));
+        }
+
+        @Test
+        @DisplayName("a build job keeps the enumerated read set and denies the base")
+        void buildJobStaysEnumerated() {
+            var job = new JobId(jobIds(JobId.Kind.BUILD).next());
+
+            var confinement = composer().forJob(enrolment(null, Map.of()), job, List.of(), null, null, false);
+
+            assertAll(
+                    () -> assertFalse(confinement.listedReadSet(), "a build job's read set is enumerated"),
+                    () -> assertTrue(confinement.deniedPaths().contains(base), "the runtime base is denied"),
+                    () -> assertFalse(confinement.launcherArguments().contains("--listed-read"),
+                            "a build job passes no listed mode"));
+        }
+    }
+
+    @Nested
+    @DisplayName("the socket list")
+    class SocketList {
+
+        @Test
+        @DisplayName("a worker lists its runtime socket and never the session bus")
+        void workerListsRuntimeSocket() {
+            var job = new JobId(jobIds(JobId.Kind.LLM).next());
+
+            var confinement = composer().forJob(enrolment(null, Map.of()), job, List.of(), RoleClass.WRITER,
+                    planWorktree(), false);
+
+            assertAll(
+                    () -> assertTrue(confinement.socketPaths().contains(base.resolve("run/runtime.sock")),
+                            "the runtime socket is on the worker's list"),
+                    () -> assertFalse(confinement.socketPaths().contains(bus),
+                            "the session bus is on no worker's list"));
+        }
+
+        @Test
+        @DisplayName("a git job lists its SSH agent socket only where the job receives it")
+        void gitListsSshAgentWhereItReceivesIt() {
+            var job = new JobId(jobIds(JobId.Kind.GIT).next());
+            var ssh = absolute();
+
+            var without = composer().forJob(enrolment(null, Map.of()), job, List.of(), null, null, false);
+            var with = composer().forJob(
+                    enrolment(null, Map.of("SSH_AUTH_SOCK", ssh.toString())), job, List.of(), null, null, false);
+
+            assertAll(
+                    () -> assertFalse(without.socketPaths().contains(ssh),
+                            "without the variable the socket is not listed"),
+                    () -> assertTrue(without.socketPaths().isEmpty(),
+                            "a git job without an agent has no socket entry"),
+                    () -> assertTrue(with.socketPaths().contains(ssh), "the received SSH agent socket is listed"));
+        }
+
+        @Test
+        @DisplayName("a captured SSH_AUTH_SOCK that names the session bus is on no socket list")
+        void sshSocketAtTheBusIsNotListed() {
+            var job = new JobId(jobIds(JobId.Kind.GIT).next());
+
+            var confinement = composer().forJob(
+                    enrolment(null, Map.of("SSH_AUTH_SOCK", bus.toString())), job, List.of(), null, null, false);
+
+            assertFalse(confinement.socketPaths().contains(bus), "the session bus is never on a socket list");
+        }
+
+        @Test
+        @DisplayName("a git job lists the GPG agent socket of the default home where the login names an agent")
+        void gitListsDefaultGpgAgentSockets() {
+            var job = new JobId(jobIds(JobId.Kind.GIT).next());
+
+            var confinement = composer().forJob(enrolment(null, Map.of("GPG_TTY", "/dev/pts/0")), job, List.of(),
+                    null, null, false);
+
+            var gnupg = Path.of(System.getProperty("user.home"), ".gnupg");
+            assertAll(
+                    () -> assertTrue(confinement.socketPaths().contains(gnupg.resolve("S.gpg-agent")),
+                            "the default GPG agent socket is listed"),
+                    () -> assertTrue(confinement.socketPaths().contains(gnupg.resolve("S.gpg-agent.extra")),
+                            "the default GPG extra agent socket is listed"));
+        }
+
+        @Test
+        @DisplayName("a git job lists no session bus and the GPG agent below a captured GNUPGHOME")
+        void gitListsGpgAgentOfTheCapture() {
+            var job = new JobId(jobIds(JobId.Kind.GIT).next());
+            var gnupg = absolute();
+
+            var confinement = composer().forJob(
+                    enrolment(null, Map.of("GNUPGHOME", gnupg.toString())), job, List.of(), null, null, false);
+
+            assertAll(
+                    () -> assertTrue(confinement.socketPaths().contains(gnupg.resolve("S.gpg-agent")),
+                            "the GPG agent socket is listed"),
+                    () -> assertFalse(confinement.socketPaths().contains(bus), "the session bus is not listed"));
+        }
+
+        @Test
+        @DisplayName("a build job lists the engine sockets only with the opt-in")
+        void buildListsEngineSocketsOnlyWithTheOptIn() {
+            var job = new JobId(jobIds(JobId.Kind.BUILD).next());
+
+            var without = composer().forJob(enrolment(null, Map.of()), job, List.of(), null, null, false);
+            var with = composer().forJob(enrolment(ContainerEngine.DOCKER, Map.of()), job, List.of(), null, null,
+                    false);
+
+            assertAll(
+                    () -> assertFalse(without.socketPaths().contains(Path.of("/var/run/docker.sock")),
+                            "without the opt-in no engine socket is listed"),
+                    () -> assertTrue(with.socketPaths().contains(Path.of("/var/run/docker.sock")),
+                            "with the opt-in the engine socket is listed"));
+        }
+
+        @Test
+        @DisplayName("a project_script job lists no engine socket, even with the opt-in")
+        void projectScriptListsNoEngineSocket() {
+            var job = new JobId(jobIds(JobId.Kind.PROJECT_SCRIPT).next());
+
+            var confinement = composer().forJob(enrolment(ContainerEngine.DOCKER, Map.of()), job, List.of(), null,
+                    null, false);
+
+            assertFalse(confinement.socketPaths().contains(Path.of("/var/run/docker.sock")),
+                    "the engine socket is a build job's alone");
+        }
+
+        @Test
+        @DisplayName("a daemon-store job lists the sockets below its store")
+        void daemonStoreSocketsListed() {
+            var job = new JobId(jobIds(JobId.Kind.BUILD).next());
+            var enrolment = enrolment(null, Map.of());
+            var store = BuildDaemonStore.path(base, enrolment.projectId(), List.of(project, cache, TMP, DEV));
+
+            var confinement = composer().forJob(enrolment, job, List.of(), null, null, false);
+
+            assertTrue(confinement.socketPaths().contains(store), "the daemon store is on the socket list");
+        }
+
+        @ParameterizedTest(name = "a {0} job lists no session bus")
+        @EnumSource(value = JobId.Kind.class, names = {"BUILD", "PROJECT_SCRIPT", "GIT", "CI", "LLM"})
+        @DisplayName("the session bus is on no job's socket list")
+        void busNeverListed(JobId.Kind kind) {
+            var job = new JobId(jobIds(kind).next());
+
+            var confinement = composer().forJob(enrolment(null, Map.of("SSH_AUTH_SOCK", absolute().toString())), job,
+                    List.of(), kind == JobId.Kind.LLM ? RoleClass.WRITER : null, null, false);
+
+            assertFalse(confinement.socketPaths().contains(bus), "the session bus is on no job's socket list");
+        }
+    }
+
+    @Nested
     @DisplayName("the container engine")
     class Container {
 
@@ -892,9 +1133,78 @@ class JobConfinementComposerTest {
                     List.of());
             var confinementComposer = composer();
 
-            assertThrows(IllegalArgumentException.class,
+            var refusal = assertThrows(IllegalArgumentException.class,
                     () -> confinementComposer.forJob(enrolment, job, List.of(), null, null, false),
                     "a write path linked to the base is refused");
+
+            assertAll(
+                    () -> assertTrue(refusal.getMessage().contains(link.toString()),
+                            "the refusal names the entry"),
+                    () -> assertTrue(refusal.getMessage().contains(base.toString()),
+                            "the refusal names the protected tree"),
+                    () -> assertTrue(refusal.getMessage().contains("protected runtime tree"),
+                            "the refusal names the kind of the tree"));
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("a write path that is a dangling link into the base is refused")
+        void danglingLinkIntoBaseRefused() throws Exception {
+            var job = new JobId(jobIds(JobId.Kind.BUILD).next());
+            var dangling = Files.createSymbolicLink(project.resolve(words().next()),
+                    base.resolve(words().next()));
+            var enrolment = ConfinementFixture.enrolment(project, null, List.of(dangling.toString()), Map.of(),
+                    List.of());
+            var confinementComposer = composer();
+
+            var refusal = assertThrows(IllegalArgumentException.class,
+                    () -> confinementComposer.forJob(enrolment, job, List.of(), null, null, false),
+                    "a dangling link into the base is refused");
+
+            assertTrue(refusal.getMessage().contains(dangling.toString()),
+                    "the refusal names the dangling entry");
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("a project root that is a link to the base, into it or to its ancestor is refused")
+        void linkedProjectRootRefused() throws Exception {
+            var job = new JobId(jobIds(JobId.Kind.BUILD).next());
+            var inside = Files.createDirectories(base.resolve(words().next()));
+            var toBase = Files.createSymbolicLink(project.resolve("to-base-" + words().next()), base);
+            var intoBase = Files.createSymbolicLink(project.resolve("into-base-" + words().next()), inside);
+            var toAncestor = Files.createSymbolicLink(project.resolve("ancestor-" + words().next()), base.getParent());
+            var confinementComposer = composer();
+
+            for (var link : List.of(toBase, intoBase, toAncestor)) {
+                var enrolment = ConfinementFixture.enrolment(link, null, List.of(), Map.of(), List.of());
+                assertThrows(IllegalArgumentException.class,
+                        () -> confinementComposer.forJob(enrolment, job, List.of(), null, null, false),
+                        "a linked project root is refused");
+            }
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("a write path through an absent container keeps its missing names in order")
+        void absentContainerKeepsTheMissingNameOrder() throws Exception {
+            var job = new JobId(jobIds(JobId.Kind.LLM).next());
+            var real = Files.createDirectories(systemTemp.resolve(words().next()));
+            var absent = words().next();
+            var container = real.resolve(absent);
+            var link = Files.createSymbolicLink(project.resolve("link-" + words().next()), real);
+            var contained = link.resolve(absent).resolve(words().next());
+            var enrolment = ConfinementFixture.enrolment(container, null,
+                    List.of(cache.toString(), contained.toString()), Map.of(), List.of());
+
+            var confinement = new JobConfinementComposer(base, workerTemp, DEV, bus)
+                    .forJob(enrolment, job, List.of(), RoleClass.READ_ONLY, null, false);
+
+            assertAll(
+                    () -> assertFalse(confinement.writePaths().contains(contained),
+                            "the entry below the absent container is dropped"),
+                    () -> assertTrue(confinement.writePaths().contains(cache),
+                            "the unrelated outside-root entry is kept"));
         }
 
         @Test
@@ -905,9 +1215,15 @@ class JobConfinementComposerTest {
             var enrolment = ConfinementFixture.enrolment(containingRoot, null, List.of(), Map.of(), List.of());
             var confinementComposer = composer();
 
-            assertThrows(IllegalArgumentException.class,
+            var refusal = assertThrows(IllegalArgumentException.class,
                     () -> confinementComposer.forJob(enrolment, job, List.of(), null, null, false),
                     "a root containing the base is refused");
+
+            assertAll(
+                    () -> assertTrue(refusal.getMessage().contains(base.toString()),
+                            "the refusal names the base"),
+                    () -> assertTrue(refusal.getMessage().contains(containingRoot.toString()),
+                            "the refusal names the root"));
         }
     }
 }

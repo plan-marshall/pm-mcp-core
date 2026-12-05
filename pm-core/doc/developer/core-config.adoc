@@ -150,6 +150,11 @@ name `<owner>/<name>`. A remote without owner and name, and a name no valid id c
 run and by the runtime that serves the links, so the names exist once. `workflow.setup`'s `SetupRunDerivation` decides
 which run a call records.
 
+`OnboardingAspect`:: The closed list of the machine onboarding's seven aspects — `language`, `harness`, `catalogue`,
+`roles`, `store`, `providers` and `defaults` — the key of its `onboard.*` links and of its result's items, in the order
+the onboarding takes them. `next()` answers the aspect after one, empty for the last, so the unit routes the chain from
+the one list, and `of(wireName)` resolves a `reconfigure:<aspect>` link.
+
 `ProjectValueProposal`:: One value of a project over the machine's
 (link:../../../doc/specification/store-schemas/08-project-configuration-local.adoc#project-levels[Store Schemas § Project
 Values over Machine Values]): the machine's value is the proposal, accepting it records nothing, and a changed value is

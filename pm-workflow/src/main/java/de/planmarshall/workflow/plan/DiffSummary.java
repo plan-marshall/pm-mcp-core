@@ -184,8 +184,8 @@ List<CeilingChange> ceilingsChanged, List<WaivedGate> gatesWaived, List<WaivedGa
             Objects.requireNonNull(callSite, "callSite");
             Objects.requireNonNull(argument, "argument");
             if (Objects.equals(previous, value)) {
-                throw new IllegalArgumentException("the argument '%s' of '%s' did not change".formatted(argument,
-                        callSite));
+                throw new IllegalArgumentException("the argument '%s' of '%s'%s did not change".formatted(argument,
+                        callSite, inUnit == null ? "" : " in unit '" + inUnit + "'"));
             }
         }
 

@@ -103,6 +103,7 @@ public class ProfileValidator {
     private static final String NAME_EVENTS = "events";
     private static final String NAME_ENDPOINTS = "endpoints";
     private static final String NAME_WRITABLE_PATHS = "writable_paths";
+    private static final String NAME_READABLE_PATHS = "readable_paths";
     private static final String NAME_DATA_HOME = "data_home";
     private static final String NAME_TOOL_RESULT_LIMIT_CHARS = "tool_result_limit_chars";
     private static final String NAME_RESOURCE_TOOLS = "resource_tools";
@@ -245,6 +246,13 @@ public class ProfileValidator {
     /** The optional members of the headless block; package-private so the schema parity test compares against it. */
     static final Set<String> HEADLESS_OPTIONAL = Set.of(NAME_MODEL_EFFORTS, NAME_CONTEXT_BUDGET_TOKENS,
             NAME_LONG_CONTEXT_THRESHOLDS);
+
+    /**
+     * The member the schema file requires and the validator accepts but does not require: the five shipped documents of
+     * {@code pm-api} cannot carry {@code readable_paths} until that repository ships it (the deviation is pinned by
+     * {@code HarnessProfileSchemaParityTest}).
+     */
+    static final Set<String> HEADLESS_OPTIONAL_UNTIL_API_SHIPS = Set.of(NAME_READABLE_PATHS);
 
     private static final Set<String> CAPABILITIES = Set.of(NAME_RESULT_SCHEMA, NAME_EPHEMERAL, "usage_fields", "cost_field",
             "exit_reliable", "project_settings_control", "extension_isolation");
@@ -606,6 +614,7 @@ public class ProfileValidator {
             }
             var headlessMembers = new HashSet<>(HEADLESS);
             headlessMembers.addAll(HEADLESS_OPTIONAL);
+            headlessMembers.addAll(HEADLESS_OPTIONAL_UNTIL_API_SHIPS);
             object(headless, pointer, NAME_HEADLESS, HEADLESS, headlessMembers);
             var executable = text(required(headless, pointer, NAME_EXECUTABLE), pointer + PTR_EXECUTABLE, NAME_EXECUTABLE, 64);
             if (!EXECUTABLE.matcher(executable).matches()) {
@@ -642,6 +651,8 @@ public class ProfileValidator {
             events(required(headless, pointer, NAME_EVENTS), pointer + "/events");
             endpoints(required(headless, pointer, NAME_ENDPOINTS), pointer + "/endpoints");
             writablePaths(required(headless, pointer, NAME_WRITABLE_PATHS), pointer + "/writable_paths");
+            optional(headless, NAME_READABLE_PATHS)
+                    .ifPresent(paths -> readablePaths(paths, pointer + "/readable_paths"));
             dataHome(required(headless, pointer, NAME_DATA_HOME), pointer + "/data_home");
             @Nullable JsonNode limit = optional(headless, NAME_TOOL_RESULT_LIMIT_CHARS).orElse(null);
             if (limit != null && !limit.isNull()) {
@@ -1096,20 +1107,44 @@ public class ProfileValidator {
         }
 
         private void writablePaths(JsonNode paths, String pointer) {
-            var elements = list(paths, pointer, NAME_WRITABLE_PATHS, 0, 64);
+            homeRelativePaths(paths, pointer, NAME_WRITABLE_PATHS, true);
+        }
+
+        /**
+         * The readable paths of a harness ({@code headless.readable_paths}): home-relative entries below the home, which
+         * the worker read set grants in addition to the harness installation, its managed files and the system
+         * locations. A path that is, contains or lies inside a credential location is refused.
+         */
+        private void readablePaths(JsonNode paths, String pointer) {
+            homeRelativePaths(paths, pointer, NAME_READABLE_PATHS, false);
+        }
+
+        private void homeRelativePaths(JsonNode paths, String pointer, String name, boolean writable) {
+            var elements = list(paths, pointer, name, 0, 64);
             for (var index = 0; index < elements.size(); index++) {
-                var path = text(elements.get(index), pointer + '/' + index, "writable_paths[" + index + "]", 256);
-                if (!HOME_PATH.matcher(path).matches()) {
-                    throw invalid(pointer + "/" + index, "not a home-relative path: '%s'".formatted(path));
-                }
-                noTraversal(path, pointer + "/" + index, NAME_WRITABLE_PATHS);
-                if (rules.harnessHomes().contains(path)) {
-                    throw invalid(pointer + "/" + index,
-                            "a harness home is never a writable path as a whole: '%s'".formatted(path));
-                }
+                var entryPointer = pointer + "/" + index;
+                homeRelativePath(text(elements.get(index), entryPointer, name + "[" + index + "]", 256), entryPointer,
+                        name, writable);
+            }
+        }
+
+        private void homeRelativePath(String path, String pointer, String name, boolean writable) {
+            if (!HOME_PATH.matcher(path).matches()) {
+                throw invalid(pointer, "not a home-relative path: '%s'".formatted(path));
+            }
+            noTraversal(path, pointer, name);
+            if (CredentialLocations.refusesHomeRelative(path)) {
+                throw invalid(pointer,
+                        "the %s entry '%s' is the home or a credential location, which is never granted".formatted(name,
+                                path));
+            }
+            if (writable && rules.harnessHomes().contains(path)) {
+                throw invalid(pointer, "a harness home is never a writable path as a whole: '%s'".formatted(path));
+            }
+            if (writable) {
                 for (var managed : rules.managedBundlePaths()) {
                     if (covers(path, managed)) {
-                        throw invalid(pointer + "/" + index,
+                        throw invalid(pointer,
                                 "the writable path '%s' covers the managed file '%s'".formatted(path, managed));
                     }
                 }

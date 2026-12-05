@@ -34,6 +34,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.SortedMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
@@ -427,6 +428,18 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         Map<String, String> of(VerifiedJob job, JobId jobId);
 
         /**
+         * The environment of a job whose request has a hook flag.
+         *
+         * @param job                the verified job
+         * @param jobId              the id of the job
+         * @param runRepositoryHooks whether the job runs the repository's hooks
+         * @return the complete environment of the job
+         */
+        default Map<String, String> of(VerifiedJob job, JobId jobId, boolean runRepositoryHooks) {
+            return of(job, jobId);
+        }
+
+        /**
          * The environment of a worker, whose rows the launch composes rather than a verified job.
          *
          * @param enrolment          the verified enrolment of the project
@@ -461,6 +474,18 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
          * @return the complete environment of the probe
          */
         Map<String, String> of(ProbeCandidate candidate, JobId jobId);
+
+        /**
+         * The environment of a probe whose start carried the captured login environment of the machine.
+         *
+         * @param candidate the candidate record of the verified probe
+         * @param jobId     the id of the probe job
+         * @param captured  the enrolment rows the terminal client captured and sent
+         * @return the complete environment of the probe
+         */
+        default Map<String, String> of(ProbeCandidate candidate, JobId jobId, SortedMap<String, String> captured) {
+            return of(candidate, jobId);
+        }
     }
 
     /**
@@ -615,6 +640,16 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             jobTokens.register(jobId.value(), launch.jobTokenSha256());
         }
         @Nullable String token = launch.jobToken().isEmpty() ? null : launch.jobToken();
+        var executables = new ArrayList<Path>();
+        addAbsolute(executables, launch.argv().getFirst());
+        for (var tool : request.enrolment().hostTools()) {
+            addAbsolute(executables, tool.executablePath());
+            if (tool.interpreter() != null) {
+                request.enrolment().hostTools().stream()
+                        .filter(candidate -> candidate.name().wireName().equals(tool.interpreter().wireName()))
+                        .forEach(interpreter -> addAbsolute(executables, interpreter.executablePath()));
+            }
+        }
         return run(job.get(), log -> Launch.builder()
                 .workingDirectory(launch.workingDirectory())
                 .argv(launch.argv())
@@ -622,8 +657,15 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                         null, request.egressProxy(), request.roleClass()))
                 .stdin(null)
                 .log(log)
-                .confinement(confinementComposer.forJob(request.enrolment(), jobId, request.writablePaths(),
-                        request.roleClass(), request.planWorktree(), false))
+                .confinement(confinementComposer.forJob(request.enrolment(), jobId,
+                        WorkerReadSet.builder()
+                                .home(Path.of(System.getProperty("user.home")))
+                                .executables(executables)
+                                .bundleManagedFiles(request.bundleManagedFiles())
+                                .profileReadablePaths(request.readablePaths())
+                                .crossProjectGrants(request.crossProjectGrants())
+                                .build(),
+                        request.writablePaths(), request.roleClass(), request.planWorktree(), false))
                 .build());
     }
 
@@ -654,6 +696,14 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         remember(settled);
         LOGGER.info(INFO.JOB_SETTLED, settled.jobId(), settled.fate().wireName(), settled.outcomeRow());
         return jobId;
+    }
+
+    /** Adds the path when it is absolute; a path that is not is left out rather than resolved against the CWD. */
+    private static void addAbsolute(List<Path> paths, String value) {
+        var path = Path.of(value);
+        if (path.isAbsolute()) {
+            paths.add(path);
+        }
     }
 
     private static JobId workerId(String generationId) {
@@ -762,12 +812,15 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         return run(job.get(), log -> Launch.builder()
                 .workingDirectory(verified.workingDirectory())
                 .argv(verified.argv())
-                .environment(probeEnvironment.of(candidate, first.jobId()))
+                .environment(request.capturedEnvironment().isEmpty()
+                        ? probeEnvironment.of(candidate, first.jobId())
+                        : probeEnvironment.of(candidate, first.jobId(), request.capturedEnvironment()))
                 .stdin(null)
                 .log(log)
-                // today's set: no toolchain caches and no harness profile paths (the composer's empty lists are pinned)
-                .confinement(confinementComposer.forProbe(first.jobId(), checkoutRoot, List.of(),
-                        candidate.kind() != ProbeCandidate.Kind.SCRIPT, List.of()))
+                .confinement(confinementComposer.forProbe(first.jobId(), checkoutRoot,
+                        candidate.kind() == ProbeCandidate.Kind.SCRIPT ? request.toolchainCaches() : List.of(),
+                        candidate.kind() != ProbeCandidate.Kind.SCRIPT,
+                        candidate.kind() == ProbeCandidate.Kind.SCRIPT ? List.of() : request.harnessWritablePaths()))
                 .build());
     }
 
@@ -1027,10 +1080,13 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             return new JobRunner.StartResult.Started(first.jobId());
         }
         var runningJob = job.get();
-        return run(runningJob, log -> Launch.of(verified, environment.of(verified, runningJob.latest.jobId()),
+        var hooks = request.request().runRepositoryHooks();
+        return run(runningJob, log -> Launch.of(verified,
+                hooks ? environment.of(verified, runningJob.latest.jobId(), true)
+                        : environment.of(verified, runningJob.latest.jobId()),
                 request.stdin(), log,
                 confinementComposer.forJob(verified.enrolment(), runningJob.latest.jobId(), List.of(), null, null,
-                        false)));
+                        hooks)));
     }
 
     /**

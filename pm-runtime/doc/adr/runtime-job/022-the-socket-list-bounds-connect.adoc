@@ -1,0 +1,71 @@
+= ADR runtime-job/022: The socket list bounds `connect(2)`, and a directory entry grants the sockets below it
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-04
+
+== Context
+
+A server of the user that listens on a pathname Unix socket acts outside every job's Landlock domain: a terminal
+multiplexer runs any command a client sends, the session bus reaches the Secret Service, and the container engine
+reaches every host path. The read set does not govern a `connect(2)`: up to Landlock ABI 8 the filesystem rules say
+nothing about it, and the write set of every job except a worker of a project under `/tmp` holds `/tmp`, where tmux keeps
+its socket. The Job Runtime Specification (Linux Filesystem Confinement, Unix sockets) therefore gives every job a socket
+list, which `pm-exec` grants from Landlock ABI 9 on and the macOS profile applies on every supported version. The
+composer had no socket list at all, and the daemon store's sockets are created by warm daemons after the job started, so
+they cannot be enumerated when the job is composed.
+
+== Decision
+
+`JobConfinement` carries `socketPaths` and renders them as `--socket` (the option name is this plan's provisional
+definition; `pm-mcp-clients` follows with its `exec-socket-list` row). A `--socket` argument names a socket, or a
+directory whose sockets below it the job may reach; the directory form is what lets a build job reach the sockets a
+daemon creates after the job started.
+
+`JobConfinementComposer` composes the list per kind: a worker's runtime socket `<base>/run/runtime.sock`; a `git` job's
+`SSH_AUTH_SOCK` where the captured environment names one, and the GPG agent sockets `S.gpg-agent` and
+`S.gpg-agent.extra` where that environment names a GPG agent (`GNUPGHOME`, `GPG_AGENT_INFO` or `GPG_TTY`), below the
+captured `GNUPGHOME` or the default `~/.gnupg`; the project's daemon store for a `build` or `project_script` job and
+for a `git` job that runs repository hooks; the container engine's sockets for a `build` job of a project whose
+enrolment opts in (the well-known paths, the rootless one below the session-bus directory, and the path of a captured
+`unix:` `DOCKER_HOST`). The user's session bus socket is on no list, and no job receives `DBUS_SESSION_BUS_ADDRESS` or
+`XDG_RUNTIME_DIR`.
+
+Two entries are residues, named so they are not mistaken for delivered: the socket over which `pm-exec` forwards a
+worker's egress proxy, because the specification names no path for it and the launcher creates it inside the job's own
+domain (a socket the job's domain created needs no rule); and a `git` job that signs with a GPG agent whose login names
+none of the three variables above, for which the composer has no fact that says a signature is due.
+
+== Alternatives Considered
+
+Enumerate the daemon store's sockets at job start:: Rejected. A warm daemon may create its socket after the job started,
+so the enumeration would grant a stale set; the directory entry is the one form that follows the store.
+
+List the engine sockets on every job:: Rejected. Reaching the container engine hands the job the authority of the
+Docker group; the specification makes it an enrolment opt-in, so without the opt-in the sockets stay out of the read set
+and off the list.
+
+Put the sockets into the read set instead:: Rejected. A read grant does not govern `connect(2)`; a socket that is
+readable is not thereby connectable, and a socket that is connectable need not be readable.
+
+== Consequences
+
+A job reaches only the sockets its kind names, and the session bus is on no list. The GPG agent sockets are listed where the
+login environment names a GPG agent: below a captured `GNUPGHOME`, otherwise below the default `~/.gnupg`; a repository
+that signs through an agent the login does not name at all is the residue above. JSON and other sockets the composer
+does not name stay reachable below Landlock ABI 8, which is the accepted residual risk of the specification, recorded
+with the job's `landlock_abi`. The enforcement is `pm-mcp-clients`' (`exec-socket-list`); the runtime composes the
+arguments.
+
+== Source
+
+Work package link:../../../../doc/plans/job-confinement-and-environment.adoc[`job-confinement-and-environment`], plan
+PLAN-V2-146 (Deliverable 3);
+link:../../../../doc/specification/job-runtime/02-confinement-and-environment.adoc#pathname-sockets[Job Runtime § Linux Filesystem Confinement (Unix sockets)];
+link:../../../../doc/specification/job-runtime/02-confinement-and-environment.adoc#session-bus[Job Runtime § Session Bus];
+link:../../../../doc/specification/job-runtime/02-confinement-and-environment.adoc#container-engine[Job Runtime § Container Engine].

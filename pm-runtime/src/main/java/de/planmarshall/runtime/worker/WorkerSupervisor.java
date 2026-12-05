@@ -477,6 +477,7 @@ public final class WorkerSupervisor implements GradingWorkers {
                     .budgetSeconds(role.artifact().budgetFloorSeconds())
                     .budgetDerivation(floorDerivation())
                     .writablePaths(block.writablePaths(environment.home()))
+                    .readablePaths(block.readablePaths(environment.home()))
                     .egressProxy(null)
                     .roleClass(launch.roleClass())
                     .planWorktree(request.workdirKind() == LaunchRequest.WorkdirKind.PLAN_WORKTREE

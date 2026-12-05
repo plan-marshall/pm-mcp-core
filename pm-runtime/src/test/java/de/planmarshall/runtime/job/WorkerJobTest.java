@@ -52,6 +52,7 @@ import de.planmarshall.core.store.JobRecord.Scope;
 import de.planmarshall.core.store.JobRecord.Status;
 import de.planmarshall.core.store.JobRecordStore;
 import de.planmarshall.core.store.ProjectEnrolment;
+import de.planmarshall.core.store.ProjectEnrolment.HostToolName;
 import de.planmarshall.runtime.launch.JobTokenStore;
 import de.planmarshall.runtime.launch.LaunchPrompt;
 import de.planmarshall.runtime.launch.LaunchRefusal;
@@ -108,7 +109,7 @@ class WorkerJobTest {
         token = Generators.letterStrings(16, 32).next();
         role = Generators.letterStrings(4, 16).next().toLowerCase(Locale.ROOT);
         budgetSeconds = Generators.integers(60, 3600).next();
-        script = fixture.base.resolve("worker/run");
+        script = fixture.root.resolve("worker/run");
         Files.createDirectories(script.getParent());
         Files.writeString(script, WORKER_SCRIPT.replace("@SLEEP@", FakePmExec.tool("sleep").toString())
                 .replace("@SETSID@", FakePmExec.tool("setsid").toString()).replace("@PIDFILE@", fixture.base.resolve(
@@ -174,6 +175,33 @@ class WorkerJobTest {
     }
 
     @Test
+    @DisplayName("a worker is launched with the listed read set of its installation prefix and its host tools")
+    void launchedWithListedReadSet() throws Exception {
+        FakePmExec.install(home, FakePmExec.Mode.REPORT_ARGV);
+
+        var result = runner.startWorker(start("ok"));
+        var jobId = assertInstanceOf(JobRunner.StartResult.Started.class, result, "the worker should be started")
+                .jobId();
+        runner.awaitSettled(jobId, SETTLE_TIMEOUT).orElseThrow();
+
+        var log = Files.readString(JobRecordStore.ofProject(fixture.base, fixture.project).logPath(jobId));
+        var tool = fixture.tools.get(HostToolName.GIT);
+        assertAll(
+                () -> assertTrue(log.contains("ARGV:--listed-read "), "the listed mode is the first option"),
+                () -> assertTrue(log.contains("--read " + script.getParent().getParent() + " "),
+                        "the installation prefix is a read path"),
+                () -> assertTrue(log.contains("--read " + tool + " "),
+                        "an enrolled host tool is a read path"),
+                () -> assertFalse(log.contains("--read " + fixture.base.getParent() + " "),
+                        "the prefix that contains the base is dropped"),
+                () -> assertFalse(log.contains("--read " + fixture.base + " "),
+                        "the runtime base is never a read path"),
+                () -> assertFalse(log.contains("--deny-read"), "a listed read set carries no denied path"),
+                () -> assertTrue(log.contains("--socket " + fixture.base.resolve("run/runtime.sock") + " "),
+                        "the runtime socket is on the socket list"));
+    }
+
+    @Test
     @DisplayName("a descendant that left the process group is ended with the worker")
     void descendantOutsideTheGroupIsEnded() throws Exception {
         var pidFile = fixture.base.resolve("detached.pid");
@@ -205,6 +233,10 @@ class WorkerJobTest {
     }
 
     private WorkerStart start(String mode) {
+        return start(mode, List.of(), List.of());
+    }
+
+    private WorkerStart start(String mode, List<Path> bundleManagedFiles, List<Path> crossProjectGrants) {
         var promptText = Generators.letterStrings(8, 64).next();
         var prompt = new LaunchPrompt(promptText, ResolvedSkill.sha256(promptText), List.of(),
                 promptText.getBytes(StandardCharsets.UTF_8).length);
@@ -216,7 +248,29 @@ class WorkerJobTest {
                 JsonDocument.parse(workerBlock().getBytes(StandardCharsets.UTF_8), "worker"));
         return new WorkerStart(launch, fixture.enrolment(), PROJECT, "worker:" + role, budgetSeconds,
                 new JobRecord.BudgetDerivation(JobRecord.BudgetDerivation.Kind.FLOOR_DEFAULT, null), List.of(),
-                null, RoleClass.WRITER, planWorktree);
+                List.of(), bundleManagedFiles, crossProjectGrants, null, RoleClass.WRITER, planWorktree);
+    }
+
+    @Test
+    @DisplayName("a worker's bundle-managed files and cross-project grant are read paths")
+    void bundleAndGrantAreReadPaths() throws Exception {
+        FakePmExec.install(home, FakePmExec.Mode.REPORT_ARGV);
+        var bundleFile = Files.createDirectories(fixture.root.resolve("bundle"))
+                .resolve(Generators.letterStrings(3, 8).next() + ".json");
+        Files.writeString(bundleFile, "{}");
+        var grant = Files.createDirectories(fixture.root.resolve("grant-" + Generators.letterStrings(3, 8).next()));
+
+        var result = runner.startWorker(start("ok", List.of(bundleFile), List.of(grant)));
+        var jobId = assertInstanceOf(JobRunner.StartResult.Started.class, result, "the worker should be started")
+                .jobId();
+        runner.awaitSettled(jobId, SETTLE_TIMEOUT).orElseThrow();
+
+        var log = Files.readString(JobRecordStore.ofProject(fixture.base, fixture.project).logPath(jobId));
+        assertAll(
+                () -> assertTrue(log.contains("--read " + bundleFile + " "),
+                        "the bundle-managed file is a read path"),
+                () -> assertTrue(log.contains("--read " + grant + " "),
+                        "the cross-project grant is a read path"));
     }
 
     /** @return a generated version of the form major.minor.patch */

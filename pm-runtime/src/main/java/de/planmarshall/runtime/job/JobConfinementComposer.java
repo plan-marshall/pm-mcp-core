@@ -22,9 +22,11 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.SortedMap;
+import java.util.stream.Stream;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.profile.CredentialLocations;
 import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.ProjectEnrolment;
@@ -37,20 +39,25 @@ import de.planmarshall.runtime.log.RuntimeLogMessages;
  * system temporary directory and the device nodes; a {@code build} or {@code project_script} job and a {@code git} job
  * that runs repository hooks add the project's daemon store; a {@code ci} job adds the configuration directory of its
  * CLI; a probe composes its own set ({@link #forProbe}): the system temporary directory, the device nodes, the checkout
- * root of a script with its caches and, for a harness probe, its writable paths and data directory. A worker's write set follows its role class: a {@code writer} writes its plan worktree
+ * root of a script with its caches and, for a harness probe, its data directory and the profile's writable paths. A worker's write set follows its role class: a {@code writer} writes its plan worktree
  * and the project's {@value #PROJECT_TEMP} (only the latter without a plan worktree) and every {@code write_paths}
  * entry that does not contain the project root, a {@code read_only}, chat or {@code zero_tool} worker writes no path of the project and keeps only the
  * {@code write_paths} entries that lie outside the project root and do not contain it (both directions by the
  * normalized and the real paths, so a link cannot smuggle the root in); every worker adds the system
  * temporary directory unless it equals or contains the project root (a project below {@code /tmp}, for example), the
  * device nodes, the sub-paths its harness profile declares writable and its own data directory. The write set never
- * contains the runtime base directory, apart from the project's daemon store and a worker's own data directory, and
- * never {@code ~/.plan-marshall/}.
+ * contains the runtime base directory, apart from the project's daemon store, a worker's own data directory and a
+ * probe's data directory, and never {@code ~/.plan-marshall/}.
  * <p>
  * The read set is the filesystem enumerated at job start, less the runtime base directory, the session bus socket and,
  * without the
- * container-engine opt-in, the container engine's sockets. The job-private directory of a worker or a probe and the
- * runtime socket of a worker are named as explicit read paths, because they lie inside the denied base directory.
+ * container-engine opt-in, the container engine's sockets. A worker's read set is not that enumeration but the listed one
+ * ({@link WorkerReadSet}): the launcher builds no rule on {@code /} and denies nothing, and the job-private directory of
+ * the worker is the one read path that lies inside the base directory. The job-private directory of a probe is named the
+ * same way, because it lies inside the denied base directory.
+ * <p>
+ * A socket is reachable through the job's socket list alone, never because the read or the write set holds its path
+ * ({@link JobConfinement#SOCKET}); the user's session bus socket is on no list.
  * <p>
  * A worker's confinement names the project's git directory and the {@code .git} link file of every linked worktree that
  * lies inside the project root as read-only paths ({@link GitMetadataPaths}), so a launcher that can apply the set
@@ -81,10 +88,13 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
     /** The directory of the job-private directories below the base. */
     public static final String RUN_JOBS = "run/jobs";
 
+    /** The system property naming the user's home directory. */
+    private static final String USER_HOME = "user.home";
+
     /** The subdirectory of a job-private directory a harness may write. */
     public static final String DATA = "data";
 
-    /** The runtime socket, a read path of every worker and of no other job. */
+    /** The runtime socket, on the socket list of every worker and of no other job. */
     public static final String RUNTIME_SOCKET = "run/runtime.sock";
 
     /** The sub-path of the project root a {@code writer} worker writes beside its plan worktree. */
@@ -184,14 +194,41 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
     @SuppressWarnings("java:S6916")
     public JobConfinement forJob(ProjectEnrolment enrolment, JobId jobId, List<Path> harnessWritablePaths,
             @Nullable RoleClass roleClass, @Nullable Path planWorktree, boolean runRepositoryHooks) {
+        return forJob(enrolment, jobId, WorkerReadSet.of(Path.of(System.getProperty(USER_HOME))),
+                harnessWritablePaths, roleClass, planWorktree, runRepositoryHooks);
+    }
+
+    /**
+     * Composes the confinement of a job, with the listed read set a worker is granted.
+     * <p>
+     * The worker's read set is the composition of {@code workerReadSet} plus its job-private directory and the runtime
+     * socket ({@link WorkerReadSet}); its {@code --deny-read} list is empty, because nothing is enumerated that a denial
+     * could subtract, and the launcher refuses that combination. Every other kind keeps the enumerated read set.
+     *
+     * @param enrolment           the verified enrolment of the job's project
+     * @param jobId               the id of the job
+     * @param workerReadSet       the inputs the listed read set of a worker is composed from
+     * @param harnessWritablePaths the sub-paths a worker's harness profile declares writable; empty for other kinds
+     * @param roleClass           the role class of a worker; {@code null} for every other kind
+     * @param planWorktree        the plan worktree a worker runs in; {@code null} for a worker that runs elsewhere and
+     *                            for every other kind
+     * @param runRepositoryHooks  whether a {@code git} job runs repository hooks
+     * @return the confinement
+     */
+    public JobConfinement forJob(ProjectEnrolment enrolment, JobId jobId, WorkerReadSet workerReadSet,
+            List<Path> harnessWritablePaths, @Nullable RoleClass roleClass, @Nullable Path planWorktree,
+            boolean runRepositoryHooks) {
         Objects.requireNonNull(enrolment, "enrolment");
         Objects.requireNonNull(jobId, "jobId");
-        var planMarshall = Path.of(System.getProperty("user.home"), ".plan-marshall").toAbsolutePath().normalize();
+        Objects.requireNonNull(workerReadSet, "workerReadSet");
+        var planMarshall = Path.of(System.getProperty(USER_HOME), ".plan-marshall").toAbsolutePath().normalize();
         var projectRoot = Path.of(enrolment.projectRoot()).toAbsolutePath().normalize();
         requireOutside(projectRoot, planMarshall, "project_root");
-        if (base.toAbsolutePath().normalize().startsWith(projectRoot)) {
+        // the root is refused when it overlaps the base by its normalized paths or by the paths their links resolve to,
+        // in either direction: a root that is a link to the base, into it or to one of its ancestors is refused
+        if (contains(projectRoot, base) || contains(base, projectRoot)) {
             throw new IllegalArgumentException(
-                    "A project_root entry contains the protected runtime base directory: " + projectRoot);
+                    "A project_root entry overlaps the protected runtime base directory '" + base + "': " + projectRoot);
         }
         var writePaths = new ArrayList<Path>();
         for (var path : enrolment.writePaths()) {
@@ -216,26 +253,133 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
         write.add(deviceRoot);
         var read = new ArrayList<Path>();
         var readOnly = new ArrayList<Path>();
+        var sockets = new ArrayList<Path>();
+        var listed = false;
         var jobPrivate = jobPrivate(jobId);
         switch (jobId.kind()) {
-            case BUILD, PROJECT_SCRIPT -> addDaemonStore(write, enrolment);
+            case BUILD, PROJECT_SCRIPT -> {
+                addDaemonStore(write, enrolment);
+                addDaemonSockets(sockets, enrolment);
+                if (jobId.kind() == JobId.Kind.BUILD) {
+                    addEngineSockets(sockets, enrolment);
+                }
+            }
             case GIT -> {
                 if (runRepositoryHooks) {
                     addDaemonStore(write, enrolment);
+                    addDaemonSockets(sockets, enrolment);
                 }
+                addAgentSockets(sockets, enrolment);
             }
             case CI -> write.addAll(cliConfigDirectories(enrolment.buildEnvironment()));
             case PROBE -> throw new IllegalArgumentException(
                     "A probe composes its own confinement through forProbe");
             case LLM -> {
-                write.addAll(harnessWritablePaths);
+                addHarnessWritablePaths(write, jobId, harnessWritablePaths, workerReadSet.home());
                 write.add(jobPrivate.resolve(DATA));
                 read.add(jobPrivate);
-                read.add(base.resolve(RUNTIME_SOCKET));
+                // the project root with its worktrees is what the worker works on, readable for every role class
+                // while the write set stays role-scoped
+                read.add(projectRoot);
+                sockets.add(base.resolve(RUNTIME_SOCKET));
+                read.addAll(workerReadPaths(jobId, workerReadSet));
                 readOnly.addAll(gitMetadataInside(projectRoot, write));
+                listed = true;
             }
         }
-        return new JobConfinement(write, read, readOnly, denied(enrolment));
+        var denied = listed ? List.<Path>of() : denied(enrolment);
+        return new JobConfinement(write, read, readOnly, denied, listed, sockets);
+    }
+
+    /**
+     * Adds a worker's harness writable paths to its write set, less every path that resolves into a credential location:
+     * profile validation is lexical, and the runtime resolves the links of the absolute paths it composes.
+     */
+    private static void addHarnessWritablePaths(List<Path> write, JobId jobId, List<Path> harnessWritablePaths,
+            Path home) {
+        for (var path : harnessWritablePaths) {
+            if (CredentialLocations.refuses(path, home)) {
+                LOGGER.warn(RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED, jobId, List.of(path));
+            } else {
+                write.add(path);
+            }
+        }
+    }
+
+    /**
+     * The listed read paths of a worker: the composition's grants, less every grant that equals, contains or lies inside
+     * the base, which is logged with the credential refusals.
+     */
+    private List<Path> workerReadPaths(JobId jobId, WorkerReadSet workerReadSet) {
+        var composition = workerReadSet.compose();
+        var read = new ArrayList<Path>();
+        var refused = new ArrayList<Path>(composition.refused());
+        for (var path : composition.readPaths()) {
+            // the base directory is never granted, whatever an installation prefix or a bundle path names: a grant that
+            // equals, contains or lies inside it would expose the token, the stores and other jobs' records
+            if (contains(path, base) || contains(base, path)) {
+                refused.add(path);
+            } else {
+                read.add(path);
+            }
+        }
+        if (!refused.isEmpty()) {
+            LOGGER.warn(RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED, jobId, refused);
+        }
+        return List.copyOf(read);
+    }
+
+    /**
+     * Adds the project's daemon store to the socket list: a directory entry grants the sockets the daemons of the store
+     * create, which a warm daemon may create after the job started.
+     */
+    private void addDaemonSockets(List<Path> sockets, ProjectEnrolment enrolment) {
+        sockets.add(daemonStore(base, systemTemp, deviceRoot, enrolment));
+    }
+
+    /**
+     * Adds the container engine's sockets of a {@code build} job of a project with the opt-in; without it they are on no
+     * job's socket list.
+     */
+    private void addEngineSockets(List<Path> sockets, ProjectEnrolment enrolment) {
+        if (enrolment.containerEngine() == null) {
+            return;
+        }
+        for (var socket : CONTAINER_SOCKETS) {
+            sockets.add(Path.of(socket));
+        }
+        if (sessionBusSocket != null && sessionBusSocket.getParent() != null) {
+            sockets.add(sessionBusSocket.getParent().resolve("docker.sock"));
+        }
+        unixDockerHost(enrolment.buildEnvironment()).ifPresent(sockets::add);
+    }
+
+    /**
+     * Adds the agent sockets of a {@code git} job: the SSH agent's socket the captured login environment names, and the
+     * GPG agent's sockets where that environment names a GPG agent ({@code GNUPGHOME}, {@code GPG_AGENT_INFO} or
+     * {@code GPG_TTY}), below the captured {@code GNUPGHOME} or the default {@code ~/.gnupg}. A repository that signs
+     * through an agent the login does not name is the named residue of ADR runtime-job/022; the composer has no other
+     * fact that says whether a repository signs.
+     */
+    private void addAgentSockets(List<Path> sockets, ProjectEnrolment enrolment) {
+        var environment = enrolment.buildEnvironment();
+        var sshAuthSock = optionalAbsolute(environment.get("SSH_AUTH_SOCK"));
+        if (sshAuthSock.isPresent() && !touchesSessionBus(sshAuthSock.get())) {
+            sockets.add(sshAuthSock.get());
+        }
+        if (namesGpgAgent(environment)) {
+            var defaultHome = Path.of(System.getProperty(USER_HOME), ".gnupg");
+            var named = environment.get("GNUPGHOME");
+            var gnupgHome = named == null ? defaultHome
+                    : optionalAbsolute(named).orElse(defaultHome);
+            sockets.add(gnupgHome.resolve("S.gpg-agent"));
+            sockets.add(gnupgHome.resolve("S.gpg-agent.extra"));
+        }
+    }
+
+    private static boolean namesGpgAgent(SortedMap<String, String> environment) {
+        return Stream.of("GNUPGHOME", "GPG_AGENT_INFO", "GPG_TTY")
+                .anyMatch(name -> environment.get(name) != null && !environment.get(name).isEmpty());
     }
 
     /**
@@ -406,9 +550,29 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
     private static void requireOutside(Path path, Path root, String name) {
         var normalizedPath = path.toAbsolutePath().normalize();
         var normalizedRoot = root.toAbsolutePath().normalize();
-        if (contains(normalizedRoot, normalizedPath) || contains(normalizedPath, normalizedRoot)) {
+        if (contains(normalizedRoot, normalizedPath) || contains(normalizedPath, normalizedRoot)
+                || danglingTargetOverlaps(normalizedPath, normalizedRoot)) {
             throw new IllegalArgumentException(
-                    "A " + name + " entry overlaps a protected runtime tree: " + path);
+                    "A " + name + " entry overlaps the protected runtime tree '" + root + "': " + path);
+        }
+    }
+
+    /**
+     * Whether an entry that is a symbolic link whose target does not exist names a target that overlaps the protected
+     * tree. {@code toRealPath} cannot resolve a dangling link, so the link's own target text is resolved against its
+     * directory and compared; a chain of dangling links is not followed, which the entry cannot exploit because a job
+     * that could create the first target would already have to reach the tree.
+     */
+    private static boolean danglingTargetOverlaps(Path path, Path root) {
+        if (!Files.isSymbolicLink(path) || Files.exists(path)) {
+            return false;
+        }
+        try {
+            var target = Files.readSymbolicLink(path);
+            var resolved = (path.getParent() == null ? target : path.getParent().resolve(target)).normalize();
+            return contains(root, resolved) || contains(resolved, root);
+        } catch (IOException _) {
+            return false;
         }
     }
 
@@ -426,20 +590,38 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
             boolean harnessProbe, List<Path> harnessWritablePaths) {
         Objects.requireNonNull(jobId, "jobId");
         var write = new ArrayList<Path>();
+        var refused = new ArrayList<Path>();
         write.add(systemTemp);
         write.add(deviceRoot);
         var jobPrivate = jobPrivate(jobId);
         if (checkoutRoot != null) {
-            write.add(checkoutRoot);
-            write.addAll(toolchainCaches);
+            addProbeWrite(write, refused, checkoutRoot);
+            for (var cache : toolchainCaches) {
+                addProbeWrite(write, refused, cache);
+            }
         }
         if (harnessProbe) {
-            write.addAll(harnessWritablePaths);
+            for (var path : harnessWritablePaths) {
+                addProbeWrite(write, refused, path);
+            }
+            // the probe's own data directory is the one place below the base it may write
             var data = jobPrivate.resolve(DATA);
             ensureOwnerDirectory(data);
             write.add(data);
         }
+        if (!refused.isEmpty()) {
+            LOGGER.warn(RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED, jobId, refused);
+        }
         return new JobConfinement(write, List.of(jobPrivate), List.of(), denied(null));
+    }
+
+    /** Adds a probe's write path unless it equals, contains or lies inside the runtime base directory. */
+    private void addProbeWrite(List<Path> write, List<Path> refused, Path path) {
+        if (contains(path, base) || contains(base, path)) {
+            refused.add(path);
+        } else {
+            write.add(path);
+        }
     }
 
     /** Creates a directory only its owner may enter, as the job-private directories are created. */
@@ -541,9 +723,18 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
         }
     }
 
-    private static Optional<Path> optionalAbsolute(String value) {
+    private static Optional<Path> optionalAbsolute(@Nullable String value) {
+        if (value == null || value.isEmpty()) {
+            return Optional.empty();
+        }
         var path = Path.of(value);
         return path.isAbsolute() ? Optional.of(path) : Optional.empty();
+    }
+
+    /** @return whether a socket list entry is, contains or lies inside the user's session bus socket */
+    private boolean touchesSessionBus(Path socket) {
+        return sessionBusSocket != null
+                && (contains(socket, sessionBusSocket) || contains(sessionBusSocket, socket));
     }
 
     private static Path absolute(Path path, String name) {

@@ -1480,6 +1480,41 @@ class WorkflowValidatorTest {
         }
 
         @Test
+        @DisplayName("Should pass two readers on exclusive branches after one fill")
+        void shouldPassTwoReadersOnExclusiveBranches() {
+            var result = validator.verify(slotPlan("""
+                    state verify.entry
+                        auto test.prepare
+                            done -> verify.fill
+                            skipped -> verify.fill
+
+                    state verify.fill
+                        fills slot.message from message
+                        job llm change role reviewer
+                            approved -> verify.branch
+                            lost -> verify.done
+
+                    state verify.branch
+                        auto test.prepare
+                            done -> verify.invoke-a
+                            skipped -> verify.invoke-b
+
+                    state verify.invoke-a
+                        call git.commit_and_push(push = enabled, targets = [origin], message = slot.message)
+                            done -> verify.done
+                            stepped_out -> plan.return
+
+                    state verify.invoke-b
+                        call git.commit_and_push(push = enabled, targets = [origin], message = slot.message)
+                            done -> verify.done
+                            stepped_out -> plan.return
+                    """));
+
+            assertEquals(List.of(), result.violations(),
+                    "two exclusive readers after one fill verify");
+        }
+
+        @Test
         @DisplayName("Should refuse a second read with no fill between it and the first")
         void shouldRefuseTwoReadsWithoutAFillBetween() {
             var result = validator.verify(slotPlan("""
