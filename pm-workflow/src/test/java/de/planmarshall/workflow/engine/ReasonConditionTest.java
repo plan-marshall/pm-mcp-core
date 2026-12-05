@@ -386,36 +386,64 @@ class ReasonConditionTest {
         }
 
         @Test
-        @DisplayName("a cleared composite job state rests and runs no primitive again")
-        void compositeJobRestsAfterTheClear() {
+        @DisplayName("a cleared composite job state rests and enters no state again")
+        void compositeJobRestsAfterTheClear() throws Exception {
             var engine = fixtures.engine(ReasonFixtures.compositeUnit());
             var resting = engine.advance(at(WAIT_STATE)).status();
             fixtures.waiting.then(CheckOutcome.FAILED, CheckReason.OUTSIDE_FOOTPRINT,
                     Map.of(factName(), factValue()));
             var raised = engine.advance(resting, new EngineEvent.TimeElapsed(T0.plusSeconds(
                     Generators.integers(1, 120).next()))).status();
+            var scope = JournalScope.plan(base, "pm-mcp-core", PLAN_ID);
+            Files.createDirectories(scope.journalFile().getParent());
+            var history = new PlanHistory(scope);
+            var store = new WorkflowStatusStore(scope);
 
-            var afterClear = engine.advance(raised.toBuilder().pendingCondition(null).build());
+            EngineStep afterClear;
+            try (var lock = EngineFixtures.holdingEverything()) {
+                var transaction = ScopeTransaction.open(lock, scope, event -> {
+                    // no audit record is owed
+                }, Clock.fixed(T0, ZoneOffset.UTC));
+                var cleared = raised.toBuilder().pendingCondition(null).updatedAt(T0.minusSeconds(60)).build();
+                store.write(transaction, cleared);
+                afterClear = engine.advance(cleared, store, transaction, history);
+                transaction.commit();
+            }
 
             assertAll(
                     () -> assertInstanceOf(EngineStep.Resting.class, afterClear, "the cleared composite job rests"),
                     () -> assertEquals(WAIT_STATE, afterClear.status().state(),
                             "the scope stays at the composite job"),
                     () -> assertEquals(1, fixtures.waiting.calls(),
-                            "the plain advance runs no primitive again"));
+                            "the plain advance runs no primitive again"),
+                    () -> assertTrue(history.read().records().isEmpty(),
+                            "the plain advance enters no state again"));
         }
 
         @Test
         @DisplayName("a cleared operator link rests with the fills slot still unwritten")
-        void operatorLinkRestsAfterTheClear() {
+        void operatorLinkRestsAfterTheClear() throws Exception {
             var note = "fix(engine): " + Generators.letterStrings(1, 40).next();
             fixtures.answer.then(CheckOutcome.FAILED, CheckReason.OUTSIDE_FOOTPRINT, Map.of(factName(), factValue()));
             var engine = fixtures.engine(ReasonFixtures.operatorUnit());
             var atLink = engine.start(JournalScopeType.PLAN, PLAN_ID).status();
             var raised = engine.advance(atLink, new EngineEvent.OperatorAct(ANSWER_STATE, ANSWER_LINK,
                     Map.of("note", note))).status();
+            var scope = JournalScope.plan(base, "pm-mcp-core", PLAN_ID);
+            Files.createDirectories(scope.journalFile().getParent());
+            var history = new PlanHistory(scope);
+            var store = new WorkflowStatusStore(scope);
 
-            var afterClear = engine.advance(raised.toBuilder().pendingCondition(null).build());
+            EngineStep afterClear;
+            try (var lock = EngineFixtures.holdingEverything()) {
+                var transaction = ScopeTransaction.open(lock, scope, event -> {
+                    // no audit record is owed
+                }, Clock.fixed(T0, ZoneOffset.UTC));
+                var cleared = raised.toBuilder().pendingCondition(null).updatedAt(T0.minusSeconds(60)).build();
+                store.write(transaction, cleared);
+                afterClear = engine.advance(cleared, store, transaction, history);
+                transaction.commit();
+            }
 
             assertAll(
                     () -> assertInstanceOf(EngineStep.Resting.class, afterClear, "the cleared link state rests"),
@@ -423,7 +451,9 @@ class ReasonConditionTest {
                     () -> assertFalse(afterClear.status().slots().containsKey(SLOT_KEY),
                             "the fills slot stays unwritten"),
                     () -> assertEquals(atLink.slots(), afterClear.status().slots(),
-                            "the slots are those before the act"));
+                            "the slots are those before the act"),
+                    () -> assertTrue(history.read().records().isEmpty(),
+                            "the plain advance enters no state again"));
         }
     }
 
