@@ -53,6 +53,13 @@ one source. `plan_facts_digest` covers the realized footprint read, never a decl
 and the prune reasons `footprint_disjoint` and `change_type_exempt`; the rule file's revision becomes `3`. The fact
 name `change_type` then resolves like any other unknown name, a configuration key that is absent. An instance header
 that still carries `inputs.change_type` is refused like any other member the closed `inputs` object does not allow.
+3. *The footprint's digest is order-insensitive, and a malformed request is a constructor refusal.* The header's
+   `inputs.realized_footprint_digest` sorts the paths before hashing them, so a carrying request that names the same
+   paths in another order is not refused as another footprint; the fact itself stays in the supplied order for the
+   rules that read it. A request that violates its own contract — a carrying event after a version that read a footprint
+   and supplies none, or another one — is a defect of the caller that built it, so `CompositionRequest`'s constructor
+   refuses it rather than returning a value; a version the position rule or a check refuses IS a value the composition
+   returns (link:002-refused-composition-is-a-value.adoc[ADR workflow-plan/002]).
 
 == Alternatives Considered
 

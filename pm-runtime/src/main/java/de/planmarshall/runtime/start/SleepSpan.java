@@ -47,17 +47,6 @@ public record SleepSpan(Instant start, Duration duration, Instant observedAt) {
         }
     }
 
-    /**
-     * A span whose observation interval is not recorded, ending at its divergence. This is a test convenience; the
-     * observer always records the observation instant.
-     *
-     * @param start    the instant the span is placed at
-     * @param duration the divergence of the two clocks
-     */
-    SleepSpan(Instant start, Duration duration) {
-        this(start, duration, start.plus(duration));
-    }
-
     /** @return the instant the span ends at */
     public Instant end() {
         return start.plus(duration);

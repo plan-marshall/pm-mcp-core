@@ -19,9 +19,10 @@ project's `.marshall/local/temp/`, and a `read_only` or chat worker no path of t
 (link:../../../../../doc/specification/job-runtime/02-confinement-and-environment.adoc[Job Runtime § Linux Filesystem
 Confinement]). The runtime composes that role-scoped write set since
 link:../../../../../pm-runtime/doc/adr/runtime-job/020-the-worker-write-set-follows-the-role-class.adoc[ADR runtime-job/020].
-Confinement removes the project root and every entry that contains it from a worker's write set; a `writer` still
-keeps its `write_paths` entries inside the project root, and a plan worktree below the root is taken as given. Apart
-from what such an entry reaches, a change of the main checkout on a confined platform is the operator's, and failing a
+Confinement removes the project root and every entry that contains it from a worker's write set; a `writer` keeps an
+inside-root `write_paths` entry only inside its plan worktree or `.marshall/local/temp/`, and a plan worktree below the
+root is taken as given. Apart
+from a worktree the caller names inside the project root outside `.marshall/local/`, a change of the main checkout on a confined platform is the operator's, and failing a
 plan's commit for it would hold the plan for an edit the plan did not make
 (link:../../../../../doc/specification/workflow-dsl/06-reusable-sub-workflows.adoc#_six_stage_execution_contract_of_git_commit_and_push[Workflow
 DSL § Six-Stage Execution Contract], Stage 4). Without confinement (`confinement: unavailable`) a worker can write the
@@ -52,9 +53,10 @@ The Javadoc of `FootprintBoundary`, `CommitSite.mainCheckoutBreaches`, the reaso
 
 * The assembly's `CommitSite` decides the condition; nothing in this repository observes the platform's confinement
   for the check, and a site that reports breaches under confinement is not caught here.
-* Under confinement the dropped check no longer sees what a `writer` changes in the main checkout through its
-  `write_paths` entries inside the project root (or through a plan worktree below the root that is taken as given);
-  that residual is accepted, because those entries are the operator's enrolment.
+* Under confinement the dropped check no longer sees what a `writer` changes in the main checkout through a plan
+  worktree the caller names below the root but outside `.marshall/local/` (taken as given); its inside-root
+  `write_paths` entries are otherwise only `.marshall/local/` paths the check excludes. That residual is accepted,
+  because a plan worktree below the root is the operator's enrolment.
 * The tests pin both readings: no reported breach keeps a plan's commit `Within`, a reported breach makes it
   `Violated`.
 
