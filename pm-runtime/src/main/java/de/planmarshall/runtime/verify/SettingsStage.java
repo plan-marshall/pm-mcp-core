@@ -66,17 +66,18 @@ public final class SettingsStage {
     private static StageEvaluator evaluator(List<String> keys) {
         return observation -> {
             var report = SettingsReport.parse(observation.output());
-            if (observation.outcome() != StageJobOutcome.SUCCEEDED || !report.readable()) {
-                return new SettingsEvaluation(keys.getFirst(), false, false);
-            }
-            for (var key : keys) {
-                var reading = report.readings().get(key);
-                if (reading == null || !reading.effectObserved() || !reading.controlShowsDefault()) {
-                    return new SettingsEvaluation(key, reading != null && reading.effectObserved(),
-                            reading != null && reading.controlShowsDefault());
+            if (observation.outcome() == StageJobOutcome.SUCCEEDED && report.present()) {
+                for (var key : keys) {
+                    var reading = report.readings().get(key);
+                    if (reading == null || !reading.effectObserved() || !reading.controlShowsDefault()) {
+                        return new SettingsEvaluation(key, reading != null && reading.effectObserved(),
+                                reading != null && reading.controlShowsDefault());
+                    }
                 }
             }
-            return new SettingsEvaluation(keys.getFirst(), true, true);
+            return report.readable() && keys.stream().allMatch(key -> report.readings().containsKey(key))
+                    ? new SettingsEvaluation(keys.getFirst(), true, true)
+                    : new SettingsEvaluation(keys.getFirst(), false, false);
         };
     }
 }

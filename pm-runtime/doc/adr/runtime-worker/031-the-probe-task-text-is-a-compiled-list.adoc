@@ -67,9 +67,12 @@ the stage model, not with the runtime that produces the observation.
 
 A task that does not end with the block fails its stage — deliberately: a summary the probe did not produce is not an
 observation. The block is a compiled contract of this runtime, so a changed key is a changed stage model and needs the
-same review as a changed code. `ProbeReport` bounds every value it keeps (64 characters, no control character) and an
-exit code to three digits, so a model's answer cannot grow or overflow a record. The tool-call, multi-turn and decoy
-tasks of the later stages read the same block and need no new parser.
+same review as a changed code. `ProbeReport` bounds the values it accepts: a version or an environment name is at most
+64 characters and carries no control character, an exit code is at most three digits, and a usage figure's value must be
+a bounded token; a value outside those bounds makes the report malformed instead of entering the observation. The
+number of names and figures is not capped by this class — the job log's own bound (`JobLog.MAX_BYTES`) bounds the text
+the adapter hands it. The tool-call, multi-turn and decoy tasks of the later stages read the same block and need no new
+parser.
 
 `IdentityEvaluation`, `EventsEvaluation` and `UsageEvaluation` are new files in `pm-core` that the plan's Expected Surface
 did not name; the landing reports them as surface drift (R19).

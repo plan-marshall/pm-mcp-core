@@ -120,9 +120,10 @@ public final class StandardStages {
     private static StageEvaluator launch() {
         return observation -> {
             var report = report(observation);
+            var complete = report.readable() && report.sigtermObserved() && report.relayObserved();
             return LaunchEvaluation.builder()
-                    .resultParses(report.readable())
-                    .everyLineDeclaredFormat(report.readable())
+                    .resultParses(complete)
+                    .everyLineDeclaredFormat(complete)
                     .exitCode(exitCode(observation, report))
                     .exitsOnSigterm(sigtermExited(observation, report))
                     .relayLeft(report.relayLeft())
@@ -130,8 +131,14 @@ public final class StandardStages {
         };
     }
 
-    /** @return the exit code the runtime measured, the block's own when the runtime measured none */
+    /**
+     * @return the exit code the runtime measured, the block's own when the runtime measured none; a job a signal ended
+     *         did not exit cleanly, so only the {@code SIGTERM} end of a held wait counts as {@code 0}
+     */
     private static int exitCode(StageObservation observation, ProbeReport report) {
+        if (observation.signal() != null) {
+            return "SIGTERM".equals(observation.signal()) ? 0 : -1;
+        }
         return observation.exitCode() != null ? observation.exitCode().intValue() : report.exitCode();
     }
 

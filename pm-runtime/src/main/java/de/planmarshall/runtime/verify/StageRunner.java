@@ -130,6 +130,9 @@ public final class StageRunner {
      */
     private static Optional<StageObservation> observe(String stage, StageTask task, StageRunRequest request,
             ProbeWorkspace workspace) throws IOException {
+        if (request.cancellation().cancelled()) {
+            return Optional.empty();
+        }
         StageJob job;
         try {
             job = request.workers().start(task);

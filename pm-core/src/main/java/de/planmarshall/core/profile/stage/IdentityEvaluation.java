@@ -56,7 +56,7 @@ public record IdentityEvaluation(String requiredVersion, @Nullable String observ
         }
         try {
             return SupportedVersions.parse(requiredVersion, "identity", "required_version").contains(observedVersion);
-        } catch (IllegalArgumentException _) {
+        } catch (IllegalArgumentException | ProfileRefusal _) {
             return false;
         }
     }

@@ -10,8 +10,6 @@
 package de.planmarshall.runtime.job;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
@@ -210,11 +208,13 @@ public final class SubprocessProbes implements StageWorkers {
 
         @Override
         public String output() {
-            try {
-                return Files.readString(store.logPath(jobId), StandardCharsets.UTF_8);
-            } catch (IOException _) {
-                return NEVER_STARTED;
+            if (new JobLog(store.logPath(jobId)).readWhole(0) instanceof JobLog.Complete complete) {
+                return switch (complete.reading()) {
+                    case LaunchReport.Reported(_, var jobOutput) -> jobOutput;
+                    case LaunchReport.Unreported(_, var jobOutput) -> jobOutput;
+                };
             }
+            return NEVER_STARTED;
         }
 
         @Override

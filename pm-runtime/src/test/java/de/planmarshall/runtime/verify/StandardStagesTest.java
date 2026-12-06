@@ -147,6 +147,24 @@ class StandardStagesTest {
     }
 
     @Test
+    @DisplayName("launch reads the runtime's signal over the block's claim")
+    void launchReadsConflictingSignalFacts() {
+        var harness = harness();
+        var claimsRunning = ProbeReport.MARKER + "\nexit=0\nsigterm=running\nrelay=none\n";
+        var claimsExited = ProbeReport.MARKER + "\nexit=0\nsigterm=exited\nrelay=none\n";
+
+        var sigtermExited = evaluate(harness, VerificationStages.LAUNCH, claimsRunning, StageJobOutcome.SUCCEEDED,
+                0L, "SIGTERM");
+        var sigkillClaimingExited = evaluate(harness, VerificationStages.LAUNCH, claimsExited,
+                StageJobOutcome.SUCCEEDED, 0L, "SIGKILL");
+
+        assertAll(
+                () -> assertEquals(StageStatus.PASSED, sigtermExited.status(), "SIGTERM counts as a clean end"),
+                () -> assertEquals(StageStatus.FAILED, sigkillClaimingExited.status(),
+                        "SIGKILL contradicts the block's claim"));
+    }
+
+    @Test
     @DisplayName("a job that did not succeed fails its stage despite a clean block")
     void failedJobFailsTheStage() {
         var harness = harness();

@@ -53,12 +53,14 @@ import de.planmarshall.core.profile.VerificationStages;
  * @param sigtermExited    whether the worker exited on {@code SIGTERM}
  * @param relayLeft        whether the worker left a relay behind
  * @param pointerResolved  whether every declared pointer resolved
+ * @param sigtermObserved  whether the block named the SIGTERM fact
+ * @param relayObserved    whether the block named the relay fact
  * @since 0.1
  */
 @Builder
 public record ProbeReport(boolean present, boolean wellFormed, @Nullable String version, Set<String> eventKinds,
 Set<String> environmentNames, Map<String, String> figures, int exitCode, boolean sigtermExited,
-boolean relayLeft, boolean pointerResolved) {
+boolean relayLeft, boolean pointerResolved, boolean sigtermObserved, boolean relayObserved) {
 
     /** The line that begins the report block. */
     public static final String MARKER = "[[pm-probe]]";
@@ -146,6 +148,10 @@ boolean relayLeft, boolean pointerResolved) {
 
         private boolean pointerResolved;
 
+        private boolean sigtermObserved;
+
+        private boolean relayObserved;
+
         private boolean wellFormed = true;
 
         private void line(String text) {
@@ -184,11 +190,13 @@ boolean relayLeft, boolean pointerResolved) {
                 case "sigterm" -> {
                     var handled = seen.add(key) && ("exited".equals(value) || "running".equals(value));
                     sigtermExited = handled && "exited".equals(value);
+                    sigtermObserved = handled;
                     yield handled;
                 }
                 case "relay" -> {
                     var handled = seen.add(key) && ("left".equals(value) || "none".equals(value));
                     relayLeft = handled && "left".equals(value);
+                    relayObserved = handled;
                     yield handled;
                 }
                 case "pointer" -> {
@@ -205,7 +213,7 @@ boolean relayLeft, boolean pointerResolved) {
                 return false;
             }
             var name = key.substring(USAGE_PREFIX.length());
-            if (!ProfileStages.REPORT_FIGURES.contains(name) || value.isEmpty()) {
+            if (!ProfileStages.REPORT_FIGURES.contains(name) || !isToken(value)) {
                 return false;
             }
             return figures.put(name, value) == null;
@@ -214,7 +222,8 @@ boolean relayLeft, boolean pointerResolved) {
         private ProbeReport build() {
             return ProbeReport.builder().present(true).wellFormed(wellFormed).version(version).eventKinds(events)
                     .environmentNames(environment).figures(figures).exitCode(exitCode).sigtermExited(sigtermExited)
-                    .relayLeft(relayLeft).pointerResolved(pointerResolved).build();
+                    .relayLeft(relayLeft).pointerResolved(pointerResolved).sigtermObserved(sigtermObserved)
+                    .relayObserved(relayObserved).build();
         }
 
         private static boolean isNumber(String value, int maxDigits) {
