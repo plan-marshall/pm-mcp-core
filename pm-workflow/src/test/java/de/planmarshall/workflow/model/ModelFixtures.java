@@ -26,6 +26,7 @@ import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.role.RoleResolution;
 import de.planmarshall.core.role.RoleResolver;
 import de.planmarshall.core.role.RoleSkill;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * The fixtures of the model-caller tests (test helper): an effective role of any class and form and a resolver over a map
@@ -39,6 +40,7 @@ final class ModelFixtures {
 
     static final String HARNESS = "acme-cli";
     static final String MODEL = "acme-standard";
+    // static: the same artifact version is handed to every effective role and never compared
     static final String VERSION = "1." + Generators.integers(0, 99).next();
     static final String QUEUE_TASK = "qt-0123456789abcdef";
     static final String DIGEST = "a".repeat(64);
@@ -98,7 +100,7 @@ final class ModelFixtures {
     static RoleResolver resolver(Map<String, EffectiveRole> roles) {
         return name -> roles.containsKey(name)
                 ? new RoleResolution.Defined(roles.get(name))
-                : new RoleResolution.Undefined(name, null, Generators.letterStrings(5, 30).next());
+                : new RoleResolution.Undefined(name, null, WorkflowGenerators.identifiers(5, 30).next());
     }
 
 }

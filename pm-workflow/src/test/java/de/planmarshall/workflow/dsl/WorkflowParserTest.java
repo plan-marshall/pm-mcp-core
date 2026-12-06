@@ -38,7 +38,6 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.spi.OutcomeClass;
 import de.planmarshall.workflow.ast.CallValue;
@@ -71,6 +70,7 @@ import de.planmarshall.workflow.ast.UnitType;
 import de.planmarshall.workflow.ast.ValueDeclaration;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
 import de.planmarshall.workflow.ast.WorkflowScope;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -636,8 +636,8 @@ class WorkflowParserTest {
 
         /** The frontmatter of a sub-workflow that declares one entry and the exit {@code done}. */
         private static String frontmatterWithEntry(String entry) {
-            return lines("---", "name: " + Generators.letterStrings(3, 20).next(),
-                    "description: " + Generators.letterStrings(1, 40).next(),
+            return lines("---", "name: " + WorkflowGenerators.identifiers(3, 20).next(),
+                    "description: " + WorkflowGenerators.identifiers(1, 40).next(),
                     "type: subworkflow", "icon: workflow.default", "entry: " + entry, "exit: done",
                     "modification_date: 2026-01-15", "version: 0.1.0", "author: plan-marshall", "---");
         }
@@ -1091,7 +1091,7 @@ class WorkflowParserTest {
         @DisplayName("reads an optional member of the inputs as null when absent or null, as its text otherwise, and "
                 + "prints the instance line byte-identical")
         void optionalInputMember(String member, Function<InstanceInputs, @Nullable String> accessor) {
-            var value = Generators.letterStrings(1, 20).next();
+            var value = WorkflowGenerators.identifiers(1, 20).next();
             var absentJson = headerJson("", "");
             var nullJson = headerJson("", ", \"" + member + "\": null");
             var namedJson = headerJson("", ", \"" + member + "\": \"" + value + "\"");
@@ -1113,7 +1113,7 @@ class WorkflowParserTest {
         @Test
         @DisplayName("reads the file of a unit reference as null when absent or null, as its path otherwise")
         void unitReferenceFile() {
-            var file = Generators.letterStrings(1, 20).next() + ".pmwf";
+            var file = WorkflowGenerators.identifiers(1, 20).next() + ".pmwf";
 
             var absent = header(headerJson("", "")).inputs().templates().getFirst();
             var nulled = header(headerJson(", \"file\": null", "")).inputs().templates().getFirst();

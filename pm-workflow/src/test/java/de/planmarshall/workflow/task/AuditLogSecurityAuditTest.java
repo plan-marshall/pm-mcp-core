@@ -30,6 +30,7 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.AuditAnchor;
 import de.planmarshall.core.store.AuditLog;
 import de.planmarshall.core.store.JsonlStoreFile;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * The {@code agent_started} detection is written into the machine's audit log as one {@code security} record naming
@@ -45,9 +46,9 @@ class AuditLogSecurityAuditTest {
     @DisplayName("the detection is a security record naming the executable, the generation and the task")
     void recordsTheDetection(@TempDir Path base) throws Exception {
         Files.createDirectories(base.resolve("logs"));
-        var executable = "/usr/local/bin/" + Generators.letterStrings(4, 12).next();
+        var executable = "/usr/local/bin/" + WorkflowGenerators.identifiers(4, 12).next();
         var attempt = Generators.integers(1, 10).next();
-        var actor = "actor-" + Generators.letterStrings(3, 10).next();
+        var actor = "actor-" + WorkflowGenerators.identifiers(3, 10).next();
         var clock = Clock.fixed(Instant.parse("2026-10-23T10:00:00Z"), ZoneOffset.UTC);
         var auditLog = new AuditLog(base, AuditAnchor.NONE, clock, actor);
         var audit = new AuditLogSecurityAudit(auditLog, new TestLocks(), clock, base);

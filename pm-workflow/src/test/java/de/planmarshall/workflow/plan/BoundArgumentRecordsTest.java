@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.workflow.ast.CallValue;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * Proves that the builder of {@link BoundArgument} builds the value of its canonical constructor.
@@ -32,8 +33,8 @@ class BoundArgumentRecordsTest {
     void boundArgumentBuilderEqualsConstructor() {
         var value = new CallValue.IntValue(Generators.integers(0, 100).next());
         var source = BoundArgument.Source.TEMPLATE;
-        var file = Generators.letterStrings(1, 20).next();
-        var waiverId = Generators.letterStrings(1, 20).next();
+        var file = WorkflowGenerators.identifiers(1, 20).next();
+        var waiverId = WorkflowGenerators.identifiers(1, 20).next();
 
         var constructed = new BoundArgument(value, source, file, waiverId);
         var built = BoundArgument.builder()

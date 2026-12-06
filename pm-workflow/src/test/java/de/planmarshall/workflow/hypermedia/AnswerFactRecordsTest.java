@@ -16,8 +16,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * Proves that the builder of {@link AnswerFact} builds the value its canonical constructor builds, including its null
@@ -33,10 +33,10 @@ class AnswerFactRecordsTest {
     void answerFactBuilderEqualsConstructor() {
         var questionId = "Q-001";
         var planTaskId = "TASK-001";
-        var questionText = Generators.letterStrings(1, 40).next();
+        var questionText = WorkflowGenerators.identifiers(1, 40).next();
         var branchKey = "value";
-        var label = Generators.letterStrings(1, 20).next();
-        var text = Generators.letterStrings(1, 40).next();
+        var label = WorkflowGenerators.identifiers(1, 20).next();
+        var text = WorkflowGenerators.identifiers(1, 40).next();
         var kind = AnswerFact.Kind.CHOSEN;
 
         var constructed = new AnswerFact(questionId, planTaskId, questionText, branchKey, label, text, kind);

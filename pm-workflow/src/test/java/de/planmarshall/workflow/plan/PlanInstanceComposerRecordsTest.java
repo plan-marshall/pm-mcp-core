@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Test;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * Proves that the builder of {@link PlanInstanceComposer.Composed} builds the value of its canonical constructor.
@@ -36,18 +37,18 @@ class PlanInstanceComposerRecordsTest {
     void composedBuilderEqualsConstructor() throws Exception {
         var composedClass = Class.forName("de.planmarshall.workflow.plan.PlanInstanceComposer$Composed");
         var units = List.of();
-        var positionStates = Map.of(Generators.letterStrings(1, 8).next(), Set.of(Generators.letterStrings(1, 8)
+        var positionStates = Map.of(WorkflowGenerators.identifiers(1, 8).next(), Set.of(WorkflowGenerators.identifiers(1, 8)
                 .next()));
-        var policyCalls = List.of(PolicyCall.of(Generators.letterStrings(1, 8).next(),
+        var policyCalls = List.of(PolicyCall.of(WorkflowGenerators.identifiers(1, 8).next(),
                 "remediation.qgate-findings", Map.of()));
-        var subUnits = Set.of(Generators.letterStrings(1, 8).next());
+        var subUnits = Set.of(WorkflowGenerators.identifiers(1, 8).next());
         var pruned = List.of(PrunedElement.builder()
                 .element(Generators.enumValues(PrunedElement.Kind.class).next())
-                .id(Generators.letterStrings(1, 8).next())
+                .id(WorkflowGenerators.identifiers(1, 8).next())
                 .reason(Generators.enumValues(PruneReason.class).next())
-                .sourceFact(Generators.letterStrings(1, 8).next())
+                .sourceFact(WorkflowGenerators.identifiers(1, 8).next())
                 .build());
-        var unresolved = Set.of(Generators.letterStrings(1, 8).next());
+        var unresolved = Set.of(WorkflowGenerators.identifiers(1, 8).next());
         var components = composedClass.getRecordComponents();
         var constructor = composedClass.getDeclaredConstructor(
                 Arrays.stream(components).map(RecordComponent::getType).toArray(Class[]::new));

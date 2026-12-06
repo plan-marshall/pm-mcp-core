@@ -37,7 +37,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.queue.QueueStore;
 import de.planmarshall.core.queue.QueueTaskRecord;
@@ -53,6 +52,7 @@ import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.workflow.scenario.ScenarioReplayRunner.ScenarioFailure;
 import de.planmarshall.workflow.task.WaitAnswer;
 import de.planmarshall.workflow.task.WaitRequest;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * The runner of {@code pm-scenario} (PM-TEST-4): a script replays in process against the real engine over the fixture
@@ -305,7 +305,7 @@ class ScenarioReplayRunnerTest {
                     start plan scenario-plan
                     complete_job b-0000000000000001 {"outcome":"succeeded"}
                     assert_task_outcome reviewer submitted
-                    """, Files.createDirectory(directory.resolve(Generators.letterStrings(4, 10).next())));
+                    """, Files.createDirectory(directory.resolve(WorkflowGenerators.identifiers(4, 10).next())));
 
             assertAll(
                     () -> assertEquals("line 2: the worker of role reviewer has task outcomes no task took: [lost]",
@@ -355,7 +355,7 @@ class ScenarioReplayRunnerTest {
         @Test
         @DisplayName("Should give a link of the operator wait the parameters the script names")
         void shouldGiveTheLinkItsParameters() {
-            var note = Generators.letterStrings(1, 8).next();
+            var note = WorkflowGenerators.identifiers(1, 8).next();
             var runner = operatorRunner(directory);
 
             runner.run(ScenarioScript.read("""
@@ -377,7 +377,7 @@ class ScenarioReplayRunnerTest {
         @Test
         @DisplayName("Should refuse an act the resting operator wait does not offer, at the step's line")
         void shouldFailAnActTheStateDoesNotOffer() {
-            var unknown = "z" + Generators.letterStrings(4, 10).next();
+            var unknown = "z" + WorkflowGenerators.identifiers(4, 10).next();
             var runner = operatorRunner(directory);
             var script = ScenarioScript.read("""
                     scenario operator-unknown-link
@@ -397,8 +397,8 @@ class ScenarioReplayRunnerTest {
         @Test
         @DisplayName("Should refuse a link whose declared free parameter the act omits, at the step's line")
         void shouldFailAnActWithoutItsFreeParameter() {
-            var otherName = Generators.letterStrings(5, 10).next();
-            var otherValue = Generators.letterStrings(1, 8).next();
+            var otherName = WorkflowGenerators.identifiers(5, 10).next();
+            var otherValue = WorkflowGenerators.identifiers(1, 8).next();
             var runner = operatorRunner(directory);
             var script = ScenarioScript.read("""
                     scenario operator-missing-parameter
@@ -418,7 +418,7 @@ class ScenarioReplayRunnerTest {
         @Test
         @DisplayName("Should replay an operator script twice to the same bytes after every step")
         void shouldReplayAnOperatorScriptToTheSameBytes() throws Exception {
-            var secondDirectory = Generators.letterStrings(4, 10).next();
+            var secondDirectory = WorkflowGenerators.identifiers(4, 10).next();
             var first = operatorRunner(directory);
             var second = operatorRunner(Files.createDirectory(directory.resolve(secondDirectory)));
 

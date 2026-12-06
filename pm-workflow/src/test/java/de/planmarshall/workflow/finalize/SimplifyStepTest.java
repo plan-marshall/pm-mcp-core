@@ -23,10 +23,10 @@ import java.util.Objects;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.workflow.finalize.CloneDetector.SourceFile;
 import de.planmarshall.workflow.finalize.ProposalRecord.Disposition;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 @EnableGeneratorController
 @DisplayName("The review-simplify restraint ladder (finalize.simplify)")
@@ -192,15 +192,15 @@ class SimplifyStepTest {
     @DisplayName("A proposal's file is repository-relative and its text is bounded")
     @Test
     void proposalIsBounded() {
-        var text = Generators.letterStrings(1, 20).next();
-        var rationale = Generators.letterStrings(1, 20).next();
+        var text = WorkflowGenerators.identifiers(1, 20).next();
+        var rationale = WorkflowGenerators.identifiers(1, 20).next();
         assertThrows(IllegalArgumentException.class,
                 () -> new SimplifyProposal("/absolute/Path.java", text, rationale), "an absolute path is refused");
         assertThrows(IllegalArgumentException.class, () -> new SimplifyProposal("../outside.java", text, rationale),
                 "a path outside the repository is refused");
         assertThrows(IllegalArgumentException.class, () -> new SimplifyProposal("a.java", "", rationale),
                 "an empty proposal text is refused");
-        var name = Generators.letterStrings(1, 10).next();
+        var name = WorkflowGenerators.identifiers(1, 10).next();
         assertEquals("pm-core/src/main/java/%s.java".formatted(name), proposal(name).file(),
                 "a proposal names a repository-relative file");
     }
@@ -222,12 +222,12 @@ class SimplifyStepTest {
     }
 
     private static SimplifyProposal proposal() {
-        return proposal(Generators.letterStrings(1, 10).next());
+        return proposal(WorkflowGenerators.identifiers(1, 10).next());
     }
 
     private static SimplifyProposal proposal(String name) {
         return new SimplifyProposal("pm-core/src/main/java/%s.java".formatted(name),
-                Generators.letterStrings(10, 40).next(), Generators.letterStrings(5, 30).next());
+                WorkflowGenerators.identifiers(10, 40).next(), WorkflowGenerators.identifiers(5, 30).next());
     }
 
     /** A source text of exactly {@code tokens} normalized tokens. */

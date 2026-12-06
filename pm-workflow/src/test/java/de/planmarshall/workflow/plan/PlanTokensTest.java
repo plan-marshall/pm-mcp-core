@@ -19,7 +19,6 @@ import java.lang.reflect.RecordComponent;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Locale;
 
 
 import org.junit.jupiter.api.DisplayName;
@@ -32,7 +31,9 @@ import de.planmarshall.core.store.Measurement;
 import de.planmarshall.core.store.MetricsRow;
 import de.planmarshall.core.store.ServedModels;
 import de.planmarshall.core.store.UsageAggregate;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.epic.EpicTokens;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * The token facts of a running plan and of an epic (PM-WF-14, Model Work § Usage Reporting &amp; Spend Classes): the
@@ -52,11 +53,11 @@ class PlanTokensTest {
 
     private static MetricsRow row(String task, HarnessUsage usage) {
         return MetricsRow.builder().queueTaskId("qt-" + "0".repeat(15) + task).attempt(1)
-                .role(Generators.letterStrings(2, 12).next().toLowerCase(Locale.ROOT))
+                .role(CoreGenerators.lowerCaseWords(2, 12).next())
                 .jobId("l-0123456789abcdef").generationId("l-0123456789abcdef")
-                .harness(Generators.letterStrings(2, 12).next().toLowerCase(Locale.ROOT))
-                .harnessVersion(Generators.letterStrings(1, 12).next())
-                .model(Generators.letterStrings(1, 24).next()).effort(Generators.letterStrings(1, 8).next())
+                .harness(CoreGenerators.lowerCaseWords(2, 12).next())
+                .harnessVersion(WorkflowGenerators.identifiers(1, 12).next())
+                .model(WorkflowGenerators.identifiers(1, 24).next()).effort(WorkflowGenerators.identifiers(1, 8).next())
                 .servedModels(ServedModels.unmeasured())
                 .form(MetricsRow.Form.FRESH).outcome(MetricsRow.Outcome.SUBMITTED)
                 .causeClass(MetricsRow.CauseClass.BENIGN).spendClass(MetricsRow.SpendClass.SUBMITTED)
@@ -68,7 +69,7 @@ class PlanTokensTest {
     @Test
     @DisplayName("a plan's token facts carry the total, its split and its coverage")
     void planCarriesTotalSplitAndCoverage() {
-        var planId = Generators.letterStrings(3, 12).next();
+        var planId = WorkflowGenerators.identifiers(3, 12).next();
         var tokens = PlanTokens.of(planId, List.of(row("1", usage(100, 40, 10, 5, 0)),
                 row("2", usage(200, 60, 0, 0, 10))));
 
@@ -84,7 +85,7 @@ class PlanTokensTest {
     @Test
     @DisplayName("a plan with no metrics row has no figure")
     void emptyPlanHasNoFigure() {
-        var planId = Generators.letterStrings(3, 12).next();
+        var planId = WorkflowGenerators.identifiers(3, 12).next();
         var tokens = PlanTokens.empty(planId);
 
         assertAll(() -> assertTrue(tokens.aggregate(UsageAggregate.Population.MODEL_JOB).isEmpty(),
@@ -95,13 +96,13 @@ class PlanTokensTest {
     @Test
     @DisplayName("an epic sums its plans and its own rows, and a floor in a part makes the whole a floor")
     void epicSumsPlansAndOwnRows() {
-        var firstPlanId = Generators.letterStrings(3, 12).next();
-        var secondPlanId = Generators.letterStrings(3, 12).next();
-        var epicId = Generators.letterStrings(3, 12).next();
+        var firstPlanId = WorkflowGenerators.identifiers(3, 12).next();
+        var secondPlanId = WorkflowGenerators.identifiers(3, 12).next();
+        var epicId = WorkflowGenerators.identifiers(3, 12).next();
         var first = PlanTokens.of(firstPlanId, List.of(row("1", usage(100, 40, 0, 0, 0))));
         var second = PlanTokens.of(secondPlanId, List.of(row("2", usage(200, 60, 0, 0, 0))));
         var refused = MetricsRow.refused("qt-" + "0".repeat(15) + "3",
-                Generators.letterStrings(2, 12).next().toLowerCase(Locale.ROOT), null,
+                CoreGenerators.lowerCaseWords(2, 12).next(), null,
                 MetricsRow.Outcome.INFEASIBLE, MetricsRow.SpendClass.UNMEASURED, MetricsRow.Population.MODEL_JOB,
                 RECORDED_AT);
         var epic = EpicTokens.of(epicId, List.of(refused), List.of(first, second));

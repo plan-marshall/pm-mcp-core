@@ -18,8 +18,8 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * Proves that the builder of {@link CompositionRequest} builds the value of its canonical constructor.
@@ -31,11 +31,11 @@ class CompositionRequestRecordsTest {
     @Test
     @DisplayName("the builder builds the composition request the constructor builds")
     void compositionRequestBuilderEqualsConstructor() {
-        var planId = Generators.letterStrings(1, 20).next();
+        var planId = WorkflowGenerators.identifiers(1, 20).next();
         var template = PlanFixtures.template();
         var facts = PlanFacts.builder().build();
-        var configHash = Generators.letterStrings(1, 40).next();
-        var position = InstancePosition.at(Generators.letterStrings(1, 20).next());
+        var configHash = WorkflowGenerators.identifiers(1, 40).next();
+        var position = InstancePosition.at(WorkflowGenerators.identifiers(1, 20).next());
 
         var constructed = new CompositionRequest(planId, CompositionEvent.START, template, List.of(), List.of(), facts,
                 configHash, null, List.of(), position, null, List.of(), List.of());
@@ -65,9 +65,9 @@ class CompositionRequestRecordsTest {
                 .templates(List.of())
                 .subUnits(List.of())
                 .facts(PlanFacts.builder().build())
-                .configHash(Generators.letterStrings(1, 40).next())
+                .configHash(WorkflowGenerators.identifiers(1, 40).next())
                 .waivers(List.of())
-                .position(InstancePosition.at(Generators.letterStrings(1, 20).next()))
+                .position(InstancePosition.at(WorkflowGenerators.identifiers(1, 20).next()))
                 .verificationSteps(List.of())
                 .finalizeSteps(List.of());
         var exception = assertThrows(NullPointerException.class, builder::build,

@@ -32,9 +32,9 @@ class DeadStateRecordsTest {
     @Test
     @DisplayName("DeadState builder builds the canonical constructor's value")
     void deadStateBuilderEqualsConstructor() {
-        var stateId = Generators.letterStrings(1, 20).next();
+        var stateId = WorkflowGenerators.identifiers(1, 20).next();
         var location = WorkflowGenerators.sourceLocations().next();
-        var assignment = Map.of(Generators.letterStrings(1, 12).next(), Generators.booleans().next());
+        var assignment = Map.of(WorkflowGenerators.identifiers(1, 12).next(), Generators.booleans().next());
         var run = Generators.integers(1, 100).next();
         var constructed = new DeadState(stateId, location, assignment, run);
         var built = DeadState.builder()
@@ -51,7 +51,7 @@ class DeadStateRecordsTest {
     @DisplayName("DeadState builder refuses a missing state id")
     void deadStateBuilderRefusesMissingStateId() {
         var location = WorkflowGenerators.sourceLocations().next();
-        var assignment = Map.of(Generators.letterStrings(1, 12).next(), Generators.booleans().next());
+        var assignment = Map.of(WorkflowGenerators.identifiers(1, 12).next(), Generators.booleans().next());
         var builder = DeadState.builder()
                 .location(location)
                 .assignment(assignment)

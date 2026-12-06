@@ -15,7 +15,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.spi.OutcomeClass;
 import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
@@ -31,8 +30,8 @@ class StateNodeRecordsTest {
     @Test
     @DisplayName("the builder builds the state node the constructor builds")
     void stateNodeBuilderEqualsConstructor() {
-        var id = Generators.letterStrings(1, 20).next();
-        var terminalOutcome = new TerminalOutcome(Generators.letterStrings(1, 20).next(), OutcomeClass.SUCCESS);
+        var id = WorkflowGenerators.identifiers(1, 20).next();
+        var terminalOutcome = new TerminalOutcome(WorkflowGenerators.identifiers(1, 20).next(), OutcomeClass.SUCCESS);
         var behavior = new StateBehavior.TerminalState();
         var location = WorkflowGenerators.sourceLocations().next();
 

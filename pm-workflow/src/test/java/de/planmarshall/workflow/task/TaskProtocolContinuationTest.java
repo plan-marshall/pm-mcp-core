@@ -17,7 +17,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
 import java.time.Instant;
-import java.util.Locale;
 
 
 import org.junit.jupiter.api.DisplayName;
@@ -34,6 +33,7 @@ import de.planmarshall.core.queue.QueueTaskRecord.ContinuationForm;
 import de.planmarshall.core.queue.QueueTaskRecord.FallbackReason;
 import de.planmarshall.core.queue.QueueTaskRecord.Outcome;
 import de.planmarshall.core.queue.QueueTaskRecord.Status;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.hypermedia.AnswerFact;
 import de.planmarshall.workflow.hypermedia.Answers;
 
@@ -47,12 +47,18 @@ class TaskProtocolContinuationTest {
 
     // The task and question ids are the wire format; the answer facts and the session id are generated.
     private static final String TASK = "qt-0000000000000001";
+    // static: written into the answer fact and compared with the same value delivered back
     private static final String ANSWER_TASK = "TASK-" + Generators.integers(100, 999).next();
+    // static: written into the answer fact and compared with the same value delivered back
     private static final String QUESTION = Generators.letterStrings(8, 24).next();
+    // static: written into the answer fact and compared with the same value delivered back
     private static final String OPTION_ID =
-            "option_" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+            "option_" + CoreGenerators.lowerCaseWords(3, 10).next();
+    // static: written into the answer fact and compared with the same value delivered back
     private static final String OPTION_LABEL = Generators.letterStrings(3, 10).next();
+    // static: written into the answer fact and compared with the same value delivered back
     private static final String NOTE = Generators.letterStrings(8, 24).next();
+    // static: only written into the resumed continuation, never compared with another session
     private static final String SESSION = "session-" + Generators.letterStrings(3, 10).next();
 
     private static TaskProtocol protocol(QueueStore queue, TestLocks locks) {
