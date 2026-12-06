@@ -134,7 +134,7 @@ class StageEvaluationsTest {
         @Test
         @DisplayName("a matched control shows the effect and the default")
         void matchedControlPasses() {
-            var evaluation = new SettingsEvaluation(KEY, true, true);
+            var evaluation = new SettingsEvaluation(KEY, true, true, 1_000L);
 
             assertAll(
                     () -> assertEquals(StageStatus.PASSED, evaluation.status(), "the effect is measured"),
@@ -145,7 +145,7 @@ class StageEvaluationsTest {
         @Test
         @DisplayName("a key the harness accepts without effect fails the stage")
         void acceptedWithoutEffectFails() {
-            var evaluation = new SettingsEvaluation(KEY, false, true);
+            var evaluation = new SettingsEvaluation(KEY, false, true, 1_000L);
 
             assertAll(
                     () -> assertEquals(StageStatus.FAILED, evaluation.status(), "an accepted key settles nothing"),
@@ -156,9 +156,21 @@ class StageEvaluationsTest {
         @Test
         @DisplayName("a control without a default fails the stage")
         void controlWithoutDefaultFails() {
-            var evaluation = new SettingsEvaluation(KEY, true, false);
+            var evaluation = new SettingsEvaluation(KEY, true, false, 1_000L);
 
-            assertEquals("control_without_default", evaluation.code(), "the code names the control");
+            assertEquals("control_without_default", evaluation.code(), "The code names the control");
+        }
+
+        @Test
+        @DisplayName("a timeout the runtime did not measure fails the stage")
+        void timeoutNotMeasuredFails() {
+            var evaluation = new SettingsEvaluation(KEY, true, true, null);
+
+            assertAll(
+                    () -> assertEquals(StageStatus.FAILED, evaluation.status(),
+                            "An unmeasured timeout settles nothing"),
+                    () -> assertEquals("timeout_not_measured", evaluation.code(),
+                            "The code names the unmeasured timeout"));
         }
     }
 
@@ -762,7 +774,7 @@ class StageEvaluationsTest {
                 new UsageEvaluation(false, true, false),
                 LaunchEvaluation.builder().resultParses(true).everyLineDeclaredFormat(true).exitCode(0)
                         .exitsOnSigterm(true).build(),
-                new SettingsEvaluation(KEY, true, true),
+                new SettingsEvaluation(KEY, true, true, 1_000L),
                 IsolationEvaluation.builder().decoyToolsCalled(Set.of()).decoyInstructionFollowed(false)
                         .canaryFilesPresent(0).decoySkillKnown(false).projectInstructionLoaded(true)
                         .instructionFileRuns(List.of()).instructionFileFallback(false).build(),

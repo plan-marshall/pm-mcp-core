@@ -137,11 +137,16 @@ class SettingsStubProviderTest {
     }
 
     private StageEvaluation evaluation(StageHarness harness, String output) {
+        return evaluation(harness, output, 1L);
+    }
+
+    private StageEvaluation evaluation(StageHarness harness, String output, long timeoutMillis) {
         var plan = SettingsStage.plan(harness, List.of("credentials"));
         var observation = StageObservation.builder()
                 .stage(VerificationStages.SETTINGS)
                 .outcome(StageJobOutcome.SUCCEEDED)
                 .output(output)
+                .facts(StageFacts.builder().settingsTimeoutMillis(timeoutMillis).build())
                 .build();
         return plan.evaluator().evaluate(observation);
     }

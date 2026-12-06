@@ -24,18 +24,19 @@ runtime's record, stores and budgets, none of which an evaluator needs.
 == Decision
 
 `StageRunner` runs the selected stages behind the injected `StageWorkers` port: `StageWorkers.start(StageTask)` returns
-a `StageJob` whose `await()` answers the closed `StageJobOutcome`, whose `output()` answers the untrusted text and whose
-`cancel()` asks the runtime to end it. The production adapter verifies a probe against its candidate record and starts
-it through `SubprocessJobRunner.startProbe`, or starts a worker through the supervisor; the runner itself starts no
-program and opens no connection.
+a `StageJob` whose `await()` answers the closed `StageJobOutcome`, whose `output()` answers the untrusted text, whose
+`facts()` answers the facts the runtime measured and whose `cancel()` asks the runtime to end it. The production probe
+adapter verifies a probe against its candidate record and starts it through `SubprocessJobRunner.startProbe`; the
+production worker adapter (`StageWorkerJobs`, ADR runtime-worker/032) starts the worker the assembly composed through
+the supervisor. The runner itself starts no program and opens no connection.
 
 The runner owns the run's order, prerequisites and observation. It executes the table's order with every prerequisite
 ahead of its dependant, because the table lists `detection` before the `launch` it needs, and a stage whose prerequisite
 the run leaves out did not pass it, exactly as `VerificationStages.resolve` reads it, so the stage is `not_run` and
 starts nothing. It asks `StageConsent` before every start — a refused kind leaves its stage `not_run` without a start —
 and hands the run's `StageCancellation` to the running job's `StageJob.await`, which cancels the job and answers
-`CANCELLED`; the run then starts nothing further. A stage the request names no task for is `not_run`; a missing
-evaluator of a stage that runs is an error. It never starts a task twice, so a timeout is an observation and not a
+`CANCELLED`; the run then starts nothing further. A stage the request names no task, no evaluator or no consented start
+for is `not_run`, because the runner invents neither a task nor a verdict. It never starts a task twice, so a timeout is an observation and not a
 reason to retry.
 
 The runner creates the run's `ProbeWorkspace` before the first stage, observes it after every job it started, and
@@ -62,8 +63,10 @@ that runs without an evaluator is an error rather than a silent pass.
 The production probe adapter lives in `runtime.job` (`SubprocessProbes`) rather than in `runtime.verify`, because it
 reads the job runtime's own digest and record store, which that package keeps package-private; `runtime.verify` keeps the
 port and the stage orchestration only. It is a new file the plan's Expected Surface did not name, so the landing reports
-it as surface drift (R19). It starts probe jobs only; the worker adapter the four process stages need is owed, and a
-worker task on this adapter starts nothing and answers `FAILED`.
+it as surface drift (R19). It starts probe jobs only. The worker adapter the four process stages need is
+`StageWorkerJobs` (ADR runtime-worker/032), which starts the launch the assembly composed through the supervisor, holds
+the `launch` stage's worker and ends it with the supervisor's `SIGTERM`; its relay measurement and the assembly's wiring
+of the composition and of the profile's stream mapping stay owed.
 
 == Source
 

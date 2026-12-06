@@ -66,10 +66,11 @@ the stage model, not with the runtime that produces the observation.
 == Consequences
 
 A task that does not end with the block fails its stage — deliberately: a summary the probe did not produce is not an
-observation. The block is a compiled contract of this runtime, so a changed key is a changed stage model and needs the
-same review as a changed code. `ProbeReport` bounds the values it accepts: a version or an environment name is at most
-64 characters and carries no control character, an exit code is at most three digits, and a usage figure's value must be
-a bounded token; a value outside those bounds makes the report malformed instead of entering the observation. The
+observation. The block is no longer the source of a verdict's facts, though: every row of the stage table reads the
+facts the runtime measured (`StageFacts`, ADR runtime-worker/032), and the block can only lower a verdict. `ProbeReport`
+bounds the values it accepts: a version or an environment name is at most 64 characters and carries no control
+character, an exit code is at most three digits, and a usage figure's value must be a bounded token; a value outside
+those bounds makes the report malformed instead of entering the observation. The
 number of names and figures is not capped by this class — the job log's own bound (`JobLog.MAX_BYTES`) bounds the text
 the adapter hands it. The tool-call, multi-turn and decoy tasks of the later stages read the same block and need no new
 parser.
