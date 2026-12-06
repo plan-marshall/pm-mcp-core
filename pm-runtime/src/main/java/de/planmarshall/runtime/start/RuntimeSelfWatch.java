@@ -265,7 +265,8 @@ public final class RuntimeSelfWatch {
     /**
      * @return the thread the last {@link #start()} created, for a test that pins its name and its daemon flag
      */
-    @Nullable Thread watchdogThread() {
+    @Nullable
+    Thread watchdogThread() {
         return lastStarted.get();
     }
 

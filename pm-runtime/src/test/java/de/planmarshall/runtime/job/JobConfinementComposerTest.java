@@ -1055,7 +1055,7 @@ class JobConfinementComposerTest {
 
         @Test
         @DisplayName("a captured SSH_AUTH_SOCK that is a directory is on no socket list")
-        void sshSocketDirectoryIsNotListed() throws IOException {
+        void sshSocketDirectoryIsNotListed() throws Exception {
             var job = new JobId(jobIds(JobId.Kind.GIT).next());
             var directory = Files.createDirectories(project.resolve(words().next()));
 
@@ -1082,7 +1082,7 @@ class JobConfinementComposerTest {
 
         @Test
         @DisplayName("a captured SSH_AUTH_SOCK that is a socket file is listed")
-        void sshSocketFileIsListed() throws IOException {
+        void sshSocketFileIsListed() throws Exception {
             var job = new JobId(jobIds(JobId.Kind.GIT).next());
             var agent = Files.createFile(project.resolve(words().next() + ".sock"));
 
@@ -1094,7 +1094,7 @@ class JobConfinementComposerTest {
 
         @Test
         @DisplayName("a DOCKER_HOST that is a directory or names the session bus is on no socket list")
-        void dockerHostDirectoryOrBusIsNotListed() throws IOException {
+        void dockerHostDirectoryOrBusIsNotListed() throws Exception {
             var job = new JobId(jobIds(JobId.Kind.BUILD).next());
             var directory = Files.createDirectories(project.resolve(words().next()));
             var busDirectory = bus.getParent();

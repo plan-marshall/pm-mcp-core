@@ -110,6 +110,8 @@ class StalledScopeDetectorTest {
     private final List<StalledHold> released = new ArrayList<>();
     private final List<String> reports = new ArrayList<>();
     private String failure;
+    private boolean failNextRelease;
+    private Runnable onReleased = () -> { };
     private final AtomicLong awake = new AtomicLong();
     private final AtomicLong sleep = new AtomicLong();
     private final AtomicReference<Instant> wall = new AtomicReference<>();
@@ -127,6 +129,8 @@ class StalledScopeDetectorTest {
         planId = "plan-" + name();
         epicId = "epic-" + name();
         failure = Generators.letterStrings(3, 40).next();
+        failNextRelease = false;
+        onReleased = () -> { };
         wall.set(lastProgress);
     }
 
@@ -163,6 +167,11 @@ class StalledScopeDetectorTest {
 
             @Override
             public void holdReleased(StalledHold hold, String report) {
+                if (failNextRelease) {
+                    failNextRelease = false;
+                    throw new IllegalStateException("the operator port is down");
+                }
+                onReleased.run();
                 released.add(hold);
                 reports.add(report);
             }
@@ -1183,7 +1192,7 @@ class StalledScopeDetectorTest {
         assertAll(
                 () -> assertNotNull(activity.hold(), "the awake part must still hold"),
                 () -> assertEquals(1_200L, activity.hold().idleSeconds(),
-                        "the whole interval must be subtracted, from before the window"));
+                        "the whole interval is subtracted from before the window"));
     }
 
     @Test
@@ -1258,30 +1267,11 @@ class StalledScopeDetectorTest {
         expect(awakeTicker.read()).andAnswer(awake::get).anyTimes();
         replay(awakeTicker);
         var observer = new SleepSpanObserver(awakeTicker, sleepTicker, SleepSpanObserver.THRESHOLD, wall::get);
-        var failedOnce = new AtomicBoolean();
-        var interleaved = new AtomicBoolean();
-        OperatorPort port = new OperatorPort() {
-
-            @Override
-            public void holdOpened(StalledHold hold) {
-                opened.add(hold);
-            }
-
-            @Override
-            public void holdReleased(StalledHold hold, String report) {
-                if (!failedOnce.getAndSet(true)) {
-                    throw new IllegalStateException("the operator port is down");
-                }
-                if (interleaved.compareAndSet(false, true)) {
-                    observer.observe();
-                }
-                released.add(hold);
-                reports.add(report);
-            }
-        };
-        var detector = new Detector(records::add, port, observer, new ProgressAwakeStamps());
+        var detector = new Detector(records::add, port(), observer, new ProgressAwakeStamps());
         var status = plan().build();
         var first = lastProgress.plusSeconds(overThreshold());
+        failNextRelease = true;
+        onReleased = observer::observe;
 
         detector.detect(View.of(project, status), first);
         var paused = View.builder().projectId(project).status(status).paused(true).build();
@@ -1292,7 +1282,7 @@ class StalledScopeDetectorTest {
         assertAll(
                 () -> assertEquals(1, opened.size(), "the first read must open the hold"),
                 () -> assertNull(afterSecondConsumer.hold(),
-                        "the failed observation keeps its own outcome, not the second consumer's"));
+                        "the failed observation keeps its own outcome"));
     }
 
     @Test
@@ -1376,7 +1366,7 @@ class StalledScopeDetectorTest {
         assertAll(
                 () -> assertNotNull(fromTwo.hold(), "the two-argument constructor must detect"),
                 () -> assertNull(fromThree.hold(),
-                        "the three-argument constructor must use the observer it is given"),
+                        "the three-argument constructor uses its observer"),
                 () -> assertEquals(1, records.size(), "the given sink receives the one record"));
     }
 }

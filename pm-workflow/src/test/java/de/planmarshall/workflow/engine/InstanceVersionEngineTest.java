@@ -38,6 +38,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
@@ -95,7 +96,7 @@ class InstanceVersionEngineTest {
     private static final String EXECUTE = "phase-5-execute";
 
     private static final String PROJECT = "project-"
-            + Generators.letterStrings(3, 12).next().toLowerCase(java.util.Locale.ROOT);
+            + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
 
     private static final String SHA = "0".repeat(64);
 

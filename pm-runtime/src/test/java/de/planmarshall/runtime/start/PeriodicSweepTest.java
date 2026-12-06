@@ -437,8 +437,8 @@ class PeriodicSweepTest {
                     () -> assertEquals(List.of(), lateAfterTheStop,
                             "a stopped sweep must report no late heartbeat"));
             assertEquals(2, TestLoggerFactory.getTestHandler()
-                    .resolveLogMessagesContaining(TestLogLevel.INFO,
-                            INFO.PERIODIC_SWEEP_FINISHED.resolveIdentifierString()).size(),
+                            .resolveLogMessagesContaining(TestLogLevel.INFO,
+                                    INFO.PERIODIC_SWEEP_FINISHED.resolveIdentifierString()).size(),
                     "each completed run must log its counts");
         }
 

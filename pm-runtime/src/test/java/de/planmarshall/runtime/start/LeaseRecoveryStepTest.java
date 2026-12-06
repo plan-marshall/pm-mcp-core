@@ -495,7 +495,8 @@ class LeaseRecoveryStepTest {
         @DisplayName("cannot carry a job id that is no LLM job id; the store refuses it")
         void noJobIdIsRefusedByTheStore() {
             var thrown = assertThrows(IllegalArgumentException.class,
-                    () -> hold(PROJECT_A, slot("model"), RecoveryStepFixtures.dead()));
+                    () -> hold(PROJECT_A, slot("model"), RecoveryStepFixtures.dead()),
+                    "a name that is no job id must be refused");
 
             assertTrue(thrown.getMessage().contains("job_id"), "the refusal must name the job id");
         }
@@ -516,13 +517,13 @@ class LeaseRecoveryStepTest {
                     () -> assertEquals(List.of(), slotStore.snapshot().waiting(),
                             "the dead entry is dropped and the live one admitted"),
                     () -> assertEquals(List.of(live), slotStore.snapshot().slots().stream()
-                            .map(Lease::jobId).toList(),
+                                    .map(Lease::jobId).toList(),
                             "only the live worker of another project is admitted"));
         }
 
         @Test
         @DisplayName("hands the record to a real audit sink inside the store transaction")
-        void runsARealAuditSinkInsideTheStoreTransaction() throws IOException {
+        void runsARealAuditSinkInsideTheStoreTransaction() throws Exception {
             var job = settled(JobId.Kind.LLM, Fate.SUCCEEDED);
             hold(PROJECT_A, job.jobId().value(), RecoveryStepFixtures.dead());
             var next = running();
@@ -546,7 +547,7 @@ class LeaseRecoveryStepTest {
                     () -> assertTrue(record.contains(job.jobId().value()),
                             "the durable record names the released job"),
                     () -> assertTrue(record.contains(
-                            EndFateEvidence.transactionId(EndFateEvidence.SLOT_KIND_MODEL, job.jobId())),
+                                    EndFateEvidence.transactionId(EndFateEvidence.SLOT_KIND_MODEL, job.jobId())),
                             "the durable record carries its transaction id"),
                     () -> assertTrue(report(outcome).startsWith("model slots: 1 released, 1 admitted"),
                             "the report counts the release and the admission"));
@@ -684,7 +685,7 @@ class LeaseRecoveryStepTest {
         @Test
         @EnabledOnOs({OS.LINUX, OS.MAC})
         @DisplayName("a model record appended before a failed document write is repeated on the next run")
-        void aModelRecordAppendedBeforeAFailedDocumentWriteIsRepeated() throws IOException {
+        void aModelRecordAppendedBeforeAFailedDocumentWriteIsRepeated() throws Exception {
             var job = settled(JobId.Kind.LLM, Fate.SUCCEEDED);
             hold(PROJECT_A, job.jobId().value(), RecoveryStepFixtures.dead());
             var state = base.resolve("state");
@@ -709,7 +710,7 @@ class LeaseRecoveryStepTest {
                         () -> assertEquals(List.of(), slotStore.snapshot().slots(),
                                 "the next run must release the slot"),
                         () -> assertEquals(first, auditEvents.getValues().getLast()
-                                .details().get(AuditEvent.DETAIL_TRANSACTION_ID),
+                                        .details().get(AuditEvent.DETAIL_TRANSACTION_ID),
                                 "the record is handed over again under the same id"),
                         () -> assertTrue(report(next).contains("1 released"),
                                 "the next run reports the release"));
@@ -721,7 +722,7 @@ class LeaseRecoveryStepTest {
         @Test
         @EnabledOnOs({OS.LINUX, OS.MAC})
         @DisplayName("a build record appended before a failed store write is repeated on the next run")
-        void aBuildRecordAppendedBeforeAFailedStoreWriteIsRepeated() throws IOException {
+        void aBuildRecordAppendedBeforeAFailedStoreWriteIsRepeated() throws Exception {
             var job = settled(JobId.Kind.BUILD, Fate.SUCCEEDED);
             claim(store, job.jobId().value(), PROJECT_A, RecoveryStepFixtures.dead());
             var state = base.resolve("state");
@@ -745,7 +746,7 @@ class LeaseRecoveryStepTest {
                 assertAll(
                         () -> assertEquals(List.of(), store.snapshot(), "the next run must release the lease"),
                         () -> assertEquals(first, auditEvents.getValues().getLast()
-                                .details().get(AuditEvent.DETAIL_TRANSACTION_ID),
+                                        .details().get(AuditEvent.DETAIL_TRANSACTION_ID),
                                 "the record is handed over again under the same id"),
                         () -> assertTrue(report(next).contains("1 removed"),
                                 "the next run reports the release"));
