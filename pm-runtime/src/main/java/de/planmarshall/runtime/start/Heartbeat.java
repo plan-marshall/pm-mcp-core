@@ -45,7 +45,8 @@ public final class Heartbeat {
     private final Duration threshold;
     private final long registeredNanos;
     private final RingBuffer gaps = new RingBuffer(GAP_CAPACITY, TimeUnit.MILLISECONDS);
-    private long lastStampNanos = -1L;
+    private long lastStampNanos;
+    private boolean stamped;
     private long episodes;
     private long dumpedEpisodes = -1L;
     private @Nullable String lastThread;
@@ -71,10 +72,11 @@ public final class Heartbeat {
     public void stamp() {
         synchronized (this) {
             var now = ticker.read();
-            if (lastStampNanos >= 0L) {
+            if (stamped) {
                 gaps.recordMeasurement(TimeUnit.NANOSECONDS.toMillis(now - lastStampNanos));
             }
             lastStampNanos = now;
+            stamped = true;
             episodes++;
             lastThread = Thread.currentThread().getName();
         }
@@ -120,9 +122,10 @@ public final class Heartbeat {
     }
 
     /**
-     * @return the late heartbeat to dump, once per episode, or empty while the age is within the threshold or the
-     *         episode has been dumped. The episode is not marked here: {@link #reported(Late)} acknowledges it once the
-     *         record was written, so a report that fails is retried at the next check.
+     * @return the late heartbeat to dump, once per episode, or empty while the age is within the threshold (an age
+     *         exactly at the threshold is not late) or the episode has been dumped. The episode is not marked here:
+     *         {@link #reported(Late)} acknowledges it once the record was written, so a report that fails is retried
+     *         at the next check.
      */
     Optional<Late> check() {
         synchronized (this) {
@@ -147,6 +150,18 @@ public final class Heartbeat {
     }
 
     /**
+     * Refreshes the age of the heartbeat without recording a stamp: the sweep's run touches it before each project
+     * and each step, so a run that outlasts the threshold is not judged late, while the gap statistics stay the tick
+     * cadence of the scheduled stamps.
+     */
+    void touch() {
+        synchronized (this) {
+            lastStampNanos = ticker.read();
+            stamped = true;
+        }
+    }
+
+    /**
      * @return the heartbeat while its age passes the threshold, whatever its episode was already dumped
      */
     synchronized Optional<RuntimeSelfWatch.LateHeartbeat> late() {
@@ -157,7 +172,7 @@ public final class Heartbeat {
     }
 
     private Duration age() {
-        var anchor = lastStampNanos >= 0L ? lastStampNanos : registeredNanos;
+        var anchor = stamped ? lastStampNanos : registeredNanos;
         return Duration.ofNanos(Math.max(0L, ticker.read() - anchor));
     }
 }

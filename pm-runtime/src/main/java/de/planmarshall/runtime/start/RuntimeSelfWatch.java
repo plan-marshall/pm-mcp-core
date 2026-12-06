@@ -11,17 +11,17 @@ package de.planmarshall.runtime.start;
 
 import de.cuioss.tools.concurrent.Ticker;
 import de.cuioss.tools.logging.CuiLogger;
+import java.io.UncheckedIOException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.config.LimitProperties;
@@ -36,7 +36,8 @@ import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
  * own — one daemon thread, never the sweep's executor, so a hung sweep cannot silence it — checks every tick, half the
  * heartbeat threshold: a heartbeat older than the threshold whose episode has no dump yet is dumped once, naming the
  * heartbeat, the age of its last stamp, the thread that stamped last, the gap percentiles and the stacks of every
- * thread. Nothing is stopped or restarted, and nothing is written into the model-facing representation.
+ * platform thread (a virtual thread is not in {@code Thread.getAllStackTraces()}; ADR <code>runtime-start/022</code>).
+ * Nothing is stopped or restarted, and nothing is written into the model-facing representation.
  * <p>
  * {@link #late()} is the read of the late heartbeats and the age of each last stamp, which the status report consumes
  * for "not responding". The age is read through the {@link Ticker} the registry is constructed with; the production one
@@ -114,6 +115,7 @@ public final class RuntimeSelfWatch {
     }
 
     private final Ticker ticker;
+    private final Consumer<Heartbeat.Late> dumper;
     private final Map<HeartbeatName, Heartbeat> heartbeats = new ConcurrentHashMap<>();
     private final AtomicBoolean running = new AtomicBoolean();
     private final AtomicReference<@Nullable Thread> watchdog = new AtomicReference<>();
@@ -130,7 +132,17 @@ public final class RuntimeSelfWatch {
      * @param ticker the awake clock the age of every heartbeat is read through
      */
     RuntimeSelfWatch(Ticker ticker) {
+        this(ticker, null);
+    }
+
+    /**
+     * @param ticker the awake clock the age of every heartbeat is read through
+     * @param dumper the writer of a late episode's dump, or {@code null} for the logging dump; a test passes a writer
+     *               that throws to pin the retry of an unacknowledged episode
+     */
+    RuntimeSelfWatch(Ticker ticker, @Nullable Consumer<Heartbeat.Late> dumper) {
         this.ticker = Objects.requireNonNull(ticker, "ticker");
+        this.dumper = dumper == null ? this::dump : dumper;
     }
 
     /**
@@ -151,7 +163,8 @@ public final class RuntimeSelfWatch {
      */
     public synchronized void start() {
         running.set(true);
-        if (watchdog.get() != null) {
+        var current = watchdog.get();
+        if (current != null && current.isAlive()) {
             return;
         }
         var thread = Thread.ofPlatform().daemon(true).name(WATCHDOG_THREAD).unstarted(this::watch);
@@ -188,26 +201,27 @@ public final class RuntimeSelfWatch {
 
     /**
      * Runs one watchdog check by hand, for a test that drives the awake clock itself. A stopped watchdog checks nothing.
-     * A heartbeat whose report throws is logged and the other heartbeats are still checked, and its episode stays
-     * unacknowledged, so the next tick reports it again: the failure is received by the future's handler without a
-     * catch clause, as in {@link PeriodicSweep#scheduledRun()}.
+     * A heartbeat whose report throws one of the runtime exceptions a check can raise is logged and the other
+     * heartbeats are still checked, and its episode stays unacknowledged, so the next tick reports it again. An
+     * {@link Error} is not caught: it ends the watchdog thread, and the next {@link #start()} replaces the dead
+     * thread (the answer to question 1, reading A).
      */
     void check() {
         if (!running.get()) {
             return;
         }
         for (var heartbeat : active()) {
-            CompletableFuture.runAsync(() -> report(heartbeat), Runnable::run).exceptionally(thrown -> {
-                var cause = cause(thrown);
-                LOGGER.warn(cause, WARN.SELF_WATCH_CHECK_FAILED, cause);
-                return null;
-            });
+            try {
+                report(heartbeat);
+            } catch (IllegalStateException | IllegalArgumentException | UncheckedIOException failed) {
+                LOGGER.warn(failed, WARN.SELF_WATCH_CHECK_FAILED, failed);
+            }
         }
     }
 
     private void report(Heartbeat heartbeat) {
         heartbeat.check().ifPresent(late -> {
-            dump(late);
+            dumper.accept(late);
             heartbeat.reported(late);
         });
     }
@@ -246,6 +260,13 @@ public final class RuntimeSelfWatch {
     boolean watchdogAlive() {
         var thread = lastStarted.get();
         return thread != null && thread.isAlive();
+    }
+
+    /**
+     * @return the thread the last {@link #start()} created, for a test that pins its name and its daemon flag
+     */
+    @Nullable Thread watchdogThread() {
+        return lastStarted.get();
     }
 
     private List<Heartbeat> active() {
@@ -300,10 +321,6 @@ public final class RuntimeSelfWatch {
                     }
                 });
         return dump.toString();
-    }
-
-    private static Throwable cause(Throwable thrown) {
-        return thrown instanceof CompletionException && thrown.getCause() != null ? thrown.getCause() : thrown;
     }
 
     /**

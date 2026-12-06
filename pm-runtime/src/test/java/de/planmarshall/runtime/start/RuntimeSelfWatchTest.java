@@ -15,6 +15,9 @@ import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -26,8 +29,11 @@ import de.cuioss.test.juli.junit5.EnableTestLogger;
 import de.cuioss.tools.concurrent.Ticker;
 import java.time.Duration;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
@@ -100,13 +106,18 @@ class RuntimeSelfWatchTest {
         }
     }
 
+    private static String heldThreadName() {
+        return "held-" + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+    }
+
     @Test
     @DisplayName("a heartbeat past the threshold writes one WARN with the dump of the thread that stamped it")
     void dumpsOnceWithTheThreadThatStamped() throws Exception {
         var heartbeat = watch.heartbeat(HeartbeatName.DRIVE_LOOP);
+        var threadName = heldThreadName();
         var held = new CountDownLatch(1);
         var stamped = new CountDownLatch(1);
-        var thread = Thread.ofPlatform().name("held-drive-loop").start(() -> {
+        var thread = Thread.ofPlatform().name(threadName).start(() -> {
             heartbeat.stamp();
             holdUntil(held, stamped);
         });
@@ -119,9 +130,11 @@ class RuntimeSelfWatchTest {
             assertAll(
                     () -> assertEquals(1, lateWarnings(), "one WARN must be written for the episode"),
                     () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
-                            "The heartbeat 'DRIVE_LOOP' is late by"),
+                            WARN.SELF_WATCH_HEARTBEAT_LATE.resolveIdentifierString()),
                     () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
-                            "last stamped by thread 'held-drive-loop'"),
+                            "The heartbeat 'DRIVE_LOOP' is late: it was last stamped"),
+                    () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                            "ms ago by thread '" + threadName + "'"),
                     () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN, "holdUntil("));
         } finally {
             held.countDown();
@@ -163,6 +176,26 @@ class RuntimeSelfWatchTest {
     }
 
     @Test
+    @DisplayName("an age exactly at the threshold is not late, one millisecond past it is")
+    void pinsTheThresholdBoundary() {
+        var heartbeat = watch.heartbeat(HeartbeatName.DRIVE_LOOP);
+        heartbeat.stamp();
+        advance(RuntimeSelfWatch.THRESHOLD);
+
+        watch.check();
+        var atTheThreshold = lateWarnings();
+        var lateAtTheThreshold = watch.late();
+
+        advance(Duration.ofMillis(1));
+        watch.check();
+
+        assertAll(
+                () -> assertEquals(0, atTheThreshold, "an age exactly at the threshold must not be late"),
+                () -> assertEquals(List.of(), lateAtTheThreshold, "late() must be empty at the threshold"),
+                () -> assertEquals(1, lateWarnings(), "one millisecond past the threshold must dump"));
+    }
+
+    @Test
     @DisplayName("each heartbeat is judged by its own stamps: a late drive loop dumps while the sweep stamps")
     void judgesEachHeartbeatByItsOwnStamps() {
         watch.heartbeat(HeartbeatName.DRIVE_LOOP).stamp();
@@ -175,7 +208,7 @@ class RuntimeSelfWatchTest {
         assertAll(
                 () -> assertEquals(1, lateWarnings(), "only the late drive loop must be dumped"),
                 () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
-                        "The heartbeat 'DRIVE_LOOP' is late by"),
+                        "The heartbeat 'DRIVE_LOOP' is late: it was last stamped"),
                 () -> assertEquals(List.of(), TestLoggerFactory.getTestHandler()
                                 .resolveLogMessagesContaining(TestLogLevel.WARN, "'PERIODIC_SWEEP'"),
                         "the sweep that stamps must not be dumped"));
@@ -202,7 +235,7 @@ class RuntimeSelfWatchTest {
     @Test
     @DisplayName("a never-stamped heartbeat is judged from its registration, and a stopped watchdog is silent")
     void judgesFromRegistrationAndStops() {
-        watch.heartbeat(HeartbeatName.DRIVE_LOOP);
+        var heartbeat = watch.heartbeat(HeartbeatName.DRIVE_LOOP);
         advance(RuntimeSelfWatch.THRESHOLD.plus(Duration.ofSeconds(1)));
         watch.check();
         var beforeTheStop = lateWarnings();
@@ -210,7 +243,10 @@ class RuntimeSelfWatchTest {
         watch.start();
         var aliveBeforeTheStop = watch.watchdogAlive();
         watch.stop();
-        advance(RuntimeSelfWatch.THRESHOLD.multipliedBy(2));
+        // A fresh, unreported episode after the stop: a new stamp and an age past the threshold. A check() without
+        // its running guard would dump it, so "nothing is written" now fails on the mutation that deletes the guard.
+        heartbeat.stamp();
+        advance(RuntimeSelfWatch.THRESHOLD.plus(Duration.ofSeconds(1)));
         watch.check();
 
         assertAll(
@@ -218,6 +254,33 @@ class RuntimeSelfWatchTest {
                 () -> assertTrue(aliveBeforeTheStop, "the started watchdog must have its thread"),
                 () -> assertEquals(1, lateWarnings(), "a stopped watchdog must write nothing"),
                 () -> assertFalse(watch.watchdogAlive(), "the stopped watchdog must have ended its thread"));
+    }
+
+    @Test
+    @DisplayName("the watchdog is a named daemon thread; a second start keeps it and a start after the stop replaces it")
+    void startsANamedDaemonThreadAndRestarts() {
+        watch.start();
+        var started = watch.watchdogThread();
+        watch.start();
+        var sameAfterASecondStart = watch.watchdogThread();
+        watch.stop();
+        var aliveAfterStop = watch.watchdogAlive();
+        watch.start();
+        var restarted = watch.watchdogThread();
+
+        try {
+            assertAll(
+                    () -> assertNotNull(started, "a started watchdog must have a thread"),
+                    () -> assertEquals(RuntimeSelfWatch.WATCHDOG_THREAD, started.getName(),
+                            "the thread must carry the watchdog name"),
+                    () -> assertTrue(started.isDaemon(), "the watchdog must be a daemon thread"),
+                    () -> assertSame(started, sameAfterASecondStart, "a second start must keep the live thread"),
+                    () -> assertFalse(aliveAfterStop, "a stopped watchdog must have ended its thread"),
+                    () -> assertFalse(started.isAlive(), "the stopped thread must not be alive"),
+                    () -> assertNotSame(started, restarted, "a start after the stop must create a new thread"));
+        } finally {
+            watch.stop();
+        }
     }
 
     @Test
@@ -242,25 +305,49 @@ class RuntimeSelfWatchTest {
     }
 
     @Test
-    @DisplayName("a failed check is logged with its record and the next check runs again")
-    void survivesAFailedCheck() {
-        var heartbeat = watch.heartbeat(HeartbeatName.DRIVE_LOOP);
-        var reason = Generators.letterStrings(3, 30).next();
-        failure.set(new IllegalStateException(reason));
-
-        watch.check();
-
-        var failedChecks = warnings(WARN.SELF_WATCH_CHECK_FAILED.resolveIdentifierString());
-        failure.set(null);
-        heartbeat.stamp();
+    @DisplayName("a late heartbeat that was never stamped names <never stamped> in its dump")
+    void namesTheNeverStampedBranch() {
+        watch.heartbeat(HeartbeatName.PERIODIC_SWEEP);
         advance(RuntimeSelfWatch.THRESHOLD.plus(Duration.ofSeconds(1)));
+
         watch.check();
 
         assertAll(
-                () -> assertEquals(1, failedChecks, "one WARN must name the failed check"),
                 () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
-                        "The self-watch check failed, the next tick checks again"),
-                () -> assertEquals(1, lateWarnings(), "the check after the failure must dump as usual"));
+                        WARN.SELF_WATCH_HEARTBEAT_LATE.resolveIdentifierString()),
+                () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN, "<never stamped>"));
+    }
+
+    @Test
+    @DisplayName("a dump that throws is logged and the unacknowledged episode is dumped again at the next check")
+    void survivesAFailedCheck() {
+        var reason = Generators.letterStrings(3, 30).next();
+        var first = new AtomicBoolean(true);
+        var dumps = new AtomicInteger();
+        var watched = new RuntimeSelfWatch(ticker(), _ -> {
+            dumps.incrementAndGet();
+            if (first.getAndSet(false)) {
+                throw new IllegalStateException(reason);
+            }
+        });
+        watched.arm();
+        try {
+            watched.heartbeat(HeartbeatName.DRIVE_LOOP);
+            advance(RuntimeSelfWatch.THRESHOLD.plus(Duration.ofSeconds(1)));
+
+            watched.check();
+            var afterTheFailedDump = dumps.get();
+            watched.check();
+
+            assertAll(
+                    () -> assertEquals(1, afterTheFailedDump, "the failed dump must not acknowledge the episode"),
+                    () -> assertEquals(2, dumps.get(), "the next check must dump the same episode again"),
+                    () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                            WARN.SELF_WATCH_CHECK_FAILED.resolveIdentifierString()),
+                    () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN, reason));
+        } finally {
+            watched.stop();
+        }
     }
 
     @Test
