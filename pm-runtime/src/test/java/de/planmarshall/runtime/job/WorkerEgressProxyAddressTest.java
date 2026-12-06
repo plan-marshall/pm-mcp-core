@@ -395,6 +395,74 @@ class WorkerEgressProxyAddressTest {
                 () -> assertEquals("HTTP/1.1 403 Forbidden", second, "a private answer before a public one refuses"));
     }
 
+    @ParameterizedTest(name = "{0} is no IPv6 literal and never reaches a resolver")
+    @ValueSource(strings = { "a:b.attacker.example:443", "a:b.attacker.example.com:443", "fe80::1%eth0:443",
+            "2001:::1:443" })
+    @DisplayName("a colon text that is no IPv6 literal is refused without a name lookup")
+    void colonTextIsNoLiteral(String requested) throws Exception {
+        var resolver = unusedResolver();
+        var connector = unusedConnector();
+        RecordingResolverProvider.clear();
+        try (var proxy = start(requested, resolver, connector);
+             var client = new Socket("127.0.0.1", proxy.port())) {
+            var status = WorkerEgressProxyTest.connect(client.getInputStream(), client, requested);
+
+            assertAll("A colon text that is no literal is refused before any lookup",
+                    () -> assertEquals("HTTP/1.1 403 Forbidden", status, "the colon text is refused"),
+                    () -> assertEquals(AuditEvent.REASON_DESTINATION_NOT_ADMITTED, refusalReason(),
+                            "the refusal names destination_not_admitted"),
+                    () -> assertEquals(List.of(), RecordingResolverProvider.lookups(),
+                            "the system resolver is never asked"));
+        }
+        verify(resolver);
+        verify(connector);
+    }
+
+    @ParameterizedTest(name = "{0} is a valid IPv6 literal")
+    @ValueSource(strings = { "[2001:db8::1]:443", "[2001:0db8:0:0:0:0:0:1]:443", "[64:ff9b::5db8:d822]:443" })
+    @DisplayName("a valid IPv6 literal is still parsed and still checked")
+    void validLiteralStillParsed(String requested) throws Exception {
+        var resolver = unusedResolver();
+        var connector = (WorkerEgressProxy.TunnelConnector) (socket, address, port) -> connected.add(address);
+        RecordingResolverProvider.clear();
+        try (var proxy = WorkerEgressProxy.start(generation, List.of(requested), activity::add, audit::add,
+                     resolver, connector);
+             var client = new Socket("127.0.0.1", proxy.port())) {
+            var status = WorkerEgressProxyTest.connect(client.getInputStream(), client, requested);
+
+            assertAll("The literal is an address, not a name",
+                    () -> assertEquals("HTTP/1.1 200 Connection Established", status,
+                            "the public literal is admitted"),
+                    () -> assertEquals(List.of(), RecordingResolverProvider.lookups(),
+                            "a literal needs no resolver"),
+                    () -> assertEquals(1, connected.size(), "the checked literal is connected"));
+        }
+        verify(resolver);
+    }
+
+    @Test
+    @DisplayName("a colon text that is no literal reaches no platform lookup on this JDK")
+    void colonTextReachesNoPlatformLookup() throws Exception {
+        RecordingResolverProvider.clear();
+        try {
+            java.net.InetAddress.getByName("a:b.attacker.example");
+        } catch (java.net.UnknownHostException _) {
+            // the lookup is what is observed, not its answer
+        }
+        var colon = RecordingResolverProvider.lookups();
+        RecordingResolverProvider.clear();
+        try {
+            java.net.InetAddress.getByName(name());
+        } catch (java.net.UnknownHostException _) {
+            // the lookup is what is observed, not its answer
+        }
+
+        assertAll("The observed JDK resolves a colon text as no name",
+                () -> assertEquals(List.of(), colon, "the colon text is never looked up"),
+                () -> assertEquals(1, RecordingResolverProvider.lookups().size(),
+                        "a plain name is looked up"));
+    }
+
     private String statusFor(String literal) throws Exception {
         var host = name();
         var resolver = fixed(address(literal));
