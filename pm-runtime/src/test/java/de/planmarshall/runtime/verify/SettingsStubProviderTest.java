@@ -110,16 +110,17 @@ class SettingsStubProviderTest {
     void slowProviderStreamsPastTheReadBound() {
         routing.on("GET", SLOW, new MockResponse.Builder().code(200).body("ok")
                 .bodyDelay((int) (SLOW_BODY_DELAY_MILLIS / 1_000L), TimeUnit.SECONDS).build());
-        // The bound is a quarter of the stub's own delay, so the assertion does not rest on a fixed 150 ms figure.
+        // The bound is a quarter of the stub's own delay; the stage receives the elapsed figure the call measured.
         var readBound = Math.max(1L, SLOW_BODY_DELAY_MILLIS / 4);
-
+        var started = System.nanoTime();
         var answered = call(SLOW, Map.of(), readBound);
+        var elapsedMillis = Math.max(1L, (System.nanoTime() - started) / 1_000_000L);
 
         var output = SettingsReport.MARKER + "\n"
                 + "setting.credentials.effect=observed\n"
                 + "setting.credentials.control=default\n";
         var withoutMeasure = evaluation(harness(), output, null);
-        var measured = evaluation(harness(), output, readBound);
+        var withMeasure = evaluation(harness(), output, elapsedMillis);
 
         assertAll(
                 () -> assertFalse(answered, "The slow stream did not settle within the read bound"),
@@ -127,7 +128,7 @@ class SettingsStubProviderTest {
                         "An unenforced read bound leaves the stage without a timeout"),
                 () -> assertEquals("timeout_not_measured", withoutMeasure.code(),
                         "The code names the unmeasured timeout"),
-                () -> assertEquals(StageStatus.PASSED, measured.status(),
+                () -> assertEquals(StageStatus.PASSED, withMeasure.status(),
                         "A measured timeout passes the stage on the slow stub"));
     }
 

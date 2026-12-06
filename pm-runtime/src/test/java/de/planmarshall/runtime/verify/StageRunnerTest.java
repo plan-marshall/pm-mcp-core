@@ -232,7 +232,7 @@ class StageRunnerTest {
 
     @ParameterizedTest
     @MethodSource("malformedReports")
-    @DisplayName("a malformed report fails detection and events and the run completes")
+    @DisplayName("a malformed report fails events, an unvalidated fact fails detection, and the run completes")
     void malformedReportFailsItsStageAndTheRunCompletes(String reportLine) {
         var harness = fixtureHarness();
         var plans = StandardStages.plans(harness);
@@ -265,7 +265,7 @@ class StageRunnerTest {
                 () -> assertEquals(StageStatus.PASSED, run.statusOf(VerificationStages.LAUNCH),
                         "The launch reads its own well-formed report"),
                 () -> assertEquals(StageStatus.FAILED, run.statusOf(VerificationStages.DETECTION),
-                        "The malformed report fails the detection stage that reads it"),
+                        "The unvalidated fact fails detection without ending the run"),
                 () -> assertEquals(StageStatus.FAILED, run.statusOf(VerificationStages.EVENTS),
                         "The malformed report fails the events stage that reads it"),
                 () -> assertEquals(List.of(VerificationStages.IDENTITY, VerificationStages.LAUNCH,
@@ -446,7 +446,11 @@ class StageRunnerTest {
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> new StageTask(VerificationStages.IDENTITY, ConsentKind.SCAN_HARNESSES, null, argv, relative,
                                 null),
-                        "A relative working directory is refused"));
+                        "A relative working directory is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new StageTask(VerificationStages.IDENTITY, ConsentKind.SCAN_HARNESSES,
+                                ProbeCandidate.Kind.VERSION, argv, null, null),
+                        "A probe without a directory is refused"));
     }
 
     @Test

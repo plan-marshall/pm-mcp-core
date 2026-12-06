@@ -441,14 +441,14 @@ class FileChangeObserverTest {
     @Test
     @DisplayName("a take stops digesting past its time cap")
     void takeStopsAtItsTimeCap() {
-        var paths = List.of("?? a.txt", "?? b.txt", "?? c.txt", "?? d.txt");
+        var paths = List.of("?? a.txt", "?? b.txt", "?? c.txt");
         var calls = new AtomicInteger();
         WorkTreeStatus status = createNiceMock(WorkTreeStatus.class);
         expect(status.porcelainLines()).andReturn(Optional.of(paths)).anyTimes();
         expect(status.digest(anyString())).andStubAnswer(() -> {
             calls.incrementAndGet();
-            // 700 ms per path: the third digest ends past the 2000 ms cap, so the fourth is skipped.
-            Thread.sleep(700);
+            // 1200 ms per path: the second digest ends past the 2000 ms cap, so the third is skipped.
+            Thread.sleep(1200);
             return Optional.of("d" + calls.get());
         });
         replay(status);
@@ -461,21 +461,31 @@ class FileChangeObserverTest {
         assertAll(
                 () -> assertTrue(observer.hasBaseline(), "the baseline take observes the tree"),
                 () -> assertTrue(elapsedMillis >= FileChangeObserver.MAX_TAKE_MILLIS, "the take reached the cap"),
-                () -> assertEquals(3, calls.get(), "the path past the cap is skipped"));
+                () -> assertEquals(2, calls.get(), "the path past the cap is skipped"));
     }
 
     @Test
     @DisplayName("a repository with more filter drivers than admitted is refused")
     void tooManyFilterDriversIsRefused(@TempDir Path base) throws Exception {
-        var worktree = Files.createDirectories(base.resolve("tree"));
-        var script = executable(base.resolve("clean.sh"), "#!/bin/sh\ncat\n");
+        var admitted = driverRepository(base.resolve("admitted"), 64);
+        var refused = driverRepository(base.resolve("refused"), 65);
+
+        assertAll(
+                () -> assertTrue(admitted.porcelainLines().isPresent(),
+                        "64 drivers are admitted and the status is read"),
+                () -> assertTrue(refused.porcelainLines().isEmpty(),
+                        "more drivers than admitted refuse the observation"));
+    }
+
+    private static WorkTreeStatus driverRepository(Path worktree, int drivers) throws Exception {
+        Files.createDirectories(worktree);
         run(worktree, "init");
-        for (var index = 0; index <= 64; index++) {
+        var script = executable(worktree.resolve("clean.sh"), "#!/bin/sh\ncat\n");
+        for (var index = 0; index < drivers; index++) {
             run(worktree, "config", "filter.d" + index + ".clean", script.toString());
         }
-        var status = GitWorkTreeStatus.forWorkingDirectory(worktree, () -> true).orElseThrow();
-
-        assertTrue(status.porcelainLines().isEmpty(), "more drivers than admitted refuse the observation");
+        Files.writeString(worktree.resolve("new.txt"), "one\n", StandardCharsets.UTF_8);
+        return GitWorkTreeStatus.forWorkingDirectory(worktree, () -> true).orElseThrow();
     }
 
     @Test
@@ -904,7 +914,7 @@ class FileChangeObserverTest {
                 () -> assertEquals(0, runtimeWithoutBaseline, "the file-change signals stay off"),
                 () -> assertTrue(changed > 0, "the pass after the baseline reads its lines"),
                 () -> assertEquals(1, runtimeAfter, "the first good take becomes the baseline"),
-                () -> LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
+                () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
                         RuntimeLogMessages.WARN.OBSERVATION_WITHOUT_BASELINE.resolveIdentifierString()));
     }
 

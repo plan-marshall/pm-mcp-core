@@ -553,7 +553,8 @@ failed, from the `[[pm-settings]]` block of `SettingsReport`: the effect and the
 the timeout is the runtime's measure — a stage without one fails with `timeout_not_measured`
 (link:../adr/runtime-worker/031-the-probe-task-text-is-a-compiled-list.adoc[ADR runtime-worker/031]).
 
-The production probe adapter fills the exit code in the facts and answers the job's signal from the settled record. The
+The production probe adapter fills the exit code in the facts and answers the job's signal as the stage observation's
+own member, both from the settled record. The
 worker adapter `StageWorkerJobs` starts a composed worker through the supervisor, holds the `launch` row's worker and
 ends it with the supervisor's `SIGTERM`, and fills the facts from the settled record, the assembly's stream reader and
 its relay observer (link:../adr/runtime-worker/033-the-worker-adapter-is-an-injected-port-without-a-caller-here.adoc[ADR

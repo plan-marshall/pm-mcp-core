@@ -90,10 +90,10 @@ class StageWorkerJobsTest {
                 .settingsTimeoutMillis(120L)
                 .build();
 
-        var facts = StageWorkerJobs.measuredFacts(0L, "SIGTERM", true, stream, false);
+        var facts = StageWorkerJobs.measuredFacts(null, "SIGTERM", true, stream, false);
 
         assertAll(
-                () -> assertEquals(0, facts.measuredExitCode(), "The record's exit code is kept"),
+                () -> assertNull(facts.exitCode(), "A signalled job has no exit code"),
                 () -> assertEquals(Boolean.TRUE, facts.sigtermExitedInHeldWait(), "The SIGTERM end is the measure"),
                 () -> assertEquals(Boolean.FALSE, facts.relayLeft(), "The relay observer's answer is kept"),
                 () -> assertEquals(Set.of("PM_TEST_SIGNAL"), facts.measuredEnvironmentNames(),
@@ -190,7 +190,6 @@ class StageWorkerJobsTest {
                 .clampedValues(List.of())
                 .fate(JobRecord.Fate.SUCCEEDED)
                 .outcomeRow(7)
-                .exitCode(0L)
                 .signal("SIGTERM")
                 .build();
     }

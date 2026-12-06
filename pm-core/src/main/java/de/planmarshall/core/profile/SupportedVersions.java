@@ -33,7 +33,7 @@ public final class SupportedVersions {
     private static final Pattern VERSION = Pattern.compile("^\\d+\\.\\d+\\.\\d+(-[A-Za-z0-9.-]+)?$");
     private static final Pattern COMPARATOR = Pattern.compile("^(>=|<=|>|<|=)?(.*)$");
 
-    /** The profile's bound on the supported-versions range (Harness Profiles § Headless). */
+    /** The bound of PLAN-V2-270 D1(d): a supported-versions range is at most 64 characters. */
     private static final int MAX_RANGE = 64;
 
     private final List<Bound> bounds;

@@ -61,6 +61,9 @@ public record StageTask(String stage, ConsentKind consent, @Nullable Kind probeK
         if (workingDirectory != null && !workingDirectory.isAbsolute()) {
             throw new IllegalArgumentException("A stage task runs in an absolute working directory");
         }
+        if (probeKind != null && workingDirectory == null) {
+            throw new IllegalArgumentException("A probe task names the directory it runs in");
+        }
     }
 
     /** @return whether the task is a probe job, which runs under a probe budget */

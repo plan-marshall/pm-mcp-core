@@ -77,7 +77,9 @@ public final class StageWorkerJobs implements StageWorkers {
      * @param launches      the composition of a worker task's start
      * @param streamFacts   the reader of the job's own stream facts; none measured when absent
      * @param relays        the observer of the relay a worker left behind; none measured when absent
-     * @param holdWait      how long the {@code launch} stage's worker is held before the {@code SIGTERM}; zero sends none
+     * @param holdWait      how long the {@code launch} stage's worker is held before the {@code SIGTERM}; zero sends
+     *                      none and a non-positive value sends it on the first read that still finds the job running (a
+     *                      test hook)
      * @param settleTimeout how long one job is waited for
      * @throws NullPointerException if a required argument is {@code null}
      */
@@ -127,7 +129,8 @@ public final class StageWorkerJobs implements StageWorkers {
             StageFacts stream, @Nullable Boolean relayLeft) {
         return StageFacts.builder()
                 .exitCode(exitCode)
-                .sigtermExitedInHeldWait(sigtermSent && exitCode != null ? "SIGTERM".equals(signal) : null)
+                .sigtermExitedInHeldWait(sigtermSent && (signal != null || exitCode != null)
+                        ? "SIGTERM".equals(signal) : null)
                 .relayLeft(relayLeft)
                 .resultParsed(stream.resultParsed())
                 .everyLineDeclaredFormat(stream.everyLineDeclaredFormat())

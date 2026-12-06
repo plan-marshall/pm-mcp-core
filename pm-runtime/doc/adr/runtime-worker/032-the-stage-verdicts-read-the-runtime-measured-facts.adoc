@@ -38,10 +38,10 @@ measured the timeout, with the code `timeout_not_measured` otherwise. The block 
 never raise one: a report the harness did not print in the asked shape fails `launch`, and a `usage` stage a profile
 declares no figure for is `not_run`, never a vacuous pass.
 
-The production adapters fill `StageFacts`. `SubprocessProbes` answers the exit code from the settled probe record and
-the job's signal from the same record; `StageWorkerJobs` starts a composed worker through the supervisor, sends the
-held-wait `SIGTERM`, and fills the exit code, the held-wait end, the relay through the assembly's observer and every
-stream fact through its reader. The worker adapter is an injected port without a production caller in this repository —
+The production adapters fill `StageFacts`. `SubprocessProbes` answers the exit code in the facts and the job's signal
+as the stage observation's own member, both from the settled probe record; `StageWorkerJobs` starts a composed worker
+through the supervisor, sends the held-wait `SIGTERM`, and fills the exit code, the held-wait end, the relay through the
+assembly's observer and every stream fact through its reader. The worker adapter is an injected port without a production caller in this repository —
 the assembly composes the launch and wires it (ADR runtime-worker/033) — so a worker task on the probe adapter starts
 nothing and its stages fail on the missing measure rather than reading the block.
 

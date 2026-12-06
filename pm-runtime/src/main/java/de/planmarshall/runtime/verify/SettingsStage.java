@@ -38,7 +38,7 @@ import de.planmarshall.core.profile.stage.StageEvaluation;
 @UtilityClass
 public final class SettingsStage {
 
-    /** The profile's bound on an {@code inline_settings} key (Harness Profiles § Inline Settings). */
+    /** The bound of PLAN-V2-270 D1(d): an {@code inline_settings} key is at most 64 characters. */
     static final int MAX_KEY_LENGTH = 64;
 
     /** The compiled task the settings stage runs. */

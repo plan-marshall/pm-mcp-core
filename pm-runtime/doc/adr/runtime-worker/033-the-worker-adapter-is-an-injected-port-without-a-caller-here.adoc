@@ -20,8 +20,8 @@ repository calls it (ADR runtime-worker/032, Alternatives).
 
 A worker start needs the assembly's composition. `SubprocessJobRunner.startWorker` takes a `WorkerStart` that carries the
 composed launch (`WorkerLaunch`: argv, environment, working directory, worker block, role class, job token) and the
-verified `ProjectEnrolment` whose confinement the worker runs under (ADR runtime-worker/033 is this record; the launch
-composition is described in ADR runtime-worker/030 and the supervisor's own records). Neither the enrolment nor the
+verified `ProjectEnrolment` whose confinement the worker runs under (the supervisor's own records describe the launch
+composition). Neither the enrolment nor the
 launch composition exists in `pm-mcp-core`: the assembly `plan-marshall-mcp` owns the loaded profile, the role and the
 enrolment, and it is the only place a launch can be composed from them.
 
@@ -34,7 +34,8 @@ project-specific inputs through three seams the assembly implements:
   (`StageWorkerJobs.NO_LAUNCH`). The runner has already bound a worker task's working directory to the run's
   `ProbeWorkspace`.
 * `StageWorkerJobs.StreamFacts` — the assembly reads the facts of the worker's own log through the profile's mapping: the
-  structured result and line format, the activity kinds, the usage figures and the pointer resolution.
+  structured result and line format, the activity kinds, the usage figures, the pointer resolution and the settings
+  timeout.
 * `StageWorkerJobs.Relays` — the assembly observes the relay or descendant a worker left behind, or answers empty when the
   supervisor's descendant observation cannot answer it.
 
@@ -44,10 +45,12 @@ from the settled record, the seams and no other source. A fact no seam measured 
 fails, and the model's `[[pm-probe]]` block raises nothing.
 
 `StageWorkerJobs` has **no production caller in this repository**. Its only callers are its tests, which script `WorkerJobs`
-and the three seams. The probe adapter `SubprocessProbes` is the `StageWorkers` implementation the assembly wires for a
-probe; `pm-mcp-core` composes no launch and holds no enrolment, so it cannot wire a worker start itself. This is stated,
-not hidden: a production class with no caller here is a finding of the plan, and the wiring in `plan-marshall-mcp` is
-owed there.
+and the three seams. None of the three seams is implemented here, so the only facts the shipped adapter measures in code
+that runs are the exit code and the held-wait `SIGTERM` end of the record; the environment comparison, the event stream,
+the usage pointer, the settings timeout and the relay come from the assembly once it wires the seams. The probe adapter
+`SubprocessProbes` is the `StageWorkers` implementation the assembly wires for a probe; `pm-mcp-core` composes no launch
+and holds no enrolment, so it cannot wire a worker start itself. This is stated, not hidden: a production class with no
+caller here is a finding of the plan, and the wiring in `plan-marshall-mcp` is owed there.
 
 == Alternatives Considered
 
