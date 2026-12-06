@@ -173,12 +173,18 @@ boolean relayLeft, boolean pointerResolved, boolean sigtermObserved, boolean rel
                     yield handled;
                 }
                 case "event" -> {
-                    events.add(value);
-                    yield VerificationStages.EVENT_KINDS.contains(value);
+                    var handled = VerificationStages.EVENT_KINDS.contains(value);
+                    if (handled) {
+                        events.add(value);
+                    }
+                    yield handled;
                 }
                 case "env" -> {
-                    environment.add(value);
-                    yield isToken(value);
+                    var handled = isToken(value);
+                    if (handled) {
+                        environment.add(value);
+                    }
+                    yield handled;
                 }
                 case "exit" -> {
                     var handled = seen.add(key) && isNumber(value, 3);

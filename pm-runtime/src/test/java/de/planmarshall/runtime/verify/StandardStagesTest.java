@@ -21,11 +21,16 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.config.ConsentKind;
+import de.planmarshall.core.profile.ProfileRefusal;
 import de.planmarshall.core.profile.VerificationStages;
 import de.planmarshall.core.profile.stage.StageEvaluation;
 import de.planmarshall.core.profile.stage.StageStatus;
@@ -237,6 +242,53 @@ class StandardStagesTest {
                         .getMessage().contains(VerificationStages.LAUNCH), "The other stage is named"),
                 () -> assertThrows(IllegalArgumentException.class, StandardStagesTest::relativeHarness,
                         "A relative executable is refused"));
+    }
+
+    static Stream<Arguments> malformedValues() {
+        return Stream.of(
+                Arguments.of(VerificationStages.DETECTION, "env="),
+                Arguments.of(VerificationStages.DETECTION, "env=" + "a".repeat(65)),
+                Arguments.of(VerificationStages.DETECTION, "env=signal\u0001name"),
+                Arguments.of(VerificationStages.EVENTS, "event=bogus"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("malformedValues")
+    @DisplayName("a malformed value fails the stage that reads it")
+    void malformedValueFailsItsStage(String stage, String line) {
+        var harness = harness();
+
+        var evaluation = evaluate(harness, stage, ProbeReport.MARKER + "\n" + line + "\n");
+
+        assertAll(
+                () -> assertEquals(StageStatus.FAILED, evaluation.status(), "The stage cannot read the value"),
+                () -> assertTrue(VerificationStages.codesOf(stage).contains(evaluation.code()),
+                        "The failure names one of the stage's codes"));
+    }
+
+    @Test
+    @DisplayName("a profile whose declaration escapes the vocabulary is refused before a stage runs")
+    void refusesProfileOutsideTheVocabulary() {
+        assertAll(
+                () -> assertThrows(ProfileRefusal.class,
+                        () -> harnessWith(Set.of("bogus"), "2.1.0"),
+                        "An activity kind outside the vocabulary is refused"),
+                () -> assertThrows(ProfileRefusal.class,
+                        () -> harnessWith(Set.of("text"), "not-a-range"),
+                        "A required version that is no range is refused"));
+    }
+
+    private StageHarness harnessWith(Set<String> declaredEvents, String requiredVersion) {
+        return StageHarness.builder()
+                .harnessId(HARNESS)
+                .executable(directory.resolve(words().next()))
+                .versionArguments(List.of("--version"))
+                .headlessArguments(List.of("-p"))
+                .requiredVersion(requiredVersion)
+                .declaredSignals(Set.of(words().next()))
+                .declaredEvents(declaredEvents)
+                .usageFigures(Set.of("input_tokens"))
+                .build();
     }
 
     private static StageHarness relativeHarness() {

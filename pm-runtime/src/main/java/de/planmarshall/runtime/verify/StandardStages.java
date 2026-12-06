@@ -157,9 +157,11 @@ public final class StandardStages {
         return observation -> {
             var report = report(observation);
             // The compiled probe reports only the names it saw the harness add, so the evaluation reads them as the
-            // added set and compares it with the names the profile declares.
-            return new DetectionEvaluation(Set.of(), report.environmentNames(),
-                    report.readable() && report.environmentNames().containsAll(harness.declaredSignals()));
+            // added set and compares it with the names the profile declares. An unreadable report yields no name: a
+            // value of an untrusted block enters an observation only after it was validated.
+            var readable = report.readable();
+            return new DetectionEvaluation(Set.of(), readable ? report.environmentNames() : Set.of(),
+                    readable && report.environmentNames().containsAll(harness.declaredSignals()));
         };
     }
 

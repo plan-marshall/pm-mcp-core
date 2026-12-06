@@ -139,20 +139,30 @@ public final class StageRunner {
         } catch (IOException e) {
             throw new UncheckedIOException("The job of the stage " + stage + " could not be started", e);
         }
-        var outcome = job.await(request.cancellation());
-        if (request.cancellation().cancelled()) {
-            job.cancel();
-            return Optional.empty();
+        var settled = false;
+        try {
+            var outcome = job.await(request.cancellation());
+            if (request.cancellation().cancelled()) {
+                return Optional.empty();
+            }
+            var output = job.output();
+            var observation = Optional.of(StageObservation.builder()
+                    .stage(stage)
+                    .outcome(outcome)
+                    .output(output)
+                    .exitCode(job.exitCode())
+                    .signal(job.signal())
+                    .workspace(workspace.observe(output))
+                    .build());
+            settled = true;
+            return observation;
+        } finally {
+            // A job whose wait, output or observation throws, and a run cancelled while it waited, leaves no job
+            // running behind the runner: the started job is cancelled before the failure or the cancel leaves observe.
+            if (!settled) {
+                job.cancel();
+            }
         }
-        var output = job.output();
-        return Optional.of(StageObservation.builder()
-                .stage(stage)
-                .outcome(outcome)
-                .output(output)
-                .exitCode(job.exitCode())
-                .signal(job.signal())
-                .workspace(workspace.observe(output))
-                .build());
     }
 
     /**
