@@ -28,6 +28,7 @@ import org.junit.jupiter.api.Test;
 @EnableGeneratorController
 class LoadedProfileTest {
 
+    // static: OTHER_DISPLAY_NAME is derived from it, so the two documents differ for every seed
     private static final String DISPLAY_NAME = "Acme CLI " + Generators.letterStrings(3, 8).next();
     private static final String OTHER_DISPLAY_NAME = DISPLAY_NAME + " other";
 

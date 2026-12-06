@@ -23,7 +23,6 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -43,6 +42,7 @@ import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.JobRecord.BudgetDerivation;
 import de.planmarshall.core.store.JobRecord.Fate;
 import de.planmarshall.core.store.JobRecord.Scope;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The service interface of the job runner (PM-EXEC-4): its value types validate their components, the closed cancel
@@ -52,8 +52,10 @@ import de.planmarshall.core.store.JobRecord.Scope;
 @DisplayName("Job runner")
 class JobRunnerTest {
 
-    private static final String PLAN_ID = "p" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+    // static: a well-formed scope id carried by every request, never compared on its own
+    private static final String PLAN_ID = "p" + CoreGenerators.lowerCaseWords(3, 10).next();
     private static final Scope PLAN = new Scope(Scope.Type.PLAN, PLAN_ID);
+    // static: an arbitrary request text the request echoes, no assertion compares it
     private static final String REQUEST_TEXT = Generators.letterStrings(3, 10).next();
     private static final BudgetDerivation FLOOR = new BudgetDerivation(BudgetDerivation.Kind.FLOOR_DEFAULT, null);
 

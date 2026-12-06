@@ -27,7 +27,9 @@ import org.junit.jupiter.api.Test;
 @DisplayName("Harness profile builders")
 class HarnessProfileBuilderContractTest {
 
+    // static: only the canonical value the builder copies, so any text passes the round trip
     private static final String HARNESS_ID = Generators.letterStrings(3, 10).next();
+    // static: only the canonical model the builder copies, never compared with another draw
     private static final String MODEL = Generators.letterStrings(3, 10).next();
 
     @Test

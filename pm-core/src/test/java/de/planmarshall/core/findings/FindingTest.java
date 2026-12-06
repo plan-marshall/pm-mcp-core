@@ -21,7 +21,6 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
@@ -38,6 +37,7 @@ import de.planmarshall.core.findings.Finding.CiFailure;
 import de.planmarshall.core.findings.Finding.Evidence;
 import de.planmarshall.core.findings.Finding.ProviderRef;
 import de.planmarshall.core.findings.Finding.Screen;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The findings ledger record and the rules of its schema (PM-IMPL-1, PM-IMPL-2).
@@ -46,21 +46,36 @@ import de.planmarshall.core.findings.Finding.Screen;
 @DisplayName("Finding")
 class FindingTest {
 
+    // static: a well-formed 40-digit hash the builder only echoes, never compared
     private static final String HEAD = "%040x".formatted(Generators.longs().next());
+    // static: the creation instant is echoed through the builder, no assertion compares it
     private static final Instant CREATED = Instant.ofEpochSecond(
             Generators.longs(1_600_000_000L, 1_900_000_000L).next());
+    // static: a well-formed finding id the builder only echoes, never compared
     private static final String FINDING_ID = "F-" + Generators.integers(1, 99_999).next();
+    // static: a non-empty summary inside the bound, only echoed, never compared
     private static final String SUMMARY = Generators.letterStrings(5, 40).next();
-    private static final String PROVIDER = "p" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+    // static: a well-formed provider id, only echoed or set where the source refuses it
+    private static final String PROVIDER = "p" + CoreGenerators.lowerCaseWords(3, 10).next();
+    // static: an arbitrary in-tree file path that the builder only echoes, never compared
     private static final String FILE_PATH = "src/" + Generators.letterStrings(3, 12).next() + ".java";
+    // static: a line inside the positive range, only echoed, never compared
     private static final int LINE = Generators.integers(1, 500).next();
+    // static: a short issue key only set where the source refuses it, never compared
     private static final String ISSUE_KEY = Generators.letterStrings(3, 20).next();
+    // static: a non-empty check name the builder only echoes, no assertion compares it
     private static final String CHECK_NAME = Generators.letterStrings(3, 20).next();
-    private static final String AUTHOR = "a" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
-    private static final String BOT_KIND = "b" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+    // static: a well-formed author login the builder only echoes, never compared
+    private static final String AUTHOR = "a" + CoreGenerators.lowerCaseWords(3, 10).next();
+    // static: a well-formed bot login the builder only echoes, never compared
+    private static final String BOT_KIND = "b" + CoreGenerators.lowerCaseWords(3, 10).next();
+    // static: a well-formed thread id the builder only echoes, never compared
     private static final String THREAD_ID = Generators.letterStrings(3, 20).next();
+    // static: a well-formed comment id the builder only echoes, never compared
     private static final String COMMENT_ID = Generators.letterStrings(3, 20).next();
+    // static: a positive pull-request number the builder only echoes, never compared
     private static final int PR_NUMBER = Generators.integers(1, 99_999).next();
+    // static: a short span reason the builder only echoes, no assertion compares it
     private static final String SPAN_REASON = Generators.letterStrings(5, 20).next();
 
     private static Finding.FindingBuilder base(FindingSourceKind source) {
