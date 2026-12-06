@@ -20,7 +20,6 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -30,6 +29,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.role.ModelCatalogue;
 import de.planmarshall.core.store.StoreRefusal;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The model catalogue document (Store Schemas § Model Catalogue, PM-WORK-1): the allowed models per enrolled harness,
@@ -54,8 +54,8 @@ class ModelCatalogueCodecTest {
 
     @BeforeEach
     void createFile() {
-        harness = "h-" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
-        model = "m-" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+        harness = "h-" + CoreGenerators.lowerCaseWords(3, 10).next();
+        model = "m-" + CoreGenerators.lowerCaseWords(3, 10).next();
         revision = Generators.longs(1, 1_000_000).next();
         recordedAt = Instant.ofEpochSecond(
                 Generators.longs(1_600_000_000L, 1_900_000_000L).next());
