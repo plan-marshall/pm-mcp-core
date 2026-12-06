@@ -180,6 +180,22 @@ class SettingsStageTest {
     }
 
     @Test
+    @DisplayName("a failed job with a complete block fails the stage")
+    void failedJobFailsTheStage() {
+        var key = words().next();
+        var plan = SettingsStage.plan(harness(), List.of(key));
+        var observation = StageObservation.builder()
+                .stage(VerificationStages.SETTINGS)
+                .outcome(StageJobOutcome.TIMED_OUT)
+                .output(block(key, "observed", "default", 120))
+                .build();
+
+        var evaluation = plan.evaluator().evaluate(observation);
+
+        assertEquals(StageStatus.FAILED, evaluation.status(), "A failed job fails the stage");
+    }
+
+    @Test
     @DisplayName("a block without the measured timeout fails the stage")
     void withoutTimeoutFails() {
         var key = words().next();

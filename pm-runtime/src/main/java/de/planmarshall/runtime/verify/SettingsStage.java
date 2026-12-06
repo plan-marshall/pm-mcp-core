@@ -78,7 +78,8 @@ public final class SettingsStage {
                 }
             }
         }
-        var complete = report.readable() && keys.stream().allMatch(key -> report.readings().containsKey(key));
+        var complete = observation.outcome() == StageJobOutcome.SUCCEEDED && report.readable()
+                && keys.stream().allMatch(key -> report.readings().containsKey(key));
         return new SettingsEvaluation(keys.getFirst(), complete, complete);
     }
 }
