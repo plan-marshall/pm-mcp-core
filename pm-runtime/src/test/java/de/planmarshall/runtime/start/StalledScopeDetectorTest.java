@@ -1092,15 +1092,21 @@ class StalledScopeDetectorTest {
         var detector = detector();
         var progressedAt = lastProgress.plusSeconds(15 * 60);
         var status = plan().updatedAt(progressedAt).build();
+        var asleepAt = lastProgress.plusSeconds(8 * 3_600L + 16 * 60);
         sleep.addAndGet(Duration.ofSeconds(8 * 3_600L + 16 * 60).toNanos());
 
-        var activity = detector.detect(View.of(project, status), lastProgress.plusSeconds(8 * 3_600L + 16 * 60),
-                Duration.ofMinutes(16).toNanos());
+        var activity = detector.detect(View.of(project, status), asleepAt, Duration.ofMinutes(16).toNanos());
+        var asleepRecords = List.copyOf(records);
+        var held = detector.detect(View.of(project, status), asleepAt.plusSeconds(540),
+                Duration.ofMinutes(16).plusSeconds(540).toNanos());
 
         assertAll(
                 () -> assertNull(activity.hold(), "a sleep before the first sighting must not hold"),
                 () -> assertEquals(0, activity.needsOperator(), "the sleep must need no operator"),
-                () -> assertEquals(List.of(), records, "the sleep must write no plan_stalled record"));
+                () -> assertEquals(List.of(), asleepRecords, "the sleep must write no plan_stalled record"),
+                () -> assertNotNull(held.hold(), "the 60-second residual plus awake time must hold"),
+                () -> assertEquals(600L, held.hold().idleSeconds(),
+                        "the residual is 60 s at the 8-hour input"));
     }
 
     @Test
@@ -1164,8 +1170,9 @@ class StalledScopeDetectorTest {
     }
 
     @Test
-    @DisplayName("a span inside the window is subtracted at the first sighting after the wake")
+    @DisplayName("a span that starts before the window and ends inside it is subtracted in full at the first sighting")
     void shouldSubtractASpanInsideTheWindowAtTheFirstSighting() {
+        wall.set(lastProgress.minusSeconds(1_200));
         var detector = detector();
         var status = plan().updatedAt(lastProgress.minusSeconds(600)).build();
         sleep.addAndGet(Duration.ofSeconds(3_600 + 600).toNanos());
@@ -1176,7 +1183,7 @@ class StalledScopeDetectorTest {
         assertAll(
                 () -> assertNotNull(activity.hold(), "the awake part must still hold"),
                 () -> assertEquals(1_200L, activity.hold().idleSeconds(),
-                        "the inside span must be subtracted in full"));
+                        "the whole interval must be subtracted, from before the window"));
     }
 
     @Test
@@ -1282,18 +1289,23 @@ class StalledScopeDetectorTest {
     }
 
     @Test
-    @DisplayName("the two- and three-argument constructors build a detector that detects")
+    @DisplayName("the two- and three-argument constructors detect through the sink and the observer they are given")
     void shouldConstructWithThePublicConvenienceConstructors() {
         var twoArgument = new StalledScopeDetector(records::add, port());
         var threeArgument = new StalledScopeDetector(records::add, port(), observer());
-        var now = lastProgress.plusSeconds(overThreshold());
+        var idle = overThreshold();
+        var now = lastProgress.plusSeconds(idle);
+        wall.set(now);
+        sleep.addAndGet(Duration.ofSeconds(idle).toNanos());
 
         var fromTwo = twoArgument.detect(View.of(project, plan().build()), now);
         var fromThree = threeArgument.detect(View.of(project, plan().build()), now);
 
         assertAll(
                 () -> assertNotNull(fromTwo.hold(), "the two-argument constructor must detect"),
-                () -> assertNotNull(fromThree.hold(), "the three-argument constructor must detect"));
+                () -> assertNull(fromThree.hold(),
+                        "the three-argument constructor must use the observer it is given"),
+                () -> assertEquals(1, records.size(), "the given sink receives the one record"));
     }
 }
 
