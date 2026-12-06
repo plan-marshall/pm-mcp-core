@@ -713,7 +713,7 @@ class StageEvaluationsTest {
         @DisplayName("a kind outside the closed vocabulary is refused")
         void unknownKindIsRefused() {
             assertThrows(IllegalArgumentException.class,
-                    () -> new EventsEvaluation(Set.of(KEY), Set.of()),
+                    () -> new EventsEvaluation(Set.of("unknown-" + Generators.letterStrings(3, 12).next()), Set.of()),
                     "an unknown activity kind is refused");
         }
     }

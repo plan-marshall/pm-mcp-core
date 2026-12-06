@@ -194,9 +194,9 @@ class RoleDigestTest {
         return List.of(new RoleSkill("skill://pm/role/implement/SKILL.md", RoleFixtures.SKILL_DIGEST));
     }
 
-    /** @return a 64-hex digest that differs from the given one in its first character */
+    /** @return a 64-hex digest that differs from the given one in its last character */
     private static String otherDigest(String digest) {
-        return (digest.charAt(0) == '0' ? '1' : '0') + digest.substring(1);
+        return digest.substring(0, digest.length() - 1) + (digest.charAt(digest.length() - 1) == '0' ? '1' : '0');
     }
 
     private static Map<String, Object> map(Object... entries) {
