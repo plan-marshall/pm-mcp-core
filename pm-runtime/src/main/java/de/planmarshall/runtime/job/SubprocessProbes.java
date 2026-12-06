@@ -17,6 +17,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import lombok.Builder;
 
 import de.planmarshall.core.service.JobRunner;
@@ -175,7 +176,7 @@ public final class SubprocessProbes implements StageWorkers {
 
         private final Duration settleTimeout;
 
-        private volatile JobRecord settled;
+        private final AtomicReference<JobRecord> settled = new AtomicReference<>();
 
         private ProbeJob(SubprocessJobRunner runner, JobRecordStore store, JobId jobId, Duration settleTimeout) {
             this.runner = runner;
@@ -188,10 +189,10 @@ public final class SubprocessProbes implements StageWorkers {
         public StageJobOutcome await(StageCancellation cancellation) {
             var deadline = Instant.now().plus(settleTimeout);
             while (!cancellation.cancelled()) {
-                var record = runner.awaitSettled(jobId, POLL);
-                if (record.isPresent()) {
-                    settled = record.get();
-                    return outcomeOf(settled.fate());
+                var entry = runner.awaitSettled(jobId, POLL);
+                if (entry.isPresent()) {
+                    settled.set(entry.get());
+                    return outcomeOf(entry.get().fate());
                 }
                 if (Thread.currentThread().isInterrupted()) {
                     Thread.currentThread().interrupt();
@@ -218,14 +219,14 @@ public final class SubprocessProbes implements StageWorkers {
 
         @Override
         public Long exitCode() {
-            var record = settled;
-            return record == null ? null : record.exitCode();
+            var entry = settled.get();
+            return entry == null ? null : entry.exitCode();
         }
 
         @Override
         public String signal() {
-            var record = settled;
-            return record == null ? null : record.signal();
+            var entry = settled.get();
+            return entry == null ? null : entry.signal();
         }
 
         @Override

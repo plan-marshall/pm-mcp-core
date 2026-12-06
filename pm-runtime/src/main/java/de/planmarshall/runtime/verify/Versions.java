@@ -30,7 +30,7 @@ final class Versions {
 
     /** Every quantifier is bounded, so the match cannot backtrack super-linearly on untrusted text. */
     private static final Pattern VERSION = Pattern
-            .compile("\\d{1,9}\\.\\d{1,9}\\.\\d{1,9}(?:-[A-Za-z0-9](?:[A-Za-z0-9.-]{0,62}))?");
+            .compile("\\d{1,9}\\.\\d{1,9}\\.\\d{1,9}(?:-[A-Za-z0-9][A-Za-z0-9.-]{0,62})?");
 
     /**
      * @param output    the untrusted output of a version probe
