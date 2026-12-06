@@ -282,6 +282,146 @@ class WorkerEgressProxyAddressTest {
         verify(connector);
     }
 
+    @Test
+    @DisplayName("an IPv4-compatible address is refused and its public control is admitted")
+    void ipv4CompatibleAddress() throws Exception {
+        var refused = statusFor("::10.0.0.1");
+        var admitted = statusFor("::93.184.216.34");
+
+        assertAll("The IPv4-compatible class needs its own vector and control",
+                () -> assertEquals("HTTP/1.1 403 Forbidden", refused, "the private IPv4 tail is refused"),
+                () -> assertEquals(AuditEvent.REASON_ADDRESS_NOT_PUBLIC, refusalReason(),
+                        "the refusal names address_not_public"),
+                () -> assertEquals("HTTP/1.1 200 Connection Established", admitted,
+                        "the public IPv4 tail is admitted"));
+    }
+
+    @Test
+    @DisplayName("a NAT64 address with a public IPv4 tail is admitted")
+    void nat64PublicControl() throws Exception {
+        assertEquals("HTTP/1.1 200 Connection Established", statusFor("64:ff9b::93.184.216.34"),
+                "the NAT64 public control is admitted");
+    }
+
+    @Test
+    @DisplayName("a 6to4 address with a public IPv4 tail is admitted")
+    void sixToFourPublicControl() throws Exception {
+        assertEquals("HTTP/1.1 200 Connection Established", statusFor("2002:5db8:d822::"),
+                "the 6to4 public control is admitted");
+    }
+
+    @Test
+    @DisplayName("a Teredo client whose inverted reading is private is refused")
+    void teredoClientReadsInverted() throws Exception {
+        var stale = statusFor("2001:0:4136:e378:8000:63bf:f5ff:fffe");
+        var distinguishing = statusFor("2001:0:4136:e378:8000:63bf:53ef:fffe");
+
+        assertAll("The Teredo client address is read inverted",
+                () -> assertEquals("HTTP/1.1 403 Forbidden", stale,
+                        "the inverted 10.0.0.1 is refused"),
+                () -> assertEquals("HTTP/1.1 403 Forbidden", distinguishing,
+                        "the inverted 172.16.0.1 is refused over 83.239.255.254"));
+    }
+
+    @Test
+    @DisplayName("an IPv6 multicast address is refused")
+    void multicastIsNotPublic() throws Exception {
+        assertEquals("HTTP/1.1 403 Forbidden", statusFor("ff02::1"), "IPv6 multicast is not public");
+    }
+
+    @ParameterizedTest(name = "{0} is a public control at the edge")
+    @ValueSource(strings = { "172.15.0.1", "172.32.0.1", "100.63.0.1", "100.128.0.1", "169.253.0.1" })
+    @DisplayName("a public control just outside each private range is admitted")
+    void cidrEdgesOutside(String literal) throws Exception {
+        assertEquals("HTTP/1.1 200 Connection Established", statusFor(literal),
+                "an address outside the private range is admitted");
+    }
+
+    @ParameterizedTest(name = "{0} is refused at the edge")
+    @ValueSource(strings = { "172.16.0.1", "172.31.0.1", "100.64.0.1", "100.127.0.1", "169.254.0.1" })
+    @DisplayName("an address at each private range's edge is refused")
+    void cidrEdgesInside(String literal) throws Exception {
+        assertEquals("HTTP/1.1 403 Forbidden", statusFor(literal), "an address inside the range is refused");
+    }
+
+    @Test
+    @DisplayName("a profile with a private literal endpoint refuses it and never connects")
+    void privateLiteralEndpoint() throws Exception {
+        var resolver = unusedResolver();
+        var connector = unusedConnector();
+        try (var proxy = WorkerEgressProxy.start(generation,
+                List.of("10.0.0.1:443", "[2001:db8::1]:443"), activity::add, audit::add, resolver, connector);
+             var client = new Socket("127.0.0.1", proxy.port())) {
+            var status = WorkerEgressProxyTest.connect(client.getInputStream(), client, "10.0.0.1:443");
+
+            assertAll("A private literal endpoint is refused without a connector",
+                    () -> assertEquals("HTTP/1.1 403 Forbidden", status, "the private literal is refused"),
+                    () -> assertEquals(AuditEvent.REASON_ADDRESS_NOT_PUBLIC, refusalReason(),
+                            "the refusal names address_not_public"));
+        }
+        verify(resolver);
+        verify(connector);
+    }
+
+    @Test
+    @DisplayName("the connector is handed the checked address, never a resolution of its name")
+    void connectorIsHandedTheCheckedAddress() throws Exception {
+        var host = name();
+        var checked = InetAddress.getByAddress(host, address(PUBLIC_V4).getAddress());
+        var resolver = fixed(checked);
+        var connector = recording();
+        try (var proxy = start(host + ":443", resolver, connector);
+             var client = new Socket("127.0.0.1", proxy.port())) {
+            var status = WorkerEgressProxyTest.connect(client.getInputStream(), client, host + ":443");
+
+            assertAll("The checked instance is the one the connector receives",
+                    () -> assertEquals("HTTP/1.1 200 Connection Established", status, "the name is admitted"),
+                    () -> assertEquals(List.of(checked), connected, "the checked address is handed on"),
+                    () -> assertEquals(host, connected.getFirst().getHostName(),
+                            "the connector sees the resolver's name, not a second lookup"));
+        }
+        verify(resolver);
+        verify(connector);
+    }
+
+    @Test
+    @DisplayName("a name with a public and a private answer is refused in either order")
+    void twoAnswersInEitherOrder() throws Exception {
+        var first = statusFor(List.of(address(PUBLIC_V4), address("127.0.0.1")));
+        var second = statusFor(List.of(address("127.0.0.1"), address(PUBLIC_V4)));
+
+        assertAll("Every answer of one resolution is checked",
+                () -> assertEquals("HTTP/1.1 403 Forbidden", first, "a private answer after a public one refuses"),
+                () -> assertEquals("HTTP/1.1 403 Forbidden", second, "a private answer before a public one refuses"));
+    }
+
+    private String statusFor(String literal) throws Exception {
+        var host = name();
+        var resolver = fixed(address(literal));
+        var connector = (WorkerEgressProxy.TunnelConnector) (socket, address, port) -> connected.add(address);
+        try (var proxy = start(host + ":443", resolver, connector);
+             var client = new Socket("127.0.0.1", proxy.port())) {
+            var status = WorkerEgressProxyTest.connect(client.getInputStream(), client, host + ":443");
+            verify(resolver);
+            return status;
+        }
+    }
+
+    private String statusFor(List<InetAddress> answers) throws Exception {
+        var host = name();
+        WorkerEgressProxy.Resolver resolver = createMock(WorkerEgressProxy.Resolver.class);
+        expect(resolver.resolve(host)).andReturn(answers).once();
+        replay(resolver);
+        var connector = (WorkerEgressProxy.TunnelConnector) (socket, address, port) -> connected.add(address);
+        try (var proxy = start(host + ":443", resolver, connector);
+             var client = new Socket("127.0.0.1", proxy.port())) {
+            var status = WorkerEgressProxyTest.connect(client.getInputStream(), client, host + ":443");
+            verify(resolver);
+            assertTrue(connected.isEmpty(), "a refused address opens no connection");
+            return status;
+        }
+    }
+
     private WorkerEgressProxy start(String endpoint, WorkerEgressProxy.Resolver resolver,
             WorkerEgressProxy.TunnelConnector connector) throws IOException {
         return WorkerEgressProxy.start(generation, List.of(endpoint), activity::add, audit::add, resolver, connector);

@@ -61,9 +61,9 @@ and link:../../pm-core/doc/adr/core-queue/010-the-refused-destination-is-an-acti
 PLAN-V2-146 delivered the composition of the listed worker read set with the credential rule, the socket list, the probe
 residue and the profile's `readable_paths`; the row stays `open`. What is left:
 
-* *Task 1* in its `abi=2` form (the ABI-2 rule set and its floor), *Task 3*'s gaps, *Task 8*, the worker egress proxy,
-  the job record's confinement and members, the self-check and the git identity: staged and delivered as PLAN-V2-149
-  (the entries below name what stays open).
+* *Task 1* in its `abi=2` form (the ABI-2 rule set and its floor), the worker egress proxy, the job record's confinement
+  and members, and the self-check port (with no caller until `exec-hardening` lands) are delivered as PLAN-V2-149;
+  *Task 3*'s gaps, *Task 8* and the CLI half of the git identity stay open, and the CLI half is the bullet below.
 * *The concept _Job Confinement_* (the task *The concept _Job Confinement_*): owed in `plan-marshall-documentation`
   (link:../../../plan-marshall-documentation/doc/concepts/[`doc/concepts/`]).
 * *The `paths` stage of the profile verification* (the second half of the task *The worker read set*): the stage that
