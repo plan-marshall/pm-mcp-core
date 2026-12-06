@@ -54,6 +54,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -1577,7 +1578,7 @@ class SubprocessJobRunnerTest {
                     .argvDigest(sha256Digests().next()).confinement(JobRecord.Confinement.UNAVAILABLE)
                     .createdAt(Instant.now()).clampedValues(List.of()).build();
             var job = new SubprocessJobRunner.RunningJob(jobRecord, jobs, new JobBudget(BUDGET_KEY, 30, FLOOR),
-                    Set.of(), null, null, GitMetadataGuard.Advance.NONE, new java.util.TreeSet<>());
+                    Set.of(), null, null, GitMetadataGuard.Advance.NONE, new TreeSet<>());
 
             int pid = Generators.integers(2, 4_000_000).next();
             var executable = "/" + Generators.letterStrings(3, 12).next();
@@ -1623,7 +1624,7 @@ class SubprocessJobRunnerTest {
                     .argvDigest(sha256Digests().next()).confinement(JobRecord.Confinement.UNAVAILABLE)
                     .createdAt(Instant.now()).clampedValues(List.of()).build();
             var job = new SubprocessJobRunner.RunningJob(jobRecord, jobs, new JobBudget(BUDGET_KEY, 30, FLOOR),
-                    Set.of(), null, null, GitMetadataGuard.Advance.NONE, new java.util.TreeSet<>());
+                    Set.of(), null, null, GitMetadataGuard.Advance.NONE, new TreeSet<>());
             int pid = Generators.integers(2, 4_000_000).next();
 
             runner.auditSurvivors(job, List.of(new ProcessTreeTracker.Survivor(pid, null),
@@ -1665,7 +1666,7 @@ class SubprocessJobRunnerTest {
                     .confinement(JobRecord.Confinement.UNAVAILABLE).createdAt(Instant.now())
                     .clampedValues(List.of()).build();
             var job = new SubprocessJobRunner.RunningJob(jobRecord, jobs, new JobBudget(BUDGET_KEY, 30, FLOOR),
-                    Set.of(), null, null, GitMetadataGuard.Advance.NONE, new java.util.TreeSet<>());
+                    Set.of(), null, null, GitMetadataGuard.Advance.NONE, new TreeSet<>());
             job.tracks(tracker);
 
             var survivors = job.sweepTree();
@@ -1838,7 +1839,7 @@ class SubprocessJobRunnerTest {
                     .argvDigest(sha256Digests().next()).confinement(JobRecord.Confinement.UNAVAILABLE)
                     .createdAt(Instant.now()).clampedValues(List.of()).build();
             return new SubprocessJobRunner.RunningJob(jobRecord, jobs, new JobBudget(BUDGET_KEY, 30, FLOOR), Set.of(),
-                    null, null, GitMetadataGuard.Advance.NONE, new java.util.TreeSet<>());
+                    null, null, GitMetadataGuard.Advance.NONE, new TreeSet<>());
         }
 
         @Test
@@ -1849,7 +1850,7 @@ class SubprocessJobRunnerTest {
 
             var thrown = assertThrows(NullPointerException.class,
                     () -> new SubprocessJobRunner.RunningJob(null, jobs, budget, successCodes, null, null,
-                            GitMetadataGuard.Advance.NONE, new java.util.TreeSet<>()),
+                            GitMetadataGuard.Advance.NONE, new TreeSet<>()),
                     "a running job without a record is refused");
 
             // contract: the parameter name the refusal carries
@@ -1944,7 +1945,7 @@ class SubprocessJobRunnerTest {
                     .argvDigest(sha256Digests().next()).confinement(JobRecord.Confinement.UNAVAILABLE)
                     .createdAt(Instant.now()).clampedValues(List.of()).build();
             return new SubprocessJobRunner.RunningJob(jobRecord, jobs, new JobBudget(BUDGET_KEY, 30, FLOOR), Set.of(),
-                    null, null, GitMetadataGuard.Advance.NONE, new java.util.TreeSet<>());
+                    null, null, GitMetadataGuard.Advance.NONE, new TreeSet<>());
         }
 
         @Test
