@@ -110,6 +110,11 @@ class ReasonConditionTest {
         return "fact_" + CoreGenerators.lowerCaseWords(3, 12).next();
     }
 
+    /** @return a generated fact value, only written into the raised condition's facts */
+    private static String factValue() {
+        return WorkflowGenerators.identifiers(1, 40).next();
+    }
+
     /** @return the status of the fixture plan at the state, in the execute phase */
     private static WorkflowStatus at(String state) {
         return planStatus(EXECUTE, state);
