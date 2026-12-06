@@ -770,7 +770,8 @@ contamination rule ends that worker's service: an item whose `contamination` not
 whose note names the candidate, is never offered to it, and neither is one whose working directory differs. The note is
 read at an id boundary, so `review/own` never matches inside `review/own-two`. Such an item gets a worker of its own where
 the role's `count` still admits one; where it does not, the worker the run no longer needs is asked to end and the item is
-left ungraded. A `zero_tool` role runs each item in its job-private directory with the server-fixed prompt. An item whose
+left ungraded. A warm item whose start throws or that starts no worker releases its checkout through one `finally`, the
+release that skips a checkout a tracked warm worker still owns, so no failure path leaks a worktree. A `zero_tool` role runs each item in its job-private directory with the server-fixed prompt. An item whose
 checkout is `corpus_context` is left ungraded until the corpus item format carries its context files, because the
 specification runs such an item in an empty job-private directory with them in-band, never in the project checkout. A
 declined start answers empty, so no task is offered without a worker. The engine offers both forms through one harness,

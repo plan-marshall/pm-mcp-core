@@ -1182,6 +1182,9 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             boolean readOnlySent) {
         var builder = writeAhead.toBuilder().pid(report.pid()).processStartedAt(report.processStartedAt())
                 .spawnedAt(spawnedAt).confinement(report.confinement()).landlockAbi(report.landlockAbi());
+        if (report.seccomp() != null) {
+            builder.seccomp(report.seccomp());
+        }
         if (writeAhead.kind() == JobId.Kind.LLM) {
             builder.gitMetadata(gitMetadataFor(report.gitMetadata(), readOnlySent));
         }
