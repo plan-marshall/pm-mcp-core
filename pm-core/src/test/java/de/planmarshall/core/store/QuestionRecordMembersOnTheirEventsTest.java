@@ -17,7 +17,6 @@ import static de.planmarshall.core.store.QuestionRecordCodecTest.deliveredMember
 import static de.planmarshall.core.store.QuestionRecordCodecTest.document;
 import static de.planmarshall.core.store.QuestionRecordCodecTest.id;
 import static de.planmarshall.core.store.QuestionRecordCodecTest.json;
-import static de.planmarshall.core.store.QuestionRecordCodecTest.lower;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -36,6 +35,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * Which members belong to which event of the question line (PM-WF-12, PM-IMPL-2): a member of another event is
@@ -93,7 +94,7 @@ class QuestionRecordMembersOnTheirEventsTest {
     void revisionOnClosingLine() {
         var members = deliveredMembers();
         members.put("event", "\"cancelled\"");
-        members.put("reason", json(lower(3, 20)));
+        members.put("reason", json(CoreGenerators.lowerCaseWords(3, 20).next()));
 
         assertTrue(assertRefused(members).getMessage().contains("revision"),
                 "the refusal should name the revision member");
@@ -174,12 +175,14 @@ class QuestionRecordMembersOnTheirEventsTest {
     /** @return a complete asked line of the server: the first question of its set, carrying the decision */
     private static QuestionRecord asked() {
         var questionId = id("Q-%03d", Generators.integers(1, 999).next());
-        var decision = QuestionRecord.Decision.builder().title(lower(3, 20)).header(lower(3, 40))
-                .description(lower(1, 80)).evidence(List.of())
+        var decision = QuestionRecord.Decision.builder().title(CoreGenerators.lowerCaseWords(3, 20).next())
+                .header(CoreGenerators.lowerCaseWords(3, 40).next())
+                .description(CoreGenerators.lowerCaseWords(1, 80).next()).evidence(List.of())
                 .reversibility(QuestionRecord.Reversibility.REVERSIBLE).build();
         return QuestionRecord.builder().event(QuestionEvent.ASKED).questionId(questionId)
                 .questionClass(QuestionRecord.QuestionClass.CLARIFICATION).origin(QuestionRecord.Origin.SERVER)
-                .sourceEntity(lower(3, 20)).questionSet(questionId).revision(1).decision(decision)
+                .sourceEntity(CoreGenerators.lowerCaseWords(3, 20).next()).questionSet(questionId).revision(1)
+                .decision(decision)
                 .envelope("{}").at(Instant.now()).build();
     }
 
@@ -190,7 +193,9 @@ class QuestionRecordMembersOnTheirEventsTest {
         withoutReason.put("event", "\"withdrawn\"");
         withoutReason.remove("revision");
         var upperCase = new LinkedHashMap<>(withoutReason);
-        upperCase.put("reason", json(Generators.letterStrings(1, 1).next().toUpperCase(Locale.ROOT) + lower(2, 20)));
+        upperCase.put("reason",
+                json(Generators.letterStrings(1, 1).next().toUpperCase(Locale.ROOT)
+                        + CoreGenerators.lowerCaseWords(2, 20).next()));
         var asNull = new LinkedHashMap<>(withoutReason);
         asNull.put("reason", "null");
 

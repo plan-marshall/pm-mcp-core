@@ -24,7 +24,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
 import java.util.function.Function;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,6 +34,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The lock paths and the order of the lock keys (PM-IMPL-7).
@@ -55,9 +56,9 @@ class LockKeyTest {
 
     @BeforeEach
     void createIdentifiers() {
-        project = "project-" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
-        plan = "plan-" + Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);
-        epic = "epic-" + Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);
+        project = "project-" + CoreGenerators.lowerCaseWords(3, 10).next();
+        plan = "plan-" + CoreGenerators.lowerCaseWords(3, 8).next();
+        epic = "epic-" + CoreGenerators.lowerCaseWords(3, 8).next();
         entry = "ent-" + "%08x".formatted(Generators.integers(0, Integer.MAX_VALUE - 1).next());
         projectStore = BASE.resolve("projects").resolve(project);
         projectLocks = projectStore.resolve("locks");

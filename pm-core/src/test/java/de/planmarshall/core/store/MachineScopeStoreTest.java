@@ -19,11 +19,12 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The one machine scope of the filesystem specification (Workflow DSL, Machine Scope;
@@ -41,7 +42,7 @@ class MachineScopeStoreTest {
 
     @BeforeEach
     void createScope() {
-        base = Path.of("/tmp", "pm-" + Generators.letterStrings(3, 20).next().toLowerCase(Locale.ROOT))
+        base = Path.of("/tmp", "pm-" + CoreGenerators.lowerCaseWords(3, 20).next())
                 .toAbsolutePath().normalize();
         machine = JournalScope.machine(base);
     }

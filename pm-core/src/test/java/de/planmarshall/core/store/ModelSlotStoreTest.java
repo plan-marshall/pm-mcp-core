@@ -24,7 +24,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
-import java.util.Locale;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -37,6 +36,7 @@ import de.planmarshall.core.store.ModelSlotStore.Lease;
 import de.planmarshall.core.store.ModelSlotStore.Revision;
 import de.planmarshall.core.store.ModelSlotStore.Waiting;
 import de.planmarshall.core.store.ModelSlotStore.WorkerClass;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The model-slot store (Store Schemas § Machine Lease Stores): its document round-trips byte-for-byte through the
@@ -61,7 +61,7 @@ class ModelSlotStoreTest {
     private ModelSlotStore store;
 
     private static String name(String prefix) {
-        return prefix + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+        return prefix + CoreGenerators.lowerCaseWords(3, 12).next();
     }
 
     private LeaseOwner owner(String planId) {
@@ -84,7 +84,7 @@ class ModelSlotStoreTest {
         project = name("project-");
         plan = name("plan-");
         otherPlan = name("other-");
-        role = Generators.letterStrings(2, 20).next().toLowerCase(Locale.ROOT);
+        role = CoreGenerators.lowerCaseWords(2, 20).next();
         var first = Generators.longs(0, Long.MAX_VALUE - 4).next();
         jobIds = List.of(jobId(first), jobId(first + 1), jobId(first + 2), jobId(first + 3));
         // The store file name is the layout contract of the machine lease store.
