@@ -209,6 +209,7 @@ public final class GitMetadataDigest {
                 if (Files.exists(candidate, LinkOption.NOFOLLOW_LINKS)) {
                     digestFile(root, candidate, parts, failures);
                     if (CONFIG_WORKTREE.equals(file)) {
+                        stableConfig(root, candidate, parts, failures);
                         includes(root, candidate, parts, failures, 0, new HashSet<>(), budget);
                     }
                 }

@@ -75,6 +75,17 @@ public final class GitMetadataGuard {
     private final Set<Path> unwritten = ConcurrentHashMap.newKeySet();
 
     /**
+     * One monitor per project: {@code record}, {@code rebaseline} and the read-compute-write of {@code advance} run
+     * under it, so two of them cannot interleave — a stale advance would otherwise overwrite a baseline another call
+     * wrote in between, and could publish a readable baseline over a withheld one.
+     */
+    private final Map<Path, Object> monitors = new ConcurrentHashMap<>();
+
+    private Object monitor(Path key) {
+        return monitors.computeIfAbsent(key, _ -> new Object());
+    }
+
+    /**
      * Takes the baseline of a project when the store holds none and its metadata can be read. A stored baseline, of a
      * readable tree or {@code withheld} for an unreadable one, is kept, so a later spawn never re-blesses what a worker
      * wrote in between and a withheld project is cleared by the operator's act alone.
@@ -92,24 +103,26 @@ public final class GitMetadataGuard {
     public void record(Path projectRoot, GitMetadataBaselineStore store) {
         var key = key(projectRoot);
         Objects.requireNonNull(store, STORE);
-        if (unwritten.contains(key)) {
-            return;
-        }
-        if (stored(store) instanceof Stored.Unreadable) {
-            return;
-        }
-        var digest = GitMetadataDigest.of(key);
-        if (digest.containsKey(GitMetadataDigest.UNREADABLE)) {
-            if (acceptedUnreadable(store)) {
+        synchronized (monitor(key)) {
+            if (unwritten.contains(key)) {
                 return;
             }
-            write(key, store, GitMetadataBaseline.withholding());
-            return;
+            if (stored(store) instanceof Stored.Unreadable) {
+                return;
+            }
+            var digest = GitMetadataDigest.of(key);
+            if (digest.containsKey(GitMetadataDigest.UNREADABLE)) {
+                if (acceptedUnreadable(store)) {
+                    return;
+                }
+                write(key, store, GitMetadataBaseline.withholding());
+                return;
+            }
+            if (stored(store) instanceof Stored.Readable) {
+                return;
+            }
+            write(key, store, GitMetadataBaseline.of(digest));
         }
-        if (stored(store) instanceof Stored.Readable) {
-            return;
-        }
-        write(key, store, GitMetadataBaseline.of(digest));
     }
 
     /** @return whether the operator accepted an unreadable tree and the store holds that acceptance */
@@ -152,7 +165,9 @@ public final class GitMetadataGuard {
     public void rebaseline(Path projectRoot, GitMetadataBaselineStore store) {
         var key = key(projectRoot);
         Objects.requireNonNull(store, STORE);
-        write(key, store, GitMetadataBaseline.of(GitMetadataDigest.of(key)));
+        synchronized (monitor(key)) {
+            write(key, store, GitMetadataBaseline.of(GitMetadataDigest.of(key)));
+        }
     }
 
     /**
@@ -178,24 +193,26 @@ public final class GitMetadataGuard {
         Objects.requireNonNull(store, STORE);
         Objects.requireNonNull(advance, "advance");
         Objects.requireNonNull(worktreeParts, "worktreeParts");
-        if (advance == Advance.NONE || unwritten.contains(key)) {
-            return;
-        }
-        if (!(stored(store) instanceof Stored.Readable(var baseline)) || baseline.withheld()) {
-            return;
-        }
-        var current = GitMetadataDigest.of(key);
-        if (current.containsKey(GitMetadataDigest.UNREADABLE)) {
-            write(key, store, GitMetadataBaseline.withholding());
-            return;
-        }
-        var advanced = switch (advance) {
-            case WORKTREE -> advancedWorktreeParts(baseline.parts(), current, worktreeParts);
-            case BRANCH_CONFIG -> advancedConfigurationParts(key, baseline.parts(), current);
-            case NONE -> baseline.parts();
-        };
-        if (!advanced.equals(baseline.parts())) {
-            write(key, store, GitMetadataBaseline.of(advanced));
+        synchronized (monitor(key)) {
+            if (advance == Advance.NONE || unwritten.contains(key)) {
+                return;
+            }
+            if (!(stored(store) instanceof Stored.Readable(var baseline)) || baseline.withheld()) {
+                return;
+            }
+            var current = GitMetadataDigest.of(key);
+            if (current.containsKey(GitMetadataDigest.UNREADABLE)) {
+                write(key, store, GitMetadataBaseline.withholding());
+                return;
+            }
+            var advanced = switch (advance) {
+                case WORKTREE -> advancedWorktreeParts(baseline.parts(), current, worktreeParts);
+                case BRANCH_CONFIG -> advancedConfigurationParts(key, baseline.parts(), current);
+                case NONE -> baseline.parts();
+            };
+            if (!advanced.equals(baseline.parts())) {
+                write(key, store, GitMetadataBaseline.of(advanced));
+            }
         }
     }
 
@@ -219,8 +236,10 @@ public final class GitMetadataGuard {
         var advanced = new TreeMap<>(baseline);
         for (var name : GitMetadataDigest.configurationParts(root)) {
             var stable = name + GitMetadataDigest.STABLE;
-            var unchanged = Objects.equals(baseline.get(stable), current.get(stable));
-            if (unchanged && current.containsKey(name)) {
+            var baselineStable = baseline.get(stable);
+            var currentStable = current.get(stable);
+            // a missing stable part on either side leaves the configuration part a difference, never advanced blindly
+            if (baselineStable != null && baselineStable.equals(currentStable) && current.containsKey(name)) {
                 advanced.put(name, current.get(name));
             }
         }
@@ -232,7 +251,8 @@ public final class GitMetadataGuard {
             store.write(baseline);
             unwritten.remove(key);
         } catch (UncheckedIOException _) {
-            // the store is left as it was; a project whose baseline cannot be written is never compared silently
+            // a write that failed before its rename left the store as it was; after it, only the durability failed. The
+            // project is held either way, so it is never compared silently against a baseline the store may not hold
             unwritten.add(key);
         }
     }

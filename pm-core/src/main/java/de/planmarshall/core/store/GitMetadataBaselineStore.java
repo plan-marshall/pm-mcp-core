@@ -31,10 +31,11 @@ import org.jspecify.annotations.Nullable;
  * or foreign document and one of another format version are the {@link StoreRefusal} of the reader, never an empty
  * baseline. The write replaces the file by one atomic rename and forces its directory, so a concurrent read sees the
  * content before or after a write and never a part of one; a write that cannot be made is an
- * {@link UncheckedIOException} and leaves the file as it was.
+ * {@link UncheckedIOException} — before the rename the file is unchanged, and after it the file holds the new content
+ * and only its durability failed.
  * <p>
- * The temporary file of the write is {@value #TEMPORARY_FILE}, a name the store's legal entry namespace
- * ({@value #FILE_NAME}) does not contain.
+ * Each write takes a temporary file of its own, a name the store's legal entry namespace ({@value #FILE_NAME}) does
+ * not contain.
  *
  * @since 0.1
  */

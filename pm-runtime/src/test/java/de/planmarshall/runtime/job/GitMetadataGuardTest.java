@@ -407,6 +407,24 @@ class GitMetadataGuardTest {
     }
 
     @Test
+    @DisplayName("Should not advance a linked worktree's configuration entry outside the branch sections")
+    void shouldNotAdvanceAWorktreeConfigurationEntry() throws Exception {
+        var root = repository();
+        var store = store();
+        var guard = new GitMetadataGuard();
+        var worktreeRecord = worktree(root);
+        var configuration = worktreeRecord.administration().resolve("config.worktree");
+        Files.writeString(configuration, "[core]\n\tworktreeConfig = true\n");
+        guard.record(root, store);
+        Files.writeString(configuration, "[core]\n\tworktreeConfig = true\n\tfsmonitor = attacker\n");
+
+        guard.advance(root, store, GitMetadataGuard.Advance.BRANCH_CONFIG, new TreeSet<>());
+
+        assertInstanceOf(GitMetadataGuard.Changed.class, guard.verify(root, store),
+                "a worktree config entry stays a difference");
+    }
+
+    @Test
     @DisplayName("Should advance nothing without a readable baseline")
     void shouldAdvanceNothingWithoutAReadableBaseline() throws Exception {
         var root = repository();
