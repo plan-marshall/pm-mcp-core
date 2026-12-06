@@ -63,6 +63,12 @@ public final class GitMetadataDigest {
     /** The part of a fail-closed digest: an input that could not be read, a cycle or a bound exceeded. */
     public static final String UNREADABLE = "unreadable";
 
+    /**
+     * The suffix of the part that digests a configuration file without its {@code [branch ...]} sections: a {@code push}
+     * advances the configuration part only while this part is unchanged, so a worker's other setting stays a difference.
+     */
+    public static final String STABLE = "#stable";
+
     /** How deep an include chain is followed, the bound git itself applies to a running process. */
     static final int MAX_INCLUDE_DEPTH = 10;
 
@@ -70,7 +76,7 @@ public final class GitMetadataDigest {
     private static final String CONFIG = "config";
     private static final String CONFIG_WORKTREE = "config.worktree";
     private static final String HOOKS = "hooks";
-    private static final String WORKTREES = "worktrees";
+    private static final String BRANCH = "branch";
     private static final String INCLUDE = "include";
     private static final String INCLUDE_IF = "includeif";
     private static final String PATH = "path";
@@ -141,9 +147,51 @@ public final class GitMetadataDigest {
         var config = gitDirectory.resolve(CONFIG);
         var worktreeConfig = gitDirectory.resolve(CONFIG_WORKTREE);
         digestFile(root, config, parts, failures);
+        stableConfig(root, config, parts, failures);
         includes(root, config, parts, failures, 0, new HashSet<>(), budget);
         digestFile(root, worktreeConfig, parts, failures);
+        stableConfig(root, worktreeConfig, parts, failures);
         includes(root, worktreeConfig, parts, failures, 0, new HashSet<>(), budget);
+    }
+
+    /**
+     * Digests a configuration file without its {@code [branch ...]} sections as the part {@code <name>}#stable, so a
+     * {@code push} can advance the configuration part only while no other entry changed.
+     */
+    private static void stableConfig(Path root, Path file, SortedMap<String, String> parts, Set<String> failures) {
+        if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
+            return;
+        }
+        try {
+            if (!Files.isRegularFile(file) || Files.size(file) > MAX_INPUT_BYTES) {
+                failures.add(name(root, file));
+                return;
+            }
+            parts.put(name(root, file) + STABLE,
+                    sha256(withoutBranchSections(Files.readAllBytes(file))));
+        } catch (IOException _) {
+            failures.add(name(root, file));
+        }
+    }
+
+    /**
+     * @param config the bytes of a configuration file
+     * @return the same bytes without the lines of every {@code [branch ...]} section, so a push's branch configuration
+     *         is not part of the stable digest
+     */
+    static byte[] withoutBranchSections(byte[] config) {
+        var kept = new StringBuilder();
+        var inBranch = false;
+        for (var line : new String(config, StandardCharsets.UTF_8).lines().toList()) {
+            var section = SECTION.matcher(line);
+            if (section.matches()) {
+                inBranch = section.group(1).trim().toLowerCase(Locale.ROOT).startsWith(BRANCH);
+            }
+            if (!inBranch) {
+                kept.append(line).append('\n');
+            }
+        }
+        return kept.toString().getBytes(StandardCharsets.UTF_8);
     }
 
     /** Digests every linked worktree's link file and its administration files, their worktree config included. */
@@ -188,6 +236,10 @@ public final class GitMetadataDigest {
         names.addAll(current.keySet());
         var changed = new TreeSet<String>();
         for (var name : names) {
+            if (name.endsWith(STABLE)) {
+                // the branch-free part is the advance's own guard, not a part a comparison reports
+                continue;
+            }
             if (!Objects.equals(baseline.get(name), current.get(name))) {
                 changed.add(name);
             }
@@ -197,19 +249,33 @@ public final class GitMetadataDigest {
 
     /**
      * @param projectRoot the canonical enrolled project root
-     * @param partName    a part name of a digest
-     * @return whether the part is a linked worktree's {@code .git} link file or an administration file below the
-     *         {@code worktrees} directory: the parts a {@code git worktree} operation of the server creates or removes
+     * @param linkName    the part name of a linked worktree's {@code .git} link file
+     * @return the part names of that worktree: its link file and its administration files; empty when the link file is
+     *         absent or names no administration directory
      */
-    public static boolean isWorktreePart(Path projectRoot, String partName) {
-        Objects.requireNonNull(partName, "partName");
+    public static SortedSet<String> worktreePartNames(Path projectRoot, String linkName) {
         var root = projectRoot.toAbsolutePath().normalize();
-        var paths = GitMetadataPaths.of(root);
-        var directory = paths.gitDirectory();
-        if (directory != null && partName.startsWith(name(root, directory.resolve(WORKTREES)) + "/")) {
-            return true;
+        var names = new TreeSet<String>();
+        if (linkName.isEmpty()) {
+            return names;
         }
-        return partName.endsWith("/" + GitMetadataPaths.GIT) || GitMetadataPaths.GIT.equals(partName);
+        var link = Path.of(linkName);
+        var absolute = link.isAbsolute() ? link : root.resolve(link);
+        if (!Files.exists(absolute, LinkOption.NOFOLLOW_LINKS)) {
+            return names;
+        }
+        var administration = administration(absolute);
+        if (administration == null) {
+            return names;
+        }
+        names.add(linkName);
+        for (var file : ADMINISTRATION_FILES) {
+            var candidate = administration.resolve(file);
+            if (Files.exists(candidate, LinkOption.NOFOLLOW_LINKS)) {
+                names.add(name(root, candidate));
+            }
+        }
+        return names;
     }
 
     /**

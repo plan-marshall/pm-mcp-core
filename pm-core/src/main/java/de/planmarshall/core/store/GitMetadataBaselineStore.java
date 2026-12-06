@@ -20,6 +20,7 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The git-metadata baseline of a project below its machine store (PM-WATCH-JOB-48, ADR {@code runtime-job/026}):
@@ -42,11 +43,15 @@ public final class GitMetadataBaselineStore {
     /** The name of the baseline below the project store's git-metadata directory. */
     public static final String FILE_NAME = "baseline.json";
 
-    /** The name of the temporary file of a write; disjoint from the one legal entry name. */
-    private static final String TEMPORARY_FILE = "baseline.json.tmp";
+    /** The prefix and suffix of the temporary file of a write; a name the one legal entry name never has. */
+    private static final String TEMPORARY_PREFIX = "baseline-";
+    private static final String TEMPORARY_SUFFIX = ".tmp";
 
     private static final FileAttribute<Set<PosixFilePermission>> OWNER_ONLY_DIRECTORY =
             PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------"));
+
+    private static final FileAttribute<Set<PosixFilePermission>> OWNER_ONLY_FILE =
+            PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------"));
 
     private final Path directory;
 
@@ -85,23 +90,40 @@ public final class GitMetadataBaselineStore {
     }
 
     /**
-     * Replaces the baseline in one atomic rename and forces its directory.
+     * Replaces the baseline in one atomic rename and forces its directory. Each write uses a temporary file of its own,
+     * so two writers never share one; a failure before the rename leaves the file as it was, and a failure of the
+     * directory force after the rename is a durability failure whose content is already the new one.
      *
      * @param baseline the baseline to store
-     * @throws UncheckedIOException if the directory or the file cannot be written; the file is left as it was
+     * @throws UncheckedIOException if the directory or the file cannot be written
      */
     public void write(GitMetadataBaseline baseline) {
         Objects.requireNonNull(baseline, "baseline");
         var file = file();
-        var temporary = directory.resolve(TEMPORARY_FILE);
+        @Nullable Path temporary = null;
         try {
             Files.createDirectories(directory, OWNER_ONLY_DIRECTORY);
-            Files.deleteIfExists(temporary);
+            temporary = Files.createTempFile(directory, TEMPORARY_PREFIX, TEMPORARY_SUFFIX, OWNER_ONLY_FILE);
+            Files.delete(temporary);
             SyncedFiles.writeNew(temporary, GitMetadataBaselineCodec.write(baseline));
-            Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE);
+            Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            temporary = null;
             SyncedFiles.forceDirectory(directory);
         } catch (IOException e) {
             throw new UncheckedIOException("Git-metadata baseline cannot be written: " + file, e);
+        } finally {
+            deleteQuietly(temporary);
+        }
+    }
+
+    private static void deleteQuietly(@Nullable Path temporary) {
+        if (temporary == null) {
+            return;
+        }
+        try {
+            Files.deleteIfExists(temporary);
+        } catch (IOException _) {
+            // the write failed already; a leftover temporary file is swept by the next write of its own name
         }
     }
 }

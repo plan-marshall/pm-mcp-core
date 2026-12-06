@@ -21,7 +21,9 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.util.List;
 import java.util.Set;
+import java.util.SortedSet;
 import java.util.TreeSet;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -312,9 +314,9 @@ class GitMetadataGuardTest {
         var store = store();
         var guard = new GitMetadataGuard();
         guard.record(root, store);
-        worktree(root);
+        var record = worktree(root);
 
-        guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE);
+        guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE, worktreeParts(root, record));
 
         assertEquals(new GitMetadataGuard.Unchanged(), guard.verify(root, store),
                 "the created worktree is the new baseline");
@@ -327,13 +329,30 @@ class GitMetadataGuardTest {
         var store = store();
         var guard = new GitMetadataGuard();
         var worktreeRecord = worktree(root);
+        var parts = worktreeParts(root, worktreeRecord);
         guard.record(root, store);
         Files.writeString(worktreeRecord.link(), "gitdir: " + worktreeRecord.administration() + " \n");
 
-        guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE);
+        guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE, parts);
 
         assertInstanceOf(GitMetadataGuard.Changed.class, guard.verify(root, store),
                 "a changed existing part is not re-blessed");
+    }
+
+    @Test
+    @DisplayName("Should not advance another worktree's part")
+    void shouldNotAdvanceAnotherWorktreesPart() throws Exception {
+        var root = repository();
+        var store = store();
+        var guard = new GitMetadataGuard();
+        var target = worktree(root);
+        guard.record(root, store);
+        Files.delete(target.link());
+
+        guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE, new TreeSet<>());
+
+        assertInstanceOf(GitMetadataGuard.Changed.class, guard.verify(root, store),
+                "a worktree the job does not name stays a difference");
     }
 
     @Test
@@ -346,42 +365,28 @@ class GitMetadataGuardTest {
         Files.writeString(root.resolve(".git/config"),
                 "[core]\n\trepositoryformatversion = 0\n[branch \"main\"]\n\tremote = origin\n");
 
-        guard.advance(root, store, GitMetadataGuard.Advance.BRANCH_CONFIG);
+        guard.advance(root, store, GitMetadataGuard.Advance.BRANCH_CONFIG, new TreeSet<>());
 
         assertEquals(new GitMetadataGuard.Unchanged(), guard.verify(root, store),
                 "the branch configuration is the new baseline");
     }
 
     @Test
-    @DisplayName("Should not advance a part the push cannot change")
-    void shouldNotAdvanceAPartThePushCannotChange() throws Exception {
+    @DisplayName("Should not advance a configuration entry outside the branch sections")
+    void shouldNotAdvanceAConfigurationEntryOutsideTheBranchSections() throws Exception {
         var root = repository();
         var store = store();
         var guard = new GitMetadataGuard();
         guard.record(root, store);
-        var hook = root.resolve(".git/hooks/pre-commit");
-        Files.writeString(hook, "#!/bin/sh\nexit 0\n");
+        Files.writeString(root.resolve(".git/config"),
+                "[core]\n\trepositoryformatversion = 0\n[branch \"main\"]\n\tremote = origin\n"
+                        + "[core]\n\tfsmonitor = attacker\n");
 
-        guard.advance(root, store, GitMetadataGuard.Advance.BRANCH_CONFIG);
+        guard.advance(root, store, GitMetadataGuard.Advance.BRANCH_CONFIG, new TreeSet<>());
 
         var changed = assertInstanceOf(GitMetadataGuard.Changed.class, guard.verify(root, store),
-                "a part the push cannot change stays a difference");
-        assertEquals(Set.of(".git/hooks/pre-commit"), changed.parts(), "the hook is the changed part");
-    }
-
-    @Test
-    @DisplayName("Should advance nothing without a readable baseline")
-    void shouldAdvanceNothingWithoutAReadableBaseline() throws Exception {
-        var root = repository();
-        var store = store();
-        worktree(root);
-
-        new GitMetadataGuard().advance(root, store, GitMetadataGuard.Advance.WORKTREE);
-
-        assertAll("No baseline is invented by an advance",
-                () -> assertTrue(store.read().isEmpty(), "the store holds no baseline"),
-                () -> assertEquals(new GitMetadataGuard.Unchanged(), new GitMetadataGuard().verify(root, store),
-                        "the project is still unrecorded"));
+                "an entry outside the branch sections is not re-blessed");
+        assertEquals(Set.of(".git/config"), changed.parts(), "the configuration stays the changed part");
     }
 
     @Test
@@ -391,13 +396,66 @@ class GitMetadataGuardTest {
         var store = store();
         var guard = new GitMetadataGuard();
         var worktreeRecord = worktree(root);
+        var parts = worktreeParts(root, worktreeRecord);
         guard.record(root, store);
         Files.delete(worktreeRecord.link());
 
-        guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE);
+        guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE, parts);
 
         assertEquals(new GitMetadataGuard.Unchanged(), guard.verify(root, store),
                 "the removed worktree leaves the baseline");
+    }
+
+    @Test
+    @DisplayName("Should advance nothing without a readable baseline")
+    void shouldAdvanceNothingWithoutAReadableBaseline() throws Exception {
+        var root = repository();
+        var store = store();
+        var worktreeRecord = worktree(root);
+
+        new GitMetadataGuard().advance(root, store, GitMetadataGuard.Advance.WORKTREE,
+                worktreeParts(root, worktreeRecord));
+
+        assertAll("No baseline is invented by an advance",
+                () -> assertTrue(store.read().isEmpty(), "the store holds no baseline"),
+                () -> assertEquals(new GitMetadataGuard.Unchanged(), new GitMetadataGuard().verify(root, store),
+                        "the project is still unrecorded"));
+    }
+
+    @Test
+    @DisplayName("Should keep the storage-failure hold until the operator rebaselines")
+    void shouldKeepTheStorageFailureHold() throws Exception {
+        var root = repository();
+        var store = store();
+        Files.createDirectories(store.file().getParent());
+        var directory = store.file().getParent();
+        Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("r-x------"));
+        var guard = new GitMetadataGuard();
+        try {
+            guard.record(root, store);
+        } finally {
+            Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("rwx------"));
+        }
+
+        guard.record(root, store);
+
+        assertEquals(new GitMetadataGuard.Changed(new TreeSet<>(Set.of(GitMetadataDigest.UNREADABLE))),
+                guard.verify(root, store), "a writable store does not clear the hold by a spawn");
+    }
+
+    /** @return the part names of a worktree: its link file and its administration files, as the digest names them */
+    private static SortedSet<String> worktreeParts(Path root, WorktreeRecord record) {
+        var normalized = root.toAbsolutePath().normalize();
+        var names = new TreeSet<String>();
+        var link = record.link().toAbsolutePath().normalize();
+        names.add(link.startsWith(normalized) ? normalized.relativize(link).toString() : link.toString());
+        for (var file : List.of("gitdir", "commondir", "config.worktree")) {
+            var candidate = record.administration().resolve(file);
+            names.add(candidate.startsWith(normalized)
+                    ? normalized.relativize(candidate).toString()
+                    : candidate.toAbsolutePath().normalize().toString());
+        }
+        return names;
     }
 
     /**

@@ -398,7 +398,7 @@ class WorkerEgressProxyAddressTest {
 
     @ParameterizedTest(name = "{0} is no IPv6 literal and never reaches a resolver")
     @ValueSource(strings = {"a:b.attacker.example:443", "a:b.attacker.example.com:443", "fe80::1%eth0:443",
-            "2001:::1:443"})
+            "2001:::1:443", "[32.1.72.96::]:443", "[2001:4860::256.0.1.1]:443"})
     @DisplayName("a colon text that is no IPv6 literal is refused without a name lookup")
     void colonTextIsNoLiteral(String requested) throws Exception {
         var resolver = unusedResolver();

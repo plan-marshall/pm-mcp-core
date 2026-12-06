@@ -32,7 +32,7 @@ include::../../../pm-core/src/main/resources/de/planmarshall/core/store/job-reco
 [#git-metadata-baseline]
 == Git Metadata Baseline (`<PM_MCP_BASE>/projects/<project_id>/git-metadata/baseline.json`)
 
-The baseline `GitMetadataGuard` compares a project's git metadata with (link:../job-runtime/02-confinement-and-environment.adoc#git-metadata[Job Runtime Specification, Git Metadata]), written by `GitMetadataBaselineStore` through `GitMetadataBaselineCodec`. It holds the part names with their digests, never their contents, and the fail-closed marking `withheld` of a project whose metadata could not be read when a baseline was due; a withheld baseline names no part and every comparison answers `changed` with the part `unreadable` until the operator's `rebaseline`. A document that is torn, of another kind or of another format version is refused and never overwritten.
+The baseline `GitMetadataGuard` compares a project's git metadata with (link:../job-runtime/02-confinement-and-environment.adoc#git-metadata[Job Runtime Specification, Git Metadata]), written by `GitMetadataBaselineStore` through `GitMetadataBaselineCodec`. It holds the part names with their digests, never their contents, and the fail-closed marking `withheld` of a project whose metadata could not be read when a baseline was due; a withheld baseline names no part and every comparison answers `changed` with the part `unreadable` until the operator's `rebaseline`. A torn, foreign or other-version document is refused and never overwritten by the automatic record, verify or advance; only the operator's `rebaseline` replaces it.
 
 The schema of the baseline is the file `git-metadata-baseline.schema.json` in `pm-core/src/main/resources/de/planmarshall/core/store/`, beside its codec:
 

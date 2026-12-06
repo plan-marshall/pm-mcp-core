@@ -39,8 +39,9 @@ import de.planmarshall.core.store.StoreRefusal;
  * fail-closed part until the operator's {@code rebaseline} accepts the state.
  * <p>
  * A store that cannot be written, or whose document is refused, is read as the fail-closed part
- * {@code unreadable}: the guard neither repairs nor overwrites it, and a project without a baseline it can vouch for
- * is never silently compared.
+ * {@code unreadable}: the guard neither repairs nor overwrites it from {@code record}, {@code verify} or
+ * {@code advance} (only the operator's {@code rebaseline} replaces it), and a project without a baseline it can vouch
+ * for is never silently compared. The hold of a write that failed is not cleared by a later spawn.
  * <p>
  * A project without git has the empty baseline ({@code record} stores the empty digest), so a {@code .git} created
  * later is a difference and answers {@code Changed}.
@@ -91,11 +92,17 @@ public final class GitMetadataGuard {
     public void record(Path projectRoot, GitMetadataBaselineStore store) {
         var key = key(projectRoot);
         Objects.requireNonNull(store, STORE);
+        if (unwritten.contains(key)) {
+            return;
+        }
         if (stored(store) instanceof Stored.Unreadable) {
             return;
         }
         var digest = GitMetadataDigest.of(key);
         if (digest.containsKey(GitMetadataDigest.UNREADABLE)) {
+            if (acceptedUnreadable(store)) {
+                return;
+            }
             write(key, store, GitMetadataBaseline.withholding());
             return;
         }
@@ -103,6 +110,12 @@ public final class GitMetadataGuard {
             return;
         }
         write(key, store, GitMetadataBaseline.of(digest));
+    }
+
+    /** @return whether the operator accepted an unreadable tree and the store holds that acceptance */
+    private static boolean acceptedUnreadable(GitMetadataBaselineStore store) {
+        return stored(store) instanceof Stored.Readable(var baseline) && !baseline.withheld()
+                && baseline.parts().containsKey(GitMetadataDigest.UNREADABLE);
     }
 
     /**
@@ -147,20 +160,24 @@ public final class GitMetadataGuard {
      * {@code runtime-job/026}). The caller advances only after a job whose pre-check read {@link Unchanged} and that
      * ended {@code succeeded}.
      * <p>
-     * A worktree part that exists on both sides is kept as the baseline holds it, so a worker's write to a link file or
-     * an administration file between the pre-check and the advance stays a difference; a part the job created is taken
-     * and a part it removed is dropped. A {@code push} takes the configuration parts. Nothing is advanced for a
-     * project whose baseline is absent, withheld or refused, nor for an unreadable tree, which turns the baseline
-     * {@code withheld}.
+     * A worktree operation advances the parts of the one worktree its argv names, passed as {@code worktreeParts}: a
+     * part that exists on both sides is kept as the baseline holds it, so a worker's write stays a difference, and no
+     * other worktree's part is touched. A {@code push} takes a configuration part only while that file's
+     * {@link GitMetadataDigest#STABLE} part is unchanged, so the branch configuration the push wrote is advanced and a
+     * worker's entry outside it stays a difference. Nothing is advanced for a project whose baseline is absent, withheld
+     * or refused, nor for an unreadable tree, which turns the baseline {@code withheld}.
      *
-     * @param projectRoot the canonical enrolled project root
-     * @param store       the project's baseline store
-     * @param advance     what the job's operation can change
+     * @param projectRoot  the canonical enrolled project root
+     * @param store        the project's baseline store
+     * @param advance      what the job's operation can change
+     * @param worktreeParts the part names of the worktree the job names; empty for another operation
      */
-    public void advance(Path projectRoot, GitMetadataBaselineStore store, Advance advance) {
+    public void advance(Path projectRoot, GitMetadataBaselineStore store, Advance advance,
+            SortedSet<String> worktreeParts) {
         var key = key(projectRoot);
         Objects.requireNonNull(store, STORE);
         Objects.requireNonNull(advance, "advance");
+        Objects.requireNonNull(worktreeParts, "worktreeParts");
         if (advance == Advance.NONE || unwritten.contains(key)) {
             return;
         }
@@ -173,7 +190,7 @@ public final class GitMetadataGuard {
             return;
         }
         var advanced = switch (advance) {
-            case WORKTREE -> advancedWorktreeParts(key, baseline.parts(), current);
+            case WORKTREE -> advancedWorktreeParts(baseline.parts(), current, worktreeParts);
             case BRANCH_CONFIG -> advancedConfigurationParts(key, baseline.parts(), current);
             case NONE -> baseline.parts();
         };
@@ -182,17 +199,11 @@ public final class GitMetadataGuard {
         }
     }
 
-    /** Takes the worktree parts the job created and drops those it removed; a part present on both sides stays as it is. */
-    private static SortedMap<String, String> advancedWorktreeParts(Path root, Map<String, String> baseline,
-            Map<String, String> current) {
+    /** Takes the target worktree's parts the job created and drops those it removed; a part on both sides stays as it is. */
+    private static SortedMap<String, String> advancedWorktreeParts(Map<String, String> baseline,
+            Map<String, String> current, SortedSet<String> worktreeParts) {
         var advanced = new TreeMap<>(baseline);
-        var names = new TreeSet<String>();
-        names.addAll(baseline.keySet());
-        names.addAll(current.keySet());
-        for (var name : names) {
-            if (!GitMetadataDigest.isWorktreePart(root, name)) {
-                continue;
-            }
+        for (var name : worktreeParts) {
             if (current.containsKey(name) && !baseline.containsKey(name)) {
                 advanced.put(name, current.get(name));
             } else if (baseline.containsKey(name) && !current.containsKey(name)) {
@@ -202,12 +213,14 @@ public final class GitMetadataGuard {
         return advanced;
     }
 
-    /** Takes the configuration parts the job changed. */
+    /** Takes a configuration part only while the file's branch-free part is unchanged, so another entry stays a difference. */
     private static SortedMap<String, String> advancedConfigurationParts(Path root, Map<String, String> baseline,
             Map<String, String> current) {
         var advanced = new TreeMap<>(baseline);
         for (var name : GitMetadataDigest.configurationParts(root)) {
-            if (current.containsKey(name)) {
+            var stable = name + GitMetadataDigest.STABLE;
+            var unchanged = Objects.equals(baseline.get(stable), current.get(stable));
+            if (unchanged && current.containsKey(name)) {
                 advanced.put(name, current.get(name));
             }
         }

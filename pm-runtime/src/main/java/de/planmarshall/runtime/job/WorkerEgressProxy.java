@@ -611,6 +611,10 @@ public final class WorkerEgressProxy implements AutoCloseable {
             if (compression >= 0 && text.indexOf("::", compression + 1) >= 0) {
                 return null;
             }
+            if (compression >= 0 && text.substring(0, compression).indexOf('.') >= 0) {
+                // a dotted quad occupies the address's final 32 bits, never a group before the compression
+                return null;
+            }
             var head = groups(compression < 0 ? text : text.substring(0, compression));
             if (head == null) {
                 return null;
@@ -653,6 +657,9 @@ public final class WorkerEgressProxy implements AutoCloseable {
                         return null;
                     }
                     var octets = ipv4Octets(element);
+                    if (octets == null) {
+                        return null;
+                    }
                     groups.add((octets[0] & 0xff) << 8 | (octets[1] & 0xff));
                     groups.add((octets[2] & 0xff) << 8 | (octets[3] & 0xff));
                     continue;
@@ -676,11 +683,17 @@ public final class WorkerEgressProxy implements AutoCloseable {
             return true;
         }
 
+        /** @return the octets of a dotted quad text, or {@code null} when one is above 255 */
+        @Nullable
         private static byte[] ipv4Octets(String text) {
             var parts = text.split("\\.", -1);
             var octets = new byte[4];
             for (var index = 0; index < parts.length; index++) {
-                octets[index] = (byte) Integer.parseInt(parts[index]);
+                var value = Integer.parseInt(parts[index]);
+                if (value > 255) {
+                    return null;
+                }
+                octets[index] = (byte) value;
             }
             return octets;
         }

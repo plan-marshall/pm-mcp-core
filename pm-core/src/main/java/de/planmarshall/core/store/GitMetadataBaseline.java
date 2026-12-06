@@ -53,13 +53,13 @@ public record GitMetadataBaseline(boolean withheld, SortedMap<String, String> pa
         for (Map.Entry<String, String> entry : parts.entrySet()) {
             var name = Objects.requireNonNull(entry.getKey(), "part name");
             var digest = Objects.requireNonNull(entry.getValue(), "digest of " + name);
-            if (name.isEmpty() || name.length() > MAX_PART_NAME) {
+            if (name.isEmpty() || name.codePointCount(0, name.length()) > MAX_PART_NAME) {
                 throw new IllegalArgumentException("A part name is empty or over %d characters: %d"
-                        .formatted(MAX_PART_NAME, name.length()));
+                        .formatted(MAX_PART_NAME, name.codePointCount(0, name.length())));
             }
-            if (digest.isEmpty() || digest.length() > MAX_DIGEST) {
+            if (digest.isEmpty() || digest.codePointCount(0, digest.length()) > MAX_DIGEST) {
                 throw new IllegalArgumentException("The digest of '%s' is empty or over %d characters: %d"
-                        .formatted(name, MAX_DIGEST, digest.length()));
+                        .formatted(name, MAX_DIGEST, digest.codePointCount(0, digest.length())));
             }
             sorted.put(name, digest);
         }

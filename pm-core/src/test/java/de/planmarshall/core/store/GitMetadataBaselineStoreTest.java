@@ -17,11 +17,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
@@ -115,8 +117,8 @@ class GitMetadataBaselineStoreTest {
 
         assertAll("The last write is the stored one",
                 () -> assertEquals(second, store.read().orElseThrow(), "the second write replaced the first"),
-                () -> assertFalse(Files.exists(store.file().resolveSibling("baseline.json.tmp")),
-                        "the temporary file is gone"));
+                () -> assertEquals(List.of("baseline.json"), storedNames(store),
+                        "no temporary file of a write remains"));
     }
 
     @Test
@@ -149,6 +151,15 @@ class GitMetadataBaselineStoreTest {
 
     private Path file() {
         return base.resolve("baseline.json");
+    }
+
+    /** @return the names of the files below the store's directory, sorted */
+    private static List<String> storedNames(GitMetadataBaselineStore store) {
+        try (var entries = Files.list(store.file().getParent())) {
+            return entries.map(entry -> entry.getFileName().toString()).sorted().toList();
+        } catch (IOException e) {
+            throw new UncheckedIOException("the store directory cannot be listed", e);
+        }
     }
 
     private Path directory() {

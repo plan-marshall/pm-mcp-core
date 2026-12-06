@@ -12,6 +12,7 @@ package de.planmarshall.runtime.job;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -190,6 +191,29 @@ class GitMetadataDigestTest {
 
         assertTrue(parts.containsKey(GitMetadataDigest.UNREADABLE),
                 "a record that cannot be read is the fail-closed part");
+    }
+
+    @Test
+    @DisplayName("Should keep the branch sections out of the stable configuration part")
+    void shouldKeepBranchSectionsOutOfTheStablePart() throws Exception {
+        var root = repository();
+        var before = GitMetadataDigest.of(root);
+        var config = root.resolve(".git/config");
+        Files.writeString(config, "[core]\n\trepositoryformatversion = 0\n[branch \"main\"]\n\tremote = origin\n");
+        var branchOnly = GitMetadataDigest.of(root);
+        Files.writeString(config, "[core]\n\trepositoryformatversion = 0\n[branch \"main\"]\n\tremote = origin\n"
+                + "[core]\n\tfsmonitor = attacker\n");
+        var withSetting = GitMetadataDigest.of(root);
+
+        assertAll("The stable part sees only the entries outside the branch sections",
+                () -> assertNotEquals(before.get(".git/config"), branchOnly.get(".git/config"),
+                        "the whole configuration is the changed part"),
+                () -> assertEquals(before.get(".git/config" + GitMetadataDigest.STABLE),
+                        branchOnly.get(".git/config" + GitMetadataDigest.STABLE),
+                        "a branch section leaves the stable part unchanged"),
+                () -> assertNotEquals(before.get(".git/config" + GitMetadataDigest.STABLE),
+                        withSetting.get(".git/config" + GitMetadataDigest.STABLE),
+                        "another entry changes the stable part"));
     }
 
     @Test

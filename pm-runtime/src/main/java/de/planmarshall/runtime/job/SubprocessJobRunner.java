@@ -14,6 +14,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileAttribute;
 import java.nio.file.attribute.PosixFilePermission;
@@ -35,6 +36,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.SortedMap;
+import java.util.SortedSet;
+import java.util.TreeSet;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
@@ -634,7 +637,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                         clock.instant()).worker(CanonicalJson.write(launch.workerBlock())));
             }
             job = register(first, store, budget, Set.of(), projectRoot(request.enrolment()),
-                    baselineStore(request.enrolment()), GitMetadataGuard.Advance.NONE);
+                    baselineStore(request.enrolment()), GitMetadataGuard.Advance.NONE, new TreeSet<>());
         } finally {
             admission.unlock();
         }
@@ -736,18 +739,88 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
      * @param request a start request
      * @return the parts the job's own operation may change in the git metadata, so that a legitimate server
      *         {@code git} job advances the baseline and nothing else does; {@link GitMetadataGuard.Advance#NONE} for a
-     *         job whose operation is not known (a git job by kind whose target is a script, or any other kind)
+     *         job of another kind, and for a git job whose target is a script or names no known operation
      */
     static GitMetadataGuard.Advance advanceOf(JobRunner.StartRequest<JobRequest> request) {
-        if (!(request.request().target() instanceof JobRequest.HostToolCall(var tool, var arguments))
-                || tool != HostToolName.GIT || arguments.isEmpty()) {
+        if (request.kind() != JobId.Kind.GIT) {
             return GitMetadataGuard.Advance.NONE;
         }
-        return switch (arguments.getFirst()) {
+        var argv = gitArguments(request);
+        if (argv.isEmpty()) {
+            return GitMetadataGuard.Advance.NONE;
+        }
+        var operation = operation(argv.get());
+        return switch (operation) {
             case "worktree" -> GitMetadataGuard.Advance.WORKTREE;
             case "push" -> GitMetadataGuard.Advance.BRANCH_CONFIG;
             default -> GitMetadataGuard.Advance.NONE;
         };
+    }
+
+    /**
+     * @param root    the canonical project root
+     * @param request a start request
+     * @return the part names of the worktree a {@code git worktree} operation names: its link file and the
+     *         administration files the pre-check sees; for a worktree the job is about to create, the link file name
+     *         alone, which the advance resolves once the job wrote it; empty for another operation
+     */
+    static SortedSet<String> worktreeParts(Path root, JobRunner.StartRequest<JobRequest> request) {
+        var names = new TreeSet<String>();
+        if (!"worktree".equals(operation(gitArguments(request).orElse(List.of())))) {
+            return names;
+        }
+        var path = lastPath(gitArguments(request).orElse(List.of()));
+        if (path.isEmpty()) {
+            return names;
+        }
+        var normalized = root.toAbsolutePath().normalize();
+        var target = path.get().isAbsolute() ? path.get() : normalized.resolve(path.get());
+        var link = target.normalize().resolve(GitMetadataPaths.GIT);
+        var name = link.startsWith(normalized)
+                ? normalized.relativize(link).toString()
+                : link.toAbsolutePath().normalize().toString();
+        names.add(name);
+        names.addAll(GitMetadataDigest.worktreePartNames(normalized, name));
+        return names;
+    }
+
+    /** @return the arguments of a git host-tool call, or empty for another target */
+    private static Optional<List<String>> gitArguments(JobRunner.StartRequest<JobRequest> request) {
+        if (!(request.request().target() instanceof JobRequest.HostToolCall(var tool, var arguments))
+                || tool != HostToolName.GIT) {
+            return Optional.empty();
+        }
+        return Optional.of(arguments);
+    }
+
+    /**
+     * @param argv a git argument vector
+     * @return the git operation, after the leading global options ({@code -C <dir>}, {@code -c <name=value>} and the
+     *         flag options); empty when the vector names none
+     */
+    static String operation(List<String> argv) {
+        var index = 0;
+        while (index < argv.size() && argv.get(index).startsWith("-")) {
+            index += switch (argv.get(index)) {
+                case "-C", "-c" -> 2;
+                default -> 1;
+            };
+        }
+        return index < argv.size() ? argv.get(index) : "";
+    }
+
+    /** @return the last argument of the vector that is no option, resolved as a path; empty when there is none */
+    private static Optional<Path> lastPath(List<String> argv) {
+        for (var index = argv.size() - 1; index >= 0; index--) {
+            if (!argv.get(index).startsWith("-")) {
+                try {
+                    return Optional.of(Path.of(argv.get(index)));
+                } catch (InvalidPathException _) {
+                    return Optional.empty();
+                }
+            }
+        }
+        return Optional.empty();
     }
 
     /**
@@ -823,7 +896,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                 }
             }
             job = register(first, store, budget, candidate.successExitCodes(), null, null,
-                    GitMetadataGuard.Advance.NONE);
+                    GitMetadataGuard.Advance.NONE, new TreeSet<>());
         } finally {
             admission.unlock();
         }
@@ -883,11 +956,13 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
      */
     private Optional<RunningJob> register(JobRecord first, JobRecordStore store, JobBudget budget,
             Set<Integer> successExitCodes, @Nullable Path projectRoot,
-            @Nullable GitMetadataBaselineStore baselineStore, GitMetadataGuard.Advance gitAdvance) {
+            @Nullable GitMetadataBaselineStore baselineStore, GitMetadataGuard.Advance gitAdvance,
+            SortedSet<String> worktreeParts) {
         if (first.status() != Status.RUNNING) {
             return Optional.empty();
         }
-        var job = new RunningJob(first, store, budget, successExitCodes, projectRoot, baselineStore, gitAdvance);
+        var job = new RunningJob(first, store, budget, successExitCodes, projectRoot, baselineStore, gitAdvance,
+                worktreeParts);
         running.put(first.jobId(), job);
         return Optional.of(job);
     }
@@ -1102,8 +1177,9 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                 first = admit(transaction, store, newRecord(jobId, request.scope(), budget,
                         argvDigest(verified.argv()), clock.instant()));
             }
-            job = register(first, store, budget, Set.of(), projectRoot(verified.enrolment()),
-                    baselineStore(verified.enrolment()), advanceOf(request));
+            var root = projectRoot(verified.enrolment());
+            job = register(first, store, budget, Set.of(), root,
+                    baselineStore(verified.enrolment()), advanceOf(request), worktreeParts(root, request));
         } finally {
             admission.unlock();
         }
@@ -1807,7 +1883,25 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                 || job.baselineStore == null || settled.fate() != Fate.SUCCEEDED) {
             return;
         }
-        gitMetadataGuard.advance(job.projectRoot, job.baselineStore, job.gitAdvance);
+        // a worktree the job created has its link file only now; a removed one keeps the parts the pre-check found
+        var parts = job.gitAdvance == GitMetadataGuard.Advance.WORKTREE
+                ? refreshedWorktreeParts(job)
+                : job.worktreeParts;
+        gitMetadataGuard.advance(job.projectRoot, job.baselineStore, job.gitAdvance, parts);
+    }
+
+    /** @return the target worktree's parts as they are now, or the pre-check's names when the worktree is gone */
+    private static SortedSet<String> refreshedWorktreeParts(RunningJob job) {
+        var current = new TreeSet<String>();
+        for (var candidate : job.worktreeParts) {
+            var refreshed = GitMetadataDigest.worktreePartNames(job.projectRoot, candidate);
+            if (refreshed.isEmpty()) {
+                current.add(candidate);
+            } else {
+                current.addAll(refreshed);
+            }
+        }
+        return current;
     }
 
     /**
@@ -1980,6 +2074,9 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
 
         /** The parts the job's own operation may advance the baseline over, once it ended succeeded. */
         private final GitMetadataGuard.Advance gitAdvance;
+
+        /** The part names of the worktree the job names, as the pre-check found them. */
+        private final SortedSet<String> worktreeParts;
         private final CompletableFuture<Termination> cause = new CompletableFuture<>();
         private final CompletableFuture<JobRecord> settled = new CompletableFuture<>();
         // java:S3077 does not apply to either volatile field: each is a reference that is replaced as a whole and never
@@ -2021,7 +2118,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         @SuppressWarnings("java:S2637") // sonar's symbolic execution misreads the volatile field's assignment here
         RunningJob(JobRecord latest, JobRecordStore store, JobBudget budget,
                 Set<Integer> successExitCodes, @Nullable Path projectRoot,
-                @Nullable GitMetadataBaselineStore baselineStore, GitMetadataGuard.Advance gitAdvance) {
+                @Nullable GitMetadataBaselineStore baselineStore, GitMetadataGuard.Advance gitAdvance,
+                SortedSet<String> worktreeParts) {
             this.latest = Objects.requireNonNull(latest, "latest");
             this.store = store;
             this.budget = budget;
@@ -2029,6 +2127,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             this.projectRoot = projectRoot;
             this.baselineStore = baselineStore;
             this.gitAdvance = Objects.requireNonNull(gitAdvance, "gitAdvance");
+            this.worktreeParts = Objects.requireNonNull(worktreeParts, "worktreeParts");
         }
 
         void launched(Process launched) {

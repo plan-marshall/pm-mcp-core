@@ -30,19 +30,22 @@ The baseline is persisted below the project's store, in a new layout entry
 `git-metadata-baseline.schema.json` (version 1). The document holds the fail-closed marking `withheld` and the part
 names with their digests, never their contents. A torn file, a file of another kind or a document of another format
 version is refused fail-closed: the guard treats a refused baseline as `Changed` with the part `unreadable` and never
-overwrites it, so an unreadable store is never read as an absent baseline. `record` writes the baseline on the first
+overwrites it from `record`, `verify` or `advance` — only the operator's `rebaseline` replaces it, because that act is
+what ends the refusal. `record` writes the baseline on the first
 spawn of a project the store holds none for and keeps an existing one, so a restart reads the stored baseline instead
 of baselining the tree as it then stands. Hereby a project started in a runtime and a worker's spawn in a later
 runtime compare against the same baseline.
 
-After a `git` job that the pre-check read `Unchanged` for and that ended `succeeded`, `GitMetadataGuard.advance`
-moves the baseline over the parts that job's own operation can change, and over those only: a linked worktree's link
-file and administration files are taken into the baseline when the job created the worktree and out of it when the job
-removed it, and a part that exists on both sides is kept as the baseline holds it; the branch-tracking configuration
-of `.git/config` and `config.worktree` is taken for a `push`. A part the operation cannot change — a hook, an include,
-an existing worktree's link file — is never advanced, so a worker's write between the pre-check and the advance stays
-a difference (link:019-git-metadata-digest-and-baseline.adoc[ADR 019]'s hazard, kept). An `Unchanged` pre-check is the
-only trigger: a refused `git` job, a job of another kind and a job whose pre-check read `Changed` advance nothing.
+After a `git` job that the pre-check read `Unchanged` for and that ended `succeeded`, `GitMetadataGuard.advance` moves
+the baseline over the parts that job's own operation can change, and over those only: a linked worktree's link file and
+administration files are taken into the baseline when the job created that worktree and out of it when the job removed
+it (the parts of no other worktree), and a part that exists on both sides is kept as the baseline holds it; for a `push`
+the branch-tracking configuration is taken, because the configuration part is advanced only while the file's part
+without its `[branch ...]` sections is unchanged. A part the operation cannot change — a hook, an include, an existing
+worktree's link file, a configuration entry outside the branch sections — is never advanced, so a worker's write between
+the pre-check and the advance stays a difference (link:019-git-metadata-digest-and-baseline.adoc[ADR 019]'s hazard,
+kept). An `Unchanged` pre-check is the only trigger: a refused `git` job, a job of another kind and a job whose pre-check
+read `Changed` advance nothing.
 
 == Alternatives Considered
 
@@ -66,8 +69,9 @@ rebaseline: the job advances the parts its own operation changes. A `git` job th
 hook written by a repository hook, an include added by a script — still refuses the next `git` job until the operator
 rebaselines, which stays the operator's act. The store lives below the project's store and is removed with it; a
 project without git keeps the empty baseline, and a `.git` created later is a difference as before. A store that
-cannot be written leaves the project `Changed` with the `unreadable` part until the store is writable and the
-operator rebaselines, never silently compared.
+cannot be written leaves the project `Changed` with the `unreadable` part until a write succeeds, and that hold is not
+cleared by a later spawn: the operator's `rebaseline` is the act that ends it, never a spawn of a store that became
+writable again.
 
 == Source
 

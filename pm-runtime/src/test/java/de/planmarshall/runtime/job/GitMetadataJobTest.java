@@ -421,6 +421,8 @@ class GitMetadataJobTest {
                 runner.start(gitJob(List.of("push", "-u", "origin", "main"))), "the push job should run");
         runner.awaitSettled(first.jobId(), SETTLE_TIMEOUT).orElseThrow();
         var second = runner.start(gitJob(List.of("push", "-u", "origin", "main")));
+        runner.awaitSettled(assertInstanceOf(JobRunner.StartResult.Started.class, second,
+                "the second push is admitted").jobId(), SETTLE_TIMEOUT).orElseThrow();
 
         assertAll("The branch configuration the push wrote is the new baseline",
                 () -> assertInstanceOf(JobRunner.StartResult.Started.class, second, "the second push is admitted"),
@@ -466,9 +468,24 @@ class GitMetadataJobTest {
                 () -> assertEquals(GitMetadataGuard.Advance.BRANCH_CONFIG,
                         SubprocessJobRunner.advanceOf(gitJob(List.of("push", "-u", "origin", "main"))),
                         "a push advances the configuration parts"),
+                () -> assertEquals(GitMetadataGuard.Advance.BRANCH_CONFIG,
+                        SubprocessJobRunner.advanceOf(gitJob(List.of("-C", "/tmp/x", "push"))),
+                        "a leading global option is skipped"),
                 () -> assertEquals(GitMetadataGuard.Advance.NONE,
                         SubprocessJobRunner.advanceOf(gitJob(List.of("status"))),
                         "another operation advances nothing"));
+    }
+
+    @Test
+    @DisplayName("the advance is none for a job that is not a git job")
+    void advanceIsNoneForAnotherKind() {
+        var request = fixture.request(fixture.root.toString(),
+                new JobRequest.HostToolCall(HostToolName.GIT, List.of("push", "-u", "origin", "main")));
+
+        var advance = SubprocessJobRunner.advanceOf(
+                new JobRunner.StartRequest<>(JobId.Kind.BUILD, WORKSPACE, BUDGET_KEY, 30, FLOOR, request, null));
+
+        assertEquals(GitMetadataGuard.Advance.NONE, advance, "another job kind advances nothing");
     }
 
     private JobRunner.StartRequest<JobRequest> gitJob() {

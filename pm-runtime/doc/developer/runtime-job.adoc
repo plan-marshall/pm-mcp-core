@@ -444,16 +444,18 @@ restart reads the stored baseline instead of the tree, so a tree tampered with b
 not the new baseline. A tree that is unreadable when the baseline would be taken is stored `withheld`: every comparison
 answers `Changed` with the fail-closed part `unreadable` until the operator's `rebaseline` accepts it, so such a
 project is never silently compared; a baseline document that is torn, of another kind or of another format version is
-refused the same way and never overwritten. `GitMetadataBaselineStore` writes the document
+refused the same way and is never overwritten by `record`, `verify` or `advance` — only the operator's `rebaseline`
+replaces it. `GitMetadataBaselineStore` writes the document
 `git-metadata/baseline.json` below the project's store in one atomic replace and reports a store it cannot write, which
-also leaves the project `Changed`.
+also leaves the project `Changed`; that hold is not cleared by a later spawn, only by a successful `rebaseline`.
 
 After a `git` job whose pre-check read `Unchanged` and that ended `succeeded`, `advance` moves the baseline over the
-parts that job's own operation changes and over those only: a `git worktree` operation takes a created worktree's link
-and administration files into the baseline and drops a removed one's, keeping every part that exists on both sides as
-the baseline holds it, so a worker's write between the pre-check and the advance stays a difference; a `push` takes the
-branch-tracking configuration parts. Nothing is advanced for a refused job, a job of another kind or a job whose
-pre-check read `Changed`.
+parts that job's own operation changes and over those only: a `git worktree` operation takes the created worktree's link
+and administration files into the baseline and drops the removed one's, keeping every part that exists on both sides as
+the baseline holds it and touching no other worktree's part, so a worker's write between the pre-check and the advance
+stays a difference; a `push` takes the branch-tracking configuration, because the configuration part is advanced only
+while the file's part without its `[branch ...]` sections is unchanged. Nothing is advanced for a refused job, a job of
+another kind or a job whose pre-check read `Changed`.
 
 A difference at a worker's end writes a `security` audit record `git_metadata_changed` (the project, the point
 `worker_end` or `git_job`, the job id and the parts, never their contents), a WARN record and one call of
