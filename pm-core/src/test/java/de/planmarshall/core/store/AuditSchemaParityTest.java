@@ -20,7 +20,6 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -36,6 +35,7 @@ import de.planmarshall.core.SchemaValidation;
 import de.planmarshall.core.store.AuditRecord.Category;
 import de.planmarshall.core.store.AuditRecord.Outcome;
 import de.planmarshall.core.store.AuditRecord.Scope;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The codec of the audit trail keeps parity with the three schemas of Store Schemas § Audit Log, § Audit Head and
@@ -158,7 +158,7 @@ class AuditSchemaParityTest {
                     .timestamp(Instant.ofEpochSecond(
                             Generators.longs(1_600_000_000L, 1_900_000_000L).next()))
                     .category(Category.STORE).event("transaction_rolled_forward").scopeType(Scope.PLAN)
-                    .scopeId("plan-" + Generators.letterStrings(3, 20).next().toLowerCase(Locale.ROOT))
+                    .scopeId("plan-" + CoreGenerators.lowerCaseWords(3, 20).next())
                     .actor(Generators.letterStrings(3, 20).next()).outcome(Outcome.SUCCEEDED)
                     .details(Map.of("targets", List.of("status.json"), "count",
                             Generators.integers(0, 100).next(), "flag", true))

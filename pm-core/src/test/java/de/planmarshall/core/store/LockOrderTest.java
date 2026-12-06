@@ -14,12 +14,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -35,6 +33,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import de.planmarshall.core.store.LockOrder.Permitted;
 import de.planmarshall.core.store.LockOrder.Reentry;
 import de.planmarshall.core.store.LockOrder.Violation;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The rules of the total lock order (PM-IMPL-7): one case per rule and one per boundary between two adjacent
@@ -53,9 +52,9 @@ class LockOrderTest {
 
     @BeforeEach
     void createKeys() {
-        project = "project-" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
-        plan = "plan-" + Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);
-        epic = "epic-" + Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);
+        project = "project-" + CoreGenerators.lowerCaseWords(3, 10).next();
+        plan = "plan-" + CoreGenerators.lowerCaseWords(3, 8).next();
+        epic = "epic-" + CoreGenerators.lowerCaseWords(3, 8).next();
         onePerLevel = List.of(
                 LockKey.workspace(BASE, project),
                 LockKey.plan(BASE, project, plan),

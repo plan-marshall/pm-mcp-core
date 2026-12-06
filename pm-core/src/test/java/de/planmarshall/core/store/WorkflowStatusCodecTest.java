@@ -28,7 +28,6 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -47,6 +46,7 @@ import de.planmarshall.core.id.CorrelationId;
 import de.planmarshall.core.store.RetryCounters.RetryRule;
 import de.planmarshall.core.store.StoreRefusal.Outcome;
 import de.planmarshall.core.store.WorkflowStatus.BoundArg;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The status document of a scope (PM-ARCH-6, PM-WF-16, PM-WF-7, PM-SEC-3): the engine-owned members and the waiver
@@ -117,19 +117,25 @@ class WorkflowStatusCodecTest {
             + "\"retry_counters\":{},\"commit_attempt_caps\":null,\"active_jobs\":{},\"active_job\":null,\"active_tasks\":{},"
             + "\"pending_condition\":null,\"updated_at\":\"2026-10-12T10:04:00Z\"}";
 
+    // static: only the source of the derived request ids, which are compared with themselves.
     private static final int REQUEST_NUMBER = Generators.integers(1, 99_000).next();
     static final String REQUEST_ID = "WR-" + REQUEST_NUMBER;
     static final String SECOND_REQUEST_ID = "WR-" + (REQUEST_NUMBER + 1);
+    // static: only the source of the derived waiver ids, which are compared with themselves.
     private static final int WAIVER_NUMBER = Generators.integers(1, 99_000).next();
     private static final String WAIVED_ID = "W-" + WAIVER_NUMBER;
     private static final String RAISED_ID = "W-" + (WAIVER_NUMBER + 1);
     private static final String RATIONALE = text(3);
     private static final String DECLINE_REASON = text(2);
     private static final String DEVICE = WaiverRecordCodecTest.deviceId();
-    private static final String EVIDENCE_URI = "pm://plan/" + lower() + "/evidence/EV-"
+    // static: an arbitrary evidence uri, only written and read back by the fixtures.
+    private static final String EVIDENCE_URI = "pm://plan/" + CoreGenerators.lowerCaseWords(3, 12).next()
+            + "/evidence/EV-"
             + Generators.integers(1, 999).next();
+    // static: an arbitrary comment ref, only written and read back by the fixtures.
     private static final String PR_COMMENT_REF = "IC_" + Generators.letterStrings(4, 12).next();
     private static final Instant REQUESTED_AT = instant();
+    // static: an arbitrary offset after REQUESTED_AT, so the answer follows the request by construction.
     private static final Instant ANSWERED_AT = REQUESTED_AT.plusSeconds(Generators.integers(1, 86_400).next());
 
     static byte[] bytes(String document) {
@@ -144,13 +150,10 @@ class WorkflowStatusCodecTest {
         return new String(WorkflowStatusCodec.write(status), UTF_8);
     }
 
-    private static String lower() {
-        return Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
-    }
-
     /** @return a dotted state identifier, the form of a state id */
     private static String stateId() {
-        return lower() + "." + lower();
+        return CoreGenerators.lowerCaseWords(3, 12).next() + "."
+                + CoreGenerators.lowerCaseWords(3, 12).next();
     }
 
     private static Instant instant() {

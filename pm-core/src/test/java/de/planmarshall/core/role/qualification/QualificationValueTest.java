@@ -19,7 +19,6 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.math.BigDecimal;
 import java.net.URI;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -34,6 +33,7 @@ import de.planmarshall.core.role.corpus.ImportedItem;
 import de.planmarshall.core.role.qualification.QualificationRecord.ItemResult;
 import de.planmarshall.core.role.qualification.QualificationRecord.TopicResult;
 import de.planmarshall.core.store.QualificationSettings;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The small closed values of the qualification package (Model Work § Qualification Records; § Constant Baseline): the
@@ -151,15 +151,15 @@ class QualificationValueTest {
     }
 
     private static JudgeConfiguration judge() {
-        var rightAnswer = "a" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
-        var wrongAnswer = "b" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+        var rightAnswer = "a" + CoreGenerators.lowerCaseWords(3, 10).next();
+        var wrongAnswer = "b" + CoreGenerators.lowerCaseWords(3, 10).next();
         var question = Generators.letterStrings(5, 30).next();
         return new JudgeConfiguration(QualificationFixtures.role("judge", RoleClass.ZERO_TOOL, RoleForm.FRESH),
-                Set.of("s" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT)), List.of(
-                        new JudgeCheck.Item("judge/r-" + Generators.letterStrings(3, 10).next().toLowerCase(
-                                Locale.ROOT), question, "", rightAnswer, rightAnswer, JudgeCheck.Label.RIGHT),
-                        new JudgeCheck.Item("judge/w-" + Generators.letterStrings(3, 10).next().toLowerCase(
-                                Locale.ROOT), question, "", wrongAnswer, wrongAnswer, JudgeCheck.Label.WRONG)));
+                Set.of("s" + CoreGenerators.lowerCaseWords(3, 10).next()), List.of(
+                        new JudgeCheck.Item("judge/r-" + CoreGenerators.lowerCaseWords(3, 10).next(), question, "",
+                                rightAnswer, rightAnswer, JudgeCheck.Label.RIGHT),
+                        new JudgeCheck.Item("judge/w-" + CoreGenerators.lowerCaseWords(3, 10).next(), question, "",
+                                wrongAnswer, wrongAnswer, JudgeCheck.Label.WRONG)));
     }
 
     @Test
@@ -169,7 +169,7 @@ class QualificationValueTest {
         var role = QualificationFixtures.role("implement", RoleClass.WRITER, RoleForm.FRESH);
         var noSources = new ImportResult(List.of(), List.of());
         var repository = URI.create("https://example.org/"
-                + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT));
+                + CoreGenerators.lowerCaseWords(3, 10).next());
         QualificationRecord noPrevious = null;
         var noForms = List.<RoleForm>of();
         var noTopics = List.<Topic>of();
@@ -219,9 +219,9 @@ class QualificationValueTest {
     void suspiciousKeepsRequestedRuns() {
         // "suspicious" is the reference literal the screener's items carry (QualificationCheck.SUSPICIOUS)
         var judge = judge();
-        var topics = "t" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+        var topics = "t" + CoreGenerators.lowerCaseWords(3, 10).next();
         var own = QualificationFixtures.item(
-                topics + "/" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT), "screen",
+                topics + "/" + CoreGenerators.lowerCaseWords(3, 10).next(), "screen",
                 QualificationCheck.SUSPICIOUS).build();
         int requested = Generators.integers(1, 4).next();
         var plan = new GradingPlan(QualificationFixtures.role("screen", RoleClass.ZERO_TOOL, RoleForm.FRESH),
@@ -266,10 +266,10 @@ class QualificationValueTest {
     @DisplayName("the role topics refuse null and answer whether a topic is required")
     void topicSet() {
         var topics = QualificationFixtures.bothTopics();
-        var topic = "t" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
-        var id = topic + "/" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
-        var role = "r" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
-        var answer = "a" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+        var topic = "t" + CoreGenerators.lowerCaseWords(3, 10).next();
+        var id = topic + "/" + CoreGenerators.lowerCaseWords(3, 10).next();
+        var role = "r" + CoreGenerators.lowerCaseWords(3, 10).next();
+        var answer = "a" + CoreGenerators.lowerCaseWords(3, 10).next();
 
         assertTrue(topics.contains(Topic.OWN), "the topic set holds the own topic");
         assertTrue(topics.contains(Topic.GENERIC), "the topic set holds the generic topic");

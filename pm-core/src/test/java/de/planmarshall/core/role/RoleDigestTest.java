@@ -131,7 +131,7 @@ class RoleDigestTest {
         var base = base();
         var edited = role(RoleFixtures.valid().artifact(), RoleFixtures.HARNESS, RoleFixtures.MODEL,
                 new EffortValue(null), List.of(new RoleSkill("skill://pm/role/implement/SKILL.md",
-                        "%064x".formatted(Generators.longs().next()))),
+                        otherDigest(RoleFixtures.SKILL_DIGEST))),
                 "1.4", Optional.empty());
 
         assertAll(
@@ -192,6 +192,11 @@ class RoleDigestTest {
 
     private static List<RoleSkill> skills() {
         return List.of(new RoleSkill("skill://pm/role/implement/SKILL.md", RoleFixtures.SKILL_DIGEST));
+    }
+
+    /** @return a 64-hex digest that differs from the given one in its last character */
+    private static String otherDigest(String digest) {
+        return digest.substring(0, digest.length() - 1) + (digest.charAt(digest.length() - 1) == '0' ? '1' : '0');
     }
 
     private static Map<String, Object> map(Object... entries) {

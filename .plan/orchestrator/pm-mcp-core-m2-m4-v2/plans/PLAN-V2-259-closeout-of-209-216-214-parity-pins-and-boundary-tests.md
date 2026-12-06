@@ -315,14 +315,14 @@ Not surface (R19): `doc/plans/README.adoc`, `doc/adr/README.adoc`
 
 **Part B (from PLAN-V2-236).**
 
-- No dependency (the previous wording said `Depends on: none`, moved here because the bullet is machine-read and this plan has one declared dependency, PLAN-V2-209): (PLAN-V2-216 is merged, #684).
+- No dependency (the previous wording said that no dependency was declared, moved here because the bullet is machine-read and this plan has one declared dependency, PLAN-V2-209): (PLAN-V2-216 is merged, #684).
 - Overlaps with: the gate decides against the in-flight plans at emit. `pm-runtime/src/test/java/de/planmarshall/runtime/job/JobLogTest.java` is named by PLAN-V2-205 (additive test methods, whichever merges second re-reads it) and PLAN-V2-217; `pm-core/doc/developer/core-store.adoc` is shared with PLAN-V2-196 and 209 (additive sections).
 - Adjacent to: PLAN-V2-208 and 214 (the worker start and the vector check; none is `JobLog`, the reader or `LockKey`).
 - Owed outside this repository: the assembly's plan-id derivation refuses an entry-form id as it refuses `baseline-` (owner-register E31).
 
 **Part B (from PLAN-V2-214).**
 
-- No dependency (the previous wording said `Depends on: none`, moved here because the bullet is machine-read and this plan has one declared dependency, PLAN-V2-209): (PLAN-V2-200, 187 and 201 are merged: #641, #620, #567).
+- No dependency (the previous wording said that no dependency was declared, moved here because the bullet is machine-read and this plan has one declared dependency, PLAN-V2-209): (PLAN-V2-200, 187 and 201 are merged: #641, #620, #567).
 - Overlaps with (class level): PLAN-V2-208 (shares `WorkerSupervisor.java` and `StartSpacingInterleavingTest.java`; a multi-file overlap is the operator's decision: run 208 first or rebase), PLAN-V2-193 (`WorkerSupervisor.java`), PLAN-V2-148 (`runtime-launch.adoc`), PLAN-V2-146 and PLAN-V2-147 (`ProfileValidator.java`), PLAN-V2-168 (`ProfileValidator.java`), PLAN-V2-192, 194, 211 and 213 (`doc/Traceability.adoc`; a single shared file is no block).
 - Adjacent to: PLAN-V2-168 and PLAN-V2-203 (they name `LaunchComposer`).
 

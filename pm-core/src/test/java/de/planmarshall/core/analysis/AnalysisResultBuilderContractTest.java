@@ -16,11 +16,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.time.Instant;
-import java.util.Locale;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.findings.FindingScope;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The builders of {@link AnalysisResult} build the values the canonical constructors build, and a missing required
@@ -35,7 +35,7 @@ class AnalysisResultBuilderContractTest {
     @Test
     @DisplayName("the result builder builds the constructor's value and refuses alike")
     void shouldBuildResultLikeTheConstructorAndRefuseAlike() {
-        var provider = "p" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+        var provider = "p" + CoreGenerators.lowerCaseWords(3, 10).next();
         var target = FindingScope.commit(COMMIT_SHA);
 
         var canonical = new AnalysisResult(AnalysisResult.FORMAT_VERSION, provider, target, AnalysisStatus.RUNNING,

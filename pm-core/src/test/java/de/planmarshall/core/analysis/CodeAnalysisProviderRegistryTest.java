@@ -19,7 +19,6 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -28,6 +27,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.findings.Finding;
 import de.planmarshall.core.findings.FindingScope;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The registry of code analysis providers (PM-IMPL-1): members passed to its constructor, found by their id.
@@ -36,9 +36,12 @@ import de.planmarshall.core.findings.FindingScope;
 @DisplayName("Code analysis provider registry")
 class CodeAnalysisProviderRegistryTest {
 
-    private static final String PROVIDER = "p" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
-    private static final String OTHER = "q" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
-    private static final String THIRD = "r" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+    // static: an arbitrary provider id, only ever looked up by that same value.
+    private static final String PROVIDER = "p" + CoreGenerators.lowerCaseWords(3, 10).next();
+    // Derived from PROVIDER: the unregistered case needs the two ids to be different by construction.
+    private static final String OTHER = PROVIDER + "-other";
+    // Derived from PROVIDER: the third id must stay distinct from the other two by construction.
+    private static final String THIRD = PROVIDER + "-third";
 
     /** A provider that only names itself; its operations are never called by the registry. */
     private record NamedProvider(String id) implements CodeAnalysisProvider {

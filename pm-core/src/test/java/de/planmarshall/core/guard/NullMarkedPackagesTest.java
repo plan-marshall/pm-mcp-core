@@ -26,11 +26,12 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * Guards {@code @NullMarked} on every production package of the reactor.
@@ -128,7 +129,7 @@ class NullMarkedPackagesTest {
     }
 
     private static String packageSegment() {
-        return "p" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+        return "p" + CoreGenerators.lowerCaseWords(3, 10).next();
     }
 
     private static Path repositoryRoot() {
