@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cuioss.de/plan-marshall-mcp/schemas/git-metadata-baseline.json",
+  "title": "GitMetadataBaseline",
+  "type": "object",
+  "required": ["format_version", "withheld", "parts"],
+  "additionalProperties": false,
+  "properties": {
+    "format_version": { "type": "integer", "const": 1 },
+    "withheld": {
+      "type": "boolean",
+      "description": "The fail-closed marking of a project whose metadata could not be read when a baseline was due; a withheld baseline names no part and answers changed with the part unreadable until the operator rebaselines (job-runtime.adoc, Git Metadata)."
+    },
+    "parts": {
+      "type": "object",
+      "description": "The digested parts by their names, never their contents: a path relative to the project root (an absolute path for a linked worktree outside it) to the SHA-256 of the part's bytes, with the mode of a hook file appended.",
+      "propertyNames": { "minLength": 1, "maxLength": 4096 },
+      "additionalProperties": { "type": "string", "minLength": 1, "maxLength": 255 }
+    }
+  },
+  "allOf": [
+    { "if": { "properties": { "withheld": { "const": true } } }, "then": { "properties": { "parts": { "maxProperties": 0 } } } }
+  ]
+}

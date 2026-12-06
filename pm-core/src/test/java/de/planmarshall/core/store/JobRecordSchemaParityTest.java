@@ -174,6 +174,30 @@ class JobRecordSchemaParityTest {
     }
 
     @Test
+    @DisplayName("the two ABI rules are the codec's ABI floor and partial level")
+    void confinementAbiRulesEqualSchema() {
+        var allOf = SchemaResource.array(schema.get("allOf"));
+        var confined = SchemaResource.object(allOf.get(2));
+        var partial = SchemaResource.object(allOf.get(3));
+        var confinedAbi = SchemaResource.object(
+                SchemaResource.object(SchemaResource.object(confined.get("then")).get("properties"))
+                        .get("landlock_abi"));
+        var partialAbi = SchemaResource.object(
+                SchemaResource.object(SchemaResource.object(partial.get("then")).get("properties"))
+                        .get("landlock_abi"));
+
+        assertAll("The ABI rules are the codec's",
+                () -> assertEquals("confined", constOf(confined, "if", "confinement"),
+                        "the third rule is the confined level"),
+                () -> assertEquals(JobRecord.MIN_CONFINED_ABI, number(confinedAbi.get("minimum")),
+                        "a confined record needs the codec's ABI floor"),
+                () -> assertEquals("partial(abi=2)", constOf(partial, "if", "confinement"),
+                        "the fourth rule is the ABI-2 level"),
+                () -> assertEquals(JobRecord.PARTIAL_ABI, number(partialAbi.get("const")),
+                        "a partial(abi=2) record names the codec's ABI"));
+    }
+
+    @Test
     @DisplayName("the confinement and job id patterns, the format version and the outcome rows are the schema's")
     void patternsEqualSchema() {
         var confinements = Arrays.stream(Confinement.values())
