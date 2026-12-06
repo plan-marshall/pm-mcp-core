@@ -326,9 +326,9 @@ class GitMetadataGuardTest {
         var root = repository();
         var store = store();
         var guard = new GitMetadataGuard();
-        var record = worktree(root);
+        var worktreeRecord = worktree(root);
         guard.record(root, store);
-        Files.writeString(record.link(), "gitdir: " + record.administration() + " \n");
+        Files.writeString(worktreeRecord.link(), "gitdir: " + worktreeRecord.administration() + " \n");
 
         guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE);
 
@@ -390,9 +390,9 @@ class GitMetadataGuardTest {
         var root = repository();
         var store = store();
         var guard = new GitMetadataGuard();
-        var record = worktree(root);
+        var worktreeRecord = worktree(root);
         guard.record(root, store);
-        Files.delete(record.link());
+        Files.delete(worktreeRecord.link());
 
         guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE);
 

@@ -585,33 +585,9 @@ public final class WorkerEgressProxy implements AutoCloseable {
          */
         @Nullable
         private static InetAddress ipv6(String text) {
-            if (text.isEmpty() || text.indexOf('%') >= 0) {
+            var values = ipv6Groups(text);
+            if (values == null) {
                 return null;
-            }
-            var compression = text.indexOf("::");
-            if (compression >= 0 && text.indexOf("::", compression + 1) >= 0) {
-                return null;
-            }
-            var head = groups(compression < 0 ? text : text.substring(0, compression));
-            if (head == null) {
-                return null;
-            }
-            List<Integer> values;
-            if (compression < 0) {
-                values = head;
-                if (values.size() != IPV6_GROUPS) {
-                    return null;
-                }
-            } else {
-                var tail = groups(text.substring(compression + 2));
-                if (tail == null || head.size() + tail.size() > IPV6_GROUPS - 1) {
-                    return null;
-                }
-                values = new ArrayList<>(head);
-                for (var index = head.size() + tail.size(); index < IPV6_GROUPS; index++) {
-                    values.add(0);
-                }
-                values.addAll(tail);
             }
             var octets = new byte[IPV6_BYTES];
             for (var index = 0; index < IPV6_GROUPS; index++) {
@@ -623,6 +599,40 @@ public final class WorkerEgressProxy implements AutoCloseable {
             } catch (UnknownHostException _) {
                 return null;
             }
+        }
+
+        /** @return the eight 16-bit groups of an IPv6 text, or {@code null} when the text is no IPv6 literal */
+        @Nullable
+        private static List<Integer> ipv6Groups(String text) {
+            if (text.isEmpty() || text.indexOf('%') >= 0) {
+                return null;
+            }
+            var compression = text.indexOf("::");
+            if (compression >= 0 && text.indexOf("::", compression + 1) >= 0) {
+                return null;
+            }
+            var head = groups(compression < 0 ? text : text.substring(0, compression));
+            if (head == null) {
+                return null;
+            }
+            if (compression < 0) {
+                return head.size() == IPV6_GROUPS ? head : null;
+            }
+            return completedGroups(head, groups(text.substring(compression + 2)));
+        }
+
+        /** @return the head and tail groups with the {@code ::} zeros in between, or {@code null} when they overrun */
+        @Nullable
+        private static List<Integer> completedGroups(List<Integer> head, @Nullable List<Integer> tail) {
+            if (tail == null || head.size() + tail.size() > IPV6_GROUPS - 1) {
+                return null;
+            }
+            var values = new ArrayList<>(head);
+            for (var index = head.size() + tail.size(); index < IPV6_GROUPS; index++) {
+                values.add(0);
+            }
+            values.addAll(tail);
+            return values;
         }
 
         /**

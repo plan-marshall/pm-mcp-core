@@ -81,8 +81,10 @@ class GitMetadataBaselineStoreTest {
             "{\"format_version\": 1, \"withheld\": false, \"parts\": {\"a\": \"\"}}"})
     @DisplayName("a document of another shape is refused")
     void shouldRefuseAnotherShape(String document) {
-        assertThrows(StoreRefusal.class,
-                () -> GitMetadataBaselineCodec.read(file(), document.getBytes(StandardCharsets.UTF_8)),
+        var bytes = document.getBytes(StandardCharsets.UTF_8);
+        var file = file();
+
+        assertThrows(StoreRefusal.class, () -> GitMetadataBaselineCodec.read(file, bytes),
                 "another shape is refused, never read as an empty baseline");
     }
 
@@ -103,7 +105,7 @@ class GitMetadataBaselineStoreTest {
 
     @Test
     @DisplayName("Should replace the file in one write and leave no temporary file")
-    void shouldReplaceTheFile() throws Exception {
+    void shouldReplaceTheFile() {
         var store = new GitMetadataBaselineStore(directory());
         var first = GitMetadataBaseline.of(new TreeMap<>(Map.of(".git/config", name())));
         var second = GitMetadataBaseline.withholding();

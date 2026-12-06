@@ -49,6 +49,8 @@ import de.planmarshall.core.store.StoreRefusal;
  */
 public final class GitMetadataGuard {
 
+    private static final String STORE = "store";
+
     /**
      * The parts a legitimate server {@code git} job may advance the baseline over: the operations whose argv names
      * them, and nothing else.
@@ -88,7 +90,7 @@ public final class GitMetadataGuard {
     @SuppressWarnings("java:S6213")
     public void record(Path projectRoot, GitMetadataBaselineStore store) {
         var key = key(projectRoot);
-        Objects.requireNonNull(store, "store");
+        Objects.requireNonNull(store, STORE);
         if (stored(store) instanceof Stored.Unreadable) {
             return;
         }
@@ -114,7 +116,7 @@ public final class GitMetadataGuard {
      */
     public Verdict verify(Path projectRoot, GitMetadataBaselineStore store) {
         var key = key(projectRoot);
-        Objects.requireNonNull(store, "store");
+        Objects.requireNonNull(store, STORE);
         if (unwritten.contains(key)) {
             return unreadable();
         }
@@ -136,7 +138,7 @@ public final class GitMetadataGuard {
      */
     public void rebaseline(Path projectRoot, GitMetadataBaselineStore store) {
         var key = key(projectRoot);
-        Objects.requireNonNull(store, "store");
+        Objects.requireNonNull(store, STORE);
         write(key, store, GitMetadataBaseline.of(GitMetadataDigest.of(key)));
     }
 
@@ -157,7 +159,7 @@ public final class GitMetadataGuard {
      */
     public void advance(Path projectRoot, GitMetadataBaselineStore store, Advance advance) {
         var key = key(projectRoot);
-        Objects.requireNonNull(store, "store");
+        Objects.requireNonNull(store, STORE);
         Objects.requireNonNull(advance, "advance");
         if (advance == Advance.NONE || unwritten.contains(key)) {
             return;
