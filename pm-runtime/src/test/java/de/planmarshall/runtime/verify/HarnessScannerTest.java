@@ -73,11 +73,13 @@ class HarnessScannerTest {
 
         var scan = scanner.scan(List.of(target(HARNESS, ">=2.0.0 <3.0.0")));
         var probe = scanner.login(List.of(target(HARNESS, ">=2.0.0 <3.0.0")));
+        var models = scanner.models(List.of(target(HARNESS, ">=2.0.0 <3.0.0")));
 
         assertAll(
                 () -> assertTrue(started.isEmpty(), "A refused consent starts no probe job"),
                 () -> assertFalse(scan.candidates().getFirst().found(), "A harness nothing probed is not found"),
-                () -> assertEquals(List.of(HARNESS), probe.failed(), "A refused login probe counts as failed"));
+                () -> assertEquals(List.of(HARNESS), probe.failed(), "A refused login probe counts as failed"),
+                () -> assertEquals(List.of(HARNESS), models, "A refused model probe counts as failed"));
     }
 
     @Test
@@ -191,7 +193,7 @@ class HarnessScannerTest {
                 var task = (StageTask) EasyMock.getCurrentArguments()[0];
                 var response = responses.apply(task);
                 StageJob job = EasyMock.createNiceMock(StageJob.class);
-                EasyMock.expect(job.await()).andReturn(response.outcome());
+                EasyMock.expect(job.await(EasyMock.anyObject(StageCancellation.class))).andReturn(response.outcome());
                 EasyMock.expect(job.output()).andReturn(response.output()).anyTimes();
                 EasyMock.replay(job);
                 return job;

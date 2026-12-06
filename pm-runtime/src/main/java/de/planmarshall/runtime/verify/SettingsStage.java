@@ -64,6 +64,9 @@ public final class SettingsStage {
     private static StageEvaluator evaluator(List<String> keys) {
         return observation -> {
             var report = SettingsReport.parse(observation.output());
+            if (observation.outcome() != StageJobOutcome.SUCCEEDED || !report.readable()) {
+                return new SettingsEvaluation(keys.getFirst(), false, false);
+            }
             for (var key : keys) {
                 var reading = report.readings().get(key);
                 if (reading == null || !reading.effectObserved() || !reading.controlShowsDefault()) {

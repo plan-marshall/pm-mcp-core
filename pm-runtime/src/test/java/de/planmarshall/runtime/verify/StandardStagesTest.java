@@ -33,15 +33,17 @@ import de.planmarshall.runtime.job.ProbeCandidate.Kind;
 
 /**
  * The compiled list of the five process stages (PM-CLIENT-5, Harness Profiles § Profile Verification; ADR
- * runtime-worker/031): the task of every stage, its consent and probe kind, and the evaluator that reads the
- * {@link ProbeReport} block.
+ * runtime-worker/031): the task of every stage, its consent and probe kind, and the evaluator that reads the version
+ * probe's text or the {@link ProbeReport} block.
  * <p>
  * Contract literals that stay: the stage names, the compiled base task, the version, the activity kinds, the usage
- * figures and the report keys. The harness's path and the required version are generated.
+ * figures and the report keys. The harness's path is generated.
  */
 @EnableGeneratorController
 @DisplayName("The compiled stage list")
 class StandardStagesTest {
+
+    private static final String HARNESS = "claude";
 
     @TempDir
     private Path directory;
@@ -56,15 +58,17 @@ class StandardStagesTest {
         assertAll(
                 () -> assertEquals(List.of(VerificationStages.IDENTITY, VerificationStages.LAUNCH,
                                 VerificationStages.DETECTION, VerificationStages.EVENTS, VerificationStages.USAGE),
-                        plans.stream().map(StagePlan::stage).toList(), "The stage table's order is kept"),
+                        plans.stream().map(StagePlan::stage).toList(), "The table's order keeps launch first"),
                 () -> assertEquals(Kind.VERSION, plans.getFirst().task().probeKind(), "Identity runs a version probe"),
-                () -> assertEquals(ConsentKind.SCAN_HARNESSES, plans.getFirst().task().consent(),
-                        "The version probe needs the scan consent"),
+                () -> assertEquals(ConsentKind.VERIFY_HARNESS_PROFILE, plans.getFirst().task().consent(),
+                        "The identity probe needs the verification consent"),
                 () -> assertNull(plans.get(1).task().probeKind(), "The launch stage runs a worker"),
                 () -> assertEquals(ConsentKind.VERIFY_HARNESS_PROFILE, plans.get(1).task().consent(),
                         "A worker run needs the verification consent"),
                 () -> assertEquals(StandardStages.BASE_TASK, plans.get(1).task().argv().getLast(),
                         "The worker runs the compiled base task"),
+                () -> assertTrue(StandardStages.BASE_TASK.contains(ProbeReport.MARKER),
+                        "The base task asks for the report block"),
                 () -> assertEquals(StandardStages.tasks(plans).size(), StandardStages.evaluators(plans).size(),
                         "Every task carries its evaluator"));
     }
@@ -74,13 +78,25 @@ class StandardStagesTest {
     void identityReadsTheVersion() {
         var harness = harness();
 
-        var matched = evaluate(harness, VerificationStages.IDENTITY, "[[pm-probe]]\nversion="
-                + harness.requiredVersion() + "\n");
-        var mismatched = evaluate(harness, VerificationStages.IDENTITY, "[[pm-probe]]\nversion=0.0.1\n");
+        var matched = evaluate(harness, VerificationStages.IDENTITY, HARNESS + " 2.1.0");
+        var mismatched = evaluate(harness, VerificationStages.IDENTITY, HARNESS + " 0.0.1");
+        var unreadable = evaluate(harness, VerificationStages.IDENTITY, "no version here");
 
         assertAll(
                 () -> assertEquals(StageStatus.PASSED, matched.status(), "The required version passes"),
-                () -> assertEquals(StageStatus.FAILED, mismatched.status(), "Another version fails"));
+                () -> assertEquals(StageStatus.FAILED, mismatched.status(), "Another version fails"),
+                () -> assertEquals(StageStatus.FAILED, unreadable.status(), "No version fails the stage"));
+    }
+
+    @Test
+    @DisplayName("identity reads the harness's line, not another program's version")
+    void identityReadsTheHarnessLine() {
+        var harness = harness();
+        var output = "warning: requires node >= 18.17.0\n" + HARNESS + " 2.1.0";
+
+        var evaluation = evaluate(harness, VerificationStages.IDENTITY, output);
+
+        assertEquals(StageStatus.PASSED, evaluation.status(), "The harness's own line wins");
     }
 
     @Test
@@ -89,8 +105,8 @@ class StandardStagesTest {
         var harness = harness();
 
         var passed = evaluate(harness, VerificationStages.LAUNCH,
-                "[[pm-probe]]\nexit=0\nsigterm=exited\nrelay=none\n");
-        var malformed = evaluate(harness, VerificationStages.LAUNCH, "[[pm-probe]]\nunknown=value\n");
+                ProbeReport.MARKER + "\nexit=0\nsigterm=exited\nrelay=none\n");
+        var malformed = evaluate(harness, VerificationStages.LAUNCH, ProbeReport.MARKER + "\nunknown=value\n");
         var absent = evaluate(harness, VerificationStages.LAUNCH, "no report");
 
         assertAll(
@@ -100,10 +116,21 @@ class StandardStagesTest {
     }
 
     @Test
+    @DisplayName("a job that did not succeed fails its stage despite a clean block")
+    void failedJobFailsTheStage() {
+        var harness = harness();
+
+        var evaluation = evaluate(harness, VerificationStages.LAUNCH,
+                ProbeReport.MARKER + "\nexit=0\nsigterm=exited\nrelay=none\n", StageJobOutcome.TIMED_OUT);
+
+        assertEquals(StageStatus.FAILED, evaluation.status(), "A timed-out job fails its stage");
+    }
+
+    @Test
     @DisplayName("detection proposes the signal the worker saw")
     void detectionReadsTheSignals() {
         var harness = harness();
-        var output = "[[pm-probe]]\nenv=" + harness.declaredSignals().iterator().next() + "\n";
+        var output = ProbeReport.MARKER + "\nenv=" + harness.declaredSignals().iterator().next() + "\n";
 
         var evaluation = evaluate(harness, VerificationStages.DETECTION, output);
 
@@ -117,12 +144,15 @@ class StandardStagesTest {
     void eventsReadsTheKinds() {
         var harness = harness();
         var passed = evaluate(harness, VerificationStages.EVENTS,
-                "[[pm-probe]]\nevent=text\nevent=tool_call\n");
-        var failed = evaluate(harness, VerificationStages.EVENTS, "[[pm-probe]]\nevent=text\n");
+                ProbeReport.MARKER + "\nevent=text\nevent=tool_call\n");
+        var failed = evaluate(harness, VerificationStages.EVENTS, ProbeReport.MARKER + "\nevent=text\n");
+        var malformed = evaluate(harness, VerificationStages.EVENTS,
+                ProbeReport.MARKER + "\nevent=text\nevent=text\nevent=tool_call\n");
 
         assertAll(
                 () -> assertEquals(StageStatus.PASSED, passed.status(), "Every declared kind is reported"),
-                () -> assertEquals(StageStatus.FAILED, failed.status(), "A missing kind fails the stage"));
+                () -> assertEquals(StageStatus.FAILED, failed.status(), "A missing kind fails the stage"),
+                () -> assertEquals(StageStatus.FAILED, malformed.status(), "A malformed report fails the stage"));
     }
 
     @Test
@@ -130,18 +160,19 @@ class StandardStagesTest {
     void usageReadsTheFigures() {
         var harness = harness();
         var passed = evaluate(harness, VerificationStages.USAGE,
-                "[[pm-probe]]\npointer=resolved\nusage.input_tokens=12\nusage.output_tokens=34\n");
+                ProbeReport.MARKER + "\npointer=resolved\nusage.input_tokens=12\nusage.output_tokens=34\n");
         var missing = evaluate(harness, VerificationStages.USAGE,
-                "[[pm-probe]]\npointer=resolved\nusage.input_tokens=missing\nusage.output_tokens=34\n");
+                ProbeReport.MARKER + "\npointer=resolved\nusage.input_tokens=missing\nusage.output_tokens=34\n");
         var differs = evaluate(harness, VerificationStages.USAGE,
-                "[[pm-probe]]\npointer=resolved\nusage.input_tokens=12\nusage.output_tokens=differs\n");
+                ProbeReport.MARKER + "\npointer=resolved\nusage.input_tokens=12\nusage.output_tokens=differs\n");
 
         assertAll(
                 () -> assertEquals(StageStatus.PASSED, passed.status(), "The measured figures agree"),
                 () -> assertEquals(StageStatus.FAILED, missing.status(), "A missing figure fails the stage"),
                 () -> assertEquals(StageStatus.FAILED, differs.status(), "A differing figure fails the stage"),
-                () -> assertFalse(evaluate(harness, VerificationStages.USAGE, "[[pm-probe]]\npointer=unresolved\n")
-                        .passed(), "An unresolved pointer fails the stage"));
+                () -> assertFalse(evaluate(harness, VerificationStages.USAGE,
+                                ProbeReport.MARKER + "\npointer=unresolved\n").passed(),
+                        "An unresolved pointer fails the stage"));
     }
 
     @Test
@@ -156,16 +187,20 @@ class StandardStagesTest {
                         "A plan with another stage is refused")
                         .getMessage().contains(VerificationStages.LAUNCH), "The other stage is named"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> StageHarness.builder().executable(Path.of("relative"))
+                        () -> StageHarness.builder().harnessId(HARNESS).executable(Path.of("relative"))
                                 .requiredVersion("2.1.0").declaredEvents(Set.of("text")).build(),
                         "A relative executable is refused"));
     }
 
     private StageEvaluation evaluate(StageHarness harness, String stage, String output) {
+        return evaluate(harness, stage, output, StageJobOutcome.SUCCEEDED);
+    }
+
+    private StageEvaluation evaluate(StageHarness harness, String stage, String output, StageJobOutcome outcome) {
         var evaluator = StandardStages.evaluators(StandardStages.plans(harness)).get(stage);
         var observation = StageObservation.builder()
                 .stage(stage)
-                .outcome(StageJobOutcome.SUCCEEDED)
+                .outcome(outcome)
                 .output(output)
                 .build();
         return evaluator.evaluate(observation);
@@ -173,6 +208,7 @@ class StandardStagesTest {
 
     private StageHarness harness() {
         return StageHarness.builder()
+                .harnessId(HARNESS)
                 .executable(directory.resolve(words().next()))
                 .versionArguments(List.of("--version"))
                 .headlessArguments(List.of("-p"))

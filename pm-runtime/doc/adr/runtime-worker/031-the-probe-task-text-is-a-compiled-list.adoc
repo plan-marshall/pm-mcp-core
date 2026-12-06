@@ -22,28 +22,37 @@ compiled list. The operator answered on 2026-12-05: a compiled list, with the ob
 
 == Decision
 
-`StandardStages` compiles the list for the five process stages: `identity` runs the version probe (kind `version`,
-consent `scan_harnesses`), and `launch`, `detection`, `events` and `usage` run the same compiled base task through a
-headless worker (consent `verify_harness_profile`). The base task's text, `BASE_TASK`, is the compiled line this plan
-owns; a later outline that specifies the tool-call, multi-turn and decoy tasks appends to the same list and changes no
-evaluator.
+`StandardStages` compiles the list for the five process stages. `identity` runs the version probe (kind `version`) under
+the `verify_harness_profile` consent and reads the version from the probe's own text — the last version on the line that
+names the harness, else the last version anywhere — because a real version probe prints its version and no block.
+`launch`, `detection`, `events` and `usage` run the same compiled base task through a headless worker under the same
+consent, and the base task asks the harness to end its answer with the report block. The base task's text is the
+compiled line this plan owns; a later outline that specifies the tool-call, multi-turn and decoy tasks appends to the
+same list and changes no evaluator.
 
 The observable is `ProbeReport`: a task ends its answer with a block that begins `[[pm-probe]]` and carries one
 `key=value` line per observable — `version`, `event`, `env`, `exit`, `sigterm`, `relay`, `pointer` and
-`usage.<figure>`. The evaluators read only that block. Every line outside it is the harness's own text and is ignored,
-so a harness's chatter can neither forge an observation nor fail a stage it did not fail; a line inside the block that
-the vocabulary does not know, a duplicated single-valued key and a value outside its closed set make the report
-malformed, and the stage's evaluator then fails the stage instead of reading the line as absent.
+`usage.<figure>`. The evaluators read only that block. The last marker in the output wins, because the task's block is
+the last thing it writes, and the block runs to the end of the output: a line there that is no `key=value` line makes the
+report malformed. A line before the marker is the harness's own text and is ignored. A stage fails when its job did not
+succeed, and when its report is absent or malformed: a job that was killed, or a task that did not write the block, is
+never read as a measurement.
+
+`detection` reads the report's `env` names as the names the harness added, so the evaluation's inherited set is empty by
+this protocol, and its `reaches` is true when the report carries every name the profile declares. This is the compiled
+protocol's reading of the two facts, not the specification's own measurement, which the outline refines when it
+specifies the probe command.
 
 The settings stage has its own block for the same reason: `[[pm-settings]]` carries, per `inline_settings` key, the
 effect the run observed (`observed`, `accepted`, `absent`), the matched control without the key (`default`, `missing`)
-and the timeout the run measured in milliseconds (`setting.<key>.effect|control|timeout_ms`). `SettingsStage` names the
-first key that failed, so the stage's one evaluation is that key's; the measured timeout travels in the observation.
+and the timeout the run measured in milliseconds (`setting.<key>.effect|control|timeout_ms`). All three lines are
+required: a key without its measured timeout is an unmeasured key, so the report is malformed and the stage fails.
+`SettingsStage` names the first key that failed, so the stage's one evaluation is that key's; the measured timeout
+travels in the observation's block.
 
 The stage model gained the three evaluators it lacked, `IdentityEvaluation`, `EventsEvaluation` and
 `UsageEvaluation`, in `pm-core` package `profile.stage`: they are pure functions over the observation and belong with
-the stage model, not with the runtime that produces the observation. `detection` reads the report's `env` names as the
-names the harness added, so the evaluation's inherited set is empty; the compiled probe reports added names only.
+the stage model, not with the runtime that produces the observation.
 
 == Alternatives Considered
 
@@ -58,9 +67,9 @@ names the harness added, so the evaluation's inherited set is empty; the compile
 
 A task that does not end with the block fails its stage — deliberately: a summary the probe did not produce is not an
 observation. The block is a compiled contract of this runtime, so a changed key is a changed stage model and needs the
-same review as a changed code. `ProbeReport` bounds every value it keeps (64 characters, no control character), so a
-model's answer cannot grow a record. The tool-call, multi-turn and decoy tasks of the later stages read the same block
-and need no new parser.
+same review as a changed code. `ProbeReport` bounds every value it keeps (64 characters, no control character) and an
+exit code to three digits, so a model's answer cannot grow or overflow a record. The tool-call, multi-turn and decoy
+tasks of the later stages read the same block and need no new parser.
 
 `IdentityEvaluation`, `EventsEvaluation` and `UsageEvaluation` are new files in `pm-core` that the plan's Expected Surface
 did not name; the landing reports them as surface drift (R19).
@@ -68,6 +77,7 @@ did not name; the landing reports them as surface drift (R19).
 == Source
 
 PLAN-V2-148 Deliverable 3; the operator's answer of 2026-12-05 on the ask-at-refine; PLAN-V2-147's stage model
-(`VerificationStages`, `StageEvaluation`, the evaluation records); `StandardStages`, `ProbeReport`, `IdentityEvaluation`,
-`EventsEvaluation`, `UsageEvaluation`; link:../../../../doc/specification/harness-profiles/01-profile-schema.adoc#profile-verification[Harness
-Profiles § Profile Verification].
+(`VerificationStages`, `StageEvaluation`, the evaluation records); `StandardStages`, `ProbeReport`, `SettingsReport`,
+`Versions`, `IdentityEvaluation`, `EventsEvaluation`, `UsageEvaluation`;
+link:../../../../doc/specification/harness-profiles/01-profile-schema.adoc#profile-verification[Harness Profiles §
+Profile Verification].

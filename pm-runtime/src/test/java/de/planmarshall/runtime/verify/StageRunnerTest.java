@@ -102,6 +102,49 @@ class StageRunnerTest {
     }
 
     @Test
+    @DisplayName("a stage whose prerequisite is left out of the run is not run")
+    void prerequisiteOutsideTheRunIsNotRun() {
+        StageWorkers workers = EasyMock.createMock(StageWorkers.class);
+        EasyMock.replay(workers);
+
+        var run = StageRunner.run(request(List.of(VerificationStages.DETECTION), StageConsent.all(), workers));
+
+        assertAll(
+                () -> assertEquals(StageStatus.NOT_RUN, run.statusOf(VerificationStages.DETECTION),
+                        "A stage without its prerequisite is not run"),
+                () -> assertTrue(run.evaluations().isEmpty(), "No stage of the run was evaluated"));
+        EasyMock.verify(workers);
+    }
+
+    @Test
+    @DisplayName("a cancelled run cancels the job that is running")
+    void cancelledRunCancelsTheRunningJob() throws Exception {
+        var cancelled = new AtomicBoolean();
+        StageJob job = EasyMock.createMock(StageJob.class);
+        EasyMock.expect(job.await(EasyMock.anyObject(StageCancellation.class))).andAnswer(() -> {
+            cancelled.set(true);
+            return StageJobOutcome.CANCELLED;
+        });
+        EasyMock.expect(job.cancel()).andReturn(true);
+        EasyMock.expect(job.output()).andReturn(words().next());
+        EasyMock.replay(job);
+        var workers = workers(task -> job);
+        var request = StageRunRequest.builder()
+                .stages(List.of(VerificationStages.IDENTITY))
+                .consent(StageConsent.all())
+                .workers(workers)
+                .tasks(tasks(List.of(VerificationStages.IDENTITY)))
+                .evaluators(evaluators(List.of(VerificationStages.IDENTITY), VerificationStages.PASSED))
+                .workspaceParent(workspaceParent)
+                .cancellation(cancelled::get)
+                .build();
+
+        StageRunner.run(request);
+
+        EasyMock.verify(job);
+    }
+
+    @Test
     @DisplayName("a cancelled run leaves no probe workspace behind")
     void cancelledRunLeavesNoWorkspace() throws Exception {
         var cancelled = new AtomicBoolean();
@@ -263,7 +306,7 @@ class StageRunnerTest {
 
     private static StageJob job(StageJobOutcome outcome, String output) {
         StageJob job = EasyMock.createNiceMock(StageJob.class);
-        EasyMock.expect(job.await()).andReturn(outcome);
+        EasyMock.expect(job.await(EasyMock.anyObject(StageCancellation.class))).andReturn(outcome);
         EasyMock.expect(job.output()).andReturn(output);
         EasyMock.replay(job);
         return job;

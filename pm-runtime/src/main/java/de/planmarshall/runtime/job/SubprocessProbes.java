@@ -14,18 +14,19 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Objects;
 import java.util.Set;
 import lombok.Builder;
 
 import de.planmarshall.core.service.JobRunner;
 import de.planmarshall.core.store.JobId;
-import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.JobRecord.Fate;
 import de.planmarshall.core.store.JobRecord.Scope;
 import de.planmarshall.core.store.JobRecordStore;
 import de.planmarshall.runtime.job.ProbeCandidate.DigestedFile;
 import de.planmarshall.runtime.job.ProbeCandidate.JobPrivate;
+import de.planmarshall.runtime.verify.StageCancellation;
 import de.planmarshall.runtime.verify.StageJob;
 import de.planmarshall.runtime.verify.StageJobOutcome;
 import de.planmarshall.runtime.verify.StageTask;
@@ -37,9 +38,9 @@ import de.planmarshall.runtime.verify.StageWorkers;
  * through {@link SubprocessJobRunner#startProbe}, or starts nothing when the executable is not a regular file.
  * <p>
  * The probe runs under the fixed budget of its {@link ProbeCandidate.Kind} ({@link ProbeBudget}), never under a learned
- * one: a probe runs before its program is enrolled. The port is reached only after the runner's consent gate, so the
- * start passes {@code consented = true}; the gate itself is the caller's, and a probe without consent never reaches this
- * adapter.
+ * one: a probe runs before its program is enrolled. A probe of the machine always runs in its own job-private directory,
+ * so the task's working directory does not reach the job. The port is reached only after the runner's or the scanner's
+ * consent gate, so the start passes {@code consented = true}: this adapter is never called for an unconsented probe.
  * <p>
  * A worker job is not a probe and is refused: the supervisor starts the stages' worker jobs, and this adapter names the
  * one job kind it owns.
@@ -120,7 +121,7 @@ public final class SubprocessProbes implements StageWorkers {
         }
 
         @Override
-        public StageJobOutcome await() {
+        public StageJobOutcome await(StageCancellation cancellation) {
             return StageJobOutcome.FAILED;
         }
 
@@ -139,12 +140,29 @@ public final class SubprocessProbes implements StageWorkers {
     private record ProbeJob(SubprocessJobRunner runner, JobRecordStore store, JobId jobId, Duration settleTimeout)
             implements StageJob {
 
+        /** How long one bounded wait is, so a raised cancel is read while the job still runs. */
+        private static final Duration POLL = Duration.ofSeconds(1);
+
         @Override
-        public StageJobOutcome await() {
-            return runner.awaitSettled(jobId, settleTimeout)
-                    .map(JobRecord::fate)
-                    .map(ProbeJob::outcomeOf)
-                    .orElse(StageJobOutcome.FAILED);
+        public StageJobOutcome await(StageCancellation cancellation) {
+            var deadline = Instant.now().plus(settleTimeout);
+            while (!cancellation.cancelled()) {
+                var settled = runner.awaitSettled(jobId, POLL);
+                if (settled.isPresent()) {
+                    return outcomeOf(settled.get().fate());
+                }
+                if (Thread.currentThread().isInterrupted()) {
+                    Thread.currentThread().interrupt();
+                    cancel();
+                    return StageJobOutcome.CANCELLED;
+                }
+                if (Instant.now().isAfter(deadline)) {
+                    cancel();
+                    return StageJobOutcome.FAILED;
+                }
+            }
+            cancel();
+            return StageJobOutcome.CANCELLED;
         }
 
         @Override

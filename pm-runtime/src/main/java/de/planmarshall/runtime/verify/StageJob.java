@@ -13,21 +13,25 @@ package de.planmarshall.runtime.verify;
  * The handle of one started stage job (PM-CLIENT-5, Harness Profiles § Profile Verification): what the port returns from
  * {@link StageWorkers#start(StageTask)} so the runner can wait for the settlement, read the output and cancel the job.
  * <p>
- * The runner never starts a job twice: it calls {@link #await()} once, reads {@link #output()} once the job has settled,
- * and calls {@link #cancel()} only when the run was cancelled. An implementation reads the job's own record; it composes
- * neither the job's budget nor its argument vector, which the {@link StageTask} already names.
+ * The runner never starts a job twice: it calls {@link #await(StageCancellation)} once, reads {@link #output()} once the
+ * job has settled, and the wait itself answers a raised {@link StageCancellation} by cancelling the job. An implementation
+ * reads the job's own record; it composes neither the job's budget nor its argument vector, which the {@link StageTask}
+ * already names.
  *
  * @since 0.1
  */
 public interface StageJob {
 
     /**
-     * Waits for the job to settle and answers how it ended. A wait is bounded by the job's budget; an interruption ends
-     * the wait, restores the interrupt flag and answers {@link StageJobOutcome#CANCELLED}.
+     * Waits for the job to settle and answers how it ended, cancelling the job and answering
+     * {@link StageJobOutcome#CANCELLED} when the cancellation is raised before the settlement. A wait is otherwise
+     * bounded by the job's budget; an interruption of the waiting thread ends the wait, restores the interrupt flag and
+     * answers {@link StageJobOutcome#CANCELLED}.
      *
+     * @param cancellation the run's cancel request, consulted while the job runs
      * @return the outcome of the job
      */
-    StageJobOutcome await();
+    StageJobOutcome await(StageCancellation cancellation);
 
     /** @return the output the job produced, the untrusted text its evaluator reads */
     String output();

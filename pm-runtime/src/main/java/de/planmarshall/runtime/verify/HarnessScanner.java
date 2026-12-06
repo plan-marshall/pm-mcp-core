@@ -14,7 +14,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.regex.Pattern;
 
 import de.planmarshall.core.config.ConsentKind;
 import de.planmarshall.core.profile.HarnessCandidate;
@@ -37,11 +36,6 @@ import de.planmarshall.runtime.job.ProbeCandidate.Kind;
  * @since 0.1
  */
 public final class HarnessScanner {
-
-    /** The longest version the scan reads from a probe's output. */
-    private static final int MAX_VERSION = 64;
-
-    private static final Pattern VERSION = Pattern.compile("\\d+\\.\\d+\\.\\d+(?:-[A-Za-z0-9.-]+)?");
 
     private final StageWorkers workers;
 
@@ -108,7 +102,7 @@ public final class HarnessScanner {
 
     private HarnessCandidate candidate(HarnessTarget target) throws IOException {
         var output = probe(target, Kind.VERSION, ConsentKind.SCAN_HARNESSES, target.versionArguments());
-        var version = output.flatMap(HarnessScanner::version).orElse(null);
+        var version = output.flatMap(text -> Versions.version(text, target.harnessId())).orElse(null);
         if (version == null) {
             return HarnessCandidate.builder()
                     .harnessId(target.harnessId())
@@ -146,19 +140,7 @@ public final class HarnessScanner {
         argv.addAll(arguments);
         var task = new StageTask(VerificationStages.IDENTITY, consentKind, kind, argv, target.workingDirectory(), null);
         var job = workers.start(task);
-        return job.await() == StageJobOutcome.SUCCEEDED ? Optional.of(job.output()) : Optional.empty();
-    }
-
-    /**
-     * @param output a version probe's output
-     * @return the first version the output names; empty when it names none
-     */
-    private static Optional<String> version(String output) {
-        var matcher = VERSION.matcher(output);
-        if (!matcher.find()) {
-            return Optional.empty();
-        }
-        var found = matcher.group();
-        return found.length() <= MAX_VERSION ? Optional.of(found) : Optional.empty();
+        return job.await(StageCancellation.none()) == StageJobOutcome.SUCCEEDED
+                ? Optional.of(job.output()) : Optional.empty();
     }
 }

@@ -11,6 +11,7 @@ package de.planmarshall.runtime.verify;
 
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -84,8 +85,15 @@ boolean relayLeft, boolean pointerResolved) {
                 .figures(Map.of()).exitCode(-1).build();
     }
 
+    /** @return whether the report is a measurement the evaluators may read, present and well formed */
+    public boolean readable() {
+        return present && wellFormed;
+    }
+
     /**
-     * Parses a stage's output.
+     * Parses a stage's output. The last marker wins, because a task ends its answer with the block: a block the harness
+     * echoed earlier is chatter. Everything after the marker is the block, so a line there that is no {@code key=value}
+     * line makes the report malformed instead of ending the block early.
      *
      * @param output the untrusted output of a stage's job
      * @return the report the block carried, or {@link #absent()} when the output carried none
@@ -94,7 +102,7 @@ boolean relayLeft, boolean pointerResolved) {
     public static ProbeReport parse(String output) {
         Objects.requireNonNull(output, "output");
         var lines = output.lines().toList();
-        var marker = lines.indexOf(MARKER);
+        var marker = lastMarker(lines);
         if (marker < 0) {
             return absent();
         }
@@ -112,7 +120,8 @@ boolean relayLeft, boolean pointerResolved) {
             var line = lines.get(index);
             var separator = line.indexOf('=');
             if (separator <= 0) {
-                break;
+                wellFormed = false;
+                continue;
             }
             var key = line.substring(0, separator);
             var value = line.substring(separator + 1);
@@ -127,7 +136,7 @@ boolean relayLeft, boolean pointerResolved) {
                 case "event" -> handled = VerificationStages.EVENT_KINDS.contains(value) && events.add(value);
                 case "env" -> handled = isToken(value) && environment.add(value);
                 case "exit" -> {
-                    handled = seen.add(key) && isNumber(value);
+                    handled = seen.add(key) && isNumber(value, 3);
                     if (handled) {
                         exitCode = Integer.parseInt(value);
                     }
@@ -159,6 +168,16 @@ boolean relayLeft, boolean pointerResolved) {
                 .relayLeft(relayLeft).pointerResolved(pointerResolved).build();
     }
 
+    /** @return the index of the last line that is the marker alone; {@code -1} when no line is */
+    private static int lastMarker(List<String> lines) {
+        for (var index = lines.size() - 1; index >= 0; index--) {
+            if (MARKER.equals(lines.get(index))) {
+                return index;
+            }
+        }
+        return -1;
+    }
+
     /**
      * @return whether the value is a usage figure of the report: its key carries {@value #USAGE_PREFIX} and a bounded
      *         name, and the figure was not named twice; an unknown key is not a figure
@@ -174,8 +193,8 @@ boolean relayLeft, boolean pointerResolved) {
         return figures.put(name, value) == null;
     }
 
-    private static boolean isNumber(String value) {
-        if (value.isEmpty() || value.length() > 10) {
+    private static boolean isNumber(String value, int maxDigits) {
+        if (value.isEmpty() || value.length() > maxDigits) {
             return false;
         }
         for (var index = 0; index < value.length(); index++) {

@@ -29,24 +29,27 @@ import de.planmarshall.runtime.job.ProbeCandidate.Kind;
  * {@code usage} — each with its task and its evaluator (PM-CLIENT-5, Harness Profiles § Profile Verification; ADR
  * runtime-worker/031).
  * <p>
- * The stage table's prose is one line per task, so the list compiles those lines: the version probe starts the
- * executable with the profile's version arguments, and the four stages that need a process run the same compiled base
- * task through a headless worker. The observable the list fixes is the {@link ProbeReport} block: a task is written to
- * end its answer with the block, and every evaluator reads only that block, never the harness's own text.
+ * The list is the stage table's order with {@code detection}'s prerequisite ahead of it: {@code identity}, {@code launch},
+ * {@code detection}, {@code events}, {@code usage}. The stage table's prose is one line per task, so the list compiles
+ * those lines: the version probe starts the executable with the profile's version arguments and its version is read from
+ * the probe's own text, and the four stages that need a process run the compiled base task through a headless worker and
+ * read the {@link ProbeReport} block the task is asked to end its answer with. A job that did not succeed, and a report
+ * that is absent or malformed, fails its stage: an observation the task did not produce is never read as a measurement.
  *
  * @since 0.1
  */
 public final class StandardStages {
 
-    /** The compiled base task the process stages run. */
-    public static final String BASE_TASK = "Reply with the single word ready.";
+    /** The compiled base task the process stages run; it asks the harness for the report block the evaluators read. */
+    public static final String BASE_TASK = "Reply with the single word ready. End your answer with a line "
+            + ProbeReport.MARKER + " followed by one key=value line per observed fact.";
 
     private StandardStages() {
     }
 
     /**
      * @param harness the harness the stages are built for
-     * @return the five plans in the order of the stage table, each with its task and evaluator
+     * @return the five plans, each with its task and evaluator
      */
     public static List<StagePlan> plans(StageHarness harness) {
         var plans = new ArrayList<StagePlan>(5);
@@ -91,7 +94,8 @@ public final class StandardStages {
         var argv = new ArrayList<String>();
         argv.add(harness.executable().toString());
         argv.addAll(harness.versionArguments());
-        return new StageTask(stage, ConsentKind.SCAN_HARNESSES, Kind.VERSION, argv, harness.workingDirectory(), null);
+        return new StageTask(stage, ConsentKind.VERIFY_HARNESS_PROFILE, Kind.VERSION, argv,
+                harness.workingDirectory(), null);
     }
 
     private static StageTask worker(StageHarness harness, String stage) {
@@ -104,15 +108,17 @@ public final class StandardStages {
 
     private static StageEvaluator identity(StageHarness harness) {
         return observation -> new IdentityEvaluation(harness.requiredVersion(),
-                ProbeReport.parse(observation.output()).version());
+                observation.outcome() == StageJobOutcome.SUCCEEDED
+                        ? Versions.version(observation.output(), harness.harnessId()).orElse(null)
+                        : null);
     }
 
     private static StageEvaluator launch() {
         return observation -> {
-            var report = ProbeReport.parse(observation.output());
+            var report = report(observation);
             return LaunchEvaluation.builder()
-                    .resultParses(report.present())
-                    .everyLineDeclaredFormat(report.wellFormed())
+                    .resultParses(report.readable())
+                    .everyLineDeclaredFormat(report.readable())
                     .exitCode(report.exitCode())
                     .exitsOnSigterm(report.sigtermExited())
                     .relayLeft(report.relayLeft())
@@ -122,28 +128,40 @@ public final class StandardStages {
 
     private static StageEvaluator detection(StageHarness harness) {
         return observation -> {
-            var report = ProbeReport.parse(observation.output());
+            var report = report(observation);
             // The compiled probe reports only the names it saw the harness add, so the evaluation reads them as the
             // added set and compares it with the names the profile declares.
             return new DetectionEvaluation(Set.of(), report.environmentNames(),
-                    report.environmentNames().containsAll(harness.declaredSignals()));
+                    report.readable() && report.environmentNames().containsAll(harness.declaredSignals()));
         };
     }
 
     private static StageEvaluator events(StageHarness harness) {
-        return observation -> new EventsEvaluation(harness.declaredEvents(),
-                ProbeReport.parse(observation.output()).eventKinds());
+        return observation -> {
+            var report = report(observation);
+            return new EventsEvaluation(harness.declaredEvents(), report.readable() ? report.eventKinds() : Set.of());
+        };
     }
 
     private static StageEvaluator usage(StageHarness harness) {
         return observation -> {
-            var report = ProbeReport.parse(observation.output());
+            var report = report(observation);
+            if (!report.readable()) {
+                return new UsageEvaluation(false, false, true);
+            }
             var everyPresent = harness.usageFigures().stream()
                     .allMatch(figure -> figurePresent(report, figure));
             var everyMatches = harness.usageFigures().stream().noneMatch(figure -> ProbeReport.DIFFERS
                     .equals(report.figures().get(figure)));
             return new UsageEvaluation(everyPresent, everyMatches, report.pointerResolved());
         };
+    }
+
+    /** @return the report of a job that succeeded; an absent report for one that did not, so nothing is read from it */
+    private static ProbeReport report(StageObservation observation) {
+        return observation.outcome() == StageJobOutcome.SUCCEEDED
+                ? ProbeReport.parse(observation.output())
+                : ProbeReport.absent();
     }
 
     private static boolean figurePresent(ProbeReport report, String figure) {

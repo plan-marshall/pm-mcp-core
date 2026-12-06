@@ -40,6 +40,7 @@ import de.planmarshall.core.profile.VerificationStages;
 import de.planmarshall.core.service.JobRunner.CancelCause;
 import de.planmarshall.core.store.JobRecord.Scope;
 import de.planmarshall.core.store.JobRecordStore;
+import de.planmarshall.runtime.verify.StageCancellation;
 import de.planmarshall.runtime.verify.StageJob;
 import de.planmarshall.runtime.verify.StageJobOutcome;
 import de.planmarshall.runtime.verify.StageTask;
@@ -110,9 +111,9 @@ class SubprocessProbesTest {
     @Test
     @DisplayName("a successful probe's log is its output")
     void successfulProbeReadsItsLog() {
-        var job = probes.start(task("version"));
+        StageJob job = probes.start(task("version"));
 
-        var outcome = job.await();
+        var outcome = job.await(StageCancellation.none());
 
         assertAll(
                 () -> assertEquals(StageJobOutcome.SUCCEEDED, outcome, "The declared exit code succeeds"),
@@ -128,7 +129,7 @@ class SubprocessProbesTest {
 
         StageJob job = probes.start(task);
 
-        var outcome = job.await();
+        var outcome = job.await(StageCancellation.none());
 
         assertAll(
                 () -> assertEquals(StageJobOutcome.FAILED, outcome, "A probe that never started failed"),
@@ -144,7 +145,7 @@ class SubprocessProbesTest {
         ProbeBudget.override(ProbeCandidate.Kind.VERSION, 1L);
 
         var job = probes.start(task("detach"));
-        var outcome = job.await();
+        var outcome = job.await(StageCancellation.none());
         var descendant = Long.parseLong(Files.readString(pidFile).trim());
         awaitDead(descendant);
 

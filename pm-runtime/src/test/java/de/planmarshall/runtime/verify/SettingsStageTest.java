@@ -163,6 +163,47 @@ class SettingsStageTest {
                 "The settings stage tests at least one key");
     }
 
+    @Test
+    @DisplayName("a block without the measured timeout fails the stage")
+    void withoutTimeoutFails() {
+        var key = words().next();
+        var plan = SettingsStage.plan(harness(), List.of(key));
+        var output = SettingsReport.MARKER + "\n"
+                + "setting." + key + ".effect=observed\n"
+                + "setting." + key + ".control=default\n";
+
+        var evaluation = evaluate(plan, output);
+
+        assertEquals(StageStatus.FAILED, evaluation.status(), "An unmeasured key fails the stage");
+    }
+
+    @Test
+    @DisplayName("an absent settings block fails the stage")
+    void absentBlockFails() {
+        var key = words().next();
+        var plan = SettingsStage.plan(harness(), List.of(key));
+
+        var evaluation = evaluate(plan, "nothing");
+
+        assertEquals(StageStatus.FAILED, evaluation.status(), "An absent block fails the stage");
+    }
+
+    @Test
+    @DisplayName("a duplicated effect line fails the stage")
+    void duplicatedEffectFails() {
+        var key = words().next();
+        var plan = SettingsStage.plan(harness(), List.of(key));
+        var output = SettingsReport.MARKER + "\n"
+                + "setting." + key + ".effect=observed\n"
+                + "setting." + key + ".effect=accepted\n"
+                + "setting." + key + ".control=default\n"
+                + "setting." + key + ".timeout_ms=120\n";
+
+        var evaluation = evaluate(plan, output);
+
+        assertEquals(StageStatus.FAILED, evaluation.status(), "A malformed block fails the stage");
+    }
+
     private StageEvaluation evaluate(StagePlan plan, String output) {
         var observation = StageObservation.builder()
                 .stage(VerificationStages.SETTINGS)
@@ -181,6 +222,7 @@ class SettingsStageTest {
 
     private StageHarness harness() {
         return StageHarness.builder()
+                .harnessId("claude")
                 .executable(directory.resolve(words().next()))
                 .versionArguments(List.of("--version"))
                 .headlessArguments(List.of("-p"))

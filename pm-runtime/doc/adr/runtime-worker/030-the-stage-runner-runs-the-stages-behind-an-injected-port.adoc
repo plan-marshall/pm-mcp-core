@@ -30,11 +30,13 @@ it through `SubprocessJobRunner.startProbe`, or starts a worker through the supe
 program and opens no connection.
 
 The runner owns the run's order, prerequisites and observation. It executes the table's order with every prerequisite
-ahead of its dependant, because the table lists `detection` before the `launch` it needs, and it records a stage whose
-prerequisite is outside the run as `VerificationStages.resolve` reads it. It asks `StageConsent` before every start — a
-refused kind leaves its stage `not_run` without a start — consults `StageCancellation` before every stage, cancels the
-running job when the run is cancelled, and never starts a task twice, so a timeout is an observation and not a reason
-to retry.
+ahead of its dependant, because the table lists `detection` before the `launch` it needs, and a stage whose prerequisite
+the run leaves out did not pass it, exactly as `VerificationStages.resolve` reads it, so the stage is `not_run` and
+starts nothing. It asks `StageConsent` before every start — a refused kind leaves its stage `not_run` without a start —
+and hands the run's `StageCancellation` to the running job's `StageJob.await`, which cancels the job and answers
+`CANCELLED`; the run then starts nothing further. A stage the request names no task for is `not_run`; a missing
+evaluator of a stage that runs is an error. It never starts a task twice, so a timeout is an observation and not a
+reason to retry.
 
 The runner creates the run's `ProbeWorkspace` before the first stage, observes it after every job it started, and
 removes it in a `finally` on a clean run, a refused consent, a cancel and a failure alike. The workspace observation
@@ -53,13 +55,15 @@ observation it is.
 == Consequences
 
 The runner's tests are the scripted fixture harness: an `EasyMock` port answers per stage, so the order, a failed
-prerequisite, a cancelled run, a refused consent and a single start per probe are asserted without a process. A stage
-the request names no task or evaluator for is recorded `not_run`; nothing is invented for it.
+prerequisite, a cancelled run that cancels its running job, a refused consent and a single start per probe are asserted
+without a process. A stage the request names no task for is recorded `not_run`; nothing is invented for it, and a stage
+that runs without an evaluator is an error rather than a silent pass.
 
 The production probe adapter lives in `runtime.job` (`SubprocessProbes`) rather than in `runtime.verify`, because it
 reads the job runtime's own digest and record store, which that package keeps package-private; `runtime.verify` keeps the
-port and the stage orchestration only. The adapter and the stage tasks belong to the later deliverables of PLAN-V2-148
-(the harness scan and probes, the stages and the decoy placement), and they consume this port unchanged.
+port and the stage orchestration only. It is a new file the plan's Expected Surface did not name, so the landing reports
+it as surface drift (R19). The adapter and the stage tasks belong to the later deliverables of PLAN-V2-148 (the harness
+scan and probes, the stages and the decoy placement), and they consume this port unchanged.
 
 == Source
 

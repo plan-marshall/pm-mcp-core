@@ -11,6 +11,7 @@ package de.planmarshall.runtime.verify;
 
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -23,11 +24,13 @@ import lombok.Builder;
  * <p>
  * The keys are {@code setting.<key>.effect} ({@code observed}, {@code accepted} or {@code absent}),
  * {@code setting.<key>.control} ({@code default} or {@code missing}) and {@code setting.<key>.timeout_ms} (a decimal
- * count of milliseconds). As with {@link ProbeReport}, only the block is read; a line the vocabulary does not know, a
- * duplicated line and a value outside its closed set make the report malformed, and a malformed report fails the stage.
+ * count of milliseconds). As with {@link ProbeReport}, the last marker wins and the block runs to the end of the output.
+ * A named key needs all three lines: a key without its measured timeout is an unmeasured key, so the report is
+ * malformed. A line the vocabulary does not know, a duplicated line and a value outside its closed set make the report
+ * malformed too, and a malformed or absent report fails the stage.
  *
  * @param present    whether the output carried the marker at all
- * @param wellFormed whether every line of the block was understood
+ * @param wellFormed whether the block named every key's three members and every line was understood
  * @param readings   the readings of the keys the block named, by key
  * @since 0.1
  */
@@ -52,6 +55,11 @@ public record SettingsReport(boolean present, boolean wellFormed, Map<String, Se
         return builder().present(false).wellFormed(false).readings(Map.of()).build();
     }
 
+    /** @return whether the report is a measurement the evaluators may read, present and well formed */
+    public boolean readable() {
+        return present && wellFormed;
+    }
+
     /**
      * Parses the settings task's output.
      *
@@ -62,7 +70,7 @@ public record SettingsReport(boolean present, boolean wellFormed, Map<String, Se
     public static SettingsReport parse(String output) {
         Objects.requireNonNull(output, "output");
         var lines = output.lines().toList();
-        var marker = lines.indexOf(MARKER);
+        var marker = lastMarker(lines);
         if (marker < 0) {
             return absent();
         }
@@ -71,12 +79,20 @@ public record SettingsReport(boolean present, boolean wellFormed, Map<String, Se
         for (var index = marker + 1; index < lines.size(); index++) {
             var line = lines.get(index);
             var separator = line.indexOf('=');
-            if (separator <= 0) {
-                break;
-            }
-            wellFormed &= builder.line(line.substring(0, separator), line.substring(separator + 1));
+            wellFormed &= separator > 0 && builder.line(line.substring(0, separator), line.substring(separator + 1));
         }
+        wellFormed &= builder.complete();
         return builder().present(true).wellFormed(wellFormed).readings(builder.build()).build();
+    }
+
+    /** @return the index of the last line that is the marker alone; {@code -1} when no line is */
+    private static int lastMarker(List<String> lines) {
+        for (var index = lines.size() - 1; index >= 0; index--) {
+            if (MARKER.equals(lines.get(index))) {
+                return index;
+            }
+        }
+        return -1;
     }
 
     /** The mutable reading of one key while the block is parsed. */
@@ -100,25 +116,50 @@ public record SettingsReport(boolean present, boolean wellFormed, Map<String, Se
             if (!seen.add(key)) {
                 return false;
             }
-            var reading = readings.computeIfAbsent(name, ignored -> new Reading());
             return switch (member) {
-                case "effect" -> {
-                    reading.effectObserved = "observed".equals(value);
-                    yield "observed".equals(value) || "accepted".equals(value) || "absent".equals(value);
-                }
-                case "control" -> {
-                    reading.controlShowsDefault = "default".equals(value);
-                    yield "default".equals(value) || "missing".equals(value);
-                }
-                case "timeout_ms" -> {
-                    if (!isNumber(value)) {
-                        yield false;
-                    }
-                    reading.timeoutMillis = Long.parseLong(value);
-                    yield true;
-                }
+                case "effect" -> effect(name, value);
+                case "control" -> control(name, value);
+                case "timeout_ms" -> timeout(name, value);
                 default -> false;
             };
+        }
+
+        private boolean effect(String name, String value) {
+            if (!"observed".equals(value) && !"accepted".equals(value) && !"absent".equals(value)) {
+                return false;
+            }
+            var reading = reading(name);
+            reading.effectObserved = "observed".equals(value);
+            reading.effectSeen = true;
+            return true;
+        }
+
+        private boolean control(String name, String value) {
+            if (!"default".equals(value) && !"missing".equals(value)) {
+                return false;
+            }
+            var reading = reading(name);
+            reading.controlShowsDefault = "default".equals(value);
+            reading.controlSeen = true;
+            return true;
+        }
+
+        private boolean timeout(String name, String value) {
+            if (!isNumber(value)) {
+                return false;
+            }
+            var reading = reading(name);
+            reading.timeoutMillis = Long.parseLong(value);
+            reading.timeoutSeen = true;
+            return true;
+        }
+
+        private Reading reading(String name) {
+            return readings.computeIfAbsent(name, ignored -> new Reading());
+        }
+
+        private boolean complete() {
+            return readings.values().stream().allMatch(Reading::complete);
         }
 
         private Map<String, SettingsReading> build() {
@@ -150,5 +191,15 @@ public record SettingsReport(boolean present, boolean wellFormed, Map<String, Se
         private boolean controlShowsDefault;
 
         private long timeoutMillis = -1L;
+
+        private boolean effectSeen;
+
+        private boolean controlSeen;
+
+        private boolean timeoutSeen;
+
+        private boolean complete() {
+            return effectSeen && controlSeen && timeoutSeen;
+        }
     }
 }

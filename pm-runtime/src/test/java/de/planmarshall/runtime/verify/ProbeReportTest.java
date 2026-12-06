@@ -130,4 +130,41 @@ class ProbeReportTest {
                 () -> assertEquals("missing", report.figures().get("input_tokens"), "A missing figure is read"),
                 () -> assertEquals("differs", report.figures().get("output_tokens"), "A differing figure is read"));
     }
+
+    @Test
+    @DisplayName("the last block of the output is the task's own")
+    void lastBlockWins() {
+        var report = ProbeReport.parse("""
+                [[pm-probe]]
+                version=9.9.9
+                [[pm-probe]]
+                version=2.1.0
+                """);
+
+        assertAll(
+                () -> assertTrue(report.wellFormed(), "The task's block is understood"),
+                () -> assertEquals("2.1.0", report.version(), "The last block is the observation"),
+                () -> assertTrue(report.readable(), "The last block is a measurement"));
+    }
+
+    @Test
+    @DisplayName("a line after the block that carries no key makes it malformed")
+    void lineAfterTheBlockIsMalformed() {
+        var report = ProbeReport.parse("[[pm-probe]]\nversion=2.1.0\nelapsed=1234 ms\n");
+
+        assertAll(
+                () -> assertTrue(report.present(), "The marker is present"),
+                () -> assertFalse(report.wellFormed(), "The trailing text is not understood"),
+                () -> assertFalse(report.readable(), "A malformed block is no measurement"));
+    }
+
+    @Test
+    @DisplayName("an exit code with too many digits makes the report malformed")
+    void exitCodeWithTooManyDigitsIsMalformed() {
+        var report = ProbeReport.parse("[[pm-probe]]\nexit=2147483648\n");
+
+        assertAll(
+                () -> assertFalse(report.wellFormed(), "The oversized exit code is not understood"),
+                () -> assertEquals(-1, report.exitCode(), "No exit code was read"));
+    }
 }

@@ -524,11 +524,11 @@ _Requirements:_ link:{req}/13-harness-profiles.adoc#PM-CLIENT-5[PM-CLIENT-5]
 The stage runner in `runtime.verify` produces the observations the `pm-core` stage model evaluates
 (`de.planmarshall.core.profile.stage`). It runs the stages of `VerificationStages` in the table's order with every
 prerequisite ahead of its dependant — the table lists `detection` before the `launch` it needs — starts each stage's job
-exactly once through the injected `StageWorkers` port, consults `StageConsent` before every start and `StageCancellation`
-before every stage, and hands each stage's closed `StageObservation` to its `StageEvaluator`
+exactly once through the injected `StageWorkers` port, consults `StageConsent` before every start and hands
+`StageCancellation` to the running job's wait, and hands each stage's closed `StageObservation` to its `StageEvaluator`
 (link:../adr/runtime-worker/030-the-stage-runner-runs-the-stages-behind-an-injected-port.adoc[ADR runtime-worker/030]).
-A stage the run selects without a task or an evaluator is recorded `not_run`; nothing is invented for it, and a probe is
-never retried, so a timeout is an observation.
+A stage whose prerequisite the run leaves out is `not_run`, as is a stage the request names no task for; a stage that
+runs without an evaluator is an error, and a probe is never retried, so a timeout is an observation.
 
 The runner owns the run's `ProbeWorkspace`: it creates it before the first stage, observes it after every job it started
 and removes it in a `finally` on a clean run, a refused consent, a cancel and a failure alike. The production adapter
@@ -537,10 +537,11 @@ record and starts it through `SubprocessJobRunner.startProbe` under the fixed bu
 models, 120 s login); an executable that is no regular file starts nothing. `HarnessScanner` runs the version, login and
 model probes through the port with their consents (`scan_harnesses`, `probe_harness_login`, `probe_harness_models`) and
 builds `HarnessScan` and `HarnessProbe`. `StandardStages` compiles the task and evaluator of the five process stages
-(`identity`, `launch`, `detection`, `events`, `usage`) for one `StageHarness`, and every evaluator reads the
-`[[pm-probe]]` block of `ProbeReport` rather than the harness's own text. `SettingsStage` builds the `settings` stage's
-task and names the first `inline_settings` key that failed, from the `[[pm-settings]]` block of `SettingsReport`, whose
-measured timeouts are the observation's
+(`identity`, `launch`, `detection`, `events`, `usage`) for one `StageHarness`: `identity` reads the version probe's own
+text, the four process stages read the `[[pm-probe]]` block of `ProbeReport` the compiled base task asks for, and a job
+that did not succeed or a report that is absent or malformed fails its stage. `SettingsStage` builds the `settings`
+stage's task and names the first `inline_settings` key that failed, from the `[[pm-settings]]` block of `SettingsReport`,
+whose measured timeouts are part of the block and required for every key
 (link:../adr/runtime-worker/031-the-probe-task-text-is-a-compiled-list.adoc[ADR runtime-worker/031]). The stage tasks of
 the later stages and the decoy placement are built by the later deliverables of PLAN-V2-148.
 

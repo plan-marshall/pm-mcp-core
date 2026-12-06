@@ -15,11 +15,14 @@ import java.util.Objects;
 import java.util.Set;
 import lombok.Builder;
 
+import de.planmarshall.core.id.HarnessId;
+
 /**
  * The harness facts the five process stages of the standard list are built from (PM-CLIENT-5, Harness Profiles § Profile
  * Verification): the executable the scan found, the argument vectors of its version probe and its headless worker, the
  * version the profile requires, and the signals, activity kinds and usage figures the profile declares.
  *
+ * @param harnessId         the id of the profile, the {@code harness_id} of the schema
  * @param executable        the absolute path of the executable
  * @param versionArguments  the arguments of the version probe, after the executable
  * @param headlessArguments the arguments of a headless worker run, after the executable and before the task
@@ -30,15 +33,20 @@ import lombok.Builder;
  * @since 0.1
  */
 @Builder
-public record StageHarness(Path executable, List<String> versionArguments, List<String> headlessArguments,
-String requiredVersion, Set<String> declaredSignals, Set<String> declaredEvents, Set<String> usageFigures) {
+public record StageHarness(String harnessId, Path executable, List<String> versionArguments,
+List<String> headlessArguments, String requiredVersion, Set<String> declaredSignals,
+Set<String> declaredEvents, Set<String> usageFigures) {
 
     /**
      * @throws NullPointerException     if a non-nullable component is {@code null}
-     * @throws IllegalArgumentException if the executable is not absolute, the required version is blank, or the profile
-     *                                  declares no activity kind
+     * @throws IllegalArgumentException if the harness id does not match the profile schema, the executable is not
+     *                                  absolute, the required version is blank, or the profile declares no activity kind
      */
     public StageHarness {
+        Objects.requireNonNull(harnessId, "harnessId");
+        if (!HarnessId.matches(harnessId)) {
+            throw new IllegalArgumentException("Not a harness id: " + harnessId);
+        }
         Objects.requireNonNull(executable, "executable");
         if (!executable.isAbsolute()) {
             throw new IllegalArgumentException("A stage harness runs an absolute executable: " + executable);

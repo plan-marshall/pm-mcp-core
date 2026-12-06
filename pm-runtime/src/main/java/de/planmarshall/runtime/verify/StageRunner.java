@@ -27,9 +27,11 @@ import de.planmarshall.runtime.worker.ProbeWorkspace;
  * {@link StageEvaluator}, and records the status of every stage of the run.
  * <p>
  * Before it starts anything the runner asks the {@link StageConsent}: a refused kind leaves its stage {@code not_run}
- * without a start, so no consent is ever bypassed. A cancelled run starts no further job, cancels the job that is
- * running and records the remaining stages {@code not_run}. A probe is never retried: an outcome, a timeout included, is
- * an observation and never a reason to start the task again.
+ * without a start, so no consent is ever bypassed. A stage whose prerequisite is not part of the run did not pass, exactly
+ * as {@link VerificationStages#resolve} reads it, so the stage is {@code not_run} and nothing of it is started. A
+ * cancelled run starts no further job, cancels the job that is running through its {@link StageJob#await}, and records
+ * the cancelled stage and the remaining ones {@code not_run}. A probe is never retried: an outcome, a timeout included,
+ * is an observation and never a reason to start the task again.
  * <p>
  * The runner owns the run's {@link ProbeWorkspace}: it creates it before the first stage, observes it after every job it
  * started, and removes it in a {@code finally} — on a clean run, on a refused consent, on a cancel and on a failure
@@ -47,8 +49,9 @@ public final class StageRunner {
      *
      * @param request everything the run needs
      * @return the status of every stage of the run and the evaluation of every stage that ran
-     * @throws UncheckedIOException     if the probe workspace cannot be created, observed or removed
-     * @throws NullPointerException     if the request, a task or an evaluator of a stage that runs is missing
+     * @throws UncheckedIOException     if the probe workspace cannot be created, observed or removed, or a stage's job
+     *                                  cannot be started
+     * @throws NullPointerException     if an evaluator of a stage that runs is missing
      * @throws IllegalArgumentException if the requested stages are not a valid selection
      */
     public static StageRun run(StageRunRequest request) {
@@ -58,7 +61,7 @@ public final class StageRunner {
         var evaluations = new LinkedHashMap<String, StageEvaluation>();
         try (var workspace = ProbeWorkspace.create(request.workspaceParent())) {
             for (var stage : executionOrder) {
-                if (request.cancellation().cancelled() || !prerequisitesPassed(stage, stages, statuses)) {
+                if (request.cancellation().cancelled() || !prerequisitesPassed(stage, statuses)) {
                     statuses.put(stage, VerificationStages.NOT_RUN);
                     continue;
                 }
@@ -79,8 +82,8 @@ public final class StageRunner {
 
     /**
      * The order a run executes its stages in: the table's order with every prerequisite ahead of its dependant, because
-     * the table lists a stage before the stage it needs. A stage the run does not select is not a prerequisite of the
-     * run, exactly as {@link VerificationStages#resolve} reads it.
+     * the table lists {@code detection} before the {@code launch} it needs. A stage the run does not select is not
+     * resolved, so its dependant does not pass its prerequisite check.
      */
     private static List<String> executionOrder(List<String> stages) {
         var ordered = new ArrayList<String>();
@@ -104,14 +107,15 @@ public final class StageRunner {
 
     private static StageEvaluation evaluate(String stage, StageTask task, StageRunRequest request,
             ProbeWorkspace workspace) throws IOException {
-        var job = request.workers().start(task);
-        StageJobOutcome outcome;
+        StageJob job;
         try {
-            outcome = job.await();
-        } finally {
-            if (request.cancellation().cancelled()) {
-                job.cancel();
-            }
+            job = request.workers().start(task);
+        } catch (IOException e) {
+            throw new UncheckedIOException("The job of the stage " + stage + " could not be started", e);
+        }
+        var outcome = job.await(request.cancellation());
+        if (request.cancellation().cancelled()) {
+            job.cancel();
         }
         var output = job.output();
         var observation = StageObservation.builder()
@@ -124,11 +128,10 @@ public final class StageRunner {
     }
 
     /**
-     * @return whether every prerequisite of the stage that is part of the run passed, so the stage may start
+     * @return whether every prerequisite of the stage passed, a prerequisite outside the run counting as not passed
      */
-    private static boolean prerequisitesPassed(String stage, List<String> stages, Map<String, String> statuses) {
+    private static boolean prerequisitesPassed(String stage, Map<String, String> statuses) {
         return VerificationStages.prerequisites(stage).stream()
-                .filter(stages::contains)
                 .allMatch(prerequisite -> VerificationStages.PASSED.equals(statuses.get(prerequisite)));
     }
 }
