@@ -15,9 +15,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
-import java.util.Locale;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The question log of a scope (PM-WF-12, PM-IMPL-2): one line per event, appended through the transaction of the scope
@@ -38,7 +39,7 @@ class QuestionLogTest extends QuestionLogFixture {
         var entryId = "ent-%016x".formatted(Generators.longs(0, Long.MAX_VALUE).next());
         var entry = new EntryId(entryId);
         var workspace = JournalScope.workspace(base, PROJECT);
-        var epic = JournalScope.epic(base, PROJECT, Generators.letterStrings(3, 20).next().toLowerCase(Locale.ROOT));
+        var epic = JournalScope.epic(base, PROJECT, CoreGenerators.lowerCaseWords(3, 20).next());
         var lessons = JournalScope.lessons(base, PROJECT);
 
         assertAll(

@@ -33,7 +33,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Consumer;
 import org.easymock.CaptureType;
@@ -51,6 +50,7 @@ import de.planmarshall.core.store.SourceManifest.Source;
 import de.planmarshall.core.store.SourceManifest.SourceFile;
 import de.planmarshall.core.store.SourceManifest.Trust;
 import de.planmarshall.core.store.SourceManifest.Verdict;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The creation of a scope from a pending entry (Store Schemas § Pending Entry, Creation): the source directory, the
@@ -91,14 +91,14 @@ class PendingEntryCreationTest {
     void createScopes() throws IOException {
         at = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 2_000_000_000L).next());
         clock = Clock.fixed(at, ZoneOffset.UTC);
-        planId = "plan-" + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+        planId = "plan-" + CoreGenerators.lowerCaseWords(3, 12).next();
         description = Generators.letterStrings(10, 40).next() + " " + Generators.letterStrings(5, 20).next();
         chat = Generators.letterStrings(10, 40).next();
         decision = Generators.letterStrings(10, 40).next();
         reference = "https://github.com/example/repo/issues/" + Generators.integers(1, 100_000).next();
-        descriptionSourceId = "source_" + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
-        issueSourceId = "source_" + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
-        origin = Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+        descriptionSourceId = "source_" + CoreGenerators.lowerCaseWords(3, 12).next();
+        issueSourceId = "source_" + CoreGenerators.lowerCaseWords(3, 12).next();
+        origin = CoreGenerators.lowerCaseWords(3, 12).next();
         entryId = new EntryId("ent-%016x".formatted(Generators.longs(0, Long.MAX_VALUE).next()));
         workspace = JournalScope.workspace(base, PROJECT);
         plan = JournalScope.plan(base, PROJECT, planId);
@@ -244,10 +244,9 @@ class PendingEntryCreationTest {
     @DisplayName("an epic target is refused with its reason: an epic's sources belong to its ledger")
     void refusesAnEpicTarget() throws Exception {
         prepareEntry();
-        var epic = JournalScope.epic(base, PROJECT, "epic-" + Generators.letterStrings(3, 12).next()
-                .toLowerCase(Locale.ROOT));
+        var epic = JournalScope.epic(base, PROJECT, "epic-" + CoreGenerators.lowerCaseWords(3, 12).next());
         Files.createDirectories(epic.journalFile().getParent());
-        var probe = Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT) + ".json";
+        var probe = CoreGenerators.lowerCaseWords(3, 12).next() + ".json";
 
         IllegalArgumentException refusal;
         try (var transaction = locks.openTransaction()) {
@@ -391,7 +390,7 @@ class PendingEntryCreationTest {
     @EnabledOnOs({OS.LINUX, OS.MAC})
     @DisplayName("the walk refuses an unnamed link below the source directory before a stored file is read")
     void refusesAPathBelowALinkedParent() throws Exception {
-        var parent = Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+        var parent = CoreGenerators.lowerCaseWords(3, 12).next();
         var stored = new SourceFile(parent + "/" + SourceManifestCodec.FILE_NAME + ".md", 2,
                 StoreDigest.of("{}".getBytes(UTF_8)).sha256());
         var manifest = new SourceManifest(1, List.of(new Source(sourceIdFor("parent"), SourceManifest.Kind.DESCRIPTION,
@@ -419,7 +418,7 @@ class PendingEntryCreationTest {
     @EnabledOnOs({OS.LINUX, OS.MAC})
     @DisplayName("a stored path below a linked parent refuses the composition through the read guard")
     void refusesAPathBelowALinkedParentInTheComposition() throws Exception {
-        var parent = Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+        var parent = CoreGenerators.lowerCaseWords(3, 12).next();
         var content = Generators.letterStrings(5, 20).next().getBytes(UTF_8);
         // Fixture path: the stored file name the manifest names below the linked directory
         var stored = new SourceFile(parent + "/description.md", content.length, StoreDigest.of(content).sha256());
@@ -505,7 +504,7 @@ class PendingEntryCreationTest {
     }
 
     private String sourceIdFor(String prefix) {
-        return prefix + "_" + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+        return prefix + "_" + CoreGenerators.lowerCaseWords(3, 12).next();
     }
 
     @Test

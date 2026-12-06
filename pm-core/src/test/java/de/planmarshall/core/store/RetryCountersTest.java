@@ -19,7 +19,6 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
@@ -27,6 +26,7 @@ import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.store.RetryCounters.Entry;
 import de.planmarshall.core.store.RetryCounters.RetryRule;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The retry counts of the server-rule retries (PM-WF-7: a budget is never reset). Only an attempt raises a count and
@@ -165,7 +165,7 @@ class RetryCountersTest {
     }
 
     private static String state() {
-        return Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT) + "."
-                + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+        return CoreGenerators.lowerCaseWords(3, 12).next() + "."
+                + CoreGenerators.lowerCaseWords(3, 12).next();
     }
 }

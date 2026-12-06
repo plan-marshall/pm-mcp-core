@@ -17,15 +17,14 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.store.QuestionRefusal.AlreadyAnswered;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The closing lines of a question (PM-WF-12, PM-IMPL-2): exactly one {@code answered}, {@code withdrawn} or
@@ -44,7 +43,7 @@ class QuestionLogClosingTest extends QuestionLogFixture {
         var before = content();
 
         var again = write(t -> log.answer(t, List.of(answered("Q-001", 1))));
-        var reason = Generators.letterStrings(3, 20).next().toLowerCase(Locale.ROOT);
+        var reason = CoreGenerators.lowerCaseWords(3, 20).next();
         var withdrawal = write(t -> log.withdraw(t, List.of(withdrawn("Q-001").toBuilder().reason(reason).build())));
 
         assertAll(

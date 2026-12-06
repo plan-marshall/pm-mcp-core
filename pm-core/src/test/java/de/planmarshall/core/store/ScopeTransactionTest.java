@@ -31,7 +31,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -52,6 +51,7 @@ import de.planmarshall.core.service.InternalFaultException;
 import de.planmarshall.core.service.InternalFaultException.Reason;
 import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.store.ScopeTransaction.Step;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The journaled write of the stores of a scope (PM-IMPL-7): a commit writes every target, the digests of the sidecar
@@ -97,16 +97,18 @@ class ScopeTransactionTest {
 
     @BeforeEach
     void createScope() throws IOException {
-        plan = "plan-" + lowerName();
+        plan = "plan-" + CoreGenerators.lowerCaseWords(3, 12).next();
         anotherPlan = plan + "x";
-        var phase = lowerName();
+        var phase = CoreGenerators.lowerCaseWords(3, 12).next();
         oldStatus = "{\"format_version\":1,\"phase\":\"" + phase + "\"}";
-        newStatus = "{\"format_version\":1,\"phase\":\"" + phase + "-" + lowerName() + "\"}";
-        newReferences = "{\"format_version\":1,\"files\":[\"" + lowerName() + ".java\"]}";
+        newStatus = "{\"format_version\":1,\"phase\":\"" + phase + "-"
+                + CoreGenerators.lowerCaseWords(3, 12).next() + "\"}";
+        newReferences = "{\"format_version\":1,\"files\":[\""
+                + CoreGenerators.lowerCaseWords(3, 12).next() + ".java\"]}";
         var n = Generators.integers(1, 1000).next();
         firstLine = "{\"format_version\":1,\"n\":" + n + "}\n";
         secondLine = "{\"format_version\":1,\"n\":" + (n + 1) + "}\n";
-        tornTail = "{\"format_version\":1,\"text\":\"" + lowerName();
+        tornTail = "{\"format_version\":1,\"text\":\"" + CoreGenerators.lowerCaseWords(3, 12).next();
         clock = Clock.fixed(Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 1_800_000_000L).next()),
                 ZoneOffset.UTC);
         scope = JournalScope.plan(base, PROJECT, plan);
@@ -115,10 +117,6 @@ class ScopeTransactionTest {
         locks = new RecordingLockManager();
         auditEvents = newCapture(CaptureType.ALL);
         audit = AuditSinkDoubles.capturing(auditEvents);
-    }
-
-    private static String lowerName() {
-        return Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
     }
 
     private static byte[] bytes(String... parts) {
@@ -159,7 +157,7 @@ class ScopeTransactionTest {
         @Test
         @DisplayName("two records owed by one transaction carry two ids, both distinct from the transaction's own")
         void distinctIds() {
-            var rule = lowerName();
+            var rule = CoreGenerators.lowerCaseWords(3, 12).next();
             String transactionId;
             try (var transaction = locks.openTransaction()) {
                 transaction.acquire(scope.lockKey());
@@ -181,7 +179,7 @@ class ScopeTransactionTest {
         @Test
         @DisplayName("a crash after the journal re-delivers each owed record with its own id")
         void crashAfterJournal() {
-            var rule = lowerName();
+            var rule = CoreGenerators.lowerCaseWords(3, 12).next();
             List<String> owedIds;
             String transactionId;
             try (var transaction = locks.openTransaction()) {
@@ -282,7 +280,7 @@ class ScopeTransactionTest {
         @Test
         @DisplayName("the digests of the stores the transaction does not write stay in the sidecar")
         void otherDigestsKept() {
-            var otherStore = lowerName() + ".json";
+            var otherStore = CoreGenerators.lowerCaseWords(3, 12).next() + ".json";
             var other = StoreDigest.of(bytes(oldStatus));
             try (var transaction = locks.openTransaction()) {
                 transaction.acquire(scope.lockKey());
@@ -402,7 +400,7 @@ class ScopeTransactionTest {
         @Test
         @DisplayName("a commit that cannot stage a target fails, and the transaction is not committed again")
         void unwritableTarget() {
-            var missing = "missing-" + lowerName() + "/" + STATUS;
+            var missing = "missing-" + CoreGenerators.lowerCaseWords(3, 12).next() + "/" + STATUS;
             try (var transaction = locks.openTransaction()) {
                 transaction.acquire(scope.lockKey());
                 var write = openUnder(transaction);

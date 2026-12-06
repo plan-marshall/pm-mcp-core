@@ -27,7 +27,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -45,6 +44,7 @@ import de.planmarshall.core.store.LessonFrontMatter.Source;
 import de.planmarshall.core.store.LessonFrontMatter.Status;
 import de.planmarshall.core.store.LessonResolution.Found;
 import de.planmarshall.core.store.LessonResolution.Unavailable;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The revision of a lesson body (Store Schemas § Lesson Record, Revisions; PM-WATCH-STORE-17): the body is replaced
@@ -71,7 +71,7 @@ class LessonRevisionTest {
 
     @BeforeEach
     void createStore() throws IOException {
-        project = Generators.letterStrings(4, 12).next().toLowerCase(Locale.ROOT);
+        project = CoreGenerators.lowerCaseWords(4, 12).next();
         lessons = JournalScope.lessons(base, project);
         Files.createDirectories(lessons.pathBase());
         store = new LessonStore(lessons);

@@ -12,7 +12,6 @@ package de.planmarshall.core.store;
 import de.cuioss.test.generator.Generators;
 import java.time.Instant;
 import java.util.List;
-import java.util.Locale;
 
 import de.planmarshall.core.store.OutlineRecord.AffectedFile;
 import de.planmarshall.core.store.OutlineRecord.ChangeType;
@@ -22,6 +21,7 @@ import de.planmarshall.core.store.OutlineRecord.FileIntent;
 import de.planmarshall.core.store.OutlineRecord.Profile;
 import de.planmarshall.core.store.OutlineRecord.Verification;
 import de.planmarshall.core.store.OutlineStore.Revision;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * Records and revisions the outline tests share. The texts of a record are generated; the deliverable titles, the
@@ -47,7 +47,8 @@ final class OutlineFixtures {
         // Fixture path: the rendered outline names the affected file of the deliverable by this path.
         var path = "pm-core/src/main/java/%s.java".formatted(number);
         return new Deliverable(number, title, note + ' ' + text(2, 60),
-                ChangeType.FEATURE, ExecutionMode.AUTOMATED, identifier(), identifier(), depends,
+                ChangeType.FEATURE, ExecutionMode.AUTOMATED, CoreGenerators.lowerCaseWords(1, 30).next(),
+                CoreGenerators.lowerCaseWords(1, 30).next(), depends,
                 note + ' ' + text(1, 60),
                 List.of(Profile.IMPLEMENTATION, Profile.MODULE_TESTING),
                 List.of(new AffectedFile(path, FileIntent.WRITE_NEW, null)),
@@ -65,9 +66,5 @@ final class OutlineFixtures {
 
     private static String text(int min, int max) {
         return Generators.letterStrings(min, max).next();
-    }
-
-    private static String identifier() {
-        return Generators.letterStrings(1, 30).next().toLowerCase(Locale.ROOT);
     }
 }

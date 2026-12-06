@@ -17,7 +17,6 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -28,7 +27,6 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.EnumSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -49,6 +47,7 @@ import de.planmarshall.core.store.LessonFrontMatter.MergedFrom;
 import de.planmarshall.core.store.LessonFrontMatter.Source;
 import de.planmarshall.core.store.LessonResolution.Found;
 import de.planmarshall.core.store.LessonResolution.Revised;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The untrusted mark a citation carries (Store Schemas § Lesson Record, Derived from Untrusted Text; PM-SEC-1): a
@@ -80,7 +79,7 @@ class LessonStoreUntrustedCitationTest {
 
     @BeforeEach
     void createStore() throws IOException {
-        var project = Generators.letterStrings(4, 12).next().toLowerCase(Locale.ROOT);
+        var project = CoreGenerators.lowerCaseWords(4, 12).next();
         lessons = JournalScope.lessons(base, project);
         Files.createDirectories(lessons.pathBase());
         store = new LessonStore(lessons);

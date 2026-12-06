@@ -32,7 +32,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.stream.Stream;
@@ -53,6 +52,7 @@ import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.store.CrossScopeReconciler.Reconciliation;
 import de.planmarshall.core.store.ScopeIntegrity.Verified;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The write across scopes in its fixed order (PM-IMPL-7): the authoritative store first, each step in a lock
@@ -103,26 +103,22 @@ class OrderedWriteTest {
 
     @BeforeEach
     void createScopes() throws IOException {
-        queueRule = "queue-" + lowerName();
-        epicRule = "epic-" + lowerName();
+        queueRule = "queue-" + CoreGenerators.lowerCaseWords(3, 12).next();
+        epicRule = "epic-" + CoreGenerators.lowerCaseWords(3, 12).next();
         // The authoritative status keeps the JSON shape of a status document; its job and state are generated.
         authoritativeDocument = "{\"format_version\":1,\"job\":\"j-%d\",\"state\":\"%s\"}".formatted(
-                Generators.integers(1, 9_999).next(), lowerName());
+                Generators.integers(1, 9_999).next(), CoreGenerators.lowerCaseWords(3, 12).next());
         clock = Clock.fixed(Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 1_800_000_000L).next()),
                 ZoneOffset.UTC);
-        plan = JournalScope.plan(base, PROJECT, "plan-" + lowerName());
+        plan = JournalScope.plan(base, PROJECT, "plan-" + CoreGenerators.lowerCaseWords(3, 12).next());
         workspace = JournalScope.workspace(base, PROJECT);
-        epic = JournalScope.epic(base, PROJECT, "epic-" + lowerName());
+        epic = JournalScope.epic(base, PROJECT, "epic-" + CoreGenerators.lowerCaseWords(3, 12).next());
         for (var scope : List.of(plan, workspace, epic)) {
             Files.createDirectories(scope.journalFile().getParent());
         }
         locks = new RecordingLockManager();
         auditEvents = newCapture(CaptureType.ALL);
         audit = AuditSinkDoubles.capturing(auditEvents);
-    }
-
-    private static String lowerName() {
-        return Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
     }
 
     private static byte[] bytes(String text) {
@@ -414,9 +410,12 @@ class OrderedWriteTest {
     @Test
     @DisplayName("reconcile returns the reconciliations of every reconciler in their order, and records none itself")
     void severalReconcilers() {
-        var first = new Reconciliation(lowerName(), lowerName() + ".json");
-        var second = new Reconciliation(lowerName(), lowerName() + ".json");
-        var third = new Reconciliation(lowerName(), lowerName() + ".json");
+        var first = new Reconciliation(CoreGenerators.lowerCaseWords(3, 12).next(),
+                CoreGenerators.lowerCaseWords(3, 12).next() + ".json");
+        var second = new Reconciliation(CoreGenerators.lowerCaseWords(3, 12).next(),
+                CoreGenerators.lowerCaseWords(3, 12).next() + ".json");
+        var third = new Reconciliation(CoreGenerators.lowerCaseWords(3, 12).next(),
+                CoreGenerators.lowerCaseWords(3, 12).next() + ".json");
         var sinks = new ArrayList<AuditSink>();
         List<CrossScopeReconciler> reconcilers = List.of((_, sink) -> {
             sinks.add(sink);

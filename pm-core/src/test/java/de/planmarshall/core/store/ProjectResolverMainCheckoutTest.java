@@ -16,7 +16,6 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Files;
-import java.util.Locale;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -24,6 +23,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.store.ConfinementOutcome.Reason;
 import de.planmarshall.core.store.ProjectResolution.PathRefused;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * A path in the main checkout of the enrolled project (PM-SEC-2, PM-ARCH-1): the checkout root, its files and
@@ -52,7 +52,7 @@ class ProjectResolverMainCheckoutTest extends ProjectResolverFixture {
     }
 
     private static String name() {
-        return "dir-" + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+        return "dir-" + CoreGenerators.lowerCaseWords(3, 12).next();
     }
 
     @Test

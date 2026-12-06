@@ -21,7 +21,6 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Locale;
 import java.util.OptionalLong;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -36,6 +35,7 @@ import de.planmarshall.core.store.MetricsRow.Phase;
 import de.planmarshall.core.store.MetricsRow.Population;
 import de.planmarshall.core.store.MetricsRow.SpendClass;
 import de.planmarshall.core.store.UsageAggregate.ModelHarness;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The aggregate of the metrics rows (PM-WF-14, PM-WORK-3, Store Schemas § Metrics Store): the total with its
@@ -60,18 +60,15 @@ class UsageAggregateTest {
     @BeforeEach
     void createRowData() {
         recordedAt = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 1_800_000_000L).next());
-        role = lowerName();
+        role = CoreGenerators.lowerCaseWords(3, 12).next();
         jobId = "l-" + HexFormat.of().toHexDigits(Generators.longs(0L, Long.MAX_VALUE).next());
-        harness = lowerName();
+        harness = CoreGenerators.lowerCaseWords(3, 12).next();
         harnessVersion = Generators.integers(0, 9).next() + "." + Generators.integers(0, 99).next() + "."
                 + Generators.integers(0, 99).next();
-        model = lowerName() + "-" + lowerName();
-        effort = lowerName();
+        model = CoreGenerators.lowerCaseWords(3, 12).next() + "-"
+                + CoreGenerators.lowerCaseWords(3, 12).next();
+        effort = CoreGenerators.lowerCaseWords(3, 12).next();
         queueTaskNumber = Generators.longs(0L, Long.MAX_VALUE - 10).next();
-    }
-
-    private static String lowerName() {
-        return Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
     }
 
     private static long figure() {

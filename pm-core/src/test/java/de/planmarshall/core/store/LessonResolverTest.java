@@ -28,7 +28,6 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -51,6 +50,7 @@ import de.planmarshall.core.store.LessonResolution.PresentUnreadable;
 import de.planmarshall.core.store.LessonResolution.StoreTampered;
 import de.planmarshall.core.store.LessonResolution.Untracked;
 import de.planmarshall.core.store.LessonStore.Claims;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The one resolver of the lesson store (Store Schemas § Lesson Record, One Resolver, Four States; PM-IMPL-7): every
@@ -84,7 +84,7 @@ class LessonResolverTest {
 
     @BeforeEach
     void createStore() throws IOException {
-        project = Generators.letterStrings(4, 12).next().toLowerCase(Locale.ROOT);
+        project = CoreGenerators.lowerCaseWords(4, 12).next();
         plan = "plan-" + Generators.integers(1000, 9999).next();
         otherPlan = "plan-other-" + Generators.integers(1000, 9999).next();
         lessons = JournalScope.lessons(base, project);

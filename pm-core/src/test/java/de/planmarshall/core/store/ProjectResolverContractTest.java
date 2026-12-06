@@ -19,7 +19,6 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Locale;
 import java.util.TreeSet;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -30,6 +29,7 @@ import de.planmarshall.core.store.ProjectResolution.NotEnrolled;
 import de.planmarshall.core.store.ProjectResolution.PathRefused;
 import de.planmarshall.core.store.ProjectResolution.RootConflict;
 import de.planmarshall.core.store.ProjectResolution.Worktree;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The contract of the resolution values (PM-SEC-2, PM-ARCH-1): a relative path and a missing argument are programming
@@ -42,7 +42,7 @@ import de.planmarshall.core.store.ProjectResolution.Worktree;
 class ProjectResolverContractTest extends ProjectResolverFixture {
 
     private static String projectId() {
-        return "project-" + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+        return "project-" + CoreGenerators.lowerCaseWords(3, 12).next();
     }
 
     @Test

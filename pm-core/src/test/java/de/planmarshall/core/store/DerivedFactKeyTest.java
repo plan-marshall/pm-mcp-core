@@ -17,10 +17,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
-import java.util.Locale;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The key of a derived fact (Store Schemas § Derived Facts Store, {@code facts.propertyNames}; PM-EXT-6): the wire
@@ -62,7 +63,7 @@ class DerivedFactKeyTest {
     @Test
     @DisplayName("a kind part that names no kind is refused")
     void unknownKindPartIsRefused() {
-        var unknown = "not_a_kind_" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+        var unknown = "not_a_kind_" + CoreGenerators.lowerCaseWords(3, 10).next();
 
         assertAll("An unknown kind part is refused",
                 () -> assertEquals(Optional.empty(), DerivedFactKey.fromWireName(unknown),

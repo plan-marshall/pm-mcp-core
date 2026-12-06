@@ -28,7 +28,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.function.Consumer;
@@ -51,6 +50,7 @@ import de.planmarshall.core.store.MetricsRow.Outcome;
 import de.planmarshall.core.store.MetricsRow.Phase;
 import de.planmarshall.core.store.MetricsRow.Population;
 import de.planmarshall.core.store.MetricsRow.SpendClass;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The metrics store (Store Schemas § Metrics &amp; Quality Report): the row of a task and of a worker's idle turns,
@@ -92,10 +92,6 @@ class MetricsStoreTest {
         return "%016x".formatted(Generators.longs(Long.MIN_VALUE, Long.MAX_VALUE).next());
     }
 
-    private static String lowerName() {
-        return Generators.letterStrings(2, 20).next().toLowerCase(Locale.ROOT);
-    }
-
     private HarnessUsage usage() {
         return new HarnessUsage(Measurement.measured(input), Measurement.measured(output),
                 Measurement.measured(cacheRead), Measurement.measured(cacheCreation), Measurement.measured(reasoning),
@@ -105,8 +101,8 @@ class MetricsStoreTest {
     private MetricsRow row(String queueTaskId, HarnessUsage usage) {
         return MetricsRow.builder().queueTaskId(queueTaskId).attempt(Generators.integers(1, 9).next()).role(role)
                 .jobId(jobId).generationId(jobId).harness(harness).harnessVersion(harnessVersion).model(model)
-                .effort(lowerName()).servedModels(ServedModels.unmeasured()).form(Form.FRESH)
-                .phase(Phase.PHASE_5_EXECUTE).stepId("step-" + lowerName())
+                .effort(CoreGenerators.lowerCaseWords(2, 20).next()).servedModels(ServedModels.unmeasured()).form(Form.FRESH)
+                .phase(Phase.PHASE_5_EXECUTE).stepId("step-" + CoreGenerators.lowerCaseWords(2, 20).next())
                 .envelopeId(null).predictedCost(null).yieldReason(null).outcome(Outcome.SUBMITTED)
                 .continuation(null).causeClass(CauseClass.BENIGN)
                 .spendClass(SpendClass.SUBMITTED).population(Population.MODEL_JOB).usage(usage)
@@ -129,17 +125,17 @@ class MetricsStoreTest {
         do {
             otherTaskId = "qt-" + hex16();
         } while (otherTaskId.equals(taskId));
-        role = lowerName();
-        harness = lowerName();
+        role = CoreGenerators.lowerCaseWords(2, 20).next();
+        harness = CoreGenerators.lowerCaseWords(2, 20).next();
         harnessVersion = Generators.integers(0, 9).next() + "." + Generators.integers(0, 99).next();
-        model = lowerName();
+        model = CoreGenerators.lowerCaseWords(2, 20).next();
         input = Generators.longs(0, 100_000L).next();
         output = Generators.longs(0, 100_000L).next();
         cacheRead = Generators.longs(0, 100_000L).next();
         cacheCreation = Generators.longs(0, 100_000L).next();
         reasoning = Generators.longs(0, 100_000L).next();
         toolUses = Generators.longs(0, 100L).next();
-        scope = JournalScope.plan(base, PROJECT, "plan-" + lowerName());
+        scope = JournalScope.plan(base, PROJECT, "plan-" + CoreGenerators.lowerCaseWords(2, 20).next());
         Files.createDirectories(scope.journalFile().getParent());
         file = scope.resolve(MetricsStore.FILE_NAME);
         store = new MetricsStore(scope);
@@ -209,8 +205,8 @@ class MetricsStoreTest {
         @Test
         @DisplayName("round-trips the distinct served models in first-appearance order")
         void servedModelsRoundTrip() {
-            var first = "first-" + lowerName();
-            var second = "second-" + lowerName();
+            var first = "first-" + CoreGenerators.lowerCaseWords(2, 20).next();
+            var second = "second-" + CoreGenerators.lowerCaseWords(2, 20).next();
             var row = row(taskId, usage()).withServedModels(ServedModels.of(List.of(second, first, second)));
 
             append(row);
@@ -283,7 +279,7 @@ class MetricsStoreTest {
         void duplicate() {
             var first = row(taskId, usage());
             append(first);
-            var second = first.toBuilder().model(lowerName()).build();
+            var second = first.toBuilder().model(CoreGenerators.lowerCaseWords(2, 20).next()).build();
 
             assertThrows(IllegalArgumentException.class, () -> append(second),
                     "a second row of the same attempt should fail");
@@ -325,7 +321,7 @@ class MetricsStoreTest {
         @Test
         @DisplayName("a transaction of another scope is refused")
         void otherScope() throws Exception {
-            var other = JournalScope.plan(base, PROJECT, "other-" + lowerName());
+            var other = JournalScope.plan(base, PROJECT, "other-" + CoreGenerators.lowerCaseWords(2, 20).next());
             Files.createDirectories(other.journalFile().getParent());
 
             assertThrows(IllegalArgumentException.class, () -> appendInTransactionOf(other),
@@ -349,7 +345,7 @@ class MetricsStoreTest {
         @Test
         @DisplayName("the epic store holds a task row with no phase and refuses one with a phase")
         void epicTaskRow() throws Exception {
-            var epic = JournalScope.epic(base, PROJECT, "epic-" + lowerName());
+            var epic = JournalScope.epic(base, PROJECT, "epic-" + CoreGenerators.lowerCaseWords(2, 20).next());
             Files.createDirectories(epic.journalFile().getParent());
             var epicStore = new MetricsStore(epic);
             var withoutPhase = row(taskId, usage()).withPhase(null);
@@ -391,7 +387,7 @@ class MetricsStoreTest {
         @DisplayName("only the workspace store holds a worker-idle row")
         void workerIdleRow() {
             var idle = idleRow().build();
-            var epic = JournalScope.epic(base, PROJECT, "epic-" + lowerName());
+            var epic = JournalScope.epic(base, PROJECT, "epic-" + CoreGenerators.lowerCaseWords(2, 20).next());
 
             assertAll(
                     () -> assertThrows(IllegalArgumentException.class, () -> append(idle),

@@ -31,7 +31,6 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import org.easymock.Capture;
@@ -47,6 +46,7 @@ import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.store.WaiverRecord.Channel;
 import de.planmarshall.core.store.WaiverRecord.Event;
 import de.planmarshall.core.store.WaiverRecord.Operator;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The waiver log of a plan (PM-SEC-3, PM-IMPL-2, PM-IMPL-7): one line per act, appended through the transaction of the
@@ -59,7 +59,9 @@ import de.planmarshall.core.store.WaiverRecord.Operator;
 @DisplayName("Waiver log")
 class WaiverLogTest {
 
-    private static final String PROJECT = "project-" + lower();
+    // static: only the directory name; every expected path is derived from this same value.
+    private static final String PROJECT = "project-" + CoreGenerators.lowerCaseWords(3, 12).next();
+    // static: only passed to the transactions; no assertion reads the clock's instant back.
     private static final Clock CLOCK = Clock.fixed(Instant.ofEpochSecond(Generators.longs(0, 4_000_000_000L).next()),
             ZoneOffset.UTC);
 
@@ -69,6 +71,7 @@ class WaiverLogTest {
     private static final String ABSENT = "W-" + (WaiverRecordCodecTest.WAIVER_NUMBER + 2);
 
     private static final String REVOKE_REASON = text(2);
+    // static: an arbitrary instant, only written and read back by the fixtures.
     private static final Instant REVOKED_AT = Instant.ofEpochSecond(Generators.longs(0, 4_000_000_000L).next());
 
     @TempDir
@@ -82,16 +85,12 @@ class WaiverLogTest {
 
     @BeforeEach
     void createScope() throws IOException {
-        scope = JournalScope.plan(base, PROJECT, "plan-" + lower());
+        scope = JournalScope.plan(base, PROJECT, "plan-" + CoreGenerators.lowerCaseWords(3, 12).next());
         Files.createDirectories(scope.journalFile().getParent());
         log = new WaiverLog(scope);
         locks = new RecordingLockManager();
         auditEvents = newCapture(CaptureType.ALL);
         audit = AuditSinkDoubles.capturing(auditEvents);
-    }
-
-    private static String lower() {
-        return Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
     }
 
     private static WaiverRecord revocation(String waiverId) {
@@ -163,7 +162,7 @@ class WaiverLogTest {
         @Test
         @DisplayName("is refused for a transaction of another scope, and the log is not touched")
         void otherScope() throws Exception {
-            var other = JournalScope.plan(base, PROJECT, "other-" + lower());
+            var other = JournalScope.plan(base, PROJECT, "other-" + CoreGenerators.lowerCaseWords(3, 12).next());
             Files.createDirectories(other.journalFile().getParent());
             var waiver = WaiverRecordCodecTest.met();
             try (var transaction = locks.openTransaction()) {
@@ -199,7 +198,10 @@ class WaiverLogTest {
         @DisplayName("of a waiver is its last readable line, taken whole")
         void lastLineIsCurrent() {
             var first = WaiverRecordCodecTest.met();
-            var other = first.toBuilder().waiverId(SECOND).gate(lower() + "-" + lower()).requestId(null).build();
+            var other = first.toBuilder().waiverId(SECOND)
+                    .gate(CoreGenerators.lowerCaseWords(3, 12).next() + "-"
+                            + CoreGenerators.lowerCaseWords(3, 12).next())
+                    .requestId(null).build();
             append(first);
             append(other);
             append(revocation(FIRST));
@@ -223,7 +225,8 @@ class WaiverLogTest {
         @DisplayName("of a repeated waiver id is the last readable line, taken whole, the earlier line kept")
         void repeatedIdTakenWhole() {
             var first = WaiverRecordCodecTest.met();
-            var gate = lower() + "-" + lower();
+            var gate = CoreGenerators.lowerCaseWords(3, 12).next() + "-"
+                    + CoreGenerators.lowerCaseWords(3, 12).next();
             var secondWaived = first.toBuilder().gate(gate).requestId(null).build();
             append(first);
             append(secondWaived);
@@ -311,7 +314,7 @@ class WaiverLogTest {
     @Test
     @DisplayName("lies at the path base of a plan; an epic, the workspace and the lesson store have none (layout)")
     void location() {
-        var epic = JournalScope.epic(base, PROJECT, "epic-" + lower());
+        var epic = JournalScope.epic(base, PROJECT, "epic-" + CoreGenerators.lowerCaseWords(3, 12).next());
         var workspace = JournalScope.workspace(base, PROJECT);
         var lessons = JournalScope.lessons(base, PROJECT);
 

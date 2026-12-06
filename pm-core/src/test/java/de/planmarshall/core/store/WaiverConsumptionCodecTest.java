@@ -24,7 +24,6 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.OptionalInt;
 import java.util.stream.Collectors;
@@ -36,6 +35,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.store.StoreRefusal.Outcome;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The line of the waiver consumption log (PM-SEC-3, PM-IMPL-2): written in the order of its schema, read back equal,
@@ -51,11 +51,19 @@ class WaiverConsumptionCodecTest {
     private static final Path FILE = Path.of("/base/projects/pm-mcp-core/plans/a-plan/waiver-consumptions.jsonl");
 
     static final String WAIVER_ID = waiverId();
-    static final String GATE = lower() + "-" + lower();
+    // static: an arbitrary gate, only written and read back by the fixtures.
+    static final String GATE = CoreGenerators.lowerCaseWords(3, 12).next() + "-"
+            + CoreGenerators.lowerCaseWords(3, 12).next();
+    // static: an arbitrary instant, only written and read back by the fixtures.
     static final Instant AT = Instant.ofEpochSecond(Generators.longs(0, 4_000_000_000L).next());
-    static final String STATE_ID = lower() + "." + lower();
+    // static: an arbitrary state id, only written and read back by the fixtures.
+    static final String STATE_ID = CoreGenerators.lowerCaseWords(3, 12).next() + "."
+            + CoreGenerators.lowerCaseWords(3, 12).next();
     static final String HEAD_SHA = headSha();
-    static final List<String> COVERED = List.of(lower() + "-" + lower(), lower());
+    // static: two arbitrary covered names, only written and read back as the same list.
+    static final List<String> COVERED = List.of(
+            CoreGenerators.lowerCaseWords(3, 12).next() + "-" + CoreGenerators.lowerCaseWords(3, 12).next(),
+            CoreGenerators.lowerCaseWords(3, 12).next());
 
     /** @return a waiver id of the grammar of the record, {@code W-} and digits */
     static String waiverId() {
@@ -69,10 +77,6 @@ class WaiverConsumptionCodecTest {
             bytes[index] = Generators.integers(0, 255).next().byteValue();
         }
         return HexFormat.of().formatHex(bytes);
-    }
-
-    private static String lower() {
-        return Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
     }
 
     /** One evaluation of the CI gate that relied on the waiver {@link #WAIVER_ID}. */
@@ -186,7 +190,7 @@ class WaiverConsumptionCodecTest {
     @Test
     @DisplayName("a consumption is built only with its components, and keeps its own copy of covered")
     void components() {
-        var entry = lower();
+        var entry = CoreGenerators.lowerCaseWords(3, 12).next();
         var covered = new ArrayList<>(List.of(entry));
         var consumption = new WaiverConsumptionRecord(WAIVER_ID, GATE, AT, STATE_ID, HEAD_SHA, covered);
         covered.add(entry + "x");

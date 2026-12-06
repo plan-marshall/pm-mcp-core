@@ -21,11 +21,12 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Locale;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The operator's qualification settings (Store Schemas § Operator Local Configuration): the block is read with its
@@ -65,13 +66,9 @@ class QualificationSettingsStoreTest {
         document = DOCUMENT_TEMPLATE.formatted(revision, level);
     }
 
-    private static String role() {
-        return Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
-    }
-
     private static QualificationSettings generatedSettings() {
         return new QualificationSettings(Generators.integers(0, 100).next(), Generators.integers(0, 100).next(),
-                List.of(role()), Generators.booleans().next());
+                List.of(CoreGenerators.lowerCaseWords(3, 12).next()), Generators.booleans().next());
     }
 
     @Test
@@ -171,7 +168,7 @@ class QualificationSettingsStoreTest {
     void bounds() {
         var noRoles = List.<String>of();
         var badRole = List.of("Not A Role");
-        var role = role();
+        var role = CoreGenerators.lowerCaseWords(3, 12).next();
         var skippedTwice = List.of(role, role);
         // 101 is the first refused value, so it is the boundary of the contract and stays a literal
         var firstOver = 101;

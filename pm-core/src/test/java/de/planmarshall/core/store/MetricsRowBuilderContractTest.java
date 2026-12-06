@@ -16,7 +16,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.time.Instant;
-import java.util.Locale;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -27,6 +26,7 @@ import de.planmarshall.core.store.MetricsRow.Outcome;
 import de.planmarshall.core.store.MetricsRow.Phase;
 import de.planmarshall.core.store.MetricsRow.Population;
 import de.planmarshall.core.store.MetricsRow.SpendClass;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 @EnableGeneratorController
 @DisplayName("Metrics row builder contract")
@@ -35,10 +35,10 @@ class MetricsRowBuilderContractTest {
     @Test
     @DisplayName("the builder builds the constructor's task row")
     void builderBuildsTaskRow() {
-        var role = Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
-        var harness = Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+        var role = CoreGenerators.lowerCaseWords(3, 12).next();
+        var harness = CoreGenerators.lowerCaseWords(3, 12).next();
         var harnessVersion = Generators.integers(0, 9).next() + "." + Generators.integers(0, 99).next();
-        var model = Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+        var model = CoreGenerators.lowerCaseWords(3, 12).next();
         var usage = new HarnessUsage(Measurement.measured(10), Measurement.measured(20),
                 Measurement.measured(0), Measurement.measured(0), Measurement.measured(0),
                 Measurement.measured(1), null, null);

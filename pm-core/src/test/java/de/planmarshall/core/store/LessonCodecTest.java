@@ -22,7 +22,6 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Locale;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -41,6 +40,7 @@ import de.planmarshall.core.store.LessonFrontMatter.Retired;
 import de.planmarshall.core.store.LessonFrontMatter.Revision;
 import de.planmarshall.core.store.LessonFrontMatter.Source;
 import de.planmarshall.core.store.LessonFrontMatter.Status;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The codec of one lesson file (Store Schemas § Lesson Record, File Format; PM-IMPL-2): the canonical bytes round-trip
@@ -334,7 +334,7 @@ class LessonCodecTest {
     @Test
     @DisplayName("a full record with every optional member set round-trips")
     void fullRecordRoundTrips() {
-        var planId = "plan-" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+        var planId = "plan-" + CoreGenerators.lowerCaseWords(3, 10).next();
         var source = new Source(Source.Kind.LESSON, LessonFixtures.text(), DIGEST);
         var lesson = new Lesson(LessonFrontMatter.builder()
                 .formatVersion(LessonFrontMatter.FORMAT_VERSION)
@@ -392,7 +392,7 @@ class LessonCodecTest {
     void supersededRetirementRoundTrips() {
         var retired = Retired.builder()
                 .at(Instant.parse(INSTANT))
-                .by("plan-" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT))
+                .by("plan-" + CoreGenerators.lowerCaseWords(3, 10).next())
                 .verdict(Retired.Verdict.SUPERSEDED)
                 .into(new LessonId(LessonFixtures.WATCH_ID_HEADERLESS))
                 .reason(LessonFixtures.text())

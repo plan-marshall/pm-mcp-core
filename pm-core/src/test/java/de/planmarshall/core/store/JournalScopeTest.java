@@ -16,12 +16,10 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -31,6 +29,8 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
+
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The scopes that write through a transaction journal (PM-IMPL-7): the documented layout of each below the
@@ -49,9 +49,9 @@ class JournalScopeTest {
 
     @BeforeEach
     void createIdentifiers() {
-        project = "project-" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
-        plan = "plan-" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
-        epic = "epic-" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+        project = "project-" + CoreGenerators.lowerCaseWords(3, 10).next();
+        plan = "plan-" + CoreGenerators.lowerCaseWords(3, 10).next();
+        epic = "epic-" + CoreGenerators.lowerCaseWords(3, 10).next();
     }
 
     private Path projectStore() {

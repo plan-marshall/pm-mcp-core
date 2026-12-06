@@ -25,10 +25,11 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Files;
 import java.util.List;
-import java.util.Locale;
 import java.util.OptionalInt;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * A line malformed for the question log (PM-WF-12, PM-IMPL-2): a question asked twice, a part asked into a set the log
@@ -171,7 +172,7 @@ class QuestionLogMalformedTest extends QuestionLogFixture {
     @DisplayName("an append through a transaction of another scope is refused")
     void otherScope() throws Exception {
         var other = JournalScope.plan(base, PROJECT,
-                "other-" + Generators.letterStrings(3, 20).next().toLowerCase(Locale.ROOT));
+                "other-" + CoreGenerators.lowerCaseWords(3, 20).next());
         Files.createDirectories(other.journalFile().getParent());
         try (var transaction = locks.openTransaction()) {
             transaction.acquire(other.lockKey());

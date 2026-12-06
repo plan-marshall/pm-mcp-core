@@ -22,7 +22,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Callable;
@@ -37,6 +36,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.role.corpus.JsonValue;
 import de.planmarshall.core.store.DerivedFactDerivation.DerivationOutcome.Derived;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * One lock and no lost update on the derived facts store (PM-IMPL-7, PM-WATCH-STORE-43): a deterministic cross-key
@@ -67,9 +67,9 @@ class DerivedFactStoreConcurrencyTest {
 
     @BeforeEach
     void createStore() {
-        project = "project-" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
-        plan = "plan-" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
-        derivation = Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+        project = "project-" + CoreGenerators.lowerCaseWords(3, 10).next();
+        plan = "plan-" + CoreGenerators.lowerCaseWords(3, 10).next();
+        derivation = CoreGenerators.lowerCaseWords(3, 10).next();
         firstName = "first-" + Generators.letterStrings(3, 10).next();
         secondName = "second-" + Generators.letterStrings(3, 10).next();
         var kinds = new DerivedFactKinds();

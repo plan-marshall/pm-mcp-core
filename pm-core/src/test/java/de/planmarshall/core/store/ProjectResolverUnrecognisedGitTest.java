@@ -9,11 +9,9 @@
  */
 package de.planmarshall.core.store;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.util.Locale;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
@@ -22,6 +20,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.store.ProjectResolution.NotEnrolled;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * A {@code .git} that is neither a main checkout nor a linked worktree (PM-SEC-2, PM-ARCH-1): an empty pointer, a
@@ -59,7 +58,7 @@ class ProjectResolverUnrecognisedGitTest extends ProjectResolverFixture {
     @DisplayName("resolves a toplevel whose .git is a symbolic link to no project")
     void refusesLinkedGit() throws Exception {
         var linked = Files.createDirectories(home.resolve("git")
-                .resolve("linked-" + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT)));
+                .resolve("linked-" + CoreGenerators.lowerCaseWords(3, 12).next()));
         Files.createSymbolicLink(linked.resolve(".git"), main.resolve(".git"));
 
         assertNotEnrolled(NotEnrolled.Reason.UNRECOGNISED_GIT, resolver.resolve(linked));

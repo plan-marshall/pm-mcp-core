@@ -17,7 +17,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -26,7 +25,6 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,6 +33,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.config.SettingsConflict;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The operator's projects {@code explorer.json} (Store Schemas § The Operator's Projects): the favourites in the
@@ -410,6 +409,6 @@ class ExplorerStoreTest {
     }
 
     private static String id() {
-        return "p" + Generators.letterStrings(5, 10).next().toLowerCase(Locale.ROOT);
+        return "p" + CoreGenerators.lowerCaseWords(5, 10).next();
     }
 }

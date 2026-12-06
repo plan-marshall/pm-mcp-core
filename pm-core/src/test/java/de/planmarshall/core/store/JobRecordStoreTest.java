@@ -36,7 +36,6 @@ import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.BiConsumer;
@@ -57,6 +56,7 @@ import de.planmarshall.core.store.JobRecord.Fate;
 import de.planmarshall.core.store.JobRecord.Scope;
 import de.planmarshall.core.store.JobRecord.Status;
 import de.planmarshall.core.store.StoreRefusal.Outcome;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The job records of a store (PM-EXEC-4, PM-ARCH-7, PM-IMPL-7): the store paths of a project, the machine scope and
@@ -97,9 +97,9 @@ class JobRecordStoreTest {
 
     @BeforeEach
     void createStore() {
-        project = "project-" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+        project = "project-" + CoreGenerators.lowerCaseWords(3, 10).next();
         entry = "ent-" + "%08x".formatted(Generators.integers(0, Integer.MAX_VALUE - 1).next());
-        epic = "epic-" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+        epic = "epic-" + CoreGenerators.lowerCaseWords(3, 10).next();
         entryScope = new Scope(Scope.Type.ENTRY, entry);
         store = JobRecordStore.ofProject(base, project);
         locks = new RecordingLockManager();

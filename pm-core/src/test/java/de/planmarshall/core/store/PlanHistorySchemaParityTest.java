@@ -39,6 +39,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.SchemaValidation;
 import de.planmarshall.core.store.PlanHistoryLine.Event;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The codec of the plan's history keeps parity with the schema of Store Schemas § The Plan's History (PM-ARCH-11): the
@@ -99,8 +100,10 @@ class PlanHistorySchemaParityTest {
     @DisplayName("a left line with a reason is valid, and a reason on another line violates the schema")
     void reasonOnlyOnALeftLine() {
         var reasoned = text(reasonLine());
-        var entered = text(line(Event.ENTERED, lowerWord(), lowerWord()));
-        var injected = entered.substring(0, entered.length() - 1) + ",\"reason\":\"" + lowerWord() + "\"}";
+        var entered = text(line(Event.ENTERED, CoreGenerators.lowerCaseWords(1, 16).next(),
+                CoreGenerators.lowerCaseWords(1, 16).next()));
+        var injected = entered.substring(0, entered.length() - 1) + ",\"reason\":\""
+                + CoreGenerators.lowerCaseWords(1, 16).next() + "\"}";
 
         assertAll(
                 () -> assertEquals(List.of(), SchemaValidation.validate(validator, reasoned),
@@ -112,8 +115,8 @@ class PlanHistorySchemaParityTest {
     @Test
     @DisplayName("a left line with a null outcome and a reason is refused by the schema and the record")
     void reasonWithoutOutcomeIsRefused() {
-        var reason = lowerWord();
-        var bare = text(line(Event.LEFT, lowerWord(), null));
+        var reason = CoreGenerators.lowerCaseWords(1, 16).next();
+        var bare = text(line(Event.LEFT, CoreGenerators.lowerCaseWords(1, 16).next(), null));
         var injected = bare.substring(0, bare.length() - 1) + ",\"reason\":\"" + reason + "\"}";
         var withoutOutcome = PlanHistoryLine.builder().formatVersion(PlanHistoryLine.FORMAT_VERSION)
                 .seq(Generators.longs(1, 1_000_000).next()).event(Event.LEFT)
@@ -147,7 +150,8 @@ class PlanHistorySchemaParityTest {
     @DisplayName("every line the codec writes is valid against the schema")
     void writtenLinesAreValid(Event event) {
         var bare = text(line(event, null, null));
-        var full = text(line(event, lowerWord(), lowerWord()));
+        var full = text(line(event, CoreGenerators.lowerCaseWords(1, 16).next(),
+                CoreGenerators.lowerCaseWords(1, 16).next()));
         var reasoned = text(reasonLine());
 
         assertAll(
@@ -162,8 +166,9 @@ class PlanHistorySchemaParityTest {
     @Test
     @DisplayName("a line with an undeclared member is a violation of the schema")
     void undeclaredMemberIsViolation() {
-        var written = text(line(Event.CALLED, lowerWord(), null));
-        var extended = written.substring(0, written.length() - 1) + ",\"undeclared_" + lowerWord() + "\":1}";
+        var written = text(line(Event.CALLED, CoreGenerators.lowerCaseWords(1, 16).next(), null));
+        var extended = written.substring(0, written.length() - 1) + ",\"undeclared_"
+                + CoreGenerators.lowerCaseWords(1, 16).next() + "\":1}";
 
         assertFalse(SchemaValidation.validate(validator, extended).isEmpty(),
                 "An undeclared member violates the schema");
@@ -180,7 +185,7 @@ class PlanHistorySchemaParityTest {
         var outcomePattern = Pattern.compile(
                 String.valueOf(SchemaResource.object(properties.get("outcome")).get("pattern")));
         var reasonPattern = String.valueOf(SchemaResource.object(properties.get("reason")).get("pattern"));
-        var word = lowerWord();
+        var word = CoreGenerators.lowerCaseWords(1, 16).next();
         var notWord = word.toUpperCase(Locale.ROOT);
         var refusedReason = PlanHistoryLine.builder().formatVersion(PlanHistoryLine.FORMAT_VERSION).seq(seqMin)
                 .event(Event.LEFT).node(word).callPath(List.of()).outcome(word).reason(notWord)
@@ -280,17 +285,12 @@ class PlanHistorySchemaParityTest {
                 .event(Event.LEFT)
                 .node(Generators.letterStrings(1, 32).next())
                 .callPath(List.of())
-                .phase(lowerWord())
-                .outcome(lowerWord())
-                .reason(lowerWord())
+                .phase(CoreGenerators.lowerCaseWords(1, 16).next())
+                .outcome(CoreGenerators.lowerCaseWords(1, 16).next())
+                .reason(CoreGenerators.lowerCaseWords(1, 16).next())
                 .instanceVersion(Generators.integers(1, 1_000).next())
                 .at(Instant.ofEpochSecond(Generators.longs(0, 4_000_000_000L).next()))
                 .build();
-    }
-
-    /** A lowercase word, which fits the outcome pattern of the schema. */
-    private static String lowerWord() {
-        return Generators.letterStrings(1, 16).next().toLowerCase(Locale.ROOT);
     }
 
     private static String text(PlanHistoryLine line) {

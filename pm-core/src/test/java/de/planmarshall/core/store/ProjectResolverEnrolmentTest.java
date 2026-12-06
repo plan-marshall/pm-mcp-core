@@ -20,7 +20,6 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Files;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
-import java.util.Locale;
 import java.util.TreeSet;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -56,7 +55,7 @@ class ProjectResolverEnrolmentTest extends ProjectResolverFixture {
 
     /** @return a lowercase name for an enrolment file that names no enrolled project */
     private static String fileName() {
-        return "file-" + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+        return "file-" + CoreGenerators.lowerCaseWords(3, 12).next();
     }
 
     @Test

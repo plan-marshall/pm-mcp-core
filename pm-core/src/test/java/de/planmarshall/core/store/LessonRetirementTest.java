@@ -27,7 +27,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Arrays;
-import java.util.Locale;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import org.easymock.CaptureType;
@@ -47,6 +46,7 @@ import de.planmarshall.core.store.LessonFrontMatter.Status;
 import de.planmarshall.core.store.LessonResolution.Found;
 import de.planmarshall.core.store.LessonResolution.Refusal;
 import de.planmarshall.core.store.LessonResolution.Unavailable;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The retirement of a lesson (Store Schemas § Lesson Record, Retirement; PM-WATCH-STORE-20): the closed verdict set with
@@ -75,7 +75,7 @@ class LessonRetirementTest {
 
     @BeforeEach
     void createStore() throws IOException {
-        project = Generators.letterStrings(4, 12).next().toLowerCase(Locale.ROOT);
+        project = CoreGenerators.lowerCaseWords(4, 12).next();
         plan = "plan-" + Generators.integers(1000, 9999).next();
         lessons = JournalScope.lessons(base, project);
         Files.createDirectories(lessons.pathBase());

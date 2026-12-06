@@ -14,15 +14,15 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The closed fact-kind enumeration (Store Schemas § Derived Facts Store, {@code kind}; PM-EXT-6). The completeness
@@ -68,7 +68,7 @@ class DerivedFactKindTest {
     @Test
     @DisplayName("a wire name that no kind has is refused")
     void unknownWireNameIsRefused() {
-        var unknown = "not_a_kind_" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+        var unknown = "not_a_kind_" + CoreGenerators.lowerCaseWords(3, 10).next();
 
         assertAll("An unknown wire name is refused",
                 () -> assertEquals(Optional.empty(), DerivedFactKind.fromWireName(unknown),

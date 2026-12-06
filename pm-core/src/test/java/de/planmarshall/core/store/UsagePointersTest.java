@@ -21,7 +21,6 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.math.BigDecimal;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.stream.Stream;
@@ -35,6 +34,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import de.planmarshall.core.profile.JsonDocument;
 import de.planmarshall.core.profile.JsonNode;
 import de.planmarshall.core.store.HarnessUsage.UnmeasuredReason;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The usage pointers of a client profile (PM-CLIENT-2): a recorded harness output lands in the metrics columns of the
@@ -77,12 +77,8 @@ class UsagePointersTest {
         return JsonDocument.parse(document.getBytes(UTF_8), "turn");
     }
 
-    private static String lowerName() {
-        return Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
-    }
-
     private static String pointer() {
-        return "/" + lowerName();
+        return "/" + CoreGenerators.lowerCaseWords(3, 12).next();
     }
 
     @Nested
@@ -132,7 +128,7 @@ class UsagePointersTest {
         @DisplayName("the cost stays recorded data, read from its own pointer")
         void cost() {
             // the prefix keeps the cost member apart from the "part" member of the document
-            var costPointer = "/cost-" + lowerName();
+            var costPointer = "/cost-" + CoreGenerators.lowerCaseWords(3, 12).next();
             var pointers = new UsagePointers(INPUT, OUTPUT, "/part/tokens/cache/read", "/part/tokens/cache/write",
                     "/part/tokens/reasoning", costPointer, TOOL_USES, null);
             var cost = BigDecimal.valueOf(Generators.integers(1, 99_999).next(), 4);
@@ -154,7 +150,7 @@ class UsagePointersTest {
         @Test
         @DisplayName("reads the identifier a line carries at its pointer")
         void readsTheIdentifier() {
-            var model = lowerName();
+            var model = CoreGenerators.lowerCaseWords(3, 12).next();
             var line = parse("{\"message\":{\"model\":\"" + model + "\"}}");
             var pointers = UsagePointers.builder().model("/message/model").build();
 
@@ -223,7 +219,8 @@ class UsagePointersTest {
         @Test
         @DisplayName("a pointer that does not resolve is unmeasured, not a zero")
         void unresolvedPointer() {
-            var pointers = new UsagePointers(INPUT, OUTPUT, "/part/tokens/cache/absent-" + lowerName(),
+            var pointers = new UsagePointers(INPUT, OUTPUT,
+                    "/part/tokens/cache/absent-" + CoreGenerators.lowerCaseWords(3, 12).next(),
                     UsagePointers.NOT_APPLICABLE, UsagePointers.NOT_APPLICABLE, null, TOOL_USES, null);
 
             var usage = pointers.read(parse(OPENCODE_TURN));
@@ -238,8 +235,8 @@ class UsagePointersTest {
         @DisplayName("a figure whose output is not an integer is unmeasured with the reason output_unparsed")
         void unparsedFigure() {
             var pointers = new UsagePointers(INPUT, OUTPUT, null, null, null, null, TOOL_USES, null);
-            var document = "{\"part\":{\"tokens\":{\"input\":\"" + lowerName() + "\",\"output\":"
-                    + Generators.integers(0, 1000).next() + "}},\"tool_uses\":1}";
+            var document = "{\"part\":{\"tokens\":{\"input\":\"" + CoreGenerators.lowerCaseWords(3, 12).next()
+                    + "\",\"output\":" + Generators.integers(0, 1000).next() + "}},\"tool_uses\":1}";
 
             var usage = pointers.read(parse(document));
 
@@ -260,7 +257,7 @@ class UsagePointersTest {
         void emptyTurn() {
             var pointers = new UsagePointers(INPUT, OUTPUT, null, null, null, null, null, null);
 
-            var usage = pointers.read(parse("{\"type\":\"" + lowerName() + "\"}"));
+            var usage = pointers.read(parse("{\"type\":\"" + CoreGenerators.lowerCaseWords(3, 12).next() + "\"}"));
 
             assertAll(
                     () -> assertEquals(Measurement.unmeasured(), usage.inputTokens(),

@@ -12,11 +12,11 @@ package de.planmarshall.core.store;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Files;
-import java.util.Locale;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.store.ProjectResolution.NotEnrolled;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * A path outside an enrolled project (PM-SEC-2, PM-ARCH-1): a repository no enrolment names, a plain directory outside
@@ -29,7 +29,7 @@ import de.planmarshall.core.store.ProjectResolution.NotEnrolled;
 class ProjectResolverUnenrolledTest extends ProjectResolverFixture {
 
     private static String name(String prefix) {
-        return prefix + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+        return prefix + CoreGenerators.lowerCaseWords(3, 12).next();
     }
 
     @Test

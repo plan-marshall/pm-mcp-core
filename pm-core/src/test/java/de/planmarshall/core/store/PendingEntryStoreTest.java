@@ -32,7 +32,6 @@ import java.time.ZoneOffset;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -57,6 +56,7 @@ import de.planmarshall.core.store.SourceManifest.Source;
 import de.planmarshall.core.store.SourceManifest.SourceFile;
 import de.planmarshall.core.store.SourceManifest.Trust;
 import de.planmarshall.core.store.TransactionJournal.Mode;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The pending entries {@code pending/<entry_id>/} of the workspace scope (PM-CLIENT-1, PM-IMPL-7): created with their
@@ -120,18 +120,14 @@ class PendingEntryStoreTest {
         var first = Generators.longs(0, Long.MAX_VALUE - 1).next();
         entryId = new EntryId("ent-%016x".formatted(first));
         otherId = new EntryId("ent-%016x".formatted(first + 1));
-        state = lowerName() + "." + lowerName();
-        nextState = state + "-" + lowerName();
+        state = CoreGenerators.lowerCaseWords(3, 12).next() + "." + CoreGenerators.lowerCaseWords(3, 12).next();
+        nextState = state + "-" + CoreGenerators.lowerCaseWords(3, 12).next();
         workspace = JournalScope.workspace(base, PROJECT);
         Files.createDirectories(workspace.journalFile().getParent());
         Files.createDirectories(workspace.resolve(PendingEntryStore.DIRECTORY));
         store = new PendingEntryStore(workspace);
         locks = new RecordingLockManager();
         audit = AuditSinkDoubles.capturing(newCapture(CaptureType.ALL));
-    }
-
-    private static String lowerName() {
-        return Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
     }
 
     private static String shortId() {
@@ -151,9 +147,10 @@ class PendingEntryStoreTest {
         var content = Generators.letterStrings(1, 20).next();
         var digest = Generators.strings("0123456789abcdef", 64, 64).next();
         // The counter keeps two sources of one manifest off one file path, as the manifest requires
-        return new Source("source_" + lowerName(), SourceManifest.Kind.DESCRIPTION, lowerName(),
-                "operator", Trust.TRUSTED,
-                List.of(new SourceFile(lowerName() + "-" + sourceFiles++ + ".md", content.length(), digest)),
+        return new Source("source_" + CoreGenerators.lowerCaseWords(3, 12).next(), SourceManifest.Kind.DESCRIPTION,
+                CoreGenerators.lowerCaseWords(3, 12).next(), "operator", Trust.TRUSTED,
+                List.of(new SourceFile(CoreGenerators.lowerCaseWords(3, 12).next() + "-" + sourceFiles++ + ".md",
+                        content.length(), digest)),
                 createdAt, null, null);
     }
 
@@ -466,7 +463,7 @@ class PendingEntryStoreTest {
         @Test
         @DisplayName("of another scope's transaction is refused")
         void otherScope() throws Exception {
-            var plan = JournalScope.plan(base, PROJECT, "plan-" + lowerName());
+            var plan = JournalScope.plan(base, PROJECT, "plan-" + CoreGenerators.lowerCaseWords(3, 12).next());
             Files.createDirectories(plan.journalFile().getParent());
             var entry = entry(entryId, state);
             try (var transaction = locks.openTransaction()) {
@@ -486,7 +483,7 @@ class PendingEntryStoreTest {
         @Test
         @DisplayName("belongs to the workspace scope only")
         void workspaceOnly() {
-            var plan = JournalScope.plan(base, PROJECT, "plan-" + lowerName());
+            var plan = JournalScope.plan(base, PROJECT, "plan-" + CoreGenerators.lowerCaseWords(3, 12).next());
 
             assertThrows(IllegalArgumentException.class, () -> new PendingEntryStore(plan),
                     "a plan scope should have no pending store");

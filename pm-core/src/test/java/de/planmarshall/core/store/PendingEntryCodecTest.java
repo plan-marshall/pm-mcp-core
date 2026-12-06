@@ -23,7 +23,6 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.OptionalInt;
 import java.util.stream.Collectors;
@@ -39,6 +38,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import de.planmarshall.core.store.PendingEntryRecord.Bootstrap;
 import de.planmarshall.core.store.PendingEntryRecord.Kind;
 import de.planmarshall.core.store.StoreRefusal.Outcome;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The pending entry record (PM-CLIENT-1, PM-IMPL-2): written in the order of its schema, read back equal, its raw
@@ -76,16 +76,12 @@ class PendingEntryCodecTest {
     @BeforeEach
     void generate() {
         entryId = "ent-%016x".formatted(Generators.longs(0, Long.MAX_VALUE).next());
-        requestedId = lowerName();
+        requestedId = CoreGenerators.lowerCaseWords(3, 20).next();
         hint = Generators.letterStrings(1, 20).next() + ' ' + Generators.letterStrings(1, 20).next();
-        epicId = "epic-" + lowerName();
+        epicId = "epic-" + CoreGenerators.lowerCaseWords(3, 20).next();
         // After the instants of the refusal table, so that its earlier update lies before the creation.
         createdAt = Instant.ofEpochSecond(Generators.longs(1_800_000_000L, 1_900_000_000L).next());
         updatedAt = createdAt.plusSeconds(Generators.longs(0, 100_000L).next());
-    }
-
-    private static String lowerName() {
-        return Generators.letterStrings(3, 20).next().toLowerCase(Locale.ROOT);
     }
 
     /** @return the members of a plan entry, each with its JSON value, in schema order */
@@ -226,7 +222,8 @@ class PendingEntryCodecTest {
             var entry = PendingEntryRecord.builder()
                     .entryId(new EntryId("ent-%08x".formatted(Generators.integers(0, Integer.MAX_VALUE).next())))
                     .kind(Kind.EPIC).createdAt(createdAt).updatedAt(updatedAt)
-                    .bootstrap(Bootstrap.builder().state(lowerName() + "." + lowerName()).callStack(List.of())
+                    .bootstrap(Bootstrap.builder().state(CoreGenerators.lowerCaseWords(3, 20).next() + "."
+                            + CoreGenerators.lowerCaseWords(3, 20).next()).callStack(List.of())
                             .facts("{}").options("{}").build())
                     .build();
 
@@ -327,12 +324,17 @@ class PendingEntryCodecTest {
         @DisplayName("a requested id over 64 and a hint over 4000 characters are refused")
         void lengths() {
             var longId = members();
-            longId.put("requested_id", quoted(lowerLetters(PendingEntryRecord.MAX_REQUESTED_ID + 1)));
+            longId.put("requested_id", quoted(CoreGenerators
+                    .lowerCaseWords(PendingEntryRecord.MAX_REQUESTED_ID + 1, PendingEntryRecord.MAX_REQUESTED_ID + 1)
+                    .next()));
             var longHint = members();
-            longHint.put("hint", quoted(lowerLetters(PendingEntryRecord.MAX_HINT + 1)));
+            longHint.put("hint", quoted(CoreGenerators
+                    .lowerCaseWords(PendingEntryRecord.MAX_HINT + 1, PendingEntryRecord.MAX_HINT + 1).next()));
             var limits = members();
-            limits.put("requested_id", quoted(lowerLetters(PendingEntryRecord.MAX_REQUESTED_ID)));
-            limits.put("hint", quoted(lowerLetters(PendingEntryRecord.MAX_HINT)));
+            limits.put("requested_id", quoted(CoreGenerators
+                    .lowerCaseWords(PendingEntryRecord.MAX_REQUESTED_ID, PendingEntryRecord.MAX_REQUESTED_ID).next()));
+            limits.put("hint", quoted(CoreGenerators
+                    .lowerCaseWords(PendingEntryRecord.MAX_HINT, PendingEntryRecord.MAX_HINT).next()));
 
             assertAll(
                     () -> assertRefused(Outcome.UNREADABLE, document(longId)),
@@ -340,10 +342,6 @@ class PendingEntryCodecTest {
                     () -> assertEquals(PendingEntryRecord.MAX_HINT,
                             PendingEntryCodec.read(FILE, document(limits)).hint().length(),
                             "a hint at the limit should be accepted"));
-        }
-
-        private static String lowerLetters(int length) {
-            return Generators.letterStrings(length, length).next().toLowerCase(Locale.ROOT);
         }
 
         @Test

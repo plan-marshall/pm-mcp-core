@@ -14,10 +14,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Files;
-import java.util.Locale;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -25,6 +23,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.store.ProjectResolution.NotEnrolled;
 import de.planmarshall.core.store.ProjectResolution.Worktree;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * A path in a linked worktree of the project (PM-SEC-2, PM-ARCH-1): a plan worktree, the shared epic worktree, an
@@ -38,7 +37,7 @@ import de.planmarshall.core.store.ProjectResolution.Worktree;
 class ProjectResolverWorktreeTest extends ProjectResolverFixture {
 
     private static String name(String prefix) {
-        return prefix + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+        return prefix + CoreGenerators.lowerCaseWords(3, 12).next();
     }
 
     @Test
