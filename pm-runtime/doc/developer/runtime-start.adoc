@@ -195,7 +195,8 @@ and the plan instance version in force. It also declares the two shared shapes t
 fills: `Awaited`, what the scope awaits (its kind `job`, `task`, `wait` or `lease`, the one id that kind gives an object
 to, the instant the wait began, the bound or the expected duration and the last observed change), and `CorrelationIds`,
 the four ids (`transaction_id`, `job_id`, `queue_task_id`, `generation_id`). Its `transaction_id` is the transaction of
-the scope's last transition; the `plan_stalled` and `plan_overdue` records carry their own id in that key, never the
+the scope's last transition; the `plan_stalled` and `plan_overdue` records carry their own id in that key when the
+caller issues one, never the
 hold's, and map the other three to the details of the same names. A stalled scope awaits nothing, so its hold
 carries no `Awaited`; and its status names none of the objects the ids identify — no job, task or generation it waits
 for, and no transaction of its last transition — so it carries no `CorrelationIds` either.

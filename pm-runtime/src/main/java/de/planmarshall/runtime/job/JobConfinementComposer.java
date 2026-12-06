@@ -41,7 +41,8 @@ import de.planmarshall.runtime.log.RuntimeLogMessages;
  * CLI; a probe composes its own set ({@link #forProbe}): the system temporary directory, the device nodes, the checkout
  * root of a script with its caches and, for a harness probe, its data directory and the profile's writable paths. A worker's write set follows its role class: a {@code writer} writes its plan worktree
  * and the project's {@value #PROJECT_TEMP} (only the latter without a plan worktree) and every {@code write_paths}
- * entry that does not contain the project root, a {@code read_only}, chat or {@code zero_tool} worker writes no path of the project and keeps only the
+ * entry that does not contain the project root — an entry inside the project root only where it lies inside that
+ * worktree or {@value #PROJECT_TEMP}, so an entry elsewhere in the checkout never widens a writer —, a {@code read_only}, chat or {@code zero_tool} worker writes no path of the project and keeps only the
  * {@code write_paths} entries that lie outside the project root and do not contain it (both directions by the
  * normalized and the real paths, so a link cannot smuggle the root in); every worker adds the system
  * temporary directory unless it equals or contains the project root (a project below {@code /tmp}, for example), the
@@ -173,7 +174,9 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
      * {@code ~/.plan-marshall/} for every kind. A job of every kind but a worker writes the project root and every
      * {@code write_paths} entry; a probe composes its own set ({@link #forProbe}) and is refused here. A worker's project writes follow its role class: a {@code writer} writes its plan worktree and
      * {@code <root>/}{@value #PROJECT_TEMP}, or only the latter without a plan worktree, and every
-     * {@code write_paths} entry that does not contain the project root; a {@code read_only} or {@code zero_tool} worker
+     * {@code write_paths} entry that does not contain the project root — an entry inside the project root only where
+     * it lies inside that worktree or {@value #PROJECT_TEMP}, so an entry elsewhere in the checkout never widens a
+     * writer —; a {@code read_only} or {@code zero_tool} worker
      * writes no path of the project and keeps only the {@code write_paths} entries outside the project root. Every kind
      * writes the system temporary directory, except a worker when that directory equals or contains the project root.
      *
@@ -422,6 +425,8 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
         }
         var write = new ArrayList<Path>();
         if (roleClass == RoleClass.WRITER) {
+            var allowedInside = new ArrayList<Path>();
+            var temp = projectRoot.resolve(PROJECT_TEMP);
             if (planWorktree != null) {
                 var worktree = planWorktree.toAbsolutePath().normalize();
                 if (worktree.equals(projectRoot) || !worktree.startsWith(projectRoot)) {
@@ -430,9 +435,15 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
                                     + planWorktree);
                 }
                 write.add(worktree);
+                allowedInside.add(worktree);
             }
-            write.add(projectRoot.resolve(PROJECT_TEMP));
-            writePaths.stream().filter(path -> !contains(path, projectRoot)).forEach(write::add);
+            write.add(temp);
+            allowedInside.add(temp);
+            writePaths.stream()
+                    .filter(path -> !contains(path, projectRoot))
+                    .filter(path -> !contains(projectRoot, path)
+                            || allowedInside.stream().anyMatch(root -> contains(root, path)))
+                    .forEach(write::add);
         } else {
             writePaths.stream()
                     .filter(path -> !contains(projectRoot, path) && !contains(path, projectRoot))
