@@ -1,11 +1,11 @@
 {
-  "id": "PLAN-V2-269",
-  "slug": "profile-verification-remainder",
+  "id": "PLAN-V2-270",
+  "slug": "profile-verification-successor",
   "workstream": "WS-04",
-  "status": "running",
+  "status": "staged",
   "lane": "runbook",
   "plan_marshall_plan_id": "",
   "pr": "",
   "landing": "",
-  "seq": 257
+  "seq": 258
 }
