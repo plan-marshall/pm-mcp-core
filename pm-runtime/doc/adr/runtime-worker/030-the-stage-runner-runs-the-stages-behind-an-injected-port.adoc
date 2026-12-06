@@ -26,9 +26,8 @@ runtime's record, stores and budgets, none of which an evaluator needs.
 `StageRunner` runs the selected stages behind the injected `StageWorkers` port: `StageWorkers.start(StageTask)` returns
 a `StageJob` whose `await()` answers the closed `StageJobOutcome`, whose `output()` answers the untrusted text, whose
 `facts()` answers the facts the runtime measured and whose `cancel()` asks the runtime to end it. The production probe
-adapter verifies a probe against its candidate record and starts it through `SubprocessJobRunner.startProbe`; the
-production worker adapter (`StageWorkerJobs`, ADR runtime-worker/032) starts the worker the assembly composed through
-the supervisor. The runner itself starts no program and opens no connection.
+adapter verifies a probe against its candidate record and starts it through `SubprocessJobRunner.startProbe`. The runner
+itself starts no program and opens no connection.
 
 The runner owns the run's order, prerequisites and observation. It executes the table's order with every prerequisite
 ahead of its dependant, because the table lists `detection` before the `launch` it needs, and a stage whose prerequisite
@@ -63,10 +62,9 @@ that runs without an evaluator is an error rather than a silent pass.
 The production probe adapter lives in `runtime.job` (`SubprocessProbes`) rather than in `runtime.verify`, because it
 reads the job runtime's own digest and record store, which that package keeps package-private; `runtime.verify` keeps the
 port and the stage orchestration only. It is a new file the plan's Expected Surface did not name, so the landing reports
-it as surface drift (R19). It starts probe jobs only. The worker adapter the four process stages need is
-`StageWorkerJobs` (ADR runtime-worker/032), which starts the launch the assembly composed through the supervisor, holds
-the `launch` stage's worker and ends it with the supervisor's `SIGTERM`; its relay measurement and the assembly's wiring
-of the composition and of the profile's stream mapping stay owed.
+it as surface drift (R19). It starts probe jobs only; the worker adapter the four process stages need is owed, and a
+worker task on this adapter starts nothing and answers `FAILED`. Every verdict reads the facts the runtime measured
+(`StageFacts`, ADR runtime-worker/032), so an owed measure fails its stage instead of passing on the model's block.
 
 == Source
 

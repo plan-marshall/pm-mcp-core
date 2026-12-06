@@ -320,12 +320,15 @@ class StandardStagesTest {
     @Test
     @DisplayName("a profile whose declaration escapes the vocabulary is refused before a stage runs")
     void refusesProfileOutsideTheVocabulary() {
+        var unknownKind = Set.of("bogus");
+        var text = Set.of("text");
+
         assertAll(
                 () -> assertThrows(ProfileRefusal.class,
-                        () -> harnessWith(Set.of("bogus"), "2.1.0"),
+                        () -> harnessWith(unknownKind, "2.1.0"),
                         "An activity kind outside the vocabulary is refused"),
                 () -> assertThrows(ProfileRefusal.class,
-                        () -> harnessWith(Set.of("text"), "not-a-range"),
+                        () -> harnessWith(text, "not-a-range"),
                         "A required version that is no range is refused"));
     }
 
@@ -349,10 +352,6 @@ class StandardStagesTest {
 
     private StageEvaluation evaluate(StageHarness harness, String stage, String output) {
         return evaluate(harness, stage, output, StageJobOutcome.SUCCEEDED, null, null, StageFacts.unmeasured());
-    }
-
-    private StageEvaluation evaluate(StageHarness harness, String stage, String output, StageJobOutcome outcome) {
-        return evaluate(harness, stage, output, outcome, null, null, StageFacts.unmeasured());
     }
 
     private StageEvaluation evaluate(StageHarness harness, String stage, String output, StageJobOutcome outcome,

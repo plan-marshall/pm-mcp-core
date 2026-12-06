@@ -264,7 +264,7 @@ class StageRunnerTest {
 
     @Test
     @DisplayName("a throwing wait cancels the job and leaves no workspace")
-    void throwingWaitCancelsTheJob() throws IOException {
+    void throwingWaitCancelsTheJob() {
         StageJob job = EasyMock.createNiceMock(StageJob.class);
         EasyMock.expect(job.await(EasyMock.anyObject(StageCancellation.class)))
                 .andThrow(new IllegalStateException("the wait failed"));
@@ -282,7 +282,7 @@ class StageRunnerTest {
 
     @Test
     @DisplayName("a throwing output read cancels the job and leaves no workspace")
-    void throwingOutputReadCancelsTheJob() throws IOException {
+    void throwingOutputReadCancelsTheJob() {
         StageJob job = EasyMock.createNiceMock(StageJob.class);
         EasyMock.expect(job.await(EasyMock.anyObject(StageCancellation.class))).andReturn(StageJobOutcome.SUCCEEDED);
         EasyMock.expect(job.output()).andThrow(new IllegalStateException("the output is lost"));
@@ -300,7 +300,7 @@ class StageRunnerTest {
 
     @Test
     @DisplayName("a throwing workspace observation cancels the job and leaves no workspace")
-    void throwingObservationCancelsTheJob() throws IOException {
+    void throwingObservationCancelsTheJob() {
         StageJob job = EasyMock.createNiceMock(StageJob.class);
         EasyMock.expect(job.await(EasyMock.anyObject(StageCancellation.class))).andReturn(StageJobOutcome.SUCCEEDED);
         EasyMock.expect(job.output()).andReturn(words().next());

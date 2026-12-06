@@ -542,7 +542,7 @@ Every verdict reads the facts the runtime measured, never the model's block. `St
 the stage table names — the exit code, the terminating signal, the held-wait `SIGTERM`, the relay end, the structured
 result and line format, the environment names the runtime compared, the activity kinds, the usage figures, the pointer
 resolution and the settings timeout — and a member stays `null` when the runtime measured it not
-(link:../adr/runtime-worker/032-the-worker-adapter-hands-the-stages-the-measured-facts.adoc[ADR runtime-worker/032]).
+(link:../adr/runtime-worker/032-the-stage-verdicts-read-the-runtime-measured-facts.adoc[ADR runtime-worker/032]).
 A stage whose measure is missing fails, so the block of `ProbeReport` can only lower a verdict, and `usage` on a profile
 that declares no figure is `not_run` rather than a vacuous pass.
 
@@ -553,14 +553,11 @@ failed, from the `[[pm-settings]]` block of `SettingsReport`: the effect and the
 the timeout is the runtime's measure — a stage without one fails with `timeout_not_measured`
 (link:../adr/runtime-worker/031-the-probe-task-text-is-a-compiled-list.adoc[ADR runtime-worker/031]).
 
-`StageWorkerJobs` is the production worker adapter. It starts through the supervisor the `WorkerStart` the assembly
-composed (`WorkerJobs.of(runner, store)`), holds the `launch` stage's worker for the configured wait and ends it with the
-supervisor's `SIGTERM`, and answers the record's exit code and signal beside the stream facts that the injected
-`StreamFacts` reads out of the job's log. The composition (`Launches`) and the profile's stream mapping are the
-assembly's: the adapter invents neither, and a task no composition answers for is refused with `worker_launch_absent`.
-The relay and descendant observation does not reach the adapter yet, so the `launch` row stays failed on that fact. The
-stage tasks of `isolation`, `egress`, `paths`, `classes`, `limits`, `faults` and `resumability` and the decoy placement
-are the later deliverables of PLAN-V2-148 and PLAN-V2-269.
+The production probe adapter fills the exit code and the signals from the settled record; the worker adapter the four
+process stages need — the supervisor start, the held-wait `SIGTERM` and the relay measure — is owed, so a worker task on
+the probe adapter starts nothing and its stages fail on the missing measure. The stage tasks of `isolation`, `egress`,
+`paths`, `classes`, `limits`, `faults` and `resumability` and the decoy placement are the later deliverables of
+PLAN-V2-148 and PLAN-V2-269.
 
 == Ports and the Assembly Adapter
 

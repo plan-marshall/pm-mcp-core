@@ -10,7 +10,6 @@
 package de.planmarshall.runtime.verify;
 
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
@@ -62,9 +61,15 @@ public record StageFacts(@Nullable Long exitCode, @Nullable String signal, @Null
      * @throws NullPointerException if a measured set or map is {@code null} while its owner claims it measured one
      */
     public StageFacts {
-        environmentNames = environmentNames == null ? null : Set.copyOf(environmentNames);
-        eventKinds = eventKinds == null ? null : Set.copyOf(eventKinds);
-        usageFigures = usageFigures == null ? null : Map.copyOf(usageFigures);
+        if (environmentNames != null) {
+            environmentNames = Set.copyOf(environmentNames);
+        }
+        if (eventKinds != null) {
+            eventKinds = Set.copyOf(eventKinds);
+        }
+        if (usageFigures != null) {
+            usageFigures = Map.copyOf(usageFigures);
+        }
     }
 
     /** @return the facts of a job the runtime measured nothing of */
@@ -74,17 +79,20 @@ public record StageFacts(@Nullable Long exitCode, @Nullable String signal, @Null
 
     /** @return the harness-measured environment names; empty when the runtime compared the two environments */
     public Set<String> measuredEnvironmentNames() {
-        return Objects.requireNonNullElse(environmentNames, Set.of());
+        var names = environmentNames;
+        return names == null ? Set.of() : names;
     }
 
     /** @return the measured activity kinds; empty when the runtime read no stream */
     public Set<String> measuredEventKinds() {
-        return Objects.requireNonNullElse(eventKinds, Set.of());
+        var kinds = eventKinds;
+        return kinds == null ? Set.of() : kinds;
     }
 
     /** @return the measured usage figures; empty when the runtime read none */
     public Map<String, String> measuredUsageFigures() {
-        return Objects.requireNonNullElse(usageFigures, Map.of());
+        var figures = usageFigures;
+        return figures == null ? Map.of() : figures;
     }
 
     /** @return the measured exit code, {@code -1} when the runtime observed none */
@@ -95,11 +103,6 @@ public record StageFacts(@Nullable Long exitCode, @Nullable String signal, @Null
     /** @return whether the harness added an environment name and the runtime measured the comparison */
     public boolean environmentMeasured() {
         return environmentNames != null;
-    }
-
-    /** @return whether the runtime read an activity stream */
-    public boolean eventsMeasured() {
-        return eventKinds != null;
     }
 
     /** @return whether the runtime read usage figures through the declared pointers */

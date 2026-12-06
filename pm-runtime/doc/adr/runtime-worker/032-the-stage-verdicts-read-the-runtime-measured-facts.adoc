@@ -1,4 +1,4 @@
-= 032 — The worker adapter hands the stages the facts the runtime measured
+= 032 — The stage verdicts read the facts the runtime measured
 :revdate: 2026-12-06
 :revnumber: 1
 
@@ -38,12 +38,9 @@ measured the timeout, with the code `timeout_not_measured` otherwise. The block 
 never raise one: a report the harness did not print in the asked shape fails `launch`, and a `usage` stage a profile
 declares no figure for is `not_run`, never a vacuous pass.
 
-The production adapter is `StageWorkerJobs`. It starts the worker the caller composed through the supervisor
-(`WorkerJobs.of(runner, store)` wraps `SubprocessJobRunner.startWorker`), binds the worker to the run's `ProbeWorkspace`
-— the runner rewrites a worker task's working directory to the workspace root before the port starts it — and answers
-for the `launch` stage a held wait that ends the worker with the supervisor's `SIGTERM`. The launch composition is the
-assembly's, and the stream facts (events, usage, pointers, the settings timeout) are the profile's own mapping: both are
-injected (`Launches`, `StreamFacts`), so the adapter never invents a fact and is testable without a real harness.
+The production adapters fill `StageFacts`. `SubprocessProbes` answers the exit code and the terminating signal from the
+settled probe record; the worker adapter the four process stages need is still owed, so a worker task on the probe
+adapter starts nothing and its stages fail on the missing measure rather than reading the block.
 
 == Alternatives Considered
 
@@ -52,26 +49,27 @@ injected (`Launches`, `StreamFacts`), so the adapter never invents a fact and is
   observed.
 * Removing the block entirely. The effect of an inline setting and the control's default are what only the worker can
   report; without them the settings row has nothing to compare.
-* Composing the worker launch inside the adapter. The composition needs the project's enrolment, the loaded profile and
-  the role, which live in the assembly; an adapter that composed them would own half of `plan-marshall-mcp`.
+* Building the worker adapter in this deliverable. Its launch composition needs the project's enrolment, the loaded
+  profile and the role, which live in the assembly, and its stream facts are the profile's own mapping; an adapter that
+  composed them would own half of `plan-marshall-mcp`. PLAN-V2-269 Deliverable 2 delivered the fact model and the verdict
+  separation, not the adapter.
 
 == Consequences
 
-A fact no source measured makes its stage fail. That is the intended direction: an unmeasured fact is not a pass, and
-the report says which measure is missing rather than inventing one.
+A fact no source measured makes its stage fail. That is the intended direction: an unmeasured fact is not a pass, and the
+report says which measure is missing rather than inventing one.
 
-This plan measures the exit code, the terminating signal, the held-wait `SIGTERM`, and the stream facts its injected
-reader provides. It does **not** yet measure the relay and its descendants, so the `launch` row stays failed on that
-fact until the supervisor's descendant observation reaches the adapter; the landing lists that as owed, not as done.
-The production wiring of `Launches` and `StreamFacts` is likewise the assembly's: `plan-marshall-mcp` composes the
-verification worker's launch and the profile's stream mapping, and a live run on a real harness stays owed on an
-operator host.
+The four process rows now fail on a scripted harness until the runtime's own measurements reach them; the matched-control
+tests pin exactly that (`StandardStagesTest.launchReadsTheReport`, `detectionReadsTheSignals`, `eventsReadsTheKinds`,
+`usageReadsTheFigures`). The `settings` row keeps the effect and the control from the worker's block and requires the
+runtime's timeout beside them.
 
-No Done-when of this plan claims a real harness was verified.
+Owed, and named in the landing rather than claimed as done: the worker adapter (supervisor start, the held-wait
+`SIGTERM`, the relay and descendant measure) and the assembly's wiring of the launch composition and the profile's
+stream mapping. No Done-when of this plan claims a real harness was verified.
 
-The classes `StageFacts`, `WorkerJobs` and `StageWorkerJobs` are new files the plan's Expected Surface did not name; the
-landing reports them as surface drift (R19). `LaunchEvaluation` is unchanged; `SettingsEvaluation` gains the measured
-timeout and its `timeout_not_measured` code.
+`SettingsEvaluation` gains the measured timeout and its `timeout_not_measured` code; `StageFacts` is a new class the
+plan's Expected Surface did not name, and the landing reports it as surface drift (R19).
 
 == Source
 
