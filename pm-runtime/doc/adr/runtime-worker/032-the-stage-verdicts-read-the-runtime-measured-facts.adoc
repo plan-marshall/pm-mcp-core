@@ -1,0 +1,77 @@
+= 032 — The stage verdicts read the facts the runtime measured
+:revdate: 2026-12-06
+:revnumber: 1
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-06
+
+== Context
+
+PLAN-V2-148 shipped the stage runner, the five process stages and the settings stage against a scripted fixture
+harness, and its landing record names two majors of the observation model. The first is a crash (fixed by PLAN-V2-269
+Deliverable 1). The second is that five rows of the stage table — `launch`, `detection`, `events`, `usage` and
+`settings` — could read `met` from the model's own `[[pm-probe]]` block alone, because no worker adapter existed and the
+runtime measured none of those facts. A block is model output: untrusted, and able to state a fact the runtime never
+observed.
+
+The stage table (Harness Profiles § Profile Verification) says what each row measures: the exit code and the terminating
+signal, the `SIGTERM` sent in a held wait, the relay and descendants left behind, the environment names the harness adds,
+the activity kinds and usage figures of its own stream, and the timeout the settings key bounds. None of these is
+something a model can know about itself.
+
+== Decision
+
+`StageObservation` carries a `StageFacts` beside the job's output, and `StageJob` answers it. `StageFacts` has one member
+per measured fact and leaves a member `null` when the runtime did not measure it: exit code, terminating signal, the
+held-wait `SIGTERM` end, the relay end, the structured result and every-line format the runtime read, the environment
+names it compared, the activity kinds and usage figures it read, the pointer resolution, and the settings timeout.
+
+Every verdict of the five rows reads the measured facts, never the block: a stage whose runtime measured no fact fails,
+whatever its block prints. The block keeps only what a worker alone can say — the effect a setting had, the control's
+default — and even there the runtime's measure is required beside it: the settings stage passes only when the runtime
+measured the timeout, with the code `timeout_not_measured` otherwise. The block can therefore only lower a verdict,
+never raise one: a report the harness did not print in the asked shape fails `launch`, and a `usage` stage a profile
+declares no figure for is `not_run`, never a vacuous pass.
+
+The production adapters fill `StageFacts`. `SubprocessProbes` answers the exit code and the terminating signal from the
+settled probe record; the worker adapter the four process stages need is still owed, so a worker task on the probe
+adapter starts nothing and its stages fail on the missing measure rather than reading the block.
+
+== Alternatives Considered
+
+* Keeping the block as the only source and calling the rows' `met` a provisional measurement. It is what the landing
+  record names as the major: a model that prints `exit=0 sigterm=exited relay=none` passes a stage the runtime never
+  observed.
+* Removing the block entirely. The effect of an inline setting and the control's default are what only the worker can
+  report; without them the settings row has nothing to compare.
+* Building the worker adapter in this deliverable. Its launch composition needs the project's enrolment, the loaded
+  profile and the role, which live in the assembly, and its stream facts are the profile's own mapping; an adapter that
+  composed them would own half of `plan-marshall-mcp`. PLAN-V2-269 Deliverable 2 delivered the fact model and the verdict
+  separation, not the adapter.
+
+== Consequences
+
+A fact no source measured makes its stage fail. That is the intended direction: an unmeasured fact is not a pass, and the
+report says which measure is missing rather than inventing one.
+
+The four process rows now fail on a scripted harness until the runtime's own measurements reach them; the matched-control
+tests pin exactly that (`StandardStagesTest.launchReadsTheReport`, `detectionReadsTheSignals`, `eventsReadsTheKinds`,
+`usageReadsTheFigures`). The `settings` row keeps the effect and the control from the worker's block and requires the
+runtime's timeout beside them.
+
+Owed, and named in the landing rather than claimed as done: the worker adapter (supervisor start, the held-wait
+`SIGTERM`, the relay and descendant measure) and the assembly's wiring of the launch composition and the profile's
+stream mapping. No Done-when of this plan claims a real harness was verified.
+
+`SettingsEvaluation` gains the measured timeout and its `timeout_not_measured` code; `StageFacts` is a new class the
+plan's Expected Surface did not name, and the landing reports it as surface drift (R19).
+
+== Source
+
+PLAN-V2-269 Deliverable 2; the landing record of PLAN-V2-148 (L3-2, L2-1, L2-2, L3-3); Harness Profiles § Profile
+Verification (the stage table), § Inline Settings; PM-WATCH-CLIENT-17; ADR runtime-worker/030, /031.

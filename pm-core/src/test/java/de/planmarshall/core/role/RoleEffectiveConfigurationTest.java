@@ -21,12 +21,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The effective configuration of a role (PM-WORK-1, Role Assignment): the harness, model and effort taken from the shipped
@@ -215,7 +216,7 @@ class RoleEffectiveConfigurationTest {
     @Test
     @DisplayName("an absent role is undefined without a validation reason")
     void absentRoleIsUndefined() {
-        var absent = "p" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+        var absent = "p" + CoreGenerators.lowerCaseWords(3, 10).next();
         var resolution = new RoleCatalog(RoleFixtures.shippedValid(), RoleFixtures.environment())
                 .resolve(absent, RoleAssignment.none());
 
@@ -297,7 +298,7 @@ class RoleEffectiveConfigurationTest {
         return RoleFixtures.valid()
                 .set("/name", RoleCatalog.STEWARD)
                 .set("/description", Generators.letterStrings(10, 60).next())
-                .set("/harness", "o" + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT))
+                .set("/harness", "o" + CoreGenerators.lowerCaseWords(3, 12).next())
                 .set("/model", "o" + Generators.letterStrings(3, 12).next())
                 .set("/skills", List.of("skill://pm/role/steward/SKILL.md"))
                 .bytes();

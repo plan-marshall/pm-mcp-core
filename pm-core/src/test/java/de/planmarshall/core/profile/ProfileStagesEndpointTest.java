@@ -30,9 +30,13 @@ import org.junit.jupiter.api.Test;
 @DisplayName("Endpoint verification stages")
 class ProfileStagesEndpointTest {
 
+    // static: only its presence is validated on the identity, its value is never compared
     private static final String EXECUTABLE = "/usr/local/bin/" + Generators.letterStrings(3, 10).next();
+    // static: an arbitrary version carried into the identity, never compared
     private static final String VERSION = Generators.integers(1, 9).next() + ".0.0";
+    // static: the identity's models list and its weights map use it, so the record is consistent by construction
     private static final String MODEL = Generators.letterStrings(3, 10).next();
+    // static: an arbitrary 40-hex weight carried with MODEL, never compared
     private static final String WEIGHTS = "%040x".formatted(Generators.longs().next());
 
     private static ProfileStages.EndpointIdentity identity(boolean passed) {

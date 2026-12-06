@@ -69,17 +69,27 @@ public final class SettingsStage {
     }
 
     private static StageEvaluation evaluate(List<String> keys, StageObservation observation, SettingsReport report) {
+        var timeoutMillis = observation.facts().settingsTimeoutMillis();
         if (observation.outcome() == StageJobOutcome.SUCCEEDED && report.present()) {
             for (var key : keys) {
                 var reading = report.readings().get(key);
-                if (reading == null || !reading.effectObserved() || !reading.controlShowsDefault()) {
+                if (reading == null || !reading.effectObserved() || !reading.controlShowsDefault()
+                        || (reading.timeoutMillis() != null && timeoutMillis == null)) {
                     return new SettingsEvaluation(key, reading != null && reading.effectObserved(),
-                            reading != null && reading.controlShowsDefault());
+                            reading != null && reading.controlShowsDefault(),
+                            reading != null && reading.timeoutMillis() != null, timeoutMillis);
                 }
             }
         }
         var complete = observation.outcome() == StageJobOutcome.SUCCEEDED && report.readable()
                 && keys.stream().allMatch(key -> report.readings().containsKey(key));
-        return new SettingsEvaluation(keys.getFirst(), complete, complete);
+        return new SettingsEvaluation(keys.getFirst(), complete, complete,
+                keys.stream().anyMatch(key -> declaredTimeout(report, key)), timeoutMillis);
+    }
+
+    /** @return whether the worker's block declares a timeout for the key, which the runtime must then have measured */
+    private static boolean declaredTimeout(SettingsReport report, String key) {
+        var reading = report.readings().get(key);
+        return reading != null && reading.timeoutMillis() != null;
     }
 }

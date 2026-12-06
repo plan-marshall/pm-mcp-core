@@ -1,0 +1,81 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.runtime.verify;
+
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.Map;
+import java.util.Set;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/**
+ * The facts the runtime measured of one stage job (PM-CLIENT-5, Harness Profiles § Profile Verification; ADR
+ * runtime-worker/032): the answered absence of an unmeasured fact and the values of a measured one.
+ * <p>
+ * Contract literals that stay: the fact defaults ({@code -1} for an unmeasured exit code) and the usage placeholders.
+ * The measured values are the reader's own.
+ */
+@DisplayName("The measured stage facts")
+class StageFactsTest {
+
+    @Test
+    @DisplayName("the unmeasured facts answer an absence at every member")
+    void unmeasuredAnswersAbsence() {
+        var facts = StageFacts.unmeasured();
+
+        assertAll(
+                () -> assertNull(facts.exitCode(), "No exit code was measured"),
+                () -> assertNull(facts.signal(), "No signal was measured"),
+                () -> assertNull(facts.sigtermExitedInHeldWait(), "No held wait was measured"),
+                () -> assertNull(facts.relayLeft(), "No relay end was measured"),
+                () -> assertFalse(facts.resultParsed(), "No structured result was read"),
+                () -> assertNull(facts.everyLineDeclaredFormat(), "No line format was read"),
+                () -> assertEquals(-1, facts.measuredExitCode(), "An unmeasured exit code is -1"),
+                () -> assertEquals(Set.of(), facts.measuredEnvironmentNames(), "No name was measured"),
+                () -> assertEquals(Set.of(), facts.measuredEventKinds(), "No kind was measured"),
+                () -> assertEquals(Map.of(), facts.measuredUsageFigures(), "No figure was measured"),
+                () -> assertFalse(facts.environmentMeasured(), "The environment was not compared"),
+                () -> assertFalse(facts.usageMeasured(), "No usage figure was measured"),
+                () -> assertFalse(facts.settingsTimeoutMeasured(), "No timeout was measured"));
+    }
+
+    @Test
+    @DisplayName("the measured facts answer their values")
+    void measuredAnswersTheValues() {
+        var facts = StageFacts.builder()
+                .exitCode(0L)
+                .signal("SIGTERM")
+                .sigtermExitedInHeldWait(true)
+                .relayLeft(false)
+                .resultParsed(true)
+                .everyLineDeclaredFormat(true)
+                .environmentNames(Set.of("PM_TEST_SIGNAL"))
+                .eventKinds(Set.of("text"))
+                .usageFigures(Map.of("input_tokens", "12"))
+                .pointerResolved(true)
+                .settingsTimeoutMillis(120L)
+                .build();
+
+        assertAll(
+                () -> assertEquals(0, facts.measuredExitCode(), "The measured exit code is read"),
+                () -> assertEquals("SIGTERM", facts.signal(), "The measured signal is read"),
+                () -> assertEquals(Set.of("PM_TEST_SIGNAL"), facts.measuredEnvironmentNames(), "The measured names are read"),
+                () -> assertEquals(Set.of("text"), facts.measuredEventKinds(), "The measured kinds are read"),
+                () -> assertEquals(Map.of("input_tokens", "12"), facts.measuredUsageFigures(), "The figures are read"),
+                () -> assertTrue(facts.environmentMeasured(), "The environment was compared"),
+                () -> assertTrue(facts.usageMeasured(), "The measured usage is read"),
+                () -> assertTrue(facts.settingsTimeoutMeasured(), "The timeout was measured"));
+    }
+}

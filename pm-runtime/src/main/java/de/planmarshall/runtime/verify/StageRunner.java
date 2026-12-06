@@ -108,7 +108,8 @@ public final class StageRunner {
             return VerificationStages.NOT_RUN;
         }
         var task = request.tasks().get(stage);
-        if (task == null || !request.consent().granted(task.consent())) {
+        var evaluator = request.evaluators().get(stage);
+        if (task == null || evaluator == null || !request.consent().granted(task.consent())) {
             return VerificationStages.NOT_RUN;
         }
         var observation = observe(stage, task, request, workspace);
@@ -116,7 +117,7 @@ public final class StageRunner {
             return VerificationStages.NOT_RUN;
         }
         state.observations().put(stage, observation.get());
-        var evaluation = request.evaluators().get(stage).evaluate(observation.get());
+        var evaluation = evaluator.evaluate(observation.get());
         if (!evaluation.stage().equals(stage)) {
             throw new IllegalStateException("The evaluator of " + stage + " answered for " + evaluation.stage());
         }
@@ -135,24 +136,50 @@ public final class StageRunner {
         }
         StageJob job;
         try {
-            job = request.workers().start(task);
+            job = request.workers().start(bound(task, workspace));
         } catch (IOException e) {
             throw new UncheckedIOException("The job of the stage " + stage + " could not be started", e);
         }
-        var outcome = job.await(request.cancellation());
-        if (request.cancellation().cancelled()) {
-            job.cancel();
-            return Optional.empty();
+        var settled = false;
+        try {
+            var outcome = job.await(request.cancellation());
+            if (request.cancellation().cancelled()) {
+                return Optional.empty();
+            }
+            var output = job.output();
+            var observation = Optional.of(StageObservation.builder()
+                    .stage(stage)
+                    .outcome(outcome)
+                    .output(output)
+                    .exitCode(job.exitCode())
+                    .signal(job.signal())
+                    .workspace(workspace.observe(output))
+                    .facts(job.facts())
+                    .build());
+            settled = true;
+            return observation;
+        } finally {
+            // A job whose wait, output or observation throws, and a run cancelled while it waited, leaves no job
+            // running behind the runner: the started job is cancelled before the failure or the cancel leaves observe.
+            if (!settled) {
+                job.cancel();
+            }
         }
-        var output = job.output();
-        return Optional.of(StageObservation.builder()
-                .stage(stage)
-                .outcome(outcome)
-                .output(output)
-                .exitCode(job.exitCode())
-                .signal(job.signal())
-                .workspace(workspace.observe(output))
-                .build());
+    }
+
+    /**
+     * A worker task runs in the run's probe workspace, which is the worker's project root: the runner binds it there
+     * before the port starts it, so the adapter never composes a working directory of its own. A probe runs in its own
+     * job-private directory and keeps the task's directory.
+     *
+     * @param task      the stage's task
+     * @param workspace the run's probe workspace
+     * @return the task as the port starts it
+     */
+    private static StageTask bound(StageTask task, ProbeWorkspace workspace) {
+        return task.probe() ? task
+                : new StageTask(task.stage(), task.consent(), task.probeKind(), task.argv(),
+                        workspace.root().toAbsolutePath(), task.input());
     }
 
     /**

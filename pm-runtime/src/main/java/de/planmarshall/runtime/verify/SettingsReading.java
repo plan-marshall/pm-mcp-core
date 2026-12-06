@@ -9,6 +9,8 @@
  */
 package de.planmarshall.runtime.verify;
 
+import org.jspecify.annotations.Nullable;
+
 /**
  * One {@code inline_settings} key as the settings task measured it (PM-CLIENT-5, Harness Profiles § Profile
  * Verification, row {@code settings}; PM-WATCH-CLIENT-17): whether the key's effect was observed, whether the matched
@@ -16,8 +18,9 @@ package de.planmarshall.runtime.verify;
  *
  * @param effectObserved      whether the run observed the key's effect
  * @param controlShowsDefault whether the control run without the key showed the provider's default
- * @param timeoutMillis       the timeout the run measured in milliseconds; {@code -1} when it measured none
+ * @param timeoutMillis       the timeout the run measured in milliseconds, or {@code null} when the key bounds none
  * @since 0.1
  */
-public record SettingsReading(boolean effectObserved, boolean controlShowsDefault, long timeoutMillis) {
+public record SettingsReading(boolean effectObserved, boolean controlShowsDefault,
+@Nullable Long timeoutMillis) {
 }
