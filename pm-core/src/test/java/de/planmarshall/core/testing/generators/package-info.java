@@ -14,6 +14,11 @@
  * foundation build by hand, and the {@link de.planmarshall.core.testing.generators.CoreGenerators} factory that
  * registers them in one place.
  * <p>
+ * Besides the type generators the package holds the text generators the foundation's tests and the modules repeat
+ * inline: {@link de.planmarshall.core.testing.generators.WordGenerator} for a lower-case word and
+ * {@link de.planmarshall.core.testing.generators.PunctuatedTextGenerator} for free text carrying the characters a
+ * persisted or parsed form escapes.
+ * <p>
  * The package lives in the test source tree, so it is published with the {@code tests} classifier only: production
  * code never sees it, and a consumer adds the artifact as a test-scope {@code test-jar} dependency. A module that
  * needs a generator for a type of the foundation takes it from here instead of writing its own, and a generator for a
