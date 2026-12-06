@@ -506,7 +506,7 @@ class BuildOutputParserTest {
                 .budgetKey(budgetKey).budgetSeconds(Generators.integers(10, 3600).next())
                 .budgetDerivation(new BudgetDerivation(BudgetDerivation.Kind.FLOOR_DEFAULT, null))
                 .argvDigest(RuntimeGenerators.sha256Digests().next()).status(Status.RUNNING)
-                .confinement(Confinement.CONFINED)
+                .confinement(Confinement.CONFINED).landlockAbi(Generators.integers(3, 6).next())
                 .createdAt(Instant.ofEpochSecond(Generators.longs(0, 4_000_000_000L).next()))
                 .clampedValues(List.of()).build();
     }
