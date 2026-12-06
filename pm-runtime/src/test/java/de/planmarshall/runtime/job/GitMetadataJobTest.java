@@ -154,6 +154,21 @@ class GitMetadataJobTest {
     }
 
     @Test
+    @DisplayName("a project the composition sends no read-only path for records unenforced")
+    void projectWithoutReadOnlyPathRecordsUnenforced() throws Exception {
+        var administration = fixture.base.resolve("git-administration");
+        Files.move(fixture.root.resolve(".git"), administration);
+        Files.createSymbolicLink(fixture.root.resolve(".git"), administration);
+        fixture.enrol();
+        FakePmExec.install(home, FakePmExec.Mode.REPORT_GIT_METADATA);
+
+        var settled = settleWorker();
+
+        assertEquals(GitMetadata.UNENFORCED, settled.gitMetadata(),
+                "no composed path means the report cannot claim enforcement");
+    }
+
+    @Test
     @DisplayName("the recorded git metadata depends on the report and the read-only path")
     void theRecordedValueNeedsBothTheReportAndThePath() {
         assertAll("only a reported value above a sent path is enforced",

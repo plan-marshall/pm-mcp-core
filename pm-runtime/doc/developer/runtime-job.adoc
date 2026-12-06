@@ -418,7 +418,9 @@ with its reason and a symbolic link as the refusal `path_traversal_rejected`; it
 The composer names those paths as the worker's read-only set, which the launcher renders as `--read-only` and applies as
 a read-only mount (Linux) or a sandbox deny (macOS). A launcher that applies nothing answers a launch report without
 `git_metadata`, and the worker's record then states `unenforced` — the honest value, which no code path raises to
-`enforced` except the copy of a report's value. A record of any other kind carries no `git_metadata` member.
+`enforced` except the copy of a report's value. A project the composition sends no read-only path for — one without git,
+or one whose `.git` is a symbolic link — records `unenforced` whatever the launcher reports: there is no path to
+enforce, so the record claims none. A record of any other kind carries no `git_metadata` member.
 
 `GitMetadataDigest.of(root)` digests the parts, never their contents: the bytes of `<git directory>/config` and of every
 file it includes (`include.path` and `includeIf.*.path`, relative to the including file, followed to a fixed bound), every
@@ -426,7 +428,10 @@ regular file of `<git directory>/hooks/` with its mode, and the link file plus t
 `config.worktree` files of every linked worktree's administration directory. `HEAD`, the index, refs, logs, objects and
 the tracked source stay out, because a server `git` job changes them legitimately. The include scan is hand-written and no
 dependency is added; an existing input that cannot be read, an include cycle and a bound exceeded are the fail-closed part
-`unreadable`, so an unreadable tree is a difference and never a pass.
+`unreadable`, so an unreadable tree is a difference and never a pass. A linked worktree whose directory was removed
+before `git worktree prune` is not that part: the skipped record is named with its reason, contributes no part of its
+own, and the advance drops the removed worktree's parts, so a removal the product makes itself does not refuse every
+`git` job of the project.
 
 `GitMetadataGuard` keeps one baseline per project, persisted below the project's store (ADR
 link:../adr/runtime-job/026-the-baseline-is-persisted-and-advances-after-a-git-job.adoc[ADR 026]): `record` takes it at

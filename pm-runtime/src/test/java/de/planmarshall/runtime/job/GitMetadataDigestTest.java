@@ -161,16 +161,35 @@ class GitMetadataDigestTest {
     }
 
     @Test
-    @DisplayName("Should answer unreadable for a skipped worktree record beside a git directory")
-    void shouldFailClosedOnASkippedWorktreeRecord() throws Exception {
+    @DisplayName("Should tolerate a worktree record whose target was removed")
+    void shouldTolerateAStaleWorktreeRecord() throws Exception {
         var root = repository();
         var admin = Files.createDirectories(root.resolve(".git/worktrees/lost"));
         Files.writeString(admin.resolve("gitdir"), root.resolve("missing/.git") + "\n");
 
         var parts = GitMetadataDigest.of(root);
 
+        assertAll("A stale record is a recorded, tolerated state",
+                () -> assertFalse(parts.containsKey(GitMetadataDigest.UNREADABLE),
+                        "a removed target is not the fail-closed part"),
+                () -> assertFalse(parts.containsKey("missing/.git"),
+                        "the removed worktree contributes no part"));
+    }
+
+    @Test
+    @DisplayName("Should answer unreadable for a worktree record that does not name its administration back")
+    void shouldFailClosedOnARecordThatNamesNothingBack() throws Exception {
+        var root = repository();
+        var admin = Files.createDirectories(root.resolve(".git/worktrees/lost"));
+        var other = Files.createDirectories(root.resolve("elsewhere"));
+        var link = other.resolve(".git");
+        Files.writeString(link, "gitdir: " + root.resolve(".git/worktrees/other") + "\n");
+        Files.writeString(admin.resolve("gitdir"), link + "\n");
+
+        var parts = GitMetadataDigest.of(root);
+
         assertTrue(parts.containsKey(GitMetadataDigest.UNREADABLE),
-                "a skipped worktree record is the fail-closed part");
+                "a record that cannot be read is the fail-closed part");
     }
 
     @Test

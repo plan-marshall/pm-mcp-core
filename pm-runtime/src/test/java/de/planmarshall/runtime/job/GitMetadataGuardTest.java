@@ -384,6 +384,22 @@ class GitMetadataGuardTest {
                         "the project is still unrecorded"));
     }
 
+    @Test
+    @DisplayName("Should take a removed worktree out of the baseline without refusing the project")
+    void shouldTakeARemovedWorktreeOutOfTheBaseline() throws Exception {
+        var root = repository();
+        var store = store();
+        var guard = new GitMetadataGuard();
+        var record = worktree(root);
+        guard.record(root, store);
+        Files.delete(record.link());
+
+        guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE);
+
+        assertEquals(new GitMetadataGuard.Unchanged(), guard.verify(root, store),
+                "the removed worktree leaves the baseline");
+    }
+
     /**
      * @return a fresh store below the temporary directory, one per project of a test
      */
