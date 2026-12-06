@@ -104,7 +104,7 @@ class ProjectStoreTest {
             var names = Arrays.stream(Directory.values()).map(directory -> store.directory(directory)).toList();
 
             assertEquals(Stream.of("plans", "archive", "workspace", "epics", "pending", "locks", "queue", "jobs",
-                            "git-metadata")
+                    "git-metadata")
                     .map(store.root()::resolve).toList(), names, "the directories should resolve by name");
         }
 

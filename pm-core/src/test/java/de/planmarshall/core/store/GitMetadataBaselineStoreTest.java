@@ -22,6 +22,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 import org.junit.jupiter.api.DisplayName;
@@ -77,7 +78,7 @@ class GitMetadataBaselineStoreTest {
             "{\"format_version\": 2, \"withheld\": false, \"parts\": {}}",
             "{\"format_version\": 1, \"withheld\": true, \"parts\": {\"a\": \"b\"}}",
             "{\"format_version\": 1, \"withheld\": false, \"parts\": {\"\": \"b\"}}",
-            "{\"format_version\": 1, \"withheld\": false, \"parts\": {\"a\": \"\"}}" })
+            "{\"format_version\": 1, \"withheld\": false, \"parts\": {\"a\": \"\"}}"})
     @DisplayName("a document of another shape is refused")
     void shouldRefuseAnotherShape(String document) {
         assertThrows(StoreRefusal.class,
@@ -153,6 +154,6 @@ class GitMetadataBaselineStoreTest {
     }
 
     private static String name() {
-        return Generators.letterStrings(4, 32).next().toLowerCase(java.util.Locale.ROOT);
+        return Generators.letterStrings(4, 32).next().toLowerCase(Locale.ROOT);
     }
 }

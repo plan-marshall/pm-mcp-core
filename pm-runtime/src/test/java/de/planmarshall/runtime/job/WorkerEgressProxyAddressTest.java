@@ -31,6 +31,7 @@ import java.net.UnknownHostException;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -136,7 +137,7 @@ class WorkerEgressProxyAddressTest {
     @ValueSource(strings = {
             "127.0.0.1", "169.254.169.254", "10.0.0.1", "172.16.0.1", "192.168.1.1", "100.64.0.1", "0.0.0.0",
             "224.0.0.1", "::1", "fe80::1", "fc00::1", "::ffff:127.0.0.1", "64:ff9b::a00:1",
-            "64:ff9b:1:a00:0:100::", "2002:a00:1::", "2001:0:4136:e378:8000:63bf:f5ff:fffe" })
+            "64:ff9b:1:a00:0:100::", "2002:a00:1::", "2001:0:4136:e378:8000:63bf:f5ff:fffe"})
     @DisplayName("a name that resolves to a non-public address is refused with address_not_public")
     void nonPublicAddress(String literal) throws Exception {
         var host = name();
@@ -158,7 +159,7 @@ class WorkerEgressProxyAddressTest {
     }
 
     @ParameterizedTest(name = "{0} is a public control address")
-    @ValueSource(strings = { PUBLIC_V4, PUBLIC_V6, "64:ff9b:1:808:8:800::" })
+    @ValueSource(strings = {PUBLIC_V4, PUBLIC_V6, "64:ff9b:1:808:8:800::"})
     @DisplayName("a name that resolves to a public address is admitted")
     void publicControl(String literal) throws Exception {
         var host = name();
@@ -181,7 +182,7 @@ class WorkerEgressProxyAddressTest {
     @DisplayName("a name that resolves public first and private after it connects to the checked address")
     void resolvesOnceAndConnectsChecked() throws Exception {
         var host = name();
-        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        var calls = new AtomicInteger();
         WorkerEgressProxy.Resolver resolver = createMock(WorkerEgressProxy.Resolver.class);
         expect(resolver.resolve(host)).andAnswer(() -> calls.incrementAndGet() == 1
                 ? List.of(address(PUBLIC_V4))
@@ -330,7 +331,7 @@ class WorkerEgressProxyAddressTest {
     }
 
     @ParameterizedTest(name = "{0} is a public control at the edge")
-    @ValueSource(strings = { "172.15.0.1", "172.32.0.1", "100.63.0.1", "100.128.0.1", "169.253.0.1" })
+    @ValueSource(strings = {"172.15.0.1", "172.32.0.1", "100.63.0.1", "100.128.0.1", "169.253.0.1"})
     @DisplayName("a public control just outside each private range is admitted")
     void cidrEdgesOutside(String literal) throws Exception {
         assertEquals("HTTP/1.1 200 Connection Established", statusFor(literal),
@@ -338,7 +339,7 @@ class WorkerEgressProxyAddressTest {
     }
 
     @ParameterizedTest(name = "{0} is refused at the edge")
-    @ValueSource(strings = { "172.16.0.1", "172.31.0.1", "100.64.0.1", "100.127.0.1", "169.254.0.1" })
+    @ValueSource(strings = {"172.16.0.1", "172.31.0.1", "100.64.0.1", "100.127.0.1", "169.254.0.1"})
     @DisplayName("an address at each private range's edge is refused")
     void cidrEdgesInside(String literal) throws Exception {
         assertEquals("HTTP/1.1 403 Forbidden", statusFor(literal), "an address inside the range is refused");
@@ -350,7 +351,7 @@ class WorkerEgressProxyAddressTest {
         var resolver = unusedResolver();
         var connector = unusedConnector();
         try (var proxy = WorkerEgressProxy.start(generation,
-                List.of("10.0.0.1:443", "[2001:db8::1]:443"), activity::add, audit::add, resolver, connector);
+                     List.of("10.0.0.1:443", "[2001:db8::1]:443"), activity::add, audit::add, resolver, connector);
              var client = new Socket("127.0.0.1", proxy.port())) {
             var status = WorkerEgressProxyTest.connect(client.getInputStream(), client, "10.0.0.1:443");
 
@@ -396,8 +397,8 @@ class WorkerEgressProxyAddressTest {
     }
 
     @ParameterizedTest(name = "{0} is no IPv6 literal and never reaches a resolver")
-    @ValueSource(strings = { "a:b.attacker.example:443", "a:b.attacker.example.com:443", "fe80::1%eth0:443",
-            "2001:::1:443" })
+    @ValueSource(strings = {"a:b.attacker.example:443", "a:b.attacker.example.com:443", "fe80::1%eth0:443",
+            "2001:::1:443"})
     @DisplayName("a colon text that is no IPv6 literal is refused without a name lookup")
     void colonTextIsNoLiteral(String requested) throws Exception {
         var resolver = unusedResolver();
@@ -419,7 +420,7 @@ class WorkerEgressProxyAddressTest {
     }
 
     @ParameterizedTest(name = "{0} is a valid IPv6 literal")
-    @ValueSource(strings = { "[2001:db8::1]:443", "[2001:0db8:0:0:0:0:0:1]:443", "[64:ff9b::5db8:d822]:443" })
+    @ValueSource(strings = {"[2001:db8::1]:443", "[2001:0db8:0:0:0:0:0:1]:443", "[64:ff9b::5db8:d822]:443"})
     @DisplayName("a valid IPv6 literal is still parsed and still checked")
     void validLiteralStillParsed(String requested) throws Exception {
         var resolver = unusedResolver();
@@ -445,15 +446,15 @@ class WorkerEgressProxyAddressTest {
     void colonTextReachesNoPlatformLookup() throws Exception {
         RecordingResolverProvider.clear();
         try {
-            java.net.InetAddress.getByName("a:b.attacker.example");
-        } catch (java.net.UnknownHostException _) {
+            InetAddress.getByName("a:b.attacker.example");
+        } catch (UnknownHostException _) {
             // the lookup is what is observed, not its answer
         }
         var colon = RecordingResolverProvider.lookups();
         RecordingResolverProvider.clear();
         try {
-            java.net.InetAddress.getByName(name());
-        } catch (java.net.UnknownHostException _) {
+            InetAddress.getByName(name());
+        } catch (UnknownHostException _) {
             // the lookup is what is observed, not its answer
         }
 

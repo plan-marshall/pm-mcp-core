@@ -199,7 +199,8 @@ class JobRecordSchemaParityTest {
 
     @Test
     @DisplayName("the confinement and job id patterns, the format version and the outcome rows are the schema's")
-    void patternsEqualSchema() {        var confinements = Arrays.stream(Confinement.values())
+    void patternsEqualSchema() {
+        var confinements = Arrays.stream(Confinement.values())
                 .map(value -> value.wireName().replace("(", "\\(").replace(")", "\\)"))
                 .collect(Collectors.joining("|", "^(", ")$"));
         var prefixes = Arrays.stream(JobId.Kind.values()).map(kind -> String.valueOf(kind.prefix())).sorted()

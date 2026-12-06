@@ -229,7 +229,7 @@ class GitMetadataGuardTest {
     @ValueSource(strings = {
             "{\"format_version\": 1, \"withheld\": false, \"parts\": {",
             "{\"format_version\": 1, \"keys\": {}}",
-            "{\"format_version\": 2, \"withheld\": false, \"parts\": {}}" })
+            "{\"format_version\": 2, \"withheld\": false, \"parts\": {}}"})
     @DisplayName("a torn, foreign or outdated baseline document is refused fail-closed")
     void shouldRefuseATornForeignOrOutdatedDocument(String document) throws Exception {
         var root = repository();

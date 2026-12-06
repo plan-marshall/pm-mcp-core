@@ -90,7 +90,7 @@ class GitMetadataBaselineSchemaParityTest {
                 () -> assertEquals(Boolean.TRUE, booleanOf(condition, "withheld"),
                         "the rule fires on a withheld baseline"),
                 () -> assertEquals(0, number(SchemaResource.object(
-                                SchemaResource.object(then.get("properties")).get("parts")).get("maxProperties")),
+                        SchemaResource.object(then.get("properties")).get("parts")).get("maxProperties")),
                         "a withheld baseline names no part"),
                 () -> assertTrue(GitMetadataBaseline.withholding().withheld(),
                         "the codec writes a withheld baseline without parts"));
