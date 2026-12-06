@@ -951,7 +951,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
      * The git-metadata state of a job: the project's store, the advance its operation allows and the worktree's parts.
      */
     record GitBaseline(@Nullable GitMetadataBaselineStore store, GitMetadataGuard.Advance advance,
-            SortedSet<String> worktreeParts) {
+    SortedSet<String> worktreeParts) {
     }
 
     /**
