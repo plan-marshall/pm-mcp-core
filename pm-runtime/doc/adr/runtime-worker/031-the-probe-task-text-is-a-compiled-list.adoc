@@ -1,0 +1,68 @@
+= ADR 031: The probe task text is a compiled list and the observation is one report block
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-05.
+
+== Context
+
+The profile verification's stage table names the tasks its process stages run — the base task, the tool-call task, the
+multi-turn task and the decoy tasks — in one line of prose each
+(link:../../../../doc/specification/harness-profiles/01-profile-schema.adoc#profile-verification[Harness Profiles §
+Profile Verification]). No specification states their text, their prompt or their output format, and a harness's answer
+is untrusted input: nothing of it may enter a record unread.
+
+The plan's ask-at-refine asked whether the task text belongs in this plan's ADR or is left to the outline with a fixed
+compiled list. The operator answered on 2026-12-05: a compiled list, with the observable fixed here.
+
+== Decision
+
+`StandardStages` compiles the list for the five process stages: `identity` runs the version probe (kind `version`,
+consent `scan_harnesses`), and `launch`, `detection`, `events` and `usage` run the same compiled base task through a
+headless worker (consent `verify_harness_profile`). The base task's text, `BASE_TASK`, is the compiled line this plan
+owns; a later outline that specifies the tool-call, multi-turn and decoy tasks appends to the same list and changes no
+evaluator.
+
+The observable is `ProbeReport`: a task ends its answer with a block that begins `[[pm-probe]]` and carries one
+`key=value` line per observable — `version`, `event`, `env`, `exit`, `sigterm`, `relay`, `pointer` and
+`usage.<figure>`. The evaluators read only that block. Every line outside it is the harness's own text and is ignored,
+so a harness's chatter can neither forge an observation nor fail a stage it did not fail; a line inside the block that
+the vocabulary does not know, a duplicated single-valued key and a value outside its closed set make the report
+malformed, and the stage's evaluator then fails the stage instead of reading the line as absent.
+
+The stage model gained the three evaluators it lacked, `IdentityEvaluation`, `EventsEvaluation` and
+`UsageEvaluation`, in `pm-core` package `profile.stage`: they are pure functions over the observation and belong with
+the stage model, not with the runtime that produces the observation. `detection` reads the report's `env` names as the
+names the harness added, so the evaluation's inherited set is empty; the compiled probe reports added names only.
+
+== Alternatives Considered
+
+* Specifying every task's full text in this ADR. The prompt text a real harness needs is a matter of the harness, not of
+  the confinement; writing it here would freeze an untested text and move the outline's work into an ADR.
+* Evaluating the three stages in `runtime.verify`. It leaves the pure stage model split across two modules and gives the
+  runtime an evaluator the record's writer cannot rely on being present.
+* Reading the harness's free text for the observables instead of a block. A harness's own output is untrusted and
+  differs per harness; a regex over it would read a chat message as an observation.
+
+== Consequences
+
+A task that does not end with the block fails its stage — deliberately: a summary the probe did not produce is not an
+observation. The block is a compiled contract of this runtime, so a changed key is a changed stage model and needs the
+same review as a changed code. `ProbeReport` bounds every value it keeps (64 characters, no control character), so a
+model's answer cannot grow a record. The tool-call, multi-turn and decoy tasks of the later stages read the same block
+and need no new parser.
+
+`IdentityEvaluation`, `EventsEvaluation` and `UsageEvaluation` are new files in `pm-core` that the plan's Expected Surface
+did not name; the landing reports them as surface drift (R19).
+
+== Source
+
+PLAN-V2-148 Deliverable 3; the operator's answer of 2026-12-05 on the ask-at-refine; PLAN-V2-147's stage model
+(`VerificationStages`, `StageEvaluation`, the evaluation records); `StandardStages`, `ProbeReport`, `IdentityEvaluation`,
+`EventsEvaluation`, `UsageEvaluation`; link:../../../../doc/specification/harness-profiles/01-profile-schema.adoc#profile-verification[Harness
+Profiles § Profile Verification].
