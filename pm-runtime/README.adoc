@@ -139,7 +139,11 @@ a `SNAPSHOT` that carries this suffix. The signatures `create(String)` and `dele
   the request, the whole log judged, and the lock-free, confined, read-only read.
 * link:doc/adr/runtime-start/[`doc/adr/runtime-start/`]: the start sequence and the lifecycle of the runtime;
   link:doc/adr/runtime-start/013-jobs-recovery-step-worker-part-a-seam.adoc[ADR 013] the jobs part of recovery step 3,
-  its worker part a seam; link:doc/adr/runtime-start/025-the-stalled-threshold-is-read-through-a-test-seam.adoc[ADR 025]
+  its worker part a seam; link:doc/adr/runtime-start/020-the-sweep-period-is-derived-with-a-tick-between-runs.adoc[ADR 020]
+  the sweep period derived with a tick between runs; link:doc/adr/runtime-start/021-the-watchdog-runs-on-a-thread-of-its-own.adoc[ADR 021]
+  the watchdog on a thread of its own; link:doc/adr/runtime-start/022-the-thread-dump-comes-from-getallstacktraces.adoc[ADR 022]
+  the thread dump from `Thread.getAllStackTraces()`; link:doc/adr/runtime-start/023-the-gap-statistics-are-a-ringbuffer.adoc[ADR 023]
+  the gap statistics on a ring buffer; link:doc/adr/runtime-start/025-the-stalled-threshold-is-read-through-a-test-seam.adoc[ADR 025]
   the stalled threshold read through a package-private test seam.
 * link:doc/adr/runtime-web/[`doc/adr/runtime-web/`]: the activity served from a cursor and a pull stream.
 * link:doc/adr/runtime-worker/[`doc/adr/runtime-worker/`]: the worker supervisor: one per project and role, the protocol

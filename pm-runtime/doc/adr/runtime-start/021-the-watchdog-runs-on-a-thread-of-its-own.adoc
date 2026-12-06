@@ -53,8 +53,9 @@ concurrently with itself, and it would then be unable to dump the very hang it e
 == Consequences
 
 * A hung sweep run is still dumped, because the watchdog's thread is independent of it.
-* A hang of the watchdog's own thread is possible in principle and would silence the dumps; the thread does only a sleep
-  and a read of synchronized counters, so the exposure is the same as any single-threaded check.
+* A hang of the watchdog's own thread is possible in principle and would silence the dumps; the thread does only a
+  sleep, a read of synchronized counters and the rendering and the writing of the dump, so the exposure is the same as
+  any single-threaded check.
 * The thread is daemon, so it never keeps the JVM alive, even when no caller invokes `stop()`. Wiring the watchdog
   lifecycle — the assembly's `start()`, the stamp of the drive loop's heartbeat and the drain's `stop()` — is follow-up
   work in `plan-marshall-mcp`; no code of this repository calls either.

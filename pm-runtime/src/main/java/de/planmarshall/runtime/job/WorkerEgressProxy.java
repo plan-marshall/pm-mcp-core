@@ -496,7 +496,7 @@ public final class WorkerEgressProxy implements AutoCloseable {
             return Optional.of(invert(lastFour(octets, 12)));
         }
         if (matches(octets, 0, 0x00, 0x64, 0xff, 0x9b, 0x00, 0x01)) {
-            return Optional.of(new byte[] { octets[6], octets[7], octets[9], octets[10] });
+            return Optional.of(new byte[]{octets[6], octets[7], octets[9], octets[10]});
         }
         if (matches(octets, 0, 0x00, 0x64, 0xff, 0x9b) && matches(octets, 4, 0, 0, 0, 0, 0, 0, 0, 0)) {
             return Optional.of(lastFour(octets, 12));
@@ -523,7 +523,7 @@ public final class WorkerEgressProxy implements AutoCloseable {
     }
 
     private static byte[] lastFour(byte[] octets, int offset) {
-        return new byte[] { octets[offset], octets[offset + 1], octets[offset + 2], octets[offset + 3] };
+        return new byte[]{octets[offset], octets[offset + 1], octets[offset + 2], octets[offset + 3]};
     }
 
     private static byte[] invert(byte[] octets) {

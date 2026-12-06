@@ -206,7 +206,7 @@ says so and names the code that establishes it.
   status returns it unchanged without running the primitive again, while an advance after the condition is cleared runs
   it again (group *A reason mapped to a condition*). In an `auto` state that clear enters the state a second time — the
   history records a second `entered` line before the `left` line — and runs the primitive a second time, an idempotency
-  hazard for an effectful primitive; a composite job state parks again and an operator link rests, so neither re-runs
+  hazard for an effectful primitive; a composite job state rests again and an operator link rests, so neither re-runs
   (`compositeJobRestsAfterTheClear`, `operatorLinkRestsAfterTheClear`). The engine holds no table of reasons: it reads
   the kind the primitive's reason answers (link:../adr/workflow-engine/019-a-reason-with-a-condition-raises-it-instead-of-the-transition.adoc[ADR 019],
   link:../adr/workflow-engine/021-the-reason-table-belongs-to-the-primitive.adoc[ADR 021]).
@@ -276,7 +276,8 @@ statement names the test that proves it.
   advance (`shouldBeDeterministicUnderEqualSeeds`).
 * *Not persisted, not logged*: the engine writes neither the command nor the settlement and logs nothing about them;
   the caller may write them in the transaction of the advance
-  (`shouldPersistNeitherCommandNorSettlement`: no command id reaches the stored status or the history)
+  (`shouldPersistNeitherCommandNorSettlement`: the command id of a primitive run reaches no stored status and no
+  history, while a pushed call frame's own command id is stored in the status)
   (link:../adr/workflow-engine/026-the-command-and-its-settlement-are-not-persisted.adoc[ADR 026]). The facts of a
   settlement are the raw facts of the result, not the bounded text of a raised condition
   (link:../adr/workflow-engine/027-the-settlement-carries-the-raw-facts.adoc[ADR 027]).
