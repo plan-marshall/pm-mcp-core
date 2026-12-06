@@ -17,8 +17,8 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * Proves that the builders of {@link InstanceInputs} and its nested {@link InstanceInputs.UnitRef} build the values
@@ -32,16 +32,16 @@ class InstanceInputsRecordsTest {
     @Test
     @DisplayName("the builder builds the instance inputs the constructor builds")
     void instanceInputsBuilderEqualsConstructor() {
-        var configHash = Generators.letterStrings(1, 40).next();
-        var templates = List.of(new InstanceInputs.UnitRef(Generators.letterStrings(1, 20).next(),
-                Generators.letterStrings(1, 20).next(), Generators.letterStrings(1, 64).next(), "default"));
-        var subUnits = List.of(new InstanceInputs.UnitRef(Generators.letterStrings(1, 20).next(), null,
-                Generators.letterStrings(1, 64).next(), "project"));
-        var compositionRules = new InstanceInputs.CompositionRules(Generators.letterStrings(1, 20).next(),
-                Generators.letterStrings(1, 64).next());
-        var planFactsDigest = Generators.letterStrings(1, 64).next();
-        var realizedFootprintDigest = Generators.letterStrings(1, 64).next();
-        var providersDigest = Generators.letterStrings(1, 64).next();
+        var configHash = WorkflowGenerators.identifiers(1, 40).next();
+        var templates = List.of(new InstanceInputs.UnitRef(WorkflowGenerators.identifiers(1, 20).next(),
+                WorkflowGenerators.identifiers(1, 20).next(), WorkflowGenerators.identifiers(1, 64).next(), "default"));
+        var subUnits = List.of(new InstanceInputs.UnitRef(WorkflowGenerators.identifiers(1, 20).next(), null,
+                WorkflowGenerators.identifiers(1, 64).next(), "project"));
+        var compositionRules = new InstanceInputs.CompositionRules(WorkflowGenerators.identifiers(1, 20).next(),
+                WorkflowGenerators.identifiers(1, 64).next());
+        var planFactsDigest = WorkflowGenerators.identifiers(1, 64).next();
+        var realizedFootprintDigest = WorkflowGenerators.identifiers(1, 64).next();
+        var providersDigest = WorkflowGenerators.identifiers(1, 64).next();
 
         var constructed = new InstanceInputs(configHash, templates, subUnits, compositionRules, planFactsDigest,
                 realizedFootprintDigest, providersDigest);
@@ -61,9 +61,9 @@ class InstanceInputsRecordsTest {
     @Test
     @DisplayName("the builder builds the unit reference the constructor builds")
     void unitRefBuilderEqualsConstructor() {
-        var unit = Generators.letterStrings(1, 20).next();
-        var file = Generators.letterStrings(1, 20).next();
-        var digest = Generators.letterStrings(1, 64).next();
+        var unit = WorkflowGenerators.identifiers(1, 20).next();
+        var file = WorkflowGenerators.identifiers(1, 20).next();
+        var digest = WorkflowGenerators.identifiers(1, 64).next();
         var origin = "project";
 
         var constructed = new InstanceInputs.UnitRef(unit, file, digest, origin);

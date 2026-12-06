@@ -33,15 +33,15 @@ class LinkSpecRecordsTest {
     @DisplayName("the builder builds the link spec the constructor builds")
     void linkSpecBuilderEqualsConstructor() {
         var rel = Generators.enumValues(LinkRelation.class).next();
-        var idPattern = Generators.letterStrings(1, 20).next();
+        var idPattern = WorkflowGenerators.identifiers(1, 20).next();
         var form = Generators.enumValues(LinkForm.class).next();
-        var freeParams = List.of(new ParamSpec(Generators.letterStrings(1, 20).next(),
-                new ParamType.SchemaRef(Generators.letterStrings(1, 20).next()), Generators.booleans().next(),
+        var freeParams = List.of(new ParamSpec(WorkflowGenerators.identifiers(1, 20).next(),
+                new ParamType.SchemaRef(WorkflowGenerators.identifiers(1, 20).next()), Generators.booleans().next(),
                 WorkflowGenerators.sourceLocations().next()));
         var guard = new GuardSpec(new GuardExpr.InWorktree(), List.of());
-        var action = new LinkAction.ExecutePrimitive(Generators.letterStrings(1, 20).next());
-        var transitions = List.of(new OutcomeTransition(Generators.letterStrings(1, 20).next(),
-                Generators.letterStrings(1, 20).next(), null, List.of(),
+        var action = new LinkAction.ExecutePrimitive(WorkflowGenerators.identifiers(1, 20).next());
+        var transitions = List.of(new OutcomeTransition(WorkflowGenerators.identifiers(1, 20).next(),
+                WorkflowGenerators.identifiers(1, 20).next(), null, List.of(),
                 WorkflowGenerators.sourceLocations().next()));
         var location = WorkflowGenerators.sourceLocations().next();
 
