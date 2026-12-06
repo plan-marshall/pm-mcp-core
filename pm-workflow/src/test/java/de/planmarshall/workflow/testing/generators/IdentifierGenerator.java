@@ -13,8 +13,9 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.TypedGenerator;
 
 /**
- * Generates a short identifier of letters, the form the unit files, the scenario records and the question keys carry
- * in the tests of the workflow engine. A caller bounds the length so the identifier can feed a validated construct.
+ * Generates a short identifier of letters, the form the unit files and the scenario records carry in the tests of the
+ * workflow engine. A caller bounds the length so the identifier can feed a validated construct, and a caller that
+ * needs another grammar — a question key's {@code Q-} prefix, say — applies it around the generated value.
  *
  * @since 0.1
  */

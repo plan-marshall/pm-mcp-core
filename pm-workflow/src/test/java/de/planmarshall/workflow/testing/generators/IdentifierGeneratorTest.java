@@ -34,7 +34,7 @@ class IdentifierGeneratorTest {
         var identifiers = IntStream.range(0, DRAWS).mapToObj(index -> generator.next()).toList();
 
         assertAll("the generated identifiers",
-                () -> assertTrue(identifiers.stream().allMatch(id -> id.length() >= 1 && id.length() <= 8),
+                () -> assertTrue(identifiers.stream().allMatch(id -> !id.isEmpty() && id.length() <= 8),
                         "Every identifier is within the requested bounds"),
                 () -> assertTrue(identifiers.stream().allMatch(id -> id.chars().allMatch(Character::isLetter)),
                         "Every identifier holds letters only"),
