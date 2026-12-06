@@ -2985,6 +2985,8 @@ link:../pm-core/doc/adr/core-spi/015-the-provenance-names-the-cause-of-the-advan
 link:../pm-core/doc/adr/core-spi/016-the-settlement-is-flat-plain-values.adoc[ADR core-spi/016],
 link:../pm-core/doc/adr/core-spi/017-the-settlement-reason-takes-the-reason-grammar.adoc[ADR core-spi/017],
 link:../pm-core/doc/adr/core-spi/018-a-value-that-carries-an-input-does-not-print-it.adoc[ADR core-spi/018],
+link:../pm-core/doc/adr/core-spi/019-the-bound-of-an-awaiting-primitive-is-a-row-of-one-table.adoc[ADR core-spi/019],
+link:../pm-core/doc/adr/core-spi/020-the-wire-name-grammars-live-with-their-types.adoc[ADR core-spi/020],
 link:../pm-workflow/doc/adr/workflow-engine/023-the-command-ids-come-from-the-ports-generator.adoc[ADR workflow-engine/023],
 link:../pm-workflow/doc/adr/workflow-engine/024-the-settlements-travel-on-the-engine-step.adoc[ADR workflow-engine/024],
 link:../pm-workflow/doc/adr/workflow-engine/025-the-execution-context-of-a-primitive-is-unchanged.adoc[ADR workflow-engine/025],

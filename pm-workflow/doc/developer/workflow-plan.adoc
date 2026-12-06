@@ -410,6 +410,7 @@ The `plan_default` prunes of the axis variants and the `other_lane` prunes are n
 
 The fact `realized_footprint` is the list of repository-relative paths of the plan's diff against its base, absent where it could not be read.
 An absent list is indeterminate for `disjoint`, never disjoint, so the rule `no-code-delta` holds only where the fact is present; the rule grammar knows no events.
+`equals` and `in` compare the fact's text, which `PlanFacts.text` answers empty for it, so they never hold on it.
 `CompositionRules` refuses the operators `empty` and `unset` on this fact at parse time, because a masked or unreadable footprint is not an empty or unset one: no rule can prune on either state.
 `PlanInstanceComposer` decides per event, before it evaluates the rules, whether the facts it reads carry the footprint:
 
@@ -429,7 +430,7 @@ An absent list is indeterminate for `disjoint`, never disjoint, so the rule `no-
 
 The header's `inputs.realized_footprint_digest` is the SHA-256 over the canonical JSON list of the footprint the composition read with its paths in natural order (`PlanFacts.realizedFootprintDigest()`), `null` where it read none, and its `plan_facts_digest` is the digest of the facts read, so a masked footprint never reaches either (link:../adr/workflow-plan/029-the-composition-reads-the-realized-change.adoc[ADR 029]). Sorting the list before the digest keeps the order the caller supplies out of both digests, so a carrying request that names the same paths in another order is not refused as another footprint; the fact itself stays in the supplied order for the rules that read it.
 
-A malformed request is refused by `CompositionRequest`'s constructor, not returned as a value: a carrying event after a version that read a footprint and supplies none, or another one, is a defect of the caller that built the request, where a version the position rule or a check refuses is a value the composition returns (ADR 029).
+A malformed request is refused by `CompositionRequest`'s constructor, not returned as a value: a carrying event after a version that read a footprint and supplies none, or another one, is a defect of the caller that built the request (link:../adr/workflow-plan/029-the-composition-reads-the-realized-change.adoc[ADR 029]), where a version the position rule or a check refuses is a value the composition returns (link:../adr/workflow-plan/002-refused-composition-is-a-value.adoc[ADR workflow-plan/002]).
 
 === Adding a rule
 
