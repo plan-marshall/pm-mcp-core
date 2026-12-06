@@ -122,6 +122,10 @@ public final class ScopeTransaction {
 
     /**
      * A target collected before the commit.
+     * <p>
+     * The record is package-private so its contract test, in this package, can reach it: a pending target is an
+     * in-memory value of the transaction until the commit, not part of the store's public API (operator decision at the
+     * refine of PLAN-V2-86).
      *
      * @param path         the store, relative to the path base in normalized form with {@code /} as separator
      * @param mode         replace, append or delete

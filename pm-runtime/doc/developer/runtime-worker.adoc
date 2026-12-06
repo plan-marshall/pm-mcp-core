@@ -414,6 +414,27 @@ No value of a profile is believed because the profile says so:
   when the record measured the `classes` and `isolation` stages that establish it. Beyond the claim's own stages, every
   stage the record carries must be `passed`: a record that measured a failure anywhere does not establish the profile's
   claims.
+* *The optional-stage exemption*: a stage the record carries beside the claim may be `not_run` only when it is one of
+  the four the specification skips for a draft that declares nothing to run it on, and the profile declares nothing for
+  it. The gate reads the declaration from the loaded document:
++
+--
+** `events` — `headless.events` is absent or `null`.
+** `settings` — `headless.inline_settings` is absent or `null`, and `headless.env` is absent or empty. The vocabulary of
+   the harness switches that set an inline-settings mechanism is not defined yet, so the gate reads fail-closed: any
+   entry of `headless.env` requires the stage. A claimed machine or project profile with a non-empty `headless.env`
+   whose record carries `settings` as `not_run` is therefore refused; a shipped profile is never examined.
+** `resumability` — `headless.resumability.hold` is not `true` and `headless.resumability.resume` is absent or `null`.
+   A `resumability` object with `hold` `false` and `resume` `null` — the shape `ProfileValidator` accepts and the
+   specification calls "No form declared" — is no declaration, so its `not_run` is exempt; a `hold` of `true` or a
+   present `resume` declares a form and requires the stage. An earlier wording read a form as declared when it is
+   non-null; it was corrected because `hold` is a boolean the validator requires, so it is never `null`.
+** `paths` — the platform of the record confines no jobs.
+--
++
+A `not_run` of any other stage, a `not_run` of an optional stage whose input the profile declares, a claimed stage that
+did not run (`paths` of an eligible profile) and a stage that `failed` all refuse (ADR
+xref:../../../pm-core/doc/adr/core-profile/018-the-stage-model-owns-the-records-closed-vocabulary.adoc[`core-profile/018`]).
 * The record must be the one written for this document: its `profile_digest` is compared with the canonical-JSON digest
   of the loaded profile, so a record verified for another document of the same harness refuses.
 * The `egress` stage states unenforced egress in its `results` as `"enforcement": "unenforced"`, and states
@@ -627,7 +648,8 @@ What the package does not do itself: the transport that implements `WorkerProtoc
 the scheduling of `SupervisionPass.run()` and the construction of the pump, the recorder and the mapper per role are the
 assembly's (`pm-mcp-server` in `plan-marshall-mcp`), and so are the HTTP routes and the process leaf links of the
 activity, the construction of the observation (`FileChangeObserver.forWorker` with the worker's work tree and the
-git-metadata check) and of the `WorkerTaskActivity` port, the three hold entries of `WorkerCalls` called from its
+git-metadata check; the pass begins it at the task's hand-over through `WorkerSupervisor.onTaskOffered`) and of the
+`WorkerTaskActivity` port, the three hold entries of `WorkerCalls` called from its
 transport, the
 `WorkerProtocol.holdEnded` notification ADR `runtime-worker/016` names (implemented as `TaskProtocol.suspend` where
 `QuestionContinuation` allows the resume and `fallback` otherwise) and the `WorkerTaskActivity` the `WorkerRecycling`
@@ -777,11 +799,15 @@ never fences a generation or closes a task on the runtime's side, and it raises 
 the signal and the task protocol takes the action, `show`, `nudge`, `yield` or `restart`.
 link:{test}/EditChurnGuardScenarioTest.java[`EditChurnGuardScenarioTest`]:: The guard scenarios of `PM-WATCH-DISP-68`
 over the observer, the journal and the signal together: eight shell writes of one file with no harness line raise
-`edit_churn`; a harness line of the same path dedups the runtime entry so the write counts once; an ignored path and a
-call that writes nothing raise nothing.
-link:{test}/FileChangeObserverTest.java[`FileChangeObserverTest`]:: The observation itself: the per-path comparison,
-the dedup, the no-observation cases, the sanitised `git` argument list and environment at the constructed process, and
-a hostile `.git` whose `core.fsmonitor` would write a canary — the canary stays absent.
+`edit_churn`; a harness line of the same path dedups the runtime entry so the write counts once; a batched read whose
+harness line follows an earlier result counts one write once; a closed tail records its harness line and takes no
+observation after the lease; an ignored path and a call that writes nothing raise nothing.
+link:{test}/FileChangeObserverTest.java[`FileChangeObserverTest`]:: The observation itself: the per-path comparison, the
+dedup and its normalisation of an absolute harness path, the baseline taken at the hand-over and resumed after a failed
+take, the retry that owes only the unwritten paths, the no-observation cases, the sanitised `git` argument list and
+allowlisted environment at the constructed process, the bound with `destroyForcibly` and the back-off, the output cap,
+the truncated inventory, the non-zero configuration exit, a driver name carrying `=` refused after the real-git control
+shows it runs, and a hostile `.git` whose `core.fsmonitor` would write a canary — the canary stays absent.
 
 The unit tests bound each collaborator: link:{test}/WorkerLossDetectionTest.java[`WorkerLossDetectionTest`],
 link:{test}/WorkerEndingTest.java[`WorkerEndingTest`], link:{test}/WorkerDrainParticipantTest.java[`WorkerDrainParticipantTest`],
@@ -903,11 +929,29 @@ including the `signal` entry) (link:../adr/runtime-worker/010-the-activity-recor
 
 link:{src}/FileChangeObserver.java[`FileChangeObserver`], over the `WorkTreeStatus` port, is the runtime's own
 observation of the work tree (link:../adr/runtime-worker/028-the-observation-runs-a-sanitised-git-in-a-worker-writable-tree.adoc[ADR
-028]): it takes a baseline at the attempt's start and again after every `tool_result` entry, compares each path's
-presence and digest, and returns the paths a runtime `file_changed` entry is owed for. A path the harness reported
-since the previous take is deduplicated, so one write is one entry; an ignored path never reaches the observer because
-`git status` lists none; a `zero_tool` worker or a directory without a git work tree has no observation.
-`GitWorkTreeStatus` runs the sanitised `git status` the ADR names after the git-metadata check.
+028]): it takes a baseline at the attempt's start — which is the hand-over of the task, not the first log read
+(link:../adr/runtime-worker/029-the-observation-begins-when-the-task-is-handed-over.adoc[ADR 029]) — and again after
+every `tool_result` entry, compares each path's presence and digest, and returns the paths a runtime `file_changed`
+entry is owed for. A path the harness reported since the previous take is deduplicated, so one write is one entry; the
+paths a pass's harness lines name are registered before that pass's first observation, so a batched read counts a write
+once whichever line of the batch reported it; both sides of the dedup are normalised against the working directory, so
+an absolute or `./`-prefixed harness pointer meets git's repository-relative path. That normalisation rests on the
+worker's working directory being the repository root, which the launch sets; a launch that ran a worker in a
+subdirectory would have to relativise both sides against the repository root instead. A take that fails does not disable
+the attempt: the next take that succeeds becomes the baseline. A retry after a write threw returns only the paths whose
+entries are not yet in the journal. An ignored path never reaches the observer because `git status` lists none; a
+`zero_tool` worker or a directory without a git work tree has no observation; the closed (tail) pass records the harness
+lines of the tail and takes no observation after the lease ended.
+
+`GitWorkTreeStatus` runs the sanitised `git status` the ADR names after the git-metadata check. Both git reads — the
+status and the filter-driver inventory — go through one bounded reader, so a worker-written `.git/config` that makes
+git block on its output cannot hang the pump. The invocation neutralises the local filter drivers and refuses a
+repository it cannot neutralise fully: a driver whose name carries `=`, an unreadable or oversized inventory, and an
+`extensions.worktreeConfig` that may hold drivers the inventory does not see. It ignores submodules, builds the child
+environment from an allowlist, ends a git that overruns its bound and backs off afterwards, logs a dead observation
+once per work tree (`PM_RUNTIME-160`), marks a path the JVM cannot map `unreadable` instead of throwing, and caps the
+paths and the time one take digests. The daemon keeps one empty hooks directory, created with
+`Files.createTempDirectory`.
 
 link:{src}/OffTrackDetector.java[`OffTrackDetector`] computes the activity signals from the journal:
 

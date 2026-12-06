@@ -31,6 +31,7 @@ import de.planmarshall.core.store.IntentRecord.NonGoal;
 import de.planmarshall.core.store.IntentRecord.SourceClaim;
 import de.planmarshall.core.store.IntentRecord.VerifiedBy;
 import de.planmarshall.core.store.IntentStore.Revision;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /** Records and contexts the intent-store tests share. */
 @EnableGeneratorController
@@ -39,6 +40,8 @@ final class IntentFixtures {
     /** The plan id of the fixture: an identifier the record and its acceptance are addressed by. */
     static final String PLAN_ID = "106-plan-intent-and-outline-records";
 
+    // The instant is the fixture's fixed clock so revision timestamps stay stable; its exact value is arbitrary and
+    // no contract depends on it.
     static final Instant AT = Instant.parse("2026-10-28T11:00:00Z");
 
     private IntentFixtures() {
@@ -46,23 +49,23 @@ final class IntentFixtures {
 
     static IntentRecord valid() {
         return new IntentRecord(
-                Generators.letterStrings(20, 60).next(),
-                Generators.letterStrings(10, 40).next(),
+                CoreGenerators.punctuatedTexts(20, 60).next(),
+                CoreGenerators.punctuatedTexts(10, 40).next(),
                 List.of(criterion("AC-1", CriterionKind.NEW, VerifiedBy.TEST),
                         criterion("AC-2", CriterionKind.UNCHANGED, VerifiedBy.TEST)),
                 null,
                 null,
-                List.of(new NonGoal("NG-1", Generators.letterStrings(5, 40).next())),
-                List.of(new Constraint("CN-1", Generators.letterStrings(10, 60).next(), ConstraintSource.OPERATOR,
-                        null)),
-                List.of(new Decision("DC-1", Generators.letterStrings(10, 60).next(), options(), Decider.ROLE, null,
-                        null, null)),
-                List.of(new Assumption("AN-1", Generators.letterStrings(5, 40).next(), AssumptionStatus.VERIFIED,
-                        false, null)),
+                List.of(new NonGoal("NG-1", CoreGenerators.punctuatedTexts(5, 40).next())),
+                List.of(new Constraint("CN-1", CoreGenerators.punctuatedTexts(10, 60).next(),
+                        ConstraintSource.OPERATOR, null)),
+                List.of(new Decision("DC-1", CoreGenerators.punctuatedTexts(10, 60).next(), options(), Decider.ROLE,
+                        null, null, null)),
+                List.of(new Assumption("AN-1", CoreGenerators.punctuatedTexts(5, 40).next(),
+                        AssumptionStatus.VERIFIED, false, null)),
                 List.of(),
                 List.of(),
                 List.of(new SourceClaim("The operator wants the intent visible", "goal", null),
-                        new SourceClaim(Generators.letterStrings(10, 60).next(), "CN-1", null)));
+                        new SourceClaim(CoreGenerators.punctuatedTexts(10, 60).next(), "CN-1", null)));
     }
 
     private static List<String> options() {

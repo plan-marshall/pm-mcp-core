@@ -58,8 +58,21 @@ pinned by `HarnessProfileSchemaParityTest.accumulationIsOptional`.
 `ProfileValidator` is edited by this plan, although the plan's Done-when says it is not: the parity pin it owned could not
 be closed otherwise. The clause is reported as not met, with this ADR as the reason.
 
+== Amendment (2026-12-05): Absent Reads `per_turn`, an Explicit `null` Is Refused
+
+`PLAN-V2-261` (deliverable 4) states what "optional" means for the member, and leaves the operator's decision that it is
+optional unchanged. An *absent* `headless.usage.accumulation` reads as `per_turn`, as the Decision states. An explicit
+JSON `null` is not absence: it is a value, and like any value that is not one of the two closed names it is refused
+(`IllegalArgumentException` from `Accumulation.of`, `profile_invalid` from the validator). The Javadoc of `Accumulation`
+said "absent or `null`"; it now says what the code does.
+
+The amendment also records how a `running_total` line is differenced: against the highest value seen before it in the
+window, not against the line before it, so a total that dips and recovers counts only its increase over the highest
+value (`PLAN-V2-261` deliverable 1; link:../../../../doc/specification/harness-profiles/01-profile-schema.adoc#usage-accumulation[Harness Profiles § One Turn Counted Once]).
+The Decision's "differencing it against the line before it" is read with this correction.
+
 == Source
 
-PLAN-V2-147 deliverable 3;
+PLAN-V2-147 deliverable 3; PLAN-V2-261 deliverables 1 and 4 (the amendment);
 `doc/specification/harness-profiles/01-profile-schema.adoc#usage-accumulation`;
 `doc/implementation-watch/harness-profiles.adoc#PM-WATCH-CLIENT-21`.

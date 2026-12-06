@@ -119,9 +119,9 @@ public final class HeaderSchemaCheck {
     private static final List<String> STEPS_REQUIRED = List.of(HeaderJson.PHASE_5_VERIFICATION, HeaderJson.PHASE_6);
     private static final List<String> PRUNED_REQUIRED = List.of(HeaderJson.ELEMENT, HeaderJson.ID,
             HeaderJson.REASON, HeaderJson.SOURCE_FACT);
-    private static final List<String> CALL_REQUIRED = List.of(HeaderJson.CALL_SITE, HeaderJson.UNIT,
+    static final List<String> CALL_REQUIRED = List.of(HeaderJson.CALL_SITE, HeaderJson.UNIT,
             HeaderJson.ARGS);
-    private static final List<String> CALL_OPTIONAL = List.of(HeaderJson.IN_UNIT);
+    static final List<String> CALL_OPTIONAL = List.of(HeaderJson.IN_UNIT);
     private static final List<String> ARGUMENT_REQUIRED = List.of(HeaderJson.VALUE, HeaderJson.SOURCE);
     private static final List<String> ARGUMENT_OPTIONAL = List.of(HeaderJson.FILE, HeaderJson.WAIVER_ID);
     private static final List<String> GATE_REQUIRED = List.of(HeaderJson.GATE, HeaderJson.WAIVER_ID);

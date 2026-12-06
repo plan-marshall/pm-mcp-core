@@ -50,7 +50,7 @@ import de.planmarshall.runtime.worker.WorkerSupervisor.StartOutcome;
  * it decides itself, the probe a throwing start settles, and the one log line a successful start writes.
  * <p>
  * The other worktree's name and the failure detail are generated; the reason codes, the worker-block field name and the
- * harness client id are the contracts the production code names.
+ * harness id are the contracts the production code names.
  */
 @EnableGeneratorController
 @EnableTestLogger

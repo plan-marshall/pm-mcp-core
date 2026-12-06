@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
  * One project value over the machine's (Store Schemas § Project Values over Machine Values): the machine's value is the
  * proposal, accepting it records nothing, and a changed value is the one the project records.
  */
+// Every datum in this class is a contract: two distinct values of the key's type, whose equality is the subject.
 @DisplayName("Project value over the machine's")
 class ProjectValueProposalTest {
 
@@ -45,6 +46,15 @@ class ProjectValueProposalTest {
                 () -> assertTrue(proposal.recordsChange("mermaid"), "A changed value is recorded"),
                 () -> assertEquals("mermaid", proposal.recorded("mermaid").orElseThrow(),
                         "The recorded value is the changed one"));
+    }
+
+    @Test
+    @DisplayName("Should signal the removal of a project override by recording nothing")
+    void acceptingTheMachineRemovesTheOverride() {
+        var overridden = new ProjectValueProposal<>("text", "mermaid");
+
+        assertTrue(overridden.recorded("text").isEmpty(),
+                "Choosing the machine's value removes the project entry");
     }
 
     @Test

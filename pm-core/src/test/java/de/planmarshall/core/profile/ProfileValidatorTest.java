@@ -63,8 +63,38 @@ class ProfileValidatorTest {
     }
 
     @Test
+    @DisplayName("a malformed escape in a locator pointer is admitted by the bare slash check")
+    void malformedEscapeInLocatorPointersIsAdmitted() {
+        var malformed = "/a~2b";
+        var turn = new LinkedHashMap<String, Object>();
+        turn.put("match", List.of("result"));
+        turn.put("stop_reason", null);
+        var kinds = new LinkedHashMap<String, Object>();
+        kinds.put("text", null);
+        kinds.put("tool_call", null);
+        kinds.put("tool_result", null);
+        kinds.put("file_changed", null);
+        kinds.put("turn", turn);
+        var events = new LinkedHashMap<String, Object>();
+        events.put("kind_pointer", malformed);
+        events.put("kinds", kinds);
+        var resume = new LinkedHashMap<String, Object>();
+        resume.put("argv", List.of("--resume", "{{session_id}}"));
+        resume.put("session_id", malformed);
+        resume.put("max_age_seconds", 600);
+        var document = ProfileFixtures.valid()
+                .set("/headless/events", events)
+                .set("/headless/resumability/resume", resume)
+                .bytes();
+
+        assertDoesNotThrow(() -> ProfileValidator.validate(document, DOCUMENT, ProfileRules.none()),
+                "kind_pointer and session_id keep the bare slash check");
+    }
+
+    @Test
     @DisplayName("the harness id member is read from the document")
     void harnessIdIsRead() {
+        // 'other-harness' is a contract fixture: a valid harness id that differs from the file name's 'acme-cli'
         var document = ProfileFixtures.valid().set("/harness_id", "other-harness").bytes();
 
         var profile = ProfileValidator.validate(document, DOCUMENT, ProfileRules.none());
@@ -83,6 +113,23 @@ class ProfileValidatorTest {
                 "a one-character harness id is refused");
 
         assertEquals("/harness_id", refusal.pointer(), "the refusal names the harness id");
+    }
+
+    @Test
+    @DisplayName("a one-character bundled icon name is refused by the registry's grammar")
+    void oneCharacterBundledIconRefused() {
+        var icon = new LinkedHashMap<String, Object>();
+        icon.put("form", "bundled");
+        icon.put("source", null);
+        icon.put("bundled", "a");
+        var document = ProfileFixtures.valid().set("/icon", icon).bytes();
+        var rules = ProfileRules.none();
+
+        var refusal = assertThrows(ProfileRefusal.class,
+                () -> ProfileValidator.validate(document, DOCUMENT, rules),
+                "a one-character bundled icon name is refused");
+
+        assertEquals("/icon/bundled", refusal.pointer(), "the refusal names the bundled icon");
     }
 
     static Stream<Arguments> loadDirectiveSlots() {

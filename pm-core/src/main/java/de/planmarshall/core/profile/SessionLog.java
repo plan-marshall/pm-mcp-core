@@ -63,21 +63,46 @@ public record SessionLog(List<JsonNode> lines) {
         }
         var parsed = new ArrayList<JsonNode>();
         var text = new String(document, StandardCharsets.UTF_8);
-        var lines = text.split("\n", -1);
-        for (var index = 0; index < lines.length; index++) {
-            var line = lines[index];
-            var trimmed = line.endsWith("\r") ? line.substring(0, line.length() - 1) : line;
-            if (trimmed.isBlank()) {
-                continue;
+        var start = 0;
+        var lineNumber = 0;
+        while (true) {
+            var newline = text.indexOf('\n', start);
+            var end = newline < 0 ? text.length() : newline;
+            lineNumber++;
+            var stop = end > start && text.charAt(end - 1) == '\r' ? end - 1 : end;
+            if (!isBlank(text, start, stop)) {
+                if (parsed.size() == MAX_LINES) {
+                    throw ProfileRefusal.invalid(name, "",
+                            "the session log has more than the %d lines of a log".formatted(MAX_LINES));
+                }
+                parsed.add(JsonDocument.parse(text.substring(start, stop).getBytes(StandardCharsets.UTF_8),
+                        "%s:%d".formatted(name, lineNumber)));
             }
-            if (parsed.size() == MAX_LINES) {
-                throw ProfileRefusal.invalid(name, "",
-                        "the session log has more than the %d lines of a log".formatted(MAX_LINES));
+            if (newline < 0) {
+                return new SessionLog(parsed);
             }
-            parsed.add(JsonDocument.parse(trimmed.getBytes(StandardCharsets.UTF_8),
-                    "%s:%d".formatted(name, index + 1)));
+            start = newline + 1;
         }
-        return new SessionLog(parsed);
+    }
+
+    /**
+     * Tells a blank line without copying it, so a log of many empty lines allocates no string per line.
+     *
+     * @param text  the whole log
+     * @param start the first character of the line
+     * @param end   the character after the line, without its line ending
+     * @return whether the line holds only white space, as {@link String#isBlank()} reads it
+     */
+    private static boolean isBlank(String text, int start, int end) {
+        var index = start;
+        while (index < end) {
+            var codePoint = text.codePointAt(index);
+            if (!Character.isWhitespace(codePoint)) {
+                return false;
+            }
+            index += Character.charCount(codePoint);
+        }
+        return true;
     }
 
     /**

@@ -3,7 +3,9 @@
 
 == Status
 
-Superseded by ADR link:029-the-composition-reads-the-realized-change.adoc[029]
+Amended by ADR link:029-the-composition-reads-the-realized-change.adoc[029]: the `no-code-delta` family reads the
+realized footprint, and `report-change-type` leaves. The derived-target decision and the refusals of a rule over
+`recipe_id` or `merge.auto_merge` stand.
 
 == Date
 

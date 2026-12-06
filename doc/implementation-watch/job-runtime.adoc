@@ -750,6 +750,8 @@ variant, runs it with the operator's identity. The read-only mount misses the li
 spawn; a digest that covers `.git/config` but not its includes, or the hook directory but not `core.hooksPath`, passes a
 change; the check runs after the commit job, which has already run a changed `.husky/pre-commit`; a hold raised only on
 the plan whose worker changed the metadata, or released plan by plan, lets another plan of the project run `git` on it.
+The runtime's own file-change observation runs `git status` in the same worker-writable tree; its neutralisation and its
+refusals are the guard link:model-work.adoc#PM-WATCH-DISP-68[PM-WATCH-DISP-68] names (ADR `runtime-worker/028`).
 Guard:: Integration tests on Linux and macOS with a writer worker of a fixture harness that writes `core.fsmonitor` into
 `.git/config`, an include file inside the repository, a hook, and the worktree's `.git` link file: every write fails with
 an ordinary error, and a sentinel file each program would write stays absent after a `git status` in the checkout; a

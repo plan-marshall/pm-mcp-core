@@ -300,7 +300,7 @@ link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/AddressResolut
 
 Verified by (the addressing of a bootstrap): link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/EntityAddressingTest.java[EntityAddressingTest]
 
-Implementation (the re-composition of a changed unit in bullet 6, as far as the library module `pm-workflow` carries it: a changed unit is composed into a new version of the plan's instance with the event `config_adopted`; the version is composed only when it verifies and contains the current state and every state of the call stack, and is otherwise refused as a value while the version in force stays; the composition log of the plan records every attempt with its result. Not implemented yet: the detection of a changed unit at the phase handshake, the `config_drift` condition with its decision and audit record, and the engine's switch to the adopted version): link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanInstanceComposer.java[PlanInstanceComposer],
+Implementation (the re-composition of a changed unit in bullet 6, as far as the library module `pm-workflow` carries it: a changed unit is composed into a new version of the plan's instance with the event `config_adopted`, and the event `realized` composes the version that reads the plan's realized footprint; the version is composed only when it verifies and contains the current state and every state of the call stack, and is otherwise refused as a value while the version in force stays; the composition log of the plan records every attempt with its result. Not implemented yet: the detection of a changed unit at the phase handshake, the `config_drift` condition with its decision and audit record, and the engine's switch to the adopted version): link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanInstanceComposer.java[PlanInstanceComposer],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/CompositionRequest.java[CompositionRequest],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanInstanceStore.java[PlanInstanceStore],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/CompositionRecord.java[CompositionRecord],
@@ -547,7 +547,8 @@ link:../pm-core/src/main/java/de/planmarshall/core/store/ProtectedPaths.java[Pro
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/ProtectedPathsTest.java[ProtectedPathsTest]
 
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_protected_paths[Scope Stores Developer Guide § Protected Paths],
-link:../pm-core/doc/adr/core-store/071-the-protected-path-matcher-is-a-pure-core-class.adoc[ADR core-store/071]
+link:../pm-core/doc/adr/core-store/071-the-protected-path-matcher-is-a-pure-core-class.adoc[ADR core-store/071],
+link:../pm-core/doc/adr/core-store/091-a-declared-path-lifts-no-protection.adoc[ADR core-store/091]
 
 Implementation (the change type of a plan and of its deliverables, the closed set orthogonal to the domain and the harness profile, as far as `pm-workflow` carries it; its derivation and recording are not traced here): link:../pm-workflow/src/main/java/de/planmarshall/workflow/classification/ChangeType.java[ChangeType]
 
@@ -1018,7 +1019,15 @@ link:../pm-workflow/doc/adr/workflow-engine/013-link-states-await-the-operator-a
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-25[PM-WF-25]
 
-Implementation (the composition side of bullets 1 to 3, as far as the library modules `pm-workflow` and `pm-runtime` carry it: the variant of each axis bound from the nearest level that sets it, the plan's own value, the project's, the machine's, else the shipped plan default, and every other variant of the axis pruned as a call with the reason `plan_default` and the level as source fact; the landing axis composed by `LandingStepComposition`, which merges the bound variant's `finalize.*` step states into the finalize phase's tree and returns every other variant's step states as prunes with the reason `plan_default` and the binding level as source fact (the wiring into the assembly's finalize composition is owed); the reader of the three axis levels, `PlanAxisLevels`, which maps the machine's `plan_defaults` member (written by `MachineConfigurationStore.writePlanDefaults`), the project's values and the plan's overrides onto the axes and resolves the posture by the same levels, refusing a key or a value the axes do not admit; the declaration schemas of the method and asking variants, their choices enumeration values; the declarations of the bound variant read as facts of the composition rules, so the merge execution is pruned with `merge_by_operator` where the bound asking variant declares `self_merge = false`; the plan's `overrides.json` counted in the digest of the plan facts, and the composition event `override`, refused with `position_not_contained` where the version would not contain the plan's position; the landing variant validated where a project is known, refusing `landing.pull-request` without a provider and `landing.main` on a protected base branch with the reason, and refusing a variant whose needed lookup failed rather than reading the failed lookup as "not protected"; the reading and writing of the plan's own values, `overrides.json`, under the plan's transaction and revision rule. Not implemented yet: the writing of the project's and the machine's other axis-level documents and the operator's acts that set them, the `phase-6-finalize` and landing-variant units of the assembly (the composition is delivered as an algorithm, proved over the fixtures), and the qualification of an override): link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanFacts.java[PlanFacts],
+Implementation (the composition side of bullets 1 to 3, as far as the library modules `pm-workflow` and `pm-runtime` carry it: the variant of each axis bound from the nearest level that sets it, the plan's own value, the project's, the machine's, else the shipped plan default, and every other variant of the axis pruned as a call with the reason `plan_default` and the level as source fact; the landing axis composed by `LandingStepComposition`, which merges the bound variant's `finalize.*` step states into the finalize phase's tree and returns every other variant's step states as prunes with the reason `plan_default` and the binding level as source fact (the wiring into the assembly's finalize composition is owed); the reader of the three axis levels, `PlanAxisLevels`, which maps the machine's `plan_defaults` member (written by `MachineConfigurationStore.writePlanDefaults`), the project's values and the plan's overrides onto the axes and resolves the posture by the same levels, refusing a key or a value the axes do not admit; the declaration schemas of the method and asking variants, their choices enumeration values; the declarations of the bound variant read as facts of the composition rules, so the merge execution is pruned with `merge_by_operator` where the bound asking variant declares `self_merge = false`; the plan's `overrides.json` counted in the digest of the plan facts, and the composition event `override`, refused with `position_not_contained` where the version would not contain the plan's position; the landing variant validated where a project is known, refusing `landing.pull-request` without a provider and `landing.main` on a protected base branch with the reason, and refusing a variant whose needed lookup failed rather than reading the failed lookup as "not protected"; the landing
+axis pinned to the variant the previous version binds at every event that cannot change it (`outline`, `realized`, `plan`,
+`replan`, `waiver`, `empty_harvest`, `fallback`), so a caller whose facts carry a changed project- or machine-level
+variant cannot rebind it and a version that binds no landing variant has none to keep (`PlanInstanceComposer`, ADR
+workflow-plan/021 as amended 2026-12-04); the realized footprint the event `realized` reads and the later carrying
+events carry, absent where it could not be read and masked at `start`, `outline`, `plan` and `replan`, with the request
+refusing a carrying event that supplies none or another one; the reading and writing of the plan's own values,
+`overrides.json`, under the
+plan's transaction and revision rule. Not implemented yet: the writing of the project's and the machine's other axis-level documents and the operator's acts that set them, the `phase-6-finalize` and landing-variant units of the assembly (the composition is delivered as an algorithm, proved over the fixtures), and the qualification of an override): link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanFacts.java[PlanFacts],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanAxisLevels.java[PlanAxisLevels],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/LandingStepComposition.java[LandingStepComposition],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanInstanceComposer.java[PlanInstanceComposer],
@@ -1055,9 +1064,11 @@ link:../pm-workflow/doc/adr/workflow-plan/015-axis-levels-and-overrides-carried-
 link:../pm-workflow/doc/adr/workflow-plan/021-the-landing-variant-is-checked-where-the-composition-binds-it.adoc[ADR workflow-plan/021],
 link:../pm-workflow/doc/adr/workflow-plan/022-an-unknown-project-answer-is-a-refusal.adoc[ADR workflow-plan/022],
 link:../pm-workflow/doc/adr/workflow-plan/023-the-landing-step-states-compose-into-the-finalize-phase.adoc[ADR workflow-plan/023],
+link:../pm-workflow/doc/adr/workflow-plan/029-the-composition-reads-the-realized-change.adoc[ADR workflow-plan/029],
 link:../pm-runtime/doc/adr/runtime-config/005-plan-defaults-are-a-written-member-of-the-machine-configuration.adoc[ADR runtime-config/005],
 link:../pm-core/doc/adr/core-store/069-the-plan-overrides-are-written-through-the-plan-transaction.adoc[ADR core-store/069],
-link:../pm-workflow/doc/adr/workflow-verify/028-axis-variant-declarations-as-enum-values.adoc[ADR workflow-verify/028]
+link:../pm-workflow/doc/adr/workflow-verify/028-axis-variant-declarations-as-enum-values.adoc[ADR workflow-verify/028],
+link:../pm-workflow/doc/adr/workflow-verify/044-the-lane-entries-follow-the-specification.adoc[ADR workflow-verify/044]
 
 Implementation (the machine's own half and the project's half of the landing validation: a `landing.pull-request` needs a
 forge the machine serves, `landing.main` and `landing.files` need none, and no repository is consulted at the machine;
@@ -1084,7 +1095,10 @@ first run is incomplete, an act that needs a missing step `onboarding_incomplete
 both clients, and admits the onboarding itself and the operator's verbs in every state. The machine's settings' writers for
 the documents mode, the cleanup durations and the machine's plan defaults are here, and the engine half of the settings
 states `choose`, `withdraw`, `remove-consent`, `store-credential` and `verify-providers` is here as `MachineSettingsStates`;
-the onboarding unit's own sub-workflows and the settings states as units are owed): link:../pm-core/src/main/java/de/planmarshall/core/store/JournalScope.java[JournalScope],
+the onboarding unit's own sub-workflows and the settings states as units are owed; the run a `project.setup` call records
+is derived from server facts and the entry: a checkout without `.marshall/config/` and the integrations entry are a first
+run, a recorded first or reconcile run is continued because an onboarding still open is continued, and a recorded aspect
+run is continued only on an aspect entry so a named entry is not silently replaced (`SetupRunDerivation`)): link:../pm-core/src/main/java/de/planmarshall/core/store/JournalScope.java[JournalScope],
 link:../pm-core/src/main/java/de/planmarshall/core/store/JournalScopeType.java[JournalScopeType],
 link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatus.java[WorkflowStatus],
 link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatusStore.java[WorkflowStatusStore],
@@ -1092,12 +1106,14 @@ link:../pm-workflow/src/main/java/de/planmarshall/workflow/ast/WorkflowScope.jav
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/WorkflowValidator.java[WorkflowValidator],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/setup/MachineOnboarding.java[MachineOnboarding],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/setup/SetupGate.java[SetupGate],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/setup/SetupRunDerivation.java[SetupRunDerivation],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/config/DocumentsMode.java[DocumentsMode],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/config/CleanupDuration.java[CleanupDuration],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/config/CleanupDurations.java[CleanupDurations],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/config/MachineConfigurationStore.java[MachineConfigurationStore]
 
 Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/setup/SetupGateTest.java[SetupGateTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/setup/SetupRunDerivationTest.java[SetupRunDerivationTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/MachineResidentUnitTest.java[MachineResidentUnitTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusSchemaParityTest.java[WorkflowStatusSchemaParityTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/MachineScopeStoreTest.java[MachineScopeStoreTest]
@@ -2003,7 +2019,7 @@ Documentation (the record of the worker egress): link:../pm-core/doc/developer/c
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-SEC-6[PM-SEC-6]
 
-Implementation (the chain bullet, as far as the modules `pm-core` and `pm-runtime` carry it, and not yet wired into the runtime `pm-mcpd`, which starts with `AuditChainVerification.NONE` and an audit sink that refuses every record: the append-only log `logs/audit.jsonl` as a hash chain of canonical lines with `prev_hash`, appended under the audit lock through the production sink; the head `logs/audit.head` with record count and head hash under the HMAC of the enrolment integrity key, which the audit path reads and never creates; the rotation by size and age through a `checkpoint` record and the hash-chained index `logs/audit-index.jsonl`; and the verification, incremental from the last checkpoint and full across every rotated file, with the reasons `link_broken`, `missing`, `reset`, `truncated`, and `head_mismatch`, which never repairs. The other bullets are not traced here yet): link:../pm-core/src/main/java/de/planmarshall/core/store/AuditLog.java[AuditLog],
+Implementation (the chain bullet, as far as the modules `pm-core` and `pm-runtime` carry it, and not yet wired into the runtime `pm-mcpd`, which starts with `AuditChainVerification.NONE` and an audit sink that refuses every record: the append-only log `logs/audit.jsonl` as a hash chain of canonical lines with `prev_hash`, appended under the audit lock through the production sink; the head `logs/audit.head` with record count and head hash under the HMAC of the enrolment integrity key, which the audit path reads and never creates; the rotation by size and age through a `checkpoint` record and the hash-chained index `logs/audit-index.jsonl`; and the verification, incremental from the last checkpoint and full across every rotated file, with the reasons `link_broken`, `missing`, `reset`, `truncated`, and `head_mismatch`, which never repairs. An operator-file write carries no channel-and-device audit record yet — the explorer store's write is the first gap, recorded as `PM-WATCH-STORE-64` — and the other bullets are not traced here yet): link:../pm-core/src/main/java/de/planmarshall/core/store/AuditLog.java[AuditLog],
 link:../pm-core/src/main/java/de/planmarshall/core/store/AuditRecord.java[AuditRecord],
 link:../pm-core/src/main/java/de/planmarshall/core/store/AuditCodec.java[AuditCodec],
 link:../pm-core/src/main/java/de/planmarshall/core/store/AuditLogSink.java[AuditLogSink],
@@ -2406,9 +2422,6 @@ link:../pm-runtime/src/main/java/de/planmarshall/runtime/launch/LaunchComposer.j
 link:../pm-core/src/main/java/de/planmarshall/core/profile/ProfileValidator.java[ProfileValidator]
 
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/role/RoleValidationTableTest.java[RoleValidationTableTest],
-link:../pm-core/src/test/java/de/planmarshall/core/profile/UsageTurnsTest.java[UsageTurnsTest],
-link:../pm-core/src/test/java/de/planmarshall/core/profile/SessionLogTest.java[SessionLogTest],
-link:../pm-core/src/test/java/de/planmarshall/core/profile/ProfileStagesUsageTest.java[ProfileStagesUsageTest],
 link:../pm-core/src/test/java/de/planmarshall/core/role/RoleEffectiveConfigurationTest.java[RoleEffectiveConfigurationTest],
 link:../pm-core/src/test/java/de/planmarshall/core/profile/EndpointProfileValidatorTest.java[EndpointProfileValidatorTest],
 link:../pm-core/src/test/java/de/planmarshall/core/role/HarnessProfileEndpointTest.java[HarnessProfileEndpointTest],
@@ -2422,9 +2435,6 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/launch/WorkerVectorChec
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/launch/LaunchComposerTest.java[LaunchComposerTest]
 
 Documentation: link:../pm-core/doc/developer/core-role.adoc[Role Artifacts Developer Guide],
-link:../pm-core/doc/developer/core-profile.adoc#_the_usage_accumulation_and_the_multi_turn_window[Harness Profiles
-Developer Guide § The Usage Accumulation and the Multi-Turn Window],
-link:../pm-core/doc/adr/core-profile/020-the-usage-accumulation-is-the-profiles.adoc[ADR core-profile/020],
 link:../pm-core/doc/developer/core-profile.adoc#_reading_and_validation[Profile Loader and Schema Developer Guide
 § Reading and Validation], link:../pm-core/doc/developer/core-profile.adoc#_endpoint_profiles[§ Endpoint profiles],
 link:../pm-runtime/doc/developer/runtime-endpoint.adoc[Endpoint Harness Developer Guide],
@@ -2433,6 +2443,25 @@ Composed-Vector Check],
 link:../pm-runtime/doc/adr/runtime-launch/010-the-composed-vector-is-parsed-back.adoc[ADR runtime-launch/010],
 link:../pm-runtime/doc/adr/runtime-launch/014-the-vector-check-bounds-a-slot-by-known-values-and-both-ends.adoc[ADR
 runtime-launch/014]
+
+Implementation (the usage accumulation and the multi-turn window of `headless.usage`: the closed `per_turn` or
+`running_total` name, absent read as `per_turn`; the window that excludes the result line and counts a running total as
+the increase over the highest value seen, below `0` counting `0`; and the harness's own record read through the same
+pointers and window):
+link:../pm-core/src/main/java/de/planmarshall/core/profile/Accumulation.java[Accumulation],
+link:../pm-core/src/main/java/de/planmarshall/core/profile/UsageTurns.java[UsageTurns],
+link:../pm-core/src/main/java/de/planmarshall/core/profile/SessionLog.java[SessionLog]
+
+Verified by (the usage accumulation):
+link:../pm-core/src/test/java/de/planmarshall/core/profile/AccumulationTest.java[AccumulationTest],
+link:../pm-core/src/test/java/de/planmarshall/core/profile/UsageTurnsTest.java[UsageTurnsTest],
+link:../pm-core/src/test/java/de/planmarshall/core/profile/SessionLogTest.java[SessionLogTest],
+link:../pm-core/src/test/java/de/planmarshall/core/profile/ProfileStagesUsageTest.java[ProfileStagesUsageTest]
+
+Documentation (the usage accumulation):
+link:../pm-core/doc/developer/core-profile.adoc#_the_usage_accumulation_and_the_multi_turn_window[Harness Profiles
+Developer Guide § The Usage Accumulation and the Multi-Turn Window],
+link:../pm-core/doc/adr/core-profile/020-the-usage-accumulation-is-the-profiles.adoc[ADR core-profile/020]
 
 Implementation (the usage model pointer of `headless.usage`: a required member beside the seven numeric figures, `null`
 or a JSON Pointer of at most 256 characters, which the runtime reads per line of the output stream):
@@ -2455,9 +2484,10 @@ Implementation (the whole-document loader of the shipped, machine and project se
 closed schema and the hardening rules with the refusing pointer; the verification record and its HMAC sidecar; the
 supported version range; the role-class, update-evidence, path and resume rules and the refusal of two adjacent slots in
 one launch argument; and the recorded results of the stages
-`isolation`, `egress` and `usage`, including the field-by-field comparison with the harness's own record. Not implemented
-here: writing the sets, the scan, the login probe and the stages themselves, which are the onboarding's and the
-verification's): link:../pm-core/src/main/java/de/planmarshall/core/profile/ProfileLoader.java[ProfileLoader],
+`isolation`, `egress` and `usage`, including the field-by-field comparison with the harness's own record. The stage model
+and the evaluators of the stages are implemented here too (the stage-model block below). Not implemented here: writing
+the sets, the scan and the login probe, which are the onboarding's, and the runner that runs the stages against a
+harness and produces their observations, which is PLAN-V2-148's): link:../pm-core/src/main/java/de/planmarshall/core/profile/ProfileLoader.java[ProfileLoader],
 link:../pm-core/src/main/java/de/planmarshall/core/profile/ProfileValidator.java[ProfileValidator],
 link:../pm-core/src/main/java/de/planmarshall/core/profile/VerificationRecord.java[VerificationRecord],
 link:../pm-core/src/main/java/de/planmarshall/core/profile/CanonicalJson.java[CanonicalJson],
@@ -2555,6 +2585,12 @@ Writer],
 link:../pm-core/doc/adr/core-profile/018-the-stage-model-owns-the-records-closed-vocabulary.adoc[ADR core-profile/018],
 link:../pm-core/doc/adr/core-profile/019-the-candidate-and-the-record-writer.adoc[ADR core-profile/019]
 
+What stays PLAN-V2-148's, the one list of it: the per-value completeness of `values[]` beyond the five claim-bearing
+entries; the recorded fixtures of the stage `events`; the checks of `headless.inline_settings` and `headless.loaded` in
+`ProfileValidator`; the real recordings that replace the synthetic fixtures below `recorded/`; and the `StageTokens`
+figures `HarnessVerification.requireStageTokens` does not hold the caller to. Owed in `pm-mcp-clients`: the five shipped
+`pm-api` profiles declare `headless.usage.accumulation`.
+
 Verified by (the scan, the list and the verification gate):
 link:../pm-core/src/test/java/de/planmarshall/core/profile/HarnessScanTest.java[HarnessScanTest],
 link:../pm-core/src/test/java/de/planmarshall/core/profile/HarnessListTest.java[HarnessListTest],
@@ -2594,7 +2630,11 @@ link:../pm-core/src/test/java/de/planmarshall/core/profile/ProfileStagesTest.jav
 link:../pm-core/src/test/java/de/planmarshall/core/profile/ShippedProfilesTest.java[ShippedProfilesTest],
 link:../pm-core/src/test/java/de/planmarshall/core/profile/CanonicalJsonTest.java[CanonicalJsonTest],
 link:../pm-core/src/test/java/de/planmarshall/core/role/LongContextThresholdsTest.java[LongContextThresholdsTest],
-link:../pm-core/src/test/java/de/planmarshall/core/profile/ProfileNeutralityArchTest.java[ProfileNeutralityArchTest]
+link:../pm-core/src/test/java/de/planmarshall/core/profile/ProfileNeutralityArchTest.java[ProfileNeutralityArchTest],
+link:../pm-core/src/test/java/de/planmarshall/core/id/HarnessIdGrammarParityTest.java[HarnessIdGrammarParityTest] (the
+harness-id grammar of the registry, `id-harness-id`, in the two schemas, the graded configuration and the role artifact
+validator; the one-character refusal of the file-name and bundled-icon copies is pinned by `ShippedProfilesTest` and
+`ProfileValidatorTest`)
 
 Documentation: link:../pm-core/doc/developer/core-profile.adoc[Harness Profiles Developer Guide],
 link:../pm-core/doc/developer/core-role.adoc[Role Artifacts Developer Guide],
@@ -2907,6 +2947,23 @@ link:../pm-workflow/doc/adr/workflow-engine/022-a-reason-stays-out-of-the-sub-wo
 link:../pm-workflow/doc/adr/workflow-verify/040-a-reason-routed-as-an-outcome-is-named-by-rule-2.adoc[ADR workflow-verify/040],
 link:../pm-core/doc/adr/core-store/080-the-reason-is-an-optional-member-of-the-left-line.adoc[ADR core-store/080]
 
+Implementation (the compiled invariants of a project's or a plan instance's units, as far as `pm-workflow` carries them:
+`INV-GEN-1` compares a unit's inputs against its default unit's — the type, the optional form, the default, the fallback,
+an added or dropped input and the declaration order — and each difference is refused at the unit header; `INV-PLAN-1`
+requires `plan.qgate`'s presence and the remediation call of a `blocking` verdict, while its dominance clause over the
+plan phase is cut because the specification's own land lane reaches `execute.land` from `init` with no plan-phase state
+on the path, so no plan-phase state dominates every execute target (ADR workflow-verify/047, `PM-WATCH-DSL-53`)): link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/CompiledInvariants.java[CompiledInvariants],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/PlanInvariants.java[PlanInvariants],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/GeneralInvariants.java[GeneralInvariants]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/CompiledInvariantsTest.java[CompiledInvariantsTest]
+(the `INV-GEN-1` input cases for the optional form, the default, the fallback, an added input and the reorder; the
+`INV-PLAN-1` rows), link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/DefaultPlanUnitTest.java[DefaultPlanUnitTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-verify.adoc[Workflow Verification Developer Guide],
+link:../pm-workflow/doc/adr/workflow-verify/047-the-plan-entry-start-guard-is-cut-over-the-land-lane.adoc[ADR workflow-verify/047],
+link:../doc/implementation-watch/workflow-dsl.adoc#PM-WATCH-DSL-53[Workflow DSL Implementation Watch, PM-WATCH-DSL-53]
+
 Implementation (the command and its settlement, as far as the library modules carry them and not yet wired into the runtime `pm-mcpd`: the engine runs every primitive as a `Command` with a fresh command id, the advance's correlation id and the provenance of the advance, and returns one `CommandSettlement` per run on the step of the advance, on the routed and on the raised exit; neither is persisted, the persisted command log is not implemented yet): link:../pm-core/src/main/java/de/planmarshall/core/spi/Command.java[Command],
 link:../pm-core/src/main/java/de/planmarshall/core/spi/Provenance.java[Provenance],
 link:../pm-core/src/main/java/de/planmarshall/core/spi/CommandSettlement.java[CommandSettlement],
@@ -2997,7 +3054,7 @@ link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanInstanceComp
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanInstanceStoreTest.java[PlanInstanceStoreTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/diagram/WorkflowDiagramGeneratorTest.java[WorkflowDiagramGeneratorTest]
 
-Implementation (the plan instance aligned with its specification, as far as the library module `pm-workflow` carries it: the closed prune reasons, fallback causes, element kinds and composition events equal to their enumerations of the specification, `other_lane`, `merge_by_operator`, `plan_default`, the pruned `call` and the event `override` among them, and the shipped rule file without the rules on `merge.auto_merge` and `recipe_id` and with the rule that prunes the merge execution with `merge_by_operator` where the bound asking variant declares `self_merge = false`; the adjudication unit `adjudicate.decisions` listed in the header's sub-units and its text stored; the `diff_summary` of every composed version after the first as five flat arrays; the pruning of the other lane's states with `other_lane` from the `outline` event on, the shared states before the split kept; the outcomes a prune record settles counted as routed by Rule 2 for the composition alone; `INV-INIT-2` per lane with the lane as an input of the compiled invariants; the empty list `[]` as a call value of the grammar): link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PruneReason.java[PruneReason],
+Implementation (the plan instance aligned with its specification, as far as the library module `pm-workflow` carries it: the closed prune reasons, fallback causes, element kinds and composition events equal to their enumerations of the specification, `other_lane`, `merge_by_operator`, `plan_default`, `realized`, the pruned `call` and the event `override` among them, and the shipped rule file without the rules on `merge.auto_merge` and `recipe_id` and with the rule that prunes the merge execution with `merge_by_operator` where the bound asking variant declares `self_merge = false`; the realized footprint the event `realized` reads, carried by the later carrying events and masked before it; the adjudication unit `adjudicate.decisions` listed in the header's sub-units and its text stored; the `diff_summary` of every composed version after the first as five flat arrays; the pruning of the other lane's states with `other_lane` from the `outline` event on, the shared states before the split kept; the outcomes a prune record settles counted as routed by Rule 2 for the composition alone; `INV-INIT-2` per lane with the lane as an input of the compiled invariants; the empty list `[]` as a call value of the grammar): link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PruneReason.java[PruneReason],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/CompositionCause.java[CompositionCause],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PrunedElement.java[PrunedElement],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/CompositionEvent.java[CompositionEvent],
@@ -3106,7 +3163,7 @@ link:../pm-workflow/doc/developer/workflow-plan.adoc#_the_rule_file[§ The Rule 
 link:../pm-workflow/doc/developer/workflow-verify.adoc#_inv_init_2_per_lane[Workflow Verification Developer Guide § INV-INIT-2 per Lane],
 link:../pm-workflow/doc/developer/workflow-dsl.adoc#call-values[Workflow DSL Developer Guide § Call Values and the Empty List],
 ADRs link:../pm-workflow/doc/adr/workflow-plan/012-per-lane-routes-and-other-lane-pruning.adoc[workflow-plan/012] to link:../pm-workflow/doc/adr/workflow-plan/016-pruned-merge-gate-settles-in-the-engine.adoc[016], link:../pm-workflow/doc/adr/workflow-verify/029-inv-init-2-per-lane-with-a-lane-input.adoc[workflow-verify/029], link:../pm-workflow/doc/adr/workflow-dsl/006-empty-list-admitted-as-a-call-value.adoc[workflow-dsl/006],
-link:../pm-workflow/doc/adr/workflow-plan/017-per-lane-rework-fixture.adoc[workflow-plan/017], link:../pm-workflow/doc/adr/workflow-plan/024-the-position-is-a-pair-of-unit-and-state.adoc[workflow-plan/024] to link:../pm-workflow/doc/adr/workflow-plan/027-the-plan-history-is-read-whole-until-it-is-long.adoc[027], link:../pm-workflow/doc/adr/workflow-verify/030-lane-entry-ids-in-one-holder.adoc[workflow-verify/030],
+link:../pm-workflow/doc/adr/workflow-plan/017-per-lane-rework-fixture.adoc[workflow-plan/017], link:../pm-workflow/doc/adr/workflow-plan/024-the-position-is-a-pair-of-unit-and-state.adoc[workflow-plan/024] to link:../pm-workflow/doc/adr/workflow-plan/029-the-composition-reads-the-realized-change.adoc[workflow-plan/029], link:../pm-workflow/doc/adr/workflow-verify/030-lane-entry-ids-in-one-holder.adoc[workflow-verify/030] to link:../pm-workflow/doc/adr/workflow-verify/044-the-lane-entries-follow-the-specification.adoc[workflow-verify/044],
 link:../pm-workflow/doc/developer/workflow-diagram.adoc#instance-forms[Workflow Diagrams Developer Guide § Instance forms],
 link:../pm-core/doc/developer/core-spi.adoc#_the_contract_of_a_primitive[Developer Guide § The Contract of a Primitive], link:../pm-core/doc/developer/core-spi.adoc#_the_registry[Developer Guide § The Registry]
 
@@ -3281,7 +3338,10 @@ link:../pm-core/src/main/java/de/planmarshall/core/store/DerivedFactReading.java
 link:../pm-core/src/main/java/de/planmarshall/core/store/DerivedFactDerivation.java[DerivedFactDerivation],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/DerivedFactGuards.java[DerivedFactGuards];
 the effective configuration key set of the Team and Operator bullets, each key with its value domain and whether a
-compiled default exists: link:../pm-core/src/main/java/de/planmarshall/core/config/EffectiveConfigKeys.java[EffectiveConfigKeys],
+compiled default exists — `project.base_branch` is no compiled default (its stated fallback is the derived fact
+`base_branch_default`, not a compiled value) while `local-config.envelope_budget_tokens` is one (the configuration
+compiles its 400000 fallback), and the parity test reads the machine-config schema by the module-relative path
+`../pm-runtime/...`, which Maven's module base directory resolves: link:../pm-core/src/main/java/de/planmarshall/core/config/EffectiveConfigKeys.java[EffectiveConfigKeys],
 link:../pm-core/src/main/java/de/planmarshall/core/config/EffectiveConfigKey.java[EffectiveConfigKey],
 link:../pm-core/src/main/java/de/planmarshall/core/config/ConfigValueDomain.java[ConfigValueDomain]
 
@@ -3791,14 +3851,19 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/OffTrackScenario
 (each signal and each action as a scenario of the fixture harness's scripted output stream, raised at its threshold
 and never one entry before it, the action recorded with its signal, its measured value and its threshold),
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/FileChangeObserverTest.java[FileChangeObserverTest]
-(the per-path comparison, the dedup against a harness `file_changed`, the ignored path, the no-observation cases, the
-sanitised `git` argument list and environment, and a hostile `.git` whose fsmonitor leaves no canary),
+(the per-path comparison, the dedup against a harness `file_changed` and its normalised path spelling, the baseline at
+the hand-over and at a warm worker's switch, its resumption after a failed take, the retry that owes only the unwritten
+paths, the ignored path and an ignored submodule, the no-observation cases, the sanitised `git` argument list and
+allowlisted environment, the bound, the output cap, the refused inventory, a `=`-named driver, a `worktreeConfig`
+repository, and a hostile `.git` whose fsmonitor leaves no canary),
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/EditChurnGuardScenarioTest.java[EditChurnGuardScenarioTest]
-(eight shell writes of one file with no harness line raise `edit_churn`, a harness line dedups the write, an ignored
-path and a call that writes nothing raise nothing),
+(eight shell writes of one file with no harness line raise `edit_churn`, a harness line dedups the write, a batched read
+whose harness line follows a result counts one write once, a retry after the write's report threw appends it once, a
+closed tail records its harness line and observes nothing, an ignored path and a call that writes nothing raise nothing),
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/SupervisionPassTest.java[SupervisionPassTest]
-(the scheduled pass pumping each gained line once, the `agent_started` signal ending the worker once, and the attempt's
-end appended with the reason the cause and the loss signal name),
+(the pass registers the task hand-over and takes the observation's baseline before it reads the log, the scheduled pass
+pumping each gained line once, the `agent_started` signal ending the worker once, and the attempt's end appended with
+the reason the cause and the loss signal name),
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/task/TaskProtocolReOfferTest.java[TaskProtocolReOfferTest]
 (the `agent_started` journal entry and the off-track signal entry),
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/web/ActivityServiceTest.java[ActivityServiceTest]
@@ -3818,6 +3883,7 @@ link:../pm-core/doc/adr/core-queue/012-the-signal-set-is-repeating-no-progress-f
 link:../pm-core/doc/adr/core-queue/013-the-observed-file-change-carries-the-runtime-source.adoc[ADR core-queue/013],
 link:../pm-runtime/doc/adr/runtime-worker/010-the-activity-recorder-evaluates-signals-at-the-entry.adoc[ADR runtime-worker/010],
 link:../pm-runtime/doc/adr/runtime-worker/028-the-observation-runs-a-sanitised-git-in-a-worker-writable-tree.adoc[ADR runtime-worker/028],
+link:../pm-runtime/doc/adr/runtime-worker/029-the-observation-begins-when-the-task-is-handed-over.adoc[ADR runtime-worker/029],
 link:../pm-runtime/doc/adr/runtime-worker/011-the-stream-reader-is-a-pump-over-the-job-log.adoc[ADR runtime-worker/011],
 link:../pm-runtime/doc/adr/runtime-worker/014-the-inbound-calls-and-the-scheduled-pass.adoc[ADR runtime-worker/014],
 link:../pm-runtime/doc/adr/runtime-launch/006-the-events-stage-maps-a-recorded-output.adoc[ADR runtime-launch/006],

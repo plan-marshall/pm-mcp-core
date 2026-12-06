@@ -966,7 +966,7 @@ public class ProfileValidator {
          * seven figures: it is a JSON Pointer into the harness output, or {@code null} when the harness reports no model.
          * The member {@code accumulation} is optional for the shipped documents of {@code pm-api}, which omit it:
          * where it is declared it is one of the two closed names, and where it is absent the reader applies
-         * {@code per_turn} (PM-WATCH-CLIENT-21, ADR core-profile/019).
+         * {@code per_turn} (PM-WATCH-CLIENT-21, ADR core-profile/020).
          */
         private void usage(JsonNode usage, String pointer) {
             var members = Set.copyOf(ProfileStages.USAGE_MEMBERS);

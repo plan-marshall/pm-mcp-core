@@ -126,6 +126,19 @@ final class ReasonFixtures {
                 auto reason.switch
             """ + routes(SwitchOutcome.class, ReasonFixtures::switchTarget, STATE_ROUTE_INDENT);
 
+    /**
+     * Two chained {@code auto} states, so a fault of the second one ends an advance whose first primitive already
+     * routed and settled.
+     */
+    private static final String CHAINED_STATES = """
+            state execute.check
+                auto reason.check
+            """ + routes(CheckOutcome.class, ReasonFixtures::chainedTarget, STATE_ROUTE_INDENT) + """
+
+            state execute.switch
+                auto reason.switch
+            """ + routes(SwitchOutcome.class, ReasonFixtures::switchTarget, STATE_ROUTE_INDENT);
+
     /** The calling state of the plan that enters {@link #SUB_UNIT}. */
     private static final String CALLING_STATES = """
             state execute.invoke
@@ -238,6 +251,12 @@ final class ReasonFixtures {
      */
     private static volatile @Nullable Class<? extends OutcomeReason> switchedReasonType = CheckReason.class;
 
+    /**
+     * The condition kind {@link CheckReason#SWITCHED_CONDITION} answers: the mappable kind the registry admits at the
+     * engine's construction, which {@link #switchConditionKind(String)} moves to one a primitive cannot originate.
+     */
+    private static volatile String switchedConditionKind = FOOTPRINT_VIOLATION;
+
     /** The fixtures whose static helpers and ports the engine is assembled from. */
     final EngineFixtures fixtures = new EngineFixtures();
 
@@ -273,9 +292,20 @@ final class ReasonFixtures {
         switchedReasonType = null;
     }
 
-    /** Restores the reason type {@link SwitchOutcome#FAILED} answers to {@link CheckReason}. */
+    /**
+     * Switches the condition kind {@link CheckReason#SWITCHED_CONDITION} answers, for an engine that was built while
+     * the kind was one a primitive can originate.
+     *
+     * @param conditionKind the condition kind the reason answers from now on
+     */
+    static void switchConditionKind(String conditionKind) {
+        switchedConditionKind = conditionKind;
+    }
+
+    /** Restores the reason type {@link SwitchOutcome#FAILED} answers and the switched condition kind. */
     static void resetSwitch() {
         switchedReasonType = CheckReason.class;
+        switchedConditionKind = FOOTPRINT_VIOLATION;
     }
 
     /** @return the plan whose start state {@link #CHECK_STATE} runs {@code reason.check} */
@@ -291,6 +321,11 @@ final class ReasonFixtures {
     /** @return the plan whose start state {@link #SWITCH_STATE} runs {@code reason.switch} */
     static WorkflowDefinition switchUnit() {
         return plan(SWITCH_STATE, SWITCH_STATES);
+    }
+
+    /** @return the plan whose {@link #CHECK_STATE} chains into {@link #SWITCH_STATE} when {@code reason.check} succeeds */
+    static WorkflowDefinition chainedUnit() {
+        return plan(CHECK_STATE, CHAINED_STATES);
     }
 
     /** @return the plan whose operator state {@link #ANSWER_STATE} fills its slot and runs {@code reason.answer} */
@@ -436,9 +471,23 @@ final class ReasonFixtures {
         };
     }
 
+    /**
+     * The targets of a {@link CheckOutcome} in {@link #CHAINED_STATES}: success chains into the switch state, every
+     * other outcome hands the plan back. The switch is exhaustive, so a constant added to the enum does not compile
+     * until it is given a target.
+     */
+    private static String chainedTarget(CheckOutcome outcome) {
+        return switch (outcome) {
+            case SUCCEEDED -> SWITCH_STATE;
+            case FAILED, CANCELLED -> "handed_back";
+        };
+    }
+
     /** The reasons of {@link CheckOutcome#FAILED}: one maps to {@code footprint_violation}, one to none. */
     enum CheckReason implements OutcomeReason {
-        OUTSIDE_FOOTPRINT("outside_footprint", FOOTPRINT_VIOLATION), TESTS_RED("tests_red", null);
+        OUTSIDE_FOOTPRINT("outside_footprint", FOOTPRINT_VIOLATION), TESTS_RED("tests_red", null),
+        PRECONDITION_UNMET("precondition_unmet", "precondition_unmet"),
+        SWITCHED_CONDITION("switched_condition", null);
 
         private final String wireName;
         private final @Nullable String conditionKind;
@@ -455,6 +504,9 @@ final class ReasonFixtures {
 
         @Override
         public Optional<String> conditionKind() {
+            if (this == SWITCHED_CONDITION) {
+                return Optional.of(switchedConditionKind);
+            }
             return Optional.ofNullable(conditionKind);
         }
     }

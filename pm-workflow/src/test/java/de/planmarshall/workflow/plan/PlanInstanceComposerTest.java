@@ -1534,8 +1534,8 @@ class PlanInstanceComposerTest {
         }
 
         @Test
-        @DisplayName("a call pruned inside a composed phase reaches nothing: its callee is composed as no file and its "
-                + "states are no position of the version")
+        @DisplayName("a pruned call of a digest-bound unit reaches nothing: it composes no file (a digest-bound unit is "
+                + "never a file) and adds no position; the composed-file case is `prunedCallComposesNoFile`")
         void prunedCallInsideAComposedUnit() {
             var rules = ((CompositionRules.Loaded) CompositionRules.parse("""
                     {"format_version": 1, "revision": "t1", "rules": [
@@ -1569,12 +1569,43 @@ class PlanInstanceComposerTest {
         }
 
         @Test
+        @DisplayName("a raise on a nested policy call is followed into the header's policy calls")
+        void nestedRaiseIsInTheHeader() {
+            var raised = Generators.integers(4, 5).next();
+            var start = composed(PlanFixtures.mergedComposer().compose(PlanFixtures.mergedRequest(
+                    CompositionEvent.START, facts().build(), null, AT_INIT, List.of())));
+            var instance = composed(PlanFixtures.mergedComposer().compose(PlanFixtures.mergedRequest(
+                    CompositionEvent.WAIVER, facts().build(), start, AT_INIT, List.of(),
+                    List.of(Waiver.raise("W-1", "fix_budget:qgate-findings", raised)))));
+            var nested = instance.header().policyCalls().stream()
+                    .filter(call -> "phase-4-plan".equals(call.inUnit())
+                            && "plan.remediate".equals(call.callSite())).findFirst().orElseThrow();
+            var composedCall = assertInstanceOf(StateBehavior.SubWorkflowCall.class,
+                    instance.composed("phase-4-plan").orElseThrow().definition()
+                            .states().get("plan.remediate").behavior(),
+                    "the nested call composes as a call state");
+
+            assertAll(
+                    () -> assertEquals(BoundArgument.fromWaiver(new CallValue.IntValue(raised), "W-1"),
+                            nested.args().get("fix_budget"),
+                            "the raise binds the nested fix budget"),
+                    () -> assertEquals(new CallValue.IntValue(raised),
+                            composedCall.paramBindings().get("fix_budget"),
+                            "the nested call binds the raised budget"));
+        }
+
+        @Test
         @DisplayName("the position rule reads each state in its own unit: a state only a composed unit declares is "
                 + "contained there and refused for the plan unit, and a call-stack frame is checked against its own unit")
         void positionIsPerUnit() {
             var inTheComposedUnit = composed(PlanFixtures.mergedComposer().compose(PlanFixtures.mergedRequest(
                     CompositionEvent.START, facts().build(), null,
                     InstancePosition.of("phase-6-finalize", "finalize.push-barrier"), List.of())));
+            var frameOfTheComposedUnit = composed(PlanFixtures.mergedComposer().compose(PlanFixtures.mergedRequest(
+                    CompositionEvent.START, facts().build(), null,
+                    InstancePosition.of("phase-6-finalize", "finalize.push-barrier",
+                            List.of(new InstancePosition.UnitState("phase-6-finalize", "finalize.push-barrier"))),
+                    List.of())));
             var inThePlanUnit = refused(PlanFixtures.mergedComposer().compose(PlanFixtures.mergedRequest(
                     CompositionEvent.START, facts().build(), null,
                     InstancePosition.of("plan", "finalize.push-barrier"), List.of())));
@@ -1591,6 +1622,8 @@ class PlanInstanceComposerTest {
                             "the composed unit declares the state"),
                     () -> assertFalse(inTheComposedUnit.unit().states().containsKey("finalize.push-barrier"),
                             "the plan unit declares no such state"),
+                    () -> assertTrue(frameOfTheComposedUnit.composed("phase-6-finalize").isPresent(),
+                            "the contained frame is a position"),
                     () -> assertEquals(Refusal.POSITION_NOT_CONTAINED, inThePlanUnit.refusal(),
                             "a state of another unit is no position of the plan unit"),
                     () -> assertEquals(List.of("position: version 1 does not contain the state "

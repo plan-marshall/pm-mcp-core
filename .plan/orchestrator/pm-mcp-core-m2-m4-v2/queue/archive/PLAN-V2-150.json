@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-V2-150",
+  "slug": "worker-activity-observation-and-signals",
+  "workstream": "WS-06",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "v2-150-worker-activity-observation-and-signals",
+  "pr": "747",
+  "landing": "landings/PLAN-V2-150.md",
+  "seq": 138
+}
