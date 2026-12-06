@@ -38,9 +38,12 @@ measured the timeout, with the code `timeout_not_measured` otherwise. The block 
 never raise one: a report the harness did not print in the asked shape fails `launch`, and a `usage` stage a profile
 declares no figure for is `not_run`, never a vacuous pass.
 
-The production adapters fill `StageFacts`. `SubprocessProbes` answers the exit code and the terminating signal from the
-settled probe record; the worker adapter the four process stages need is still owed, so a worker task on the probe
-adapter starts nothing and its stages fail on the missing measure rather than reading the block.
+The production adapters fill `StageFacts`. `SubprocessProbes` answers the exit code from the settled probe record and
+the job's signal from the same record; `StageWorkerJobs` starts a composed worker through the supervisor, sends the
+held-wait `SIGTERM`, and fills the exit code, the held-wait end, the relay through the assembly's observer and every
+stream fact through its reader. The worker adapter is an injected port without a production caller in this repository —
+the assembly composes the launch and wires it (ADR runtime-worker/033) — so a worker task on the probe adapter starts
+nothing and its stages fail on the missing measure rather than reading the block.
 
 == Alternatives Considered
 
@@ -64,9 +67,9 @@ tests pin exactly that (`StandardStagesTest.launchReadsTheReport`, `detectionRea
 `usageReadsTheFigures`). The `settings` row keeps the effect and the control from the worker's block and requires the
 runtime's timeout beside them.
 
-Owed, and named in the landing rather than claimed as done: the worker adapter (supervisor start, the held-wait
-`SIGTERM`, the relay and descendant measure) and the assembly's wiring of the launch composition and the profile's
-stream mapping. No Done-when of this plan claims a real harness was verified.
+Owed, and named in the landing rather than claimed as done: the assembly's wiring of `StageWorkerJobs` (the launch
+composition, the stream reader and the relay observer; ADR runtime-worker/033) and the profile's stream mapping. No
+Done-when of this plan claims a real harness was verified.
 
 `SettingsEvaluation` gains the measured timeout and its `timeout_not_measured` code; `StageFacts` is a new class the
 plan's Expected Surface did not name, and the landing reports it as surface drift (R19).

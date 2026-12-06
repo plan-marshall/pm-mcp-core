@@ -1,0 +1,78 @@
+= 033 — The worker adapter is an injected port without a production caller in this repository
+:revdate: 2026-12-06
+:revnumber: 1
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-06
+
+== Context
+
+The profile verification's five process rows need facts only the runtime can measure: the exit code, the terminating
+signal, the held-wait `SIGTERM`, the relay left behind, the environment names the harness added, the activity kinds and
+usage figures of its own stream, and the settings timeout. PLAN-V2-269 shipped the fact model (`StageFacts`) and the
+verdict separation, and its landing records that the adapter was built and removed again because nothing in this
+repository calls it (ADR runtime-worker/032, Alternatives).
+
+A worker start needs the assembly's composition. `SubprocessJobRunner.startWorker` takes a `WorkerStart` that carries the
+composed launch (`WorkerLaunch`: argv, environment, working directory, worker block, role class, job token) and the
+verified `ProjectEnrolment` whose confinement the worker runs under (ADR runtime-worker/033 is this record; the launch
+composition is described in ADR runtime-worker/030 and the supervisor's own records). Neither the enrolment nor the
+launch composition exists in `pm-mcp-core`: the assembly `plan-marshall-mcp` owns the loaded profile, the role and the
+enrolment, and it is the only place a launch can be composed from them.
+
+== Decision
+
+The worker adapter ships as `StageWorkerJobs`, an implementation of the `StageWorkers` port, and it takes its
+project-specific inputs through three seams the assembly implements:
+
+* `StageWorkerJobs.Launches` — the assembly composes the `WorkerStart` for a `StageTask`, or answers `null` when it cannot
+  (`StageWorkerJobs.NO_LAUNCH`). The runner has already bound a worker task's working directory to the run's
+  `ProbeWorkspace`.
+* `StageWorkerJobs.StreamFacts` — the assembly reads the facts of the worker's own log through the profile's mapping: the
+  structured result and line format, the activity kinds, the usage figures and the pointer resolution.
+* `StageWorkerJobs.Relays` — the assembly observes the relay or descendant a worker left behind, or answers empty when the
+  supervisor's descendant observation cannot answer it.
+
+The adapter starts the composed worker through the supervisor (`WorkerJobs.of(SubprocessJobRunner, JobRecordStore)`), holds
+the `launch` row's worker for the configured wait and ends it with the supervisor's own `SIGTERM`, and fills the facts
+from the settled record, the seams and no other source. A fact no seam measured stays `null`; the stage's verdict then
+fails, and the model's `[[pm-probe]]` block raises nothing.
+
+`StageWorkerJobs` has **no production caller in this repository**. Its only callers are its tests, which script `WorkerJobs`
+and the three seams. The probe adapter `SubprocessProbes` is the `StageWorkers` implementation the assembly wires for a
+probe; `pm-mcp-core` composes no launch and holds no enrolment, so it cannot wire a worker start itself. This is stated,
+not hidden: a production class with no caller here is a finding of the plan, and the wiring in `plan-marshall-mcp` is
+owed there.
+
+== Alternatives Considered
+
+* Composing a launch in `pm-mcp-core` for the verification worker. It would need the loaded profile, the role and the
+  enrolment, which live in the assembly, and would own half of `plan-marshall-mcp` (ADR runtime-worker/032,
+  Alternatives).
+* Running a worker task on the probe adapter. A probe runs under a probe budget, starts in its own job-private directory
+  and sends no held-wait `SIGTERM`; the launch row's measures would be unreachable, and the stage would fail for the
+  wrong reason.
+* Shipping no adapter and leaving the five rows unmeasured. It is what PLAN-V2-269 did at its merge; this plan's D2
+  requires the measures, so the adapter ships as the port above and the assembly's wiring is owed.
+
+== Consequences
+
+The facts exist and are filled from the runtime's sources; `SettingsEvaluation` reads the measured timeout through
+`StreamFacts.settingsTimeoutMillis()`, and no verdict reads `met` from the model's block. `launch` still fails until a
+`Relays` observes its relay, and every row fails until the assembly wires a `Launches` that composes the worker. The
+wiring — `StageWorkerJobs.builder().jobs(WorkerJobs.of(runner, store)).launches(...).streamFacts(...).relays(...)` in
+`plan-marshall-mcp` — is owed there and is listed in the pull request body as owed outside this repository.
+
+The tests are fixture-driven: `StageWorkerJobsTest` scripts `WorkerJobs` and the seams, and the held wait's `SIGTERM` is
+asserted at the supervisor call (`JobRunner.CancelCause.ENGINE_CANCEL`) and at the settled record's signal. No real
+harness is claimed.
+
+== Source
+
+PLAN-V2-270 Deliverable 2; the landing record of PLAN-V2-269 (D2, L1-1, L2-4); ADR runtime-worker/032;
+`StageWorkerJobs`, `WorkerJobs`, `StageWorkers`, `WorkerStart`, `SubprocessJobRunner#startWorker`.
