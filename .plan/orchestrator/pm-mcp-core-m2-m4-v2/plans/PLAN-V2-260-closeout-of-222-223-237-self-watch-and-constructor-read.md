@@ -146,87 +146,87 @@ Part B (deliverables 9 to 11): All references are read at `f5be2869` (`origin/ma
 All lines read at `origin/main` `4139905a` on 2026-12-01 (the leaf's reading; the orchestrator re-read each decisive point at its line).
 
 - OBSERVED: the assertion "a stopped watchdog must write nothing" passes without the `running` guard: the first `check()` already acknowledges the episode — `pm-runtime/src/test/java/de/planmarshall/runtime/start/RuntimeSelfWatchTest.java:204-221`, `pm-runtime/src/main/java/de/planmarshall/runtime/start/RuntimeSelfWatch.java:196-198`
-  - verdict: corroborated | checked_at: 4e0ee0cfb9ff301dab16d7061ee78d405db1b58a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: RuntimeSelfWatchTest.java:207 first check dumps and acks the episode; :214 check after stop finds it acked; RuntimeSelfWatch.java:196-198
+  - verdict: corroborated | checked_at: 69595c5c5d90de427e32debd848027cc1c7dc16e | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: runtime/start/RuntimeSelfWatch(.java, Test) untouched since 4e0ee0cfb
 - OBSERVED: `tick()` sets `lastRunNanos = now` before the run, and cell (i) never ticks a second time inside a period — `pm-runtime/src/main/java/de/planmarshall/runtime/start/PeriodicSweep.java:136-147`, `PeriodicSweepTest.java:353-391`
-  - verdict: corroborated | checked_at: 4e0ee0cfb9ff301dab16d7061ee78d405db1b58a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: PeriodicSweep.java:145 lastRunNanos=now before scheduledRun() :146; PeriodicSweepTest.java:365-402
+  - verdict: corroborated | checked_at: 69595c5c5d90de427e32debd848027cc1c7dc16e | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: PeriodicSweep.java :136-147 and PeriodicSweepTest untouched
 - OBSERVED: `PM_RUNTIME-156` is fed `snapshot.age().toMillis()` for "late by %s ms" and `gaps.sampleCount()` for "over %s stamp(s)" — `RuntimeSelfWatch.java:279-285`, `pm-runtime/src/main/java/de/planmarshall/runtime/log/RuntimeLogMessages.java:1321-1322`
-  - verdict: corroborated | checked_at: 4e0ee0cfb9ff301dab16d7061ee78d405db1b58a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: RuntimeSelfWatch.java:283-285 passes age millis and sampleCount; RuntimeLogMessages.java:1321-1322 template
+  - verdict: corroborated | checked_at: 69595c5c5d90de427e32debd848027cc1c7dc16e | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: RuntimeLogMessages.java:1321-1322 (PM_RUNTIME-156) precedes the #761/#765 edits (:1339+), no shift; RuntimeSelfWatch.java untouched
 - OBSERVED: `start()` returns when `watchdog.get() != null`, a reference test — `RuntimeSelfWatch.java:149-162`
-  - verdict: corroborated | checked_at: 4e0ee0cfb9ff301dab16d7061ee78d405db1b58a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: RuntimeSelfWatch.java:154 'if (watchdog.get() != null) return'; Javadoc :149-150 still says 'or whose thread ended'
+  - verdict: corroborated | checked_at: 69595c5c5d90de427e32debd848027cc1c7dc16e | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: RuntimeSelfWatch.java :149-162 untouched
 - OBSERVED: the containment is `CompletableFuture.runAsync(…, Runnable::run).exceptionally(…)` — `RuntimeSelfWatch.java:200-204`, `PeriodicSweep.java:156-160`, `:210-213`
-  - verdict: corroborated | checked_at: 4e0ee0cfb9ff301dab16d7061ee78d405db1b58a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: RuntimeSelfWatch.java:200 runAsync(...,Runnable::run).exceptionally; PeriodicSweep.java:156,:210-212 same idiom
+  - verdict: corroborated | checked_at: 69595c5c5d90de427e32debd848027cc1c7dc16e | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: RuntimeSelfWatch.java:200-204 and PeriodicSweep.java :156-160, :210-213 untouched
 - OBSERVED: the never-stamped sentinel is `-1` and the stamp test `>= 0` — `pm-runtime/src/main/java/de/planmarshall/runtime/start/Heartbeat.java:48`, `:74`, `:160`
-  - verdict: corroborated | checked_at: 4e0ee0cfb9ff301dab16d7061ee78d405db1b58a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Heartbeat.java:48 lastStampNanos=-1L; :74 and :160 test '>= 0L'
+  - verdict: corroborated | checked_at: 69595c5c5d90de427e32debd848027cc1c7dc16e | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Heartbeat.java :48, :74, :160 untouched
 - OBSERVED: `Thread.getAllStackTraces()` returns platform threads only and the runtime starts virtual threads — ADR `runtime-start/022`, `SubprocessJobRunner.java:499`, `WorkerEgressProxy.java:106`
-  - verdict: corroborated | checked_at: 4e0ee0cfb9ff301dab16d7061ee78d405db1b58a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: ADR runtime-start/022:48-50 platform threads only; WorkerEgressProxy.java:106,135,207 startVirtualThread; SubprocessJobRunner.java:525 Thread.ofVirtual
+  - verdict: corroborated | checked_at: 69595c5c5d90de427e32debd848027cc1c7dc16e | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: substance holds; WorkerEgressProxy now starts virtual threads at :205, :234, :334 (was :106, :135, :207, cite drift from #765); SubprocessJobRunner.java:525 Thread.ofVirtual; ADR runtime-start/022 untouched
 - OBSERVED: the sweep's run and its ticks share one scheduled thread, so no stamp is made while a run lasts — `PeriodicSweep.java:126-128`, `:136-147`
-  - verdict: corroborated | checked_at: 4e0ee0cfb9ff301dab16d7061ee78d405db1b58a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: PeriodicSweep.java:128 scheduleAtFixedRate(this::tick); tick() :136-147 runs scheduledRun() inline :146
+  - verdict: corroborated | checked_at: 69595c5c5d90de427e32debd848027cc1c7dc16e | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: PeriodicSweep.java :126-128, :136-147 untouched
 - HYPOTHESIS: the threshold boundary `age == threshold` is not late at `Heartbeat.java:130` — confirm/refute at the file (verify-at-outline)
-  - verdict: corroborated | checked_at: 4e0ee0cfb9ff301dab16d7061ee78d405db1b58a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Heartbeat.java:130 check() empty when age <= threshold; late() :154 uses >
+  - verdict: corroborated | checked_at: 69595c5c5d90de427e32debd848027cc1c7dc16e | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Heartbeat.java:130,:154 untouched
 - HYPOTHESIS: a watchdog thread that dies abnormally stays registered and `start()` is then a no-op — confirm/refute at `RuntimeSelfWatch.java:149-162` and `:262-277` (verify-at-outline; the leaf's reading)
-  - verdict: corroborated | checked_at: 4e0ee0cfb9ff301dab16d7061ee78d405db1b58a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: RuntimeSelfWatch.watch() :262-277 catches only InterruptedException; CAS clear at :274 only on loop exit
+  - verdict: corroborated | checked_at: 69595c5c5d90de427e32debd848027cc1c7dc16e | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: RuntimeSelfWatch.java :262-277 untouched
 - HYPOTHESIS: nothing in this repository calls `RuntimeSelfWatch.start()`/`stop()` or stamps `DRIVE_LOOP` — confirm/refute by `git grep` at the head (the leaf read it so at `4139905a`)
-  - verdict: corroborated | checked_at: 4e0ee0cfb9ff301dab16d7061ee78d405db1b58a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: no main caller of RuntimeSelfWatch start/stop; DRIVE_LOOP only in HeartbeatName.java:24 and tests; PeriodicSweep.java:124 stamps PERIODIC_SWEEP only
+  - verdict: corroborated | checked_at: 69595c5c5d90de427e32debd848027cc1c7dc16e | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: no main caller of RuntimeSelfWatch.start/stop; DRIVE_LOOP only in HeartbeatName.java:24 and tests; runtime/start untouched
 - Verify-first clause: if a merge since `4139905a` settled a statement, the deliverable shrinks to what is left; say so in the landing message.
 
 **Part B (from PLAN-V2-245).**
 
 All lines read at `origin/main` `d04c8ce9` on 2026-12-02 (the leaf's reading; the orchestrator re-read each decisive point at its line).
-  - verdict: corroborated | checked_at: 4e0ee0cfb9ff301dab16d7061ee78d405db1b58a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: verify-first clause for Part A: claims 0-10 all hold at HEAD; no merge since 4139905a settled them
+  - verdict: corroborated | checked_at: 69595c5c5d90de427e32debd848027cc1c7dc16e | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: verify-first clause; claims 0-10 hold at HEAD and no merge since 4e0ee0cfb touched runtime/start (process clause, kept as before)
 
 - OBSERVED: the sweep-release sentence — `pm-runtime/doc/adr/runtime-start/024-release-of-a-slot-on-the-end-fate.adoc:83-85`, `pm-runtime/doc/developer/runtime-start.adoc:465-468`
-  - verdict: corroborated | checked_at: 4e0ee0cfb9ff301dab16d7061ee78d405db1b58a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: ADR 024:83-84 and runtime-start.adoc:469-471 carry the same sentence
+  - verdict: corroborated | checked_at: 69595c5c5d90de427e32debd848027cc1c7dc16e | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: ADR runtime-start/024 and runtime-start.adoc untouched
 - OBSERVED: `PeriodicSweep` runs `SweepStep`s and `SweepStep.Name` has one member; `ProjectRecovery` sorts `RecoveryStep`s and never touches `PeriodicSweep`; ADR 008 shares the population only — `pm-runtime/src/main/java/de/planmarshall/runtime/start/PeriodicSweep.java:205-212`, `SweepStep.java:35-41`, `ProjectRecovery.java:205`, `pm-runtime/doc/adr/runtime-start/008-recovery-per-project-shared-with-the-periodic-sweep.adoc:21`
-  - verdict: corroborated | checked_at: 4e0ee0cfb9ff301dab16d7061ee78d405db1b58a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: SweepStep.java:35-41 Name has only PENDING_ENTRY_RECORDS; ProjectRecovery.java:205; PeriodicSweep.java:207-213
+  - verdict: corroborated | checked_at: 69595c5c5d90de427e32debd848027cc1c7dc16e | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: PeriodicSweep.java, SweepStep.java, ProjectRecovery.java and ADR 008 untouched
 - OBSERVED: `releaseEnded` replaces the waiting list with `liveWaiting(document.waiting())` when one slot was released — `pm-runtime/src/main/java/de/planmarshall/runtime/launch/ModelSlotScheduler.java:312-352`
-  - verdict: corroborated | checked_at: 4e0ee0cfb9ff301dab16d7061ee78d405db1b58a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: ModelSlotScheduler.java:347 admit(...) after any release; liveWaiting :428-436
+  - verdict: corroborated | checked_at: 69595c5c5d90de427e32debd848027cc1c7dc16e | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: ModelSlotScheduler.java untouched
 - OBSERVED: `look` catches `StoreRefusal` only; the `UncheckedIOException` of `jobs.read` reaches the step, which reports `Failed` — `pm-runtime/src/main/java/de/planmarshall/runtime/start/EndFateEvidence.java:118-139`, `LeaseRecoveryStep.java:130-131,165-168`
-  - verdict: corroborated | checked_at: 4e0ee0cfb9ff301dab16d7061ee78d405db1b58a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: EndFateEvidence.java:128 catches StoreRefusal only; LeaseRecoveryStep.java:130-131,:167-168 map UncheckedIOException to Failed
+  - verdict: corroborated | checked_at: 69595c5c5d90de427e32debd848027cc1c7dc16e | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: EndFateEvidence.java and LeaseRecoveryStep.java untouched
 - OBSERVED: the build-slot record is appended while the snapshot is read, before the sweep re-judges — `LeaseRecoveryStep.java:105-200` (`settledLeases`), `pm-runtime/src/main/java/de/planmarshall/runtime/lock/StaleLeaseSweep.java:231`; ADR 024:52-56 rejects the same shape for the model slot
-  - verdict: corroborated | checked_at: 4e0ee0cfb9ff301dab16d7061ee78d405db1b58a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: LeaseRecoveryStep.settledLeases :176-195 recordRelease :185; StaleLeaseSweep.sweep :127; ADR 024:52-56
+  - verdict: corroborated | checked_at: 69595c5c5d90de427e32debd848027cc1c7dc16e | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: LeaseRecoveryStep.java, StaleLeaseSweep.java, ADR 024:52-56 untouched
 - OBSERVED: the crash-window cell is a refused append with a captured event — `pm-runtime/src/test/java/de/planmarshall/runtime/start/LeaseRecoveryStepTest.java:475-502`
-  - verdict: corroborated | checked_at: 4e0ee0cfb9ff301dab16d7061ee78d405db1b58a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: LeaseRecoveryStepTest.java:479-506 nice mock append throws UncheckedIOException; no append-ok-then-write-fails cell
+  - verdict: corroborated | checked_at: 69595c5c5d90de427e32debd848027cc1c7dc16e | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: LeaseRecoveryStepTest.java untouched
 - OBSERVED: the killed-runtime IT passes `modelSlots=null` — `pm-runtime/src/test/java/de/planmarshall/runtime/start/RecoveryStepsKilledRuntimeIT.java:127,152`
-  - verdict: corroborated | checked_at: 4e0ee0cfb9ff301dab16d7061ee78d405db1b58a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: RecoveryStepsKilledRuntimeIT.java:128,:153 new LeaseRecoveryStep(base, null, auditSink, ...)
+  - verdict: corroborated | checked_at: 69595c5c5d90de427e32debd848027cc1c7dc16e | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: RecoveryStepsKilledRuntimeIT.java untouched
 - OBSERVED: `runtime-lock.adoc` still says "with the caller's evidence" — `pm-runtime/doc/developer/runtime-lock.adoc:163`
-  - verdict: corroborated | checked_at: 4e0ee0cfb9ff301dab16d7061ee78d405db1b58a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: runtime-lock.adoc:163 LeaseRecoveryStepTest sentence
+  - verdict: corroborated | checked_at: 69595c5c5d90de427e32debd848027cc1c7dc16e | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: pm-runtime/doc/developer/runtime-lock.adoc untouched
 - OBSERVED: the timeouts row and the sweep residue line say more than the code — `doc/specification/timeouts/02-runtime-leases-operator-web.adoc:254-255`, `doc/specification/runtime-lifecycle/01-startup-recovery-drain.adoc:52`
-  - verdict: corroborated | checked_at: 4e0ee0cfb9ff301dab16d7061ee78d405db1b58a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: timeouts/02-runtime-leases-operator-web.adoc:254-255; runtime-lifecycle/01:52; one SweepStep.Name
+  - verdict: corroborated | checked_at: 69595c5c5d90de427e32debd848027cc1c7dc16e | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: doc/specification/timeouts/02 and runtime-lifecycle/01 untouched
 - HYPOTHESIS: the Guard row of `PM-WATCH-STORE-63` is near `doc/implementation-watch/store-schemas.adoc:618` — confirm at the file (verify-at-outline)
-  - verdict: corroborated | checked_at: 4e0ee0cfb9ff301dab16d7061ee78d405db1b58a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: implementation-watch/store-schemas.adoc:616-619 Guard row of PM-WATCH-STORE-63 cites RecoveryStepsKilledRuntimeIT
+  - verdict: corroborated | checked_at: 69595c5c5d90de427e32debd848027cc1c7dc16e | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: store-schemas.adoc:616-619 (PM-WATCH-STORE-63) untouched; #765 added PM-WATCH-STORE-64 at :859 only, after it
 - HYPOTHESIS: the audit append inside the model-slot transaction cannot deadlock (the audit leaf lock is last, `LockKey.java:336`) — shown by an argument in the ADR, by no test (verify-at-outline)
-  - verdict: corroborated | checked_at: 4e0ee0cfb9ff301dab16d7061ee78d405db1b58a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: LockKey.java:335-336 auditLog is LEAF; ADR 024:52-54; no pm-runtime test combines AuditLogSink with releaseEnded
+  - verdict: corroborated | checked_at: 69595c5c5d90de427e32debd848027cc1c7dc16e | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: LockKey.java:335-336 and ADR 024:52-54 untouched
 - Verify-first clause: if a merge since `d04c8ce9` settled a statement or a cell, the deliverable shrinks to what is left; say so in the landing message.
 
 **Part B (from PLAN-V2-246).**
 
 All lines read at `origin/main` `f5be2869` on 2026-12-02 (the leaf's reading; the orchestrator re-read each decisive point at its line).
-  - verdict: corroborated | checked_at: 4e0ee0cfb9ff301dab16d7061ee78d405db1b58a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: verify-first clause for Part B (245): claims 12-22 hold at HEAD; nothing settled since d04c8ce9
+  - verdict: corroborated | checked_at: 69595c5c5d90de427e32debd848027cc1c7dc16e | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: verify-first clause for Part B (245); claims 12-22 hold at HEAD, nothing in runtime/start, launch or lock moved
 
 - OBSERVED: the formula of the fallback — `pm-runtime/src/main/java/de/planmarshall/runtime/start/StalledScopeDetector.java:309-342` (a span is subtracted in full when `start < now` and `observedAt > updatedAt`; the cap is `min(wallIdle, spanSum)` at `:325`)
-  - verdict: corroborated | checked_at: 4e0ee0cfb9ff301dab16d7061ee78d405db1b58a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: StalledScopeDetector.java:346-354 overlapNanos; :337 cap Math.min(wallIdleNanos, sleepNanos)
+  - verdict: corroborated | checked_at: 69595c5c5d90de427e32debd848027cc1c7dc16e | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: StalledScopeDetector.java :337, :346-354 untouched
 - OBSERVED: a failed constructor read leaves `previous` null and the first good `observe()` keeps no span and does not set `lastObservationFailed` — `pm-runtime/src/main/java/de/planmarshall/runtime/start/SleepSpanObserver.java:84-90,113-121`
-  - verdict: corroborated | checked_at: 4e0ee0cfb9ff301dab16d7061ee78d405db1b58a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: SleepSpanObserver.java:84-90,:113-114,:102,:110 as stated
+  - verdict: corroborated | checked_at: 69595c5c5d90de427e32debd848027cc1c7dc16e | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: SleepSpanObserver.java :84-121 untouched
 - OBSERVED: `lastObservationFailed` is plain "last call" state, read by the detector after its own `observe()` — `SleepSpanObserver.java:102-132`, `StalledScopeDetector.java:243,251-256`
-  - verdict: corroborated | checked_at: 4e0ee0cfb9ff301dab16d7061ee78d405db1b58a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: SleepSpanObserver.java:68 plain boolean set :102/:110, read unsynchronised :130; detector :255, :263
+  - verdict: corroborated | checked_at: 69595c5c5d90de427e32debd848027cc1c7dc16e | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: SleepSpanObserver.java and StalledScopeDetector.java untouched
 - OBSERVED: a failed read at `detect()` returns before the stamp path — `StalledScopeDetector.java:251-256`
-  - verdict: corroborated | checked_at: 4e0ee0cfb9ff301dab16d7061ee78d405db1b58a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: StalledScopeDetector.java:263-268 returns before idleSeconds() :269
+  - verdict: corroborated | checked_at: 69595c5c5d90de427e32debd848027cc1c7dc16e | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: StalledScopeDetector.java :263-269 untouched
 - OBSERVED: the guard catches `RuntimeException | LinkageError` under a `java:S1181` suppression — `pm-runtime/src/main/java/de/planmarshall/runtime/start/BootTimeTicker.java:128-139`
-  - verdict: corroborated | checked_at: 4e0ee0cfb9ff301dab16d7061ee78d405db1b58a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: BootTimeTicker.java:128 @SuppressWarnings(java:S1181) with reason; :136 catch (RuntimeException | LinkageError _)
+  - verdict: corroborated | checked_at: 69595c5c5d90de427e32debd848027cc1c7dc16e | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: BootTimeTicker.java :128-139 untouched
 - OBSERVED: the package-private "test convenience" constructor — `pm-runtime/src/main/java/de/planmarshall/runtime/start/SleepSpan.java:50-59`
-  - verdict: corroborated | checked_at: 4e0ee0cfb9ff301dab16d7061ee78d405db1b58a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: SleepSpan.java:50-59 package-private constructor 'a test convenience'
+  - verdict: corroborated | checked_at: 69595c5c5d90de427e32debd848027cc1c7dc16e | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: SleepSpan.java :50-59 untouched
 - OBSERVED: `keepsNoStampWithoutAProgressPort` asserts `assertNotNull` only — `pm-workflow/src/test/java/de/planmarshall/workflow/engine/WorkflowEngineTest.java:142-148`
-  - verdict: corroborated | checked_at: 4e0ee0cfb9ff301dab16d7061ee78d405db1b58a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: WorkflowEngineTest.java:142-148 asserts only assertNotNull(ended,...) at :147
+  - verdict: corroborated | checked_at: 69595c5c5d90de427e32debd848027cc1c7dc16e | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: WorkflowEngineTest.java :142-148 untouched
 - OBSERVED: `projectId()` refuses a null project at the three stamp sites; in `composeOperatorEvent` the refusal follows the staging of the transition; the default supplier is `() -> ""` — `pm-workflow/src/main/java/de/planmarshall/workflow/engine/WorkflowEngine.java:307,386,438,714-716,723`
-  - verdict: corroborated | checked_at: 4e0ee0cfb9ff301dab16d7061ee78d405db1b58a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: WorkflowEngine.java:714-716 projectId() requireNonNull; stamp sites :386 :438 :723; default supplier :307
+  - verdict: corroborated | checked_at: 69595c5c5d90de427e32debd848027cc1c7dc16e | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: logic unchanged but #764 edited WorkflowEngine.java (+3 lines at :465-:505): default supplier :307, stamp sites :386, :438 same; projectId() now :717-719 (was :714-716), stamp :726 (was :723)
 - OBSERVED: ADR 019's Residual contradicts its item 6; the Date reads 2026-11-30 and the Source names only PLAN-V2-220 — `pm-runtime/doc/adr/runtime-start/019-the-stall-clocks-count-awake-time.adoc:64-66,105-125`
-  - verdict: corroborated | checked_at: 4e0ee0cfb9ff301dab16d7061ee78d405db1b58a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: ADR 019: Date :10 2026-11-30; Source :131 names only PLAN-V2-220; item 6 :63 vs Residual :105-108
+  - verdict: corroborated | checked_at: 69595c5c5d90de427e32debd848027cc1c7dc16e | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: ADR runtime-start/019 untouched (Date :10, Source :131, item 6 :63, Residual :105-108)
 - HYPOTHESIS: `reportsTheAwakeLifetime` cannot tell "since construction" from "since boot" because the awake `AtomicLong` starts at 0 — confirm/refute at `SleepSpanObserverTest` (verify-at-outline)
-  - verdict: corroborated | checked_at: 4e0ee0cfb9ff301dab16d7061ee78d405db1b58a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: SleepSpanObserverTest.java:51 awake starts at 0; reportsTheAwakeLifetime :186-191
+  - verdict: corroborated | checked_at: 69595c5c5d90de427e32debd848027cc1c7dc16e | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: SleepSpanObserverTest.java :51, :186-191 untouched
 - HYPOTHESIS: the guard `end <= start` of `PauseSlices` is redundant (a fall-through also yields an empty list) — confirm/refute at the file (verify-at-outline)
-  - verdict: corroborated | checked_at: 4e0ee0cfb9ff301dab16d7061ee78d405db1b58a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: PauseSlices.java:84-86 guard end<=start; mergedSpans :104-112 is empty anyway (redundant)
+  - verdict: corroborated | checked_at: 69595c5c5d90de427e32debd848027cc1c7dc16e | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: PauseSlices.java :84-86, :104-112 untouched
 - Verify-first clause: if a merge since `f5be2869` settled a statement or a cell, the deliverable shrinks to what is left; say so in the landing message.
-  - verdict: corroborated | checked_at: 4e0ee0cfb9ff301dab16d7061ee78d405db1b58a | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: verify-first clause for Part B (246): claims 24-34 hold at HEAD; #709 #710 #718 #725 settle none
+  - verdict: corroborated | checked_at: 69595c5c5d90de427e32debd848027cc1c7dc16e | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: verify-first clause for Part B (246); claims 24-34 hold at HEAD, #761/#764/#765 settle none (process clause, kept as before)
 
 ## Expected Surface
 
