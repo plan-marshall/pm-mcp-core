@@ -355,6 +355,59 @@ class WorkerActivityPumpTest {
     }
 
     @Test
+    @DisplayName("the close path keeps the closing attempt's served models readable")
+    void closePathKeepsServedModelsReadable(@TempDir Path base) {
+        var launch = "launch-" + Generators.letterStrings(3, 12).next();
+        var fallback = "fallback-" + Generators.letterStrings(3, 12).next();
+        var journal = ActivityJournal.ofScope(base, project,
+                new QueueTaskRecord.Scope(QueueTaskRecord.ScopeType.PLAN, plan),
+                new FileLockManager(_ -> {
+                }));
+        var log = base.resolve("worker.log");
+        var watch = new ServedModelWatch(launch);
+        var pump = pump(journal, Map.of("model", "/message/model"), watch);
+        append(log, line(fallback));
+        pump.pump(task, generation, 1, new JobLog(log));
+
+        pump.close(generation, new JobLog(log));
+        var closing = watch.served();
+        var next = RuntimeGenerators.queueTaskIds().next();
+        pump.pump(next, generation, 1, new JobLog(log));
+
+        assertAll(
+                () -> assertEquals(ServedModels.of(List.of(fallback)), closing,
+                        "the close keeps the served models readable"),
+                () -> assertEquals(ServedModels.unmeasured(), watch.served(),
+                        "the next attempt starts over from the launch model"));
+    }
+
+    @Test
+    @DisplayName("a retry with a different end appends its own end, not the earlier one")
+    void retryWithAnotherEndAppendsItsOwn(@TempDir Path base) {
+        var journal = ActivityJournal.ofScope(base, project,
+                new QueueTaskRecord.Scope(QueueTaskRecord.ScopeType.PLAN, plan),
+                new FileLockManager(_ -> {
+                }));
+        var log = new JobLog(base.resolve("worker.log"));
+        var failure = Generators.letterStrings(8, 24).next();
+        seedEditChurn(journal, task, file);
+        var pump = pump(journal, Map.of(), ServedModelWatch.recordingNothing(), offTrackFailingOnce(failure));
+        pump.pump(task, generation, 1, log);
+
+        var thrown = assertThrows(IllegalStateException.class,
+                () -> pump.finish(task, generation, QueueTaskRecord.AttemptEnd.CLOSED),
+                "the report of the end's signal fails");
+        var retried = pump.finish(task, generation, QueueTaskRecord.AttemptEnd.DRAIN);
+        var ends = attemptEnds(journal.entries(task));
+
+        assertAll(
+                () -> assertEquals(failure, thrown.getMessage(), "the failure is the report's own"),
+                () -> assertEquals(2, ends.size(), "the named-other end is appended as its own"),
+                () -> assertEquals("drain", retried.end(), "the retry answers its own end"),
+                () -> assertEquals("drain", ends.getLast().end(), "the last end is the retry's"));
+    }
+
+    @Test
     @DisplayName("a no-model line commits no pending change, so the retried batch writes one model_differs")
     void noModelLineCommitsNoPendingChange(@TempDir Path base) {
         var launch = "launch-" + Generators.letterStrings(3, 12).next();

@@ -45,10 +45,10 @@ their variant by. It reads the same `ShortName.TEXT` and is held apart from `Rol
 `PlanOverridesCodec` never validates an integration as a role or a harness.
 
 `CommandId`::
-The `command_id` of a call frame, `^cmd-[0-9a-f]{16}$`: one per pushed call frame, drawn by the engine from the `ids`
-component of its ports. The canonical constructor refuses a value that does not match `PATTERN`; `parse(String)`
-answers an empty `Optional` for one; `random()` and `random(RandomGenerator)` draw 16 hexadecimal digits. It is a
-reference, never a secret, unique within the scope that owns the status.
+The `command_id` of a command, `^cmd-[0-9a-f]{16}$`: one per pushed call frame and one per primitive run, drawn by the
+engine from the `ids` component of its ports. The canonical constructor refuses a value that does not match `PATTERN`;
+`parse(String)` answers an empty `Optional` for one; `random()` and `random(RandomGenerator)` draw 16 hexadecimal
+digits. It is a reference, never a secret, unique within the scope that owns the status.
 
 `CorrelationId`::
 The `correlation_id` of an engine advance, `^cor-[0-9a-f]{16}$`: drawn once per advance and shared by every frame the

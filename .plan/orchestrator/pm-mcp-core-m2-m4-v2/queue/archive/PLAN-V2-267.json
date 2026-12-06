@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-V2-267",
+  "slug": "closeout-of-150-the-observation-trust-boundary-and-counting",
+  "workstream": "WS-06",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "v2-267-closeout-of-150-the-observation-trust-boundary-and-counting",
+  "pr": "761",
+  "landing": "landings/PLAN-V2-267.md",
+  "seq": 255
+}

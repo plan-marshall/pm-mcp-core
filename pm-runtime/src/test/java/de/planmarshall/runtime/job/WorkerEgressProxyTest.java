@@ -9,6 +9,14 @@
  */
 package de.planmarshall.runtime.job;
 
+import static org.easymock.EasyMock.anyInt;
+import static org.easymock.EasyMock.anyObject;
+import static org.easymock.EasyMock.anyString;
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.expectLastCall;
+import static org.easymock.EasyMock.getCurrentArguments;
+import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -19,6 +27,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
@@ -36,14 +45,17 @@ import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 /**
  * The worker egress proxy (PM-SEC-5): a tunnel to a destination of {@code headless.endpoints} passes, every other
  * destination is refused with a {@code 403}, an activity entry and an {@code egress_refused} record of the worker
- * generation.
+ * generation. The address rules have their own test class, {@link WorkerEgressProxyAddressTest}.
  * <p>
- * Contract literals that stay: the HTTP {@code CONNECT} exchange with its status lines and the loopback address. The
- * generation id, the endpoint hosts and ports and the tunnelled bytes are generated.
+ * Contract literals that stay: the HTTP {@code CONNECT} exchange with its status lines, the loopback address and the
+ * public control address. The generation id, the endpoint hosts and ports and the tunnelled bytes are generated.
  */
 @EnableGeneratorController
 @DisplayName("Worker egress proxy")
 class WorkerEgressProxyTest {
+
+    /** The public control address of the address check (RFC 5737 documentation range is not the contract here). */
+    private static final String PUBLIC_IP = "93.184.216.34";
 
     private final List<String> activity = new CopyOnWriteArrayList<>();
     private final List<AuditEvent> audit = new CopyOnWriteArrayList<>();
@@ -61,15 +73,21 @@ class WorkerEgressProxyTest {
                 + Generators.integers(1, 65535).next();
     }
 
+    /** @return a generated name below the reserved domain {@code test} */
+    private static String name() {
+        return Generators.letterStrings(1, 16).next().toLowerCase(Locale.ROOT) + ".test";
+    }
+
     @Test
     @DisplayName("a tunnel to an admitted destination passes and carries its bytes")
     void admittedTunnel() throws Exception {
         var payload = Generators.letterStrings(1, 32).next();
+        var admitted = name();
         try (var echo = echoServer();
-             var proxy = WorkerEgressProxy.start(generation, List.of("127.0.0.1:" + echo.getLocalPort()),
-                     activity::add, audit::add);
+             var proxy = WorkerEgressProxy.start(generation, List.of(admitted + ":" + echo.getLocalPort()),
+                     activity::add, audit::add, resolver(PUBLIC_IP), connectorTo(echo.getLocalPort()));
              var client = new Socket("127.0.0.1", proxy.port())) {
-            var status = connect(client.getInputStream(), client, "127.0.0.1:" + echo.getLocalPort());
+            var status = connect(client.getInputStream(), client, admitted + ":" + echo.getLocalPort());
             client.getOutputStream().write(payload.getBytes(StandardCharsets.US_ASCII));
             client.getOutputStream().flush();
             var echoed = client.getInputStream().readNBytes(payload.length());
@@ -104,7 +122,10 @@ class WorkerEgressProxyTest {
                     () -> assertEquals(generation, audit.getFirst().details().get(AuditEvent.DETAIL_GENERATION_ID),
                             "the audit names the worker generation"),
                     () -> assertEquals(destination, audit.getFirst().details().get(AuditEvent.DETAIL_DESTINATION),
-                            "the audit names the destination"));
+                            "the audit names the destination as requested"),
+                    () -> assertEquals(AuditEvent.REASON_DESTINATION_NOT_ADMITTED,
+                            audit.getFirst().details().get(AuditEvent.DETAIL_REASON),
+                            "the audit names the closed refusal reason"));
         }
     }
 
@@ -121,6 +142,27 @@ class WorkerEgressProxyTest {
                     () -> assertEquals(List.of(admitted), List.copyOf(proxy.endpoints()),
                             "the endpoints are kept in lower case"));
         }
+    }
+
+    /** @return a resolver that answers every name with the given literal */
+    static WorkerEgressProxy.Resolver resolver(String literal) throws IOException {
+        WorkerEgressProxy.Resolver resolver = createMock(WorkerEgressProxy.Resolver.class);
+        expect(resolver.resolve(anyString())).andReturn(List.of(InetAddress.getByName(literal))).anyTimes();
+        replay(resolver);
+        return resolver;
+    }
+
+    /** @return a connector that opens the tunnel to the loopback echo server on the port */
+    static WorkerEgressProxy.TunnelConnector connectorTo(int port) throws IOException {
+        WorkerEgressProxy.TunnelConnector connector = createMock(WorkerEgressProxy.TunnelConnector.class);
+        connector.connect(anyObject(), anyObject(), anyInt());
+        expectLastCall().andAnswer(() -> {
+            var arguments = getCurrentArguments();
+            ((Socket) arguments[0]).connect(new InetSocketAddress("127.0.0.1", port), 10_000);
+            return null;
+        }).once();
+        replay(connector);
+        return connector;
     }
 
     /** @return a loopback server that echoes every byte it receives */
@@ -142,7 +184,7 @@ class WorkerEgressProxyTest {
         return server;
     }
 
-    private static String connect(InputStream input, Socket client, String destination) throws IOException {
+    static String connect(InputStream input, Socket client, String destination) throws IOException {
         client.getOutputStream().write(("CONNECT " + destination + " HTTP/1.1\r\nHost: " + destination + "\r\n\r\n")
                 .getBytes(StandardCharsets.US_ASCII));
         client.getOutputStream().flush();
@@ -150,7 +192,7 @@ class WorkerEgressProxyTest {
     }
 
     /** @return the status line, after consuming the blank line that ends the proxy's response head */
-    private static String statusLine(InputStream input) throws IOException {
+    static String statusLine(InputStream input) throws IOException {
         var bytes = new ByteArrayOutputStream();
         int read;
         while ((read = input.read()) != -1) {
