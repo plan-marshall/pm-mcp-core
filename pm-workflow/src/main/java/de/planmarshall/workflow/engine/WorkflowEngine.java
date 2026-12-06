@@ -383,7 +383,7 @@ public final class WorkflowEngine {
                 .updatedAt(now)
                 .retained(Map.of())
                 .build();
-        progress.progressed(projectId(), scopeType, scopeId, System.nanoTime());
+        stamp(scopeType, scopeId);
         return status;
     }
 
@@ -432,10 +432,13 @@ public final class WorkflowEngine {
             throw new IllegalArgumentException("the %s scope composes no plan instance"
                     .formatted(status.scopeType().wireName()));
         }
+        var projectId = progress != ProgressAwakeClock.NONE ? projectId() : null;
         var run = new Run(status, history, transaction, null);
         var result = run.composeOperator(event);
         var composed = run.flush();
-        progress.progressed(projectId(), composed.scopeType(), composed.scopeId(), System.nanoTime());
+        if (projectId != null) {
+            stamp(projectId, composed.scopeType(), composed.scopeId());
+        }
         store.write(transaction, composed);
         return new OperatorComposition(composed, result);
     }
@@ -713,9 +716,27 @@ public final class WorkflowEngine {
     /**
      * @return the project the engine writes for; a port that names no project is refused, so a stamp is never keyed
      *         under a value the detector cannot match
+     * @throws NullPointerException     if the port answers {@code null}
+     * @throws IllegalArgumentException if the port answers the empty string, which no detector matches
      */
     private String projectId() {
-        return Objects.requireNonNull(project.get(), "project");
+        var id = Objects.requireNonNull(project.get(), "project");
+        if (id.isEmpty()) {
+            throw new IllegalArgumentException("the project port names no project");
+        }
+        return id;
+    }
+
+    /** Records the awake-clock stamp of a progress at the scope; a runtime that wires no clock records nothing. */
+    private void stamp(JournalScopeType scopeType, @Nullable String scopeId) {
+        if (progress != ProgressAwakeClock.NONE) {
+            stamp(projectId(), scopeType, scopeId);
+        }
+    }
+
+    /** Records the awake-clock stamp of a progress at the scope under the project already validated. */
+    private void stamp(String projectId, JournalScopeType scopeType, @Nullable String scopeId) {
+        progress.progressed(projectId, scopeType, scopeId, System.nanoTime());
     }
 
     private EngineStep persisted(WorkflowStatus before, EngineStep step, WorkflowStatusStore store,
@@ -723,8 +744,7 @@ public final class WorkflowEngine {
         Objects.requireNonNull(store, "store");
         Objects.requireNonNull(transaction, "transaction");
         if (step.status() != before) {
-            progress.progressed(projectId(), step.status().scopeType(), step.status().scopeId(),
-                    System.nanoTime());
+            stamp(step.status().scopeType(), step.status().scopeId());
             store.write(transaction, step.status());
         }
         return step;

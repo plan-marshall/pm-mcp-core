@@ -162,6 +162,19 @@ class WorkflowEngineTest {
                 "a null project must be refused");
     }
 
+    @Test
+    @DisplayName("an empty project from the port is refused at the stamp")
+    void refusesAnEmptyProject() {
+        ProgressAwakeClock stamps = createMock(ProgressAwakeClock.class);
+        replay(stamps);
+        var engine = fixtures.engine(plan("execute.first", CHAIN), fixtures.ports(stamps, () -> ""));
+
+        var thrown = assertThrows(IllegalArgumentException.class,
+                () -> engine.start(JournalScopeType.PLAN, PLAN_ID), "an empty project must be refused");
+
+        assertTrue(thrown.getMessage().contains("names no project"), "the refusal must name the project");
+    }
+
     @Nested
     @DisplayName("Ends")
     class Ends {
