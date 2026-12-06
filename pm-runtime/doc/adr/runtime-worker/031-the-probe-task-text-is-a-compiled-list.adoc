@@ -35,6 +35,11 @@ so a harness's chatter can neither forge an observation nor fail a stage it did 
 the vocabulary does not know, a duplicated single-valued key and a value outside its closed set make the report
 malformed, and the stage's evaluator then fails the stage instead of reading the line as absent.
 
+The settings stage has its own block for the same reason: `[[pm-settings]]` carries, per `inline_settings` key, the
+effect the run observed (`observed`, `accepted`, `absent`), the matched control without the key (`default`, `missing`)
+and the timeout the run measured in milliseconds (`setting.<key>.effect|control|timeout_ms`). `SettingsStage` names the
+first key that failed, so the stage's one evaluation is that key's; the measured timeout travels in the observation.
+
 The stage model gained the three evaluators it lacked, `IdentityEvaluation`, `EventsEvaluation` and
 `UsageEvaluation`, in `pm-core` package `profile.stage`: they are pure functions over the observation and belong with
 the stage model, not with the runtime that produces the observation. `detection` reads the report's `env` names as the

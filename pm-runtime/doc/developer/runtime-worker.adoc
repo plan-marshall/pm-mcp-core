@@ -538,7 +538,9 @@ models, 120 s login); an executable that is no regular file starts nothing. `Har
 model probes through the port with their consents (`scan_harnesses`, `probe_harness_login`, `probe_harness_models`) and
 builds `HarnessScan` and `HarnessProbe`. `StandardStages` compiles the task and evaluator of the five process stages
 (`identity`, `launch`, `detection`, `events`, `usage`) for one `StageHarness`, and every evaluator reads the
-`[[pm-probe]]` block of `ProbeReport` rather than the harness's own text
+`[[pm-probe]]` block of `ProbeReport` rather than the harness's own text. `SettingsStage` builds the `settings` stage's
+task and names the first `inline_settings` key that failed, from the `[[pm-settings]]` block of `SettingsReport`, whose
+measured timeouts are the observation's
 (link:../adr/runtime-worker/031-the-probe-task-text-is-a-compiled-list.adoc[ADR runtime-worker/031]). The stage tasks of
 the later stages and the decoy placement are built by the later deliverables of PLAN-V2-148.
 
