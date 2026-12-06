@@ -615,8 +615,9 @@ not recorded `killed` at the restart, and the owning scope may still be live. A 
 expiry, so the machine runs with one slot fewer until the slot is released by hand or by a later reaping.
 Guard:: Recovery test: a job record with an end fate and its model slot still held, the runtime stopped between the two
 writes; the next start releases the slot with the audit record `slot_released` naming the fate as its evidence, and the
-next queued worker is admitted (`LeaseRecoveryStepTest`, `RecoveryStepsKilledRuntimeIT`). The build slot is the same on
-the evidence of its own end fate (`LeaseRecoveryStepTest`, `RecoveryStepsKilledRuntimeIT`). Matched controls: the slot of
+next queued worker is admitted (`LeaseRecoveryStepTest`; the killed-runtime IT builds the step with `modelSlots=null` and
+covers the build slot only). The build slot is the same on the evidence of its own end fate (`LeaseRecoveryStepTest`,
+`RecoveryStepsKilledRuntimeIT`). Matched controls: the slot of
 a running worker whose job has no fate is kept, a slot whose job record is absent or unreadable is kept and reported, and
 a slot of another project or of a live holder is not judged.
 Source:: design review (liveness guarantee).

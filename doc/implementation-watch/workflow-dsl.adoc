@@ -470,7 +470,9 @@ the pre-merge barrier's `pass_hand_back` into the ready form of `finalize.hand-b
 hand-back route, the delivery-terminal entry and that `emit-landing` is completed by a transition. Neither route is
 named in a verify class, so a unit can drop the cleanup
 on either and the invariant passes. The `INV-FIN-6` row was narrowed to what the check enforces by `PLAN-V2-262`; this
-item keeps the two routes the specification still describes.
+item keeps the two routes the specification still describes. Four further statements of the pre-narrowing row are not
+enforced by the check and are kept here as owed: the removal of the worktree in the clearing transaction, `finalize.hand-back`
+as the only fallback state, `emit-landing` never pruned for an epic plan, and `finalize.archive-plan` as the last state.
 Guard:: Owed: one mutation row per route, each failing when the enforcement is removed. Until the check enforces them,
 `CompiledInvariantsTest` and the specification's row state only the routes and the completion the check reads.
 Source:: work package `PLAN-V2-262` of the epic `pm-mcp-core-m2-m4-v2`, deliverable 4(d).

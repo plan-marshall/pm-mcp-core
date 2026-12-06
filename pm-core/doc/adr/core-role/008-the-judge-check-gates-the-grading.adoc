@@ -35,8 +35,8 @@ item of the role is offered and before its qualification record is written:
 
 * A stored check that is current for the judge's digest and the corpus revision decides the grading
   (`JudgeCheck.Record.current`). A passing one is recorded as `passed`; one that does not pass — a measured failure, and
-  one without a verdict because an answer is unscored — refuses the grading, and the grading never runs such a check
-  again; the caller the specification names runs the check again and stores its result (operator decision 2026-11-28).
+  one without a verdict because an answer is unscored — refuses the grading, and the grading never runs such a stored
+  check again; the caller runs the check again and stores its result (operator decision 2026-11-28).
 * Only a check record that is absent, or stale for the judge's digest or the corpus revision, is measured by the
   grading, which then stores the project set's `judge-check.json` when the measurement carries a verdict and decides on
   it. A measured record without a verdict refuses the grading and is not stored, so the next grading measures again —
@@ -55,10 +55,11 @@ item of the role is offered and before its qualification record is written:
 * *A separate reason code for a verdict-less check* (for example `judge_no_verdict`). Refused: the specification names
   no such code, and this decision does not invent one; the detail distinguishes the two causes and the operator-facing
   reason set stays closed.
-* *Run the check again inside the grading when the record has no verdict* (what the code did before this decision).
+* *Run the check again inside the same grading when the record has no verdict* (what the code did before this decision).
   Refused by the operator on 2026-11-28: the specification says a check without a verdict refuses the grading "until the
-  check is run again", and the grading is not the runner — rerunning it inline would let one grading attempt spend the
-  judge's tokens a second time without the operator having asked for a new check.
+  check is run again", and one grading attempt is not the runner — rerunning it inline would let that attempt spend the
+  judge's tokens a second time without the operator having asked for a new check. A measured check without a verdict is
+  not stored, so the NEXT grading measures again, one measurement per attempt.
 * *Run a measured failing check again at every grading.* Refused: the stored record is a measurement bound to the
   judge's qualification digest and the corpus revision, so the failure stands until one of them changes, and rerunning
   would spend the judge's tokens on every attempt.
@@ -67,7 +68,8 @@ item of the role is offered and before its qualification record is written:
 
 == Consequences
 
-* A refused grading writes no qualification record — the check record is written where the check runs — so a role that
+* A refused grading writes no qualification record — the check record is written where the check runs, unless the
+  measurement carries no verdict, which is not stored — so a role that
   holds no valid record stays unqualified and the conservative fallback applies to it exactly as to any unqualified role;
   a valid record an earlier grading wrote still qualifies its role. The record is project-set wide, so a current
   non-passing record refuses the grading of every role graded against that judge configuration and corpus revision, not

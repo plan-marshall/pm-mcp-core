@@ -1310,16 +1310,16 @@ public final class RuntimeLogMessages {
         /**
          * Logged when a heartbeat of the runtime's self-watch is older than the heartbeat threshold and its episode has
          * not been dumped yet: one thread dump of the runtime per late episode, naming the heartbeat, the age of its
-         * last stamp, the thread that stamped last, the gap percentiles and the stack of every thread. Nothing is
-         * stopped or restarted.
+         * last stamp, the thread that stamped last, the gap percentiles and the stack of every platform thread. Nothing
+         * is stopped or restarted.
          * <p>
          * The component is {@code RuntimeSelfWatch} of the runtime start package.
          */
         public static final LogRecord SELF_WATCH_HEARTBEAT_LATE = LogRecordModel.builder()
                 .prefix(PREFIX)
                 .identifier(156)
-                .template("The heartbeat '%s' is late by %s ms: last stamped by thread '%s'; gaps p50 %s ms, p95 %s ms, "
-                        + "p99 %s ms over %s stamp(s); thread dump:%s")
+                .template("The heartbeat '%s' is late: it was last stamped %s ms ago by thread '%s'; gaps p50 %s ms, "
+                        + "p95 %s ms, p99 %s ms over %s gap(s); thread dump:%s")
                 .build();
 
         /**

@@ -171,9 +171,9 @@ sorted offending files, at most `OFFENDING_FILES_LIMIT` (50), and the count of a
 
 Check 3 is conditional: it holds only for a plan on a platform that confines no job (`confinement: unavailable`).
 Under enforced confinement `CommitSite.mainCheckoutBreaches` answers empty. Confinement removes the project root and
-every entry that contains it from a worker's write set; a `writer` still keeps its `write_paths` entries inside the
-project root, and a plan worktree below the root is taken as given, so what such an entry changes in the main checkout
-is the part the dropped check no longer sees. The site decides the condition; `FootprintBoundary` stays a pure judge of the breaches it receives and
+every entry that contains it from a worker's write set; a `writer` keeps an inside-root `write_paths` entry only inside
+its plan worktree or `.marshall/local/temp/`, and a plan worktree below the root is taken as given, so a worktree the
+caller names inside the project root outside `.marshall/local/` is the part the dropped check no longer sees. The site decides the condition; `FootprintBoundary` stays a pure judge of the breaches it receives and
 knows nothing of confinement (link:{adr}/012-the-main-checkout-check-holds-only-without-confinement.adoc[ADR 012]).
 
 [#_the_message_primitives]

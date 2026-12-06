@@ -13,8 +13,8 @@ import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -48,7 +48,7 @@ class SleepSpanObserverTest {
     /** The specified clock gap threshold in seconds. */
     private static final long THRESHOLD_SECONDS = 30L;
 
-    private final AtomicLong awake = new AtomicLong();
+    private final AtomicLong awake = new AtomicLong(7 * SECOND);
     private final AtomicLong sleep = new AtomicLong();
     private final AtomicReference<Instant> wall = new AtomicReference<>(Instant.EPOCH);
 
@@ -173,12 +173,22 @@ class SleepSpanObserverTest {
     @DisplayName("a clock that fails at construction leaves no baseline and throws nothing")
     void treatsAFailedConstructTimeReadAsNoBaseline() {
         Ticker sleepTicker = createMock(Ticker.class);
-        expect(sleepTicker.read()).andThrow(new IllegalStateException("clock_gettime refused")).anyTimes();
+        expect(sleepTicker.read()).andThrow(new IllegalStateException("clock_gettime refused")).once();
+        expect(sleepTicker.read()).andAnswer(sleep::get).anyTimes();
         replay(sleepTicker);
         var observer = new SleepSpanObserver(awakeTicker(), sleepTicker, Duration.ofSeconds(THRESHOLD_SECONDS),
                 wall::get);
+        sleep.addAndGet(3_600 * SECOND);
 
-        assertDoesNotThrow(observer::observe, "a failing clock must never throw");
+        var first = observer.observe();
+        var firstFailed = observer.lastObservationFailed();
+        observer.observe();
+        var secondFailed = observer.lastObservationFailed();
+
+        assertAll(
+                () -> assertEquals(List.of(), first, "the sleep before the first good read is not kept"),
+                () -> assertTrue(firstFailed, "the first good read is still no baseline"),
+                () -> assertFalse(secondFailed, "the second good read has a baseline"));
     }
 
     @Test
@@ -240,7 +250,7 @@ class SleepSpanObserverTest {
     @Test
     @DisplayName("a zero sleep span is refused")
     void refusesAZeroSpan() {
-        assertThrows(IllegalArgumentException.class, () -> new SleepSpan(Instant.EPOCH, Duration.ZERO),
+        assertThrows(IllegalArgumentException.class, () -> new SleepSpan(Instant.EPOCH, Duration.ZERO, Instant.EPOCH),
                 "a zero span must be refused");
     }
 
@@ -249,7 +259,8 @@ class SleepSpanObserverTest {
     void refusesANegativeSpan() {
         var negative = Duration.ofSeconds(-1);
 
-        assertThrows(IllegalArgumentException.class, () -> new SleepSpan(Instant.EPOCH, negative),
+        assertThrows(IllegalArgumentException.class,
+                () -> new SleepSpan(Instant.EPOCH, negative, Instant.EPOCH),
                 "a negative span must be refused");
     }
 
@@ -258,7 +269,7 @@ class SleepSpanObserverTest {
     void refusesASpanWithoutAStart() {
         var duration = Duration.ofSeconds(1);
 
-        assertThrows(NullPointerException.class, () -> new SleepSpan(null, duration),
+        assertThrows(NullPointerException.class, () -> new SleepSpan(null, duration, Instant.EPOCH),
                 "a span without a start must be refused");
     }
 

@@ -117,7 +117,7 @@ The server drives every phase. A state that needs no model is server logic (`aut
 
 |`refine.analyze` |`refine` |Clarified request, scores, `pr_title`, questions |`returned`
 |`refine.hypothesis-refuted` |`refine` |Decision `continue_narrowed` or `return` |`return` (`returned`)
-|`refine.qgate`, `outline.qgate`, `plan.qgate` |`qgate` |Assessments and findings |No verdict: `returned`
+|`refine.qgate`, `outline.qgate`, `plan.qgate` |`qgate` |Findings |No verdict: `returned`
 |`refine.builder-check` |`qgate` |The questions a builder would still need, sorted |`not_run`, the plan continues
 |`outline.light`, `outline.deep` |`outline` |Outline (light: with clarified request and `pr_title`) |`returned`
 |`plan.describe-tasks`, `plan.revise-tasks` |`plan` |Task descriptions, targeted revisions |`returned`

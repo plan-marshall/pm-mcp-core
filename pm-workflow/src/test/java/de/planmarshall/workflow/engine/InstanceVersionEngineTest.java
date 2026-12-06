@@ -38,6 +38,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
@@ -55,6 +56,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.service.ProgressAwakeClock;
 import de.planmarshall.core.store.JournalScope;
@@ -93,6 +95,9 @@ class InstanceVersionEngineTest {
 
     private static final String EXECUTE = "phase-5-execute";
 
+    private static final String PROJECT = "project-"
+            + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+
     private static final String SHA = "0".repeat(64);
 
     private static final Instant T0 = Instant.parse("2026-11-18T10:00:00Z");
@@ -110,7 +115,7 @@ class InstanceVersionEngineTest {
 
     @BeforeEach
     void createScope() throws IOException {
-        scope = JournalScope.plan(base, "pm-mcp-core", PLAN_ID);
+        scope = JournalScope.plan(base, PROJECT, PLAN_ID);
         Files.createDirectories(scope.journalFile().getParent());
         Files.createDirectories(scope.resolve(PlanInstanceStore.COMPOSITION_LOG).getParent());
         history = new PlanHistory(scope);
@@ -762,12 +767,12 @@ class InstanceVersionEngineTest {
     @DisplayName("the engine records the awake stamp of an operator composition under the project")
     void recordsTheAwakeStampOfAnOperatorComposition() {
         ProgressAwakeClock stamps = createMock(ProgressAwakeClock.class);
-        stamps.progressed(eq("pm-mcp-core"), eq(JournalScopeType.PLAN), eq(PLAN_ID), anyLong());
+        stamps.progressed(eq(PROJECT), eq(JournalScopeType.PLAN), eq(PLAN_ID), anyLong());
         expectLastCall().once();
         replay(stamps);
         var composition = composition(Map.of(), composed(2, CompositionEvent.OVERRIDE));
         var engine = fixtures.engine(builtUnit(),
-                fixtures.instancePorts(composition, noFiles(), stamps, () -> "pm-mcp-core"));
+                fixtures.instancePorts(composition, noFiles(), stamps, () -> PROJECT));
 
         committedOperator(engine, EngineFixtures.planStatus(EXECUTE, "s.one"), CompositionEvent.OVERRIDE);
 
@@ -778,10 +783,10 @@ class InstanceVersionEngineTest {
     @DisplayName("the engine records the awake stamp of an advance that persists")
     void recordsTheAwakeStampOfAPersistedAdvance() {
         ProgressAwakeClock stamps = createMock(ProgressAwakeClock.class);
-        stamps.progressed(eq("pm-mcp-core"), eq(JournalScopeType.PLAN), eq(PLAN_ID), anyLong());
+        stamps.progressed(eq(PROJECT), eq(JournalScopeType.PLAN), eq(PLAN_ID), anyLong());
         expectLastCall().once();
         replay(stamps);
-        var engine = fixtures.engine(builtUnit(), fixtures.ports(stamps, () -> "pm-mcp-core"));
+        var engine = fixtures.engine(builtUnit(), fixtures.ports(stamps, () -> PROJECT));
 
         committedStep(transaction ->
                 engine.advance(EngineFixtures.planStatus(EXECUTE, "s.one"), store, transaction));

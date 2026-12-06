@@ -81,9 +81,6 @@ public class PauseSlices {
         Objects.requireNonNull(spans, "spans");
         var start = waitStart.toEpochMilli();
         var end = waitEnd.toEpochMilli();
-        if (end <= start) {
-            return List.of();
-        }
         var merged = mergedSpans(spans, start, end);
         var slices = new ArrayList<WaitSlice>();
         var cursor = start;

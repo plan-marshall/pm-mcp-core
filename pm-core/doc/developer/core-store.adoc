@@ -354,7 +354,8 @@ disjunction or the read after `hook_failed`.
 Tested by `CommitAttemptCapsTest` (the empty value, the cap, the grammar of both counters) and
 `CommitAttemptCounterTest` (three attempts spend the change set, a changed tree — alone or beside a changed message — or
 a changed message resets it, three tasks spend the frame, and the PM-WATCH-DSL-28 hazard: a changed tree still ends the
-loop through the frame cap).
+loop through the frame cap that the specification has the caller read after the `hook_failed` outcome (the test asserts
+the predicates; the caller read and routing are not wired yet, ADR core-store/087)).
 
 [#_delete_mode]
 == The Delete Mode of the Transaction Journal

@@ -70,7 +70,7 @@ class SelfCheckResultTest {
 
         @Test
         @DisplayName("every check of the line is read")
-        void everyCheckIsRead() throws IOException {
+        void everyCheckIsRead() throws Exception {
             var result = SelfCheckResult.parse(ALL_ENFORCED);
 
             assertAll("the checks and their effects are read",
@@ -113,7 +113,7 @@ class SelfCheckResultTest {
 
         @Test
         @DisplayName("a filesystem check that refused nothing makes the confinement unavailable")
-        void filesystemUnavailable() throws IOException {
+        void filesystemUnavailable() throws Exception {
             var result = result("not_refusing", "enforced", "enforced", "enforced");
 
             assertAll("the filesystem check downgrades the confinement",
@@ -123,9 +123,9 @@ class SelfCheckResultTest {
         }
 
         @ParameterizedTest(name = "egress {0}, resolver {1}")
-        @CsvSource(delimiter = '|', value = { "not_refusing|enforced", "enforced|not_refusing" })
+        @CsvSource(delimiter = '|', value = {"not_refusing|enforced", "enforced|not_refusing"})
         @DisplayName("a failed egress or resolver check makes the egress unenforced")
-        void egressUnenforced(String egress, String resolver) throws IOException {
+        void egressUnenforced(String egress, String resolver) throws Exception {
             var result = result("enforced", egress, resolver, "enforced");
 
             assertAll("the egress check downgrades the egress",
@@ -136,7 +136,7 @@ class SelfCheckResultTest {
 
         @Test
         @DisplayName("a seccomp check that refused nothing makes the filter unavailable")
-        void seccompUnavailable() throws IOException {
+        void seccompUnavailable() throws Exception {
             var result = result("enforced", "enforced", "enforced", "not_refusing");
 
             assertAll("the seccomp check downgrades the filter",
@@ -163,7 +163,7 @@ class SelfCheckResultTest {
 
         @Test
         @DisplayName("a needed mechanism the check did not establish is named")
-        void neededMechanism() throws IOException {
+        void neededMechanism() throws Exception {
             var result = result("not_refusing", "not_refusing", "enforced", "not_refusing");
 
             assertAll("each unmet need is named",
@@ -180,7 +180,7 @@ class SelfCheckResultTest {
 
         @Test
         @DisplayName("a job whose every needed mechanism holds is admitted")
-        void everyNeedMet() throws IOException {
+        void everyNeedMet() throws Exception {
             var result = SelfCheckResult.parse(ALL_ENFORCED);
 
             assertTrue(result.refusal(Set.of(Need.values())).isEmpty(),

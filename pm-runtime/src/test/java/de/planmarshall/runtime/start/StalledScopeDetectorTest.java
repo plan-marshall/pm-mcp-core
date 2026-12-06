@@ -110,6 +110,9 @@ class StalledScopeDetectorTest {
     private final List<StalledHold> released = new ArrayList<>();
     private final List<String> reports = new ArrayList<>();
     private String failure;
+    private boolean failNextRelease;
+    private Runnable onReleased = () -> {
+    };
     private final AtomicLong awake = new AtomicLong();
     private final AtomicLong sleep = new AtomicLong();
     private final AtomicReference<Instant> wall = new AtomicReference<>();
@@ -127,6 +130,9 @@ class StalledScopeDetectorTest {
         planId = "plan-" + name();
         epicId = "epic-" + name();
         failure = Generators.letterStrings(3, 40).next();
+        failNextRelease = false;
+        onReleased = () -> {
+        };
         wall.set(lastProgress);
     }
 
@@ -163,6 +169,11 @@ class StalledScopeDetectorTest {
 
             @Override
             public void holdReleased(StalledHold hold, String report) {
+                if (failNextRelease) {
+                    failNextRelease = false;
+                    throw new IllegalStateException("the operator port is down");
+                }
+                onReleased.run();
                 released.add(hold);
                 reports.add(report);
             }
@@ -1092,15 +1103,21 @@ class StalledScopeDetectorTest {
         var detector = detector();
         var progressedAt = lastProgress.plusSeconds(15 * 60);
         var status = plan().updatedAt(progressedAt).build();
+        var asleepAt = lastProgress.plusSeconds(8 * 3_600L + 16 * 60);
         sleep.addAndGet(Duration.ofSeconds(8 * 3_600L + 16 * 60).toNanos());
 
-        var activity = detector.detect(View.of(project, status), lastProgress.plusSeconds(8 * 3_600L + 16 * 60),
-                Duration.ofMinutes(16).toNanos());
+        var activity = detector.detect(View.of(project, status), asleepAt, Duration.ofMinutes(16).toNanos());
+        var asleepRecords = List.copyOf(records);
+        var held = detector.detect(View.of(project, status), asleepAt.plusSeconds(540),
+                Duration.ofMinutes(16).plusSeconds(540).toNanos());
 
         assertAll(
                 () -> assertNull(activity.hold(), "a sleep before the first sighting must not hold"),
                 () -> assertEquals(0, activity.needsOperator(), "the sleep must need no operator"),
-                () -> assertEquals(List.of(), records, "the sleep must write no plan_stalled record"));
+                () -> assertEquals(List.of(), asleepRecords, "the sleep must write no plan_stalled record"),
+                () -> assertNotNull(held.hold(), "the 60-second residual plus awake time must hold"),
+                () -> assertEquals(600L, held.hold().idleSeconds(),
+                        "the residual is 60 s at the 8-hour input"));
     }
 
     @Test
@@ -1164,8 +1181,9 @@ class StalledScopeDetectorTest {
     }
 
     @Test
-    @DisplayName("a span inside the window is subtracted at the first sighting after the wake")
+    @DisplayName("a span that starts before the window and ends inside it is subtracted in full at the first sighting")
     void shouldSubtractASpanInsideTheWindowAtTheFirstSighting() {
+        wall.set(lastProgress.minusSeconds(1_200));
         var detector = detector();
         var status = plan().updatedAt(lastProgress.minusSeconds(600)).build();
         sleep.addAndGet(Duration.ofSeconds(3_600 + 600).toNanos());
@@ -1176,7 +1194,7 @@ class StalledScopeDetectorTest {
         assertAll(
                 () -> assertNotNull(activity.hold(), "the awake part must still hold"),
                 () -> assertEquals(1_200L, activity.hold().idleSeconds(),
-                        "the inside span must be subtracted in full"));
+                        "the whole interval is subtracted from before the window"));
     }
 
     @Test
@@ -1240,6 +1258,84 @@ class StalledScopeDetectorTest {
     }
 
     @Test
+    @DisplayName("the detector reads the outcome of its own observation, not a second consumer's read")
+    void shouldReadTheOutcomeOfItsOwnObservation() {
+        Ticker sleepTicker = createMock(Ticker.class);
+        expect(sleepTicker.read()).andReturn(0L).times(3);
+        expect(sleepTicker.read()).andThrow(new IllegalStateException("clock_gettime refused")).once();
+        expect(sleepTicker.read()).andReturn(0L).anyTimes();
+        replay(sleepTicker);
+        Ticker awakeTicker = createMock(Ticker.class);
+        expect(awakeTicker.read()).andAnswer(awake::get).anyTimes();
+        replay(awakeTicker);
+        var observer = new SleepSpanObserver(awakeTicker, sleepTicker, SleepSpanObserver.THRESHOLD, wall::get);
+        var detector = new Detector(records::add, port(), observer, new ProgressAwakeStamps());
+        var status = plan().build();
+        var first = lastProgress.plusSeconds(overThreshold());
+        failNextRelease = true;
+        onReleased = observer::observe;
+
+        detector.detect(View.of(project, status), first);
+        var paused = View.builder().projectId(project).status(status).paused(true).build();
+        var pausedAt = first.plusSeconds(1);
+        assertThrows(IllegalStateException.class, () -> detector.detect(paused, pausedAt),
+                "the down port keeps the release pending");
+        var afterSecondConsumer = detector.detect(View.of(project, status), first.plusSeconds(2));
+
+        assertAll(
+                () -> assertEquals(1, opened.size(), "the first read must open the hold"),
+                () -> assertNull(afterSecondConsumer.hold(),
+                        "the failed observation keeps its own outcome"));
+    }
+
+    @Test
+    @DisplayName("a failed constructor read is no baseline: the first read after it opens no hold")
+    void shouldNotAnchorOnAFailedConstructorRead() {
+        Ticker sleepTicker = createMock(Ticker.class);
+        expect(sleepTicker.read()).andThrow(new IllegalStateException("clock_gettime refused")).once();
+        expect(sleepTicker.read()).andAnswer(sleep::get).anyTimes();
+        replay(sleepTicker);
+        Ticker awakeTicker = createMock(Ticker.class);
+        expect(awakeTicker.read()).andAnswer(awake::get).anyTimes();
+        replay(awakeTicker);
+        var observer = new SleepSpanObserver(awakeTicker, sleepTicker, SleepSpanObserver.THRESHOLD, wall::get);
+        var detector = new Detector(records::add, port(), observer, new ProgressAwakeStamps());
+        var status = plan().build();
+        var now = lastProgress.plusSeconds(8 * 3_600L);
+        sleep.addAndGet(Duration.ofSeconds(8 * 3_600L).toNanos());
+
+        var activity = detector.detect(View.of(project, status), now, 0L);
+
+        assertAll(
+                () -> assertNull(activity.hold(), "the first read after a failed constructor is no baseline"),
+                () -> assertEquals(0, activity.needsOperator(), "the read needs no operator"),
+                () -> assertEquals(List.of(), records, "the read writes no record"));
+    }
+
+    @Test
+    @DisplayName("a failed sleep-clock read still uses the progress stamp, which needs no sleep clock")
+    void shouldUseTheStampOnAFailedSleepClockRead() {
+        Ticker sleepTicker = createMock(Ticker.class);
+        expect(sleepTicker.read()).andThrow(new IllegalStateException("clock_gettime refused")).anyTimes();
+        replay(sleepTicker);
+        Ticker awakeTicker = createMock(Ticker.class);
+        expect(awakeTicker.read()).andAnswer(awake::get).anyTimes();
+        replay(awakeTicker);
+        var observer = new SleepSpanObserver(awakeTicker, sleepTicker, SleepSpanObserver.THRESHOLD, wall::get);
+        var stamps = new ProgressAwakeStamps();
+        stamps.progressed(project, JournalScopeType.PLAN, planId, 0L);
+        var detector = new Detector(records::add, port(), observer, stamps);
+        var idle = overThreshold();
+        var now = lastProgress.plusSeconds(idle);
+
+        var activity = detector.detect(View.of(project, plan().build()), now, Duration.ofSeconds(idle).toNanos());
+
+        assertAll(
+                () -> assertNotNull(activity.hold(), "the stamp path must hold on a failed read"),
+                () -> assertEquals(idle, activity.hold().idleSeconds(), "the idle must come from the stamp"));
+    }
+
+    @Test
     @DisplayName("a paused scope releases its hold even when the sleep-clock read fails")
     void shouldReleaseAnIneligibleScopeOnAFailedRead() {
         Ticker sleepTicker = createMock(Ticker.class);
@@ -1282,18 +1378,23 @@ class StalledScopeDetectorTest {
     }
 
     @Test
-    @DisplayName("the two- and three-argument constructors build a detector that detects")
+    @DisplayName("the two- and three-argument constructors detect through the sink and the observer they are given")
     void shouldConstructWithThePublicConvenienceConstructors() {
         var twoArgument = new StalledScopeDetector(records::add, port());
         var threeArgument = new StalledScopeDetector(records::add, port(), observer());
-        var now = lastProgress.plusSeconds(overThreshold());
+        var idle = overThreshold();
+        var now = lastProgress.plusSeconds(idle);
+        wall.set(now);
+        sleep.addAndGet(Duration.ofSeconds(idle).toNanos());
 
         var fromTwo = twoArgument.detect(View.of(project, plan().build()), now);
         var fromThree = threeArgument.detect(View.of(project, plan().build()), now);
 
         assertAll(
                 () -> assertNotNull(fromTwo.hold(), "the two-argument constructor must detect"),
-                () -> assertNotNull(fromThree.hold(), "the three-argument constructor must detect"));
+                () -> assertNull(fromThree.hold(),
+                        "the three-argument constructor uses its observer"),
+                () -> assertEquals(1, records.size(), "the given sink receives the one record"));
     }
 }
 

@@ -7,7 +7,7 @@ Accepted
 
 == Date
 
-2026-12-01
+2026-12-01 (amended 2026-12-06)
 
 == Context
 
@@ -40,14 +40,16 @@ whether a scheduled run stamps its heartbeat at each project boundary or at the 
    runs `scheduledRun` only when the awake time since the last run's start has reached the period, so the first run is
    one period after the start. The run's start is recorded before the run begins, so a run that outlasts a tick is not
    followed by a second run on the next tick.
-4. *`runOnce(now)` stamps nothing.* An operator-driven `pm-operator sweep --apply` calls it on its own thread; if it
-   stamped, it would keep a hung scheduled run's heartbeat alive.
-5. *A scheduled run stamps at the tick alone, not at each project boundary.* One project's steps are the evidence-based
-   removal of a bounded set of residue directories: `PendingEntryRecordsSweep` lists the project's `pending/` entries,
-   reads one record per entry, and opens one workspace transaction plus one directory delete per residue entry — a
-   bounded, small set, and no step waits on a network or a model. A run that outlasts the 60 second threshold is
-   therefore itself blocked — on the workspace lock, on a store or on the filesystem — or overloaded, which is exactly a
-   late heartbeat to dump. An extra stamp per project would suppress that signal.
+4. *`runOnce(now)` refreshes nothing.* An operator-driven `pm-operator sweep --apply` calls it on its own thread; if it
+   refreshed, it would keep a hung scheduled run's heartbeat alive. The refresh below belongs to the scheduled run
+   alone.
+5. *A scheduled run refreshes the heartbeat before each project and each step, without recording a stamp.* The run is
+   due on the scheduled thread, which is also the thread that stamps the tick, so a run longer than the 60 second
+   threshold fires no tick and would be reported late although it is healthy (the answer to question 2, reading A,
+   2026-12-06). The run therefore refreshes the heartbeat between its projects and steps. The refresh updates the age
+   of the last stamp and nothing else: the episode counter and the gap statistics stay the tick cadence, so the
+   percentiles still measure the schedule and the refresh cannot end a late episode. A project blocked on its workspace
+   lock, a store or the filesystem stops the refresh, so a real hang is still dumped.
 6. *The heartbeat is unregistered on stop.* `stop()` cancels the schedule and removes the sweep's heartbeat from the
    registry, so the drain reports nothing late for a schedule that ended.
 
@@ -60,8 +62,9 @@ whether a scheduled run stamps its heartbeat at each project boundary or at the 
    run's progress.
 3. *A second configurable tick value.* _Rejected_ by the operator's L6 framing and by the specification's "a tick being
    half the threshold": one number controls both, and the tick is a compiled fraction of it, not a second knob.
-4. *Stamp at each project boundary during a scheduled run.* _Rejected_ for the reason in decision 5: the boundary stamp
-   would hide a run blocked on the workspace lock for longer than the threshold.
+4. *Stamp at each project boundary during a scheduled run with the full stamp.* _Rejected_: a full stamp would end the
+   late episode and record a within-run gap, so the gap statistics would stop measuring the schedule. The refresh of
+   decision 5 keeps the episode and the cadence intact.
 5. *A `ScheduledThreadPoolExecutor` of the sweep's own for the period check.* _Rejected_: the schedule is the caller's
    executor, and a second executor would be a second lifecycle to stop.
 
@@ -72,8 +75,9 @@ whether a scheduled run stamps its heartbeat at each project boundary or at the 
   (link:../../../../doc/specification/timeouts/02-runtime-leases-operator-web.adoc#periodic-sweep-interval[Timeouts
   Specification, Periodic Runtime Sweep Interval]).
 * A tick that finds the period not yet passed does nothing but stamp, so the schedule costs one heartbeat write per tick.
-* A scheduled run that outlasts the threshold writes one thread dump per episode. That is intended: the run is then
-  blocked or overloaded.
+* A scheduled run that outlasts the threshold is not reported late while its projects and steps finish: the run
+  refreshes the heartbeat between them. A run blocked on one project, a store or the filesystem stops refreshing and is
+  dumped, so the signal that survives is a real hang, not a healthy long run.
 * The heartbeat of the sweep is registered at `start()` and unregistered at `stop()`, so a registry that drops the sweep
   from its late read is the drain's own act and not a state a caller sets.
 
@@ -85,4 +89,5 @@ whether a scheduled run stamps its heartbeat at each project boundary or at the 
 * link:../../../../doc/specification/timeouts/02-runtime-leases-operator-web.adoc#heartbeat-threshold[Timeouts
   Specification, Heartbeat Threshold]
 * Operator decision L6, 2026-11-28 ("keep the 60 s heartbeat and derive the sweep period from it as a multiple")
+* Amendment: plan spec `PLAN-V2-260` of the epic `pm-mcp-core-m2-m4-v2` (the answer to question 2, reading A, 2026-12-06)
 * Work package link:../../../../doc/plans/stall-clocks-and-overdue-waits.adoc[`stall-clocks-and-overdue-waits`], task 4

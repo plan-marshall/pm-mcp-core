@@ -44,7 +44,7 @@ class ConfinementSelfCheckTest {
 
     @Test
     @DisplayName("the runner reads every check the fixture launcher establishes")
-    void readsEveryCheck(@TempDir Path temp) throws IOException {
+    void readsEveryCheck(@TempDir Path temp) throws Exception {
         var home = FakePmExec.installSelfCheck(temp.resolve("home"));
         var runner = new ConfinementSelfCheck(new PmExecLauncher(home));
         var run = temp.resolve("run");
@@ -66,7 +66,7 @@ class ConfinementSelfCheckTest {
 
     @Test
     @DisplayName("the runner removes its self-check directory after the run")
-    void removesTheDirectory(@TempDir Path temp) throws IOException {
+    void removesTheDirectory(@TempDir Path temp) throws Exception {
         var home = FakePmExec.installSelfCheck(temp.resolve("home"));
         var runner = new ConfinementSelfCheck(new PmExecLauncher(home));
         var run = temp.resolve("run");
@@ -78,7 +78,7 @@ class ConfinementSelfCheckTest {
 
     @Test
     @DisplayName("a launcher that writes a second result line fails the run")
-    void refusesASecondResultLine(@TempDir Path temp) throws IOException {
+    void refusesASecondResultLine(@TempDir Path temp) throws Exception {
         var home = FakePmExec.installSelfCheckTwice(temp.resolve("home"));
         var runner = new ConfinementSelfCheck(new PmExecLauncher(home));
         var run = temp.resolve("run");
@@ -89,7 +89,7 @@ class ConfinementSelfCheckTest {
 
     @Test
     @DisplayName("a launcher that refuses the self-check fails the run")
-    void refusesAFailedLauncher(@TempDir Path temp) throws IOException {
+    void refusesAFailedLauncher(@TempDir Path temp) throws Exception {
         var home = FakePmExec.install(temp.resolve("home"), FakePmExec.Mode.EXIT_64);
         var runner = new ConfinementSelfCheck(new PmExecLauncher(home));
         var run = temp.resolve("run");

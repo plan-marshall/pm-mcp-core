@@ -125,7 +125,6 @@ public final class BootTimeTicker extends Ticker {
          * @param linkers the source of the native linker
          * @return the method handle of {@code clock_gettime}, or empty when the linker refuses it
          */
-        @SuppressWarnings("java:S1181") // the specification names the guard: a linker refusal is an absent clock
         static Optional<MethodHandle> guardedLookup(Supplier<Linker> linkers) {
             try {
                 var linker = linkers.get();
@@ -133,7 +132,7 @@ public final class BootTimeTicker extends Ticker {
                         .map(symbol -> linker.downcallHandle(symbol,
                                 FunctionDescriptor.of(JAVA_INT, JAVA_INT, ADDRESS)));
                 // cui-rewrite:disable InvalidExceptionUsageRecipe
-            } catch (RuntimeException | LinkageError _) {
+            } catch (UnsupportedOperationException | IllegalCallerException | LinkageError _) {
                 return Optional.empty();
             }
         }

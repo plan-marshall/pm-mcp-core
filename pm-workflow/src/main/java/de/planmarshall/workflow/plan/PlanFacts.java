@@ -61,7 +61,9 @@ import org.jspecify.annotations.Nullable;
  * </ul>
  * An absent fact is unknown: a rule over it never holds except the one that asks whether it is unset. The realized
  * footprint carries the exception twice: the rule file refuses the operators {@code empty} and {@code unset} on it, so
- * only {@code disjoint}, {@code equals} and {@code in} read it, and each of those treats absence as indeterminate.
+ * only {@code disjoint}, {@code equals} and {@code in} name it; {@code disjoint} reads its list and treats absence as
+ * indeterminate, while {@code equals} and {@code in} compare its text, which {@link #text(String)} answers empty for
+ * it, so they never hold on it.
  * <p>
  * The levels of an axis are the plan's own value (the {@code axes} member of the plan's {@code overrides.json}), the
  * project's and the machine's; the overrides document itself is a fact as well. Both are counted in the digest. The
@@ -311,8 +313,9 @@ Map<String, Map<String, CallValue>> declarations) {
     }
 
     /**
-     * @return the SHA-256 over the canonical JSON of the facts, 64 lowercase hexadecimal characters; the declarations
-     *         of the axis variants are not counted, the header names their units by digest
+     * @return the SHA-256 over the canonical JSON of the facts, 64 lowercase hexadecimal characters; the realized
+     *         footprint is sorted, as {@link #realizedFootprintDigest()} does, and the declarations of the axis
+     *         variants are not counted, the header names their units by digest
      */
     public String digest() {
         var members = new LinkedHashMap<String, Node>();

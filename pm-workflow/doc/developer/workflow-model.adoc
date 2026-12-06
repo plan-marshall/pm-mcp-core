@@ -105,9 +105,10 @@ one place that turns a corpus into a qualification record, and it uses the ports
 . *Instrument check*: with a `judge/` item in the corpus the check gates the grading; without one no check runs and the
   record carries no result. A check record for the judge's qualification digest and the corpus revision is reused;
   otherwise `JudgeInstrumentCheck` runs and writes the project set's `judge-check.json`. A check that failed, and one
-  without a verdict (an answer left unscored), refuse the grading `judge_unfit` and write no qualification record — the
-  grading never runs such a check again, the caller does — and only a record stale for the digest or the corpus revision
-  is measured again.
+  without a verdict (an answer left unscored), refuse the grading `judge_unfit` and write no qualification record. A
+  stored check is not measured again — the caller runs it again and stores it — while a measured check without a verdict
+  is not stored, so the next grading measures again; only a record absent, or stale for the digest or the corpus
+  revision, is measured by the grading.
 . *Offering*: every item is offered fresh and, unless the role is `zero_tool`, warm; every role's item is offered the
   runs the caller's `GradingProfile` requests, one by default. An item of the project's repository whose commit is
   present runs at that commit (`Checkout.ITEM_COMMIT`); a missing commit runs in the checkout (`Checkout.CURRENT`).

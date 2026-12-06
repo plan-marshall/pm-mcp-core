@@ -160,7 +160,9 @@ the audit-free result, and the project overload: two projects with dead holders,
 other byte-identical.
 link:{test}/HolderLivenessTest.java[`HolderLivenessTest`]:: the pair of process id and start instant, a reused id, and
 the unknown start instant counted as alive.
-`LeaseRecoveryStepTest` of `runtime.start`:: the step over each machine lease store, with the caller's evidence.
+`LeaseRecoveryStepTest` of `runtime.start`:: the step over each machine lease store, on the evidence of the job record's
+end fate: a build or model slot of a dead holder whose job carries an end fate is released and audited, and every other
+orphan is marked and kept.
 
 == Specification Tracing
 

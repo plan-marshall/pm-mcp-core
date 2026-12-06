@@ -23,7 +23,9 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -32,6 +34,7 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.InstantSource;
@@ -46,6 +49,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -53,6 +58,9 @@ import org.junit.jupiter.params.provider.EnumSource;
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.store.AtomicStoreFile;
+import de.planmarshall.core.store.AuditAnchor;
+import de.planmarshall.core.store.AuditLog;
+import de.planmarshall.core.store.AuditLogSink;
 import de.planmarshall.core.store.HolderInstance;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecord;
@@ -247,8 +255,13 @@ class LeaseRecoveryStepTest {
 
     /** Adds a worker that waits for a slot to the document of the model-slot store. */
     private void waitFor(String jobId, HolderInstance holder) {
-        var waitingPlan = plan + "-waiting";
-        var waiting = Waiting.builder().owner(new LeaseOwner(PROJECT_A, ScopeType.PLAN, waitingPlan, holder, null))
+        waitFor(PROJECT_A, jobId, holder);
+    }
+
+    /** Adds a worker of one project that waits for a slot to the document of the model-slot store. */
+    private void waitFor(String projectId, String jobId, HolderInstance holder) {
+        var waitingPlan = plan + "-waiting-" + jobId;
+        var waiting = Waiting.builder().owner(new LeaseOwner(projectId, ScopeType.PLAN, waitingPlan, holder, null))
                 .jobId(jobId).role("writer").workerClass(WorkerClass.WRITER).form(Form.FRESH).planId(waitingPlan)
                 .enqueuedAt(now).build();
         slotStore.update(document -> new Revision<>(
@@ -261,6 +274,15 @@ class LeaseRecoveryStepTest {
             var file = jobs.recordPath(jobId);
             Files.createDirectories(file.getParent());
             Files.writeString(file, TORN, StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    /** Puts a directory where the record file of a job belongs, so reading it fails with an I/O fault. */
+    private void unreadableRecord(JobId jobId) {
+        try {
+            Files.createDirectories(jobs.recordPath(jobId));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -402,6 +424,26 @@ class LeaseRecoveryStepTest {
         }
 
         @Test
+        @DisplayName("is kept and a record that cannot be read by I/O reported, not released")
+        void reportsAnUnreadableRecordByIo() {
+            var jobId = new JobId(jobIds(JobId.Kind.LLM).next());
+            hold(PROJECT_A, jobId.value(), RecoveryStepFixtures.dead());
+            unreadableRecord(jobId);
+
+            var outcome = step().run(PROJECT_A);
+
+            assertAll(
+                    () -> assertEquals(1, slotStore.snapshot().slots().size(),
+                            "the slot of the unreadable record stays"),
+                    () -> assertEquals(List.of(), auditEvents.getValues(),
+                            "an unreadable record is no evidence and writes none"),
+                    () -> assertTrue(report(outcome).contains("1 unreadable job record"),
+                            "the report must count the unreadable record"),
+                    () -> assertTrue(report(outcome).contains(EndFateEvidence.JOB_RECORD_UNREADABLE),
+                            "the report must name the I/O reason"));
+        }
+
+        @Test
         @DisplayName("of another project is not judged and stays")
         void anotherProjectIsNotJudged() {
             var job = settled(JobId.Kind.LLM, Fate.SUCCEEDED);
@@ -447,6 +489,69 @@ class LeaseRecoveryStepTest {
                     () -> assertTrue(report(outcome).contains("1 released"),
                             "the report must count the released slot"),
                     () -> assertEquals(List.of(), slotStore.snapshot().slots(), "the slot must be gone"));
+        }
+
+        @Test
+        @DisplayName("cannot carry a job id that is no LLM job id; the store refuses it")
+        void noJobIdIsRefusedByTheStore() {
+            var name = slot("model");
+            var dead = RecoveryStepFixtures.dead();
+            var thrown = assertThrows(IllegalArgumentException.class, () -> hold(PROJECT_A, name, dead),
+                    "a name that is no job id must be refused");
+
+            assertTrue(thrown.getMessage().contains("job_id"), "the refusal must name the job id");
+        }
+
+        @Test
+        @DisplayName("drops a dead waiting worker of another project and admits the live one")
+        void dropsADeadWaitingWorkerOfAnotherProject() {
+            var ended = settled(JobId.Kind.LLM, Fate.SUCCEEDED);
+            hold(PROJECT_A, ended.jobId().value(), RecoveryStepFixtures.dead());
+            var dead = jobIds(JobId.Kind.LLM).next();
+            waitFor(PROJECT_B, dead, RecoveryStepFixtures.dead());
+            var live = jobIds(JobId.Kind.LLM).next();
+            waitFor(PROJECT_B, live, RecoveryStepFixtures.self());
+
+            step().run(PROJECT_A);
+
+            assertAll(
+                    () -> assertEquals(List.of(), slotStore.snapshot().waiting(),
+                            "the dead entry is dropped and the live one admitted"),
+                    () -> assertEquals(List.of(live), slotStore.snapshot().slots().stream()
+                                    .map(Lease::jobId).toList(),
+                            "only the live worker of another project is admitted"));
+        }
+
+        @Test
+        @DisplayName("hands the record to a real audit sink inside the store transaction")
+        void runsARealAuditSinkInsideTheStoreTransaction() throws Exception {
+            var job = settled(JobId.Kind.LLM, Fate.SUCCEEDED);
+            hold(PROJECT_A, job.jobId().value(), RecoveryStepFixtures.dead());
+            var next = running();
+            waitFor(next.jobId().value(), RecoveryStepFixtures.self());
+            Files.createDirectories(LockKey.auditLog(base).lockFile().getParent());
+            var log = new AuditLog(base, AuditAnchor.NONE, clock, Generators.letterStrings(3, 8).next());
+            var realSink = new AuditLogSink(lockManager, log);
+            var step = new LeaseRecoveryStep(base, scheduler, realSink, List.of(store), clock);
+
+            var outcome = step.run(PROJECT_A);
+
+            var releaseRecord = log.snapshot().lines().stream()
+                    .map(line -> new String(line.content(), StandardCharsets.UTF_8))
+                    .filter(line -> line.contains(SLOT_RELEASED))
+                    .findFirst()
+                    .orElseThrow();
+            assertAll(
+                    () -> assertEquals(List.of(next.jobId().value()), slotStore.snapshot().slots().stream()
+                            .map(Lease::jobId).toList(), "the live waiting worker is admitted"),
+                    () -> assertEquals(List.of(), slotStore.snapshot().waiting(), "no worker waits any more"),
+                    () -> assertTrue(releaseRecord.contains(job.jobId().value()),
+                            "the durable record names the released job"),
+                    () -> assertTrue(releaseRecord.contains(
+                                    EndFateEvidence.transactionId(EndFateEvidence.SLOT_KIND_MODEL, job.jobId())),
+                            "the durable record carries its transaction id"),
+                    () -> assertTrue(report(outcome).startsWith("model slots: 1 released, 1 admitted"),
+                            "the report counts the release and the admission"));
         }
     }
 
@@ -576,6 +681,79 @@ class LeaseRecoveryStepTest {
                             "a refused store releases nothing and writes no record"),
                     () -> assertEquals(Status.ENDED, jobs.read(job.jobId()).orElseThrow().status(),
                             "the fate of the job is not changed by the step"));
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("a model record appended before a failed document write is repeated on the next run")
+        void aModelRecordAppendedBeforeAFailedDocumentWriteIsRepeated() throws Exception {
+            var job = settled(JobId.Kind.LLM, Fate.SUCCEEDED);
+            hold(PROJECT_A, job.jobId().value(), RecoveryStepFixtures.dead());
+            var state = base.resolve("state");
+            var permissions = Files.getPosixFilePermissions(state);
+            Files.setPosixFilePermissions(state, PosixFilePermissions.fromString("r-xr-xr-x"));
+            assumeFalse(Files.isWritable(state), "a state directory without write permission blocks the write");
+            try {
+                var outcome = step().run(PROJECT_A);
+
+                assertAll(
+                        () -> assertInstanceOf(Outcome.Failed.class, outcome,
+                                "the failed document write must fail the step"),
+                        () -> assertEquals(1, slotStore.snapshot().slots().size(),
+                                "the slot stays when the document write fails"),
+                        () -> assertEquals(1, auditEvents.getValues().size(), "the record is durable"));
+                var first = auditEvents.getValues().getFirst()
+                        .details().get(AuditEvent.DETAIL_TRANSACTION_ID);
+                Files.setPosixFilePermissions(state, permissions);
+                var next = step().run(PROJECT_A);
+
+                assertAll(
+                        () -> assertEquals(List.of(), slotStore.snapshot().slots(),
+                                "the next run must release the slot"),
+                        () -> assertEquals(first, auditEvents.getValues().getLast()
+                                        .details().get(AuditEvent.DETAIL_TRANSACTION_ID),
+                                "the record is handed over again under the same id"),
+                        () -> assertTrue(report(next).contains("1 released"),
+                                "the next run reports the release"));
+            } finally {
+                Files.setPosixFilePermissions(state, permissions);
+            }
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("a build record appended before a failed store write is repeated on the next run")
+        void aBuildRecordAppendedBeforeAFailedStoreWriteIsRepeated() throws Exception {
+            var job = settled(JobId.Kind.BUILD, Fate.SUCCEEDED);
+            claim(store, job.jobId().value(), PROJECT_A, RecoveryStepFixtures.dead());
+            var state = base.resolve("state");
+            var permissions = Files.getPosixFilePermissions(state);
+            Files.setPosixFilePermissions(state, PosixFilePermissions.fromString("r-xr-xr-x"));
+            assumeFalse(Files.isWritable(state), "a state directory without write permission blocks the write");
+            try {
+                var outcome = new LeaseRecoveryStep(base, null, audit, List.of(store), clock).run(PROJECT_A);
+
+                assertAll(
+                        () -> assertInstanceOf(Outcome.Failed.class, outcome,
+                                "the failed store write must fail the step"),
+                        () -> assertEquals(1, store.snapshot().size(),
+                                "the lease stays when the store write fails"),
+                        () -> assertEquals(1, auditEvents.getValues().size(), "the record is durable"));
+                var first = auditEvents.getValues().getFirst()
+                        .details().get(AuditEvent.DETAIL_TRANSACTION_ID);
+                Files.setPosixFilePermissions(state, permissions);
+                var next = new LeaseRecoveryStep(base, null, audit, List.of(store), clock).run(PROJECT_A);
+
+                assertAll(
+                        () -> assertEquals(List.of(), store.snapshot(), "the next run must release the lease"),
+                        () -> assertEquals(first, auditEvents.getValues().getLast()
+                                        .details().get(AuditEvent.DETAIL_TRANSACTION_ID),
+                                "the record is handed over again under the same id"),
+                        () -> assertTrue(report(next).contains("1 removed"),
+                                "the next run reports the release"));
+            } finally {
+                Files.setPosixFilePermissions(state, permissions);
+            }
         }
     }
 

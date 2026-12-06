@@ -15,9 +15,11 @@ The job runtime specification gives a worker a write set by its role class
 (link:../../../../doc/specification/job-runtime/02-confinement-and-environment.adoc[Job Runtime § Linux Filesystem
 Confinement], the write-access items on the project root and on `write_paths`): a `writer` writes only the worktree of
 the plan its task serves and the project's `.marshall/local/temp/`, and a `read_only` worker and the worker of a chat
-write no path of the project; a `write_paths` entry inside the project root stays writable for the build jobs and
-`writer` workers only. Confinement therefore grants a writer neither the project root itself nor another plan's
-worktree; the `write_paths` entries inside the root and a plan worktree below it stay the exceptions.
+write no path of the project; a `write_paths` entry inside the project root stays writable for a non-worker job only (a
+build, project script, git or ci job), and for a `writer` worker only where it lies inside its plan worktree or the
+project's `.marshall/local/temp/`.
+Confinement therefore grants a writer neither the project root itself nor another plan's worktree; the plan worktree
+below the root and `.marshall/local/temp/` stay the exceptions, and an entry elsewhere inside the root is dropped.
 
 `JobConfinementComposer.forJob` composed the same write set for every kind: the project root, every `write_paths`
 entry, the system temporary directory and the device nodes, plus the kind's extras
@@ -32,7 +34,8 @@ class of the worker nor the plan worktree it runs in; `WorkerStart` carried neit
 * For every kind but a worker the write set is unchanged. The `project_root` and every `write_paths` entry are still
   checked against the runtime base directory and `~/.plan-marshall/` for every kind.
 * A `writer` writes its plan worktree and `<root>/.marshall/local/temp/`, and every `write_paths` entry that does not
-  contain the project root: an entry that contains the root would make the main checkout writable. A `writer`
+  contain the project root — an entry inside the project root only where it lies inside that worktree or
+  `<root>/.marshall/local/temp/`, so the conservative rule never widens to the checkout. A `writer`
   without a plan worktree (a start in the project checkout) is given no project path except
   `<root>/.marshall/local/temp/` in place of the plan worktree, while its eligible `write_paths` entries stay
   writable: the conservative rule, which never widens to the root.

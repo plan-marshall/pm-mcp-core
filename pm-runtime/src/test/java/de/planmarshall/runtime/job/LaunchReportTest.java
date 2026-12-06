@@ -87,7 +87,7 @@ class LaunchReportTest {
 
             assertAll(
                     () -> assertEquals(new LaunchReport(pid, startedAt, Confinement.CONFINED, abi, null,
-                            Seccomp.ENFORCED),
+                                    Seccomp.ENFORCED),
                             reading.report(), "the report fields are taken from line one"),
                     () -> assertNull(reading.report().gitMetadata(), "a report without the member names none"),
                     () -> assertEquals(firstJobLine + "\n" + more + "\n", reading.jobOutput(),

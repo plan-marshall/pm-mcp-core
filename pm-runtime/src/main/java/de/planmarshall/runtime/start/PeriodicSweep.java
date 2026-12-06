@@ -11,6 +11,7 @@ package de.planmarshall.runtime.start;
 
 import de.cuioss.tools.concurrent.Ticker;
 import de.cuioss.tools.logging.CuiLogger;
+import java.io.UncheckedIOException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -31,8 +32,9 @@ import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
 /**
  * The periodic sweep of the runtime over the enrolled projects
  * (doc/specification/runtime-lifecycle/01-startup-recovery-drain.adoc, Per-Project Recovery and Periodic Sweep): it
- * ticks at half the heartbeat threshold, stamps its heartbeat on the scheduled thread at every tick, and, once the
- * period has passed since the last run, runs each {@link SweepStep} for each project of {@link EnrolledProjects}, with
+ * ticks at half the heartbeat threshold, stamps its heartbeat on the scheduled thread at every tick (a sweep built
+ * without a registry stamps nothing), and, once the period has passed since the last run, runs each {@link SweepStep}
+ * for each project of {@link EnrolledProjects}, with
  * the instant of the run as the first argument of the step ({@link PendingEntryRecordsSweep}). The period is the
  * heartbeat threshold times the sweep multiple, both values of the module's {@code self-watch.properties}
  * ({@link RuntimeSelfWatch#SWEEP_PERIOD}), so one number controls the heartbeat and the sweep; the first run is one
@@ -40,11 +42,15 @@ import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
  * <p>
  * A project whose recovery has not finished is skipped in a run and taken up by the next; a project whose recovery
  * failed is skipped as well, because its stores wait for the integrity breach to be resolved. A failing step, one
- * that reports a failure or throws whatever exception, is logged and stops neither the other steps nor the other
- * projects. Each run logs its counts. A scheduled run that fails outside its steps is logged, and the schedule stays
- * alive for the next run. {@link #stop()} ends the schedule for the drain and unregisters the heartbeat, so the drain
- * reports nothing late; a run in progress finishes. {@link #runOnce(Instant)} stamps nothing, so an operator-driven
- * {@code pm-operator sweep --apply} on another thread cannot hide a hung scheduled run.
+ * that reports a failure or throws one of the runtime exceptions the containment names, is logged and stops neither the
+ * other steps nor the other projects. Each run logs its counts. A scheduled run is contained for the three runtime
+ * exceptions the catch names ({@code IllegalStateException}, {@code IllegalArgumentException},
+ * {@code UncheckedIOException}); any other runtime exception from a caller seam escapes and suppresses the task, and an
+ * {@code Error} ends it (the answer to question 1). {@link #stop()} ends
+ * the schedule for the drain and unregisters the heartbeat, so the drain
+ * reports nothing late; a run in progress finishes. A scheduled run refreshes the heartbeat before each
+ * project and each step without recording a stamp, so a run that outlasts the threshold is not judged late while the
+ * gap statistics stay the tick cadence.
  *
  * @since 0.1
  */
@@ -109,7 +115,9 @@ public final class PeriodicSweep {
     /**
      * Schedules a tick every {@link RuntimeSelfWatch#TICK} — half the heartbeat threshold — the first one a tick from
      * now. Every tick stamps the sweep's heartbeat; the steps run at the first tick at which the awake time since the
-     * last run has reached {@link RuntimeSelfWatch#SWEEP_PERIOD}, so the first run is one period after the start.
+     * last run has reached {@link RuntimeSelfWatch#SWEEP_PERIOD}, so the first run is one period after the start. The
+     * stamp of a tick needs no containment: it reads the awake clock and records a gap measurement, neither of which
+     * opens a resource.
      *
      * @param executor the executor of the runs
      * @throws IllegalStateException if the sweep was started already
@@ -147,17 +155,17 @@ public final class PeriodicSweep {
     }
 
     /**
-     * One scheduled run. A scheduled task that throws suppresses every later execution, so whatever the run throws,
-     * outside its steps too (the enrolled projects, the recovered predicate, the clock), is logged and contained here:
-     * the run happens on the calling thread, and its failure is received by the future's handler without a catch
-     * clause. The task therefore never throws, and the schedule stays alive.
+     * One scheduled run. A scheduled task that throws suppresses every later execution, so the three runtime exceptions
+     * the catch names — from the enrolled projects, the recovered predicate or the clock — are logged here and the
+     * schedule stays alive; any other runtime exception escapes and suppresses the task, and an {@code Error} ends it
+     * (the answer to question 1).
      */
     void scheduledRun() {
-        CompletableFuture.runAsync(() -> runOnce(clock.instant()), Runnable::run).exceptionally(thrown -> {
-            var cause = cause(thrown);
-            LOGGER.error(cause, ERROR.PERIODIC_SWEEP_RUN_FAILED, cause);
-            return null;
-        });
+        try {
+            runOnce(clock.instant(), true);
+        } catch (IllegalStateException | IllegalArgumentException | UncheckedIOException failed) {
+            LOGGER.error(failed, ERROR.PERIODIC_SWEEP_RUN_FAILED, failed);
+        }
     }
 
     /**
@@ -176,22 +184,37 @@ public final class PeriodicSweep {
     }
 
     /**
-     * Runs every step for every enrolled project whose recovery has finished. It stamps nothing: the scheduled tick
-     * stamps the heartbeat, so an operator-driven run on another thread cannot hide a hung scheduled run.
+     * Runs every step for every enrolled project whose recovery has finished. An operator-driven run refreshes
+     * nothing: if it stamped, it would keep a hung scheduled run's heartbeat alive. The scheduled run refreshes the
+     * heartbeat between its projects and steps (ADR 020).
      *
      * @param now the instant of the run, which a step's records carry
      * @return the counts of the run
      */
     public Summary runOnce(Instant now) {
+        return runOnce(now, false);
+    }
+
+    /**
+     * @param now               the instant of the run, which a step's records carry
+     * @param refreshHeartbeat  whether the run refreshes the sweep heartbeat before each project and each step, so a
+     *                          run longer than the threshold is not judged late while the gap statistics stay the tick
+     *                          cadence (the answer to question 2, reading A)
+     * @return the counts of the run
+     */
+    private Summary runOnce(Instant now, boolean refreshHeartbeat) {
         Objects.requireNonNull(now, "now");
         var swept = 0;
         var skipped = 0;
         var failed = 0;
         for (var projectId : enrolled.projectIds()) {
+            if (refreshHeartbeat) {
+                touchHeartbeat();
+            }
             if (!recovered.test(projectId)) {
                 LOGGER.debug("Periodic sweep skips project '%s': its recovery has not finished", projectId);
                 skipped++;
-            } else if (sweep(projectId, now)) {
+            } else if (sweep(projectId, now, refreshHeartbeat)) {
                 swept++;
             } else {
                 failed++;
@@ -201,10 +224,24 @@ public final class PeriodicSweep {
         return new Summary(swept, skipped, failed);
     }
 
+    /**
+     * Refreshes the sweep heartbeat between the projects and the steps of a scheduled run, so a run longer than the
+     * threshold is not judged late by the watchdog (the answer to question 2, reading A).
+     */
+    private void touchHeartbeat() {
+        var current = heartbeat.get();
+        if (current != null) {
+            current.touch();
+        }
+    }
+
     /** @return whether every step ran for the project without a failure */
-    private boolean sweep(String projectId, Instant at) {
+    private boolean sweep(String projectId, Instant at, boolean refreshHeartbeat) {
         var clean = true;
         for (var step : steps) {
+            if (refreshHeartbeat) {
+                touchHeartbeat();
+            }
             // The step runs on the calling thread; whatever it throws, a store refusal, an I/O failure or a broken
             // contract, reaches the future's handler and becomes a failed outcome of this step alone
             RecoveryStep.Outcome outcome = CompletableFuture

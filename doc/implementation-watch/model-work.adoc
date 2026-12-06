@@ -1037,7 +1037,7 @@ Source:: `vibe-coding-companion-blurt`.
 === PM-WATCH-DISP-87: A verdict-less refusal names no rerun actor and leaves no figures to show
 
 Anchor:: link:../specification/model-work/01-roles-and-configuration.adoc#judge-instrument-check[Model Work § Judge Instrument Check],
-link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WORK-4[PM-WORK-4]
+link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WORK-6[PM-WORK-6]
 Hazard:: The specification says a check without a verdict refuses the grading "until the check is run again" but names no
 actor that reruns it, and names no distinct reason code for the verdict-less refusal; item 5 also says both clients show
 the oracle, blind and baseline figures beside the check result, while a refused grading writes no qualification record and
