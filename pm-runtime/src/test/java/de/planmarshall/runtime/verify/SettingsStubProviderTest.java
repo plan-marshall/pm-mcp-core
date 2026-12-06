@@ -30,7 +30,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import mockwebserver3.MockResponse;
-import mockwebserver3.MockWebServer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -63,7 +62,6 @@ class SettingsStubProviderTest {
     private static final long READ_BOUND_MILLIS = 150;
 
     private final Routing routing = new Routing();
-    private MockWebServer server;
     private URI base;
 
     @TempDir
@@ -74,8 +72,7 @@ class SettingsStubProviderTest {
     }
 
     @BeforeEach
-    void start(MockWebServer mockWebServer, URIBuilder uriBuilder) {
-        server = mockWebServer;
+    void start(URIBuilder uriBuilder) {
         base = uriBuilder.build().resolve("/");
     }
 

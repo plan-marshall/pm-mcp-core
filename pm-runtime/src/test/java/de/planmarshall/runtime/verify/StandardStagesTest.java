@@ -132,6 +132,21 @@ class StandardStagesTest {
     }
 
     @Test
+    @DisplayName("launch prefers the runtime's exit code and signal over the block")
+    void launchPrefersRuntimeFacts() {
+        var harness = harness();
+        var block = ProbeReport.MARKER + "\nexit=0\nsigterm=exited\nrelay=none\n";
+
+        var failed = evaluate(harness, VerificationStages.LAUNCH, block, StageJobOutcome.SUCCEEDED, 7L, null);
+        var passed = evaluate(harness, VerificationStages.LAUNCH, block, StageJobOutcome.SUCCEEDED, 0L, "SIGTERM");
+
+        assertAll(
+                () -> assertEquals(StageStatus.FAILED, failed.status(), "The runtime's exit code decides"),
+                () -> assertEquals("exit_nonzero", failed.code(), "The code names the exit code"),
+                () -> assertEquals(StageStatus.PASSED, passed.status(), "The runtime's signal decides"));
+    }
+
+    @Test
     @DisplayName("a job that did not succeed fails its stage despite a clean block")
     void failedJobFailsTheStage() {
         var harness = harness();
@@ -202,10 +217,13 @@ class StandardStagesTest {
                         () -> new StagePlan(VerificationStages.LAUNCH, task, observation -> null),
                         "A plan with another stage is refused")
                         .getMessage().contains(VerificationStages.LAUNCH), "The other stage is named"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> StageHarness.builder().harnessId(HARNESS).executable(Path.of("relative"))
-                                .requiredVersion("2.1.0").declaredEvents(Set.of("text")).build(),
+                () -> assertThrows(IllegalArgumentException.class, StandardStagesTest::relativeHarness,
                         "A relative executable is refused"));
+    }
+
+    private static StageHarness relativeHarness() {
+        return StageHarness.builder().harnessId(HARNESS).executable(Path.of("relative"))
+                .requiredVersion("2.1.0").declaredEvents(Set.of("text")).build();
     }
 
     private StageEvaluation evaluate(StageHarness harness, String stage, String output) {
@@ -213,11 +231,18 @@ class StandardStagesTest {
     }
 
     private StageEvaluation evaluate(StageHarness harness, String stage, String output, StageJobOutcome outcome) {
+        return evaluate(harness, stage, output, outcome, null, null);
+    }
+
+    private StageEvaluation evaluate(StageHarness harness, String stage, String output, StageJobOutcome outcome,
+            Long exitCode, String signal) {
         var evaluator = StandardStages.evaluators(StandardStages.plans(harness)).get(stage);
         var observation = StageObservation.builder()
                 .stage(stage)
                 .outcome(outcome)
                 .output(output)
+                .exitCode(exitCode)
+                .signal(signal)
                 .build();
         return evaluator.evaluate(observation);
     }

@@ -22,13 +22,15 @@ import de.planmarshall.core.profile.stage.StageStatus;
 /**
  * The result of one verification run (PM-CLIENT-5, Harness Profiles § Profile Verification): the status of every stage
  * of the run, in the order the run executed them, with a stage whose prerequisite did not pass recorded {@code not_run},
- * and the evaluation of every stage that ran.
+ * the evaluation of every stage that ran, and the closed observation of every stage that ran.
  *
- * @param statuses    the status of every stage of the run, by stage name, in the order of the run
- * @param evaluations the evaluation of every stage that ran, by stage name
+ * @param statuses     the status of every stage of the run, by stage name, in the order of the run
+ * @param evaluations  the evaluation of every stage that ran, by stage name
+ * @param observations the closed observation of every stage that ran, by stage name
  * @since 0.1
  */
-public record StageRun(Map<String, String> statuses, Map<String, StageEvaluation> evaluations) {
+public record StageRun(Map<String, String> statuses, Map<String, StageEvaluation> evaluations,
+Map<String, StageObservation> observations) {
 
     /**
      * @throws NullPointerException if a map is {@code null}
@@ -36,6 +38,7 @@ public record StageRun(Map<String, String> statuses, Map<String, StageEvaluation
     public StageRun {
         statuses = Collections.unmodifiableMap(new LinkedHashMap<>(statuses));
         evaluations = Collections.unmodifiableMap(new LinkedHashMap<>(evaluations));
+        observations = Collections.unmodifiableMap(new LinkedHashMap<>(observations));
     }
 
     /**
@@ -58,6 +61,15 @@ public record StageRun(Map<String, String> statuses, Map<String, StageEvaluation
      */
     public Optional<StageEvaluation> evaluationOf(String stage) {
         return Optional.ofNullable(evaluations.get(stage));
+    }
+
+    /**
+     * @param stage a stage of the run
+     * @return the closed observation of the stage, whose output carries the measured figures; empty for a stage that
+     *         did not run
+     */
+    public Optional<StageObservation> observationOf(String stage) {
+        return Optional.ofNullable(observations.get(stage));
     }
 
     /** @return the stages of the run in the order they were resolved */

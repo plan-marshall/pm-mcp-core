@@ -123,11 +123,27 @@ public final class StandardStages {
             return LaunchEvaluation.builder()
                     .resultParses(report.readable())
                     .everyLineDeclaredFormat(report.readable())
-                    .exitCode(report.exitCode())
-                    .exitsOnSigterm(report.sigtermExited())
+                    .exitCode(exitCode(observation, report))
+                    .exitsOnSigterm(sigtermExited(observation, report))
                     .relayLeft(report.relayLeft())
                     .build();
         };
+    }
+
+    /** @return the exit code the runtime measured, the block's own when the runtime measured none */
+    private static int exitCode(StageObservation observation, ProbeReport report) {
+        return observation.exitCode() != null ? observation.exitCode().intValue() : report.exitCode();
+    }
+
+    /**
+     * @return whether the worker exited on {@code SIGTERM}: the runtime's terminating signal decides where it measured
+     *         one, the block's claim is read only when the runtime observed no signal
+     */
+    private static boolean sigtermExited(StageObservation observation, ProbeReport report) {
+        if (observation.signal() != null) {
+            return "SIGTERM".equals(observation.signal());
+        }
+        return report.sigtermExited();
     }
 
     private static StageEvaluator detection(StageHarness harness) {

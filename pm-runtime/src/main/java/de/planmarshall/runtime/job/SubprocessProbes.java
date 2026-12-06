@@ -21,6 +21,7 @@ import lombok.Builder;
 
 import de.planmarshall.core.service.JobRunner;
 import de.planmarshall.core.store.JobId;
+import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.JobRecord.Fate;
 import de.planmarshall.core.store.JobRecord.Scope;
 import de.planmarshall.core.store.JobRecordStore;
@@ -88,12 +89,12 @@ public final class SubprocessProbes implements StageWorkers {
             return new NeverStarted("worker_adapter_absent");
         }
         var executable = resolve(Path.of(task.argv().getFirst()));
-        if (!(FileDigest.of(executable) instanceof FileDigest.Regular regular)) {
+        if (!(FileDigest.of(executable) instanceof FileDigest.Regular(var sha256))) {
             return new NeverStarted();
         }
         var candidate = ProbeCandidate.builder()
                 .kind(Objects.requireNonNull(task.probeKind(), "probeKind"))
-                .executable(new DigestedFile(executable, regular.sha256()))
+                .executable(new DigestedFile(executable, sha256))
                 .arguments(task.argv().subList(1, task.argv().size()))
                 .successExitCodes(Set.of(0))
                 .scope(scope)
@@ -103,7 +104,9 @@ public final class SubprocessProbes implements StageWorkers {
         if (result instanceof JobRunner.StartResult.Refused(var reason)) {
             return new NeverStarted(reason);
         }
-        var jobId = ((JobRunner.StartResult.Started) result).jobId();
+        if (!(result instanceof JobRunner.StartResult.Started(var jobId))) {
+            return new NeverStarted();
+        }
         return new ProbeJob(runner, store, jobId, ProbeBudget.of(candidate.kind()).duration().plus(SETTLE_MARGIN));
     }
 
@@ -143,25 +146,52 @@ public final class SubprocessProbes implements StageWorkers {
         }
 
         @Override
+        public Long exitCode() {
+            return null;
+        }
+
+        @Override
+        public String signal() {
+            return null;
+        }
+
+        @Override
         public boolean cancel() {
             return false;
         }
     }
 
-    /** The job of a started probe: its record's fate, its log as the output and the runner's cancel. */
-    private record ProbeJob(SubprocessJobRunner runner, JobRecordStore store, JobId jobId, Duration settleTimeout)
-            implements StageJob {
+    /** The job of a started probe: its record's fate and facts, its log as the output and the runner's cancel. */
+    private static final class ProbeJob implements StageJob {
 
         /** How long one bounded wait is, so a raised cancel is read while the job still runs. */
         private static final Duration POLL = Duration.ofSeconds(1);
+
+        private final SubprocessJobRunner runner;
+
+        private final JobRecordStore store;
+
+        private final JobId jobId;
+
+        private final Duration settleTimeout;
+
+        private volatile JobRecord settled;
+
+        private ProbeJob(SubprocessJobRunner runner, JobRecordStore store, JobId jobId, Duration settleTimeout) {
+            this.runner = runner;
+            this.store = store;
+            this.jobId = jobId;
+            this.settleTimeout = settleTimeout;
+        }
 
         @Override
         public StageJobOutcome await(StageCancellation cancellation) {
             var deadline = Instant.now().plus(settleTimeout);
             while (!cancellation.cancelled()) {
-                var settled = runner.awaitSettled(jobId, POLL);
-                if (settled.isPresent()) {
-                    return outcomeOf(settled.get().fate());
+                var record = runner.awaitSettled(jobId, POLL);
+                if (record.isPresent()) {
+                    settled = record.get();
+                    return outcomeOf(settled.fate());
                 }
                 if (Thread.currentThread().isInterrupted()) {
                     Thread.currentThread().interrupt();
@@ -184,6 +214,18 @@ public final class SubprocessProbes implements StageWorkers {
             } catch (IOException _) {
                 return NEVER_STARTED;
             }
+        }
+
+        @Override
+        public Long exitCode() {
+            var record = settled;
+            return record == null ? null : record.exitCode();
+        }
+
+        @Override
+        public String signal() {
+            var record = settled;
+            return record == null ? null : record.signal();
         }
 
         @Override

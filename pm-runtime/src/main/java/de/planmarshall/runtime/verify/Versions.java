@@ -28,7 +28,9 @@ final class Versions {
     /** The longest version the scan keeps. */
     private static final int MAX_LENGTH = 64;
 
-    private static final Pattern VERSION = Pattern.compile("\\d+\\.\\d+\\.\\d+(?:-[A-Za-z0-9.-]+)?");
+    /** Every quantifier is bounded, so the match cannot backtrack super-linearly on untrusted text. */
+    private static final Pattern VERSION = Pattern
+            .compile("\\d{1,9}\\.\\d{1,9}\\.\\d{1,9}(?:-[A-Za-z0-9](?:[A-Za-z0-9.-]{0,62}))?");
 
     /**
      * @param output    the untrusted output of a version probe

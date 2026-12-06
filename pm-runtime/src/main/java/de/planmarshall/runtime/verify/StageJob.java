@@ -9,6 +9,8 @@
  */
 package de.planmarshall.runtime.verify;
 
+import org.jspecify.annotations.Nullable;
+
 /**
  * The handle of one started stage job (PM-CLIENT-5, Harness Profiles § Profile Verification): what the port returns from
  * {@link StageWorkers#start(StageTask)} so the runner can wait for the settlement, read the output and cancel the job.
@@ -16,7 +18,8 @@ package de.planmarshall.runtime.verify;
  * The runner never starts a job twice: it calls {@link #await(StageCancellation)} once, reads {@link #output()} once the
  * job has settled, and the wait itself answers a raised {@link StageCancellation} by cancelling the job. An implementation
  * reads the job's own record; it composes neither the job's budget nor its argument vector, which the {@link StageTask}
- * already names.
+ * already names, and it answers the facts the runtime measured — the exit code and the terminating signal — so an
+ * evaluator never has to trust the harness's own report of them.
  *
  * @since 0.1
  */
@@ -35,6 +38,14 @@ public interface StageJob {
 
     /** @return the output the job produced, the untrusted text its evaluator reads */
     String output();
+
+    /** @return the exit code the runtime observed; {@code null} when it observed none */
+    @Nullable
+    Long exitCode();
+
+    /** @return the signal that ended the job, as the runtime observed it; {@code null} when none ended it */
+    @Nullable
+    String signal();
 
     /**
      * Asks the runtime to end the job; a job that already settled is not affected. Answers whether a cancel was issued.

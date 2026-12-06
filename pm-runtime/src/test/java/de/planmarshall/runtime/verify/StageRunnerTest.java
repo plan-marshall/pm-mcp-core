@@ -60,7 +60,7 @@ class StageRunnerTest {
 
     @Test
     @DisplayName("runs every stage in the order of the stage table")
-    void runsInOrder() throws Exception {
+    void runsInOrder() {
         var started = new ArrayList<String>();
         var output = words().next();
         var workers = workers(task -> {
@@ -80,7 +80,7 @@ class StageRunnerTest {
 
     @Test
     @DisplayName("a failed prerequisite leaves its dependants not run")
-    void failedPrerequisiteLeavesDependantsNotRun() throws Exception {
+    void failedPrerequisiteLeavesDependantsNotRun() {
         var started = new ArrayList<String>();
         var workers = workers(task -> {
             started.add(task.stage());
@@ -118,7 +118,7 @@ class StageRunnerTest {
 
     @Test
     @DisplayName("a cancelled run cancels the job that is running")
-    void cancelledRunCancelsTheRunningJob() throws Exception {
+    void cancelledRunCancelsTheRunningJob() {
         var cancelled = new AtomicBoolean();
         StageJob job = EasyMock.createMock(StageJob.class);
         EasyMock.expect(job.await(EasyMock.anyObject(StageCancellation.class))).andAnswer(() -> {
@@ -182,7 +182,7 @@ class StageRunnerTest {
 
     @Test
     @DisplayName("a refused consent starts no stage job")
-    void refusedConsentStartsNothing() throws Exception {
+    void refusedConsentStartsNothing() {
         StageWorkers workers = EasyMock.createMock(StageWorkers.class);
         EasyMock.replay(workers);
 
@@ -196,7 +196,7 @@ class StageRunnerTest {
 
     @Test
     @DisplayName("a timed-out probe is not started a second time")
-    void timedOutProbeIsNotRetried() throws Exception {
+    void timedOutProbeIsNotRetried() {
         var started = new ArrayList<String>();
         var workers = workers(task -> {
             started.add(task.stage());
@@ -220,24 +220,26 @@ class StageRunnerTest {
     @Test
     @DisplayName("rejects a task outside the stage table and a relative directory")
     void rejectsAnInvalidTask() {
+        var argv = List.of("probe");
+        var relative = Path.of("relative");
         assertAll(
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> new StageTask("no_such_stage", ConsentKind.SCAN_HARNESSES, null, List.of("probe"),
-                                workspaceParent, null),
+                        () -> new StageTask("no_such_stage", ConsentKind.SCAN_HARNESSES, null, argv, workspaceParent,
+                                null),
                         "A name outside the stage table is refused"),
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> new StageTask(VerificationStages.IDENTITY, ConsentKind.SCAN_HARNESSES, null, List.of(),
                                 workspaceParent, null),
                         "A task without a program is refused"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> new StageTask(VerificationStages.IDENTITY, ConsentKind.SCAN_HARNESSES, null,
-                                List.of("probe"), Path.of("relative"), null),
+                        () -> new StageTask(VerificationStages.IDENTITY, ConsentKind.SCAN_HARNESSES, null, argv, relative,
+                                null),
                         "A relative working directory is refused"));
     }
 
     @Test
     @DisplayName("reports the status and the evaluation of a stage of the run")
-    void reportsStatusAndEvaluation() throws Exception {
+    void reportsStatusAndEvaluation() {
         var run = StageRunner.run(request(List.of(VerificationStages.IDENTITY), StageConsent.all(),
                 workers(task -> job(StageJobOutcome.SUCCEEDED, words().next()))));
 

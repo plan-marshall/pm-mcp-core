@@ -173,7 +173,9 @@ class SettingsStageTest {
     @Test
     @DisplayName("a settings stage without a key is refused")
     void withoutKeyIsRefused() {
-        assertThrows(IllegalArgumentException.class, () -> SettingsStage.plan(harness(), List.of()),
+        var harness = harness();
+        var keys = List.<String>of();
+        assertThrows(IllegalArgumentException.class, () -> SettingsStage.plan(harness, keys),
                 "The settings stage tests at least one key");
     }
 

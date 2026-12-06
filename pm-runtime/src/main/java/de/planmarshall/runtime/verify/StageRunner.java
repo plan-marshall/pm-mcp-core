@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import de.planmarshall.core.profile.VerificationStages;
 import de.planmarshall.core.profile.stage.StageEvaluation;
@@ -48,7 +49,7 @@ public final class StageRunner {
      * Runs the stages of one verification run.
      *
      * @param request everything the run needs
-     * @return the status of every stage of the run and the evaluation of every stage that ran
+     * @return the status of every stage of the run, the evaluation of every stage that ran and its closed observation
      * @throws UncheckedIOException     if the probe workspace cannot be created, observed or removed, or a stage's job
      *                                  cannot be started
      * @throws NullPointerException     if an evaluator of a stage that runs is missing
@@ -56,32 +57,15 @@ public final class StageRunner {
      */
     public static StageRun run(StageRunRequest request) {
         var stages = VerificationStages.select(request.stages());
-        var executionOrder = executionOrder(stages);
         var statuses = new LinkedHashMap<String, String>();
         var evaluations = new LinkedHashMap<String, StageEvaluation>();
+        var observations = new LinkedHashMap<String, StageObservation>();
         try (var workspace = ProbeWorkspace.create(request.workspaceParent())) {
-            for (var stage : executionOrder) {
-                if (request.cancellation().cancelled() || !prerequisitesPassed(stage, statuses)) {
-                    statuses.put(stage, VerificationStages.NOT_RUN);
-                    continue;
-                }
-                var task = request.tasks().get(stage);
-                if (task == null || !request.consent().granted(task.consent())) {
-                    statuses.put(stage, VerificationStages.NOT_RUN);
-                    continue;
-                }
-                var evaluation = evaluate(stage, task, request, workspace);
-                if (evaluation == null) {
-                    statuses.put(stage, VerificationStages.NOT_RUN);
-                    continue;
-                }
-                if (!evaluation.stage().equals(stage)) {
-                    throw new IllegalStateException("The evaluator of " + stage + " answered for " + evaluation.stage());
-                }
-                evaluations.put(stage, evaluation);
-                statuses.put(stage, evaluation.status().wireName());
+            for (var stage : executionOrder(stages)) {
+                var state = new RunState(statuses, evaluations, observations);
+                statuses.put(stage, runStage(stage, request, workspace, state));
             }
-            return new StageRun(VerificationStages.resolve(stages, statuses), evaluations);
+            return new StageRun(VerificationStages.resolve(stages, statuses), evaluations, observations);
         } catch (IOException e) {
             throw new UncheckedIOException("The stage run could not manage its probe workspace", e);
         }
@@ -113,10 +97,38 @@ public final class StageRunner {
     }
 
     /**
-     * @return the stage's evaluation; {@code null} when the run was cancelled while the job ran, so the cancelled stage
+     * Runs one stage and answers the status the run records for it.
+     *
+     * @return the stage's status, {@code not_run} for a stage whose prerequisite did not pass, whose consent was refused,
+     *         whose task the request does not name or that the cancel stopped
+     */
+    private static String runStage(String stage, StageRunRequest request, ProbeWorkspace workspace, RunState state)
+            throws IOException {
+        if (request.cancellation().cancelled() || !prerequisitesPassed(stage, state.statuses())) {
+            return VerificationStages.NOT_RUN;
+        }
+        var task = request.tasks().get(stage);
+        if (task == null || !request.consent().granted(task.consent())) {
+            return VerificationStages.NOT_RUN;
+        }
+        var observation = observe(stage, task, request, workspace);
+        if (observation.isEmpty()) {
+            return VerificationStages.NOT_RUN;
+        }
+        state.observations().put(stage, observation.get());
+        var evaluation = request.evaluators().get(stage).evaluate(observation.get());
+        if (!evaluation.stage().equals(stage)) {
+            throw new IllegalStateException("The evaluator of " + stage + " answered for " + evaluation.stage());
+        }
+        state.evaluations().put(stage, evaluation);
+        return evaluation.status().wireName();
+    }
+
+    /**
+     * @return the stage's closed observation; empty when the run was cancelled while the job ran, so the cancelled stage
      *         is recorded {@code not_run} and no observation of it is evaluated
      */
-    private static StageEvaluation evaluate(String stage, StageTask task, StageRunRequest request,
+    private static Optional<StageObservation> observe(String stage, StageTask task, StageRunRequest request,
             ProbeWorkspace workspace) throws IOException {
         StageJob job;
         try {
@@ -127,16 +139,17 @@ public final class StageRunner {
         var outcome = job.await(request.cancellation());
         if (request.cancellation().cancelled()) {
             job.cancel();
-            return null;
+            return Optional.empty();
         }
         var output = job.output();
-        var observation = StageObservation.builder()
+        return Optional.of(StageObservation.builder()
                 .stage(stage)
                 .outcome(outcome)
                 .output(output)
+                .exitCode(job.exitCode())
+                .signal(job.signal())
                 .workspace(workspace.observe(output))
-                .build();
-        return request.evaluators().get(stage).evaluate(observation);
+                .build());
     }
 
     /**
@@ -145,5 +158,10 @@ public final class StageRunner {
     private static boolean prerequisitesPassed(String stage, Map<String, String> statuses) {
         return VerificationStages.prerequisites(stage).stream()
                 .allMatch(prerequisite -> VerificationStages.PASSED.equals(statuses.get(prerequisite)));
+    }
+
+    /** The maps one run fills while it executes its stages. */
+    private record RunState(Map<String, String> statuses, Map<String, StageEvaluation> evaluations,
+    Map<String, StageObservation> observations) {
     }
 }
