@@ -30,6 +30,7 @@ All packages lie below `de.planmarshall.runtime`. Each line is the first sentenc
 * `security`: what the authentication of the daemon resolves a presented credential through.
 * `start`: the start sequence of the runtime up to the socket bind.
 * `web`: the state of web access and the self-signed TLS certificate of the web listener on a LAN address.
+* `verify`: the profile verification's stages: the stage runner on its injected `StageWorkers` port, the harness scan and the login and model probes, the compiled task list of the process stages and the settings stage.
 * `worker`: the worker supervisor, one per project and role.
 * `workspace`: the entry through which the file, git and build operations of the daemon obtain a confined path of a project.
 
