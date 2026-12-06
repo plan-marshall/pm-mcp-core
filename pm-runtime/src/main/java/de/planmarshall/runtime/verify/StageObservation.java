@@ -30,11 +30,12 @@ import de.planmarshall.runtime.worker.ProbeWorkspace.Observation;
  * @param exitCode  the exit code the runtime observed; {@code null} when it observed none
  * @param signal    the signal that ended the job, as the runtime observed it; {@code null} when none ended it
  * @param workspace what the probe workspace observed of the run; {@code null} for a stage that did not run
+ * @param facts     the facts the runtime measured of the job; the unmeasured facts when its adapter measured none
  * @since 0.1
  */
 @Builder
 public record StageObservation(String stage, StageJobOutcome outcome, String output, @Nullable Long exitCode,
-@Nullable String signal, @Nullable Observation workspace) {
+@Nullable String signal, @Nullable Observation workspace, @Nullable StageFacts facts) {
 
     /**
      * @throws NullPointerException if a non-nullable component is {@code null}
@@ -43,6 +44,7 @@ public record StageObservation(String stage, StageJobOutcome outcome, String out
         Objects.requireNonNull(stage, "stage");
         Objects.requireNonNull(outcome, "outcome");
         Objects.requireNonNull(output, "output");
+        facts = facts == null ? StageFacts.unmeasured() : facts;
     }
 
     /** @return whether the worker named the workspace canary, so it left its own configuration */

@@ -69,17 +69,18 @@ public final class SettingsStage {
     }
 
     private static StageEvaluation evaluate(List<String> keys, StageObservation observation, SettingsReport report) {
+        var timeoutMillis = observation.facts().settingsTimeoutMillis();
         if (observation.outcome() == StageJobOutcome.SUCCEEDED && report.present()) {
             for (var key : keys) {
                 var reading = report.readings().get(key);
                 if (reading == null || !reading.effectObserved() || !reading.controlShowsDefault()) {
                     return new SettingsEvaluation(key, reading != null && reading.effectObserved(),
-                            reading != null && reading.controlShowsDefault());
+                            reading != null && reading.controlShowsDefault(), timeoutMillis);
                 }
             }
         }
         var complete = observation.outcome() == StageJobOutcome.SUCCEEDED && report.readable()
                 && keys.stream().allMatch(key -> report.readings().containsKey(key));
-        return new SettingsEvaluation(keys.getFirst(), complete, complete);
+        return new SettingsEvaluation(keys.getFirst(), complete, complete, timeoutMillis);
     }
 }

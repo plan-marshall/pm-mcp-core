@@ -74,6 +74,26 @@ class SettingsStageTest {
     }
 
     @Test
+    @DisplayName("a key whose timeout the runtime did not measure fails the stage")
+    void unmeasuredTimeoutFails() {
+        var key = words().next();
+        var plan = SettingsStage.plan(harness(), List.of(key));
+        var observation = StageObservation.builder()
+                .stage(VerificationStages.SETTINGS)
+                .outcome(StageJobOutcome.SUCCEEDED)
+                .output(block(key, "observed", "default", 120))
+                .build();
+
+        var evaluation = plan.evaluator().evaluate(observation);
+
+        assertAll(
+                () -> assertEquals(StageStatus.FAILED, evaluation.status(),
+                        "The block's timeout is not the measurement"),
+                () -> assertEquals("timeout_not_measured", evaluation.code(),
+                        "The code names the unmeasured timeout"));
+    }
+
+    @Test
     @DisplayName("a key accepted without effect fails and names the key")
     void acceptedWithoutEffectFails() {
         var key = words().next();
@@ -241,6 +261,7 @@ class SettingsStageTest {
                 .stage(VerificationStages.SETTINGS)
                 .outcome(StageJobOutcome.SUCCEEDED)
                 .output(output)
+                .facts(StageFacts.builder().settingsTimeoutMillis(120L).build())
                 .build();
         return plan.evaluator().evaluate(observation);
     }

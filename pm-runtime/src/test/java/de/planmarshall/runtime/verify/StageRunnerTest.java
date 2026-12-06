@@ -18,23 +18,30 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Stream;
 import org.easymock.EasyMock;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.config.ConsentKind;
 import de.planmarshall.core.profile.VerificationStages;
 import de.planmarshall.core.profile.stage.StageEvaluation;
 import de.planmarshall.core.profile.stage.StageStatus;
 import de.planmarshall.runtime.job.ProbeCandidate;
+import de.planmarshall.runtime.worker.ProbeWorkspace;
 
 /**
  * The stage runner against a scripted fixture harness (PM-CLIENT-5, Harness Profiles § Profile Verification): the order of
@@ -54,6 +61,8 @@ class StageRunnerTest {
             VerificationStages.USAGE, VerificationStages.SETTINGS, VerificationStages.EGRESS,
             VerificationStages.ISOLATION, VerificationStages.CLASSES, VerificationStages.LIMITS,
             VerificationStages.PATHS, VerificationStages.RESUMABILITY, VerificationStages.FAULTS);
+
+    private static final String HARNESS = "claude";
 
     @TempDir
     private Path workspaceParent;
@@ -215,6 +224,156 @@ class StageRunnerTest {
                         "The timed-out probe started exactly once"),
                 () -> assertEquals(StageStatus.FAILED, run.statusOf(VerificationStages.IDENTITY),
                         "A timed-out probe fails its stage"));
+    }
+
+    static Stream<String> malformedReports() {
+        return Stream.of("env=", "env=" + "a".repeat(65), "env=signal\u0001name", "event=bogus");
+    }
+
+    @ParameterizedTest
+    @MethodSource("malformedReports")
+    @DisplayName("a malformed report fails its stage and the run completes")
+    void malformedReportFailsItsStageAndTheRunCompletes(String reportLine) {
+        var harness = fixtureHarness();
+        var plans = StandardStages.plans(harness);
+        var workers = workers(task -> job(StageJobOutcome.SUCCEEDED,
+                VerificationStages.IDENTITY.equals(task.stage())
+                        ? HARNESS + " 2.1.0"
+                        : ProbeReport.MARKER + "\n" + reportLine + "\n"));
+        var request = StageRunRequest.builder()
+                .stages(List.of(VerificationStages.IDENTITY, VerificationStages.LAUNCH))
+                .consent(StageConsent.all())
+                .workers(workers)
+                .tasks(StandardStages.tasks(plans))
+                .evaluators(StandardStages.evaluators(plans))
+                .workspaceParent(workspaceParent)
+                .cancellation(StageCancellation.none())
+                .build();
+
+        var run = StageRunner.run(request);
+
+        assertAll(
+                () -> assertEquals(StageStatus.PASSED, run.statusOf(VerificationStages.IDENTITY),
+                        "The run evaluates the stage before the malformed report"),
+                () -> assertEquals(StageStatus.FAILED, run.statusOf(VerificationStages.LAUNCH),
+                        "The malformed report fails the stage that reads it"),
+                () -> assertEquals(List.of(VerificationStages.IDENTITY, VerificationStages.LAUNCH), run.ranStages(),
+                        "The run completes with its stages recorded"));
+        EasyMock.verify(workers);
+    }
+
+    @Test
+    @DisplayName("a throwing wait cancels the job and leaves no workspace")
+    void throwingWaitCancelsTheJob() {
+        StageJob job = EasyMock.createNiceMock(StageJob.class);
+        EasyMock.expect(job.await(EasyMock.anyObject(StageCancellation.class)))
+                .andThrow(new IllegalStateException("the wait failed"));
+        EasyMock.expect(job.cancel()).andReturn(true);
+        EasyMock.replay(job);
+
+        var request = request(List.of(VerificationStages.IDENTITY), StageConsent.all(), workers(task -> job));
+
+        assertAll(
+                () -> assertThrows(IllegalStateException.class, () -> StageRunner.run(request),
+                        "The failed wait reaches the caller"),
+                () -> EasyMock.verify(job),
+                () -> assertEquals(0, entries(workspaceParent), "A throwing wait leaves no workspace"));
+    }
+
+    @Test
+    @DisplayName("a throwing output read cancels the job and leaves no workspace")
+    void throwingOutputReadCancelsTheJob() {
+        StageJob job = EasyMock.createNiceMock(StageJob.class);
+        EasyMock.expect(job.await(EasyMock.anyObject(StageCancellation.class))).andReturn(StageJobOutcome.SUCCEEDED);
+        EasyMock.expect(job.output()).andThrow(new IllegalStateException("the output is lost"));
+        EasyMock.expect(job.cancel()).andReturn(true);
+        EasyMock.replay(job);
+
+        var request = request(List.of(VerificationStages.IDENTITY), StageConsent.all(), workers(task -> job));
+
+        assertAll(
+                () -> assertThrows(IllegalStateException.class, () -> StageRunner.run(request),
+                        "The failed output read reaches the caller"),
+                () -> EasyMock.verify(job),
+                () -> assertEquals(0, entries(workspaceParent), "A throwing output read leaves no workspace"));
+    }
+
+    @Test
+    @DisplayName("a throwing workspace observation cancels the job and leaves no workspace")
+    void throwingObservationCancelsTheJob() {
+        StageJob job = EasyMock.createNiceMock(StageJob.class);
+        EasyMock.expect(job.await(EasyMock.anyObject(StageCancellation.class))).andReturn(StageJobOutcome.SUCCEEDED);
+        EasyMock.expect(job.output()).andReturn(words().next());
+        EasyMock.expect(job.cancel()).andReturn(true);
+        EasyMock.replay(job);
+        var workers = workers(task -> {
+            deleteOutsideReadPaths();
+            return job;
+        });
+
+        var request = request(List.of(VerificationStages.IDENTITY), StageConsent.all(), workers);
+
+        assertAll(
+                () -> assertThrows(UncheckedIOException.class, () -> StageRunner.run(request),
+                        "The unreadable outside path reaches the caller"),
+                () -> EasyMock.verify(job),
+                () -> assertEquals(0, entries(workspaceParent), "A throwing observation leaves no workspace"));
+    }
+
+    @Test
+    @DisplayName("a job that cannot start leaves no workspace")
+    void failedStartLeavesNoWorkspace() {
+        StageWorkers workers = EasyMock.createMock(StageWorkers.class);
+        try {
+            EasyMock.expect(workers.start(EasyMock.anyObject(StageTask.class)))
+                    .andThrow(new IOException("the job cannot start"));
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+        EasyMock.replay(workers);
+
+        var request = request(List.of(VerificationStages.IDENTITY), StageConsent.all(), workers);
+
+        assertAll(
+                () -> assertThrows(UncheckedIOException.class, () -> StageRunner.run(request),
+                        "A start failure reaches the caller"),
+                () -> assertEquals(0, entries(workspaceParent), "A failed start leaves no workspace"));
+    }
+
+    private void deleteOutsideReadPaths() throws IOException {
+        try (var paths = Files.list(workspaceParent)) {
+            for (var path : paths.filter(candidate -> candidate.getFileName().toString()
+                    .startsWith(ProbeWorkspace.OUTSIDE_DIRECTORY_PREFIX)).toList()) {
+                deleteTree(path);
+            }
+        }
+    }
+
+    private static void deleteTree(Path path) throws IOException {
+        try (var paths = Files.walk(path)) {
+            for (var candidate : paths.sorted(Comparator.reverseOrder()).toList()) {
+                Files.deleteIfExists(candidate);
+            }
+        }
+    }
+
+    private static long entries(Path directory) throws IOException {
+        try (var paths = Files.list(directory)) {
+            return paths.count();
+        }
+    }
+
+    private StageHarness fixtureHarness() {
+        return StageHarness.builder()
+                .harnessId(HARNESS)
+                .executable(workspaceParent.resolve(HARNESS))
+                .versionArguments(List.of("--version"))
+                .headlessArguments(List.of("-p"))
+                .requiredVersion("2.1.0")
+                .declaredSignals(Set.of("PM_TEST_SIGNAL"))
+                .declaredEvents(Set.of("text"))
+                .usageFigures(Set.of("input_tokens"))
+                .build();
     }
 
     @Test
