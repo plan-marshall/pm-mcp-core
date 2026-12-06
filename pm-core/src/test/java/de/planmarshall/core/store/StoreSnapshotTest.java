@@ -16,7 +16,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -41,6 +40,7 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.service.LockTransaction;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The lock-free read of a store (PM-IMPL-7): it takes no lock, never sees a part of a write, and reports a digest
@@ -75,10 +75,6 @@ class StoreSnapshotTest {
         return bytes;
     }
 
-    private static String lowerName() {
-        return Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
-    }
-
     /** A transaction on one in-process lock, which is all a writer needs to exclude other writers in this test. */
     private static final class OneLock implements LockTransaction {
 
@@ -111,7 +107,8 @@ class StoreSnapshotTest {
 
     @BeforeEach
     void createStore() throws IOException {
-        content = ("{\"format_version\":1,\"leases\":[\"" + lowerName() + " " + lowerName() + "\"]}")
+        content = ("{\"format_version\":1,\"leases\":[\"" + CoreGenerators.lowerCaseWords(3, 12).next() + " "
+                + CoreGenerators.lowerCaseWords(3, 12).next() + "\"]}")
                 .getBytes(StandardCharsets.UTF_8);
         store = Files.createDirectories(base.resolve(STATE)).resolve(BUILD_SLOTS);
         Files.write(store, content);
@@ -234,7 +231,7 @@ class StoreSnapshotTest {
         @DisplayName("a link whose target is missing is a failure of the read, not an absent store")
         void danglingLink() throws Exception {
             Files.delete(store);
-            Files.createSymbolicLink(store, base.resolve("target-" + lowerName()));
+            Files.createSymbolicLink(store, base.resolve("target-" + CoreGenerators.lowerCaseWords(3, 12).next()));
 
             var failure = assertThrows(UncheckedIOException.class, () -> StoreSnapshot.read(store),
                     "a dangling link should fail the read");
@@ -330,8 +327,8 @@ class StoreSnapshotTest {
         @Test
         @DisplayName("another SHA-256 is reported as digest_unverified for the store, with its content, and nothing is thrown")
         void digestMismatch() throws Exception {
-            var recorded = sha256((lowerName() + new String(content, StandardCharsets.UTF_8))
-                    .getBytes(StandardCharsets.UTF_8));
+            var recorded = sha256((CoreGenerators.lowerCaseWords(3, 12).next()
+                    + new String(content, StandardCharsets.UTF_8)).getBytes(StandardCharsets.UTF_8));
 
             var snapshot = assertDoesNotThrow(() -> StoreSnapshot.read(store, content.length, recorded),
                     "a digest mismatch should throw nothing");

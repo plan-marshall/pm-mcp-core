@@ -26,7 +26,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -46,6 +45,7 @@ import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.store.StoreRefusal.Outcome;
 import de.planmarshall.core.store.TransactionJournal.Mode;
 import de.planmarshall.core.store.TransactionJournal.Target;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The transaction journal document of a scope (PM-IMPL-7, PM-IMPL-2): written and read in exactly one shape, every
@@ -85,20 +85,17 @@ class TransactionJournalTest {
         var clock = Clock.fixed(createdAt, ZoneOffset.UTC);
         id = TransactionId.generate(clock);
         otherId = TransactionId.generate(clock);
-        plan = "plan-" + lowerName();
-        file = Path.of("/base/projects", "pm-" + lowerName(), "plans", plan, "mcp", JOURNAL_NAME);
-        statusPath = "mcp/" + lowerName() + ".json";
-        findingsPath = lowerName() + ".jsonl";
-        deletePath = "pending/ent-" + lowerName() + ".json";
+        plan = "plan-" + CoreGenerators.lowerCaseWords(3, 12).next();
+        file = Path.of("/base/projects", "pm-" + CoreGenerators.lowerCaseWords(3, 12).next(), "plans", plan, "mcp",
+                JOURNAL_NAME);
+        statusPath = "mcp/" + CoreGenerators.lowerCaseWords(3, 12).next() + ".json";
+        findingsPath = CoreGenerators.lowerCaseWords(3, 12).next() + ".jsonl";
+        deletePath = "pending/ent-" + CoreGenerators.lowerCaseWords(3, 12).next() + ".json";
         statusDigest = StoreDigest.of(Generators.letterStrings(1, 200).next().getBytes(UTF_8));
         findingsDigest = StoreDigest.of(Generators.letterStrings(1, 200).next().getBytes(UTF_8));
         replace = new Target(statusPath, Mode.REPLACE, statusPath + ".tmp." + id.value(), null, statusDigest);
         append = new Target(findingsPath, Mode.APPEND, findingsPath + ".append." + id.value(),
                 Generators.longs(0L, 100_000L).next(), findingsDigest);
-    }
-
-    private static String lowerName() {
-        return Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
     }
 
     /** Fills the placeholders of a document template with the generated values of this test. */
@@ -202,7 +199,8 @@ class TransactionJournalTest {
         @DisplayName("a journal that owes audit records reads them back equal, in their order, byte for byte")
         void owedEvents() {
             var owed = List.of(
-                    AuditEvent.crossScopeReconciled(lowerName(), "workspace/" + lowerName() + ".json", id.value()),
+                    AuditEvent.crossScopeReconciled(CoreGenerators.lowerCaseWords(3, 12).next(),
+                            "workspace/" + CoreGenerators.lowerCaseWords(3, 12).next() + ".json", id.value()),
                     AuditEvent.transactionRolledForward(JournalScopeType.PLAN.wireName(), plan, id.value(),
                             List.of(statusPath, findingsPath)),
                     AuditEvent.jsonlTailRepaired(Path.of("/base", findingsPath), Generators.integers(1, 100).next(),
@@ -222,7 +220,8 @@ class TransactionJournalTest {
         @DisplayName("an owed record with a detail that is no string, integer or list of strings is rejected")
         void unwritableOwedEvent() {
             // category and outcome are wire values of the audit record
-            var event = new AuditEvent(lowerName(), "store", "succeeded", Map.of(lowerName(), true));
+            var event = new AuditEvent(CoreGenerators.lowerCaseWords(3, 12).next(), "store", "succeeded",
+                    Map.of(CoreGenerators.lowerCaseWords(3, 12).next(), true));
 
             assertThrows(IllegalArgumentException.class, () -> OwedAuditEvents.requireWritable(event),
                     "a boolean detail should be rejected");
@@ -231,9 +230,10 @@ class TransactionJournalTest {
         @Test
         @DisplayName("an owed list detail with a value that is no string is refused by the write, naming detail and value")
         void unwritableOwedListItem() {
-            var key = lowerName();
+            var key = CoreGenerators.lowerCaseWords(3, 12).next();
             var number = Generators.integers(1, 100_000).next();
-            var event = new AuditEvent(lowerName(), "store", "succeeded", Map.of(key, List.of(statusPath, number)));
+            var event = new AuditEvent(CoreGenerators.lowerCaseWords(3, 12).next(), "store", "succeeded",
+                    Map.of(key, List.of(statusPath, number)));
             var journal = new TransactionJournal(id, JournalScopeType.PLAN, plan, createdAt, List.of(replace),
                     List.of(event));
 
@@ -455,7 +455,8 @@ class TransactionJournalTest {
         @Test
         @DisplayName("an undeclared field is refused")
         void undeclaredField() {
-            var target = replaceTarget().replace("}", ",\"note\":\"" + lowerName() + "\"}");
+            var target = replaceTarget().replace("}",
+                    ",\"note\":\"" + CoreGenerators.lowerCaseWords(3, 12).next() + "\"}");
 
             assertRefused(Outcome.UNREADABLE, document(target));
         }
@@ -601,8 +602,8 @@ class TransactionJournalTest {
         @Test
         @DisplayName("the id is found as the last name segment of a staged file and nowhere else")
         void suffix() {
-            var store = lowerName() + ".json";
-            var log = lowerName() + ".jsonl";
+            var store = CoreGenerators.lowerCaseWords(3, 12).next() + ".json";
+            var log = CoreGenerators.lowerCaseWords(3, 12).next() + ".jsonl";
 
             assertAll(
                     () -> assertEquals(Optional.of(id), TransactionId.ofSuffix(store + ".tmp." + id.value()),
