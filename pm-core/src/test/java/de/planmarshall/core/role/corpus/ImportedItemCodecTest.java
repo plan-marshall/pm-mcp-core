@@ -60,11 +60,15 @@ class ImportedItemCodecTest {
 
     private static final Path FILE = Path.of("/cache/items/screening/sample-set/q-1.json");
     private static final URI REPOSITORY = URI.create("https://github.com/example/sample-set");
+    // static: only the commit both fixture items carry and read back unchanged
     private static final String COMMIT = "%040x".formatted(Generators.longs().next());
+    // static: only the canary both fixture items carry and read back unchanged
     private static final String CANARY = "canary-" + "%016x".formatted(Generators.longs().next());
     private static final JsonValue ANSWER_SCHEMA =
             JsonValue.parse("{\"type\": \"object\"}".getBytes(StandardCharsets.UTF_8));
+    // static: only the group of the open fixture item, read back from that same item
     private static final String GROUP = Generators.letterStrings(5, 20).next();
+    // static: only the note of the open fixture item, read back from that same item
     private static final String CONTAMINATION = Generators.letterStrings(10, 40).next();
 
     /** A closed item with only the required members. */

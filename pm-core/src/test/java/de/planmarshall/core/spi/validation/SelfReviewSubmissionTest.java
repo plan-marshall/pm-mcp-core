@@ -38,6 +38,7 @@ import de.planmarshall.core.store.IntentRecord.VerifiedBy;
 @DisplayName("The self-review over the intent's constraints and non-goals")
 class SelfReviewSubmissionTest {
 
+    // static: arbitrary non-blank evidence, only checked for presence.
     private static final String EVIDENCE = Generators.letterStrings(5, 30).next();
 
     @DisplayName("A clean round judges every criterion, constraint, non-goal and decision")

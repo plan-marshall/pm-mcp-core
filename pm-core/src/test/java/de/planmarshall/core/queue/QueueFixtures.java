@@ -39,10 +39,17 @@ import de.planmarshall.core.queue.QueueTaskRecord.TaskClass;
  */
 final class QueueFixtures {
 
-    static final String GENERATION = "l-" + "%016x".formatted(Generators.longs().next());
-    static final String OTHER_GENERATION = "l-" + "%016x".formatted(Generators.longs().next());
+    // static: only a seed; the generations derived from it always differ, so no assertion depends on it
+    private static final long GENERATION_SEED = Generators.longs().next();
+    // static: a fixture constant read statically by many tests; its value is never compared
+    static final String GENERATION = "l-" + "%016x".formatted(GENERATION_SEED);
+    // static: derived from GENERATION_SEED, so it always differs from GENERATION
+    static final String OTHER_GENERATION = "l-" + "%016x".formatted(GENERATION_SEED + 1L);
+    // static: a well-formed configuration digest only echoed by the records, never compared
     static final String DIGEST = "%064x".formatted(Generators.longs().next());
+    // static: never referenced, so no assertion can depend on the drawn digest
     static final String OTHER_DIGEST = "%064x".formatted(Generators.longs().next());
+    // static: a fixture instant inside the accepted range that every record only echoes
     static final Instant AT =
             Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
     static final String PLAN = "plan-a";

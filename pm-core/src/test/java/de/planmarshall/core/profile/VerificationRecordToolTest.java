@@ -28,8 +28,11 @@ import org.junit.jupiter.api.Test;
 @DisplayName("The tool component of a verification record")
 class VerificationRecordToolTest {
 
+    // static: only the sha256 shape is read; the tool member is what the assertions decide
     private static final String DIGEST = "sha256:" + "%064x".formatted(Generators.longs().next());
+    // static: the version is read back as the same value, never against a literal
     private static final String TOOL_VERSION = Generators.integers(1, 9).next() + ".0.99";
+    // static: the seven-hex commit is read back as the same value, never against a literal
     private static final String TOOL_COMMIT = "%07x".formatted(Generators.integers(0, 0x0FFFFFF).next());
 
     private static VerificationRecord readWithTool(String toolMember) {

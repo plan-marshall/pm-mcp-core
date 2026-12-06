@@ -46,7 +46,9 @@ import de.planmarshall.core.role.RoleClass;
 class CandidateAssemblerTest {
 
     private static final List<Integer> OFFERED = List.of(8_000, 32_000, 128_000);
+    // static: an arbitrary non-empty inside token; 3 to 10 letters never empty the set a branch reads
     private static final String TOOL = Generators.letterStrings(3, 10).next();
+    // static: an arbitrary non-empty outside token that no assertion compares to TOOL
     private static final String DECOY = Generators.letterStrings(3, 10).next();
 
     @Test

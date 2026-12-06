@@ -21,7 +21,6 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -35,6 +34,7 @@ import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.RoleSet;
 import de.planmarshall.core.role.RoleSetLoader;
 import de.planmarshall.core.role.RoleSets;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The proposal {@code roles.default} applies to the catalogue (Model Work § Default Role Assignment, State Catalogue §
@@ -45,13 +45,19 @@ import de.planmarshall.core.role.RoleSets;
 @DisplayName("Role assignment proposal")
 class RoleAssignmentProposalTest {
 
-    private static final String HARNESS = "p" + Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);
-    private static final String FALLBACK_HARNESS = "q" + Generators.letterStrings(3, 8).next()
-            .toLowerCase(Locale.ROOT);
-    private static final String STANDARD_MODEL = "m" + Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);
-    private static final String FRONTIER_MODEL = "r" + Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);
-    private static final String FAST_MODEL = "f" + Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);
+    // static: the "p" prefix keeps it apart from FALLBACK_HARNESS whatever the seed draws
+    private static final String HARNESS = "p" + CoreGenerators.lowerCaseWords(3, 8).next();
+    // static: the "q" prefix keeps it apart from HARNESS whatever the seed draws
+    private static final String FALLBACK_HARNESS = "q" + CoreGenerators.lowerCaseWords(3, 8).next();
+    // static: the "m" prefix keeps it apart from FRONTIER_MODEL and FAST_MODEL whatever the seed draws
+    private static final String STANDARD_MODEL = "m" + CoreGenerators.lowerCaseWords(3, 8).next();
+    // static: the "r" prefix keeps it apart from the other models whatever the seed draws
+    private static final String FRONTIER_MODEL = "r" + CoreGenerators.lowerCaseWords(3, 8).next();
+    // static: the "f" prefix keeps it apart from the other models whatever the seed draws
+    private static final String FAST_MODEL = "f" + CoreGenerators.lowerCaseWords(3, 8).next();
+    // static: the artifact description is never read back or compared, so the seed cannot matter
     private static final String ROLE_DESCRIPTION = Generators.letterStrings(10, 40).next();
+    // static: an arbitrary budget floor the proposal never compares, so the seed cannot matter
     private static final int BUDGET_FLOOR = Generators.integers(1, 1_000_000).next();
 
     private static final String DOCUMENT = """

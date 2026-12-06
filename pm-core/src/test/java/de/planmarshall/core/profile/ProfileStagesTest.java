@@ -39,7 +39,9 @@ import de.planmarshall.core.profile.ProfileStages.UsageCoverage;
 @DisplayName("Profile verification stages")
 class ProfileStagesTest {
 
+    // static: an arbitrary model in the endpoint identity's list, never compared
     private static final String ENDPOINT_MODEL = Generators.letterStrings(5, 20).next();
+    // static: the input and the expected start context carry it, so equality is by construction
     private static final String WRITER_MODEL = Generators.letterStrings(3, 10).next();
     private static final String READ_ONLY_MODEL = WRITER_MODEL + "-b";
 

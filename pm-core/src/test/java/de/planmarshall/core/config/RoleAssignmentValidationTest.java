@@ -18,7 +18,6 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -35,6 +34,7 @@ import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.role.RoleRefusal;
 import de.planmarshall.core.role.RoleValidationReason;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The validation {@code roles.write} runs before it records a value (State Catalogue § Role Assignment,
@@ -46,21 +46,29 @@ import de.planmarshall.core.role.RoleValidationReason;
 @DisplayName("Role assignment validation")
 class RoleAssignmentValidationTest {
 
-    private static final String HARNESS = "p" + Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);
-    private static final String ESCALATION_HARNESS = "q" + Generators.letterStrings(3, 8).next()
-            .toLowerCase(Locale.ROOT);
-    private static final String MODEL = "m" + Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);
-    private static final String ESCALATION_MODEL = "e" + Generators.letterStrings(3, 8).next()
-            .toLowerCase(Locale.ROOT);
-    private static final String FAST_MODEL = "f" + Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);
-    private static final String UNSUPPORTED_MODEL = "u" + Generators.letterStrings(3, 8).next()
-            .toLowerCase(Locale.ROOT);
+    // static: the "p" prefix keeps it apart from ESCALATION_HARNESS whatever the seed draws
+    private static final String HARNESS = "p" + CoreGenerators.lowerCaseWords(3, 8).next();
+    // static: the "q" prefix keeps it apart from HARNESS whatever the seed draws
+    private static final String ESCALATION_HARNESS = "q" + CoreGenerators.lowerCaseWords(3, 8).next();
+    // static: the "m" prefix keeps it apart from the other models whatever the seed draws
+    private static final String MODEL = "m" + CoreGenerators.lowerCaseWords(3, 8).next();
+    // static: the "e" prefix keeps it apart from MODEL whatever the seed draws
+    private static final String ESCALATION_MODEL = "e" + CoreGenerators.lowerCaseWords(3, 8).next();
+    // static: the "f" prefix keeps it apart from MODEL whatever the seed draws
+    private static final String FAST_MODEL = "f" + CoreGenerators.lowerCaseWords(3, 8).next();
+    // static: the "u" prefix keeps it apart from MODEL, so it is never a supported model
+    private static final String UNSUPPORTED_MODEL = "u" + CoreGenerators.lowerCaseWords(3, 8).next();
     private static final String ROLE = "implement";
+    // static: the artifact description is never read back or compared, so the seed cannot matter
     private static final String ARTIFACT_DESCRIPTION = Generators.letterStrings(10, 40).next();
-    private static final String EXECUTABLE = Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+    // static: an arbitrary executable path the enrolment echoes, never compared
+    private static final String EXECUTABLE = CoreGenerators.lowerCaseWords(3, 10).next();
+    // static: an arbitrary version string the enrolment echoes, never compared
     private static final String VERSION = "%d.%d.%d".formatted(Generators.integers(1, 9).next(),
             Generators.integers(0, 20).next(), Generators.integers(0, 20).next());
+    // static: an arbitrary digest the enrolment echoes, never compared
     private static final String EXECUTABLE_SHA = "sha256:" + "%064x".formatted(Generators.longs().next());
+    // static: an arbitrary budget floor validation never compares, so the seed cannot matter
     private static final int BUDGET_FLOOR = Generators.integers(1, 1_000_000).next();
 
     private static RoleArtifact artifact(RoleClass roleClass) {

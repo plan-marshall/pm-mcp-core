@@ -18,11 +18,9 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Locale;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -33,6 +31,7 @@ import de.planmarshall.core.role.EffortValue;
 import de.planmarshall.core.store.AtomicStoreFile;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.StoreRefusal;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The role assignment store (Store Schemas § Role Assignments, PM-WORK-1): per role its harness, model, effort and optional
@@ -42,11 +41,16 @@ import de.planmarshall.core.store.StoreRefusal;
 @DisplayName("Role assignment store")
 class RoleAssignmentsStoreTest {
 
-    private static final String HARNESS = "p" + Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);
-    private static final String STANDARD_MODEL = "m" + Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);
-    private static final String FAST_MODEL = "f" + Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);
-    private static final String FRONTIER_MODEL = "r" + Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);
-    private static final String PROJECT = "p" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+    // static: a valid harness id written into the document and read back unchanged
+    private static final String HARNESS = "p" + CoreGenerators.lowerCaseWords(3, 8).next();
+    // static: a valid model id written into the document and read back unchanged
+    private static final String STANDARD_MODEL = "m" + CoreGenerators.lowerCaseWords(3, 8).next();
+    // static: a valid model id written into the document and read back unchanged
+    private static final String FAST_MODEL = "f" + CoreGenerators.lowerCaseWords(3, 8).next();
+    // static: a valid model id written into the document and read back unchanged
+    private static final String FRONTIER_MODEL = "r" + CoreGenerators.lowerCaseWords(3, 8).next();
+    // static: an arbitrary project directory name the store echoes in its lock path
+    private static final String PROJECT = "p" + CoreGenerators.lowerCaseWords(3, 10).next();
 
     private static final String DOCUMENT = """
             {"format_version":1,"revision":2,"roles":{

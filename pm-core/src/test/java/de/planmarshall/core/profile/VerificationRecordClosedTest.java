@@ -31,10 +31,14 @@ import org.junit.jupiter.api.Test;
 @DisplayName("Verification record closed data")
 class VerificationRecordClosedTest {
 
+    // static: only the sha256 shape is read; no assertion compares the digest value
     private static final String DIGEST = "sha256:" + "%064x".formatted(Generators.longs().next());
+    // static: an arbitrary parsable instant carried in the record, never compared
     private static final String VERIFIED_AT = Instant.ofEpochSecond(
             Generators.longs(1_600_000_000L, 1_900_000_000L).next()).toString();
+    // static: it is only carried into the record text, never compared; letters keep the JSON valid
     private static final String HARNESS_ID = Generators.letterStrings(3, 12).next();
+    // static: it is only carried into the record text, never compared; letters keep the JSON valid
     private static final String EXECUTABLE = Generators.letterStrings(3, 12).next();
     private static final String MIN_MS = "50050";
     private static final String TRIALS = "10";

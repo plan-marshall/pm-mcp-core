@@ -27,6 +27,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import de.planmarshall.core.testing.generators.CoreGenerators;
+
 /**
  * The writer of the verification record (PM-CLIENT-5, Harness Profiles § Profile Verification): the record round-trips
  * through {@link VerificationRecord#read}, and the writer refuses what the record must not hold — a path, an environment
@@ -38,11 +40,16 @@ import org.junit.jupiter.params.provider.MethodSource;
 @DisplayName("Verification record writer")
 class VerificationRecordWriterTest {
 
-    private static final String HARNESS_ID = "acme-" + Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);
+    // static: 'acme-' plus lowercase letters matches the id grammar for every draw, and it round-trips
+    private static final String HARNESS_ID = "acme-" + CoreGenerators.lowerCaseWords(3, 8).next();
+    // static: letters only, so it is never read as a path; the value round-trips to itself
     private static final String EXECUTABLE = Generators.letterStrings(3, 10).next();
+    // static: a well-formed sha256 the writer only checks by shape, never by value
     private static final String DIGEST = "sha256:" + "%064x".formatted(Generators.longs().next());
+    // static: three single digits make a valid version for every draw, and it round-trips to itself
     private static final String VERSION = "%d.%d.%d".formatted(Generators.integers(1, 9).next(),
             Generators.integers(1, 9).next(), Generators.integers(1, 9).next());
+    // static: a positive count that round-trips to itself
     private static final int TOKENS = Generators.integers(1, 100_000).next();
 
     @Test

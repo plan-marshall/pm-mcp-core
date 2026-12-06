@@ -16,12 +16,10 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.cuioss.test.mockwebserver.dispatcher.CombinedDispatcher;
 import de.cuioss.test.mockwebserver.dispatcher.HttpMethodMapper;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import mockwebserver3.RecordedRequest;
@@ -32,6 +30,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The shared routing helper: an answer primed for a method and target is served once, a branch decides from the
@@ -49,16 +49,11 @@ class RoutingTest {
                 Headers.Companion.of(), payload, body.length(), List.of(), null);
     }
 
-    /** @return a generated word, safe in a path and a JSON string */
-    private static String word() {
-        return Generators.letterStrings(4, 16).next().toLowerCase(Locale.ROOT);
-    }
-
     @Test
     @DisplayName("serves a primed answer once, in the order primed, then leaves the target unanswered")
     void servesQueuedAnswersInOrder() {
         var routing = new Routing();
-        var target = "/" + word();
+        var target = "/" + CoreGenerators.lowerCaseWords(4, 16).next();
         var first = Routing.json(200, "{}");
         var second = Routing.json(500, "{}");
         routing.on("GET", target, first);
@@ -79,9 +74,9 @@ class RoutingTest {
     @DisplayName("answers a branch that decides from the request itself")
     void answersABranchFromTheRequest() {
         var routing = new Routing();
-        var target = "/" + word();
+        var target = "/" + CoreGenerators.lowerCaseWords(4, 16).next();
         // Both words are derived from one draw, so no draw can make them equal
-        var accepted = word();
+        var accepted = CoreGenerators.lowerCaseWords(4, 16).next();
         var refused = accepted + "-refused";
         routing.on("POST", target, request -> {
             if (accepted.equals(request.getBody().utf8())) {
@@ -104,7 +99,7 @@ class RoutingTest {
     @DisplayName("leaves another target of the primed method unanswered")
     void leavesAnotherTargetUnanswered() {
         var routing = new Routing();
-        var target = "/" + word();
+        var target = "/" + CoreGenerators.lowerCaseWords(4, 16).next();
         routing.on("GET", target, Routing.json(200, "{}"));
         var dispatcher = routing.dispatcher("/", HttpMethodMapper.GET);
 
@@ -117,7 +112,7 @@ class RoutingTest {
     @DisplayName("leaves the same target of another method unanswered")
     void leavesTheSameTargetOfAnotherMethodUnanswered() {
         var routing = new Routing();
-        var target = "/" + word();
+        var target = "/" + CoreGenerators.lowerCaseWords(4, 16).next();
         routing.on("GET", target, Routing.json(200, "{}"));
         var dispatcher = routing.dispatcher("/", HttpMethodMapper.GET, HttpMethodMapper.POST);
 
@@ -129,8 +124,8 @@ class RoutingTest {
     @DisplayName("records every request it saw in arrival order and hands out a read-only list")
     void recordsEveryRequest() {
         var routing = new Routing();
-        var first = request("GET", "/" + word(), "");
-        var second = request("POST", "/" + word(), "");
+        var first = request("GET", "/" + CoreGenerators.lowerCaseWords(4, 16).next(), "");
+        var second = request("POST", "/" + CoreGenerators.lowerCaseWords(4, 16).next(), "");
         var dispatcher = routing.dispatcher("/", HttpMethodMapper.GET, HttpMethodMapper.POST);
 
         dispatcher.handleGet(first);
@@ -147,8 +142,8 @@ class RoutingTest {
     @DisplayName("drops every primed answer, the branches and the request log on reset")
     void resetsEveryPrimedAnswerAndTheRequestLog() {
         var routing = new Routing();
-        var target = "/" + word();
-        var branchTarget = "/" + word();
+        var target = "/" + CoreGenerators.lowerCaseWords(4, 16).next();
+        var branchTarget = "/" + CoreGenerators.lowerCaseWords(4, 16).next();
         routing.on("GET", target, Routing.json(200, "{}"));
         routing.on("GET", target, Routing.json(500, "{}"));
         routing.on("POST", branchTarget, request -> Routing.json(204, ""));
@@ -169,7 +164,7 @@ class RoutingTest {
     @DisplayName("answers the branch of a key after its queued answer is consumed")
     void answersTheBranchAfterTheQueue() {
         var routing = new Routing();
-        var target = "/" + word();
+        var target = "/" + CoreGenerators.lowerCaseWords(4, 16).next();
         var queued = Routing.json(200, "{}");
         var branch = Routing.json(201, "{}");
         routing.on("GET", target, queued);
@@ -188,7 +183,7 @@ class RoutingTest {
     @DisplayName("replaces the branch of a method and target with a second branch")
     void replacesTheBranchOfTheSameKey() {
         var routing = new Routing();
-        var target = "/" + word();
+        var target = "/" + CoreGenerators.lowerCaseWords(4, 16).next();
         var first = Routing.json(200, "{}");
         var second = Routing.json(204, "{}");
         routing.on("GET", target, request -> first);
@@ -202,7 +197,7 @@ class RoutingTest {
     @Test
     @DisplayName("sends no body when the given body is empty")
     void sendsNoBodyWhenTheBodyIsEmpty() {
-        var body = "{\"key\":\"" + word() + "\"}";
+        var body = "{\"key\":\"" + CoreGenerators.lowerCaseWords(4, 16).next() + "\"}";
         var empty = Routing.response(204, "", Map.of());
         var filled = Routing.response(200, body, Map.of());
 
@@ -217,7 +212,7 @@ class RoutingTest {
     @DisplayName("serves the four methods through the library's method mapping")
     void servesTheFourMethods(HttpMethodMapper method) {
         var routing = new Routing();
-        var target = "/" + word();
+        var target = "/" + CoreGenerators.lowerCaseWords(4, 16).next();
         var primed = Routing.json(200, "{}");
         routing.on(method.name(), target, primed);
         var dispatcher = new CombinedDispatcher(routing.dispatcher("/", HttpMethodMapper.GET, HttpMethodMapper.POST,
@@ -232,7 +227,7 @@ class RoutingTest {
     @DisplayName("names the base URL and the supported methods of its element")
     void namesBaseUrlAndMethods() {
         var routing = new Routing();
-        var baseUrl = "/" + word();
+        var baseUrl = "/" + CoreGenerators.lowerCaseWords(4, 16).next();
         var dispatcher = routing.dispatcher(baseUrl, HttpMethodMapper.GET, HttpMethodMapper.POST);
 
         assertAll("the dispatcher element",
@@ -244,7 +239,7 @@ class RoutingTest {
     @Test
     @DisplayName("builds a JSON answer with its content type and an answer with the given headers")
     void buildsAnswers() {
-        var body = "{\"key\":\"" + word() + "\"}";
+        var body = "{\"key\":\"" + CoreGenerators.lowerCaseWords(4, 16).next() + "\"}";
         var json = Routing.json(404, body);
         var custom = Routing.response(429, body, Map.of("Retry-After", "60"));
 

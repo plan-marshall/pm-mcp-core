@@ -15,8 +15,9 @@ import de.cuioss.test.generator.Generators;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
+
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The valid profile of the unit tests (test helper): one document that passes every rule, which a test mutates at one
@@ -25,8 +26,10 @@ import java.util.Map;
  */
 final class ProfileFixtures {
 
+    // static: the literal 'install.' prefix keeps the base document valid; no test asserts the value
     private static final String INSTALL_HINT =
-            "install." + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+            "install." + CoreGenerators.lowerCaseWords(3, 10).next();
+    // static: drawn inside the validator's 45 to 7200 range, so the base document is valid for every seed
     private static final int IDLE_TIMEOUT_SECONDS = Generators.integers(241, 7_200).next();
 
     private ProfileFixtures() {

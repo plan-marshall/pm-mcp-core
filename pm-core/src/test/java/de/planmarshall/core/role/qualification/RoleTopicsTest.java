@@ -14,17 +14,16 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.corpus.ImportedItem;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The topics of a role are defined by the {@code role} field of the corpus items, never by their paths (Model Work
@@ -41,8 +40,8 @@ class RoleTopicsTest {
     @Test
     @DisplayName("a writer role has the own and the generic topic")
     void writerTopics() {
-        var topic = "t" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
-        var genericTopic = "u" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+        var topic = "t" + CoreGenerators.lowerCaseWords(3, 10).next();
+        var genericTopic = "u" + CoreGenerators.lowerCaseWords(3, 10).next();
         var items = List.of(
                 item(topic + "/own", ROLE, ImportedItem.ReviewStatus.CONFIRMED),
                 item(topic + "/draft", ROLE, ImportedItem.ReviewStatus.DRAFT),
@@ -56,7 +55,7 @@ class RoleTopicsTest {
     @Test
     @DisplayName("only draft and confirmed items count, and the judge topic grades no role")
     void statuses() {
-        var topic = "t" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+        var topic = "t" + CoreGenerators.lowerCaseWords(3, 10).next();
         var items = List.of(
                 item(topic + "/contested", ROLE, ImportedItem.ReviewStatus.CONTESTED),
                 item(topic + "/retired", ROLE, ImportedItem.ReviewStatus.RETIRED),
@@ -71,8 +70,8 @@ class RoleTopicsTest {
     @Test
     @DisplayName("a zero_tool role has the own topic alone, and without items of its own no topic")
     void zeroTool() {
-        var topic = "t" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
-        var genericTopic = "u" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+        var topic = "t" + CoreGenerators.lowerCaseWords(3, 10).next();
+        var genericTopic = "u" + CoreGenerators.lowerCaseWords(3, 10).next();
         var generic = List.of(item(genericTopic + "/generic", RoleTopics.GENERIC_ROLE,
                 ImportedItem.ReviewStatus.CONFIRMED));
         var own = List.of(item(topic + "/own", ROLE, ImportedItem.ReviewStatus.CONFIRMED));
@@ -91,7 +90,7 @@ class RoleTopicsTest {
     @Test
     @DisplayName("the topic items keep the corpus order and each item once")
     void topicItems() {
-        var topic = "t" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+        var topic = "t" + CoreGenerators.lowerCaseWords(3, 10).next();
         var first = item(topic + "/first", ROLE, ImportedItem.ReviewStatus.CONFIRMED);
         var second = item(topic + "/second", ROLE, ImportedItem.ReviewStatus.CONFIRMED);
 
@@ -103,8 +102,8 @@ class RoleTopicsTest {
     @Test
     @DisplayName("an item of another role is in no topic of this role")
     void foreignItem() {
-        var topic = "t" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
-        var foreignRole = "f" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+        var topic = "t" + CoreGenerators.lowerCaseWords(3, 10).next();
+        var foreignRole = "f" + CoreGenerators.lowerCaseWords(3, 10).next();
         var items = List.of(item(topic + "/other", foreignRole, ImportedItem.ReviewStatus.CONFIRMED));
 
         assertFalse(RoleTopics.items(items, Topic.OWN, ROLE).size() > 0,
@@ -113,7 +112,7 @@ class RoleTopicsTest {
 
     private static ImportedItem item(String id, String role, ImportedItem.ReviewStatus status) {
         return QualificationFixtures.item(id, role,
-                "a" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT)).status(status).build();
+                "a" + CoreGenerators.lowerCaseWords(3, 10).next()).status(status).build();
     }
 
     private static List<ImportedItem> concat(List<ImportedItem> first, List<ImportedItem> second) {

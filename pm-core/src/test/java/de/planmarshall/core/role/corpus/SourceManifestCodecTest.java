@@ -23,7 +23,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -39,6 +38,7 @@ import de.planmarshall.core.role.corpus.SourceManifest.FetchKind;
 import de.planmarshall.core.role.corpus.SourceManifest.SourceFile;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.StoreRefusal.Outcome;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The manifest of a corpus source (PM-WORK-6): one format version, every declared field exactly once, no undeclared
@@ -49,9 +49,12 @@ import de.planmarshall.core.store.StoreRefusal.Outcome;
 class SourceManifestCodecTest {
 
     private static final Path FILE = Path.of("/corpus/sources/sample-set/manifest.json");
-    private static final String NAME = "p" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+    // static: only the manifest name written and read back from the same document
+    private static final String NAME = "p" + CoreGenerators.lowerCaseWords(3, 10).next();
     private static final String COMMIT = "0123456789abcdef0123456789abcdef01234567";
+    // static: only the first file's sha256, written and read back with that same file
     private static final String HASH = "%064x".formatted(Generators.longs().next());
+    // static: only the second file's sha256, written and read back with that same file
     private static final String OBJECT_HASH = "%064x".formatted(Generators.longs().next());
 
     /** The members of a valid manifest, each with its JSON value. */

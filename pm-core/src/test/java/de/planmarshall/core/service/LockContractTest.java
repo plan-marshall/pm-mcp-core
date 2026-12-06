@@ -25,7 +25,6 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.MatchResult;
@@ -36,6 +35,7 @@ import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.service.InternalFaultException.Reason;
 import de.planmarshall.core.store.LockKey;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The contract of the lock manager towards its callers (PM-IMPL-7): what a refused out-of-order acquisition hands to
@@ -46,10 +46,12 @@ import de.planmarshall.core.store.LockKey;
 class LockContractTest {
 
     private static final Path BASE = Path.of("/pm-base");
+    // static: an arbitrary project id that only forms the lock paths the event echoes
     private static final String PROJECT =
-            "p" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+            "p" + CoreGenerators.lowerCaseWords(3, 10).next();
+    // static: an arbitrary plan id that only forms the lock path the event echoes
     private static final String PLAN_ID =
-            "p" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+            "p" + CoreGenerators.lowerCaseWords(3, 10).next();
     private static final LockKey WORKSPACE = LockKey.workspace(BASE, PROJECT);
     private static final LockKey QUEUE = LockKey.queue(BASE, PROJECT);
     private static final LockKey PLAN = LockKey.plan(BASE, PROJECT, PLAN_ID);

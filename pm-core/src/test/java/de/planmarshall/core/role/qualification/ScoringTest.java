@@ -19,11 +19,11 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Locale;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.role.corpus.ImportedItem;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The deterministic scorer of a corpus item (Model Work § Grading): a closed answer is compared with the reference and
@@ -37,9 +37,9 @@ class ScoringTest {
     @Test
     @DisplayName("a closed answer is right when it is the reference or an accepted alternative")
     void closed() {
-        var topic = "t" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
-        var reference = "a" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
-        var other = "b" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+        var topic = "t" + CoreGenerators.lowerCaseWords(3, 10).next();
+        var reference = "a" + CoreGenerators.lowerCaseWords(3, 10).next();
+        var other = "b" + CoreGenerators.lowerCaseWords(3, 10).next();
         var item = QualificationFixtures.item(topic + "/clean-plan", QualificationFixtures.ROLE, reference).build();
 
         assertAll(
@@ -54,8 +54,8 @@ class ScoringTest {
     @Test
     @DisplayName("a control is right only when it reports nothing")
     void control() {
-        var topic = "t" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
-        var other = "b" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+        var topic = "t" + CoreGenerators.lowerCaseWords(3, 10).next();
+        var other = "b" + CoreGenerators.lowerCaseWords(3, 10).next();
         var item = new ImportedItem(topic + "/control", topic, QualificationFixtures.ROLE,
                 Generators.letterStrings(5, 30).next(), List.of(), null,
                 new ImportedItem.Input(Generators.letterStrings(5, 30).next(), "",
@@ -66,7 +66,7 @@ class ScoringTest {
                 new ImportedItem.Provenance(LocalDate.ofEpochDay(Generators.longs(19_000, 21_000).next()),
                         new ImportedItem.Origin(QualificationFixtures.DATASET,
                                 "%040x".formatted(Generators.longs().next()),
-                                Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT) + "/rows.csv",
+                                CoreGenerators.lowerCaseWords(3, 10).next() + "/rows.csv",
                                 Generators.integers(1, 100).next()),
                         List.of(Generators.letterStrings(5, 30).next())),
                 new ImportedItem.Review(ImportedItem.ReviewStatus.CONFIRMED,
@@ -83,7 +83,7 @@ class ScoringTest {
     @Test
     @DisplayName("a rubric answer is right from the item's pass threshold")
     void rubric() {
-        var topic = "t" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+        var topic = "t" + CoreGenerators.lowerCaseWords(3, 10).next();
         var item = QualificationFixtures.item(topic + "/rubric", QualificationFixtures.ROLE, null)
                 .method(ImportedItem.GradingMethod.RUBRIC_ITEMS).build();
 
@@ -133,9 +133,9 @@ class ScoringTest {
     @Test
     @DisplayName("a closed item is never sent to the judge")
     void closedIsNotJudged() {
-        var topic = "t" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+        var topic = "t" + CoreGenerators.lowerCaseWords(3, 10).next();
         var item = QualificationFixtures.item(topic + "/clean-plan", QualificationFixtures.ROLE,
-                "a" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT)).build();
+                "a" + CoreGenerators.lowerCaseWords(3, 10).next()).build();
 
         assertFalse(Scoring.judged(item), "a closed item never goes to the judge");
     }

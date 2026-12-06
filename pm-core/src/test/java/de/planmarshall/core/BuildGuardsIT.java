@@ -51,6 +51,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 class BuildGuardsIT {
 
     /** The name of the log file of a fixture build, arbitrary and generated per run. */
+    // static: only the file name under the temp directory; no assertion depends on its value.
     private static final String FIXTURE_LOG = Generators.letterStrings(6, 12).next() + ".log";
 
     @ParameterizedTest(name = "{0} fails in {2}")

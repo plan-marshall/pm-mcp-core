@@ -19,11 +19,11 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.time.Instant;
 import java.util.List;
-import java.util.Locale;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.profile.ProfileStages.StartContext;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The verification record keeps the {@code start_context} of the {@code usage} stage (PM-CLIENT-5, Profile Verification):
@@ -33,12 +33,17 @@ import de.planmarshall.core.profile.ProfileStages.StartContext;
 @DisplayName("Verification record start context")
 class VerificationRecordTest {
 
+    // static: only the sha256 shape is read; no assertion compares the digest value
     private static final String DIGEST = "sha256:" + "%064x".formatted(Generators.longs().next());
+    // static: an arbitrary parsable instant carried in the record, never compared
     private static final String VERIFIED_AT = Instant.ofEpochSecond(
             Generators.longs(1_600_000_000L, 1_900_000_000L).next()).toString();
+    // static: the record and the expected start context carry it, so equality is by construction
     private static final String MODEL = Generators.letterStrings(3, 10).next();
     private static final String OTHER_MODEL = MODEL + "-b";
-    private static final String UNKNOWN_CLASS = "p" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+    // static: the literal 'p' keeps it outside the closed class list for every draw
+    private static final String UNKNOWN_CLASS = "p" + CoreGenerators.lowerCaseWords(3, 10).next();
+    // static: the expected token figure is built from the same value, never from an independent one
     private static final int TOKENS = Generators.integers(1, 100_000).next();
 
     private static final String RECORD = """

@@ -36,6 +36,7 @@ class LfsPointerTest {
 
     /** The oid keeps its letters: the upper-case case asserts that it changes when upper-cased. */
     private static final String OID = "4d7a214614ab2935c943f9e0ff69d22eadbb8f32b1258daaa5e2ca24d17e2393";
+    // static: only formatted into and parsed back from the same pointer text
     private static final long SIZE = Generators.longs(1L, 1_000_000L).next();
     private static final String VALID = LfsPointer.VERSION + "\noid sha256:" + OID + "\nsize " + SIZE + "\n";
 

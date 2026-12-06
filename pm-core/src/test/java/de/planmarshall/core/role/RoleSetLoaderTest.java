@@ -20,12 +20,13 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The role set loader applies the precedence of {@code model-work/01#role-sets}: an artifact replaces the artifact of the
@@ -82,7 +83,7 @@ class RoleSetLoaderTest {
     @Test
     @DisplayName("a set adds a role that the lower sets do not define")
     void higherSetAddsRole() throws Exception {
-        var role = "p" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+        var role = "p" + CoreGenerators.lowerCaseWords(3, 10).next();
         write(machine, role, RoleFixtures.valid().set("/name", role).bytes());
 
         var set = RoleSetLoader.load(RoleFixtures.shippedValid().withMachine(machine));
@@ -111,7 +112,7 @@ class RoleSetLoaderTest {
     @Test
     @DisplayName("a file whose name differs from the artifact name is schema_invalid")
     void fileNameMustEqualName() throws Exception {
-        var role = "p" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+        var role = "p" + CoreGenerators.lowerCaseWords(3, 10).next();
         write(machine, role, RoleFixtures.validBytes());
 
         var set = RoleSetLoader.load(RoleFixtures.shippedValid().withMachine(machine));

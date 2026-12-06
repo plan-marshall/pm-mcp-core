@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
-import java.util.Locale;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -31,7 +31,7 @@ class RoleAssignmentValueBuilderContractTest {
     @Test
     @DisplayName("the builder builds the constructor's value and refuses alike")
     void shouldBuildLikeTheConstructorAndRefuseAlike() {
-        var harness = Generators.letterStrings(2, 10).next().toLowerCase(Locale.ROOT);
+        var harness = CoreGenerators.lowerCaseWords(2, 10).next();
         var model = Generators.letterStrings(1, 20).next();
 
         var canonical = new RoleAssignmentValue(harness, model, EffortSetting.INHERIT, null, null);
@@ -56,7 +56,7 @@ class RoleAssignmentValueBuilderContractTest {
     @Test
     @DisplayName("a model outside the 1 to 128 character range is refused, naming the bound")
     void refusesModelOutsideItsBound() {
-        var harness = Generators.letterStrings(2, 10).next().toLowerCase(Locale.ROOT);
+        var harness = CoreGenerators.lowerCaseWords(2, 10).next();
         var accepted = Generators.letterStrings(128, 128).next();
 
         var tooLong = assertThrows(IllegalArgumentException.class,

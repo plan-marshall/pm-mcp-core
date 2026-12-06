@@ -26,7 +26,6 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -43,6 +42,7 @@ import de.planmarshall.core.role.EffectiveRole;
 import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.store.StoreRefusal;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The judge is checked as an instrument before it grades a rubric item (Model Work § Judge Instrument Check): a judge
@@ -54,20 +54,30 @@ import de.planmarshall.core.store.StoreRefusal;
 @DisplayName("Judge instrument check")
 class JudgeCheckTest {
 
+    // static: fixed as the clock and echoed into the record, never compared with another time
     private static final Instant NOW =
             Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
-    private static final String CORPUS = "c" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+    // static: the record and verdict are both called with it; OTHER_CORPUS derives from it
+    private static final String CORPUS = "c" + CoreGenerators.lowerCaseWords(3, 10).next();
     private static final String OTHER_CORPUS = CORPUS + "-other";
+    // static: the "r" prefix keeps it apart from SECOND_RIGHT_ANSWER and WRONG_ANSWER
     private static final String RIGHT_ANSWER = "r" + Generators.letterStrings(5, 20).next();
+    // static: its "s" prefix keeps it distinct from RIGHT_ANSWER by construction
     private static final String SECOND_RIGHT_ANSWER = "s" + Generators.letterStrings(5, 20).next();
+    // static: its "w" prefix keeps it distinct from RIGHT_ANSWER by construction
     private static final String WRONG_ANSWER = "w" + Generators.letterStrings(5, 20).next();
+    // static: only carried into every item as the question, never compared with another draw
     private static final String QUESTION = "q" + Generators.letterStrings(5, 20).next();
+    // static: its "r1" infix keeps the four item ids apart by construction
     private static final String FIRST_RIGHT = "judge/r1-" + Generators.letterStrings(3, 10).next();
+    // static: its "r2" infix keeps the four item ids apart by construction
     private static final String SECOND_RIGHT = "judge/r2-" + Generators.letterStrings(3, 10).next();
+    // static: its "w1" infix keeps the four item ids apart by construction
     private static final String FIRST_WRONG = "judge/w1-" + Generators.letterStrings(3, 10).next();
+    // static: its "w2" infix keeps the four item ids apart by construction
     private static final String SECOND_WRONG = "judge/w2-" + Generators.letterStrings(3, 10).next();
+    // static: only the record's digest and the matching expected digest, compared with itself
     private static final String DIGEST = "%064x".formatted(Generators.longs().next());
-    private static final String OTHER_DIGEST = "%064x".formatted(Generators.longs().next());
 
     @TempDir
     Path directory;
@@ -156,6 +166,7 @@ class JudgeCheckTest {
     static Stream<Arguments> recordsOfEveryReason() {
         var passing = new Runner(JudgeCheckTest::followsReference).run();
         var digest = passing.qualificationDigest();
+        var otherDigest = otherDigest(digest);
         var margin = BigDecimal.valueOf(QualificationCheck.MARGIN);
         var atBaseline = passing.constantBaseline();
         var aboveBaselineBelowBlind = passing.constantBaseline().add(margin.multiply(BigDecimal.valueOf(1.5)));
@@ -163,11 +174,11 @@ class JudgeCheckTest {
         return Stream.of(
                 Arguments.of("current", recordOf(passing, digest, CORPUS, 0, passing.oracleAccuracy(),
                         passing.blindAccuracy()), List.of(), digest, CORPUS),
-                Arguments.of("stale digest", recordOf(passing, OTHER_DIGEST, CORPUS, 0, passing.oracleAccuracy(),
+                Arguments.of("stale digest", recordOf(passing, otherDigest, CORPUS, 0, passing.oracleAccuracy(),
                         passing.blindAccuracy()), List.of("stale_digest"), digest, CORPUS),
                 Arguments.of("stale corpus", recordOf(passing, digest, OTHER_CORPUS, 0, passing.oracleAccuracy(),
                         passing.blindAccuracy()), List.of("stale_corpus"), digest, CORPUS),
-                Arguments.of("both stale", recordOf(passing, OTHER_DIGEST, OTHER_CORPUS, 0,
+                Arguments.of("both stale", recordOf(passing, otherDigest, OTHER_CORPUS, 0,
                         passing.oracleAccuracy(), passing.blindAccuracy()),
                         List.of("stale_digest", "stale_corpus"), digest, CORPUS),
                 Arguments.of("unscored", recordOf(passing, digest, CORPUS, 1, passing.oracleAccuracy(),
@@ -274,7 +285,7 @@ class JudgeCheckTest {
     void staleRecord() {
         var checkRecord = new Runner(JudgeCheckTest::followsReference).run();
 
-        assertFalse(JudgeCheck.Verdict.of(checkRecord, OTHER_DIGEST, CORPUS).passes(),
+        assertFalse(JudgeCheck.Verdict.of(checkRecord, otherDigest(checkRecord.qualificationDigest()), CORPUS).passes(),
                 "a changed judge digest invalidates it");
         assertFalse(JudgeCheck.Verdict.of(checkRecord, digestOf(JudgeCheckTest::judgeRole), OTHER_CORPUS)
                 .passes(), "a changed corpus revision invalidates it");
@@ -377,6 +388,11 @@ class JudgeCheckTest {
 
     private static String digestOf(Supplier<EffectiveRole> role) {
         return role.get().qualificationDigest();
+    }
+
+    /** @return a 64-hex digest that differs from the given one in its first character */
+    private static String otherDigest(String digest) {
+        return (digest.charAt(0) == '0' ? '1' : '0') + digest.substring(1);
     }
 
     private static EffectiveRole judgeRole() {

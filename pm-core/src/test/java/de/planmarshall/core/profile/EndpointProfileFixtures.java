@@ -19,6 +19,7 @@ import de.cuioss.test.generator.Generators;
  */
 public final class EndpointProfileFixtures {
 
+    // static: the public VALID document is read by tests outside this scope for its shape, never for this name
     private static final String LOCAL_NAME = "Local " + Generators.letterStrings(3, 10).next();
 
     private EndpointProfileFixtures() {

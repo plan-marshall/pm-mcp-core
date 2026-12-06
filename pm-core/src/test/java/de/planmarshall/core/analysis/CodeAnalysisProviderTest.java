@@ -18,7 +18,6 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.time.Instant;
 import java.util.List;
-import java.util.Locale;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -34,6 +33,7 @@ import de.planmarshall.core.findings.Resolution;
 import de.planmarshall.core.findings.ResolveState;
 import de.planmarshall.core.findings.Severity;
 import de.planmarshall.core.findings.TransmitOutcome;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The code analysis provider contract (PM-IMPL-1): a fixture provider answers both operations with each of the five
@@ -43,12 +43,18 @@ import de.planmarshall.core.findings.TransmitOutcome;
 @DisplayName("Code analysis provider")
 class CodeAnalysisProviderTest {
 
+    // static: the id the fixture provider answers with, compared only to that same value.
     private static final String PROVIDER_ID =
-            "p" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+            "p" + CoreGenerators.lowerCaseWords(3, 10).next();
+    // static: an arbitrary commit sha, only carried into the fixture target.
     private static final String SHA = "%040x".formatted(Generators.longs().next());
+    // static: an arbitrary instant, only carried into the built results.
     private static final Instant AT = Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
+    // static: an arbitrary analysis ref, only carried into the result.
     private static final String ANALYSIS_REF = Generators.letterStrings(5, 20).next();
+    // static: an arbitrary issue key, only carried into the finding.
     private static final String ISSUE_KEY = Generators.letterStrings(5, 20).next();
+    // static: an arbitrary target with an arbitrary pull-request number, compared to itself only.
     private static final FindingScope TARGET =
             FindingScope.pullRequest(SHA, Generators.integers(1, 10_000).next());
 

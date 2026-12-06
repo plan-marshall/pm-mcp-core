@@ -23,7 +23,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,6 +33,7 @@ import org.junit.jupiter.api.io.TempDir;
 import de.planmarshall.core.store.AtomicStoreFile;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.StoreRefusal;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The model catalogue of the machine and of a project (Store Schemas § Model Catalogue, PM-WORK-1): the allowed models per
@@ -44,16 +44,25 @@ import de.planmarshall.core.store.StoreRefusal;
 @DisplayName("Model catalogue store")
 class ModelCatalogueStoreTest {
 
+    // static: the probe timestamp is compared only after the round trip, so the seed cannot change it
     private static final Instant RECORDED = Instant.ofEpochSecond(
             Generators.longs(1_600_000_000L, 1_900_000_000L).next());
-    private static final String HARNESS = "p" + Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);
-    private static final String OTHER_HARNESS = "q" + Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);
-    private static final String GONE_HARNESS = "g" + Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);
-    private static final String MODEL = "m" + Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);
-    private static final String FAST_MODEL = "f" + Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);
-    private static final String FRONTIER_MODEL = "r" + Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);
-    private static final String OLD_MODEL = "o" + Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);
-    private static final String PROJECT = "p" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+    // static: the "p" prefix keeps it apart from OTHER_HARNESS and GONE_HARNESS whatever the seed draws
+    private static final String HARNESS = "p" + CoreGenerators.lowerCaseWords(3, 8).next();
+    // static: the "q" prefix keeps it apart from HARNESS whatever the seed draws
+    private static final String OTHER_HARNESS = "q" + CoreGenerators.lowerCaseWords(3, 8).next();
+    // static: the "g" prefix keeps it apart from HARNESS whatever the seed draws
+    private static final String GONE_HARNESS = "g" + CoreGenerators.lowerCaseWords(3, 8).next();
+    // static: the "m" prefix keeps it apart from FAST_MODEL and FRONTIER_MODEL whatever the seed draws
+    private static final String MODEL = "m" + CoreGenerators.lowerCaseWords(3, 8).next();
+    // static: the "f" prefix keeps it apart from MODEL whatever the seed draws
+    private static final String FAST_MODEL = "f" + CoreGenerators.lowerCaseWords(3, 8).next();
+    // static: the "r" prefix keeps it apart from MODEL whatever the seed draws
+    private static final String FRONTIER_MODEL = "r" + CoreGenerators.lowerCaseWords(3, 8).next();
+    // static: only ever the model of the dropped harness, so no assertion compares its text
+    private static final String OLD_MODEL = "o" + CoreGenerators.lowerCaseWords(3, 8).next();
+    // static: an arbitrary project directory name that the store echoes in its lock path
+    private static final String PROJECT = "p" + CoreGenerators.lowerCaseWords(3, 10).next();
 
     @TempDir
     Path base;

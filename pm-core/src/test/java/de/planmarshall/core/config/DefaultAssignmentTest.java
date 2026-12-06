@@ -20,7 +20,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
-import java.util.Locale;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -28,6 +27,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.role.EffortValue;
 import de.planmarshall.core.store.StoreRefusal;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The release's default assignment (Model Work § Default Role Assignment): the tier, the effort, the preferred harness
@@ -40,7 +40,9 @@ class DefaultAssignmentTest {
     @TempDir
     Path base;
 
-    private static final String HARNESS = "p" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+    // static: the preferred harness is written and read back unchanged, so the seed cannot matter
+    private static final String HARNESS = "p" + CoreGenerators.lowerCaseWords(3, 10).next();
+    // static: only passed to a refusal that fails on its tier, so the advisory is never compared
     private static final String ADVISORY = Generators.letterStrings(5, 30).next();
 
     private static final String DOCUMENT = """

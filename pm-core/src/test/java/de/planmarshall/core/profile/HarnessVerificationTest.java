@@ -39,8 +39,11 @@ import de.planmarshall.core.profile.HarnessVerification.Request;
 class HarnessVerificationTest {
 
     private static final List<String> STAGES = List.of("identity", "launch", "usage");
+    // static: the admission only checks it is non-negative, never compares the figure
     private static final long IDENTITY_TOKENS = Generators.longs(10, 500).next();
+    // static: the admission only checks it is non-negative, never compares the figure
     private static final long LAUNCH_TOKENS = Generators.longs(500, 5_000).next();
+    // static: the admission only checks it is non-negative, never compares the figure
     private static final long USAGE_TOKENS = Generators.longs(1_000, 20_000).next();
 
     @Test

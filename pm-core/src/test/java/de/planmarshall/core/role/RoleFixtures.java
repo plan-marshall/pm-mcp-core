@@ -16,7 +16,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -24,6 +23,7 @@ import java.util.Set;
 import de.planmarshall.core.profile.CanonicalJson;
 import de.planmarshall.core.profile.EnrolledHarness;
 import de.planmarshall.core.profile.JsonNode;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The fixtures of the role tests (test helper): one role artifact that passes validation and passes every validation row,
@@ -40,19 +40,28 @@ final class RoleFixtures {
     static final String ROLE = "implement";
 
     /** The harness of the base artifact. */
-    static final String HARNESS = "c" + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+    // static: the one id used as artifact harness, profile harness, enrollment and catalogue key
+    static final String HARNESS = "c" + CoreGenerators.lowerCaseWords(3, 12).next();
 
     /** The model of the base artifact. */
-    static final String MODEL = "m" + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+    // static: the one model used as artifact model, efforts key, standard tier and catalogue entry
+    static final String MODEL = "m" + CoreGenerators.lowerCaseWords(3, 12).next();
 
     /** The digest of a resolved skill the fixture environment reports unless a test changes it. */
+    // static: only echoed back as the resolved digest; the digest-edit test derives its other value
     static final String SKILL_DIGEST = "%064x".formatted(Generators.longs().next());
 
-    static final String FRONTIER_MODEL = "f" + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
-    static final String FAST_MODEL = "s" + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+    // static: the "f" prefix keeps it apart from MODEL, so the profile maps never collide
+    static final String FRONTIER_MODEL = "f" + CoreGenerators.lowerCaseWords(3, 12).next();
+    // static: the "s" prefix keeps it apart from MODEL, so the profile maps never collide
+    static final String FAST_MODEL = "s" + CoreGenerators.lowerCaseWords(3, 12).next();
+    // static: only carried in the fixture profile, never asserted against another draw
     private static final int CONTEXT_BUDGET = Generators.integers(200_000, 900_000).next();
+    // static: only carried in the fixture profile, never asserted against another draw
     private static final int IDLE_WAKEUPS = Generators.integers(1, 10).next();
+    // static: only carried in the fixture profile, never asserted against another draw
     private static final int MAX_HOLD_SECONDS = Generators.integers(301, 3_600).next();
+    // static: only carried in the fixture profile, never asserted against another draw
     private static final int MAX_RESUME_SECONDS = Generators.integers(601, 604_800).next();
 
     private RoleFixtures() {

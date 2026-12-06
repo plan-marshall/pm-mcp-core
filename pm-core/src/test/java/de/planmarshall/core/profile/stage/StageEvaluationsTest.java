@@ -45,11 +45,17 @@ import de.planmarshall.core.profile.VerificationStages;
 @DisplayName("Stage evaluations")
 class StageEvaluationsTest {
 
+    // static: the literal 'home-' prefix keeps it apart from PATH and ADDED for every draw
     private static final String HOME = "home-" + Generators.letterStrings(3, 12).next();
+    // static: the literal 'path-' prefix keeps it apart from HOME and ADDED for every draw
     private static final String PATH = "path-" + Generators.letterStrings(3, 12).next();
+    // static: the literal 'added-' prefix keeps it out of the baseline set for every draw
     private static final String ADDED = "added-" + Generators.letterStrings(3, 12).next();
+    // static: the settings key is read back as the same value, never against a literal
     private static final String KEY = Generators.letterStrings(3, 12).next();
+    // static: an arbitrary non-empty inside token that no assertion compares
     private static final String TOOL = Generators.letterStrings(3, 12).next();
+    // static: an arbitrary non-empty outside token that no assertion compares to TOOL
     private static final String DECOY = Generators.letterStrings(3, 12).next();
 
     @Nested
@@ -707,7 +713,7 @@ class StageEvaluationsTest {
         @DisplayName("a kind outside the closed vocabulary is refused")
         void unknownKindIsRefused() {
             assertThrows(IllegalArgumentException.class,
-                    () -> new EventsEvaluation(Set.of(KEY), Set.of()),
+                    () -> new EventsEvaluation(Set.of("unknown-" + Generators.letterStrings(3, 12).next()), Set.of()),
                     "an unknown activity kind is refused");
         }
     }

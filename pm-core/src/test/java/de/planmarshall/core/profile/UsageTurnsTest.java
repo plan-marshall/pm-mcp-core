@@ -54,8 +54,11 @@ class UsageTurnsTest {
     private static final String RESULT = "/result";
     private static final UsagePointers POINTERS = UsagePointers.builder().inputTokens(INPUT).build();
 
+    // static: every expected total and difference is computed from it in the same test
     private static final long FIRST = Generators.longs(1, 1_000).next();
+    // static: derived from FIRST by addition, so the running total keeps rising for every seed
     private static final long SECOND = FIRST + Generators.longs(1, 1_000).next();
+    // static: derived from SECOND by addition, so the running total keeps rising for every seed
     private static final long THIRD = SECOND + Generators.longs(1, 1_000).next();
 
     @Test

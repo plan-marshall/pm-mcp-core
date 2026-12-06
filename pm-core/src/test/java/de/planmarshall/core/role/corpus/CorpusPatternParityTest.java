@@ -61,7 +61,9 @@ class CorpusPatternParityTest {
     private static final String MANIFEST = "source-manifest.schema.json";
     private static final String OVERLAY = "source-overlay.schema.json";
     private static final String ITEM = "imported-item.schema.json";
+    // static: only a valid 40-hex value in a record under test, never compared with another draw
     private static final String COMMIT = "%040x".formatted(Generators.longs().next());
+    // static: only a valid 64-hex value in a record under test, never compared with another draw
     private static final String HASH = "%064x".formatted(Generators.longs().next());
     private static final URI REPOSITORY = URI.create("https://github.com/example/sample-set");
 

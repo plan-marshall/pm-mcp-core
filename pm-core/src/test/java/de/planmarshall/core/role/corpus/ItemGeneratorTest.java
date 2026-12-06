@@ -50,10 +50,15 @@ class ItemGeneratorTest {
 
     private static final String COMMIT = "0123456789abcdef0123456789abcdef01234567";
     private static final int LINE = 3;
+    // static: filled into the row and asserted back from that same row
     private static final String QUESTION = Generators.letterStrings(5, 20).next();
+    // static: filled into the facts and asserted back from that same row
     private static final String SUBJECT = Generators.letterStrings(3, 12).next();
+    // static: the "a" prefix keeps it apart from OPTION_B by construction
     private static final String OPTION_A = "a" + Generators.letterStrings(1, 8).next();
+    // static: the "b" prefix keeps it apart from OPTION_A by construction
     private static final String OPTION_B = "b" + Generators.letterStrings(1, 8).next();
+    // static: filled into the open row's template and asserted back from it
     private static final String DIFF = Generators.letterStrings(5, 20).next();
 
     /**

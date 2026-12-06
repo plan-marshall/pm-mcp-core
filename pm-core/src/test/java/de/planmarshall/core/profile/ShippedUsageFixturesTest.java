@@ -42,6 +42,7 @@ import de.planmarshall.core.store.UsagePointers;
 @DisplayName("Shipped harness usage fixtures")
 class ShippedUsageFixturesTest {
 
+    // static: the expected row is derived from the same figures, never from independent values
     private static final long FIRST_FIGURE = Generators.longs(1, 1_000).next();
 
     @Test

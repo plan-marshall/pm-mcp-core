@@ -23,7 +23,6 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -40,6 +39,7 @@ import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.role.qualification.JudgeCheck.Label;
 import de.planmarshall.core.store.SchemaParity;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The two grading codecs keep parity with the schema files {@code qualification-record.schema.json} and
@@ -323,7 +323,7 @@ class QualificationSchemaParityTest {
         private static QualificationRecord withItem() {
             var base = sample();
             var item = new QualificationRecord.ItemResult(
-                    "t" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT) + "/clean-plan",
+                    "t" + CoreGenerators.lowerCaseWords(3, 10).next() + "/clean-plan",
                     RoleForm.FRESH, Checkout.CURRENT, JsonNode.string(Generators.letterStrings(3, 10).next()),
                     Grade.of(true), TokenTotal.measured(Generators.integers(1, 1_000).next()),
                     Generators.longs(0, 1_000).next());

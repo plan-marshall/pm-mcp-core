@@ -14,12 +14,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
@@ -28,6 +26,7 @@ import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.findings.FindingsContractTest.FixtureResponder;
 import de.planmarshall.core.findings.FindingsContractTest.FixtureSource;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The registry of finding sources and responders, keyed by the store's source vocabulary (PM-IMPL-1).
@@ -36,8 +35,10 @@ import de.planmarshall.core.findings.FindingsContractTest.FixtureSource;
 @DisplayName("Finding registry")
 class FindingRegistryTest {
 
-    private static final String PROVIDER = "p" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
-    private static final String OTHER_PROVIDER = "q" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+    // static: the "p" prefix keeps it apart from OTHER_PROVIDER whatever the seed draws
+    private static final String PROVIDER = "p" + CoreGenerators.lowerCaseWords(3, 10).next();
+    // static: the "q" prefix keeps it apart from PROVIDER whatever the seed draws
+    private static final String OTHER_PROVIDER = "q" + CoreGenerators.lowerCaseWords(3, 10).next();
     private static final FindingSourceKey ANALYSIS = FindingSourceKey.analysis(PROVIDER);
     private static final FindingSourceKey REVIEW = FindingSourceKey.of(FindingSourceKind.GITLAB_MR);
 

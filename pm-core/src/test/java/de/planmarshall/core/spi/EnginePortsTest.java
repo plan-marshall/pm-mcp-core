@@ -24,7 +24,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -42,6 +41,7 @@ import de.planmarshall.core.spi.QuestionRecordReader.ReadRequest;
 import de.planmarshall.core.spi.QueueTaskCreator.CreateRequest;
 import de.planmarshall.core.spi.QueueTaskCreator.Created;
 import de.planmarshall.core.store.EntryId;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The values of the engine ports (PM-IMPL-5, PM-ARCH-4): the identifier grammars of what a started job and a created
@@ -54,9 +54,11 @@ import de.planmarshall.core.store.EntryId;
 @DisplayName("Engine ports of the core SPI")
 class EnginePortsTest {
 
+    // static: an arbitrary 16-digit hex id, only embedded and compared with itself.
     private static final String JOB_ID_HEX = "%016x".formatted(Generators.longs().next());
 
-    private static final String SCOPE_ID = "p" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+    // static: an arbitrary scope id, only carried through the requests.
+    private static final String SCOPE_ID = "p" + CoreGenerators.lowerCaseWords(3, 10).next();
 
     @Nested
     @DisplayName("JobStarter")

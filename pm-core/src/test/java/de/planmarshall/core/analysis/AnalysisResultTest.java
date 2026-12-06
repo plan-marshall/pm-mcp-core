@@ -21,7 +21,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -38,6 +37,7 @@ import de.planmarshall.core.analysis.AnalysisResult.CountStatus;
 import de.planmarshall.core.analysis.AnalysisResult.Gate;
 import de.planmarshall.core.analysis.AnalysisResult.GateResult;
 import de.planmarshall.core.findings.FindingScope;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The analysis result record with the consistency rules of the specification and the structural rules of its schema
@@ -47,12 +47,18 @@ import de.planmarshall.core.findings.FindingScope;
 @DisplayName("Analysis result")
 class AnalysisResultTest {
 
-    private static final String PROVIDER = "p" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+    // static: an arbitrary provider id, only carried through the record builder.
+    private static final String PROVIDER = "p" + CoreGenerators.lowerCaseWords(3, 10).next();
+    // static: an arbitrary commit sha, only carried through the record target.
     private static final String SHA = "%040x".formatted(Generators.longs().next());
+    // static: an arbitrary instant, only carried through the record.
     private static final Instant OBSERVED_AT =
             Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
+    // static: an arbitrary analysis ref, only carried through the record.
     private static final String ANALYSIS_REF = Generators.letterStrings(5, 20).next();
+    // static: an arbitrary metric within the 1 to 128 bound, only carried through a condition.
     private static final String METRIC = Generators.letterStrings(3, 20).next();
+    // static: 92 to 100 is two or three digits, always inside the 1 to 64 threshold bound.
     private static final String THRESHOLD = Integer.toString(Generators.integers(92, 100).next());
     private static final Condition PASSED_CONDITION = new Condition("new_coverage", Comparator.LT, THRESHOLD, "91.5",
             GateResult.PASSED);

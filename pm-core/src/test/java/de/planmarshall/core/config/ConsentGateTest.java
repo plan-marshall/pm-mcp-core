@@ -22,9 +22,11 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.Locale;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The consent-before-acting rule (PM-SEC-8, Store Schemas § Consent Before Acting): an action runs only through its
@@ -35,20 +37,35 @@ import org.junit.jupiter.api.Test;
 @DisplayName("Consent gate")
 class ConsentGateTest {
 
+    // static: the fixed clock instant is read straight back as the grant time, so no seed can change it
     private static final Instant NOW = Instant.ofEpochSecond(
             Generators.longs(1_600_000_000L, 1_900_000_000L).next());
     private static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
-    private static final String SHA = "%064x".formatted(Generators.longs().next());
-    private static final String OTHER_SHA = "%064x".formatted(Generators.longs().next());
-    private static final String PROJECT = "p" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
-    private static final String OTHER_PROJECT = "q" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
-    private static final String SCRIPT = "bin/" + Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT)
+    // static: the "p" prefix keeps it apart from OTHER_PROJECT whatever the seed draws
+    private static final String PROJECT = "p" + CoreGenerators.lowerCaseWords(3, 10).next();
+    // static: the "q" prefix keeps it apart from PROJECT whatever the seed draws
+    private static final String OTHER_PROJECT = "q" + CoreGenerators.lowerCaseWords(3, 10).next();
+    // static: an arbitrary script path only ever paired with an equal digest, never compared
+    private static final String SCRIPT = "bin/" + CoreGenerators.lowerCaseWords(3, 8).next()
             + ".sh";
-    private static final String OTHER_SCRIPT = "bin/" + Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT)
+    // static: only attached to a request refused for its kind, so its drawn text is never compared
+    private static final String OTHER_SCRIPT = "bin/" + CoreGenerators.lowerCaseWords(3, 8).next()
             + ".sh";
+    // static: echoed by the record and the refusal, its "dev-" + hex grammar holds for every seed
     private static final String DEVICE = "dev-"
             + "%012x".formatted(Generators.longs(0L, 0xFFFF_FFFF_FFFFL).next());
-    private static final String NOT_A_DEVICE = Generators.letterStrings(4, 10).next().toLowerCase(Locale.ROOT);
+    // static: letters only, so it can never match the dev-<hex> grammar whichever seed draws it
+    private static final String NOT_A_DEVICE = CoreGenerators.lowerCaseWords(4, 10).next();
+
+    private String sha;
+    private String otherSha;
+
+    @BeforeEach
+    void drawDigests() {
+        var seed = Generators.longs().next();
+        sha = "%064x".formatted(seed);
+        otherSha = "%064x".formatted(seed + 1L);
+    }
 
     private static ConsentGate gate(Consent... consents) {
         return new ConsentGate(new ConsentStore.Snapshot(List.of(consents), 0L), CLOCK);
@@ -136,7 +153,7 @@ class ConsentGateTest {
     @Test
     @DisplayName("run_checkout_scripts passes only for the scripts and digests it covers")
     void rememberedScripts() {
-        var granted = new ConsentScript(SCRIPT, SHA);
+        var granted = new ConsentScript(SCRIPT, sha);
         var gate = remembered(ConsentKind.RUN_CHECKOUT_SCRIPTS, PROJECT, List.of(granted));
 
         assertAll(
@@ -146,7 +163,7 @@ class ConsentGateTest {
                         "the remembered script digest runs"),
                 () -> assertFalse(
                         gate.answer(ConsentGate.Request.checkoutScripts(PROJECT,
-                                        List.of(new ConsentScript(SCRIPT, OTHER_SHA))),
+                                        List.of(new ConsentScript(SCRIPT, otherSha))),
                                 ConsentGate.Answer.NO, Consent.Channel.CLI, null).runs(),
                         "a changed script digest asks again"));
     }
@@ -181,7 +198,7 @@ class ConsentGateTest {
         var inspect = ConsentGate.Request.machine(ConsentKind.INSPECT_CHECKOUT);
         var withProject = new ConsentGate.Request(ConsentKind.SCAN_HARNESSES, PROJECT, List.of());
         var withScripts = new ConsentGate.Request(ConsentKind.SCAN_HARNESSES, null,
-                List.of(new ConsentScript(OTHER_SCRIPT, SHA)));
+                List.of(new ConsentScript(OTHER_SCRIPT, sha)));
         String noProject = null;
         var machineKindWithProject = assertThrows(IllegalArgumentException.class,
                 () -> gate.answer(inspect, ConsentGate.Answer.YES, Consent.Channel.CLI, noProject),

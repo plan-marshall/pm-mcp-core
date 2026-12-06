@@ -33,9 +33,13 @@ import org.junit.jupiter.api.Test;
 @DisplayName("Usage stage over a window")
 class ProfileStagesUsageTest {
 
+    // static: the expected window sum is computed from it, never compared with an independent figure
     private static final long FIRST = Generators.longs(1, 1_000).next();
+    // static: derived from FIRST by addition, so the turn order holds for every seed
     private static final long SECOND = FIRST + Generators.longs(1, 1_000).next();
+    // static: the expected output sum is computed from it, never compared with an independent figure
     private static final long OUTPUT_FIRST = Generators.longs(1, 1_000).next();
+    // static: derived from OUTPUT_FIRST by addition, so the turn order holds for every seed
     private static final long OUTPUT_SECOND = OUTPUT_FIRST + Generators.longs(1, 1_000).next();
 
     @Test
