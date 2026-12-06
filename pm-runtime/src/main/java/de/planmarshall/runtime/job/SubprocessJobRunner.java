@@ -948,17 +948,19 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     }
 
     /**
+     * The git-metadata state of a job: the project's store, the advance its operation allows and the worktree's parts.
+     */
+    record GitBaseline(@Nullable GitMetadataBaselineStore store, GitMetadataGuard.Advance advance,
+            SortedSet<String> worktreeParts) {
+    }
+
+    /**
      * Registers an admitted job among the running jobs, under the admission lock and only once the transaction of its
      * write-ahead record is closed, so a failure of that transaction leaves no job running that nothing launches,
      * waits for or settles.
      *
      * @return the running job; empty for a job that was refused or recorded {@code queued}
      */
-    /** The git-metadata state of a job: the project's store, the advance its operation allows and the worktree's parts. */
-    record GitBaseline(@Nullable GitMetadataBaselineStore store, GitMetadataGuard.Advance advance,
-            SortedSet<String> worktreeParts) {
-    }
-
     private Optional<RunningJob> register(JobRecord first, JobRecordStore store, JobBudget budget,
             Set<Integer> successExitCodes, @Nullable Path projectRoot, @Nullable GitBaseline gitBaseline) {
         if (first.status() != Status.RUNNING) {
