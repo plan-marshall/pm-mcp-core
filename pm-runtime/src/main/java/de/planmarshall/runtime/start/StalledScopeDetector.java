@@ -243,8 +243,9 @@ public final class StalledScopeDetector {
      * Detects whether the scope is stalled and keeps the episode.
      *
      * @param view what the caller knows about the scope
-     * @param now  the wall instant of the read, used only at the scope's first sighting to derive the fallback
-     *             anchor; a further read of the same episode counts awake time from the anchor, not from {@code now}
+     * @param now  the wall instant of the read, used only at the scope's first sighting, and again when the anchor is
+     *             re-derived because {@code updatedAt} changed, to derive the fallback anchor; a further read of the
+     *             same episode counts awake time from the anchor, not from {@code now}, and the stamp path never uses it
      * @return the hold, when the scope is stalled, with the idle span of this read
      */
     public synchronized Activity detect(View view, Instant now) {
@@ -316,7 +317,10 @@ public final class StalledScopeDetector {
      * span that drops out of the observer's bounded ledger never un-subtracts itself while the anchor lives. Because a
      * kept span is placed at the start of its observation interval, the subtraction is conservative: the fallback may
      * mask a real stall the same observation interval covers, but it never opens a false one for a sleep that begins
-     * after the last progress.
+     * after the last progress, and only for a sleep the observer saw. A platform with no sleep clock, a sleep before
+     * the observer was built, a span evicted from the ledger before a late first sighting and a sleep below the
+     * 30-second gap stay open; the subtraction can hide a real stall of up to the 600-second threshold, and the
+     * recorded idle is then understated by up to the wall idle.
      */
     private long idleSeconds(String key, String projectId, WorkflowStatus status, Instant now, List<SleepSpan> spans) {
         var awakeNow = observer.awakeNanos();
