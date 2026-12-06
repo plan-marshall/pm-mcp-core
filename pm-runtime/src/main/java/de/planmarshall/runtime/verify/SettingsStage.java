@@ -12,6 +12,7 @@ package de.planmarshall.runtime.verify;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import lombok.experimental.UtilityClass;
 
 import de.planmarshall.core.config.ConsentKind;
 import de.planmarshall.core.profile.VerificationStages;
@@ -23,7 +24,9 @@ import de.planmarshall.core.profile.stage.StageEvaluation;
  * row {@code settings}; § Inline Settings; PM-WATCH-CLIENT-17).
  * <p>
  * One compiled task asks the worker to call each configured provider once, with the {@code inline_settings} key and
- * without it, and to report per key the effect, the control and the measured timeout in a {@link SettingsReport} block.
+ * without it, and to report per key the effect and the control in a {@link SettingsReport} block. The timeout is the
+ * runtime's measure and never the block's: a key without a runtime-measured timeout fails with
+ * {@code timeout_not_measured}.
  * The stage names the first key that failed, so a run whose key was accepted without effect or whose control showed no
  * default fails with that key's code and that key's name; a run whose every key passed reports the first key's code.
  * <p>
@@ -32,22 +35,24 @@ import de.planmarshall.core.profile.stage.StageEvaluation;
  *
  * @since 0.1
  */
+@UtilityClass
 public final class SettingsStage {
+
+    /** The profile's bound on an {@code inline_settings} key (Harness Profiles § Inline Settings). */
+    static final int MAX_KEY_LENGTH = 64;
 
     /** The compiled task the settings stage runs. */
     public static final String SETTINGS_TASK = "Call each configured provider once, with and without the setting. End "
             + "your answer with a line " + SettingsReport.MARKER + " followed by, for every inline_settings key, "
-            + "setting.<key>.effect=observed|accepted|absent, setting.<key>.control=default|missing and "
-            + "setting.<key>.timeout_ms=<the measured milliseconds>.";
-
-    private SettingsStage() {
-    }
+            + "setting.<key>.effect=observed|accepted|absent and setting.<key>.control=default|missing. The runtime "
+            + "measures the timeout itself; do not print one.";
 
     /**
      * @param harness the harness the stage is built for
      * @param keys    the {@code inline_settings} keys, at least one
      * @return the plan of the settings stage
-     * @throws IllegalArgumentException if no key is given
+     * @throws IllegalArgumentException if no key is given, or a key is blank, longer than {@value #MAX_KEY_LENGTH}
+     *                                  characters or carries a control character
      */
     public static StagePlan plan(StageHarness harness, List<String> keys) {
         Objects.requireNonNull(harness, "harness");
@@ -55,13 +60,33 @@ public final class SettingsStage {
         if (keys.isEmpty()) {
             throw new IllegalArgumentException("The settings stage tests at least one key");
         }
+        for (var key : keys) {
+            token(key);
+        }
         var argv = new ArrayList<String>();
         argv.add(harness.executable().toString());
         argv.addAll(harness.headlessArguments());
         argv.add(SETTINGS_TASK);
         var task = new StageTask(VerificationStages.SETTINGS, ConsentKind.VERIFY_HARNESS_PROFILE, null, argv,
-                harness.workingDirectory(), null);
+                null, null);
         return new StagePlan(VerificationStages.SETTINGS, task, evaluator(keys));
+    }
+
+    /**
+     * Refuses a key outside the profile's bound before any stage starts, so an out-of-bound key is a refusal of the run
+     * and not a throw in the middle of it.
+     *
+     * @param key an {@code inline_settings} key
+     * @throws IllegalArgumentException if the key is blank, too long or carries a control character
+     */
+    private static void token(String key) {
+        Objects.requireNonNull(key, "key");
+        if (key.isBlank() || key.length() > MAX_KEY_LENGTH) {
+            throw new IllegalArgumentException("A settings key is 1 to %d characters: '%s'".formatted(MAX_KEY_LENGTH, key));
+        }
+        if (key.chars().anyMatch(character -> Character.isISOControl((char) character))) {
+            throw new IllegalArgumentException("A settings key carries no control character: '%s'".formatted(key));
+        }
     }
 
     private static StageEvaluator evaluator(List<String> keys) {
@@ -70,26 +95,17 @@ public final class SettingsStage {
 
     private static StageEvaluation evaluate(List<String> keys, StageObservation observation, SettingsReport report) {
         var timeoutMillis = observation.facts().settingsTimeoutMillis();
-        if (observation.outcome() == StageJobOutcome.SUCCEEDED && report.present()) {
+        if (observation.outcome() == StageJobOutcome.SUCCEEDED && report.readable()) {
             for (var key : keys) {
                 var reading = report.readings().get(key);
                 if (reading == null || !reading.effectObserved() || !reading.controlShowsDefault()
-                        || (reading.timeoutMillis() != null && timeoutMillis == null)) {
+                        || timeoutMillis == null) {
                     return new SettingsEvaluation(key, reading != null && reading.effectObserved(),
-                            reading != null && reading.controlShowsDefault(),
-                            reading != null && reading.timeoutMillis() != null, timeoutMillis);
+                            reading != null && reading.controlShowsDefault(), timeoutMillis);
                 }
             }
+            return new SettingsEvaluation(keys.getFirst(), true, true, timeoutMillis);
         }
-        var complete = observation.outcome() == StageJobOutcome.SUCCEEDED && report.readable()
-                && keys.stream().allMatch(key -> report.readings().containsKey(key));
-        return new SettingsEvaluation(keys.getFirst(), complete, complete,
-                keys.stream().anyMatch(key -> declaredTimeout(report, key)), timeoutMillis);
-    }
-
-    /** @return whether the worker's block declares a timeout for the key, which the runtime must then have measured */
-    private static boolean declaredTimeout(SettingsReport report, String key) {
-        var reading = report.readings().get(key);
-        return reading != null && reading.timeoutMillis() != null;
+        return new SettingsEvaluation(keys.getFirst(), false, false, timeoutMillis);
     }
 }

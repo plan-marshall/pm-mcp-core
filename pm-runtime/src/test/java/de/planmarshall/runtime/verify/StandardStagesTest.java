@@ -80,19 +80,19 @@ class StandardStagesTest {
     }
 
     @Test
-    @DisplayName("the base task names the block and every key it must produce")
+    @DisplayName("the base task names the block marker and no value the runtime measures")
     void baseTaskNamesTheVocabulary() {
         var task = StandardStages.BASE_TASK;
 
         assertAll(
                 () -> assertTrue(task.contains(ProbeReport.MARKER), "The task names the block marker"),
-                () -> assertTrue(task.contains("exit="), "The task names the exit code"),
-                () -> assertTrue(task.contains("sigterm="), "The task names the SIGTERM fact"),
-                () -> assertTrue(task.contains("relay="), "The task names the relay fact"),
-                () -> assertTrue(task.contains("pointer="), "The task names the pointer fact"),
-                () -> assertTrue(task.contains("event="), "The task names the activity kind"),
-                () -> assertTrue(task.contains("env="), "The task names the environment name"),
-                () -> assertTrue(task.contains("usage."), "The task names the usage figures"));
+                () -> assertFalse(task.contains("exit="), "The task asks for no exit code"),
+                () -> assertFalse(task.contains("sigterm="), "The task asks for no SIGTERM fact"),
+                () -> assertFalse(task.contains("relay="), "The task asks for no relay fact"),
+                () -> assertFalse(task.contains("pointer="), "The task asks for no pointer fact"),
+                () -> assertFalse(task.contains("event="), "The task asks for no activity kind"),
+                () -> assertFalse(task.contains("env="), "The task asks for no environment name"),
+                () -> assertFalse(task.contains("usage."), "The task asks for no usage figure"));
     }
 
     @Test
@@ -142,6 +142,26 @@ class StandardStagesTest {
                         "A block without the runtime's measure fails the stage"),
                 () -> assertEquals(StageStatus.FAILED, malformed.status(), "A malformed report fails the stage"),
                 () -> assertEquals(StageStatus.FAILED, absent.status(), "An absent report fails the stage"));
+    }
+
+    @Test
+    @DisplayName("launch fails when the relay end alone was not measured")
+    void launchWithoutRelayMeasureFails() {
+        var harness = harness();
+        // The runtime measured the result, the line format, the exit and the held wait, but not the relay end.
+        var facts = StageFacts.builder()
+                .resultParsed(true)
+                .everyLineDeclaredFormat(true)
+                .exitCode(0L)
+                .sigtermExitedInHeldWait(true)
+                .build();
+
+        var evaluation = evaluate(harness, VerificationStages.LAUNCH,
+                ProbeReport.MARKER + "\nexit=0\nsigterm=exited\nrelay=none\n", StageJobOutcome.SUCCEEDED, 0L, null,
+                facts);
+
+        assertEquals(StageStatus.FAILED, evaluation.status(),
+                "An unmeasured relay end alone fails the launch");
     }
 
     @Test
@@ -257,6 +277,7 @@ class StandardStagesTest {
                 () -> assertEquals(StageStatus.FAILED, missing.status(), "A missing figure fails the stage"),
                 () -> assertEquals(StageStatus.FAILED, differs.status(), "A differing figure fails the stage"),
                 () -> assertEquals(StageStatus.FAILED, unresolved.status(), "An unresolved pointer fails the stage"),
+                () -> assertEquals("pointer_unresolved", unresolved.code(), "The code names the pointer fix"),
                 () -> assertEquals(StageStatus.FAILED, blockOnly.status(),
                         "A block without the runtime's measure fails the stage"));
     }
@@ -338,7 +359,13 @@ class StandardStagesTest {
                         "An activity kind outside the vocabulary is refused"),
                 () -> assertThrows(ProfileRefusal.class,
                         () -> harnessWith(text, "not-a-range"),
-                        "A required version that is no range is refused"));
+                        "A required version that is no range is refused"),
+                () -> assertThrows(ProfileRefusal.class,
+                        () -> harnessWith(text, ">=2.0.0\t<3.0.0"),
+                        "A tab between comparators is refused"),
+                () -> assertThrows(ProfileRefusal.class,
+                        () -> harnessWith(text, "a".repeat(65)),
+                        "A range over the profile's bound is refused"));
     }
 
     private StageHarness harnessWith(Set<String> declaredEvents, String requiredVersion) {

@@ -9,25 +9,33 @@
  */
 package de.planmarshall.runtime.verify;
 
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.profile.VerificationStages;
+
 /**
  * The facts the runtime measured of one stage job, as the stage table's rows require them (PM-CLIENT-5, Harness Profiles §
  * Profile Verification; ADR runtime-worker/032).
  * <p>
- * A fact lives here only when the runtime measured it: the exit code and the terminating signal from the job's own
- * record, whether the worker exited on the {@code SIGTERM} the runtime sent in a held wait, whether a relay and its
- * descendants survived the end, the names the harness added to the child's environment compared with the environment the
- * runtime composed, the activity kinds and usage figures the runtime read from the job's own output stream, and the
- * settings timeout the runtime measured from the provider's stream. A fact the runtime did not measure stays
- * {@code null}, and the stage's verdict then fails or is {@code not_run}: a value a model printed in its report block is
- * never read as a measurement. The block can only lower a verdict, never raise it.
+ * A fact lives here only when the runtime measured it: the exit code from the job's own record, whether the worker
+ * exited on the {@code SIGTERM} the runtime sent in a held wait, whether a relay and its descendants survived the end,
+ * the names the harness added to the child's environment compared with the environment the runtime composed, the
+ * activity kinds and usage figures the runtime read from the job's own output stream, and the settings timeout the
+ * runtime measured from the provider's stream. A fact the runtime did not measure stays {@code null}, and the stage's
+ * verdict then fails or is {@code not_run}: a value a model printed in its report block is never read as a measurement.
+ * The block can only lower a verdict, never raise it.
+ * <p>
+ * The two free-form members — the environment names and the activity kinds — are validated here, so a producer can never
+ * hand an evaluator a value the stage model would refuse: a name that is blank, longer than
+ * {@value #MAX_NAME} characters or carries a control character is dropped, and a kind outside
+ * {@link de.planmarshall.core.profile.VerificationStages#EVENT_KINDS} is dropped. A dropped value is not a measurement;
+ * the stage reads it as absent.
  *
  * @param exitCode                the exit code the runtime observed; {@code null} when it observed none
- * @param signal                  the signal that ended the job, as the runtime observed it; {@code null} when none did
  * @param sigtermExitedInHeldWait whether the worker exited on the {@code SIGTERM} the runtime sent during a held wait;
  *                                {@code null} when the runtime sent none
  * @param relayLeft               whether the worker left a relay or a descendant behind; {@code null} when the runtime
@@ -48,11 +56,14 @@ import org.jspecify.annotations.Nullable;
  * @since 0.1
  */
 @Builder
-public record StageFacts(@Nullable Long exitCode, @Nullable String signal, @Nullable Boolean sigtermExitedInHeldWait,
+public record StageFacts(@Nullable Long exitCode, @Nullable Boolean sigtermExitedInHeldWait,
 @Nullable Boolean relayLeft, boolean resultParsed, @Nullable Boolean everyLineDeclaredFormat,
 @Nullable Set<String> environmentNames, @Nullable Set<String> eventKinds,
 @Nullable Map<String, String> usageFigures, @Nullable Boolean pointerResolved,
 @Nullable Long settingsTimeoutMillis) {
+
+    /** The longest environment name an evaluator keeps (the stage model's bound). */
+    static final int MAX_NAME = 64;
 
     /** The facts of a job the runtime measured nothing of, the matched control of every row. */
     private static final StageFacts UNMEASURED = builder().build();
@@ -61,6 +72,8 @@ public record StageFacts(@Nullable Long exitCode, @Nullable String signal, @Null
      * @throws NullPointerException if a measured set or map is {@code null} while its owner claims it measured one
      */
     public StageFacts {
+        environmentNames = validatedNames(environmentNames);
+        eventKinds = validatedKinds(eventKinds);
         if (environmentNames != null) {
             environmentNames = Set.copyOf(environmentNames);
         }
@@ -70,6 +83,41 @@ public record StageFacts(@Nullable Long exitCode, @Nullable String signal, @Null
         if (usageFigures != null) {
             usageFigures = Map.copyOf(usageFigures);
         }
+    }
+
+    /**
+     * @param names the names a producer measured, or {@code null}
+     * @return the names a name-token reader accepts, or {@code null}
+     */
+    private static Set<String> validatedNames(@Nullable Set<String> names) {
+        if (names == null) {
+            return null;
+        }
+        var valid = new LinkedHashSet<String>();
+        for (var name : Set.copyOf(names)) {
+            if (!name.isBlank() && name.length() <= MAX_NAME
+                    && name.chars().noneMatch(character -> Character.isISOControl((char) character))) {
+                valid.add(name);
+            }
+        }
+        return valid;
+    }
+
+    /**
+     * @param kinds the kinds a producer measured, or {@code null}
+     * @return the kinds of the stage model's closed vocabulary, or {@code null}
+     */
+    private static Set<String> validatedKinds(@Nullable Set<String> kinds) {
+        if (kinds == null) {
+            return null;
+        }
+        var valid = new LinkedHashSet<String>();
+        for (var kind : Set.copyOf(kinds)) {
+            if (VerificationStages.EVENT_KINDS.contains(kind)) {
+                valid.add(kind);
+            }
+        }
+        return valid;
     }
 
     /** @return the facts of a job the runtime measured nothing of */

@@ -16,6 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import lombok.experimental.UtilityClass;
 
 import de.planmarshall.core.profile.VerificationStages;
 import de.planmarshall.core.profile.stage.StageEvaluation;
@@ -37,13 +38,15 @@ import de.planmarshall.runtime.worker.ProbeWorkspace;
  * The runner owns the run's {@link ProbeWorkspace}: it creates it before the first stage, observes it after every job it
  * started, and removes it in a {@code finally} — on a clean run, on a refused consent, on a cancel and on a failure
  * alike. It opens no connection and runs no program of its own.
+ * <p>
+ * A worker task is handed to the port in the run's probe workspace: the runner rebinds its working directory there, so
+ * the task's own directory is never used for a worker. A stage whose task or evaluator the request does not name is
+ * {@code not_run}, never an error of the run.
  *
  * @since 0.1
  */
+@UtilityClass
 public final class StageRunner {
-
-    private StageRunner() {
-    }
 
     /**
      * Runs the stages of one verification run.
@@ -52,7 +55,6 @@ public final class StageRunner {
      * @return the status of every stage of the run, the evaluation of every stage that ran and its closed observation
      * @throws UncheckedIOException     if the probe workspace cannot be created, observed or removed, or a stage's job
      *                                  cannot be started
-     * @throws NullPointerException     if an evaluator of a stage that runs is missing
      * @throws IllegalArgumentException if the requested stages are not a valid selection
      */
     public static StageRun run(StageRunRequest request) {
@@ -179,7 +181,7 @@ public final class StageRunner {
     private static StageTask bound(StageTask task, ProbeWorkspace workspace) {
         return task.probe() ? task
                 : new StageTask(task.stage(), task.consent(), task.probeKind(), task.argv(),
-                        workspace.root().toAbsolutePath(), task.input());
+                workspace.root().toAbsolutePath(), task.input());
     }
 
     /**

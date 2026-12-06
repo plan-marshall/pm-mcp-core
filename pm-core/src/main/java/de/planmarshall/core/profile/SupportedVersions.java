@@ -33,6 +33,9 @@ public final class SupportedVersions {
     private static final Pattern VERSION = Pattern.compile("^\\d+\\.\\d+\\.\\d+(-[A-Za-z0-9.-]+)?$");
     private static final Pattern COMPARATOR = Pattern.compile("^(>=|<=|>|<|=)?(.*)$");
 
+    /** The profile's bound on the supported-versions range (Harness Profiles § Headless). */
+    private static final int MAX_RANGE = 64;
+
     private final List<Bound> bounds;
 
     private SupportedVersions(List<Bound> bounds) {
@@ -48,6 +51,13 @@ public final class SupportedVersions {
      */
     public static SupportedVersions parse(String range, String document, String pointer) {
         Objects.requireNonNull(range, "range");
+        if (range.length() > MAX_RANGE) {
+            throw ProfileRefusal.invalid(document, pointer,
+                    "a version range is at most %d characters".formatted(MAX_RANGE));
+        }
+        if (range.chars().anyMatch(character -> Character.isISOControl((char) character))) {
+            throw ProfileRefusal.invalid(document, pointer, "a version range carries no control character");
+        }
         var text = range.strip();
         if (text.isEmpty()) {
             throw ProfileRefusal.invalid(document, pointer, "a version range is not empty");

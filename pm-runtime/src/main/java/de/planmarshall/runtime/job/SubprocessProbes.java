@@ -104,10 +104,8 @@ public final class SubprocessProbes implements StageWorkers {
         if (result instanceof JobRunner.StartResult.Refused(var reason)) {
             return new NeverStarted(reason);
         }
-        if (!(result instanceof JobRunner.StartResult.Started(var jobId))) {
-            return new NeverStarted();
-        }
-        return new ProbeJob(runner, store, jobId, ProbeBudget.of(candidate.kind()).duration().plus(SETTLE_MARGIN));
+        var started = (JobRunner.StartResult.Started) result;
+        return new ProbeJob(runner, store, started.jobId(), ProbeBudget.of(candidate.kind()).duration().plus(SETTLE_MARGIN));
     }
 
     /**
@@ -242,8 +240,7 @@ public final class SubprocessProbes implements StageWorkers {
         @Override
         public StageFacts facts() {
             var entry = settled.get();
-            return StageFacts.builder().exitCode(entry == null ? null : entry.exitCode())
-                    .signal(entry == null ? null : entry.signal()).build();
+            return entry == null ? StageFacts.unmeasured() : StageFacts.builder().exitCode(entry.exitCode()).build();
         }
 
         private static StageJobOutcome outcomeOf(Fate fate) {

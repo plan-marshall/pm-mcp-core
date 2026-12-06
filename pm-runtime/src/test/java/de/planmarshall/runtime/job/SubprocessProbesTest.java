@@ -120,6 +120,20 @@ class SubprocessProbesTest {
     }
 
     @Test
+    @DisplayName("a settled probe's facts carry the exit code its record measured")
+    void settledProbeCarriesItsExitCode() {
+        StageJob job = probes.start(task("version"));
+
+        job.await(StageCancellation.none());
+
+        var facts = job.facts();
+        assertAll(
+                () -> assertEquals(0, facts.measuredExitCode(), "The probe's exit code is measured"),
+                () -> assertTrue(facts.measuredEnvironmentNames().isEmpty(), "No environment was measured"),
+                () -> assertFalse(facts.settingsTimeoutMeasured(), "No settings timeout was measured"));
+    }
+
+    @Test
     @DisplayName("a missing executable starts no probe")
     void missingExecutableStartsNothing() {
         var task = new StageTask(VerificationStages.IDENTITY, ConsentKind.SCAN_HARNESSES,

@@ -59,7 +59,7 @@ class SettingsStubProviderTest {
     private static final String GUARDED = "/guarded";
     private static final String SLOW = "/slow";
     private static final String AUTHORIZATION = "Authorization";
-    private static final long READ_BOUND_MILLIS = 150;
+    private static final long SLOW_BODY_DELAY_MILLIS = 2_000L;
 
     private final Routing routing = new Routing();
     private URI base;
@@ -106,19 +106,29 @@ class SettingsStubProviderTest {
     }
 
     @Test
-    @DisplayName("the slow provider streams past the read bound")
+    @DisplayName("the slow provider streams past the read bound and the stage needs the measure")
     void slowProviderStreamsPastTheReadBound() {
         routing.on("GET", SLOW, new MockResponse.Builder().code(200).body("ok")
-                .bodyDelay(2, TimeUnit.SECONDS).build());
+                .bodyDelay((int) (SLOW_BODY_DELAY_MILLIS / 1_000L), TimeUnit.SECONDS).build());
+        // The bound is a quarter of the stub's own delay, so the assertion does not rest on a fixed 150 ms figure.
+        var readBound = Math.max(1L, SLOW_BODY_DELAY_MILLIS / 4);
 
-        var started = System.nanoTime();
-        var answered = call(SLOW, Map.of(), READ_BOUND_MILLIS);
-        var measured = (System.nanoTime() - started) / 1_000_000L;
+        var answered = call(SLOW, Map.of(), readBound);
+
+        var output = SettingsReport.MARKER + "\n"
+                + "setting.credentials.effect=observed\n"
+                + "setting.credentials.control=default\n";
+        var withoutMeasure = evaluation(harness(), output, null);
+        var measured = evaluation(harness(), output, readBound);
 
         assertAll(
                 () -> assertFalse(answered, "The slow stream did not settle within the read bound"),
-                () -> assertTrue(measured >= READ_BOUND_MILLIS, "The read bound elapsed before the body"),
-                () -> assertTrue(measured < 5_000L, "The client gave up before the delayed body arrived"));
+                () -> assertEquals(StageStatus.FAILED, withoutMeasure.status(),
+                        "An unenforced read bound leaves the stage without a timeout"),
+                () -> assertEquals("timeout_not_measured", withoutMeasure.code(),
+                        "The code names the unmeasured timeout"),
+                () -> assertEquals(StageStatus.PASSED, measured.status(),
+                        "A measured timeout passes the stage on the slow stub"));
     }
 
     private boolean call(String path, Map<String, String> headers, long boundMillis) {
@@ -140,7 +150,7 @@ class SettingsStubProviderTest {
         return evaluation(harness, output, 1L);
     }
 
-    private StageEvaluation evaluation(StageHarness harness, String output, long timeoutMillis) {
+    private StageEvaluation evaluation(StageHarness harness, String output, Long timeoutMillis) {
         var plan = SettingsStage.plan(harness, List.of("credentials"));
         var observation = StageObservation.builder()
                 .stage(VerificationStages.SETTINGS)

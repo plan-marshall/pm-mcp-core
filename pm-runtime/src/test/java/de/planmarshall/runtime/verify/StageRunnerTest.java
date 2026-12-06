@@ -232,17 +232,23 @@ class StageRunnerTest {
 
     @ParameterizedTest
     @MethodSource("malformedReports")
-    @DisplayName("a malformed report fails its stage and the run completes")
+    @DisplayName("a malformed report fails detection and events and the run completes")
     void malformedReportFailsItsStageAndTheRunCompletes(String reportLine) {
         var harness = fixtureHarness();
         var plans = StandardStages.plans(harness);
-        var workers = workers(task -> job(StageJobOutcome.SUCCEEDED,
-                VerificationStages.IDENTITY.equals(task.stage())
-                        ? HARNESS + " 2.1.0"
-                        : ProbeReport.MARKER + "\n" + reportLine + "\n",
-                measuredLaunchFacts()));
+        var workers = workers(task -> switch (task.stage()) {
+            case VerificationStages.IDENTITY -> job(StageJobOutcome.SUCCEEDED, HARNESS + " 2.1.0");
+            case VerificationStages.LAUNCH -> job(StageJobOutcome.SUCCEEDED,
+                    ProbeReport.MARKER + "\nversion=2.1.0\n", measuredLaunchFacts());
+            // A readable report with an unvalidated fact: the constructor threw on the value at the head, before
+            // StageFacts validated it.
+            case VerificationStages.DETECTION -> job(StageJobOutcome.SUCCEEDED,
+                    ProbeReport.MARKER + "\nversion=2.1.0\n", unvalidatedFacts());
+            default -> job(StageJobOutcome.SUCCEEDED, ProbeReport.MARKER + "\n" + reportLine + "\n");
+        });
         var request = StageRunRequest.builder()
-                .stages(List.of(VerificationStages.IDENTITY, VerificationStages.LAUNCH))
+                .stages(List.of(VerificationStages.IDENTITY, VerificationStages.LAUNCH,
+                        VerificationStages.DETECTION, VerificationStages.EVENTS))
                 .consent(StageConsent.all())
                 .workers(workers)
                 .tasks(StandardStages.tasks(plans))
@@ -256,11 +262,21 @@ class StageRunnerTest {
         assertAll(
                 () -> assertEquals(StageStatus.PASSED, run.statusOf(VerificationStages.IDENTITY),
                         "The run evaluates the stage before the malformed report"),
-                () -> assertEquals(StageStatus.FAILED, run.statusOf(VerificationStages.LAUNCH),
-                        "The malformed report fails the stage that reads it"),
-                () -> assertEquals(List.of(VerificationStages.IDENTITY, VerificationStages.LAUNCH), run.ranStages(),
+                () -> assertEquals(StageStatus.PASSED, run.statusOf(VerificationStages.LAUNCH),
+                        "The launch reads its own well-formed report"),
+                () -> assertEquals(StageStatus.FAILED, run.statusOf(VerificationStages.DETECTION),
+                        "The malformed report fails the detection stage that reads it"),
+                () -> assertEquals(StageStatus.FAILED, run.statusOf(VerificationStages.EVENTS),
+                        "The malformed report fails the events stage that reads it"),
+                () -> assertEquals(List.of(VerificationStages.IDENTITY, VerificationStages.LAUNCH,
+                                VerificationStages.DETECTION, VerificationStages.EVENTS), run.ranStages(),
                         "The run completes with its stages recorded"));
         EasyMock.verify(workers);
+    }
+
+    /** A facts value the old evaluator constructed from, before PLAN-V2-270 validated it in {@code StageFacts}. */
+    private static StageFacts unvalidatedFacts() {
+        return StageFacts.builder().environmentNames(Set.of("a".repeat(StageFacts.MAX_NAME + 1))).build();
     }
 
     @Test
@@ -431,6 +447,57 @@ class StageRunnerTest {
                         () -> new StageTask(VerificationStages.IDENTITY, ConsentKind.SCAN_HARNESSES, null, argv, relative,
                                 null),
                         "A relative working directory is refused"));
+    }
+
+    @Test
+    @DisplayName("a stage whose evaluator the request does not name is not run")
+    void missingEvaluatorLeavesTheStageNotRun() {
+        StageWorkers workers = EasyMock.createMock(StageWorkers.class);
+        EasyMock.replay(workers);
+        var request = StageRunRequest.builder()
+                .stages(List.of(VerificationStages.IDENTITY))
+                .consent(StageConsent.all())
+                .workers(workers)
+                .tasks(tasks(List.of(VerificationStages.IDENTITY)))
+                .evaluators(Map.of())
+                .workspaceParent(workspaceParent)
+                .cancellation(StageCancellation.none())
+                .build();
+
+        var run = StageRunner.run(request);
+
+        assertAll(
+                () -> assertEquals(StageStatus.NOT_RUN, run.statusOf(VerificationStages.IDENTITY),
+                        "A missing evaluator leaves its stage not run"),
+                () -> assertTrue(run.evaluations().isEmpty(), "A stage without its evaluator is not evaluated"));
+        EasyMock.verify(workers);
+    }
+
+    @Test
+    @DisplayName("a worker task is bound to the run's probe workspace")
+    void workerTaskIsBoundToTheWorkspace() {
+        var started = new ArrayList<StageTask>();
+        var workers = workers(task -> {
+            started.add(task);
+            return job(StageJobOutcome.SUCCEEDED, words().next());
+        });
+        var elsewhere = workspaceParent.resolve(words().next());
+        var workerTask = new StageTask(VerificationStages.IDENTITY, ConsentKind.SCAN_HARNESSES, null, List.of("probe"),
+                elsewhere, null);
+        var request = StageRunRequest.builder()
+                .stages(List.of(VerificationStages.IDENTITY))
+                .consent(StageConsent.all())
+                .workers(workers)
+                .tasks(Map.of(VerificationStages.IDENTITY, workerTask))
+                .evaluators(evaluators(List.of(VerificationStages.IDENTITY), VerificationStages.PASSED))
+                .workspaceParent(workspaceParent)
+                .cancellation(StageCancellation.none())
+                .build();
+
+        StageRunner.run(request);
+
+        assertEquals(workspaceParent.toAbsolutePath(), started.getFirst().workingDirectory().getParent(),
+                "The runner rebinds the worker to the workspace");
     }
 
     @Test
