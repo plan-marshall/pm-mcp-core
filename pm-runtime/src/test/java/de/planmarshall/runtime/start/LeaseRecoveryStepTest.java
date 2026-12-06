@@ -494,8 +494,9 @@ class LeaseRecoveryStepTest {
         @Test
         @DisplayName("cannot carry a job id that is no LLM job id; the store refuses it")
         void noJobIdIsRefusedByTheStore() {
-            var thrown = assertThrows(IllegalArgumentException.class,
-                    () -> hold(PROJECT_A, slot("model"), RecoveryStepFixtures.dead()),
+            var name = slot("model");
+            var dead = RecoveryStepFixtures.dead();
+            var thrown = assertThrows(IllegalArgumentException.class, () -> hold(PROJECT_A, name, dead),
                     "a name that is no job id must be refused");
 
             assertTrue(thrown.getMessage().contains("job_id"), "the refusal must name the job id");
@@ -535,7 +536,7 @@ class LeaseRecoveryStepTest {
 
             var outcome = step.run(PROJECT_A);
 
-            var record = log.snapshot().lines().stream()
+            var releaseRecord = log.snapshot().lines().stream()
                     .map(line -> new String(line.content(), StandardCharsets.UTF_8))
                     .filter(line -> line.contains(SLOT_RELEASED))
                     .findFirst()
@@ -544,9 +545,9 @@ class LeaseRecoveryStepTest {
                     () -> assertEquals(List.of(next.jobId().value()), slotStore.snapshot().slots().stream()
                             .map(Lease::jobId).toList(), "the live waiting worker is admitted"),
                     () -> assertEquals(List.of(), slotStore.snapshot().waiting(), "no worker waits any more"),
-                    () -> assertTrue(record.contains(job.jobId().value()),
+                    () -> assertTrue(releaseRecord.contains(job.jobId().value()),
                             "the durable record names the released job"),
-                    () -> assertTrue(record.contains(
+                    () -> assertTrue(releaseRecord.contains(
                                     EndFateEvidence.transactionId(EndFateEvidence.SLOT_KIND_MODEL, job.jobId())),
                             "the durable record carries its transaction id"),
                     () -> assertTrue(report(outcome).startsWith("model slots: 1 released, 1 admitted"),

@@ -182,7 +182,7 @@ class SleepSpanObserverTest {
 
         var first = observer.observe();
         var firstFailed = observer.lastObservationFailed();
-        var second = observer.observe();
+        observer.observe();
         var secondFailed = observer.lastObservationFailed();
 
         assertAll(

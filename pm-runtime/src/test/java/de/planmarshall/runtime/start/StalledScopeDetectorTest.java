@@ -1277,7 +1277,8 @@ class StalledScopeDetectorTest {
 
         detector.detect(View.of(project, status), first);
         var paused = View.builder().projectId(project).status(status).paused(true).build();
-        assertThrows(IllegalStateException.class, () -> detector.detect(paused, first.plusSeconds(1)),
+        var pausedAt = first.plusSeconds(1);
+        assertThrows(IllegalStateException.class, () -> detector.detect(paused, pausedAt),
                 "the down port keeps the release pending");
         var afterSecondConsumer = detector.detect(View.of(project, status), first.plusSeconds(2));
 

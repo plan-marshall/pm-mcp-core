@@ -130,7 +130,7 @@ final class EndFateEvidence {
             stored = jobs.read(jobId.get());
         } catch (StoreRefusal e) {
             return new Look.Unreadable(e.outcome().code());
-        } catch (UncheckedIOException e) {
+        } catch (UncheckedIOException _) {
             // A record that exists and cannot be read says nothing about the slot (the answer to question 3, reading B):
             // the slot or lease stays and the recovery of the project goes on.
             return new Look.Unreadable(JOB_RECORD_UNREADABLE);
