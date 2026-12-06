@@ -215,7 +215,8 @@ it never decides that the machine slept. The first reading is taken at construct
 the first read is kept only after a good constructor read: a failed constructor read leaves no baseline, and the first
 good `observe()` still answers `lastObservationFailed()` until a second good read has set the baseline. A
 `clock_gettime` that fails after the probe keeps no span of that interval, never a thrown
-error.
+error; the detector still uses the progress stamp, which needs no sleep clock, and a persistently failing clock is not
+logged per read.
 `BootTimeTicker`:: The sleep-counting clock, one foreign downcall to `clock_gettime(2)`: `CLOCK_BOOTTIME` on Linux and
 `CLOCK_MONOTONIC` on macOS, `struct timespec` as two 64-bit members. The method handle is loaded once in a static
 holder, a Lombok `@UtilityClass` whose lookup returns an `Optional`; a linker that refuses the binding is an absent

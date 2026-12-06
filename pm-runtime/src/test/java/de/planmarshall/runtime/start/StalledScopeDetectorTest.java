@@ -1294,6 +1294,32 @@ class StalledScopeDetectorTest {
                 () -> assertNull(afterSecondConsumer.hold(),
                         "the failed observation keeps its own outcome, not the second consumer's"));
     }
+
+    @Test
+    @DisplayName("a failed sleep-clock read still uses the progress stamp, which needs no sleep clock")
+    void shouldUseTheStampOnAFailedSleepClockRead() {
+        Ticker sleepTicker = createMock(Ticker.class);
+        expect(sleepTicker.read()).andThrow(new IllegalStateException("clock_gettime refused")).anyTimes();
+        replay(sleepTicker);
+        Ticker awakeTicker = createMock(Ticker.class);
+        expect(awakeTicker.read()).andAnswer(awake::get).anyTimes();
+        replay(awakeTicker);
+        var observer = new SleepSpanObserver(awakeTicker, sleepTicker, SleepSpanObserver.THRESHOLD, wall::get);
+        var stamps = new ProgressAwakeStamps();
+        stamps.progressed(project, JournalScopeType.PLAN, planId, 0L);
+        var detector = new Detector(records::add, port(), observer, stamps);
+        var idle = overThreshold();
+        var now = lastProgress.plusSeconds(idle);
+
+        var activity = detector.detect(View.of(project, plan().build()), now, Duration.ofSeconds(idle).toNanos());
+
+        assertAll(
+                () -> assertNotNull(activity.hold(), "the stamp path must hold on a failed read"),
+                () -> assertEquals(idle, activity.hold().idleSeconds(), "the idle must come from the stamp"));
+    }
+
+    @Test
+    @DisplayName("a paused scope releases its hold even when the sleep-clock read fails")
     void shouldReleaseAnIneligibleScopeOnAFailedRead() {
         Ticker sleepTicker = createMock(Ticker.class);
         expect(sleepTicker.read()).andReturn(0L);
