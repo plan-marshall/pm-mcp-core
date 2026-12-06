@@ -153,22 +153,24 @@ public final class StandardStages {
     private static StageEvaluator detection(StageHarness harness) {
         return observation -> {
             // The runtime compares the environment it composed with the child's: the names it measured the harness add
-            // are the candidate signals, and an unmeasured comparison adds none.
+            // are the candidate signals, and an unmeasured comparison adds none. A job that did not succeed, or a report
+            // the harness did not print in the asked shape, lowers the verdict beside the measure.
             var facts = observation.facts();
             return new DetectionEvaluation(Set.of(), facts.measuredEnvironmentNames(),
-                    facts.environmentMeasured() && facts.measuredEnvironmentNames().containsAll(harness.declaredSignals()));
+                    report(observation).readable() && facts.environmentMeasured()
+                            && facts.measuredEnvironmentNames().containsAll(harness.declaredSignals()));
         };
     }
 
     private static StageEvaluator events(StageHarness harness) {
         return observation -> new EventsEvaluation(harness.declaredEvents(),
-                observation.facts().measuredEventKinds());
+                report(observation).readable() ? observation.facts().measuredEventKinds() : Set.of());
     }
 
     private static StageEvaluator usage(StageHarness harness) {
         return observation -> {
             var facts = observation.facts();
-            if (!facts.usageMeasured()) {
+            if (!report(observation).readable() || !facts.usageMeasured()) {
                 return new UsageEvaluation(false, false, false);
             }
             var figures = facts.measuredUsageFigures();

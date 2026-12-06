@@ -178,8 +178,8 @@ public final class StageRunner {
      */
     private static StageTask bound(StageTask task, ProbeWorkspace workspace) {
         return task.probe() ? task
-                : new StageTask(task.stage(), task.consent(), task.probeKind(), task.argv(), workspace.root(),
-                        task.input());
+                : new StageTask(task.stage(), task.consent(), task.probeKind(), task.argv(),
+                        workspace.root().toAbsolutePath(), task.input());
     }
 
     /**

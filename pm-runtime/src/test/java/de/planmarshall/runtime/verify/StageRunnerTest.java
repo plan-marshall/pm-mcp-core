@@ -239,7 +239,8 @@ class StageRunnerTest {
         var workers = workers(task -> job(StageJobOutcome.SUCCEEDED,
                 VerificationStages.IDENTITY.equals(task.stage())
                         ? HARNESS + " 2.1.0"
-                        : ProbeReport.MARKER + "\n" + reportLine + "\n"));
+                        : ProbeReport.MARKER + "\n" + reportLine + "\n",
+                measuredLaunchFacts()));
         var request = StageRunRequest.builder()
                 .stages(List.of(VerificationStages.IDENTITY, VerificationStages.LAUNCH))
                 .consent(StageConsent.all())
@@ -260,6 +261,42 @@ class StageRunnerTest {
                 () -> assertEquals(List.of(VerificationStages.IDENTITY, VerificationStages.LAUNCH), run.ranStages(),
                         "The run completes with its stages recorded"));
         EasyMock.verify(workers);
+    }
+
+    @Test
+    @DisplayName("a well-formed report passes on the measured facts")
+    void wellFormedReportWithMeasuredFactsPasses() {
+        var harness = fixtureHarness();
+        var plans = StandardStages.plans(harness);
+        var workers = workers(task -> job(StageJobOutcome.SUCCEEDED,
+                VerificationStages.IDENTITY.equals(task.stage())
+                        ? HARNESS + " 2.1.0"
+                        : ProbeReport.MARKER + "\nversion=2.1.0\n",
+                measuredLaunchFacts()));
+        var request = StageRunRequest.builder()
+                .stages(List.of(VerificationStages.IDENTITY, VerificationStages.LAUNCH))
+                .consent(StageConsent.all())
+                .workers(workers)
+                .tasks(StandardStages.tasks(plans))
+                .evaluators(StandardStages.evaluators(plans))
+                .workspaceParent(workspaceParent)
+                .cancellation(StageCancellation.none())
+                .build();
+
+        var run = StageRunner.run(request);
+
+        assertEquals(StageStatus.PASSED, run.statusOf(VerificationStages.LAUNCH),
+                "The measured facts pass on a well-formed report");
+    }
+
+    private static StageFacts measuredLaunchFacts() {
+        return StageFacts.builder()
+                .exitCode(0L)
+                .resultParsed(true)
+                .everyLineDeclaredFormat(true)
+                .sigtermExitedInHeldWait(true)
+                .relayLeft(false)
+                .build();
     }
 
     @Test
@@ -471,6 +508,15 @@ class StageRunnerTest {
         StageJob job = EasyMock.createNiceMock(StageJob.class);
         EasyMock.expect(job.await(EasyMock.anyObject(StageCancellation.class))).andReturn(outcome);
         EasyMock.expect(job.output()).andReturn(output);
+        EasyMock.replay(job);
+        return job;
+    }
+
+    private static StageJob job(StageJobOutcome outcome, String output, StageFacts facts) {
+        StageJob job = EasyMock.createNiceMock(StageJob.class);
+        EasyMock.expect(job.await(EasyMock.anyObject(StageCancellation.class))).andReturn(outcome);
+        EasyMock.expect(job.output()).andReturn(output);
+        EasyMock.expect(job.facts()).andReturn(facts).anyTimes();
         EasyMock.replay(job);
         return job;
     }

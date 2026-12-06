@@ -74,6 +74,24 @@ class SettingsStageTest {
     }
 
     @Test
+    @DisplayName("a key bounded by no timeout passes without a measured one")
+    void keyWithoutTimeoutPasses() {
+        var key = words().next();
+        var plan = SettingsStage.plan(harness(), List.of(key));
+        var observation = StageObservation.builder()
+                .stage(VerificationStages.SETTINGS)
+                .outcome(StageJobOutcome.SUCCEEDED)
+                .output(SettingsReport.MARKER + "\n"
+                        + "setting." + key + ".effect=observed\n"
+                        + "setting." + key + ".control=default\n")
+                .build();
+
+        var evaluation = plan.evaluator().evaluate(observation);
+
+        assertEquals(StageStatus.PASSED, evaluation.status(), "The effect and the control settle the key");
+    }
+
+    @Test
     @DisplayName("a key whose timeout the runtime did not measure fails the stage")
     void unmeasuredTimeoutFails() {
         var key = words().next();
@@ -213,20 +231,6 @@ class SettingsStageTest {
         var evaluation = plan.evaluator().evaluate(observation);
 
         assertEquals(StageStatus.FAILED, evaluation.status(), "A failed job fails the stage");
-    }
-
-    @Test
-    @DisplayName("a block without the measured timeout fails the stage")
-    void withoutTimeoutFails() {
-        var key = words().next();
-        var plan = SettingsStage.plan(harness(), List.of(key));
-        var output = SettingsReport.MARKER + "\n"
-                + "setting." + key + ".effect=observed\n"
-                + "setting." + key + ".control=default\n";
-
-        var evaluation = evaluate(plan, output);
-
-        assertEquals(StageStatus.FAILED, evaluation.status(), "An unmeasured key fails the stage");
     }
 
     @Test

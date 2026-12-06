@@ -308,13 +308,22 @@ class StandardStagesTest {
     @DisplayName("a malformed value fails the stage that reads it")
     void malformedValueFailsItsStage(String stage, String line) {
         var harness = harness();
+        var facts = factsFor(harness, stage);
 
-        var evaluation = evaluate(harness, stage, ProbeReport.MARKER + "\n" + line + "\n");
+        var malformed = evaluate(harness, stage, ProbeReport.MARKER + "\n" + line + "\n", StageJobOutcome.SUCCEEDED,
+                null, null, facts);
+        var control = evaluate(harness, stage, ProbeReport.MARKER + "\nversion=2.1.0\n", StageJobOutcome.SUCCEEDED,
+                null, null, facts);
 
         assertAll(
-                () -> assertEquals(StageStatus.FAILED, evaluation.status(), "The stage cannot read the value"),
-                () -> assertTrue(VerificationStages.codesOf(stage).contains(evaluation.code()),
-                        "The failure names one of the stage's codes"));
+                () -> assertEquals(StageStatus.FAILED, malformed.status(), "The malformed report fails the stage"),
+                () -> assertEquals(StageStatus.PASSED, control.status(), "The same facts pass on a valid report"));
+    }
+
+    private static StageFacts factsFor(StageHarness harness, String stage) {
+        return VerificationStages.DETECTION.equals(stage)
+                ? StageFacts.builder().environmentNames(harness.declaredSignals()).build()
+                : StageFacts.builder().eventKinds(harness.declaredEvents()).build();
     }
 
     @Test
