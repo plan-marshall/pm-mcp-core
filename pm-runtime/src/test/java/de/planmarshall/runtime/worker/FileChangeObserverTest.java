@@ -820,8 +820,8 @@ class FileChangeObserverTest {
     }
 
     @Test
-    @DisplayName("no log line is read while the attempt has no baseline")
-    void noLineIsReadWithoutABaseline(@TempDir Path base) {
+    @DisplayName("a missing baseline leaves the log read and only the file-change signals off")
+    void aMissingBaselineLeavesTheLogRead(@TempDir Path base) {
         var path = Generators.letterStrings(1, 12).next() + ".java";
         var lines = new AtomicReference<Optional<List<String>>>(Optional.empty());
         var digests = new HashMap<String, Optional<String>>();
@@ -831,21 +831,30 @@ class FileChangeObserverTest {
         var generation = RuntimeGenerators.jobIds(JobId.Kind.LLM).next();
         var pump = pump(journal, new FileChangeObserver(status(lines, digests)));
         append(log, "{\"type\":\"tool_result\",\"size\":10,\"failed\":false}");
+        append(log, "{\"type\":\"assistant\",\"message\":{\"content\":\"ready\"}}");
 
         pump.begin(task, generation, 1, new JobLog(log));
-        var blocked = pump.pump(task, generation, 1, new JobLog(log));
-        var afterBlocked = journal.entries(task).size();
+        var withoutBaseline = pump.pump(task, generation, 1, new JobLog(log));
+        var runtimeWithoutBaseline = journal.entries(task).stream()
+                .filter(entry -> entry.source() == ActivityEntry.Source.RUNTIME).count();
+
+        lines.set(Optional.of(List.of()));
+        append(log, "{\"type\":\"tool_result\",\"size\":11,\"failed\":false}");
+        pump.pump(task, generation, 1, new JobLog(log));
         lines.set(Optional.of(List.of(" M " + path)));
         digests.put(path, Optional.of("one"));
-        var recovered = pump.pump(task, generation, 1, new JobLog(log));
+        append(log, "{\"type\":\"tool_result\",\"size\":12,\"failed\":false}");
+        var changed = pump.pump(task, generation, 1, new JobLog(log));
+        var runtimeAfter = journal.entries(task).stream()
+                .filter(entry -> entry.source() == ActivityEntry.Source.RUNTIME).count();
 
         assertAll(
-                () -> assertEquals(0, blocked, "no line is read while the baseline is absent"),
-                () -> assertEquals(0, afterBlocked, "the blocked pass appends nothing"),
-                () -> assertEquals(1, recovered, "the recovered pass reads the held batch once"),
-                () -> assertEquals(0, journal.entries(task).stream()
-                                .filter(entry -> entry.source() == ActivityEntry.Source.RUNTIME).count(),
-                        "the first good take becomes the baseline"));
+                () -> assertEquals(2, withoutBaseline, "the activity lines are read without a baseline"),
+                () -> assertEquals(0, runtimeWithoutBaseline, "the file-change signals stay off"),
+                () -> assertTrue(changed > 0, "the pass after the baseline reads its lines"),
+                () -> assertEquals(1, runtimeAfter, "the first good take becomes the baseline"),
+                () -> LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
+                        RuntimeLogMessages.WARN.OBSERVATION_WITHOUT_BASELINE.resolveIdentifierString()));
     }
 
     @Test

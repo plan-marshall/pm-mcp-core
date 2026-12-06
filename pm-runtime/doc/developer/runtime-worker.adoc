@@ -983,7 +983,9 @@ once whichever line of the batch reported it; both sides of the dedup are normal
 an absolute or `./`-prefixed harness pointer meets git's repository-relative path. That normalisation rests on the
 worker's working directory being the repository root, which the launch sets; a launch that ran a worker in a
 subdirectory would have to relativise both sides against the repository root instead. A take that fails does not disable
-the attempt: the next take that succeeds becomes the baseline. A retry after a write threw returns only the paths whose
+the attempt: the log is read regardless, a missing baseline switches off only the file-change signals and is named once
+per attempt (`PM_RUNTIME-161`), and the next take that succeeds becomes the baseline. A retry after a write threw
+returns only the paths whose
 entries are not yet in the journal. An ignored path never reaches the observer because `git status` lists none; a
 `zero_tool` worker or a directory without a git work tree has no observation; the closed (tail) pass records the harness
 lines of the tail and takes no observation after the lease ended.

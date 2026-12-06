@@ -35,8 +35,9 @@ import de.planmarshall.core.role.RoleClass;
  * <p>
  * The comparison is pure over {@link WorkTreeStatus}, so the dedup, the ignored-path property and the no-observation
  * cases are tested without a repository. Ignored paths never reach the observer because the real status reads
- * {@code git status}, which lists no ignored path. Nothing is retried and no timer polls: an observation happens only
- * at the two points the specification names.
+ * {@code git status}, which lists no ignored path. The take itself is not retried on a timer, and no timer polls: an
+ * observation happens only at the two points the specification names, and a failed take is retried by the caller's next
+ * take (or by the pass's retry of the attempt's begin), never by the observer.
  * <p>
  * The attempt's start is the caller's call for it: the assembly begins the observation when it hands the task to the
  * worker ({@link WorkerActivityPump#begin}), so a write the worker makes before its first output line is compared

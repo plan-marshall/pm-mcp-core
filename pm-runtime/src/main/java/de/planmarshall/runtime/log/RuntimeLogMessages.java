@@ -1377,6 +1377,21 @@ public final class RuntimeLogMessages {
                 .identifier(160)
                 .template("The file-change observation is unavailable for '%s', no observation was taken: %s")
                 .build();
+
+        /**
+         * Logged once per attempt when the file-change observation has no baseline and the pump therefore reads the log
+         * without the runtime's own {@code file_changed} entries: the activity entries, the model decision and the
+         * {@code repeating}, {@code no_progress} and {@code edit_churn} signals keep being evaluated, so a persistently
+         * failing take no longer blinds the supervision of the attempt; only the file-change signals are off until a
+         * take succeeds. Names the task.
+         * <p>
+         * The component is {@code WorkerActivityPump}.
+         */
+        public static final LogRecord OBSERVATION_WITHOUT_BASELINE = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(161)
+                .template("The file-change observation has no baseline for '%s'; the log is read and its file-change signals are off")
+                .build();
     }
 
     /** ERROR level messages. */
