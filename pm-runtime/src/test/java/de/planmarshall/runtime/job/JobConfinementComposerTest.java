@@ -349,27 +349,46 @@ class JobConfinementComposerTest {
         }
 
         @Test
-        @DisplayName("a writer keeps a write_paths entry inside the project root")
-        void writerKeepsInsideRootEntry() {
+        @DisplayName("a writer drops a write_paths entry inside the project root outside its worktree and temp")
+        void writerDropsInsideRootEntry() {
             var job = new JobId(jobIds(JobId.Kind.LLM).next());
-            var inside = project.resolve(words().next());
+            var inside = project.resolve("outside-" + words().next());
 
             var confinement = composer().forJob(enrolmentWith(inside), job, List.of(), RoleClass.WRITER,
                     planWorktree(), false);
 
             assertAll(
-                    () -> assertTrue(confinement.writePaths().contains(inside),
-                            "the inside-root write path is writable"),
+                    () -> assertFalse(confinement.writePaths().contains(inside),
+                            "an inside-root entry outside the worktree is dropped"),
                     () -> assertTrue(confinement.writePaths().contains(cache),
                             "the outside-root write path is writable"));
         }
 
         @Test
-        @DisplayName("a writer drops a write_paths entry that contains the project root and keeps the others")
+        @DisplayName("a writer keeps a write_paths entry inside its plan worktree or the project temp")
+        void writerKeepsInsideRootEntryUnderWorktreeOrTemp() {
+            var job = new JobId(jobIds(JobId.Kind.LLM).next());
+            var worktree = planWorktree();
+            var inWorktree = worktree.resolve(words().next());
+            var inTemp = project.resolve(PROJECT_TEMP).resolve(words().next());
+            var enrolment = ConfinementFixture.enrolment(project, null,
+                    List.of(cache.toString(), inWorktree.toString(), inTemp.toString()), Map.of(), List.of());
+
+            var confinement = composer().forJob(enrolment, job, List.of(), RoleClass.WRITER, worktree, false);
+
+            assertAll(
+                    () -> assertTrue(confinement.writePaths().contains(inWorktree),
+                            "an entry inside the worktree is kept"),
+                    () -> assertTrue(confinement.writePaths().contains(inTemp),
+                            "an entry inside the project temp is kept"));
+        }
+
+        @Test
+        @DisplayName("a writer drops a write_paths entry that contains the project root and the one inside it")
         void writerDropsEntryContainingRoot() throws Exception {
             var job = new JobId(jobIds(JobId.Kind.LLM).next());
             var nestedRoot = Files.createDirectories(project.resolve(words().next()));
-            var inside = nestedRoot.resolve(words().next());
+            var inside = nestedRoot.resolve("outside-" + words().next());
             var enrolment = ConfinementFixture.enrolment(nestedRoot, null,
                     List.of(cache.toString(), project.toString(), inside.toString()), Map.of(), List.of());
 
@@ -379,8 +398,8 @@ class JobConfinementComposerTest {
             assertAll(
                     () -> assertFalse(confinement.writePaths().contains(project),
                             "the entry containing the root is dropped"),
-                    () -> assertTrue(confinement.writePaths().contains(inside),
-                            "the inside-root entry is kept"),
+                    () -> assertFalse(confinement.writePaths().contains(inside),
+                            "the inside-root entry outside the worktree is dropped"),
                     () -> assertTrue(confinement.writePaths().contains(cache),
                             "the outside-root entry is kept"));
         }
@@ -860,8 +879,86 @@ class JobConfinementComposerTest {
                             "the gradle cache is no read path of a worker"),
                     () -> assertFalse(workerConfinement.readPaths().contains(home),
                             "the home is no read path of a worker"),
+                    () -> assertFalse(workerConfinement.writePaths().contains(gradle),
+                            "the gradle cache is no write path of a worker"),
                     () -> assertTrue(buildConfinement.writePaths().contains(gradle),
                             "a build job writes the enrolled toolchain cache"),
+                    () -> LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
+                            RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED.resolveIdentifierString()));
+        }
+
+        @Test
+        @DisplayName("a worker's write set leaves out a directory that contains a credential file")
+        void workerWriteSetRefusesAContainingDirectory() {
+            var home = absolute();
+            var containing = home.resolve(".gradle");
+            var ordinary = absolute();
+
+            assertAll("a containing directory is refused and the controls stay",
+                    () -> assertFalse(workerWriteSet(home, containing).writePaths().contains(containing),
+                            "a directory that contains a credential file is refused"),
+                    () -> assertTrue(workerWriteSet(home, ordinary).writePaths().contains(ordinary),
+                            "an ordinary cache stays writable"),
+                    () -> assertTrue(buildWriteSet(containing).writePaths().contains(containing),
+                            "a build job keeps the toolchain cache"));
+        }
+
+        @Test
+        @DisplayName("a worker's write set leaves out a credential file itself")
+        void workerWriteSetRefusesTheCredentialFile() {
+            var home = absolute();
+            var itself = home.resolve(".m2/settings.xml");
+            var ordinary = absolute();
+
+            assertAll("a credential file itself is refused",
+                    () -> assertFalse(workerWriteSet(home, itself).writePaths().contains(itself),
+                            "a credential file itself is refused"),
+                    () -> assertTrue(workerWriteSet(home, ordinary).writePaths().contains(ordinary),
+                            "an ordinary cache stays writable"));
+        }
+
+        @Test
+        @DisplayName("a worker's write set leaves out a path inside a credential directory")
+        void workerWriteSetRefusesAPathInsideACredentialDirectory() {
+            var home = absolute();
+            var inside = home.resolve(".aws/config");
+            var ordinary = absolute();
+
+            assertAll("a path inside a credential directory is refused",
+                    () -> assertFalse(workerWriteSet(home, inside).writePaths().contains(inside),
+                            "a path inside a credential directory is refused"),
+                    () -> assertTrue(workerWriteSet(home, ordinary).writePaths().contains(ordinary),
+                            "an ordinary cache stays writable"));
+        }
+
+        private JobConfinement workerWriteSet(Path home, Path entry) {
+            var worker = new JobId(jobIds(JobId.Kind.LLM).next());
+            var enrolment = ConfinementFixture.enrolment(project, null, List.of(entry.toString()), Map.of(),
+                    List.of());
+            return workerComposer().forJob(enrolment, worker, WorkerReadSet.builder().home(home).build(), List.of(),
+                    RoleClass.WRITER, planWorktree(), false);
+        }
+
+        private JobConfinement buildWriteSet(Path entry) {
+            var build = new JobId(jobIds(JobId.Kind.BUILD).next());
+            var enrolment = ConfinementFixture.enrolment(project, null, List.of(entry.toString()), Map.of(),
+                    List.of());
+            return composer().forJob(enrolment, build, List.of(), null, null, false);
+        }
+
+        @Test
+        @DisplayName("a project root that is the home is no read grant of a worker")
+        void projectRootThatIsHomeIsNoReadGrant() {
+            var job = new JobId(jobIds(JobId.Kind.LLM).next());
+            var home = absolute();
+            var enrolment = ConfinementFixture.enrolment(home, null, List.of(), Map.of(), List.of());
+
+            var confinement = workerComposer().forJob(enrolment, job, WorkerReadSet.builder().home(home).build(),
+                    List.of(), RoleClass.WRITER, null, false);
+
+            assertAll("the home is no read grant of a worker",
+                    () -> assertFalse(confinement.readPaths().contains(home),
+                            "a project root that is the home is refused"),
                     () -> LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
                             RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED.resolveIdentifierString()));
         }
@@ -954,6 +1051,64 @@ class JobConfinementComposerTest {
                     enrolment(null, Map.of("SSH_AUTH_SOCK", bus.toString())), job, List.of(), null, null, false);
 
             assertFalse(confinement.socketPaths().contains(bus), "the session bus is never on a socket list");
+        }
+
+        @Test
+        @DisplayName("a captured SSH_AUTH_SOCK that is a directory is on no socket list")
+        void sshSocketDirectoryIsNotListed() throws Exception {
+            var job = new JobId(jobIds(JobId.Kind.GIT).next());
+            var directory = Files.createDirectories(project.resolve(words().next()));
+
+            var confinement = composer().forJob(
+                    enrolment(null, Map.of("SSH_AUTH_SOCK", directory.toString())), job, List.of(), null, null,
+                    false);
+
+            assertFalse(confinement.socketPaths().contains(directory),
+                    "a directory grants every socket below it and is refused");
+        }
+
+        @Test
+        @DisplayName("a captured SSH_AUTH_SOCK that names the engine socket is on no socket list")
+        void sshSocketAtTheEngineIsNotListed() {
+            var job = new JobId(jobIds(JobId.Kind.GIT).next());
+            var engine = Path.of("/var/run/docker.sock");
+
+            var confinement = composer().forJob(
+                    enrolment(null, Map.of("SSH_AUTH_SOCK", engine.toString())), job, List.of(), null, null, false);
+
+            assertFalse(confinement.socketPaths().contains(engine),
+                    "the container engine socket is no agent socket");
+        }
+
+        @Test
+        @DisplayName("a captured SSH_AUTH_SOCK that is a socket file is listed")
+        void sshSocketFileIsListed() throws Exception {
+            var job = new JobId(jobIds(JobId.Kind.GIT).next());
+            var agent = Files.createFile(project.resolve(words().next() + ".sock"));
+
+            var confinement = composer().forJob(
+                    enrolment(null, Map.of("SSH_AUTH_SOCK", agent.toString())), job, List.of(), null, null, false);
+
+            assertTrue(confinement.socketPaths().contains(agent), "the received SSH agent socket is listed");
+        }
+
+        @Test
+        @DisplayName("a DOCKER_HOST that is a directory or names the session bus is on no socket list")
+        void dockerHostDirectoryOrBusIsNotListed() throws Exception {
+            var job = new JobId(jobIds(JobId.Kind.BUILD).next());
+            var directory = Files.createDirectories(project.resolve(words().next()));
+            var busDirectory = bus.getParent();
+
+            var directoryHost = composer().forJob(enrolment(ContainerEngine.DOCKER,
+                    Map.of("DOCKER_HOST", "unix://" + directory)), job, List.of(), null, null, false);
+            var busHost = composer().forJob(enrolment(ContainerEngine.DOCKER,
+                    Map.of("DOCKER_HOST", "unix://" + busDirectory)), job, List.of(), null, null, false);
+
+            assertAll("a captured DOCKER_HOST is no socket of the job",
+                    () -> assertFalse(directoryHost.socketPaths().contains(directory),
+                            "a DOCKER_HOST that is a directory is refused"),
+                    () -> assertFalse(busHost.socketPaths().contains(busDirectory),
+                            "a DOCKER_HOST naming the session bus is refused"));
         }
 
         @Test

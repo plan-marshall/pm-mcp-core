@@ -253,17 +253,76 @@ class ReasonConditionTest {
         }
 
         @Test
-        @DisplayName("runs the primitive again once the condition was cleared")
-        void clearedConditionRunsAgain() {
-            fixtures.check.then(CheckOutcome.FAILED, CheckReason.OUTSIDE_FOOTPRINT, Map.of(factName(), factValue()));
+        @DisplayName("raises the precondition_unmet condition a reason maps to it")
+        void raisesPreconditionUnmet() {
+            fixtures.check.then(CheckOutcome.FAILED, CheckReason.PRECONDITION_UNMET, Map.of(factName(), factValue()));
             var engine = fixtures.engine(ReasonFixtures.autoUnit());
-            var raised = engine.advance(at(CHECK_STATE)).status();
 
-            var next = engine.advance(raised.toBuilder().pendingCondition(null).build());
+            var raised = assertInstanceOf(EngineStep.ConditionRaised.class, engine.advance(at(CHECK_STATE)),
+                    "the reason raises a condition");
 
             assertAll(
+                    () -> assertEquals("precondition_unmet", raised.kind(), "the condition is the mapped kind"),
+                    () -> assertEquals("precondition_unmet", factsOf(raised.facts()).get("reason"),
+                            "the facts name the mapped reason"));
+        }
+
+        @Test
+        @DisplayName("runs the primitive again once the condition was cleared")
+        void clearedConditionRunsAgain() throws Exception {
+            fixtures.check.then(CheckOutcome.FAILED, CheckReason.OUTSIDE_FOOTPRINT, Map.of(factName(), factValue()));
+            var engine = fixtures.engine(ReasonFixtures.autoUnit());
+            var scope = JournalScope.plan(base, "pm-mcp-core", PLAN_ID);
+            Files.createDirectories(scope.journalFile().getParent());
+            var history = new PlanHistory(scope);
+            var store = new WorkflowStatusStore(scope);
+
+            WorkflowStatus raised;
+            try (var lock = EngineFixtures.holdingEverything()) {
+                var transaction = ScopeTransaction.open(lock, scope, event -> {
+                    // no audit record is owed
+                }, Clock.fixed(T0, ZoneOffset.UTC));
+                raised = engine.advance(at(CHECK_STATE), store, transaction, history).status();
+                transaction.commit();
+            }
+            EngineStep next;
+            try (var lock = EngineFixtures.holdingEverything()) {
+                var transaction = ScopeTransaction.open(lock, scope, event -> {
+                    // no audit record is owed
+                }, Clock.fixed(T0, ZoneOffset.UTC));
+                next = engine.advance(raised.toBuilder().pendingCondition(null).build(), store, transaction, history);
+                transaction.commit();
+            }
+
+            var events = history.read().records().stream().map(PlanHistoryLine::event).toList();
+            assertAll(
                     () -> assertEquals(2, fixtures.check.calls(), "the primitive runs again after the clear"),
-                    () -> assertEquals("completed", next.status().state(), "the reasonless succeeded routes"));
+                    () -> assertEquals("completed", next.status().state(), "the reasonless succeeded routes"),
+                    () -> assertEquals(List.of(PlanHistoryLine.Event.ENTERED, PlanHistoryLine.Event.ENTERED,
+                                    PlanHistoryLine.Event.LEFT, PlanHistoryLine.Event.ENTERED), events,
+                            "the cleared state is entered a second time before it is left"));
+        }
+    }
+
+    @Nested
+    @DisplayName("A reason whose mapped condition is invalid at run time")
+    class InvalidConditionKind {
+
+        @Test
+        @DisplayName("is refused as an illegal argument naming the kind, before the condition is set")
+        void refusesAnInvalidConditionKind() {
+            var engine = fixtures.engine(ReasonFixtures.autoUnit());
+            ReasonFixtures.switchConditionKind("config_drift");
+            fixtures.check.then(CheckOutcome.FAILED, CheckReason.SWITCHED_CONDITION, Map.of(factName(), factValue()));
+            var before = at(CHECK_STATE);
+
+            var thrown = assertThrows(IllegalArgumentException.class, () -> engine.advance(before),
+                    "a condition kind no primitive can originate is refused");
+
+            assertAll(
+                    () -> assertTrue(thrown.getMessage().contains("config_drift"), "the refusal names the kind"),
+                    () -> assertTrue(thrown.getMessage().contains("no kind a primitive can originate"),
+                            "the refusal says the kind is no mappable one"));
         }
     }
 
@@ -325,6 +384,79 @@ class ReasonConditionTest {
                     () -> assertEquals(ANSWER_STATE, raised.status().state(), "the scope stays at the link"),
                     () -> assertFalse(raised.status().slots().containsKey(SLOT_KEY), "the fills slot stays unwritten"),
                     () -> assertEquals(atLink.slots(), raised.status().slots(), "the slots are those before the act"));
+        }
+
+        @Test
+        @DisplayName("a cleared composite job state rests and enters no state again")
+        void compositeJobRestsAfterTheClear() throws Exception {
+            var engine = fixtures.engine(ReasonFixtures.compositeUnit());
+            var resting = engine.advance(at(WAIT_STATE)).status();
+            fixtures.waiting.then(CheckOutcome.FAILED, CheckReason.OUTSIDE_FOOTPRINT,
+                    Map.of(factName(), factValue()));
+            var raised = engine.advance(resting, new EngineEvent.TimeElapsed(T0.plusSeconds(
+                    Generators.integers(1, 120).next()))).status();
+            var scope = JournalScope.plan(base, "pm-mcp-core", PLAN_ID);
+            Files.createDirectories(scope.journalFile().getParent());
+            var history = new PlanHistory(scope);
+            var store = new WorkflowStatusStore(scope);
+
+            EngineStep afterClear;
+            try (var lock = EngineFixtures.holdingEverything()) {
+                var transaction = ScopeTransaction.open(lock, scope, event -> {
+                    // no audit record is owed
+                }, Clock.fixed(T0, ZoneOffset.UTC));
+                var cleared = raised.toBuilder().pendingCondition(null).updatedAt(T0.minusSeconds(60)).build();
+                store.write(transaction, cleared);
+                afterClear = engine.advance(cleared, store, transaction, history);
+                transaction.commit();
+            }
+
+            assertAll(
+                    () -> assertTrue(raised.condition().isPresent(), "the primitive raised a condition first"),
+                    () -> assertInstanceOf(EngineStep.Resting.class, afterClear, "the cleared composite job rests"),
+                    () -> assertEquals(WAIT_STATE, afterClear.status().state(),
+                            "the scope stays at the composite job"),
+                    () -> assertEquals(1, fixtures.waiting.calls(),
+                            "the plain advance runs no primitive again"),
+                    () -> assertTrue(history.read().records().isEmpty(),
+                            "the plain advance enters no state again"));
+        }
+
+        @Test
+        @DisplayName("a cleared operator link rests with the fills slot still unwritten")
+        void operatorLinkRestsAfterTheClear() throws Exception {
+            var note = "fix(engine): " + Generators.letterStrings(1, 40).next();
+            fixtures.answer.then(CheckOutcome.FAILED, CheckReason.OUTSIDE_FOOTPRINT, Map.of(factName(), factValue()));
+            var engine = fixtures.engine(ReasonFixtures.operatorUnit());
+            var atLink = engine.start(JournalScopeType.PLAN, PLAN_ID).status();
+            var raised = engine.advance(atLink, new EngineEvent.OperatorAct(ANSWER_STATE, ANSWER_LINK,
+                    Map.of("note", note))).status();
+            var scope = JournalScope.plan(base, "pm-mcp-core", PLAN_ID);
+            Files.createDirectories(scope.journalFile().getParent());
+            var history = new PlanHistory(scope);
+            var store = new WorkflowStatusStore(scope);
+
+            EngineStep afterClear;
+            try (var lock = EngineFixtures.holdingEverything()) {
+                var transaction = ScopeTransaction.open(lock, scope, event -> {
+                    // no audit record is owed
+                }, Clock.fixed(T0, ZoneOffset.UTC));
+                var cleared = raised.toBuilder().pendingCondition(null).updatedAt(T0.minusSeconds(60)).build();
+                store.write(transaction, cleared);
+                afterClear = engine.advance(cleared, store, transaction, history);
+                transaction.commit();
+            }
+
+            assertAll(
+                    () -> assertTrue(raised.condition().isPresent(), "the primitive raised a condition first"),
+                    () -> assertInstanceOf(EngineStep.Resting.class, afterClear, "the cleared link state rests"),
+                    () -> assertEquals(ANSWER_STATE, afterClear.status().state(), "the scope stays at the link"),
+                    () -> assertFalse(afterClear.status().slots().containsKey(SLOT_KEY),
+                            "the fills slot stays unwritten"),
+                    () -> assertEquals(atLink.slots(), afterClear.status().slots(),
+                            "the slots are those before the act"),
+                    () -> assertTrue(history.read().records().isEmpty(),
+                            "the plain advance enters no state again"));
         }
     }
 
@@ -514,8 +646,8 @@ class ReasonConditionTest {
                     () -> assertTrue(fault.getMessage().contains("'reason.switch'"), "the fault names the primitive"),
                     () -> assertTrue(fault.getMessage().contains("'" + SWITCH_STATE + "'"),
                             "the fault names the state"),
-                    () -> assertTrue(fault.getMessage().contains("the reason 'none'"),
-                            "the fault names the absent reason"));
+                    () -> assertTrue(fault.getMessage().contains("with no reason"),
+                            "the fault says no reason was returned"));
         }
     }
 }

@@ -216,8 +216,10 @@ public final class WorkflowEngine {
      * @param clock       the clock of {@code updated_at}, {@code pushed_at}, {@code raised_at} and a job's start
      * @param progress    the in-memory awake-clock stamp of a scope's progress, read by the stall detector; {@code null}
      *                    when the runtime records none
-     * @param project     the project the engine writes for; {@code null} when the assembly names none, which keys the
-     *                    stamp under the empty project and leaves it unmatched
+     * @param project     the project the engine writes for; a wired {@code progress} requires a supplier that returns a
+     *                    non-null, non-empty project id, and a {@code null} or empty id is refused at the stamp.
+     *                    {@link de.planmarshall.core.service.ProgressAwakeClock#NONE} never reads the supplier, so an
+     *                    engine that records no stamp runs without one
      * @param composition composes and records the plan instance versions; {@code null} for a scope that composes none
      * @param units       reads the units of the version in force; {@code null} runs the verified unit the engine was
      *                    built with
@@ -383,7 +385,7 @@ public final class WorkflowEngine {
                 .updatedAt(now)
                 .retained(Map.of())
                 .build();
-        progress.progressed(projectId(), scopeType, scopeId, System.nanoTime());
+        stamp(scopeType, scopeId);
         return status;
     }
 
@@ -432,10 +434,13 @@ public final class WorkflowEngine {
             throw new IllegalArgumentException("the %s scope composes no plan instance"
                     .formatted(status.scopeType().wireName()));
         }
+        var projectId = progress != ProgressAwakeClock.NONE ? projectId() : null;
         var run = new Run(status, history, transaction, null);
         var result = run.composeOperator(event);
         var composed = run.flush();
-        progress.progressed(projectId(), composed.scopeType(), composed.scopeId(), System.nanoTime());
+        if (projectId != null) {
+            stamp(projectId, composed.scopeType(), composed.scopeId());
+        }
         store.write(transaction, composed);
         return new OperatorComposition(composed, result);
     }
@@ -462,10 +467,12 @@ public final class WorkflowEngine {
     /**
      * Advances a scope from its current state. A scope that ended, that carries a condition, or that rests in a parked
      * state or a link or question state is returned unchanged; a job, composite job or task state the store binds
-     * nothing to is parked now; from any other state the engine chains until the scope rests or ends.
+     * nothing to is parked now; from any other state the engine chains until the scope rests or ends. A primitive whose
+     * result carries a reason that maps to a condition raises that condition instead of taking its transition, so any
+     * state that runs a primitive can end the advance in {@link EngineStep.ConditionRaised}.
      *
      * @param status the status of the scope as the store holds it
-     * @return the step the advance ends in
+     * @return the step the advance ends in, the condition a reason raised included
      * @throws InternalFaultException if the status names a state or sub-workflow the verified units do not hold, a
      *                                primitive returns an outcome its state does not route, or the chain does not end
      */
@@ -500,7 +507,8 @@ public final class WorkflowEngine {
      * @param status the status of the scope as the store holds it
      * @param event  the event
      * @return the step the advance ends in; the raised condition {@code precondition_unmet} when the question record
-     *         of a resolution cannot be read; the status unchanged when the scope carries a condition
+     *         of a resolution cannot be read; the condition a resolved primitive's reason maps to instead of its
+     *         transition; the status unchanged when the scope carries a condition
      * @throws IllegalArgumentException if the event is not the one the current state waits for, or the question record
      *                                  is still open or resolved with another outcome; the status stays as it is
      * @throws InternalFaultException   see {@link #advance(WorkflowStatus)}
@@ -710,9 +718,27 @@ public final class WorkflowEngine {
     /**
      * @return the project the engine writes for; a port that names no project is refused, so a stamp is never keyed
      *         under a value the detector cannot match
+     * @throws NullPointerException     if the port answers {@code null}
+     * @throws IllegalArgumentException if the port answers the empty string, which no detector matches
      */
     private String projectId() {
-        return Objects.requireNonNull(project.get(), "project");
+        var id = Objects.requireNonNull(project.get(), "project");
+        if (id.isEmpty()) {
+            throw new IllegalArgumentException("the project port names no project");
+        }
+        return id;
+    }
+
+    /** Records the awake-clock stamp of a progress at the scope; a runtime that wires no clock records nothing. */
+    private void stamp(JournalScopeType scopeType, @Nullable String scopeId) {
+        if (progress != ProgressAwakeClock.NONE) {
+            stamp(projectId(), scopeType, scopeId);
+        }
+    }
+
+    /** Records the awake-clock stamp of a progress at the scope under the project already validated. */
+    private void stamp(String projectId, JournalScopeType scopeType, @Nullable String scopeId) {
+        progress.progressed(projectId, scopeType, scopeId, System.nanoTime());
     }
 
     private EngineStep persisted(WorkflowStatus before, EngineStep step, WorkflowStatusStore store,
@@ -720,8 +746,7 @@ public final class WorkflowEngine {
         Objects.requireNonNull(store, "store");
         Objects.requireNonNull(transaction, "transaction");
         if (step.status() != before) {
-            progress.progressed(projectId(), step.status().scopeType(), step.status().scopeId(),
-                    System.nanoTime());
+            stamp(step.status().scopeType(), step.status().scopeId());
             store.write(transaction, step.status());
         }
         return step;
@@ -1703,11 +1728,16 @@ public final class WorkflowEngine {
             var declaredType = result.outcome().reasonType().orElse(null);
             var declared = reason == null ? declaredType == null : declaredType != null && declaredType.isInstance(reason);
             if (!declared) {
+                if (reason == null) {
+                    throw fault(Reason.UNDECLARED_OUTCOME,
+                            "the primitive '%s' of the state '%s' returned the outcome '%s' with no reason, although "
+                                    + "the outcome declares one",
+                            primitive.id(), node.id(), result.outcome().wireName());
+                }
                 throw fault(Reason.UNDECLARED_OUTCOME,
                         "the primitive '%s' of the state '%s' returned the outcome '%s' with the reason '%s', which the "
                                 + "outcome does not declare",
-                        primitive.id(), node.id(), result.outcome().wireName(),
-                        reason == null ? "none" : reason.wireName());
+                        primitive.id(), node.id(), result.outcome().wireName(), reason.wireName());
             }
         }
 

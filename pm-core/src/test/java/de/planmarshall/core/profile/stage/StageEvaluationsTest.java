@@ -650,6 +650,109 @@ class StageEvaluationsTest {
         }
     }
 
+    @Nested
+    @DisplayName("the stage identity")
+    class Identity {
+
+        @Test
+        @DisplayName("the required version printed passes the stage")
+        void matchedVersionPasses() {
+            var evaluation = new IdentityEvaluation("2.1.0", "2.1.0");
+
+            assertAll(
+                    () -> assertEquals(StageStatus.PASSED, evaluation.status(), "the printed version matches"),
+                    () -> assertEquals("version_probe_matched", evaluation.code(), "the code names the match"));
+        }
+
+        @Test
+        @DisplayName("a version inside the required range passes the stage")
+        void versionInsideTheRangePasses() {
+            var evaluation = new IdentityEvaluation(">=2.0.0 <3.0.0", "2.1.3");
+
+            assertEquals(StageStatus.PASSED, evaluation.status(), "a version inside the range passes");
+        }
+
+        @Test
+        @DisplayName("another version and no version fail the stage")
+        void mismatchFails() {
+            var other = new IdentityEvaluation("2.1.0", "0.0.1");
+            var absent = new IdentityEvaluation("2.1.0", null);
+
+            assertAll(
+                    () -> assertEquals(StageStatus.FAILED, other.status(), "another version is a mismatch"),
+                    () -> assertEquals("version_probe_mismatched", other.code(), "the code names the mismatch"),
+                    () -> assertEquals(StageStatus.FAILED, absent.status(), "no version is a mismatch"));
+        }
+    }
+
+    @Nested
+    @DisplayName("the stage events")
+    class Events {
+
+        @Test
+        @DisplayName("every declared kind reported passes the stage")
+        void everyKindReportedPasses() {
+            var evaluation = new EventsEvaluation(Set.of("text", "tool_call"), Set.of("text", "tool_call", "turn"));
+
+            assertAll(
+                    () -> assertEquals(StageStatus.PASSED, evaluation.status(), "every declared kind is reported"),
+                    () -> assertEquals("activity_reported", evaluation.code(), "the code names the report"));
+        }
+
+        @Test
+        @DisplayName("a declared kind the output did not report fails")
+        void missingKindFails() {
+            var evaluation = new EventsEvaluation(Set.of("text", "tool_call"), Set.of("text"));
+
+            assertAll(
+                    () -> assertEquals(StageStatus.FAILED, evaluation.status(), "a declared kind is missing"),
+                    () -> assertEquals("activity_missing", evaluation.code(), "the code names the gap"));
+        }
+
+        @Test
+        @DisplayName("a kind outside the closed vocabulary is refused")
+        void unknownKindIsRefused() {
+            assertThrows(IllegalArgumentException.class,
+                    () -> new EventsEvaluation(Set.of(KEY), Set.of()),
+                    "an unknown activity kind is refused");
+        }
+    }
+
+    @Nested
+    @DisplayName("the stage usage")
+    class Usage {
+
+        @Test
+        @DisplayName("every figure measured and agreeing passes the stage")
+        void measuredFiguresPass() {
+            var evaluation = new UsageEvaluation(true, true, true);
+
+            assertAll(
+                    () -> assertEquals(StageStatus.PASSED, evaluation.status(), "the measured figures agree"),
+                    () -> assertEquals("usage_reported", evaluation.code(), "the code names the report"));
+        }
+
+        @Test
+        @DisplayName("a differing figure fails the stage")
+        void differingFigureFails() {
+            var evaluation = new UsageEvaluation(true, false, true);
+
+            assertAll(
+                    () -> assertEquals(StageStatus.FAILED, evaluation.status(), "a figure does not agree"),
+                    () -> assertEquals("usage_differs", evaluation.code(), "the code names the difference"));
+        }
+
+        @Test
+        @DisplayName("an unresolved pointer fails the stage")
+        void unresolvedPointerFails() {
+            var evaluation = new UsageEvaluation(true, true, false);
+
+            assertAll(
+                    () -> assertEquals(StageStatus.FAILED, evaluation.status(), "the pointer did not resolve"),
+                    () -> assertEquals("pointer_unresolved", evaluation.code(), "the code names the pointer"));
+        }
+    }
+
     @Test
     @DisplayName("every evaluator names a stage and a code of that stage")
     void everyEvaluationNamesItsOwnStageAndCode() {
@@ -657,6 +760,12 @@ class StageEvaluationsTest {
                 (StageEvaluation) new DetectionEvaluation(Set.of(HOME), Set.of(HOME, ADDED), true),
                 new DetectionEvaluation(Set.of(HOME), Set.of(HOME, ADDED), false),
                 new DetectionEvaluation(Set.of(HOME), Set.of(HOME), false),
+                new IdentityEvaluation("2.1.0", "2.1.0"),
+                new IdentityEvaluation("2.1.0", null),
+                new EventsEvaluation(Set.of("text"), Set.of("text")),
+                new EventsEvaluation(Set.of("text"), Set.of()),
+                new UsageEvaluation(true, true, true),
+                new UsageEvaluation(false, true, false),
                 LaunchEvaluation.builder().resultParses(true).everyLineDeclaredFormat(true).exitCode(0)
                         .exitsOnSigterm(true).build(),
                 new SettingsEvaluation(KEY, true, true),

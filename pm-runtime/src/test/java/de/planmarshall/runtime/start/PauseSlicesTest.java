@@ -48,7 +48,9 @@ class PauseSlicesTest {
     private static final String CI = "ci";
 
     private static SleepSpan span(long fromSeconds, long toSeconds) {
-        return new SleepSpan(START.plusSeconds(fromSeconds), Duration.ofSeconds(toSeconds - fromSeconds));
+        var start = START.plusSeconds(fromSeconds);
+        var duration = Duration.ofSeconds(toSeconds - fromSeconds);
+        return new SleepSpan(start, duration, start.plus(duration));
     }
 
     private static long sum(List<WaitSlice> slices) {
@@ -205,7 +207,8 @@ class PauseSlicesTest {
     @Test
     @DisplayName("sub-millisecond members truncate to the millisecond")
     void truncatesSubMillisecondMembers() {
-        var span = new SleepSpan(START.plusSeconds(20).plusNanos(500_000), Duration.ofSeconds(30));
+        var spanStart = START.plusSeconds(20).plusNanos(500_000);
+        var span = new SleepSpan(spanStart, Duration.ofSeconds(30), spanStart.plusSeconds(30));
 
         var slices = PauseSlices.derive(START, START.plusSeconds(100), CI, false, List.of(span));
 

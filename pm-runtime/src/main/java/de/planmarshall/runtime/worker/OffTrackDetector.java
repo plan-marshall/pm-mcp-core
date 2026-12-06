@@ -196,6 +196,22 @@ public final class OffTrackDetector {
     }
 
     /**
+     * Whether two build rows name one working-tree digest. A digest the ledger records as {@code unavailable} never
+     * equals another — not a real digest and not another unavailable one — because it is no digest, only the record
+     * that a git invocation failed ({@link ChangeLedgerRecord}).
+     *
+     * @param first  one row's digest
+     * @param second the other row's digest
+     * @return whether the two digests are the same measured digest
+     */
+    static boolean sameDigest(String first, String second) {
+        if (!ChangeLedgerRecord.isMeasuredDigest(first) || !ChangeLedgerRecord.isMeasuredDigest(second)) {
+            return false;
+        }
+        return first.equals(second);
+    }
+
+    /**
      * @return whether the build continues the run of one signature at different digests
      */
     private static boolean continuesBuildRun(ChangeLedgerRecord build, @Nullable Set<String> signature,
@@ -209,7 +225,7 @@ public final class OffTrackDetector {
         if (signature != null && !signature.equals(new TreeSet<>(build.failedTests()))) {
             return false;
         }
-        return previousSha == null || !previousSha.equals(build.worktreeSha());
+        return previousSha == null || !sameDigest(previousSha, build.worktreeSha());
     }
 
     /**

@@ -54,17 +54,17 @@ public final class PrimitiveRegistry {
     /** The wire name of the control outcome with which the engine leaves a sub-workflow. */
     private static final String RESERVED_WIRE_NAME = "stepped_out";
 
-    private static final String IDENTIFIER = "[a-z][a-z0-9_-]{0,31}";
+    private static final Pattern IDENTIFIER = PrimitiveOutcome.WIRE_NAME_GRAMMAR;
 
-    private static final Pattern WIRE_NAME = Pattern.compile(IDENTIFIER);
+    private static final Pattern WIRE_NAME = IDENTIFIER;
 
-    private static final Pattern PRIMITIVE_ID = Pattern.compile(IDENTIFIER + "\\." + IDENTIFIER);
+    private static final Pattern PRIMITIVE_ID = Pattern.compile(IDENTIFIER.pattern() + "\\." + IDENTIFIER.pattern());
 
     /**
      * The grammar of a reason's wire name: the one the history line can store (its member {@code reason}), so a
      * registered reason never fails when the engine writes it. It differs from {@link #WIRE_NAME} by the hyphen.
      */
-    private static final Pattern REASON_WIRE_NAME = Pattern.compile("[a-z][a-z0-9_]{0,31}");
+    private static final Pattern REASON_WIRE_NAME = OutcomeReason.WIRE_NAME_GRAMMAR;
 
     /** The outcome classes that explain "why not"; only these admit a reason. */
     private static final Set<OutcomeClass> ADMITTING_REASON_CLASSES = EnumSet.of(OutcomeClass.FAILURE,
