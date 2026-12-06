@@ -65,8 +65,11 @@ public final class StandardStages {
                 detection(harness)));
         plans.add(new StagePlan(VerificationStages.EVENTS, worker(harness, VerificationStages.EVENTS),
                 events(harness)));
-        plans.add(new StagePlan(VerificationStages.USAGE, worker(harness, VerificationStages.USAGE),
-                usage(harness)));
+        // A profile that declares no usage figure settles nothing: its usage stage is not run, never a vacuous pass.
+        if (!harness.usageFigures().isEmpty()) {
+            plans.add(new StagePlan(VerificationStages.USAGE, worker(harness, VerificationStages.USAGE),
+                    usage(harness)));
+        }
         return List.copyOf(plans);
     }
 
@@ -119,68 +122,62 @@ public final class StandardStages {
 
     private static StageEvaluator launch() {
         return observation -> {
-            var report = report(observation);
-            var complete = report.readable() && report.sigtermObserved() && report.relayObserved();
+            var facts = observation.facts();
+            // Every launch fact is the runtime's measure: a job whose exit, held-wait SIGTERM, relay end or structured
+            // result the runtime did not measure did not produce a launch the stage may pass, whatever its block says.
+            // The block can only lower the verdict: a report the harness did not print in the asked shape fails it.
+            var measured = facts.resultParsed() && Boolean.TRUE.equals(facts.everyLineDeclaredFormat())
+                    && facts.sigtermExitedInHeldWait() != null && facts.relayLeft() != null;
+            var parses = measured && report(observation).readable();
             return LaunchEvaluation.builder()
-                    .resultParses(complete)
-                    .everyLineDeclaredFormat(complete)
-                    .exitCode(exitCode(observation, report))
-                    .exitsOnSigterm(sigtermExited(observation, report))
-                    .relayLeft(report.relayLeft())
+                    .resultParses(parses)
+                    .everyLineDeclaredFormat(measured)
+                    .exitCode(exitCode(observation))
+                    .exitsOnSigterm(Boolean.TRUE.equals(facts.sigtermExitedInHeldWait()))
+                    .relayLeft(Boolean.TRUE.equals(facts.relayLeft()))
                     .build();
         };
     }
 
     /**
-     * @return the exit code the runtime measured, the block's own when the runtime measured none; a job a signal ended
-     *         did not exit cleanly, so only the {@code SIGTERM} end of a held wait counts as {@code 0}
+     * @return the exit code the runtime measured; a job a signal ended did not exit cleanly, so only the {@code SIGTERM}
+     *         end of a held wait counts as {@code 0}
      */
-    private static int exitCode(StageObservation observation, ProbeReport report) {
+    private static int exitCode(StageObservation observation) {
         if (observation.signal() != null) {
             return "SIGTERM".equals(observation.signal()) ? 0 : -1;
         }
-        return observation.exitCode() != null ? observation.exitCode().intValue() : report.exitCode();
-    }
-
-    /**
-     * @return whether the worker exited on {@code SIGTERM}: the runtime's terminating signal decides where it measured
-     *         one, the block's claim is read only when the runtime observed no signal
-     */
-    private static boolean sigtermExited(StageObservation observation, ProbeReport report) {
-        if (observation.signal() != null) {
-            return "SIGTERM".equals(observation.signal());
-        }
-        return report.sigtermExited();
+        return observation.exitCode() != null ? observation.exitCode().intValue() : observation.facts().measuredExitCode();
     }
 
     private static StageEvaluator detection(StageHarness harness) {
         return observation -> {
-            var report = report(observation);
-            // The compiled probe reports only the names it saw the harness add, so the evaluation reads them as the
-            // added set and compares it with the names the profile declares.
-            return new DetectionEvaluation(Set.of(), report.environmentNames(),
-                    report.readable() && report.environmentNames().containsAll(harness.declaredSignals()));
+            // The runtime compares the environment it composed with the child's: the names it measured the harness add
+            // are the candidate signals, and an unmeasured comparison adds none. A job that did not succeed, or a report
+            // the harness did not print in the asked shape, lowers the verdict beside the measure.
+            var facts = observation.facts();
+            return new DetectionEvaluation(Set.of(), facts.measuredEnvironmentNames(),
+                    report(observation).readable() && facts.environmentMeasured()
+                            && facts.measuredEnvironmentNames().containsAll(harness.declaredSignals()));
         };
     }
 
     private static StageEvaluator events(StageHarness harness) {
-        return observation -> {
-            var report = report(observation);
-            return new EventsEvaluation(harness.declaredEvents(), report.readable() ? report.eventKinds() : Set.of());
-        };
+        return observation -> new EventsEvaluation(harness.declaredEvents(),
+                report(observation).readable() ? observation.facts().measuredEventKinds() : Set.of());
     }
 
     private static StageEvaluator usage(StageHarness harness) {
         return observation -> {
-            var report = report(observation);
-            if (!report.readable()) {
-                return new UsageEvaluation(false, false, true);
+            var facts = observation.facts();
+            if (!report(observation).readable() || !facts.usageMeasured()) {
+                return new UsageEvaluation(false, false, false);
             }
-            var everyPresent = harness.usageFigures().stream()
-                    .allMatch(figure -> figurePresent(report, figure));
-            var everyMatches = harness.usageFigures().stream().noneMatch(figure -> ProbeReport.DIFFERS
-                    .equals(report.figures().get(figure)));
-            return new UsageEvaluation(everyPresent, everyMatches, report.pointerResolved());
+            var figures = facts.measuredUsageFigures();
+            var everyPresent = harness.usageFigures().stream().allMatch(figure -> figurePresent(figures, figure));
+            var everyMatches = harness.usageFigures().stream()
+                    .noneMatch(figure -> ProbeReport.DIFFERS.equals(figures.get(figure)));
+            return new UsageEvaluation(everyPresent, everyMatches, Boolean.TRUE.equals(facts.pointerResolved()));
         };
     }
 
@@ -191,8 +188,8 @@ public final class StandardStages {
                 : ProbeReport.absent();
     }
 
-    private static boolean figurePresent(ProbeReport report, String figure) {
-        var value = report.figures().get(figure);
+    private static boolean figurePresent(Map<String, String> figures, String figure) {
+        var value = figures.get(figure);
         return value != null && !ProbeReport.MISSING.equals(value);
     }
 }

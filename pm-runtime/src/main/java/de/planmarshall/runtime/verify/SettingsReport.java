@@ -20,17 +20,18 @@ import lombok.Builder;
 /**
  * The report the settings task writes into its output (PM-CLIENT-5, Harness Profiles § Profile Verification, row
  * {@code settings}; PM-WATCH-CLIENT-17): a block that begins with {@value #MARKER} and carries, per {@code inline_settings}
- * key, three lines — the effect the run observed, its matched control and the measured timeout.
+ * key, the effect the run observed, its matched control and — for a key that bounds one — the measured timeout.
  * <p>
  * The keys are {@code setting.<key>.effect} ({@code observed}, {@code accepted} or {@code absent}),
- * {@code setting.<key>.control} ({@code default} or {@code missing}) and {@code setting.<key>.timeout_ms} (a decimal
- * count of milliseconds). As with {@link ProbeReport}, the last marker wins and the block runs to the end of the output.
- * A named key needs all three lines: a key without its measured timeout is an unmeasured key, so the report is
- * malformed. A line the vocabulary does not know, a duplicated line and a value outside its closed set make the report
- * malformed too, and a malformed or absent report fails the stage.
+ * {@code setting.<key>.control} ({@code default} or {@code missing}) and, where the key bounds a timeout,
+ * {@code setting.<key>.timeout_ms} (a decimal count of milliseconds). As with {@link ProbeReport}, the last marker wins
+ * and the block runs to the end of the output. A named key needs its effect and its control; the timeout line is
+ * optional, because not every key of {@code inline_settings} bounds one, and a key that declares a timeout requires the
+ * runtime's own measure of it. A line the vocabulary does not know, a duplicated line and a value outside its closed set
+ * make the report malformed too, and a malformed or absent report fails the stage.
  *
  * @param present    whether the output carried the marker at all
- * @param wellFormed whether the block named every key's three members and every line was understood
+ * @param wellFormed whether the block named every key's effect and control and every line was understood
  * @param readings   the readings of the keys the block named, by key
  * @since 0.1
  */
@@ -150,7 +151,6 @@ public record SettingsReport(boolean present, boolean wellFormed, Map<String, Se
             }
             var reading = reading(name);
             reading.timeoutMillis = Long.parseLong(value);
-            reading.timeoutSeen = true;
             return true;
         }
 
@@ -190,16 +190,15 @@ public record SettingsReport(boolean present, boolean wellFormed, Map<String, Se
 
         private boolean controlShowsDefault;
 
-        private long timeoutMillis = -1L;
+        private Long timeoutMillis;
 
         private boolean effectSeen;
 
         private boolean controlSeen;
 
-        private boolean timeoutSeen;
 
         private boolean complete() {
-            return effectSeen && controlSeen && timeoutSeen;
+            return effectSeen && controlSeen;
         }
     }
 }
