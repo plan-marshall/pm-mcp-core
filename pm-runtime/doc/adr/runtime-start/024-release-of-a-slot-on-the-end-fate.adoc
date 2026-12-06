@@ -80,9 +80,10 @@ evidence has no audit sink.
 == Consequences
 
 * A slot of an ended job is released at the next recovery of its project, with one `slot_released` record naming the job
-  and the fate, and the waiting worker it makes room for is admitted in the same transaction. The periodic sweep shares
-  the step (ADR 008), so the release also runs in each sweep pass of a recovered project, where a live holder is never
-  judged.
+  and the fate, and the waiting worker it makes room for is admitted in the same transaction. The release runs in the
+  per-project recovery alone, once per runtime instance and project; the periodic sweep runs its own `SweepStep`s
+  (`SweepStep.Name` has one member, `PENDING_ENTRY_RECORDS`) and shares only the population with the recovery (ADR 008),
+  never the steps.
 * `LeaseRecoveryStep`'s constructor changes: the assembly `pm-mcp-server` in `plan-marshall-mcp` builds the step with the
   base directory, the model-slot scheduler and the audit sink in a named follow-up after the `SNAPSHOT` deploy; the step
   resolves the job records of each project it recovers from that base, as the jobs step does. No source-compatible

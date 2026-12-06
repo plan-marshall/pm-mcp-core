@@ -468,9 +468,10 @@ not.
 *What stays outside.* The worker part of the jobs step (fencing a generation, revoking its token, releasing its task
 lease, removing its job-private directory) is its named seam (link:../adr/runtime-start/013-jobs-recovery-step-worker-part-a-seam.adoc[ADR 013]).
 Task leases are never orphaned; the restart releases them. The other evidence kinds of an orphaned lease stay unapplied,
-so any other lease of a dead holder is still orphaned and kept. The periodic sweep shares the step
-(link:../adr/runtime-start/008-recovery-per-project-shared-with-the-periodic-sweep.adoc[ADR 008]), so the release also
-runs in a sweep pass of a recovered project, where a live holder is never judged
+so any other lease of a dead holder is still orphaned and kept. The release runs in the per-project recovery alone, once
+per runtime instance and project; the periodic sweep runs its own steps (`SweepStep.Name` has one member,
+`PENDING_ENTRY_RECORDS`) and shares only the population with the recovery
+(link:../adr/runtime-start/008-recovery-per-project-shared-with-the-periodic-sweep.adoc[ADR 008]), never the step
 (link:../adr/runtime-start/024-release-of-a-slot-on-the-end-fate.adoc[ADR 024]).
 
 [source,java]

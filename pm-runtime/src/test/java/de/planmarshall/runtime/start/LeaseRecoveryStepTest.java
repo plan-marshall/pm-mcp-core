@@ -266,6 +266,15 @@ class LeaseRecoveryStepTest {
         }
     }
 
+    /** Puts a directory where the record file of a job belongs, so reading it fails with an I/O fault. */
+    private void unreadableRecord(JobId jobId) {
+        try {
+            Files.createDirectories(jobs.recordPath(jobId));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
     private static <T> List<T> append(List<T> entries, T entry) {
         var all = new ArrayList<>(entries);
         all.add(entry);
@@ -399,6 +408,26 @@ class LeaseRecoveryStepTest {
                             "an unreadable record is no evidence and writes none"),
                     () -> assertTrue(report(outcome).contains("1 unreadable job record"),
                             "the report must count the unreadable record"));
+        }
+
+        @Test
+        @DisplayName("is kept and a record that cannot be read by I/O reported, not released")
+        void reportsAnUnreadableRecordByIo() {
+            var jobId = new JobId(jobIds(JobId.Kind.LLM).next());
+            hold(PROJECT_A, jobId.value(), RecoveryStepFixtures.dead());
+            unreadableRecord(jobId);
+
+            var outcome = step().run(PROJECT_A);
+
+            assertAll(
+                    () -> assertEquals(1, slotStore.snapshot().slots().size(),
+                            "the slot of the unreadable record stays"),
+                    () -> assertEquals(List.of(), auditEvents.getValues(),
+                            "an unreadable record is no evidence and writes none"),
+                    () -> assertTrue(report(outcome).contains("1 unreadable job record"),
+                            "the report must count the unreadable record"),
+                    () -> assertTrue(report(outcome).contains(EndFateEvidence.JOB_RECORD_UNREADABLE),
+                            "the report must name the I/O reason"));
         }
 
         @Test
