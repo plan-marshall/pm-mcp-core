@@ -26,7 +26,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.stream.LongStream;
@@ -37,6 +36,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.store.PlanHistoryLine.Event;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The plan's history (Store Schemas § The Plan's History): an append-only log of the states entered and left, the
@@ -88,15 +88,11 @@ class PlanHistoryTest {
     @BeforeEach
     void createScope() throws IOException {
         t0 = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 1_800_000_000L).next());
-        node = lowerName() + "." + lowerName();
-        outcome = lowerName();
-        scope = JournalScope.plan(base, PROJECT, "plan-" + lowerName());
+        node = CoreGenerators.lowerCaseWords(3, 12).next() + "." + CoreGenerators.lowerCaseWords(3, 12).next();
+        outcome = CoreGenerators.lowerCaseWords(3, 12).next();
+        scope = JournalScope.plan(base, PROJECT, "plan-" + CoreGenerators.lowerCaseWords(3, 12).next());
         Files.createDirectories(scope.journalFile().getParent());
         history = new PlanHistory(scope);
-    }
-
-    private static String lowerName() {
-        return Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
     }
 
     /** Runs in one transaction of the plan and commits it. */
@@ -140,8 +136,8 @@ class PlanHistoryTest {
     @Test
     @DisplayName("a line without a phase or an outcome round-trips as that line")
     void roundTrip() {
-        var line = PlanHistoryLine.of(1, Event.CALLED, node, List.of(lowerName(), PHASE), null, null,
-                Generators.integers(1, 99).next(), t0);
+        var line = PlanHistoryLine.of(1, Event.CALLED, node, List.of(CoreGenerators.lowerCaseWords(3, 12).next(), PHASE),
+                null, null, Generators.integers(1, 99).next(), t0);
         committed(transaction -> history.append(transaction, line));
 
         assertEquals(line, history.read().records().getFirst(), "the line should round-trip unchanged");
@@ -150,7 +146,8 @@ class PlanHistoryTest {
     @Test
     @DisplayName("a left line with a hyphenated outcome is written and reads back equal")
     void hyphenatedOutcomeRoundTrip() {
-        var hyphenated = lowerName() + "-" + lowerName();
+        var hyphenated = CoreGenerators.lowerCaseWords(3, 12).next() + "-"
+                + CoreGenerators.lowerCaseWords(3, 12).next();
         var line = left(1, node, hyphenated);
         committed(transaction -> history.append(transaction, line));
 
@@ -170,7 +167,7 @@ class PlanHistoryTest {
     @Test
     @DisplayName("a left line with a reason and one without round-trip as those lines")
     void reasonRoundTrip() {
-        var reason = lowerName();
+        var reason = CoreGenerators.lowerCaseWords(3, 12).next();
         var withReason = leftWithReason(1, reason);
         var withoutReason = left(2, node, outcome);
         committed(transaction -> history.append(transaction, List.of(withReason, withoutReason)));
@@ -188,7 +185,8 @@ class PlanHistoryTest {
     @DisplayName("a line without a reason is written without the reason member")
     void reasonlessLineOmitsTheMember() {
         var written = new String(PlanHistoryCodec.write(left(1, node, outcome)), StandardCharsets.UTF_8);
-        var reasoned = new String(PlanHistoryCodec.write(leftWithReason(1, lowerName())), StandardCharsets.UTF_8);
+        var reasoned = new String(PlanHistoryCodec.write(leftWithReason(1,
+                CoreGenerators.lowerCaseWords(3, 12).next())), StandardCharsets.UTF_8);
 
         assertAll(
                 () -> assertFalse(written.contains("\"reason\""), "a reasonless line should omit the member"),
@@ -198,7 +196,7 @@ class PlanHistoryTest {
     @Test
     @DisplayName("a reason on a line that is no left line, or without an outcome, is refused at construction")
     void reasonOnlyOnALeftLineWithAnOutcome() {
-        var reason = lowerName();
+        var reason = CoreGenerators.lowerCaseWords(3, 12).next();
         var entered = PlanHistoryLine.builder().formatVersion(PlanHistoryLine.FORMAT_VERSION).seq(1)
                 .event(Event.ENTERED).node(node).callPath(List.of()).outcome(outcome).reason(reason)
                 .instanceVersion(1).at(t0);
@@ -215,7 +213,8 @@ class PlanHistoryTest {
     @DisplayName("a line with an unknown member is refused, naming the history file of the plan")
     void unknownMemberIsRefused() {
         var written = new String(PlanHistoryCodec.write(left(1, node, outcome)), StandardCharsets.UTF_8);
-        var extended = written.substring(0, written.length() - 1) + ",\"unknown_" + lowerName() + "\":1}";
+        var extended = written.substring(0, written.length() - 1) + ",\"unknown_"
+                + CoreGenerators.lowerCaseWords(3, 12).next() + "\":1}";
         var file = history.store();
         var bytes = extended.getBytes(StandardCharsets.UTF_8);
 
@@ -271,7 +270,8 @@ class PlanHistoryTest {
     @Test
     @DisplayName("an empty append and a line of another scope are refused, nothing written")
     void refusals() throws Exception {
-        var other = new PlanHistory(JournalScope.plan(base, PROJECT, "other-" + lowerName()));
+        var other = new PlanHistory(JournalScope.plan(base, PROJECT,
+                "other-" + CoreGenerators.lowerCaseWords(3, 12).next()));
         Files.createDirectories(other.store().getParent());
 
         try (var lock = new HoldingEverything()) {
@@ -294,7 +294,7 @@ class PlanHistoryTest {
     @Test
     @DisplayName("lives only in a plan scope")
     void planScopeOnly() {
-        var epic = JournalScope.epic(base, PROJECT, "epic-" + lowerName());
+        var epic = JournalScope.epic(base, PROJECT, "epic-" + CoreGenerators.lowerCaseWords(3, 12).next());
 
         assertThrows(IllegalArgumentException.class, () -> new PlanHistory(epic),
                 "an epic scope should have no history");
@@ -303,7 +303,10 @@ class PlanHistoryTest {
     @Test
     @DisplayName("a line that does not fit the schema is refused at construction (schema boundaries)")
     void lineValidation() {
-        var sixFrames = List.of(lowerName(), lowerName(), lowerName(), lowerName(), lowerName(), lowerName());
+        var sixFrames = List.of(CoreGenerators.lowerCaseWords(3, 12).next(),
+                CoreGenerators.lowerCaseWords(3, 12).next(), CoreGenerators.lowerCaseWords(3, 12).next(),
+                CoreGenerators.lowerCaseWords(3, 12).next(), CoreGenerators.lowerCaseWords(3, 12).next(),
+                CoreGenerators.lowerCaseWords(3, 12).next());
         var noFrames = List.<String>of();
         assertAll(
                 () -> assertThrows(IllegalArgumentException.class,

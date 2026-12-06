@@ -18,7 +18,6 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.time.Instant;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.stream.Stream;
@@ -31,6 +30,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.store.LifecycleGate.Decision;
 import de.planmarshall.core.store.ProjectEnrolment.Build;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The lifecycle gate (PM-MIG-1): a constant compiled into the release, never a setting. While it is closed only a
@@ -45,8 +45,8 @@ import de.planmarshall.core.store.ProjectEnrolment.Build;
 class LifecycleGateTest {
 
     private static ProjectEnrolment enrolment(boolean pilot, Instant releasedAt) {
-        var projectId = "project-" + Generators.letterStrings(3, 20).next().toLowerCase(Locale.ROOT);
-        var projectRoot = "/home/dev/git/" + Generators.letterStrings(3, 20).next().toLowerCase(Locale.ROOT);
+        var projectId = "project-" + CoreGenerators.lowerCaseWords(3, 20).next();
+        var projectRoot = "/home/dev/git/" + CoreGenerators.lowerCaseWords(3, 20).next();
         var enrolledAt = Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
         return new ProjectEnrolment(projectId, projectRoot, enrolledAt, pilot, null, releasedAt, List.of(), List.of(),
                 Build.defaults(), Map.of(), new TreeMap<>(), new TreeMap<>(), new TreeMap<>(), List.of(),

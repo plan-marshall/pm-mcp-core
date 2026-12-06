@@ -59,7 +59,11 @@ import org.jspecify.annotations.Nullable;
  * <li>every other name is a key of the effective configuration, among them {@code derived.push_remote} and the
  * provider keys {@code integrations.<provider>}; a key the configuration does not set is absent.</li>
  * </ul>
- * An absent fact is unknown: a rule over it never holds except the one that asks whether it is unset.
+ * An absent fact is unknown: a rule over it never holds except the one that asks whether it is unset. The realized
+ * footprint carries the exception twice: the rule file refuses the operators {@code empty} and {@code unset} on it, so
+ * only {@code disjoint}, {@code equals} and {@code in} name it; {@code disjoint} reads its list and treats absence as
+ * indeterminate, while {@code equals} and {@code in} compare its text, which {@link #text(String)} answers empty for
+ * it, so they never hold on it.
  * <p>
  * The levels of an axis are the plan's own value (the {@code axes} member of the plan's {@code overrides.json}), the
  * project's and the machine's; the overrides document itself is a fact as well. Both are counted in the digest. The
@@ -283,12 +287,13 @@ Map<String, Map<String, CallValue>> declarations) {
     }
 
     /**
-     * @return the SHA-256 over the canonical JSON list of the realized footprint, 64 lowercase hexadecimal characters,
-     *         or empty when the footprint is absent
+     * @return the SHA-256 over the canonical JSON list of the realized footprint, its paths in natural order, 64
+     *         lowercase hexadecimal characters, or empty when the footprint is absent. The order the caller supplies
+     *         is not part of the digest, so two requests that name the same paths in another order agree.
      */
     public Optional<String> realizedFootprintDigest() {
         return realizedFootprint == null ? Optional.empty()
-                : Optional.of(sha256(HeaderJson.canonical(strings(realizedFootprint))));
+                : Optional.of(sha256(HeaderJson.canonical(sortedStrings(realizedFootprint))));
     }
 
     /**
@@ -308,8 +313,9 @@ Map<String, Map<String, CallValue>> declarations) {
     }
 
     /**
-     * @return the SHA-256 over the canonical JSON of the facts, 64 lowercase hexadecimal characters; the declarations
-     *         of the axis variants are not counted, the header names their units by digest
+     * @return the SHA-256 over the canonical JSON of the facts, 64 lowercase hexadecimal characters; the realized
+     *         footprint is sorted, as {@link #realizedFootprintDigest()} does, and the declarations of the axis
+     *         variants are not counted, the header names their units by digest
      */
     public String digest() {
         var members = new LinkedHashMap<String, Node>();
@@ -317,7 +323,7 @@ Map<String, Map<String, CallValue>> declarations) {
         members.put(POSTURE_FACT, optional(posture == null ? null : posture.wireName()));
         members.put(POST_RUN_FACT, optional(postRun));
         members.put(REALIZED_FOOTPRINT_FACT,
-                realizedFootprint == null ? NullNode.INSTANCE : strings(realizedFootprint));
+                realizedFootprint == null ? NullNode.INSTANCE : sortedStrings(realizedFootprint));
         var config = new LinkedHashMap<String, Node>();
         configuration.forEach((key, value) -> config.put(key, new StringNode(value)));
         members.put("configuration", new ObjectNode(config));
@@ -387,6 +393,10 @@ Map<String, Map<String, CallValue>> declarations) {
 
     private static ArrayNode strings(List<String> values) {
         return new ArrayNode(values.stream().map(value -> (Node) new StringNode(value)).toList());
+    }
+
+    private static ArrayNode sortedStrings(List<String> values) {
+        return strings(values.stream().sorted().toList());
     }
 
     /**

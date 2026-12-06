@@ -13,15 +13,14 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Files;
-import java.util.Locale;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.store.ProjectResolution.NotEnrolled;
 import de.planmarshall.core.store.ProjectResolution.Worktree;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * A checkout that was moved by hand (PM-SEC-2, PM-ARCH-1): the pointer files name the old place until the worktree is
@@ -33,7 +32,7 @@ import de.planmarshall.core.store.ProjectResolution.Worktree;
 class ProjectResolverMovedCheckoutTest extends ProjectResolverFixture {
 
     private static String name(String prefix) {
-        return prefix + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+        return prefix + CoreGenerators.lowerCaseWords(3, 12).next();
     }
 
     @Test

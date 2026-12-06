@@ -15,18 +15,17 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.store.ChangeLedgerRecord.ChangeOrigin;
 import de.planmarshall.core.store.ChangeLedgerRecord.Kind;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The {@code commit} row of the change ledger (Store Schemas § Change Ledger Record): it carries the commit, the paths
@@ -44,7 +43,7 @@ class ChangeLedgerCommitRowTest {
     private static final Instant RECORDED_AT = Instant.parse("2026-11-23T10:00:00Z");
 
     private static String path() {
-        return Generators.letterStrings(1, 12).next().toLowerCase(Locale.ROOT) + ".txt";
+        return CoreGenerators.lowerCaseWords(1, 12).next() + ".txt";
     }
 
     /** A commit row with no commit, the refusal the kind carries; one builder call for an `assertThrows` lambda. */

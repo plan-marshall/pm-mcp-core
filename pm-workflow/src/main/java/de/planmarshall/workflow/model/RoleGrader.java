@@ -55,8 +55,9 @@ import org.jspecify.annotations.Nullable;
  * instrument first — running the check when no current record is bound to the judge's qualification digest and the
  * corpus revision, and recording its result in the record — and refuses {@code scorer_not_independent} when the judge
  * runs the graded model or a declared sibling. While the corpus holds a {@code judge/} item the check gates the
- * grading: a check that failed, and one without a verdict, refuse it with {@code judge_unfit}; the grading never runs
- * such a check again, the caller does. A grading whose corpus holds no {@code judge/} item records no result at all.
+ * grading: a check that failed, and one without a verdict, refuse it with {@code judge_unfit}; a stored check is not
+ * measured again (the caller runs it again and stores it), while a measured check without a verdict is not stored, so
+ * the next grading measures again. A grading whose corpus holds no {@code judge/} item records no result at all.
  * Every item of the role's topics is then offered to the graded configuration in the fresh form and, unless the role is
  * a {@code zero_tool} role, in the warm form; the screener's items are offered as often as its profile says, each in its
  * own worker.

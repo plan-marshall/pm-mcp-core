@@ -22,7 +22,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Function;
 import org.easymock.CaptureType;
@@ -30,6 +29,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The fixtures of the question-log tests (PM-WF-12, PM-IMPL-2): a plan scope with its question log, a transaction per
@@ -39,9 +39,11 @@ import de.planmarshall.core.service.AuditSink;
 abstract class QuestionLogFixture {
 
     /** The id of the project, generated within the project-id grammar. */
-    static final String PROJECT = "project-" + Generators.letterStrings(3, 20).next().toLowerCase(Locale.ROOT);
+    // static: only the directory name; every expected path is derived from this same value.
+    static final String PROJECT = "project-" + CoreGenerators.lowerCaseWords(3, 20).next();
 
     /** The fixed clock of the transactions, at a generated instant. */
+    // static: only passed to the transactions; no assertion reads the clock's instant back.
     static final Clock CLOCK = Clock.fixed(Instant.ofEpochSecond(Generators.longs(0, 4_000_000_000L).next()),
             ZoneOffset.UTC);
 
@@ -56,7 +58,7 @@ abstract class QuestionLogFixture {
     @BeforeEach
     void createScope() throws IOException {
         scope = JournalScope.plan(base, PROJECT,
-                "plan-" + Generators.letterStrings(3, 20).next().toLowerCase(Locale.ROOT));
+                "plan-" + CoreGenerators.lowerCaseWords(3, 20).next());
         Files.createDirectories(scope.journalFile().getParent());
         log = new QuestionLog(scope);
         locks = new RecordingLockManager();

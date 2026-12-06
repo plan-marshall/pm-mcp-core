@@ -7,7 +7,7 @@ Accepted
 
 == Date
 
-2026-11-30
+2026-12-06 (amended; first accepted 2026-11-30)
 
 == Context
 
@@ -63,7 +63,15 @@ library, the `de.cuioss.tools.concurrent` classes of the existing dependency car
    into `[updatedAt, sighting]` — subtracted in full, bounded by the wall idle — plus the awake time since the sighting
    (a per-scope anchor on the awake clock). Because a span is placed at the start of its observation interval, this
    subtraction is conservative: the fallback may mask a real stall the same observation interval covers, but it never
-   opens a false one for a sleep that begins after the last progress. The anchor closes a wall step after the first
+   opens a false one for a sleep that begins after the last progress. The statement holds for a sleep the observer saw,
+   and these stay open: a platform with no sleep clock; a sleep before the observer was built; a span evicted from the
+   64-span ledger before a late first sighting; and a sleep shorter than the 30-second gap, which is never kept. A
+   failed constructor read is narrowed, not closed: since PLAN-V2-260 the first good read after it is itself no
+   baseline, so the detector neither anchors nor opens a hold on that read; the interval between construction and that
+   first good read stays unobserved, and a later read can still anchor on it, so a lost interval of that size remains a
+   residual of this family. The conservative subtraction can hide a real stall the
+   observation interval covers, bounded by the 600-second threshold, and the recorded `idleSeconds` is then understated
+   by up to the wall idle. The anchor closes a wall step after the first 
    sighting; a wall
    step between the last progress and the first sighting is closed only by the stamp. The fallback is the residual the
    exact stamp closes.
@@ -104,8 +112,9 @@ library, the `de.cuioss.tools.concurrent` classes of the existing dependency car
 * A wall-clock adjustment alone changes no stall clock.
 * *Residual, stated rather than hidden.* The exact awake baseline needs the stamp the engine writes at progress. When
   the assembly does not wire one shared `ProgressAwakeStamps` into the engine and the detector, the detector falls back
-  to the persisted wall instant: a wall-clock step before a scope's first sighting, and awake time between a progress
-  and the first read after a wake, are then counted as the wall interval allows. A runtime that wires the seam closes
+  to the persisted wall instant: a wall-clock step before a scope's first sighting is then counted as the wall interval
+  allows; awake time between a progress and the first read after a wake is subtracted in full when the observer saw the
+  span (item 6), so only a sleep the observer did not see remains. A runtime that wires the seam closes
   both; the fallback remains only for a runtime that does not. The `anchors` map of the detector and the
   `ProgressAwakeStamps` map are never pruned: an entry lives for a scope's lifetime in the process, bounded by the
   scopes a runtime instance sees; pruning is left to a later plan. A status that another engine advanced without the
@@ -128,7 +137,8 @@ library, the `de.cuioss.tools.concurrent` classes of the existing dependency car
 
 == Source
 
-* Plan spec `PLAN-V2-220` of the epic `pm-mcp-core-m2-m4-v2`
+* Plan spec `PLAN-V2-220` of the epic `pm-mcp-core-m2-m4-v2`, amended by `PLAN-V2-237` (the stall clocks) and
+  `PLAN-V2-260` (the closeout of PLAN-V2-222, 223 and 237)
 * link:../../../../doc/specification/runtime-lifecycle/02-plan-pause-and-stalled-plans.adoc#clock-gap[Runtime Lifecycle
   Specification, Clock Gap]
 * link:../../../../doc/specification/timeouts/02-runtime-leases-operator-web.adoc#clock-gap-threshold[Timeouts

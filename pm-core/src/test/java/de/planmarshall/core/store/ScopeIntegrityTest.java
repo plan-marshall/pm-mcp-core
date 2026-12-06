@@ -29,7 +29,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import org.easymock.Capture;
 import org.easymock.CaptureType;
@@ -52,6 +51,7 @@ import de.planmarshall.core.store.ScopeIntegrity.Untracked;
 import de.planmarshall.core.store.ScopeIntegrity.Verification;
 import de.planmarshall.core.store.ScopeIntegrity.Verified;
 import de.planmarshall.core.store.ScopeTransaction.Step;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The digest verification of a scope (PM-IMPL-7): an edit outside a transaction is decided only under the lock of the
@@ -104,10 +104,11 @@ class ScopeIntegrityTest {
     /** Creates a scope whose status and work log were written by a commit, so the sidecar holds their digests. */
     @BeforeEach
     void createScope() throws IOException {
-        plan = "plan-" + lowerName();
-        var phase = lowerName();
+        plan = "plan-" + CoreGenerators.lowerCaseWords(3, 12).next();
+        var phase = CoreGenerators.lowerCaseWords(3, 12).next();
         oldStatus = "{\"format_version\":1,\"phase\":\"" + phase + "\"}";
-        newStatus = "{\"format_version\":1,\"phase\":\"" + phase + "-" + lowerName() + "\"}";
+        newStatus = "{\"format_version\":1,\"phase\":\"" + phase + "-"
+                + CoreGenerators.lowerCaseWords(3, 12).next() + "\"}";
         first = "{\"format_version\":1,\"n\":" + Generators.integers(1, 1000).next() + "}\n";
         clock = Clock.fixed(Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 1_800_000_000L).next()),
                 ZoneOffset.UTC);
@@ -124,10 +125,6 @@ class ScopeIntegrityTest {
             write.append(WORK_LOG, bytes(first));
             write.commit();
         }
-    }
-
-    private static String lowerName() {
-        return Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
     }
 
     private static byte[] bytes(String text) {
@@ -539,7 +536,7 @@ class ScopeIntegrityTest {
         @Test
         @DisplayName("a sidecar key with a parent segment makes verifyAll a StoreRefusal naming the sidecar")
         void parentKey() throws Exception {
-            writeSidecarWithKey("../plan-" + lowerName() + "/" + STATUS);
+            writeSidecarWithKey("../plan-" + CoreGenerators.lowerCaseWords(3, 12).next() + "/" + STATUS);
 
             var refusal = assertThrows(StoreRefusal.class, () -> verifyAll(),
                     "a key with a parent segment should fail");
@@ -672,7 +669,8 @@ class ScopeIntegrityTest {
     @Test
     @DisplayName("a store path outside the scope is refused")
     void outsideScope() {
-        var outside = "../plan-" + lowerName() + "/" + lowerName();
+        var outside = "../plan-" + CoreGenerators.lowerCaseWords(3, 12).next() + "/"
+                + CoreGenerators.lowerCaseWords(3, 12).next();
 
         assertThrows(IllegalArgumentException.class, () -> ScopeIntegrity.snapshot(scope, outside),
                 "a path outside the scope should be refused");

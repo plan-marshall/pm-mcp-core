@@ -517,6 +517,34 @@ record and does not run the binary on every start (ADR 006).
 The controls are ADR 007's (built in `runtime.worker`, no separate watch item). The workspace's isolation and the decoy
 hits are what the verification's `isolation` and `classes` stages record.
 
+== The Stage Runner
+
+_Requirements:_ link:{req}/13-harness-profiles.adoc#PM-CLIENT-5[PM-CLIENT-5]
+
+The stage runner in `runtime.verify` produces the observations the `pm-core` stage model evaluates
+(`de.planmarshall.core.profile.stage`). It runs the stages of `VerificationStages` in the table's order with every
+prerequisite ahead of its dependant — the table lists `detection` before the `launch` it needs — starts each stage's job
+exactly once through the injected `StageWorkers` port, consults `StageConsent` before every start and hands
+`StageCancellation` to the running job's wait, and hands each stage's closed `StageObservation` to its `StageEvaluator`
+(link:../adr/runtime-worker/030-the-stage-runner-runs-the-stages-behind-an-injected-port.adoc[ADR runtime-worker/030]).
+A stage whose prerequisite the run leaves out is `not_run`, as is a stage the request names no task for; a stage that
+runs without an evaluator is an error, and a probe is never retried, so a timeout is an observation.
+
+The runner owns the run's `ProbeWorkspace`: it creates it before the first stage, observes it after every job it started
+and removes it in a `finally` on a clean run, a refused consent, a cancel and a failure alike. The production adapter
+`de.planmarshall.runtime.job.SubprocessProbes` digests the task's executable, verifies the probe against its candidate
+record and starts it through `SubprocessJobRunner.startProbe` under the fixed budget of its kind (15 s version, 30 s
+models, 120 s login); an executable that is no regular file starts nothing. `HarnessScanner` runs the version, login and
+model probes through the port with their consents (`scan_harnesses`, `probe_harness_login`, `probe_harness_models`) and
+builds `HarnessScan` and `HarnessProbe`. `StandardStages` compiles the task and evaluator of the five process stages
+(`identity`, `launch`, `detection`, `events`, `usage`) for one `StageHarness`: `identity` reads the version probe's own
+text, the four process stages read the `[[pm-probe]]` block of `ProbeReport` the compiled base task asks for, and a job
+that did not succeed or a report that is absent or malformed fails its stage. `SettingsStage` builds the `settings`
+stage's task and names the first `inline_settings` key that failed, from the `[[pm-settings]]` block of `SettingsReport`,
+whose measured timeouts are part of the block and required for every key
+(link:../adr/runtime-worker/031-the-probe-task-text-is-a-compiled-list.adoc[ADR runtime-worker/031]). The stage tasks of
+the later stages and the decoy placement are built by the later deliverables of PLAN-V2-148.
+
 == Ports and the Assembly Adapter
 
 _Requirements:_ link:{req}/01-architecture.adoc#PM-ARCH-8[PM-ARCH-8], link:{req}/16-model-work.adoc#PM-WORK-3[PM-WORK-3],
@@ -648,7 +676,8 @@ What the package does not do itself: the transport that implements `WorkerProtoc
 the scheduling of `SupervisionPass.run()` and the construction of the pump, the recorder and the mapper per role are the
 assembly's (`pm-mcp-server` in `plan-marshall-mcp`), and so are the HTTP routes and the process leaf links of the
 activity, the construction of the observation (`FileChangeObserver.forWorker` with the worker's work tree and the
-git-metadata check) and of the `WorkerTaskActivity` port, the three hold entries of `WorkerCalls` called from its
+git-metadata check; the pass begins it at the task's hand-over through `WorkerSupervisor.onTaskOffered`) and of the
+`WorkerTaskActivity` port, the three hold entries of `WorkerCalls` called from its
 transport, the
 `WorkerProtocol.holdEnded` notification ADR `runtime-worker/016` names (implemented as `TaskProtocol.suspend` where
 `QuestionContinuation` allows the resume and `fallback` otherwise) and the `WorkerTaskActivity` the `WorkerRecycling`
@@ -741,7 +770,8 @@ contamination rule ends that worker's service: an item whose `contamination` not
 whose note names the candidate, is never offered to it, and neither is one whose working directory differs. The note is
 read at an id boundary, so `review/own` never matches inside `review/own-two`. Such an item gets a worker of its own where
 the role's `count` still admits one; where it does not, the worker the run no longer needs is asked to end and the item is
-left ungraded. A `zero_tool` role runs each item in its job-private directory with the server-fixed prompt. An item whose
+left ungraded. A warm item whose start throws or that starts no worker releases its checkout through one `finally`, the
+release that skips a checkout a tracked warm worker still owns, so no failure path leaks a worktree. A `zero_tool` role runs each item in its job-private directory with the server-fixed prompt. An item whose
 checkout is `corpus_context` is left ungraded until the corpus item format carries its context files, because the
 specification runs such an item in an empty job-private directory with them in-band, never in the project checkout. A
 declined start answers empty, so no task is offered without a worker. The engine offers both forms through one harness,
@@ -797,11 +827,15 @@ never fences a generation or closes a task on the runtime's side, and it raises 
 the signal and the task protocol takes the action, `show`, `nudge`, `yield` or `restart`.
 link:{test}/EditChurnGuardScenarioTest.java[`EditChurnGuardScenarioTest`]:: The guard scenarios of `PM-WATCH-DISP-68`
 over the observer, the journal and the signal together: eight shell writes of one file with no harness line raise
-`edit_churn`; a harness line of the same path dedups the runtime entry so the write counts once; an ignored path and a
-call that writes nothing raise nothing.
-link:{test}/FileChangeObserverTest.java[`FileChangeObserverTest`]:: The observation itself: the per-path comparison,
-the dedup, the no-observation cases, the sanitised `git` argument list and environment at the constructed process, and
-a hostile `.git` whose `core.fsmonitor` would write a canary — the canary stays absent.
+`edit_churn`; a harness line of the same path dedups the runtime entry so the write counts once; a batched read whose
+harness line follows an earlier result counts one write once; a closed tail records its harness line and takes no
+observation after the lease; an ignored path and a call that writes nothing raise nothing.
+link:{test}/FileChangeObserverTest.java[`FileChangeObserverTest`]:: The observation itself: the per-path comparison, the
+dedup and its normalisation of an absolute harness path, the baseline taken at the hand-over and resumed after a failed
+take, the retry that owes only the unwritten paths, the no-observation cases, the sanitised `git` argument list and
+allowlisted environment at the constructed process, the bound with `destroyForcibly` and the back-off, the output cap,
+the truncated inventory, the non-zero configuration exit, a driver name carrying `=` refused after the real-git control
+shows it runs, and a hostile `.git` whose `core.fsmonitor` would write a canary — the canary stays absent.
 
 The unit tests bound each collaborator: link:{test}/WorkerLossDetectionTest.java[`WorkerLossDetectionTest`],
 link:{test}/WorkerEndingTest.java[`WorkerEndingTest`], link:{test}/WorkerDrainParticipantTest.java[`WorkerDrainParticipantTest`],
@@ -923,11 +957,29 @@ including the `signal` entry) (link:../adr/runtime-worker/010-the-activity-recor
 
 link:{src}/FileChangeObserver.java[`FileChangeObserver`], over the `WorkTreeStatus` port, is the runtime's own
 observation of the work tree (link:../adr/runtime-worker/028-the-observation-runs-a-sanitised-git-in-a-worker-writable-tree.adoc[ADR
-028]): it takes a baseline at the attempt's start and again after every `tool_result` entry, compares each path's
-presence and digest, and returns the paths a runtime `file_changed` entry is owed for. A path the harness reported
-since the previous take is deduplicated, so one write is one entry; an ignored path never reaches the observer because
-`git status` lists none; a `zero_tool` worker or a directory without a git work tree has no observation.
-`GitWorkTreeStatus` runs the sanitised `git status` the ADR names after the git-metadata check.
+028]): it takes a baseline at the attempt's start — which is the hand-over of the task, not the first log read
+(link:../adr/runtime-worker/029-the-observation-begins-when-the-task-is-handed-over.adoc[ADR 029]) — and again after
+every `tool_result` entry, compares each path's presence and digest, and returns the paths a runtime `file_changed`
+entry is owed for. A path the harness reported since the previous take is deduplicated, so one write is one entry; the
+paths a pass's harness lines name are registered before that pass's first observation, so a batched read counts a write
+once whichever line of the batch reported it; both sides of the dedup are normalised against the working directory, so
+an absolute or `./`-prefixed harness pointer meets git's repository-relative path. That normalisation rests on the
+worker's working directory being the repository root, which the launch sets; a launch that ran a worker in a
+subdirectory would have to relativise both sides against the repository root instead. A take that fails does not disable
+the attempt: the next take that succeeds becomes the baseline. A retry after a write threw returns only the paths whose
+entries are not yet in the journal. An ignored path never reaches the observer because `git status` lists none; a
+`zero_tool` worker or a directory without a git work tree has no observation; the closed (tail) pass records the harness
+lines of the tail and takes no observation after the lease ended.
+
+`GitWorkTreeStatus` runs the sanitised `git status` the ADR names after the git-metadata check. Both git reads — the
+status and the filter-driver inventory — go through one bounded reader, so a worker-written `.git/config` that makes
+git block on its output cannot hang the pump. The invocation neutralises the local filter drivers and refuses a
+repository it cannot neutralise fully: a driver whose name carries `=`, an unreadable or oversized inventory, and an
+`extensions.worktreeConfig` that may hold drivers the inventory does not see. It ignores submodules, builds the child
+environment from an allowlist, ends a git that overruns its bound and backs off afterwards, logs a dead observation
+once per work tree (`PM_RUNTIME-160`), marks a path the JVM cannot map `unreadable` instead of throwing, and caps the
+paths and the time one take digests. The daemon keeps one empty hooks directory, created with
+`Files.createTempDirectory`.
 
 link:{src}/OffTrackDetector.java[`OffTrackDetector`] computes the activity signals from the journal:
 

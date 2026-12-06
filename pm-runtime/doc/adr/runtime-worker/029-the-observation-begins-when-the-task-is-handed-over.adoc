@@ -1,0 +1,74 @@
+= ADR 029: The observation's attempt begins when the task is handed over
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-05.
+
+== Context
+
+The runtime observes the files a worker changes by comparing the work tree with the previous observation
+(link:../../../../doc/specification/harness-profiles/01-profile-schema.adoc#observed-file-changes[Harness Profiles § File
+Changes the Runtime Observes Itself]). PLAN-V2-150 took the first observation inside the first
+`WorkerActivityPump.pump` call, after the worker had already been started and may have written: the lines the pump read
+in that first pass were folded into the baseline, and a warm worker's next task had the same hole at the switch. The
+pump cannot take the baseline earlier itself, because it is created lazily when the pass first sees a leased task.
+
+The operator answered the plan's question 1 on 2026-12-05: option (A), take the baseline when the worker is launched or
+the task is handed over, rather than keep the first pump as the attempt's start and document the blind window (option
+(B)).
+
+== Decision
+
+The supervisor tells a registered action when it offers a task to a worker:
+`WorkerSupervisor.taskOffered(WorkerGeneration)` is called by `SupervisorCalls` right after the generation leases the
+task and before the `Offered` answer reaches the worker. `SupervisionPass` registers `begin(WorkerGeneration)` for it
+and opens the generation's pump through `WorkerActivityPump.begin`, which closes the attempt the pump still tracked,
+starts the model watch over and takes the observation's baseline *before* the worker can write. `begin` reads no log
+line: the next `pump` reads the lines the worker wrote after the hand-over and compares them with that baseline.
+
+The pass also begins an observation in its own step for every generation that leases a task, so a task handed over
+before the pass was registered (or by another path) still gets its baseline before its lines are read. `pump` keeps its
+own take for the first pass of a task that reached it without a `begin` call, so the observation is never absent.
+
+The baseline is a `git status` run, bounded like every other observation read (ADR 028). The supervisor calls it from
+the offer path while the worker is waiting for its task, not while it runs; the cost is a bounded delay before the task
+answer, and it is the price the operator chose over a documented blind window.
+
+**Limit.** `begin` answers `false` when the previous attempt's tail cannot be read yet, and the offer is still answered:
+the pass then retries `begin` on its next step, before it reads the log. The writes between the offer and that succeeding
+retry are folded into the baseline the retry takes, so the guarantee is "the baseline precedes every line the pass
+reads", not "no write is ever missed" on that edge.
+
+== Alternatives Considered
+
+* Option (B): keep the first pump as the attempt's start and state in ADR 028 and the developer guide that edits before
+  it are not observed. Cheaper and honest, but the lost edits are the common case of a fast first write, which is why
+  the operator chose (A).
+* Taking the baseline in the pass's next step only: it leaves the same window, because the worker writes between the
+  offer and the pass.
+* Beginning the observation in the supervisor's start path only: a warm worker's next task would still take its
+  baseline at the first pump, which is the second half of the defect.
+
+== Consequences
+
+A write the worker makes after it receives the task and before its first output line is observed. The hand-over now
+carries one observation per offered task: the filter-driver inventory and the status, each bounded by the observation's
+git bound, plus the take's own digest budget, so a repository the observation refuses (ADR 028) delays the answer by at
+most those bounds. The assembly keeps its `FileChangeObserver.forWorker` construction; it needs no change to receive
+the earlier baseline, because the supervisor drives it through the pass.
+
+The offer is a supervisor call, so the baseline is taken while the calls' monitor is held: a repository whose `git`
+runs into the observation's bound delays that monitor for the bound, and the observation backs off afterwards. The
+pass's own step takes the same baseline under its own monitor, so with several generations it can be delayed by one
+such bound each. The normal case is one fast `git status`; the cost is stated here rather than hidden.
+
+== Source
+
+Pull request of PLAN-V2-267; PLAN-V2-150's landing (L3-1); `WorkerSupervisor`, `SupervisorCalls`, `SupervisionPass`,
+`WorkerActivityPump.begin`; link:../../../../doc/specification/harness-profiles/01-profile-schema.adoc#observed-file-changes[Harness
+Profiles § File Changes the Runtime Observes Itself].

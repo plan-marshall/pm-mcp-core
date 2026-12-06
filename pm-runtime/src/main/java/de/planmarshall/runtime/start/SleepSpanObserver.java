@@ -58,6 +58,23 @@ public final class SleepSpanObserver {
     /** The bound of the in-memory ledger of kept spans. */
     static final int MAX_SPANS = 64;
 
+    /**
+     * The outcome of one {@link #observation()}: the ledger and whether that very read could not see the
+     * sleep-counting clock. A caller reads it as one value, so another consumer's read cannot overwrite it.
+     *
+     * @param spans  the kept spans, oldest first
+     * @param failed whether this read omitted its interval: it could not read the sleep-counting clock, or it had no
+     *               baseline yet (a failed constructor read, whose first good read is no baseline either)
+     * @since 0.1
+     */
+    public record Observation(List<SleepSpan> spans, boolean failed) {
+
+        /** @throws NullPointerException if {@code spans} is {@code null} */
+        public Observation {
+            spans = List.copyOf(spans);
+        }
+    }
+
     private final Ticker awake;
     private final @Nullable Ticker sleepClock;
     private final Duration gap;
@@ -97,35 +114,52 @@ public final class SleepSpanObserver {
      * @return the kept spans, oldest first, immutable
      */
     public synchronized List<SleepSpan> observe() {
-        var nowWall = wall.get();
-        var awakeNow = awake.read();
-        lastObservationFailed = false;
-        var sleep = sleepClock;
-        if (sleep != null) {
-            long sleepNow;
-            try {
-                sleepNow = sleep.read();
-            } catch (IllegalStateException _) {
-                // a clock_gettime that fails after the probe is no span of this interval, never a thrown error
-                lastObservationFailed = true;
-                return List.copyOf(spans);
-            }
-            var last = previous;
-            if (last != null) {
-                var divergence = Duration.ofNanos((sleepNow - last.sleepNanos()) - (awakeNow - last.awakeNanos()));
-                if (divergence.compareTo(gap) > 0) {
-                    var observedAt = nowWall.isBefore(last.wall()) ? last.wall() : nowWall;
-                    keep(new SleepSpan(last.wall(), divergence, observedAt));
-                }
-            }
-            previous = new Reading(awakeNow, sleepNow, nowWall);
-        }
-        return List.copyOf(spans);
+        return observation().spans();
     }
 
     /**
-     * @return whether the last {@link #observe()} could not read the sleep-counting clock, so its ledger omits the span
-     *         of that interval; a caller that anchors on the ledger must not anchor on such a read
+     * Reads both clocks and the wall instant and answers the ledger together with the outcome of this very read, so a
+     * caller that must not anchor on an incomplete ledger reads its own outcome and never another caller's.
+     *
+     * @return this read's ledger and whether it could not read the sleep-counting clock
+     */
+    public synchronized Observation observation() {
+        var nowWall = wall.get();
+        var awakeNow = awake.read();
+        var sleep = sleepClock;
+        if (sleep == null) {
+            lastObservationFailed = false;
+            return new Observation(List.copyOf(spans), false);
+        }
+        long sleepNow;
+        try {
+            sleepNow = sleep.read();
+        } catch (IllegalStateException _) {
+            // a clock_gettime that fails after the probe is no span of this interval, never a thrown error
+            lastObservationFailed = true;
+            return new Observation(List.copyOf(spans), true);
+        }
+        var last = previous;
+        if (last == null) {
+            // no baseline yet: this read omits the interval since construction, so a caller must not anchor on it
+            previous = new Reading(awakeNow, sleepNow, nowWall);
+            lastObservationFailed = true;
+            return new Observation(List.copyOf(spans), true);
+        }
+        lastObservationFailed = false;
+        var divergence = Duration.ofNanos((sleepNow - last.sleepNanos()) - (awakeNow - last.awakeNanos()));
+        if (divergence.compareTo(gap) > 0) {
+            var observedAt = nowWall.isBefore(last.wall()) ? last.wall() : nowWall;
+            keep(new SleepSpan(last.wall(), divergence, observedAt));
+        }
+        previous = new Reading(awakeNow, sleepNow, nowWall);
+        return new Observation(List.copyOf(spans), false);
+    }
+
+    /**
+     * @return whether the last {@link #observe()} omitted its interval — it could not read the sleep-counting clock, or
+     *         it had no baseline yet; a caller that must not anchor on an incomplete ledger reads
+     *         {@link #observation()} and never this field, which another consumer's read overwrites
      */
     boolean lastObservationFailed() {
         return lastObservationFailed;

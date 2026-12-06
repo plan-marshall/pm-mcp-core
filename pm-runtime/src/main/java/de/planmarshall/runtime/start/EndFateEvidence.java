@@ -9,6 +9,7 @@
  */
 package de.planmarshall.runtime.start;
 
+import java.io.UncheckedIOException;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -53,6 +54,9 @@ final class EndFateEvidence {
 
     /** The detail of a release record that holds the wire name of the job's fate. */
     static final String DETAIL_FATE = "fate";
+
+    /** The reason of a record that exists and cannot be read: the slot stays, the recovery goes on. */
+    static final String JOB_RECORD_UNREADABLE = "job_record_unreadable";
 
     /** The segment before the slot kind in the {@code transaction_id} of a release record. */
     private static final String TRANSACTION_ID_PREFIX = "slot-release-";
@@ -115,7 +119,6 @@ final class EndFateEvidence {
      *
      * @param name the key of a lease, or the job id of a model slot
      * @return the settled record, no evidence, or the refusal of its record
-     * @throws java.io.UncheckedIOException if the record exists and cannot be read
      */
     Look look(String name) {
         var jobId = JobId.parse(name);
@@ -127,6 +130,10 @@ final class EndFateEvidence {
             stored = jobs.read(jobId.get());
         } catch (StoreRefusal e) {
             return new Look.Unreadable(e.outcome().code());
+        } catch (UncheckedIOException _) {
+            // A record that exists and cannot be read says nothing about the slot (the answer to question 3, reading B):
+            // the slot or lease stays and the recovery of the project goes on.
+            return new Look.Unreadable(JOB_RECORD_UNREADABLE);
         }
         if (stored.isEmpty()) {
             return new Look.Kept();

@@ -40,6 +40,7 @@ import de.planmarshall.core.store.SourceManifest.SourceFile;
 import de.planmarshall.core.store.SourceManifest.Trust;
 import de.planmarshall.core.store.SourceManifest.Verdict;
 import de.planmarshall.core.store.StoreRefusal.Outcome;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The source manifest {@code sources/sources.json} (Filesystem Layout § The Source Directory): written and read back
@@ -62,9 +63,9 @@ class SourceManifestCodecTest {
 
     @BeforeEach
     void generate() {
-        sourceId = "source_" + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+        sourceId = "source_" + CoreGenerators.lowerCaseWords(3, 12).next();
         digest = Generators.strings("0123456789abcdef", 64, 64).next();
-        path = Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT) + ".md";
+        path = CoreGenerators.lowerCaseWords(3, 12).next() + ".md";
         addedAt = Instant.ofEpochSecond(Generators.longs(1_800_000_000L, 1_900_000_000L).next());
         size = Generators.longs(0, 100_000L).next();
     }
@@ -277,7 +278,7 @@ class SourceManifestCodecTest {
         @Test
         @DisplayName("two paths whose Unicode case forms agree are refused by the case rule: a final sigma is no other file")
         void unicodeCaseVariantPaths() {
-            var base = Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+            var base = CoreGenerators.lowerCaseWords(3, 12).next();
             var capital = base + "-Σ.md";
             var finalSigma = base + "-ς.md";
             var first = new Source(sourceId, Kind.DESCRIPTION, "ref", "operator", Trust.TRUSTED,
@@ -303,7 +304,7 @@ class SourceManifestCodecTest {
         @Test
         @DisplayName("one name in two Unicode normalisation forms is refused by the normalisation rule: a macOS file system is insensitive to it")
         void normalisationVariantPaths() {
-            var base = Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+            var base = CoreGenerators.lowerCaseWords(3, 12).next();
             var composed = base + "-\u00E9.md";
             var decomposed = base + "-e\u0301.md";
             var first = new Source(sourceId, Kind.DESCRIPTION, "ref", "operator", Trust.TRUSTED,
@@ -329,7 +330,7 @@ class SourceManifestCodecTest {
         @Test
         @DisplayName("a precomposed and a decomposed name whose folded forms collide only after the second NFC are refused by the case rule")
         void casedNormalisationVariantPaths() {
-            var base = Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+            var base = CoreGenerators.lowerCaseWords(3, 12).next();
             // the code points are this pair's contract: NFC(U+0390) is U+0390 while NFC(U+0399 U+0308 U+0301) is
             // U+03AA U+0301, so the normalisation rule alone leaves the two apart; their upper-case forms are
             // U+0399 U+0308 U+0301 and U+03AA U+0301, which are not equal, and the lower case that follows maps them to
@@ -361,7 +362,7 @@ class SourceManifestCodecTest {
         @Test
         @DisplayName("a pair the fold unifies although neither case nor normalisation alone does is refused by the case rule")
         void caseFoldWidthPaths() {
-            var base = Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+            var base = CoreGenerators.lowerCaseWords(3, 12).next();
             var ligature = base + "-stra\u00DFe.md";
             var letters = base + "-strasse.md";
             var first = new Source(sourceId, Kind.DESCRIPTION, "ref", "operator", Trust.TRUSTED,

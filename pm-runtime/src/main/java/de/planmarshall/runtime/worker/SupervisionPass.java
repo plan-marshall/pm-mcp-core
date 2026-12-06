@@ -12,12 +12,12 @@ package de.planmarshall.runtime.worker;
 import de.cuioss.tools.logging.CuiLogger;
 import java.io.UncheckedIOException;
 import java.time.Instant;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 
@@ -71,7 +71,8 @@ public final class SupervisionPass {
     private final WorkerTaskActivity tasks;
     private final AgentStartedDetector detector;
     private final Function<WorkerGeneration, WorkerActivityPump> pumps;
-    private final Map<String, WorkerActivityPump> active = new HashMap<>();
+    private final Map<String, WorkerActivityPump> active = new ConcurrentHashMap<>();
+    private final Set<String> beginFailed = ConcurrentHashMap.newKeySet();
     private final Set<String> finished = new HashSet<>();
 
     /**
@@ -94,6 +95,61 @@ public final class SupervisionPass {
         this.tasks = Objects.requireNonNull(tasks, "tasks");
         this.detector = Objects.requireNonNull(detector, "detector");
         this.pumps = Objects.requireNonNull(pumps, "pumps");
+        // The observation's baseline is taken when a task is handed over, not at the first log read: the supervisor
+        // tells this pass, and the pass begins the generation's attempt through its own pump.
+        this.supervisor.onTaskOffered(this::begin);
+    }
+
+    /**
+     * Begins the attempt of a task the generation was just handed: takes the observation's baseline before the worker
+     * receives the task, so a write that precedes the attempt's first output line is observed. A generation that holds
+     * no task, or whose task facts cannot be read, has nothing to begin; the pass retries on its next step, before it
+     * reads the log, so the baseline still precedes the lines of that pass.
+     * <p>
+     * The hand-over is a supervisor call, so nothing may escape here: a store that refuses, an unreadable log and a
+     * refused observation are reported as the generation's failure and the call returns.
+     *
+     * @param generation the generation the task was handed to
+     */
+    void begin(WorkerGeneration generation) {
+        try {
+            beginAttempt(generation);
+            beginFailed.remove(generation.generationId());
+        } catch (StoreRefusal | UncheckedIOException | IllegalStateException | IllegalArgumentException failure) {
+            // One line per generation while the failure persists: the next pass retries silently, so a dead observation
+            // does not flood the log with one entry per pass.
+            if (beginFailed.add(generation.generationId())) {
+                LOGGER.warn(failure, WARN.WORKER_ADVANCE_FAILED, generation.generationId(), failure.getMessage());
+            }
+        }
+    }
+
+    private void beginAttempt(WorkerGeneration generation) {
+        if (generation.leasedTask() == null) {
+            return;
+        }
+        var environment = supervisor.environment();
+        var jobs = JobRecordStore.ofProject(environment.base(), environment.projectId());
+        var pump = active.computeIfAbsent(generation.generationId(), ignored -> pumps.apply(generation));
+        // The register may have moved on while this step read the task: a stale begin would close the task the worker
+        // now holds. Re-read the lease and repeat with what is current.
+        for (var attempt = 0; attempt < 3; attempt++) {
+            var current = supervisor.generation(generation.generationId()).orElse(null);
+            var leased = current == null ? null : current.leasedTask();
+            if (leased == null) {
+                return;
+            }
+            var currentFacts = tasks.facts(leased).orElse(null);
+            if (currentFacts == null) {
+                return;
+            }
+            pump.begin(leased, generation.generationId(), currentFacts.attempt(),
+                    new JobLog(jobs.logPath(generation.jobId())));
+            var after = supervisor.generation(generation.generationId()).orElse(null);
+            if (after != null && leased.equals(after.leasedTask())) {
+                return;
+            }
+        }
     }
 
     /**
@@ -106,6 +162,14 @@ public final class SupervisionPass {
         var now = environment.clock().instant();
         var jobs = JobRecordStore.ofProject(environment.base(), environment.projectId());
         try {
+            // A task handed over by another path still gets its baseline before its lines are read: the call is a
+            // no-op for an attempt already begun, and it retries an attempt whose tail could not be closed at the
+            // hand-over.
+            for (var generation : supervisor.generations()) {
+                if (!generation.terminal() && generation.leasedTask() != null) {
+                    begin(generation);
+                }
+            }
             for (var generation : supervisor.generations()) {
                 advanceReported(generation, now, jobs);
             }
@@ -313,6 +377,7 @@ public final class SupervisionPass {
                 calls.forget(generationId);
             } finally {
                 finished.remove(generationId);
+                beginFailed.remove(generationId);
                 active.remove(generationId);
             }
         }
