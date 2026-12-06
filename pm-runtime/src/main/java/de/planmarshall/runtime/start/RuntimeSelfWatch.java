@@ -45,9 +45,11 @@ import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
  * sweep derives its period from are values of the module's {@code self-watch.properties}; a tick is half the threshold.
  * <p>
  * {@link #start()} and {@link #stop()} are what the assembly calls at the start and in the drain; a stopped watchdog
- * writes nothing and ends its thread. A check that throws outside the heartbeat state — while rendering the dump or
- * handing the record to the log — is logged and the next tick checks again, so one failed check does not end the
- * watchdog.
+ * writes nothing and ends its thread, and a {@code start()} after the thread ended replaces it. A check that throws one
+ * of the runtime exceptions the containment names — {@code IllegalStateException}, {@code IllegalArgumentException},
+ * {@code UncheckedIOException} — while rendering the dump or handing the record to the log is logged and the next tick
+ * checks again; an {@code Error} is not contained and ends the watchdog, which a later {@code start()} replaces (the
+ * answer to question 1).
  *
  * @since 0.1
  */

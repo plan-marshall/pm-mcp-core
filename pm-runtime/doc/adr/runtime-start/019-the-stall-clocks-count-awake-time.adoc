@@ -66,8 +66,10 @@ library, the `de.cuioss.tools.concurrent` classes of the existing dependency car
    opens a false one for a sleep that begins after the last progress. The statement holds for a sleep the observer saw,
    and these stay open: a platform with no sleep clock; a sleep before the observer was built; a span evicted from the
    64-span ledger before a late first sighting; and a sleep shorter than the 30-second gap, which is never kept. A
-   failed constructor read no longer belongs here: since PLAN-V2-260 the first good read after it is itself no baseline,
-   so the detector neither anchors nor opens a hold on it. The conservative subtraction can hide a real stall the
+   failed constructor read is narrowed, not closed: since PLAN-V2-260 the first good read after it is itself no
+   baseline, so the detector neither anchors nor opens a hold on that read; the interval between construction and that
+   first good read stays unobserved, and a later read can still anchor on it, so a lost interval of that size remains a
+   residual of this family. The conservative subtraction can hide a real stall the
    observation interval covers, bounded by the 600-second threshold, and the recorded `idleSeconds` is then understated
    by up to the wall idle. The anchor closes a wall step after the first 
    sighting; a wall

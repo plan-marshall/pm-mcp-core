@@ -233,7 +233,11 @@ step changes nothing; without a stamp it falls back to the wall-clock idle at th
 kept span whose observation interval reaches into `[updatedAt, sighting]` — subtracted in full, bounded by the wall idle
 — plus the awake time since the sighting, with a per-scope anchor on the awake clock. Because a span is placed at the
 start of its observation interval, the subtraction is conservative: the fallback may mask a real stall the same
-observation interval covers, but it never opens a false one for a sleep that begins after the last progress. The anchor
+observation interval covers, but it never opens a false one for a sleep that begins after the last progress, and only
+for a sleep the observer saw. A platform with no sleep clock, a sleep before the observer was built, a span evicted from
+the ledger before a late first sighting, a sleep below the 30-second gap and the interval lost between a failed
+constructor read and the first good read stay open; the subtraction can hide a real stall of up to the 600-second
+threshold, and the recorded idle is then understated by up to the wall idle. The anchor
 closes a wall step after the first sighting; a wall step between the last progress and the first sighting is
 closed only by the stamp, so a jump before the first sighting is still counted as the wall interval shows. A sleep opens
 no hold while a hold already open stays open.
@@ -420,8 +424,9 @@ it covers both slot kinds:
   the record stays ahead of the release and the sweep's contract stays as it is. The pre-pass is safe where the model
   slot's append-before-the-transaction alternative is not: a build slot's key is the job id, unique to one lease, so the
   judgement is about that one job and never about a slot another writer changed in between (a re-claim is a new job id).
-  A lease re-adopted between the pre-pass and the sweep keeps its key and its ended job; the sweep keeps it, and the next
-  recovery releases it and hands the same record over again.
+  A lease re-adopted between the pre-pass and the sweep keeps its key and its ended job; the sweep keeps it while the
+  new holder lives, so the record names the release the pre-pass judged and the release itself waits until that holder
+  dies and a later recovery judges the lease again.
 
 *The evidence is the fate, not the signal.* A model slot names the job id of its worker generation; a build slot's key is
 the id of the job that holds it, which `JobId.parse` turns into the job. `EndFateEvidence` reads the record and answers

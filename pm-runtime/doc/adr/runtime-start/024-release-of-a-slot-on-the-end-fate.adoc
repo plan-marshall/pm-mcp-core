@@ -65,9 +65,10 @@ specification nor the work package named the audit event of the release.
   another writer changed in between — a re-claim is a new job id, hence a different lease. The model-slot document is
   shared by every project's writer, so there a snapshot read by one project's recovery could be changed by another
   project's admission before the write; the model slot therefore appends inside its own transaction. A build lease that
-  is re-adopted between the pre-pass and the sweep keeps its key and its ended job; the sweep's re-judgement keeps it,
-  and the next recovery sees the same ended job again and releases it, so the record names a release the next pass
-  completes and never a different slot.
+  is re-adopted between the pre-pass and the sweep keeps its key and its ended job; the sweep's re-judgement keeps it
+  while the new holder lives (`StaleLeaseSweep` keeps a lease whose holder is alive), so the record names the release the
+  pre-pass judged and the release itself waits until that holder dies and a later recovery judges the lease again. The
+  record is never about a different slot.
 
 == Alternatives Considered
 

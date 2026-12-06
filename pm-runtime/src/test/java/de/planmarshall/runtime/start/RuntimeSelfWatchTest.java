@@ -35,7 +35,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -57,9 +56,6 @@ class RuntimeSelfWatchTest {
     /** The awake clock, advanced by the test. */
     private final AtomicLong awake = new AtomicLong();
 
-    /** A failure the ticker raises on its next read, for the containment of a failed check. */
-    private final AtomicReference<RuntimeException> failure = new AtomicReference<>();
-
     private final RuntimeSelfWatch watch = new RuntimeSelfWatch(ticker());
 
     @BeforeEach
@@ -74,13 +70,7 @@ class RuntimeSelfWatchTest {
 
     private Ticker ticker() {
         Ticker ticker = createMock(Ticker.class);
-        expect(ticker.read()).andAnswer(() -> {
-            var thrown = failure.get();
-            if (thrown != null) {
-                throw thrown;
-            }
-            return awake.get();
-        }).anyTimes();
+        expect(ticker.read()).andAnswer(awake::get).anyTimes();
         replay(ticker);
         return ticker;
     }

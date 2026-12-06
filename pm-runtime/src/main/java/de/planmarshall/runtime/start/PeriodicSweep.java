@@ -42,10 +42,11 @@ import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
  * <p>
  * A project whose recovery has not finished is skipped in a run and taken up by the next; a project whose recovery
  * failed is skipped as well, because its stores wait for the integrity breach to be resolved. A failing step, one
- * that reports a failure or throws whatever exception, is logged and stops neither the other steps nor the other
- * projects. Each run logs its counts. A scheduled run that fails outside its steps is logged, and the schedule stays
- * alive for the next run. {@link #stop()} ends the schedule for the drain and unregisters the heartbeat, so the drain
- * reports nothing late; a run in progress finishes. {@link #runOnce(Instant)} refreshes the heartbeat before each
+ * that reports a failure or throws one of the runtime exceptions the containment names, is logged and stops neither the
+ * other steps nor the other projects. Each run logs its counts. A scheduled run is contained for the runtime exceptions
+ * its parts raise; an {@code Error} is not contained and ends the task (the answer to question 1). {@link #stop()} ends
+ * the schedule for the drain and unregisters the heartbeat, so the drain
+ * reports nothing late; a run in progress finishes. A scheduled run refreshes the heartbeat before each
  * project and each step without recording a stamp, so a run that outlasts the threshold is not judged late while the
  * gap statistics stay the tick cadence.
  *
@@ -152,10 +153,9 @@ public final class PeriodicSweep {
     }
 
     /**
-     * One scheduled run. A scheduled task that throws suppresses every later execution, so whatever the run throws,
-     * outside its steps too (the enrolled projects, the recovered predicate, the clock), is logged and contained here:
-     * the run happens on the calling thread, and its failure is received by the future's handler without a catch
-     * clause. The task therefore never throws, and the schedule stays alive.
+     * One scheduled run. A scheduled task that throws suppresses every later execution, so the runtime exceptions the
+     * run's parts raise (the enrolled projects, the recovered predicate, the clock) are logged here and the schedule
+     * stays alive; an {@code Error} is not contained and ends the task (the answer to question 1).
      */
     void scheduledRun() {
         try {

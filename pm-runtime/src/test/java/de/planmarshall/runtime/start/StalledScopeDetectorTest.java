@@ -1288,6 +1288,30 @@ class StalledScopeDetectorTest {
     }
 
     @Test
+    @DisplayName("a failed constructor read is no baseline: the first read after it opens no hold")
+    void shouldNotAnchorOnAFailedConstructorRead() {
+        Ticker sleepTicker = createMock(Ticker.class);
+        expect(sleepTicker.read()).andThrow(new IllegalStateException("clock_gettime refused")).once();
+        expect(sleepTicker.read()).andAnswer(sleep::get).anyTimes();
+        replay(sleepTicker);
+        Ticker awakeTicker = createMock(Ticker.class);
+        expect(awakeTicker.read()).andAnswer(awake::get).anyTimes();
+        replay(awakeTicker);
+        var observer = new SleepSpanObserver(awakeTicker, sleepTicker, SleepSpanObserver.THRESHOLD, wall::get);
+        var detector = new Detector(records::add, port(), observer, new ProgressAwakeStamps());
+        var status = plan().build();
+        var now = lastProgress.plusSeconds(8 * 3_600L);
+        sleep.addAndGet(Duration.ofSeconds(8 * 3_600L).toNanos());
+
+        var activity = detector.detect(View.of(project, status), now, 0L);
+
+        assertAll(
+                () -> assertNull(activity.hold(), "the first read after a failed constructor is no baseline"),
+                () -> assertEquals(0, activity.needsOperator(), "the read needs no operator"),
+                () -> assertEquals(List.of(), records, "the read writes no record"));
+    }
+
+    @Test
     @DisplayName("a failed sleep-clock read still uses the progress stamp, which needs no sleep clock")
     void shouldUseTheStampOnAFailedSleepClockRead() {
         Ticker sleepTicker = createMock(Ticker.class);

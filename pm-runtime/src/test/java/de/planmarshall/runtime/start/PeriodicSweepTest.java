@@ -401,7 +401,7 @@ class PeriodicSweepTest {
             var stampsAfterTheFirstTick = heartbeat.stamps();
             advanceOnePeriod();
             executor.tick.run();
-            var callsAfterTheFirstRun = calls.size();
+            var callsAfterTheFirstRun = List.copyOf(calls);
             var stampsAfterTheFirstRun = heartbeat.stamps();
             executor.tick.run();
             var callsAfterAnUnadvancedTick = calls.size();
@@ -424,8 +424,8 @@ class PeriodicSweepTest {
                             "the steps must not run before the period passed"),
                     () -> assertEquals(1, stampsAfterTheFirstTick,
                             "the first tick must stamp the sweep heartbeat"),
-                    () -> assertEquals(1, callsAfterTheFirstRun,
-                            "the tick after the period must run the steps"),
+                    () -> assertEquals(List.of(call("step", p1)), callsAfterTheFirstRun,
+                            "the first run must run its one step for the one project"),
                     () -> assertEquals(2, stampsAfterTheFirstRun,
                             "every tick must stamp, the boundary refresh must not"),
                     () -> assertEquals(1, callsAfterAnUnadvancedTick,
