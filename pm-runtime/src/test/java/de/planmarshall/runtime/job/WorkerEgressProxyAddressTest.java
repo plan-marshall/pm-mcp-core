@@ -31,6 +31,7 @@ import java.net.UnknownHostException;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -136,7 +137,7 @@ class WorkerEgressProxyAddressTest {
     @ValueSource(strings = {
             "127.0.0.1", "169.254.169.254", "10.0.0.1", "172.16.0.1", "192.168.1.1", "100.64.0.1", "0.0.0.0",
             "224.0.0.1", "::1", "fe80::1", "fc00::1", "::ffff:127.0.0.1", "64:ff9b::a00:1",
-            "64:ff9b:1:a00:0:100::", "2002:a00:1::", "2001:0:4136:e378:8000:63bf:f5ff:fffe" })
+            "64:ff9b:1:a00:0:100::", "2002:a00:1::", "2001:0:4136:e378:8000:63bf:f5ff:fffe"})
     @DisplayName("a name that resolves to a non-public address is refused with address_not_public")
     void nonPublicAddress(String literal) throws Exception {
         var host = name();
@@ -158,7 +159,7 @@ class WorkerEgressProxyAddressTest {
     }
 
     @ParameterizedTest(name = "{0} is a public control address")
-    @ValueSource(strings = { PUBLIC_V4, PUBLIC_V6, "64:ff9b:1:808:8:800::" })
+    @ValueSource(strings = {PUBLIC_V4, PUBLIC_V6, "64:ff9b:1:808:8:800::"})
     @DisplayName("a name that resolves to a public address is admitted")
     void publicControl(String literal) throws Exception {
         var host = name();
@@ -181,7 +182,7 @@ class WorkerEgressProxyAddressTest {
     @DisplayName("a name that resolves public first and private after it connects to the checked address")
     void resolvesOnceAndConnectsChecked() throws Exception {
         var host = name();
-        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        var calls = new AtomicInteger();
         WorkerEgressProxy.Resolver resolver = createMock(WorkerEgressProxy.Resolver.class);
         expect(resolver.resolve(host)).andAnswer(() -> calls.incrementAndGet() == 1
                 ? List.of(address(PUBLIC_V4))
