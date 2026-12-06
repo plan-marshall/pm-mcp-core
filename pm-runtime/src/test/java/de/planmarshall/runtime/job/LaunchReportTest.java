@@ -30,6 +30,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.store.JobRecord.Confinement;
 import de.planmarshall.core.store.JobRecord.GitMetadata;
+import de.planmarshall.core.store.JobRecord.Seccomp;
 import de.planmarshall.runtime.job.LaunchReport.Reported;
 import de.planmarshall.runtime.job.LaunchReport.Unreported;
 
@@ -56,10 +57,12 @@ class LaunchReportTest {
     void drawReport() {
         pid = Generators.integers(2, 4_000_000).next();
         startedAt = Instant.ofEpochMilli(Generators.longs(0, 4_000_000_000_000L).next());
-        // A recorded ruleset has at least ABI 2: ABI 1 is the confinement partial(abi=1), not a confined report.
-        abi = Generators.integers(2, 5).next();
-        report = "{\"pid\":" + pid + ",\"process_started_at\":\"" + startedAt + "\",\"confinement\":\"confined\","
-                + "\"landlock_abi\":" + abi + "}";
+        // A recorded ruleset has at least ABI 2: ABI 2 is the confinement partial(abi=2), and a confined report needs
+        // ABI 3 or more.
+        abi = Generators.integers(3, 6).next();
+        report = "{\"pm_exec\":\"launched\",\"pid\":" + pid + ",\"process_started_at\":\"" + startedAt
+                + "\",\"confinement\":\"confined\"," + "\"landlock_abi\":" + abi
+                + ",\"seccomp\":\"enforced\",\"no_new_privs\":true}";
     }
 
     @Nested
@@ -83,7 +86,8 @@ class LaunchReportTest {
             var reading = assertInstanceOf(Reported.class, LaunchReport.read(log), "the log carries a report");
 
             assertAll(
-                    () -> assertEquals(new LaunchReport(pid, startedAt, Confinement.CONFINED, abi, null),
+                    () -> assertEquals(new LaunchReport(pid, startedAt, Confinement.CONFINED, abi, null,
+                            Seccomp.ENFORCED),
                             reading.report(), "the report fields are taken from line one"),
                     () -> assertNull(reading.report().gitMetadata(), "a report without the member names none"),
                     () -> assertEquals(firstJobLine + "\n" + more + "\n", reading.jobOutput(),
@@ -129,15 +133,68 @@ class LaunchReportTest {
         @DisplayName("a report without a ruleset has no Landlock ABI, and an empty job output stays empty")
         void withoutRuleset() {
             var log = "{\"pid\":" + pid + ",\"process_started_at\":\"" + startedAt + "\","
-                    + "\"confinement\":\"partial(abi=1)\",\"landlock_abi\":null}\n";
+                    + "\"confinement\":\"unavailable\",\"landlock_abi\":null}\n";
 
             var reading = assertInstanceOf(Reported.class, LaunchReport.read(log), "the log carries a report");
 
             assertAll(
-                    () -> assertEquals(Confinement.PARTIAL_ABI_1, reading.report().confinement(),
-                            "the confinement is partial(abi=1)"),
+                    () -> assertEquals(Confinement.UNAVAILABLE, reading.report().confinement(),
+                            "the confinement is unavailable"),
                     () -> assertNull(reading.report().landlockAbi(), "a report without ruleset has no ABI"),
                     () -> assertEquals("", reading.jobOutput(), "an empty job output stays empty"));
+        }
+
+        @Test
+        @DisplayName("a partial ABI-2 report names its level and its ABI")
+        void partialAbiTwo() {
+            var log = "{\"pid\":" + pid + ",\"process_started_at\":\"" + startedAt + "\","
+                    + "\"confinement\":\"partial(abi=2)\",\"landlock_abi\":2}\n";
+
+            var reading = assertInstanceOf(Reported.class, LaunchReport.read(log), "the log carries a report");
+
+            assertAll(
+                    () -> assertEquals(Confinement.PARTIAL_ABI_2, reading.report().confinement(),
+                            "the confinement is partial(abi=2)"),
+                    () -> assertEquals(2, reading.report().landlockAbi(), "the partial level names its ABI"));
+        }
+
+        @Test
+        @DisplayName("the old partial(abi=1) level is no report of the current launcher")
+        void oldAbiOneLevel() {
+            var log = "{\"pid\":" + pid + ",\"process_started_at\":\"" + startedAt + "\","
+                    + "\"confinement\":\"partial(abi=1)\",\"landlock_abi\":null}\n";
+
+            var reading = assertInstanceOf(Unreported.class, LaunchReport.read(log),
+                    "the old confinement level is refused");
+            assertEquals(log, reading.jobOutput(), "nothing is stripped from the old report");
+        }
+
+        @Test
+        @DisplayName("the system call filter member is read for each value")
+        void seccompMember() {
+            var unavailable = report.replace("\"seccomp\":\"enforced\"", "\"seccomp\":\"unavailable\"");
+
+            var enforcedReading = assertInstanceOf(Reported.class, LaunchReport.read(report + "\n"),
+                    "the report with enforced is read");
+            var unavailableReading = assertInstanceOf(Reported.class, LaunchReport.read(unavailable + "\n"),
+                    "the report with unavailable is read");
+
+            assertAll("the seccomp member is read",
+                    () -> assertEquals(Seccomp.ENFORCED, enforcedReading.report().seccomp(),
+                            "enforced is read as the enforced value"),
+                    () -> assertEquals(Seccomp.UNAVAILABLE, unavailableReading.report().seccomp(),
+                            "unavailable is read as the unavailable value"));
+        }
+
+        @Test
+        @DisplayName("the egress the launcher states is accepted")
+        void egressMember() {
+            var log = report.replace("}", ",\"egress\":\"enforced\"}");
+
+            var reading = assertInstanceOf(Reported.class, LaunchReport.read(log + "\n"),
+                    "a report that states egress is read");
+
+            assertEquals(pid, reading.report().pid(), "the egress member changes no field");
         }
     }
 
@@ -171,6 +228,18 @@ class LaunchReportTest {
                 "{\"pid\":1,\"process_started_at\":\"2026-10-17T10:00:00Z\","
                         + "\"confinement\":\"confined\",\"landlock_abi\":5,\"git_metadata\":\"enforced\","
                         + "\"git_metadata\":\"unenforced\"}\n",
+                "{\"pid\":1,\"process_started_at\":\"2026-10-17T10:00:00Z\","
+                        + "\"confinement\":\"confined\",\"landlock_abi\":2}\n",
+                "{\"pid\":1,\"process_started_at\":\"2026-10-17T10:00:00Z\","
+                        + "\"confinement\":\"partial(abi=2)\",\"landlock_abi\":3}\n",
+                "{\"pid\":1,\"process_started_at\":\"2026-10-17T10:00:00Z\","
+                        + "\"confinement\":\"confined\",\"landlock_abi\":5,\"egress\":\"partial\"}\n",
+                "{\"pm_exec\":\"error\",\"pid\":1,\"process_started_at\":\"2026-10-17T10:00:00Z\","
+                        + "\"confinement\":\"confined\",\"landlock_abi\":5}\n",
+                "{\"pid\":1,\"process_started_at\":\"2026-10-17T10:00:00Z\","
+                        + "\"confinement\":\"confined\",\"landlock_abi\":5,\"no_new_privs\":\"yes\"}\n",
+                "{\"pid\":1,\"process_started_at\":\"2026-10-17T10:00:00Z\","
+                        + "\"confinement\":\"confined\",\"landlock_abi\":5,\"seccomp\":\"partial\"}\n",
                 "{\"pid\":1,\"process_started_at\":\"2026-10-17T10:00:00Z\","
                         + "\"confinement\":\"confined\",\"landlock_abi\":5}"})
         @DisplayName("a first line that is no complete report strips nothing")
@@ -208,7 +277,7 @@ class LaunchReportTest {
                     () -> assertThrows(NullPointerException.class, () -> LaunchReport.read(null),
                             "a null log is refused"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> new LaunchReport(0, Instant.EPOCH, Confinement.CONFINED, null, null),
+                            () -> new LaunchReport(0, Instant.EPOCH, Confinement.CONFINED, null, null, null),
                             "a PID of 0 is refused"));
         }
     }

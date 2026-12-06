@@ -1,0 +1,56 @@
+= ADR runtime-job/023: The egress proxy connects to the address it checked
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-05
+
+== Context
+
+The worker egress proxy compared the requested `CONNECT` destination with the profile's `headless.endpoints` as
+lower-cased text and opened the tunnel with `new InetSocketAddress(host, port)` (`WorkerEgressProxy`). The Job Runtime
+Specification (Worker Egress Proxy, Name Resolution) requires the opposite: the host is matched by name before any
+resolution (a trailing dot removed, an IP literal compared as an address), an admitted name is resolved and an address
+that is not public is refused `address_not_public`, and the tunnel connects to exactly the address it checked, so a
+record that was changed to a loopback or private address cannot lead the tunnel to the runtime's own listeners or to a
+service of the local network (PM-WATCH-JOB-50).
+
+== Decision
+
+`WorkerEgressProxy.start` takes an injected `Resolver` and `TunnelConnector` seam; the released overload uses the
+platform lookup and a direct socket. The proxy matches the requested host by name first, then resolves an admitted name
+once and refuses the tunnel when any resolved address is not public: loopback, link-local, private (RFC 1918,
+RFC 4193), carrier-grade NAT, unspecified and multicast, and an IPv6 address that carries a non-public IPv4
+(IPv4-mapped, IPv4-compatible, NAT64, 6to4, Teredo with the client address inverted). It opens the tunnel through the
+connector to the checked address, never to the name again. `AuditEvent.egressRefused` carries the closed reason
+`destination_not_admitted`, `address_not_public` or `name_unresolvable`; the store-schemas specification's
+`egress_refused` details gain that member.
+
+== Alternatives Considered
+
+Keep the text match and connect by name:: Rejected. A name whose record points at a loopback or private address reaches
+the runtime's own listeners, and the tunnel would not be the destination the proxy admitted.
+
+Refuse only the first resolved address:: Rejected. A name can resolve to several addresses; the runtime cannot know
+which one the tunnel would use if it re-resolved, so every resolved address has to be public before a tunnel opens.
+
+Check the address without a seam:: Rejected. A test cannot make a public address reachable, so the seam is what lets
+the test prove that the checked address is the connected one; the production overload binds it to the platform.
+
+== Consequences
+
+The proxy never resolves a refused name, and the audit record states why a destination was refused. The address check
+applies to direct connections only: an outbound proxy resolves the name itself, which the specification records as an
+accepted residual risk. The `proxy.https_proxy` forwarding remains owed (PM-WATCH-JOB-50), and the proxy has no
+production caller, so this decision changes no running worker.
+
+== Source
+
+Plan PLAN-V2-149 (Deliverable 1), work package
+link:../../../../doc/plans/job-confinement-and-environment.adoc[`job-confinement-and-environment`];
+link:../../../../doc/specification/job-runtime/02-confinement-and-environment.adoc#worker-name-resolution[Job Runtime § Name Resolution];
+link:../../../../doc/implementation-watch/job-runtime.adoc#PM-WATCH-JOB-50[PM-WATCH-JOB-50].

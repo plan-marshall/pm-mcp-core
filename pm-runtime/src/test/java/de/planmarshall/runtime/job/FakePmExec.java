@@ -28,10 +28,11 @@ import lombok.experimental.UtilityClass;
  * {@code --read}, {@code --read-only}, {@code --deny-read} and {@code --socket}, ignores them, and then requires
  * {@code -- <absolute executable> [args…]} (exit {@code 64} otherwise), makes
  * itself the leader of a new process group without changing its PID ({@code setsid}, which leaves the PID alone because
- * the started process is no group leader), writes one launch report line to {@code stderr} with its PID, the start
- * instant and the confinement {@code unavailable}, and replaces itself with the target by {@code exec}. It applies no
- * confinement and verifies nothing. {@link Mode} selects the launcher failures: no report, or exit {@code 64},
- * {@code 126} or {@code 127} without starting the target.
+ * the started process is no group leader), writes one launch report line to {@code stderr} with the real launcher's
+ * shape — the marker {@code pm_exec}, its PID, the start instant, the confinement {@code unavailable},
+ * {@code landlock_abi} {@code null} and {@code no_new_privs} — and replaces itself with the target by {@code exec}. It
+ * applies no confinement and verifies nothing. {@link Mode} selects the launcher failures: no report, or exit
+ * {@code 64}, {@code 126} or {@code 127} without starting the target.
  * <p>
  * Every datum of this class is a contract: the script text, the option names and the exit codes are the launcher's
  * command-line and exit-code contract, the launch report line is its wire format, and the tool directories are the
@@ -63,20 +64,28 @@ public class FakePmExec {
             """;
 
     private static final String REPORT_AND_EXEC = """
-            exec @SETSID@ /bin/sh -c 'printf "{\\"pid\\":%s,\\"process_started_at\\":\\"%s\\",\\"confinement\\":\
-            \\"unavailable\\",\\"landlock_abi\\":null}\\n" "@PID@" "$(@DATE@ -u +%Y-%m-%dT%H:%M:%SZ)" >&2; exec "$@"' \
+            exec @SETSID@ /bin/sh -c 'printf "{\\"pm_exec\\":\\"launched\\",\\"pid\\":%s,\\"process_started_at\\":\\"%s\\",\\"confinement\\":\
+            \\"unavailable\\",\\"landlock_abi\\":null,\\"no_new_privs\\":true}\\n" "@PID@" "$(@DATE@ -u +%Y-%m-%dT%H:%M:%SZ)" >&2; exec "$@"' \
             pm-exec "$@"
             """;
 
     private static final String REPORT_ARGV_AND_EXEC = """
-            exec @SETSID@ /bin/sh -c 'printf "{\\"pid\\":%s,\\"process_started_at\\":\\"%s\\",\\"confinement\\":\
-            \\"unavailable\\",\\"landlock_abi\\":null}\\n" "@PID@" "$(@DATE@ -u +%Y-%m-%dT%H:%M:%SZ)" >&2; \
-            printf "ARGV:%s\\n" "$0" >&2; exec "$@"' "$RAW_ARGS" "$@"
+            exec @SETSID@ /bin/sh -c 'printf "{\\"pm_exec\\":\\"launched\\",\\"pid\\":%s,\\"process_started_at\\":\\"%s\\",\\"confinement\\":\
+            \\"unavailable\\",\\"landlock_abi\\":null,\\"no_new_privs\\":true}\\n" "@PID@" "$(@DATE@ -u +%Y-%m-%dT%H:%M:%SZ)" >&2; \
+            printf "ARGV:%s\\n" "$0" >&2; \
+            if [ -n "$MVND_DAEMON_STORAGE" ]; then echo "TOOLCHAIN:set" >&2; else echo "TOOLCHAIN:unset" >&2; fi; \
+            exec "$@"' "$RAW_ARGS" "$@"
             """;
 
     private static final String REPORT_GIT_METADATA_AND_EXEC = """
-            exec @SETSID@ /bin/sh -c 'printf "{\\"pid\\":%s,\\"process_started_at\\":\\"%s\\",\\"confinement\\":\
-            \\"unavailable\\",\\"landlock_abi\\":null,\\"git_metadata\\":\\"enforced\\"}\\n" "@PID@" \
+            exec @SETSID@ /bin/sh -c 'printf "{\\"pm_exec\\":\\"launched\\",\\"pid\\":%s,\\"process_started_at\\":\\"%s\\",\\"confinement\\":\
+            \\"unavailable\\",\\"landlock_abi\\":null,\\"git_metadata\\":\\"enforced\\",\\"no_new_privs\\":true}\\n" "@PID@" \
+            "$(@DATE@ -u +%Y-%m-%dT%H:%M:%SZ)" >&2; exec "$@"' pm-exec "$@"
+            """;
+
+    private static final String REPORT_SECCOMP_AND_EXEC = """
+            exec @SETSID@ /bin/sh -c 'printf "{\\"pm_exec\\":\\"launched\\",\\"pid\\":%s,\\"process_started_at\\":\\"%s\\",\\"confinement\\":\
+            \\"unavailable\\",\\"landlock_abi\\":null,\\"seccomp\\":\\"enforced\\",\\"no_new_privs\\":true}\\n" "@PID@" \
             "$(@DATE@ -u +%Y-%m-%dT%H:%M:%SZ)" >&2; exec "$@"' pm-exec "$@"
             """;
 
@@ -87,6 +96,31 @@ public class FakePmExec {
     private static final String FAIL = """
             echo "pm-exec: launcher failure @CODE@" >&2
             exit @CODE@
+            """;
+
+    /** The self-check mode of the test launcher: one result line with every check enforced. */
+    private static final String SELF_CHECK = """
+            #!/bin/sh
+            # FakePmExec: the self-check mode of the test launcher
+            if [ "$1" = "--self-check" ]; then
+              printf '%s\\n' '{"pm_exec":"self_check","checks":{"filesystem":"enforced","egress":"enforced","resolver":"enforced","seccomp":"enforced","signal":"not_applicable"}}'
+              exit 0
+            fi
+            echo "pm-exec: usage: pm-exec --self-check" >&2
+            exit 64
+            """;
+
+    /** The self-check mode of the test launcher, answering the same result line twice. */
+    private static final String SELF_CHECK_TWICE = """
+            #!/bin/sh
+            # FakePmExec: the self-check mode of the test launcher, two result lines
+            if [ "$1" = "--self-check" ]; then
+              printf '%s\\n' '{"pm_exec":"self_check","checks":{"filesystem":"enforced","egress":"enforced","resolver":"enforced","seccomp":"enforced","signal":"not_applicable"}}'
+              printf '%s\\n' '{"pm_exec":"self_check","checks":{"filesystem":"enforced","egress":"enforced","resolver":"enforced","seccomp":"enforced","signal":"not_applicable"}}'
+              exit 0
+            fi
+            echo "pm-exec: usage: pm-exec --self-check" >&2
+            exit 64
             """;
 
     /**
@@ -101,6 +135,8 @@ public class FakePmExec {
         REPORT_ARGV(0),
         /** {@link #REPORT}, with a report that states the git metadata of the job's project was made unwritable. */
         REPORT_GIT_METADATA(0),
+        /** {@link #REPORT}, with a report that states the launcher's system call filter is applied. */
+        REPORT_SECCOMP(0),
         /** A new process group and the target, but no launch report. */
         NO_REPORT(0),
         /** Exit {@code 64} (usage) without a report and without starting the target. */
@@ -132,7 +168,29 @@ public class FakePmExec {
      */
     public static Path install(Path home, Mode mode) throws IOException {
         Objects.requireNonNull(mode, "mode");
-        return write(home, body(mode));
+        return write(home, HEADER + body(mode));
+    }
+
+    /**
+     * Writes a launcher whose {@code --self-check} mode answers one result line with every check enforced.
+     *
+     * @param home the temporary {@code PM_MCP_HOME}
+     * @return the home, for a {@link ConfinementSelfCheck}
+     * @throws IOException if the launcher cannot be written
+     */
+    public static Path installSelfCheck(Path home) throws IOException {
+        return write(home, SELF_CHECK);
+    }
+
+    /**
+     * Writes a launcher whose {@code --self-check} mode answers the same result line twice.
+     *
+     * @param home the temporary {@code PM_MCP_HOME}
+     * @return the home, for a {@link ConfinementSelfCheck}
+     * @throws IOException if the launcher cannot be written
+     */
+    public static Path installSelfCheckTwice(Path home) throws IOException {
+        return write(home, SELF_CHECK_TWICE);
     }
 
     /**
@@ -146,13 +204,13 @@ public class FakePmExec {
      * @throws IOException if the launcher cannot be written
      */
     public static Path installReportingPid(Path home, long reportedPid) throws IOException {
-        return write(home, body(Mode.REPORT).replace("\"$$\"", Long.toString(reportedPid)));
+        return write(home, HEADER + body(Mode.REPORT).replace("\"$$\"", Long.toString(reportedPid)));
     }
 
     private static Path write(Path home, String body) throws IOException {
         var launcher = home.resolve(PmExecLauncher.LAUNCHER);
         Files.createDirectories(launcher.getParent());
-        Files.writeString(launcher, HEADER + body);
+        Files.writeString(launcher, body);
         Files.setPosixFilePermissions(launcher, PosixFilePermissions.fromString("rwx------"));
         return home;
     }
@@ -199,6 +257,8 @@ public class FakePmExec {
             case REPORT_ARGV -> REPORT_ARGV_AND_EXEC.replace("@SETSID@", tool("setsid").toString())
                     .replace("@DATE@", tool("date").toString()).replace("@PID@", "\"$$\"");
             case REPORT_GIT_METADATA -> REPORT_GIT_METADATA_AND_EXEC.replace("@SETSID@", tool("setsid").toString())
+                    .replace("@DATE@", tool("date").toString()).replace("@PID@", "\"$$\"");
+            case REPORT_SECCOMP -> REPORT_SECCOMP_AND_EXEC.replace("@SETSID@", tool("setsid").toString())
                     .replace("@DATE@", tool("date").toString()).replace("@PID@", "\"$$\"");
             case NO_REPORT -> EXEC.replace("@SETSID@", tool("setsid").toString());
             case EXIT_64, EXIT_126, EXIT_127 -> FAIL.replace("@CODE@", Integer.toString(mode.exitCode()));

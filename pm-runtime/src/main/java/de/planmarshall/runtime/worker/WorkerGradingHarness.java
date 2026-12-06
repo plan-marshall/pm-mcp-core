@@ -187,30 +187,25 @@ public final class WorkerGradingHarness implements GradingHarness {
      * @param worktree  the worktree this run took for the item; {@code null} when it runs in the project checkout
      * @return the result of the task; empty when the item could not be run
      */
-    @SuppressWarnings("java:S1181") // the start's port may fail any runtime way; the checkout must not leak with it
     private Optional<Result> warm(Offered offered, Path directory, @Nullable Path worktree) {
-        Optional<String> started;
+        Optional<String> started = Optional.empty();
         try {
             started = startWarm(offered.item(), directory, offered.checkout(), worktree);
-            // cui-rewrite:disable InvalidExceptionUsageRecipe
-        } catch (RuntimeException failure) {
-            // The start's port may fail any runtime way before the worker owns the checkout: the item's worktree is
-            // released here unless a tracked warm worker owns it, and a start that returned owns it through the warm
-            // worker the run tracks.
-            releaseUnlessWarmOwns(worktree);
-            throw failure;
+            if (started.isEmpty()) {
+                return Optional.empty();
+            }
+            var outcome = offers.offer(task(offered, started.get(), directory));
+            if (!(outcome.isPresent() && outcome.get() instanceof Result.Submitted)) {
+                // The warm worker that served no answer is no witness for the next item: it is asked to end, and its
+                // checkout is released because no replacement follows in this call.
+                rotate(null);
+            }
+            return outcome;
+        } finally {
+            if (started.isEmpty()) {
+                releaseUnlessWarmOwns(worktree);
+            }
         }
-        if (started.isEmpty()) {
-            release(worktree);
-            return Optional.empty();
-        }
-        var outcome = offers.offer(task(offered, started.get(), directory));
-        if (!(outcome.isPresent() && outcome.get() instanceof Result.Submitted)) {
-            // The warm worker that served no answer is no witness for the next item: it is asked to end, and its
-            // checkout is released because no replacement follows in this call.
-            rotate(null);
-        }
-        return outcome;
     }
 
     private ItemTaskOffers.Task task(Offered offered, String generation, Path directory) {

@@ -6,10 +6,18 @@
   "required": ["pid", "process_started_at", "confinement", "landlock_abi"],
   "additionalProperties": false,
   "properties": {
+    "pm_exec": { "type": "string", "const": "launched", "description": "The marker of the launcher's launched report; accepted and not stored (job-runtime.adoc, Launch report)." },
     "pid": { "type": "integer", "minimum": 1, "description": "The PID of the job, equal to its process-group id (job-runtime.adoc, Launch report)." },
     "process_started_at": { "type": "string", "format": "date-time", "description": "The start instant of the process, on the clock of the operating system." },
-    "confinement": { "type": "string", "enum": ["confined", "partial(abi=1)", "partial(container_engine)", "seatbelt", "unavailable", "not_applicable"], "description": "The confinement applied to the job (job-runtime.adoc, Linux Filesystem Confinement and macOS Confinement); unavailable when no ruleset could be applied." },
+    "confinement": { "type": "string", "enum": ["confined", "partial(abi=2)", "partial(container_engine)", "seatbelt", "unavailable", "not_applicable"], "description": "The confinement applied to the job (job-runtime.adoc, Linux Filesystem Confinement and macOS Confinement); unavailable when no ruleset could be applied. confined requires a Landlock ABI of 3 or more; an ABI-2-only ruleset is partial(abi=2)." },
     "landlock_abi": { "type": ["integer", "null"], "minimum": 2, "description": "The Landlock ABI version of the applied ruleset; null when none was applied." },
-    "git_metadata": { "type": "string", "enum": ["enforced", "unenforced"], "description": "For a worker: enforced when the launcher states that the git directory of the project and the .git link file of every linked worktree are unwritable for the job, unenforced otherwise; absent for every other kind (job-runtime.adoc, Git Metadata)." }
-  }
+    "seccomp": { "type": "string", "enum": ["enforced", "unavailable"], "description": "enforced when the launcher's system call filter confines the job, unavailable when the platform offers none (job-runtime.adoc, Confinement Self-Check)." },
+    "egress": { "type": "string", "enum": ["enforced", "unenforced", "open"], "description": "The egress the launcher states: enforced when the proxy is the only route out, unenforced when no platform mechanism makes it so, open for a build that opted into the open network (job-runtime.adoc, Worker Egress Proxy, Build Egress)." },
+    "git_metadata": { "type": "string", "enum": ["enforced", "unenforced"], "description": "For a worker: enforced when the launcher states that the git directory of the project and the .git link file of every linked worktree are unwritable for the job, unenforced otherwise; absent for every other kind (job-runtime.adoc, Git Metadata)." },
+    "no_new_privs": { "type": "boolean", "description": "The launcher's PR_SET_NO_NEW_PRIVS state; accepted and not stored." }
+  },
+  "allOf": [
+    { "if": { "properties": { "confinement": { "const": "confined" } } }, "then": { "properties": { "landlock_abi": { "type": "integer", "minimum": 3 } } } },
+    { "if": { "properties": { "confinement": { "const": "partial(abi=2)" } } }, "then": { "properties": { "landlock_abi": { "const": 2 } } } }
+  ]
 }

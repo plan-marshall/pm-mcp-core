@@ -71,6 +71,15 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
     /** The detail of an egress refusal that names the refused destination, {@code host:port}. */
     public static final String DETAIL_DESTINATION = "destination";
 
+    /** The reason of an egress refusal whose destination is no endpoint of the profile. */
+    public static final String REASON_DESTINATION_NOT_ADMITTED = "destination_not_admitted";
+
+    /** The reason of an egress refusal whose destination resolved to an address that is not public. */
+    public static final String REASON_ADDRESS_NOT_PUBLIC = "address_not_public";
+
+    /** The reason of an egress refusal whose destination could not be resolved. */
+    public static final String REASON_NAME_UNRESOLVABLE = "name_unresolvable";
+
     /** The detail of a lock order violation that lists the lock paths the transaction held, in the lock order. */
     public static final String DETAIL_HELD = "held";
 
@@ -418,18 +427,21 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
     }
 
     /**
-     * The record of a destination the worker egress proxy refused, one per refusal, carrying the worker generation and
-     * the refused {@code host:port} (PM-SEC-5, Job Runtime § Worker Egress Proxy).
+     * The record of a destination the worker egress proxy refused, one per refusal, carrying the worker generation,
+     * the refused {@code host:port} and the closed reason of the refusal (PM-SEC-5, Job Runtime § Worker Egress Proxy).
      *
      * @param generationId the worker's generation id
-     * @param destination  the refused destination, {@code host:port}
+     * @param destination  the refused destination, as requested
+     * @param reason       the closed reason: {@link #REASON_DESTINATION_NOT_ADMITTED},
+     *                     {@link #REASON_ADDRESS_NOT_PUBLIC} or {@link #REASON_NAME_UNRESOLVABLE}
      * @return the record of the refusal
      * @throws NullPointerException if an argument is {@code null}
      */
-    public static AuditEvent egressRefused(String generationId, String destination) {
+    public static AuditEvent egressRefused(String generationId, String destination, String reason) {
         return new AuditEvent(EGRESS_REFUSED, CATEGORY_SECURITY, OUTCOME_REFUSED,
                 Map.of(DETAIL_GENERATION_ID, Objects.requireNonNull(generationId, "generationId"), DETAIL_DESTINATION,
-                        Objects.requireNonNull(destination, DETAIL_DESTINATION)));
+                        Objects.requireNonNull(destination, DETAIL_DESTINATION), DETAIL_REASON,
+                        Objects.requireNonNull(reason, DETAIL_REASON)));
     }
 
     /**

@@ -3,7 +3,7 @@
   "$id": "https://cuioss.de/plan-marshall-mcp/schemas/job-record.json",
   "title": "JobRecord",
   "type": "object",
-  "required": ["format_version", "job_id", "kind", "execution", "scope", "worker", "budget_key", "budget_seconds", "budget_derivation", "argv_digest", "status", "fate", "pid", "process_started_at", "confinement", "landlock_abi", "egress", "git_metadata", "created_at", "spawned_at", "ended_at", "child_wall_ms", "exit_code", "signal", "outcome_row", "refusal_reason", "cancel_before_group", "self_report_contradiction", "clamped_values", "gate_facts"],
+  "required": ["format_version", "job_id", "kind", "execution", "scope", "worker", "budget_key", "budget_seconds", "budget_derivation", "argv_digest", "status", "fate", "pid", "process_started_at", "confinement", "landlock_abi", "seccomp", "egress", "git_metadata", "created_at", "spawned_at", "ended_at", "child_wall_ms", "exit_code", "signal", "outcome_row", "refusal_reason", "cancel_before_group", "self_report_contradiction", "clamped_values", "gate_facts"],
   "additionalProperties": false,
   "properties": {
     "format_version": { "type": "integer", "const": 1 },
@@ -81,14 +81,15 @@
     "fate": { "type": ["string", "null"], "enum": ["succeeded", "failed", "failed_unparsed", "timed_out", "cancelled", "killed", "indeterminate", "refused", null], "description": "null iff status is queued or running." },
     "pid": { "type": ["integer", "null"], "minimum": 1, "description": "Job PID, equal to its process-group id, set by the mandatory post-spawn replace; null in the write-ahead record, for a refused job, and for an in_process operation. A running record with pid null after a restart is killed as an unidentifiable orphan." },
     "process_started_at": { "type": ["string", "null"], "format": "date-time", "description": "OS process start instant, set with pid by the post-spawn replace; with pid the liveness identity." },
-    "confinement": { "type": "string", "pattern": "^(confined|partial\\(abi=1\\)|partial\\(container_engine\\)|seatbelt|unavailable|not_applicable)$", "description": "Taken from the launch report of pm-exec (job-runtime.adoc, Launch report). partial(container_engine) replaces confined for every process job of a project whose enrolment opts into the container engine: the ruleset is applied, and the container daemon the job can reach writes outside it (job-runtime.adoc, Container Engine). seatbelt is the macOS sandbox profile of the launcher (job-runtime.adoc, macOS Confinement)." },
+    "confinement": { "type": "string", "pattern": "^(confined|partial\\(abi=2\\)|partial\\(container_engine\\)|seatbelt|unavailable|not_applicable)$", "description": "Taken from the launch report of pm-exec (job-runtime.adoc, Launch report). partial(container_engine) replaces confined for every process job of a project whose enrolment opts into the container engine: the ruleset is applied, and the container daemon the job can reach writes outside it (job-runtime.adoc, Container Engine). seatbelt is the macOS sandbox profile of the launcher (job-runtime.adoc, macOS Confinement). confined requires a Landlock ABI of 3 or more; an ABI-2-only ruleset is partial(abi=2)." },
     "created_at": { "type": "string", "format": "date-time" },
     "spawned_at": { "type": ["string", "null"], "format": "date-time" },
     "ended_at": { "type": ["string", "null"], "format": "date-time" },
     "child_wall_ms": { "type": ["integer", "null"], "minimum": 0, "description": "Wall time of the job's child process, from its OS process start (process_started_at) to its observed exit, in milliseconds; null for an in_process operation, a refused job, and while queued or running. With the job's wall time (spawned_at to ended_at; queued time is outside both) the source of the PM-MIG-5 build-overhead trigger (phase-workflows.adoc, Migration Trigger Evaluation)." },
     "exit_code": { "type": ["integer", "null"] },
     "signal": { "type": ["string", "null"], "description": "Terminating signal, if any." },
-    "landlock_abi": { "type": ["integer", "null"], "minimum": 2, "description": "Landlock ABI version of the ruleset applied to the job (Linux, confinement confined or partial(container_engine)); null when no ruleset was applied (partial(abi=1), seatbelt, unavailable, not_applicable)." },
+    "landlock_abi": { "type": ["integer", "null"], "minimum": 2, "description": "Landlock ABI version of the ruleset applied to the job (Linux, confinement confined or partial(container_engine)); null when no ruleset was applied (seatbelt, unavailable, not_applicable)." },
+    "seccomp": { "type": ["string", "null"], "enum": ["enforced", "unavailable", null], "description": "enforced when the launcher's system call filter confines the job, as its launch report states or the runtime's self-check established; unavailable when the platform offers none or the self-check found it refusing nothing; null when no filter applies or the launch report states none (job-runtime.adoc, Confinement Self-Check)." },
     "egress": { "type": ["string", "null"], "enum": ["enforced", "unenforced", null], "description": "llm only: enforced when the platform makes the worker's egress proxy its only route out; unenforced when no platform mechanism does; null for every other kind, which keeps the network its operation needs. Until the launch report of pm-exec states the enforcement (it does not today) the runtime records unenforced. The values of a build and a project_script job (job-runtime.adoc#build-egress) join the member with their own implementation." },
     "git_metadata": { "type": ["string", "null"], "enum": ["enforced", "unenforced", null], "description": "enforced when the launcher's report states the git directory and every link file are unwritable for the job; unenforced when it does not or no report states it; null for every other kind." },
     "outcome_row": { "type": ["integer", "null"], "minimum": 1, "maximum": 13, "description": "Row of the closed outcome derivation table (job-runtime.adoc#outcome-derivation) that decided the fate; null iff status is queued or running." },
@@ -194,6 +195,8 @@
   },
   "allOf": [
     { "if": { "properties": { "kind": { "const": "llm" } } }, "then": { "properties": { "worker": { "type": "object" }, "execution": { "const": "process" }, "scope": { "properties": { "type": { "enum": ["project", "machine"] } } }, "egress": { "type": "string" }, "git_metadata": { "type": "string" } } }, "else": { "properties": { "worker": { "type": "null" }, "egress": { "type": "null" }, "git_metadata": { "type": "null" } } } },
-    { "if": { "properties": { "kind": { "const": "probe" } } }, "then": { "properties": { "execution": { "const": "process" }, "scope": { "properties": { "type": { "enum": ["machine", "entry"] } } } } } }
+    { "if": { "properties": { "kind": { "const": "probe" } } }, "then": { "properties": { "execution": { "const": "process" }, "scope": { "properties": { "type": { "enum": ["machine", "entry"] } } } } } },
+    { "if": { "properties": { "confinement": { "const": "confined" } } }, "then": { "properties": { "landlock_abi": { "type": "integer", "minimum": 3 } } } },
+    { "if": { "properties": { "confinement": { "const": "partial(abi=2)" } } }, "then": { "properties": { "landlock_abi": { "const": 2 } } } }
   ]
 }
