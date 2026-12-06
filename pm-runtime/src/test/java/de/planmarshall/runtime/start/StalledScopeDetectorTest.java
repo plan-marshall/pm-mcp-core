@@ -1247,7 +1247,53 @@ class StalledScopeDetectorTest {
     }
 
     @Test
-    @DisplayName("a paused scope releases its hold even when the sleep-clock read fails")
+    @DisplayName("the detector reads the outcome of its own observation, not a second consumer's read")
+    void shouldReadTheOutcomeOfItsOwnObservation() {
+        Ticker sleepTicker = createMock(Ticker.class);
+        expect(sleepTicker.read()).andReturn(0L).times(3);
+        expect(sleepTicker.read()).andThrow(new IllegalStateException("clock_gettime refused")).once();
+        expect(sleepTicker.read()).andReturn(0L).anyTimes();
+        replay(sleepTicker);
+        Ticker awakeTicker = createMock(Ticker.class);
+        expect(awakeTicker.read()).andAnswer(awake::get).anyTimes();
+        replay(awakeTicker);
+        var observer = new SleepSpanObserver(awakeTicker, sleepTicker, SleepSpanObserver.THRESHOLD, wall::get);
+        var failedOnce = new AtomicBoolean();
+        var interleaved = new AtomicBoolean();
+        OperatorPort port = new OperatorPort() {
+
+            @Override
+            public void holdOpened(StalledHold hold) {
+                opened.add(hold);
+            }
+
+            @Override
+            public void holdReleased(StalledHold hold, String report) {
+                if (!failedOnce.getAndSet(true)) {
+                    throw new IllegalStateException("the operator port is down");
+                }
+                if (interleaved.compareAndSet(false, true)) {
+                    observer.observe();
+                }
+                released.add(hold);
+                reports.add(report);
+            }
+        };
+        var detector = new Detector(records::add, port, observer, new ProgressAwakeStamps());
+        var status = plan().build();
+        var first = lastProgress.plusSeconds(overThreshold());
+
+        detector.detect(View.of(project, status), first);
+        var paused = View.builder().projectId(project).status(status).paused(true).build();
+        assertThrows(IllegalStateException.class, () -> detector.detect(paused, first.plusSeconds(1)),
+                "the down port keeps the release pending");
+        var afterSecondConsumer = detector.detect(View.of(project, status), first.plusSeconds(2));
+
+        assertAll(
+                () -> assertEquals(1, opened.size(), "the first read must open the hold"),
+                () -> assertNull(afterSecondConsumer.hold(),
+                        "the failed observation keeps its own outcome, not the second consumer's"));
+    }
     void shouldReleaseAnIneligibleScopeOnAFailedRead() {
         Ticker sleepTicker = createMock(Ticker.class);
         expect(sleepTicker.read()).andReturn(0L);
