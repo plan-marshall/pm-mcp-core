@@ -209,12 +209,16 @@ public final class SubprocessProbes implements StageWorkers {
         @Override
         public String output() {
             if (new JobLog(store.logPath(jobId)).readWhole(0) instanceof JobLog.Complete complete) {
-                return switch (complete.reading()) {
-                    case LaunchReport.Reported(_, var jobOutput) -> jobOutput;
-                    case LaunchReport.Unreported(_, var jobOutput) -> jobOutput;
-                };
+                return jobOutput(complete.reading());
             }
             return NEVER_STARTED;
+        }
+
+        private static String jobOutput(LaunchReport.Reading reading) {
+            return switch (reading) {
+                case LaunchReport.Reported reported -> reported.jobOutput();
+                case LaunchReport.Unreported unreported -> unreported.jobOutput();
+            };
         }
 
         @Override

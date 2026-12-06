@@ -16,6 +16,7 @@ import java.util.Objects;
 import de.planmarshall.core.config.ConsentKind;
 import de.planmarshall.core.profile.VerificationStages;
 import de.planmarshall.core.profile.stage.SettingsEvaluation;
+import de.planmarshall.core.profile.stage.StageEvaluation;
 
 /**
  * The settings stage — the per-key probe with its matched control (PM-CLIENT-5, Harness Profiles § Profile Verification,
@@ -64,20 +65,20 @@ public final class SettingsStage {
     }
 
     private static StageEvaluator evaluator(List<String> keys) {
-        return observation -> {
-            var report = SettingsReport.parse(observation.output());
-            if (observation.outcome() == StageJobOutcome.SUCCEEDED && report.present()) {
-                for (var key : keys) {
-                    var reading = report.readings().get(key);
-                    if (reading == null || !reading.effectObserved() || !reading.controlShowsDefault()) {
-                        return new SettingsEvaluation(key, reading != null && reading.effectObserved(),
-                                reading != null && reading.controlShowsDefault());
-                    }
+        return observation -> evaluate(keys, observation, SettingsReport.parse(observation.output()));
+    }
+
+    private static StageEvaluation evaluate(List<String> keys, StageObservation observation, SettingsReport report) {
+        if (observation.outcome() == StageJobOutcome.SUCCEEDED && report.present()) {
+            for (var key : keys) {
+                var reading = report.readings().get(key);
+                if (reading == null || !reading.effectObserved() || !reading.controlShowsDefault()) {
+                    return new SettingsEvaluation(key, reading != null && reading.effectObserved(),
+                            reading != null && reading.controlShowsDefault());
                 }
             }
-            return report.readable() && keys.stream().allMatch(key -> report.readings().containsKey(key))
-                    ? new SettingsEvaluation(keys.getFirst(), true, true)
-                    : new SettingsEvaluation(keys.getFirst(), false, false);
-        };
+        }
+        var complete = report.readable() && keys.stream().allMatch(key -> report.readings().containsKey(key));
+        return new SettingsEvaluation(keys.getFirst(), complete, complete);
     }
 }
