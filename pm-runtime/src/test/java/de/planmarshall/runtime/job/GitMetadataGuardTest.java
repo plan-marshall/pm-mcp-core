@@ -11,29 +11,44 @@ package de.planmarshall.runtime.job;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.util.List;
 import java.util.Set;
+import java.util.SortedSet;
 import java.util.TreeSet;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import de.planmarshall.core.store.GitMetadataBaselineStore;
 
 /**
- * The baseline of a project's git metadata ({@link GitMetadataGuard}): recorded once, compared without changing it, and
- * moved only by the operator's act {@code rebaseline}. A project without git never compares.
+ * The persisted baseline of a project's git metadata ({@link GitMetadataGuard}): recorded once below the project's
+ * store, compared without changing it, moved by the operator's act {@code rebaseline} and by a legitimate server
+ * {@code git} job over the parts that job's operation can change only (ADR {@code runtime-job/026}). A project without
+ * git never compares.
  * <p>
- * Contract literals that stay: the git directory and config names and the part suffix of {@code unreadable}. The trees
- * and the config contents are generated.
+ * Contract literals that stay: the git directory and config names, the part suffix of {@code unreadable}, the executed
+ * git operations and the document shapes a reader refuses. The trees, the config contents and the names are generated.
  */
 @EnableGeneratorController
 @DisplayName("Git metadata guard")
 class GitMetadataGuardTest {
+
+    /** The configuration a push writes: a core section and the branch-tracking section it advances. */
+    private static final String BRANCH_SECTION =
+            "[core]\n\trepositoryformatversion = 0\n[branch \"main\"]\n\tremote = origin\n";
 
     @TempDir
     Path base;
@@ -42,10 +57,10 @@ class GitMetadataGuardTest {
     @DisplayName("Should answer unchanged for a tree it recorded and one that did not change")
     void shouldAnswerUnchangedForAnUnchangedTree() throws Exception {
         var root = repository();
-        var guard = new GitMetadataGuard();
+        var store = store();
 
-        guard.record(root);
-        var verdict = guard.verify(root);
+        new GitMetadataGuard().record(root, store);
+        var verdict = new GitMetadataGuard().verify(root, store);
 
         assertEquals(new GitMetadataGuard.Unchanged(), verdict, "an unchanged tree stays unchanged");
     }
@@ -54,11 +69,12 @@ class GitMetadataGuardTest {
     @DisplayName("Should answer changed with the parts that differ")
     void shouldAnswerChangedWithTheParts() throws Exception {
         var root = repository();
+        var store = store();
         var guard = new GitMetadataGuard();
-        guard.record(root);
+        guard.record(root, store);
         Files.writeString(root.resolve(".git/config"), "[core]\n\tfsmonitor = attacker\n");
 
-        var verdict = guard.verify(root);
+        var verdict = guard.verify(root, store);
 
         var changed = assertInstanceOf(GitMetadataGuard.Changed.class, verdict, "a changed tree is changed");
         assertEquals(Set.of(".git/config"), changed.parts(), "the changed part is named");
@@ -68,20 +84,21 @@ class GitMetadataGuardTest {
     @DisplayName("Should keep the baseline after a comparison and move it only on rebaseline")
     void shouldMoveTheBaselineOnlyOnRebaseline() throws Exception {
         var root = repository();
+        var store = store();
         var guard = new GitMetadataGuard();
-        guard.record(root);
+        guard.record(root, store);
         Files.writeString(root.resolve(".git/config"), "[core]\n\tfsmonitor = attacker\n");
-        var first = guard.verify(root);
+        var first = guard.verify(root, store);
 
-        var second = guard.verify(root);
+        var second = guard.verify(root, store);
 
         assertAll("The baseline stays",
                 () -> assertInstanceOf(GitMetadataGuard.Changed.class, first, "the first compare sees the change"),
                 () -> assertInstanceOf(GitMetadataGuard.Changed.class, second,
                         "the baseline did not move with the comparison"),
                 () -> {
-                    guard.rebaseline(root);
-                    assertEquals(new GitMetadataGuard.Unchanged(), guard.verify(root),
+                    guard.rebaseline(root, store);
+                    assertEquals(new GitMetadataGuard.Unchanged(), guard.verify(root, store),
                             "the operator's act moves the baseline");
                 });
     }
@@ -90,10 +107,10 @@ class GitMetadataGuardTest {
     @DisplayName("Should never compare a project without git")
     void shouldNeverCompareAProjectWithoutGit() throws Exception {
         var root = Files.createDirectories(base.resolve(name()));
-        var guard = new GitMetadataGuard();
+        var store = store();
 
-        guard.record(root);
-        var verdict = guard.verify(root);
+        new GitMetadataGuard().record(root, store);
+        var verdict = new GitMetadataGuard().verify(root, store);
 
         assertEquals(new GitMetadataGuard.Unchanged(), verdict, "a project without git never compares");
     }
@@ -103,7 +120,7 @@ class GitMetadataGuardTest {
     void shouldAnswerUnchangedWithoutBaseline() throws Exception {
         var root = repository();
 
-        var verdict = new GitMetadataGuard().verify(root);
+        var verdict = new GitMetadataGuard().verify(root, store());
 
         assertEquals(new GitMetadataGuard.Unchanged(), verdict, "a project without a baseline never compares");
     }
@@ -112,21 +129,22 @@ class GitMetadataGuardTest {
     @DisplayName("Should answer changed when a readable tree becomes unreadable")
     void shouldAnswerChangedWhenReadableBecomesUnreadable() throws Exception {
         var root = repository();
+        var store = store();
         var guard = new GitMetadataGuard();
-        guard.record(root);
+        guard.record(root, store);
         Files.delete(root.resolve(".git/config"));
         Files.delete(root.resolve(".git/hooks"));
         Files.delete(root.resolve(".git"));
         Files.createSymbolicLink(root.resolve(".git"), Files.createDirectories(base.resolve(name())));
 
-        var verdict = guard.verify(root);
+        var verdict = guard.verify(root, store);
 
         assertAll("A tree that became unreadable differs",
                 () -> assertEquals(GitMetadataGuard.Changed.class, verdict.getClass(),
                         "the unreadable tree is refused"),
                 () -> {
-                    guard.rebaseline(root);
-                    assertEquals(new GitMetadataGuard.Unchanged(), guard.verify(root),
+                    guard.rebaseline(root, store);
+                    assertEquals(new GitMetadataGuard.Unchanged(), guard.verify(root, store),
                             "the operator's act accepts the unreadable tree");
                 });
     }
@@ -136,12 +154,13 @@ class GitMetadataGuardTest {
     void shouldWithholdAnUnreadableBaseline() throws Exception {
         var root = Files.createDirectories(base.resolve(name()));
         Files.createSymbolicLink(root.resolve(".git"), Files.createDirectories(base.resolve(name())));
+        var store = store();
         var guard = new GitMetadataGuard();
-        guard.record(root);
+        guard.record(root, store);
 
-        var refused = guard.verify(root);
-        guard.rebaseline(root);
-        var accepted = guard.verify(root);
+        var refused = guard.verify(root, store);
+        guard.rebaseline(root, store);
+        var accepted = guard.verify(root, store);
 
         assertAll("An unreadable tree at the baseline",
                 () -> assertEquals(new GitMetadataGuard.Changed(new TreeSet<>(Set.of(GitMetadataDigest.UNREADABLE))),
@@ -159,22 +178,330 @@ class GitMetadataGuardTest {
         Files.writeString(real.resolve("config"), "[core]\n\trepositoryformatversion = 0\n");
         var link = root.resolve(".git");
         Files.createSymbolicLink(link, real);
+        var store = store();
         var guard = new GitMetadataGuard();
-        guard.record(root);
+        guard.record(root, store);
         Files.delete(link);
         Files.createDirectories(link.resolve("hooks"));
         Files.writeString(link.resolve("config"), "[core]\n\trepositoryformatversion = 0\n");
 
-        guard.record(root);
-        var refused = guard.verify(root);
-        guard.rebaseline(root);
-        var accepted = guard.verify(root);
+        guard.record(root, store);
+        var refused = guard.verify(root, store);
+        guard.rebaseline(root, store);
+        var accepted = guard.verify(root, store);
 
         assertAll("A readable repair is still the operator's act",
                 () -> assertEquals(GitMetadataGuard.Changed.class, refused.getClass(),
                         "the readable repair does not clear the detection"),
                 () -> assertEquals(new GitMetadataGuard.Unchanged(), accepted,
                         "the operator's act accepts the repaired tree"));
+    }
+
+    @Test
+    @DisplayName("Should read the tampered tree as changed by a second guard over the same store")
+    void shouldCompareAgainstTheStoredBaselineInASecondGuard() throws Exception {
+        var root = repository();
+        var store = store();
+        new GitMetadataGuard().record(root, store);
+        Files.writeString(root.resolve(".git/config"), "[core]\n\tfsmonitor = attacker\n");
+
+        var verdict = new GitMetadataGuard().verify(root, store);
+
+        var changed = assertInstanceOf(GitMetadataGuard.Changed.class, verdict,
+                "a restart reads the stored baseline, not the tree");
+        assertEquals(Set.of(".git/config"), changed.parts(), "the tampered part is still named");
+    }
+
+    @Test
+    @DisplayName("Should take the baseline of the first spawn and keep it against a later spawn")
+    void shouldTakeTheStoredBaselineOfTheFirstSpawn() throws Exception {
+        var root = repository();
+        var store = store();
+        var guard = new GitMetadataGuard();
+
+        guard.record(root, store);
+        var stored = store.read().orElseThrow();
+        Files.writeString(root.resolve(".git/config"), "[core]\n\tfsmonitor = attacker\n");
+        guard.record(root, store);
+
+        assertAll("The first spawn takes the baseline",
+                () -> assertFalse(stored.withheld(), "the stored baseline is not withheld"),
+                () -> assertTrue(stored.parts().containsKey(".git/config"), "the config is a stored part"),
+                () -> assertInstanceOf(GitMetadataGuard.Changed.class, guard.verify(root, store),
+                        "a later spawn does not re-bless the change"));
+    }
+
+    @ParameterizedTest(name = "{0} is refused fail-closed")
+    @ValueSource(strings = {
+            "{\"format_version\": 1, \"withheld\": false, \"parts\": {",
+            "{\"format_version\": 1, \"keys\": {}}",
+            "{\"format_version\": 2, \"withheld\": false, \"parts\": {}}"})
+    @DisplayName("a torn, foreign or outdated baseline document is refused fail-closed")
+    void shouldRefuseATornForeignOrOutdatedDocument(String document) throws Exception {
+        var root = repository();
+        var store = store();
+        Files.createDirectories(store.file().getParent());
+        Files.writeString(store.file(), document);
+
+        var verdict = new GitMetadataGuard().verify(root, store);
+        new GitMetadataGuard().record(root, store);
+
+        assertAll("A refused document is the fail-closed part",
+                () -> assertEquals(new GitMetadataGuard.Changed(new TreeSet<>(Set.of(GitMetadataDigest.UNREADABLE))),
+                        verdict, "the refused baseline refuses the tree"),
+                () -> assertEquals(document, Files.readString(store.file()),
+                        "the guard never rewrites a refused baseline"));
+    }
+
+    @Test
+    @DisplayName("Should replace the stored baseline on the operator's rebaseline")
+    void shouldReplaceTheStoredBaselineOnRebaseline() throws Exception {
+        var root = repository();
+        var store = store();
+        var guard = new GitMetadataGuard();
+        guard.record(root, store);
+        Files.writeString(root.resolve(".git/config"), "[core]\n\tfsmonitor = attacker\n");
+
+        guard.rebaseline(root, store);
+        var stored = store.read().orElseThrow();
+
+        assertAll("The operator's act replaces the stored baseline",
+                () -> assertEquals(new GitMetadataGuard.Unchanged(), new GitMetadataGuard().verify(root, store),
+                        "a second guard agrees with the stored state"),
+                () -> assertTrue(stored.parts().containsKey(".git/config"), "the new config is the stored one"));
+    }
+
+    @Test
+    @DisplayName("Should keep two projects' baselines apart")
+    void shouldKeepTwoProjectsApart() throws Exception {
+        var first = repository();
+        var second = repository();
+        var firstStore = store();
+        var secondStore = store();
+        var guard = new GitMetadataGuard();
+        guard.record(first, firstStore);
+        guard.record(second, secondStore);
+        Files.writeString(first.resolve(".git/config"), "[core]\n\tfsmonitor = attacker\n");
+
+        assertAll("Two projects hold their own baseline",
+                () -> assertInstanceOf(GitMetadataGuard.Changed.class, guard.verify(first, firstStore),
+                        "the tampered project is changed"),
+                () -> assertEquals(new GitMetadataGuard.Unchanged(), guard.verify(second, secondStore),
+                        "the untouched project is unchanged"));
+    }
+
+    @Test
+    @DisplayName("Should refuse a project whose store cannot be written")
+    void shouldRefuseWhenTheStoreCannotBeWritten() throws Exception {
+        var root = repository();
+        var store = store();
+        Files.createDirectories(store.file().getParent());
+        var directory = store.file().getParent();
+        Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("r-x------"));
+        var guard = new GitMetadataGuard();
+        GitMetadataGuard.Verdict verdict;
+        try {
+            guard.record(root, store);
+            verdict = guard.verify(root, store);
+        } finally {
+            Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("rwx------"));
+        }
+
+        assertEquals(new GitMetadataGuard.Changed(new TreeSet<>(Set.of(GitMetadataDigest.UNREADABLE))), verdict,
+                "an unwritable store is never compared silently");
+    }
+
+    @Test
+    @DisplayName("Should advance over the worktree parts a server git job created")
+    void shouldAdvanceTheWorktreePartsAServerGitJobCreated() throws Exception {
+        var root = repository();
+        var store = store();
+        var guard = new GitMetadataGuard();
+        guard.record(root, store);
+        var worktreeRecord = worktree(root);
+
+        guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE, worktreeParts(root, worktreeRecord));
+
+        assertEquals(new GitMetadataGuard.Unchanged(), guard.verify(root, store),
+                "the created worktree is the new baseline");
+    }
+
+    @Test
+    @DisplayName("Should not advance a worker's write in an existing worktree part")
+    void shouldNotAdvanceAWorkersWriteInAWorktreePart() throws Exception {
+        var root = repository();
+        var store = store();
+        var guard = new GitMetadataGuard();
+        var worktreeRecord = worktree(root);
+        var parts = worktreeParts(root, worktreeRecord);
+        guard.record(root, store);
+        Files.writeString(worktreeRecord.link(), "gitdir: " + worktreeRecord.administration() + " \n");
+
+        guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE, parts);
+
+        assertInstanceOf(GitMetadataGuard.Changed.class, guard.verify(root, store),
+                "a changed existing part is not re-blessed");
+    }
+
+    @Test
+    @DisplayName("Should not advance another worktree's part")
+    void shouldNotAdvanceAnotherWorktreesPart() throws Exception {
+        var root = repository();
+        var store = store();
+        var guard = new GitMetadataGuard();
+        var target = worktree(root);
+        guard.record(root, store);
+        Files.delete(target.link());
+
+        guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE, new TreeSet<>());
+
+        assertInstanceOf(GitMetadataGuard.Changed.class, guard.verify(root, store),
+                "a worktree the job does not name stays a difference");
+    }
+
+    @Test
+    @DisplayName("Should advance over the configuration parts a push changed")
+    void shouldAdvanceTheConfigurationPartsOfAPush() throws Exception {
+        var root = repository();
+        var store = store();
+        var guard = new GitMetadataGuard();
+        guard.record(root, store);
+        Files.writeString(root.resolve(".git/config"), BRANCH_SECTION);
+
+        guard.advance(root, store, GitMetadataGuard.Advance.BRANCH_CONFIG, new TreeSet<>());
+
+        assertEquals(new GitMetadataGuard.Unchanged(), guard.verify(root, store),
+                "the branch configuration is the new baseline");
+    }
+
+    @Test
+    @DisplayName("Should not advance a configuration entry outside the branch sections")
+    void shouldNotAdvanceAConfigurationEntryOutsideTheBranchSections() throws Exception {
+        var root = repository();
+        var store = store();
+        var guard = new GitMetadataGuard();
+        guard.record(root, store);
+        Files.writeString(root.resolve(".git/config"),
+                BRANCH_SECTION + "[core]\n\tfsmonitor = attacker\n");
+
+        guard.advance(root, store, GitMetadataGuard.Advance.BRANCH_CONFIG, new TreeSet<>());
+
+        var changed = assertInstanceOf(GitMetadataGuard.Changed.class, guard.verify(root, store),
+                "an entry outside the branch sections is not re-blessed");
+        assertEquals(Set.of(".git/config"), changed.parts(), "the configuration stays the changed part");
+    }
+
+    @Test
+    @DisplayName("Should take a removed worktree out of the baseline without refusing the project")
+    void shouldTakeARemovedWorktreeOutOfTheBaseline() throws Exception {
+        var root = repository();
+        var store = store();
+        var guard = new GitMetadataGuard();
+        var worktreeRecord = worktree(root);
+        var parts = worktreeParts(root, worktreeRecord);
+        guard.record(root, store);
+        Files.delete(worktreeRecord.link());
+
+        guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE, parts);
+
+        assertEquals(new GitMetadataGuard.Unchanged(), guard.verify(root, store),
+                "the removed worktree leaves the baseline");
+    }
+
+    @Test
+    @DisplayName("Should not advance a linked worktree's configuration entry outside the branch sections")
+    void shouldNotAdvanceAWorktreeConfigurationEntry() throws Exception {
+        var root = repository();
+        var store = store();
+        var guard = new GitMetadataGuard();
+        var worktreeRecord = worktree(root);
+        var configuration = worktreeRecord.administration().resolve("config.worktree");
+        Files.writeString(configuration, "[core]\n\tworktreeConfig = true\n");
+        guard.record(root, store);
+        Files.writeString(configuration, "[core]\n\tworktreeConfig = true\n\tfsmonitor = attacker\n");
+
+        guard.advance(root, store, GitMetadataGuard.Advance.BRANCH_CONFIG, new TreeSet<>());
+
+        assertInstanceOf(GitMetadataGuard.Changed.class, guard.verify(root, store),
+                "a worktree config entry stays a difference");
+    }
+
+    @Test
+    @DisplayName("Should advance nothing without a readable baseline")
+    void shouldAdvanceNothingWithoutAReadableBaseline() throws Exception {
+        var root = repository();
+        var store = store();
+        var worktreeRecord = worktree(root);
+
+        new GitMetadataGuard().advance(root, store, GitMetadataGuard.Advance.WORKTREE,
+                worktreeParts(root, worktreeRecord));
+
+        assertAll("No baseline is invented by an advance",
+                () -> assertTrue(store.read().isEmpty(), "the store holds no baseline"),
+                () -> assertEquals(new GitMetadataGuard.Unchanged(), new GitMetadataGuard().verify(root, store),
+                        "the project is still unrecorded"));
+    }
+
+    @Test
+    @DisplayName("Should keep the storage-failure hold until the operator rebaselines")
+    void shouldKeepTheStorageFailureHold() throws Exception {
+        var root = repository();
+        var store = store();
+        Files.createDirectories(store.file().getParent());
+        var directory = store.file().getParent();
+        Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("r-x------"));
+        var guard = new GitMetadataGuard();
+        try {
+            guard.record(root, store);
+        } finally {
+            Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("rwx------"));
+        }
+
+        guard.record(root, store);
+
+        assertEquals(new GitMetadataGuard.Changed(new TreeSet<>(Set.of(GitMetadataDigest.UNREADABLE))),
+                guard.verify(root, store), "a writable store does not clear the hold by a spawn");
+    }
+
+    /** @return the part names of a worktree: its link file and its administration files, as the digest names them */
+    private static SortedSet<String> worktreeParts(Path root, WorktreeRecord worktreeRecord) {
+        var normalized = root.toAbsolutePath().normalize();
+        var names = new TreeSet<String>();
+        var link = worktreeRecord.link().toAbsolutePath().normalize();
+        names.add(link.startsWith(normalized) ? normalized.relativize(link).toString() : link.toString());
+        for (var file : List.of("gitdir", "commondir", "config.worktree")) {
+            var candidate = worktreeRecord.administration().resolve(file);
+            names.add(candidate.startsWith(normalized)
+                    ? normalized.relativize(candidate).toString()
+                    : candidate.toAbsolutePath().normalize().toString());
+        }
+        return names;
+    }
+
+    /**
+     * @return a fresh store below the temporary directory, one per project of a test
+     */
+    private GitMetadataBaselineStore store() {
+        return new GitMetadataBaselineStore(base.resolve("store").resolve(name()));
+    }
+
+    /**
+     * Writes a linked worktree record and the link file it names, as a server {@code git worktree add} leaves them.
+     *
+     * @return the link file and the administration directory of the worktree
+     */
+    private WorktreeRecord worktree(Path root) throws IOException {
+        var administration = Files.createDirectories(root.resolve(".git/worktrees").resolve(name()));
+        var worktree = Files.createDirectories(base.resolve(name()));
+        var link = worktree.resolve(".git");
+        Files.writeString(link, "gitdir: " + administration + "\n");
+        Files.writeString(administration.resolve("gitdir"), link + "\n");
+        Files.writeString(administration.resolve("commondir"), "../..\n");
+        return new WorktreeRecord(link, administration);
+    }
+
+    /** A linked worktree's link file and the administration directory it names. */
+    private record WorktreeRecord(Path link, Path administration) {
     }
 
     private Path repository() throws IOException {

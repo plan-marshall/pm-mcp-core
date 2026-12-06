@@ -753,7 +753,7 @@ class JobConfinementComposerTest {
                     () -> assertTrue(confinement.readOnlyPaths().isEmpty(),
                             "a symlinked .git names no read-only path"),
                     () -> LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
-                            "is only partly composable"));
+                            RuntimeLogMessages.WARN.GIT_METADATA_PATHS_INCOMPLETE.resolveIdentifierString()));
         }
 
         @Test

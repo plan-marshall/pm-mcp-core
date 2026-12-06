@@ -1271,8 +1271,9 @@ public final class RuntimeLogMessages {
         /**
          * Logged when the git metadata of a project is not fully composable: a symlinked path was refused or a worktree
          * record was skipped, so the read-only set a worker receives is smaller than the metadata it must not write.
-         * The record names the counts, never the paths; the launch continues with the paths that were read, and the
-         * git-metadata digest and guard cover what the read-only set does not.
+         * The record names the project root and the counts, never the paths of the refused and the skipped records; the
+         * launch continues with the paths that were read, and the git-metadata digest and guard cover what the read-only
+         * set does not.
          * <p>
          * The component is {@code JobConfinementComposer} of the job package.
          */

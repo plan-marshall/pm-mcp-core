@@ -1,0 +1,130 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.store;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.FileAttribute;
+import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * The git-metadata baseline of a project below its machine store (PM-WATCH-JOB-48, ADR {@code runtime-job/026}):
+ * {@code <PM_MCP_BASE>/projects/<project_id>/git-metadata/baseline.json}
+ * ({@link ProjectStore.Directory#GIT_METADATA}), read and written by {@link GitMetadataBaselineCodec}.
+ * <p>
+ * The read is lock-free and tells an absent baseline (the project has none yet) from a refused one: a torn, truncated
+ * or foreign document and one of another format version are the {@link StoreRefusal} of the reader, never an empty
+ * baseline. The write replaces the file by one atomic rename and forces its directory, so a concurrent read sees the
+ * content before or after a write and never a part of one; a write that cannot be made is an
+ * {@link UncheckedIOException} — before the rename the file is unchanged, and after it the file holds the new content
+ * and only its durability failed.
+ * <p>
+ * Each write takes a temporary file of its own, a name the store's legal entry namespace ({@value #FILE_NAME}) does
+ * not contain.
+ *
+ * @since 0.1
+ */
+public final class GitMetadataBaselineStore {
+
+    /** The name of the baseline below the project store's git-metadata directory. */
+    public static final String FILE_NAME = "baseline.json";
+
+    /** The prefix and suffix of the temporary file of a write; a name the one legal entry name never has. */
+    private static final String TEMPORARY_PREFIX = "baseline-";
+    private static final String TEMPORARY_SUFFIX = ".tmp";
+
+    private static final FileAttribute<Set<PosixFilePermission>> OWNER_ONLY_DIRECTORY =
+            PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------"));
+
+    private static final FileAttribute<Set<PosixFilePermission>> OWNER_ONLY_FILE =
+            PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------"));
+
+    private final Path directory;
+
+    /**
+     * @param directory the git-metadata directory of a project's store
+     * @throws NullPointerException if the directory is {@code null}
+     */
+    public GitMetadataBaselineStore(Path directory) {
+        this.directory = Objects.requireNonNull(directory, "directory").toAbsolutePath().normalize();
+    }
+
+    /**
+     * @param store a project store
+     * @return the baseline store of its git-metadata directory
+     */
+    public static GitMetadataBaselineStore of(ProjectStore store) {
+        return new GitMetadataBaselineStore(
+                Objects.requireNonNull(store, "store").directory(ProjectStore.Directory.GIT_METADATA));
+    }
+
+    /** @return the baseline file, absolute and normalized */
+    public Path file() {
+        return directory.resolve(FILE_NAME);
+    }
+
+    /**
+     * Reads the baseline without a lock.
+     *
+     * @return the baseline; empty if the project holds none
+     * @throws StoreRefusal         if the document is torn, foreign, of another format version, or unreadable
+     * @throws UncheckedIOException if the file exists and cannot be read
+     */
+    public Optional<GitMetadataBaseline> read() {
+        var file = file();
+        return StoreSnapshot.read(file).content().map(document -> GitMetadataBaselineCodec.read(file, document));
+    }
+
+    /**
+     * Replaces the baseline in one atomic rename and forces its directory. Each write uses a temporary file of its own,
+     * so two writers never share one; a failure before the rename leaves the file as it was, and a failure of the
+     * directory force after the rename is a durability failure whose content is already the new one.
+     *
+     * @param baseline the baseline to store
+     * @throws UncheckedIOException if the directory or the file cannot be written
+     */
+    public void write(GitMetadataBaseline baseline) {
+        Objects.requireNonNull(baseline, "baseline");
+        var file = file();
+        @Nullable Path temporary = null;
+        try {
+            Files.createDirectories(directory, OWNER_ONLY_DIRECTORY);
+            temporary = Files.createTempFile(directory, TEMPORARY_PREFIX, TEMPORARY_SUFFIX, OWNER_ONLY_FILE);
+            Files.delete(temporary);
+            SyncedFiles.writeNew(temporary, GitMetadataBaselineCodec.write(baseline));
+            Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            temporary = null;
+            SyncedFiles.forceDirectory(directory);
+        } catch (IOException e) {
+            throw new UncheckedIOException("Git-metadata baseline cannot be written: " + file, e);
+        } finally {
+            deleteQuietly(temporary);
+        }
+    }
+
+    private static void deleteQuietly(@Nullable Path temporary) {
+        if (temporary == null) {
+            return;
+        }
+        try {
+            Files.deleteIfExists(temporary);
+        } catch (IOException _) {
+            // the write failed already; a leftover temporary file is swept by the next write of its own name
+        }
+    }
+}

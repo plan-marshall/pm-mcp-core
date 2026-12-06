@@ -77,10 +77,44 @@ class LaunchReportSchemaParityTest {
                         enumOf("git_metadata"), "the git metadata values are the parser's"),
                 () -> assertEquals(wireNames(Seccomp.values(), Seccomp::wireName),
                         enumOf("seccomp"), "the seccomp values are the parser's"),
-                () -> assertEquals(Set.of("enforced", "unenforced", "open"), enumOf("egress"),
-                        "the egress values are the launcher's"),
-                () -> assertEquals(2, ((Number) SchemaResource.object(properties.get("landlock_abi"))
-                        .get("minimum")).intValue(), "the Landlock ABI minimum is the parser's"));
+                () -> assertEquals(LaunchReport.EGRESS_VALUES, enumOf("egress"),
+                        "the egress values are the parser's set"),
+                () -> assertEquals(LaunchReport.MIN_LANDLOCK_ABI, ((Number) SchemaResource.object(
+                        properties.get("landlock_abi")).get("minimum")).intValue(),
+                        "the Landlock ABI minimum is the parser's"));
+    }
+
+    @Test
+    @DisplayName("the two ABI rules are the parser's floor and partial level")
+    void abiRulesEqualParser() {
+        var allOf = SchemaResource.array(schema.get("allOf"));
+        var confined = SchemaResource.object(allOf.getFirst());
+        var partial = SchemaResource.object(allOf.get(1));
+        var confinedAbi = SchemaResource.object(
+                SchemaResource.object(SchemaResource.object(confined.get("then")).get("properties"))
+                        .get("landlock_abi"));
+        var partialAbi = SchemaResource.object(
+                SchemaResource.object(SchemaResource.object(partial.get("then")).get("properties"))
+                        .get("landlock_abi"));
+
+        assertAll("The ABI rules are the parser's",
+                () -> assertEquals("confined", constOf(confined, "if", "confinement"),
+                        "the first rule is the confined level"),
+                () -> assertEquals(LaunchReport.MIN_CONFINED_ABI, number(confinedAbi.get("minimum")),
+                        "a confined report needs the parser's ABI floor"),
+                () -> assertEquals("partial(abi=2)", constOf(partial, "if", "confinement"),
+                        "the second rule is the ABI-2 level"),
+                () -> assertEquals(LaunchReport.PARTIAL_ABI, number(partialAbi.get("const")),
+                        "a partial(abi=2) report names the parser's ABI"));
+    }
+
+    private static Object constOf(Map<?, ?> rule, String branch, String name) {
+        return SchemaResource.object(SchemaResource.object(
+                SchemaResource.object(rule.get(branch)).get("properties")).get(name)).get("const");
+    }
+
+    private static int number(Object value) {
+        return ((Number) value).intValue();
     }
 
     private static Set<String> enumOf(String member) {

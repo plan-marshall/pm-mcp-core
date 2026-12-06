@@ -61,10 +61,16 @@ public record LaunchReport(long pid, Instant processStartedAt, Confinement confi
     public static final Set<Integer> LAUNCHER_FAILURE_EXITS = Set.of(64, 126, 127);
 
     /** The lowest Landlock ABI a ruleset is recorded with; an ABI-2-only ruleset is {@code partial(abi=2)}. */
-    private static final int MIN_LANDLOCK_ABI = 2;
+    static final int MIN_LANDLOCK_ABI = 2;
 
     /** The lowest Landlock ABI a report may call {@code confined}; below it the level is {@code partial(abi=2)}. */
-    private static final int MIN_CONFINED_ABI = 3;
+    static final int MIN_CONFINED_ABI = 3;
+
+    /** The ABI a {@code partial(abi=2)} report names. */
+    static final int PARTIAL_ABI = 2;
+
+    /** The egress values the launcher may state; accepted and not stored, the record's value has its own rule. */
+    static final Set<String> EGRESS_VALUES = Set.of("enforced", "unenforced", "open");
 
     private static final String PID_MEMBER = "pid";
     private static final String PROCESS_STARTED_AT = "process_started_at";
@@ -92,8 +98,8 @@ public record LaunchReport(long pid, Instant processStartedAt, Confinement confi
             throw new IllegalArgumentException(
                     "a confined report needs a Landlock ABI of at least " + MIN_CONFINED_ABI + ": " + landlockAbi);
         }
-        if (confinement == Confinement.PARTIAL_ABI_2 && (landlockAbi == null || landlockAbi != 2)) {
-            throw new IllegalArgumentException("a partial(abi=2) report needs the ABI 2: " + landlockAbi);
+        if (confinement == Confinement.PARTIAL_ABI_2 && (landlockAbi == null || landlockAbi != PARTIAL_ABI)) {
+            throw new IllegalArgumentException("a partial(abi=2) report needs the ABI " + PARTIAL_ABI + ": " + landlockAbi);
         }
     }
 
@@ -249,7 +255,7 @@ public record LaunchReport(long pid, Instant processStartedAt, Confinement confi
 
     /** The report may state the job's egress; it is accepted and not stored, the record's value has its own rule. */
     private static void egress(String wireName) {
-        if (!Set.of("enforced", "unenforced", "open").contains(wireName)) {
+        if (!EGRESS_VALUES.contains(wireName)) {
             throw undeclaredValue(EGRESS, wireName);
         }
     }

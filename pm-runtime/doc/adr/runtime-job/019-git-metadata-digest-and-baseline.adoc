@@ -3,7 +3,10 @@
 
 == Status
 
-Accepted.
+Accepted. The storage of the baseline is amended by
+link:026-the-baseline-is-persisted-and-advances-after-a-git-job.adoc[ADR 026]: the baseline is persisted below the
+project's store and advances after a `git` job whose pre-check read `Unchanged`, over the parts that job's operation
+changes; the digest, the comparison points, the refusal and the operator's act stay as decided here.
 
 == Date
 
