@@ -47,7 +47,7 @@ class StageFactsTest {
                 () -> assertEquals(Set.of(), facts.measuredEventKinds(), "No kind was measured"),
                 () -> assertEquals(Map.of(), facts.measuredUsageFigures(), "No figure was measured"),
                 () -> assertFalse(facts.environmentMeasured(), "The environment was not compared"),
-                () -> assertFalse(facts.usageMeasured(), "No usage was read"),
+                () -> assertFalse(facts.usageMeasured(), "No usage figure was measured"),
                 () -> assertFalse(facts.settingsTimeoutMeasured(), "No timeout was measured"));
     }
 
@@ -71,11 +71,11 @@ class StageFactsTest {
         assertAll(
                 () -> assertEquals(0, facts.measuredExitCode(), "The measured exit code is read"),
                 () -> assertEquals("SIGTERM", facts.signal(), "The measured signal is read"),
-                () -> assertEquals(Set.of("PM_TEST_SIGNAL"), facts.measuredEnvironmentNames(), "The names are read"),
-                () -> assertEquals(Set.of("text"), facts.measuredEventKinds(), "The kinds are read"),
+                () -> assertEquals(Set.of("PM_TEST_SIGNAL"), facts.measuredEnvironmentNames(), "The measured names are read"),
+                () -> assertEquals(Set.of("text"), facts.measuredEventKinds(), "The measured kinds are read"),
                 () -> assertEquals(Map.of("input_tokens", "12"), facts.measuredUsageFigures(), "The figures are read"),
                 () -> assertTrue(facts.environmentMeasured(), "The environment was compared"),
-                () -> assertTrue(facts.usageMeasured(), "The usage was read"),
+                () -> assertTrue(facts.usageMeasured(), "The measured usage is read"),
                 () -> assertTrue(facts.settingsTimeoutMeasured(), "The timeout was measured"));
     }
 }
