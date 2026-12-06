@@ -1336,17 +1336,18 @@ public final class RuntimeLogMessages {
                 .build();
 
         /**
-         * Logged when the listed read set of a worker leaves out an entry: the entry is the home, a credential location
-         * or a path that overlaps the runtime base directory, and the worker runs without it. The log names the job and
-         * the refused paths; the worker's activity entry that names it is owed with the activity journal's producer.
+         * Logged when a worker's read or write set leaves out an entry: the entry is the home, a credential location, a
+         * path that overlaps the runtime base directory or another refused grant, and the worker runs without it. The
+         * log names the job and the refused paths; the worker's activity entry that names it is owed with the activity
+         * journal's producer.
          * <p>
-         * The component is {@code JobConfinementComposer} of the job package, composing the read set of
+         * The component is {@code JobConfinementComposer} of the job package, composing the read and write sets of
          * {@code WorkerReadSet}.
          */
         public static final LogRecord WORKER_READ_SET_ENTRY_REFUSED = LogRecordModel.builder()
                 .prefix(PREFIX)
                 .identifier(158)
-                .template("The read set of job '%s' leaves out the refused path(s) %s")
+                .template("The read or write set of job '%s' leaves out the refused path(s) %s")
                 .build();
 
         /**
@@ -1360,6 +1361,20 @@ public final class RuntimeLogMessages {
                 .prefix(PREFIX)
                 .identifier(159)
                 .template("The file-change observation could not run git, no observation was taken: %s")
+                .build();
+
+        /**
+         * Logged once per work tree when the file-change observation is unavailable for a take: the git metadata check
+         * refused, git exited non-zero, answered outside its bound or produced more output than the observation admits.
+         * A refused take no longer disables the attempt, so the next take retries; naming it once keeps a dead
+         * observation visible without a line per {@code tool_result}.
+         * <p>
+         * The component is {@code GitWorkTreeStatus}.
+         */
+        public static final LogRecord OBSERVATION_UNAVAILABLE = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(160)
+                .template("The file-change observation is unavailable for '%s', no observation was taken: %s")
                 .build();
     }
 

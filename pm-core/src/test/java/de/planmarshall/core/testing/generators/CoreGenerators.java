@@ -63,4 +63,13 @@ public class CoreGenerators {
     public static TypedGenerator<String> punctuatedTexts(int minLength, int maxLength) {
         return new PunctuatedTextGenerator(minLength, maxLength);
     }
+
+    /**
+     * @param minLength the shortest word the generator yields
+     * @param maxLength the longest word the generator yields
+     * @return a generator of lower-case words of letters
+     */
+    public static TypedGenerator<String> lowerCaseWords(int minLength, int maxLength) {
+        return new WordGenerator(minLength, maxLength);
+    }
 }

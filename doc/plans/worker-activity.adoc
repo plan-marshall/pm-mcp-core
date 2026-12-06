@@ -35,8 +35,10 @@ The starting set of the trace matrix of the project skill `traced-implementation
 
 The package stays `open` for tasks 6 and 7: the activity served to the clients from a cursor and as a live stream
 (PLAN-V2-148's stage `events` covers the recorded-output fixtures), and the stage `events` of the profile verification
-with a recorded output fixture per shipped harness version. Beside them: the check of the compiled thresholds against
-recorded envelope tasks (`PM-WATCH-DISP-68`).
+with a recorded output fixture per shipped harness version. Beside them: the live observation against a real harness
+(every proof of the observation is a fixture worker and a fixture `git`) and the check of the compiled thresholds
+against recorded envelope tasks (`PM-WATCH-DISP-68`). The observation's `git` in a worker-writable tree is the same
+hazard as the git metadata (`PM-WATCH-JOB-48`), and its neutralisation is named in `PM-WATCH-DISP-68`.
 
 == Done When
 

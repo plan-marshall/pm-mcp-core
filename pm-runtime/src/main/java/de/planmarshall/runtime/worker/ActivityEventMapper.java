@@ -303,6 +303,10 @@ public final class ActivityEventMapper {
         }
         var current = root;
         for (var raw : pointer.substring(1).split("/", -1)) {
+            if (!validEscape(raw)) {
+                // A malformed escape is no JSON Pointer: it names no member, so the pointer reads as absent.
+                return Optional.empty();
+            }
             var token = raw.replace("~1", "/").replace("~0", "~");
             current = child(current, token).orElse(null);
             if (current == null) {
@@ -310,6 +314,21 @@ public final class ActivityEventMapper {
             }
         }
         return Optional.of(current);
+    }
+
+    /**
+     * @param token one reference token
+     * @return whether every {@code ~} in it introduces {@code 0} or {@code 1}, as RFC 6901 requires
+     */
+    private static boolean validEscape(String token) {
+        for (var index = 0; index < token.length(); index++) {
+            if (token.charAt(index) == '~'
+                    && (index + 1 >= token.length() || (token.charAt(index + 1) != '0'
+                    && token.charAt(index + 1) != '1'))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static Optional<JsonNode> child(JsonNode node, String token) {
