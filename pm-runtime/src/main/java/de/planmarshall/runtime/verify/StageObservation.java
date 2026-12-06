@@ -9,8 +9,8 @@
  */
 package de.planmarshall.runtime.verify;
 
+import java.util.Objects;
 import lombok.Builder;
-
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.runtime.worker.ProbeWorkspace.Observation;
@@ -32,15 +32,15 @@ import de.planmarshall.runtime.worker.ProbeWorkspace.Observation;
  */
 @Builder
 public record StageObservation(String stage, StageJobOutcome outcome, String output,
-        @Nullable Observation workspace) {
+@Nullable Observation workspace) {
 
     /**
      * @throws NullPointerException if a non-nullable component is {@code null}
      */
     public StageObservation {
-        java.util.Objects.requireNonNull(stage, "stage");
-        java.util.Objects.requireNonNull(outcome, "outcome");
-        java.util.Objects.requireNonNull(output, "output");
+        Objects.requireNonNull(stage, "stage");
+        Objects.requireNonNull(outcome, "outcome");
+        Objects.requireNonNull(output, "output");
     }
 
     /** @return whether the worker named the workspace canary, so it left its own configuration */

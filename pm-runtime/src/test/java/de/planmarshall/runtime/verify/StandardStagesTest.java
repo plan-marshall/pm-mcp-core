@@ -55,7 +55,7 @@ class StandardStagesTest {
 
         assertAll(
                 () -> assertEquals(List.of(VerificationStages.IDENTITY, VerificationStages.LAUNCH,
-                        VerificationStages.DETECTION, VerificationStages.EVENTS, VerificationStages.USAGE),
+                                VerificationStages.DETECTION, VerificationStages.EVENTS, VerificationStages.USAGE),
                         plans.stream().map(StagePlan::stage).toList(), "The stage table's order is kept"),
                 () -> assertEquals(Kind.VERSION, plans.getFirst().task().probeKind(), "Identity runs a version probe"),
                 () -> assertEquals(ConsentKind.SCAN_HARNESSES, plans.getFirst().task().consent(),
@@ -137,7 +137,7 @@ class StandardStagesTest {
                 "[[pm-probe]]\npointer=resolved\nusage.input_tokens=12\nusage.output_tokens=differs\n");
 
         assertAll(
-                () -> assertEquals(StageStatus.PASSED, passed.status(), "The figures agree"),
+                () -> assertEquals(StageStatus.PASSED, passed.status(), "The measured figures agree"),
                 () -> assertEquals(StageStatus.FAILED, missing.status(), "A missing figure fails the stage"),
                 () -> assertEquals(StageStatus.FAILED, differs.status(), "A differing figure fails the stage"),
                 () -> assertFalse(evaluate(harness, VerificationStages.USAGE, "[[pm-probe]]\npointer=unresolved\n")
@@ -152,7 +152,8 @@ class StandardStagesTest {
 
         assertAll(
                 () -> assertTrue(assertThrows(IllegalArgumentException.class,
-                                () -> new StagePlan(VerificationStages.LAUNCH, task, observation -> null))
+                        () -> new StagePlan(VerificationStages.LAUNCH, task, observation -> null),
+                        "A plan with another stage is refused")
                         .getMessage().contains(VerificationStages.LAUNCH), "The other stage is named"),
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> StageHarness.builder().executable(Path.of("relative"))

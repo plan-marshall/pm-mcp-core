@@ -14,9 +14,7 @@ import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-
 import lombok.Builder;
-
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.profile.VerificationStages;
@@ -56,8 +54,8 @@ import de.planmarshall.core.profile.VerificationStages;
  */
 @Builder
 public record ProbeReport(boolean present, boolean wellFormed, @Nullable String version, Set<String> eventKinds,
-        Set<String> environmentNames, Map<String, String> figures, int exitCode, boolean sigtermExited,
-        boolean relayLeft, boolean pointerResolved) {
+Set<String> environmentNames, Map<String, String> figures, int exitCode, boolean sigtermExited,
+boolean relayLeft, boolean pointerResolved) {
 
     /** The line that begins the report block. */
     public static final String MARKER = "[[pm-probe]]";

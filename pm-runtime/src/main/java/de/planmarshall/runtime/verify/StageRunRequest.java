@@ -13,7 +13,6 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-
 import lombok.Builder;
 
 /**
@@ -36,8 +35,8 @@ import lombok.Builder;
  */
 @Builder
 public record StageRunRequest(List<String> stages, StageConsent consent, StageWorkers workers,
-        Map<String, StageTask> tasks, Map<String, StageEvaluator> evaluators, Path workspaceParent,
-        StageCancellation cancellation) {
+Map<String, StageTask> tasks, Map<String, StageEvaluator> evaluators, Path workspaceParent,
+StageCancellation cancellation) {
 
     /**
      * @throws NullPointerException if a component is {@code null}

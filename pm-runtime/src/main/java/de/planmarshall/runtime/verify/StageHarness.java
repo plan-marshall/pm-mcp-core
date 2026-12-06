@@ -13,7 +13,6 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
-
 import lombok.Builder;
 
 /**
@@ -32,7 +31,7 @@ import lombok.Builder;
  */
 @Builder
 public record StageHarness(Path executable, List<String> versionArguments, List<String> headlessArguments,
-        String requiredVersion, Set<String> declaredSignals, Set<String> declaredEvents, Set<String> usageFigures) {
+String requiredVersion, Set<String> declaredSignals, Set<String> declaredEvents, Set<String> usageFigures) {
 
     /**
      * @throws NullPointerException     if a non-nullable component is {@code null}

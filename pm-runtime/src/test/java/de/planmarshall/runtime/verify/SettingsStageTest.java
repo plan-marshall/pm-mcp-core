@@ -12,6 +12,8 @@ package de.planmarshall.runtime.verify;
 import static de.planmarshall.runtime.testing.generators.RuntimeGenerators.words;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -51,7 +53,7 @@ class SettingsStageTest {
 
         assertAll(
                 () -> assertEquals(VerificationStages.SETTINGS, plan.stage(), "The plan names the settings stage"),
-                () -> assertEquals(null, plan.task().probeKind(), "The stage runs a worker"),
+                () -> assertNull(plan.task().probeKind(), "The stage runs a worker"),
                 () -> assertEquals(ConsentKind.VERIFY_HARNESS_PROFILE, plan.task().consent(),
                         "A worker run needs the verification consent"),
                 () -> assertEquals(SettingsStage.SETTINGS_TASK, plan.task().argv().getLast(),
@@ -140,7 +142,7 @@ class SettingsStageTest {
                 () -> assertTrue(report.wellFormed(), "Every line is understood"),
                 () -> assertEquals(345L, report.readings().get(key).timeoutMillis(),
                         "The measured timeout is kept"),
-                () -> assertTrue(report.readings().get(key).effectObserved(), "The effect is kept"));
+                () -> assertTrue(report.readings().get(key).effectObserved(), "The observed effect is kept"));
     }
 
     @Test
@@ -151,7 +153,7 @@ class SettingsStageTest {
         var report = SettingsReport.parse(SettingsReport.MARKER + "\nsetting." + key + ".effect=maybe\n");
 
         assertTrue(report.present(), "The marker is present");
-        assertEquals(false, report.wellFormed(), "The unknown effect is not understood");
+        assertFalse(report.wellFormed(), "The unknown effect is not understood");
     }
 
     @Test

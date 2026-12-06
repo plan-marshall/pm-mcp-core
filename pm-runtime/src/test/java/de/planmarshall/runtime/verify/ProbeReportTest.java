@@ -55,14 +55,14 @@ class ProbeReportTest {
         assertAll(
                 () -> assertTrue(report.present(), "The marker is present"),
                 () -> assertTrue(report.wellFormed(), "Every line is understood"),
-                () -> assertEquals("2.1.0", report.version(), "The version is read"),
-                () -> assertEquals(Set.of("text", "tool_call"), report.eventKinds(), "Both kinds are read"),
-                () -> assertEquals(Set.of(name), report.environmentNames(), "The name is read"),
-                () -> assertEquals(0, report.exitCode(), "The exit code is read"),
+                () -> assertEquals("2.1.0", report.version(), "The version line is read"),
+                () -> assertEquals(Set.of("text", "tool_call"), report.eventKinds(), "Both activity kinds are read"),
+                () -> assertEquals(Set.of(name), report.environmentNames(), "The environment name is read"),
+                () -> assertEquals(0, report.exitCode(), "The worker's exit code is read"),
                 () -> assertTrue(report.sigtermExited(), "The worker exited on SIGTERM"),
                 () -> assertFalse(report.relayLeft(), "The worker left no relay"),
                 () -> assertTrue(report.pointerResolved(), "The pointer resolved"),
-                () -> assertEquals(Map.of("input_tokens", "12"), report.figures(), "The figure is read"));
+                () -> assertEquals(Map.of("input_tokens", "12"), report.figures(), "The usage figure is read"));
     }
 
     @Test

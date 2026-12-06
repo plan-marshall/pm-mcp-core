@@ -27,7 +27,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.config.ConsentKind;
-import de.planmarshall.core.profile.HarnessCandidate;
 import de.planmarshall.core.profile.HarnessProbe;
 import de.planmarshall.core.profile.HarnessScan;
 
@@ -50,7 +49,7 @@ class HarnessScannerTest {
 
     @Test
     @DisplayName("a version probe's output feeds the candidate")
-    void versionProbeFeedsTheCandidate() throws IOException {
+    void versionProbeFeedsTheCandidate() throws Exception {
         var scanner = scanner(task -> new Response(StageJobOutcome.SUCCEEDED, "claude-code 2.1.0"));
 
         var scan = scanner.scan(List.of(target(HARNESS, ">=2.0.0 <3.0.0")));
@@ -65,7 +64,7 @@ class HarnessScannerTest {
 
     @Test
     @DisplayName("a refused consent starts no probe")
-    void refusedConsentStartsNothing() throws IOException {
+    void refusedConsentStartsNothing() throws Exception {
         var started = new ArrayList<StageTask>();
         var scanner = new HarnessScanner(workers(task -> {
             started.add(task);
@@ -83,7 +82,7 @@ class HarnessScannerTest {
 
     @Test
     @DisplayName("a failed version probe reads the harness as not found")
-    void failedVersionProbeIsNotFound() throws IOException {
+    void failedVersionProbeIsNotFound() throws Exception {
         var scanner = scanner(task -> new Response(StageJobOutcome.TIMED_OUT, "2.1.0"));
 
         var scan = scanner.scan(List.of(target(HARNESS, ">=2.0.0 <3.0.0")));
@@ -96,7 +95,7 @@ class HarnessScannerTest {
 
     @Test
     @DisplayName("output without a version reads the harness as not found")
-    void outputWithoutVersionIsNotFound() throws IOException {
+    void outputWithoutVersionIsNotFound() throws Exception {
         var scanner = scanner(task -> new Response(StageJobOutcome.SUCCEEDED, "no version here"));
 
         var scan = scanner.scan(List.of(target(HARNESS, ">=2.0.0 <3.0.0")));
@@ -106,7 +105,7 @@ class HarnessScannerTest {
 
     @Test
     @DisplayName("a version outside the range is found but not supported")
-    void versionOutsideTheRangeIsUnsupported() throws IOException {
+    void versionOutsideTheRangeIsUnsupported() throws Exception {
         var scanner = scanner(task -> new Response(StageJobOutcome.SUCCEEDED, "4.0.0"));
 
         var candidate = scanner.scan(List.of(target(HARNESS, ">=2.0.0 <3.0.0"))).candidates().getFirst();
@@ -119,7 +118,7 @@ class HarnessScannerTest {
 
     @Test
     @DisplayName("the login probe names the harness that failed")
-    void loginProbeNamesTheFailedHarness() throws IOException {
+    void loginProbeNamesTheFailedHarness() throws Exception {
         var other = "codex";
         var scanner = scanner(task -> task.argv().getFirst().contains(other)
                 ? new Response(StageJobOutcome.FAILED, "")
@@ -134,7 +133,7 @@ class HarnessScannerTest {
 
     @Test
     @DisplayName("the model probe names the harness that failed")
-    void modelProbeNamesTheFailedHarness() throws IOException {
+    void modelProbeNamesTheFailedHarness() throws Exception {
         var other = "codex";
         var scanner = scanner(task -> task.argv().getFirst().contains(other)
                 ? new Response(StageJobOutcome.FAILED, "")
@@ -147,7 +146,7 @@ class HarnessScannerTest {
 
     @Test
     @DisplayName("every probe names the consent it needs")
-    void everyProbeNamesItsConsent() throws IOException {
+    void everyProbeNamesItsConsent() throws Exception {
         var started = new ArrayList<StageTask>();
         var scanner = new HarnessScanner(workers(task -> {
             started.add(task);

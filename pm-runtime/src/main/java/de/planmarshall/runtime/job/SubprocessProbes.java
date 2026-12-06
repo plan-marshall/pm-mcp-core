@@ -16,7 +16,6 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.Set;
-
 import lombok.Builder;
 
 import de.planmarshall.core.service.JobRunner;
@@ -25,7 +24,6 @@ import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.JobRecord.Fate;
 import de.planmarshall.core.store.JobRecord.Scope;
 import de.planmarshall.core.store.JobRecordStore;
-
 import de.planmarshall.runtime.job.ProbeCandidate.DigestedFile;
 import de.planmarshall.runtime.job.ProbeCandidate.JobPrivate;
 import de.planmarshall.runtime.verify.StageJob;

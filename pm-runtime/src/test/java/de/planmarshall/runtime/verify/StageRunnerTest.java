@@ -60,7 +60,7 @@ class StageRunnerTest {
 
     @Test
     @DisplayName("runs every stage in the order of the stage table")
-    void runsInOrder() throws IOException {
+    void runsInOrder() throws Exception {
         var started = new ArrayList<String>();
         var output = words().next();
         var workers = workers(task -> {
@@ -80,7 +80,7 @@ class StageRunnerTest {
 
     @Test
     @DisplayName("a failed prerequisite leaves its dependants not run")
-    void failedPrerequisiteLeavesDependantsNotRun() throws IOException {
+    void failedPrerequisiteLeavesDependantsNotRun() throws Exception {
         var started = new ArrayList<String>();
         var workers = workers(task -> {
             started.add(task.stage());
@@ -103,7 +103,7 @@ class StageRunnerTest {
 
     @Test
     @DisplayName("a cancelled run leaves no probe workspace behind")
-    void cancelledRunLeavesNoWorkspace() throws IOException {
+    void cancelledRunLeavesNoWorkspace() throws Exception {
         var cancelled = new AtomicBoolean();
         var started = new ArrayList<String>();
         var workers = workers(task -> {
@@ -136,7 +136,7 @@ class StageRunnerTest {
 
     @Test
     @DisplayName("a refused consent starts no stage job")
-    void refusedConsentStartsNothing() throws IOException {
+    void refusedConsentStartsNothing() throws Exception {
         StageWorkers workers = EasyMock.createMock(StageWorkers.class);
         EasyMock.replay(workers);
 
@@ -150,7 +150,7 @@ class StageRunnerTest {
 
     @Test
     @DisplayName("a timed-out probe is not started a second time")
-    void timedOutProbeIsNotRetried() throws IOException {
+    void timedOutProbeIsNotRetried() throws Exception {
         var started = new ArrayList<String>();
         var workers = workers(task -> {
             started.add(task.stage());
@@ -192,7 +192,7 @@ class StageRunnerTest {
 
     @Test
     @DisplayName("reports the status and the evaluation of a stage of the run")
-    void reportsStatusAndEvaluation() throws IOException {
+    void reportsStatusAndEvaluation() throws Exception {
         var run = StageRunner.run(request(List.of(VerificationStages.IDENTITY), StageConsent.all(),
                 workers(task -> job(StageJobOutcome.SUCCEEDED, words().next()))));
 

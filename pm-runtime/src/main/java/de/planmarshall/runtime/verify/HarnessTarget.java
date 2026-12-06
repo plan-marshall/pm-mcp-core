@@ -12,7 +12,6 @@ package de.planmarshall.runtime.verify;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
-
 import lombok.Builder;
 
 import de.planmarshall.core.id.HarnessId;
@@ -39,8 +38,8 @@ import de.planmarshall.core.profile.SupportedVersions;
  */
 @Builder
 public record HarnessTarget(String harnessId, String displayName, Path executable, List<String> versionArguments,
-        List<String> loginArguments, List<String> modelsArguments, String supportedVersions, boolean workerEligible,
-        String installHint) {
+List<String> loginArguments, List<String> modelsArguments, String supportedVersions, boolean workerEligible,
+String installHint) {
 
     /**
      * @throws NullPointerException     if a non-nullable component is {@code null}

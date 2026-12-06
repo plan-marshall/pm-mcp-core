@@ -12,7 +12,6 @@ package de.planmarshall.runtime.verify;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
-
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.config.ConsentKind;
@@ -36,7 +35,7 @@ import de.planmarshall.runtime.job.ProbeCandidate.Kind;
  * @since 0.1
  */
 public record StageTask(String stage, ConsentKind consent, @Nullable Kind probeKind, List<String> argv,
-        Path workingDirectory, @Nullable String input) {
+Path workingDirectory, @Nullable String input) {
 
     /**
      * @throws NullPointerException     if a non-nullable component is {@code null}

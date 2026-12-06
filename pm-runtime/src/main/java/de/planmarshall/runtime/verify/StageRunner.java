@@ -18,7 +18,6 @@ import java.util.Map;
 
 import de.planmarshall.core.profile.VerificationStages;
 import de.planmarshall.core.profile.stage.StageEvaluation;
-
 import de.planmarshall.runtime.worker.ProbeWorkspace;
 
 /**
