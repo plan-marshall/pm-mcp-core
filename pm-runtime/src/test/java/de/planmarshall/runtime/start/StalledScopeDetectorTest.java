@@ -111,7 +111,8 @@ class StalledScopeDetectorTest {
     private final List<String> reports = new ArrayList<>();
     private String failure;
     private boolean failNextRelease;
-    private Runnable onReleased = () -> { };
+    private Runnable onReleased = () -> {
+    };
     private final AtomicLong awake = new AtomicLong();
     private final AtomicLong sleep = new AtomicLong();
     private final AtomicReference<Instant> wall = new AtomicReference<>();
@@ -130,7 +131,8 @@ class StalledScopeDetectorTest {
         epicId = "epic-" + name();
         failure = Generators.letterStrings(3, 40).next();
         failNextRelease = false;
-        onReleased = () -> { };
+        onReleased = () -> {
+        };
         wall.set(lastProgress);
     }
 
