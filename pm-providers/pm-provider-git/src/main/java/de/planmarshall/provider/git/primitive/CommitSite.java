@@ -119,9 +119,10 @@ public interface CommitSite {
      * <p>
      * The paths are reported for a plan only where the platform confines no job ({@code confinement: unavailable});
      * under enforced confinement the answer is empty. Confinement removes the project root and every entry that
-     * contains it from a worker's write set, but a {@code writer} keeps its {@code write_paths} entries inside the
-     * project root, and a plan worktree below the root is taken as given; what such an entry changes in the main
-     * checkout is the part this check no longer sees under confinement. Deciding the condition is the assembly's;
+     * contains it from a worker's write set, but a {@code writer} keeps an inside-root {@code write_paths} entry only
+     * inside its plan worktree or {@code .marshall/local/temp/}, and a plan worktree below the root is taken as given;
+     * a worktree the caller names inside the project root outside {@code .marshall/local/} is the part this check no
+     * longer sees under confinement. Deciding the condition is the assembly's;
      * {@link FootprintBoundary} judges what this method reports.
      *
      * @param context the call
