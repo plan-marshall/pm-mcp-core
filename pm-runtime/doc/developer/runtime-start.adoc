@@ -213,8 +213,9 @@ number fails the load, never defaults.
 interval passes the clock gap threshold of `clock-gap.properties` (30 seconds), places the span at the previous
 observation and returns the ledger of the newest 64 spans, oldest first, in memory only. The wall clock places a span;
 it never decides that the machine slept. The first reading is taken at construction, so a sleep between construction and
-the first read is kept only after a good constructor read: a failed constructor read leaves no baseline, and the first
-good `observe()` still answers `lastObservationFailed()` until a second good read has set the baseline. A
+the first read is kept only after a good constructor read: a failed constructor read leaves no baseline, the first
+good `observation()` answers `failed=true` (and only a second good read uses the baseline to compute a span), and the
+detector therefore judges that first read from the progress stamp alone. A
 `clock_gettime` that fails after the probe keeps no span of that interval, never a thrown
 error; the detector still uses the progress stamp, which needs no sleep clock, and a persistently failing clock is not
 logged per read.

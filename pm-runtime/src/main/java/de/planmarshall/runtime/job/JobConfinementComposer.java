@@ -402,7 +402,9 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
     /**
      * The project paths a worker writes, which follow its role class: a {@code writer} writes its plan worktree and the
      * project's {@value #PROJECT_TEMP}, or only the latter without a plan worktree, and every {@code write_paths} entry
-     * that does not contain the project root; a {@code read_only} or {@code zero_tool} worker writes no path of the project and keeps only the
+     * that does not contain the project root — an entry inside the project root only where it lies inside that worktree
+     * or {@value #PROJECT_TEMP}, so an entry elsewhere in the checkout never widens a writer; a {@code read_only} or
+     * {@code zero_tool} worker writes no path of the project and keeps only the
      * {@code write_paths} entries that neither lie inside the project root nor contain it: an entry that contains the
      * root would make the whole project writable. Both directions are decided by the normalized paths and by the real
      * paths, so an entry that reaches the root through a symbolic link is dropped as well.

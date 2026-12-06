@@ -43,8 +43,10 @@ import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
  * A project whose recovery has not finished is skipped in a run and taken up by the next; a project whose recovery
  * failed is skipped as well, because its stores wait for the integrity breach to be resolved. A failing step, one
  * that reports a failure or throws one of the runtime exceptions the containment names, is logged and stops neither the
- * other steps nor the other projects. Each run logs its counts. A scheduled run is contained for the runtime exceptions
- * its parts raise; an {@code Error} is not contained and ends the task (the answer to question 1). {@link #stop()} ends
+ * other steps nor the other projects. Each run logs its counts. A scheduled run is contained for the three runtime
+ * exceptions the catch names ({@code IllegalStateException}, {@code IllegalArgumentException},
+ * {@code UncheckedIOException}); any other runtime exception from a caller seam escapes and suppresses the task, and an
+ * {@code Error} ends it (the answer to question 1). {@link #stop()} ends
  * the schedule for the drain and unregisters the heartbeat, so the drain
  * reports nothing late; a run in progress finishes. A scheduled run refreshes the heartbeat before each
  * project and each step without recording a stamp, so a run that outlasts the threshold is not judged late while the
@@ -153,9 +155,10 @@ public final class PeriodicSweep {
     }
 
     /**
-     * One scheduled run. A scheduled task that throws suppresses every later execution, so the runtime exceptions the
-     * run's parts raise (the enrolled projects, the recovered predicate, the clock) are logged here and the schedule
-     * stays alive; an {@code Error} is not contained and ends the task (the answer to question 1).
+     * One scheduled run. A scheduled task that throws suppresses every later execution, so the three runtime exceptions
+     * the catch names — from the enrolled projects, the recovered predicate or the clock — are logged here and the
+     * schedule stays alive; any other runtime exception escapes and suppresses the task, and an {@code Error} ends it
+     * (the answer to question 1).
      */
     void scheduledRun() {
         try {

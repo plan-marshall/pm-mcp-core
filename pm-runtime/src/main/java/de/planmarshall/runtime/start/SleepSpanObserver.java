@@ -63,7 +63,8 @@ public final class SleepSpanObserver {
      * sleep-counting clock. A caller reads it as one value, so another consumer's read cannot overwrite it.
      *
      * @param spans  the kept spans, oldest first
-     * @param failed whether this read could not read the sleep-counting clock, so its ledger omits that interval
+     * @param failed whether this read omitted its interval: it could not read the sleep-counting clock, or it had no
+     *               baseline yet (a failed constructor read, whose first good read is no baseline either)
      * @since 0.1
      */
     public record Observation(List<SleepSpan> spans, boolean failed) {
@@ -156,8 +157,8 @@ public final class SleepSpanObserver {
     }
 
     /**
-     * @return whether the last {@link #observe()} could not read the sleep-counting clock, so its ledger omits the span
-     *         of that interval; a caller that must not anchor on an incomplete ledger reads
+     * @return whether the last {@link #observe()} omitted its interval — it could not read the sleep-counting clock, or
+     *         it had no baseline yet; a caller that must not anchor on an incomplete ledger reads
      *         {@link #observation()} and never this field, which another consumer's read overwrites
      */
     boolean lastObservationFailed() {
