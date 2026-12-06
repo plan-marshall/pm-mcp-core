@@ -41,7 +41,9 @@ specification nor the work package named the audit event of the release.
   evidence before anything else, releases the slots of that project whose holder is not alive and whose job carries an
   end fate, and admits the waiting workers the freed room makes room for, as `release` does. It does not reap slots: a
   slot of a dead holder whose job did not end is kept, so the reaping stays the only path that removes it, and a release
-  on the evidence is reported as a release rather than taken silently by the reaping. The reaping is unchanged, so a
+  on the evidence is reported as a release rather than taken silently by the reaping. It does reap the waiting list, as
+  an admission's reaping does: the entries of a runtime that is gone are dropped across the projects of the machine,
+  because the queue is machine-global and such an entry can never be admitted. The reaping of slots is unchanged, so a
   reaping that reaches a slot first removes it without a record; only a release of this step is guaranteed to be
   recorded.
 * The audit record is written before the slot goes: `slot_released`, category `store`, outcome `succeeded`, with
@@ -56,8 +58,16 @@ specification nor the work package named the audit event of the release.
   a slot another writer changed in between.
 * A build slot's release is prepared by the leases step before the sweep: the step reads the store's snapshot, judges
   every lease of the project whose holder is not alive, hands the record over, and passes the resulting key set to the
-  sweep as its evidence. The sweep's `reviseAll` contract says the revision takes no lock, so the record cannot be
-  written from inside it; the pre-pass keeps that contract and keeps the record ahead of the release.
+  sweep as its evidence. The sweep's `reviseAll` revision runs under the store lock and must take no lock, so the record
+  cannot be written from inside it; the pre-pass keeps that contract and keeps the record ahead of the release. The
+  pre-pass is safe where the model slot's "append before the transaction" alternative is not: a build slot's key is the
+  job id, unique to one lease, so a judgement made from the snapshot is about that one job and never about a slot that
+  another writer changed in between — a re-claim is a new job id, hence a different lease. The model-slot document is
+  shared by every project's writer, so there a snapshot read by one project's recovery could be changed by another
+  project's admission before the write; the model slot therefore appends inside its own transaction. A build lease that
+  is re-adopted between the pre-pass and the sweep keeps its key and its ended job; the sweep's re-judgement keeps it,
+  and the next recovery sees the same ended job again and releases it, so the record names a release the next pass
+  completes and never a different slot.
 
 == Alternatives Considered
 
@@ -102,6 +112,8 @@ evidence has no audit sink.
 
 == Source
 
+* Amended by PLAN-V2-260 (the closeout of PLAN-V2-222, 223 and 237): the waiting-list reaping of `releaseEnded` and the
+  reason the build slot's record is written from the pre-pass are stated, and the crash windows are pinned by test.
 * Work package link:https://github.com/plan-marshall/pm-mcp-core/blob/0a47c6ca/doc/plans/model-slot-release.adoc[`model-slot-release`]
   (PLAN-V2-223), widened to the build slot by the operator's decision of 2026-11-28 (L7)
 * link:../../../../doc/specification/runtime-lifecycle/01-startup-recovery-drain.adoc#per-project-recovery[Runtime Lifecycle § Per-Project Recovery] (step 4)

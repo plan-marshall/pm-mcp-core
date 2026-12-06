@@ -315,8 +315,10 @@ public final class ModelSlotScheduler {
      * <p>
      * The evidence is judged before anything else, and only a slot the evidence names is released: a slot of a dead
      * holder whose job did not end is kept by this method, although an admission would reap it later, and the reaping
-     * itself is unchanged. The waiting workers are read after the release, so no worker whose runtime is gone is
-     * admitted.
+     * itself is unchanged. The waiting list is reaped as an admission's reaping reaps it, across the projects of the
+     * machine: the entries of a runtime that is gone are dropped, because the queue is machine-global and such an entry
+     * can never be admitted. Only the reaping of slots stays the admission's: a slot of a dead holder whose job did not
+     * end is kept here.
      *
      * @param projectId the project whose slots are judged
      * @param endFate   the caller's evidence: the fate of the job of a dead holder's slot, the record written before

@@ -406,12 +406,18 @@ it covers both slot kinds:
   of that project whose holder is not alive and whose job ended, and admits the waiting workers the freed room makes room
   for, as `release` does. The evidence is judged before anything else, and the method does not reap slots: a slot of a
   dead holder whose job did not end is kept, so the admission's reaping stays the only path that removes it, and a
-  release on the evidence is reported as a release instead of being taken silently by the reaping. The reaping itself is
+  release on the evidence is reported as a release instead of being taken silently by the reaping. It does reap the
+  waiting list, as an admission's reaping does: the entries of a runtime that is gone are dropped across the projects of
+  the machine, because the queue is machine-global and such an entry can never be admitted. The reaping of slots is
   unchanged, so a reaping that reaches a slot first removes it without a record.
 * The *build slots*. `LeaseRecoveryStep` reads the store's snapshot, judges every lease of the project whose holder is
   not alive, hands the record over, and passes the resulting key set to `StaleLeaseSweep` as its evidence. The sweep's
   revision runs under the store lock and must take none, so the record is written in that pre-pass, not from inside it:
-  the record stays ahead of the release and the sweep's contract stays as it is.
+  the record stays ahead of the release and the sweep's contract stays as it is. The pre-pass is safe where the model
+  slot's append-before-the-transaction alternative is not: a build slot's key is the job id, unique to one lease, so the
+  judgement is about that one job and never about a slot another writer changed in between (a re-claim is a new job id).
+  A lease re-adopted between the pre-pass and the sweep keeps its key and its ended job; the sweep keeps it, and the next
+  recovery releases it and hands the same record over again.
 
 *The evidence is the fate, not the signal.* A model slot names the job id of its worker generation; a build slot's key is
 the id of the job that holds it, which `JobId.parse` turns into the job. `EndFateEvidence` reads the record and answers
@@ -483,6 +489,15 @@ var leases = new LeaseRecoveryStep(base, modelSlotScheduler, auditSink,
 The step reads the job records of the project it recovers (`JobRecordStore.ofProject(base, projectId)`), as the jobs step
 does, so one instance serves every enrolled project. `modelSlotScheduler` may be `null` for a machine without a
 model-slot store; the step then sweeps the lease stores only.
+
+*The assembly follow-up (owner-register E35).* No overload of the constructor keeps the old signature: it could carry
+neither the job records nor the audit sink, so it would have to release without a record or not at all. The assembly
+`pm-mcp-server` in `plan-marshall-mcp` therefore builds
+`new LeaseRecoveryStep(base, modelSlotScheduler, auditSink, stores, clock)` after the `SNAPSHOT` deploy. The claimant of
+build slots outside this repository must meet the key-is-job-id convention of
+link:../adr/runtime-start/024-release-of-a-slot-on-the-end-fate.adoc[ADR 024]: a build lease is keyed by the id of the
+job that holds it. The convention rests on the fixtures (`RuntimeChildProcess.java:269-273`); no class of this
+repository claims a build slot.
 
 [#_job_drain_participant]
 == The Job Drain Participant

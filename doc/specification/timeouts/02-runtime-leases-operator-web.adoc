@@ -252,7 +252,7 @@ times the heartbeat threshold (<<heartbeat-threshold>>) between two runs of the 
 |—
 |—
 |every lease marked `orphaned_at`
-|Released and audited. A build or model slot released on its job's end fate carries the `slot_released` record, durable before the slot goes (link:../store-schemas/12-machine-stores.adoc#audit-log[Store Schemas, Security & Transition Audit Log]).
+|A build or model slot whose holder is not alive and whose job record is settled (an end fate) is released and audited, with the `slot_released` record durable before the slot goes (link:../store-schemas/12-machine-stores.adoc#audit-log[Store Schemas, Security & Transition Audit Log]); every other orphan is marked `orphaned_at` and kept for its scope to adopt. Task leases are never orphaned (<<task-lease>>).
 |link:../runtime-lifecycle/01-startup-recovery-drain.adoc#per-project-recovery[Runtime Lifecycle, Per-Project Recovery]
 
 |===
