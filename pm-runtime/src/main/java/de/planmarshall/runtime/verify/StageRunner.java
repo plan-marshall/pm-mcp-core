@@ -71,6 +71,13 @@ public final class StageRunner {
                     continue;
                 }
                 var evaluation = evaluate(stage, task, request, workspace);
+                if (evaluation == null) {
+                    statuses.put(stage, VerificationStages.NOT_RUN);
+                    continue;
+                }
+                if (!evaluation.stage().equals(stage)) {
+                    throw new IllegalStateException("The evaluator of " + stage + " answered for " + evaluation.stage());
+                }
                 evaluations.put(stage, evaluation);
                 statuses.put(stage, evaluation.status().wireName());
             }
@@ -105,6 +112,10 @@ public final class StageRunner {
         ordered.add(stage);
     }
 
+    /**
+     * @return the stage's evaluation; {@code null} when the run was cancelled while the job ran, so the cancelled stage
+     *         is recorded {@code not_run} and no observation of it is evaluated
+     */
     private static StageEvaluation evaluate(String stage, StageTask task, StageRunRequest request,
             ProbeWorkspace workspace) throws IOException {
         StageJob job;
@@ -116,6 +127,7 @@ public final class StageRunner {
         var outcome = job.await(request.cancellation());
         if (request.cancellation().cancelled()) {
             job.cancel();
+            return null;
         }
         var output = job.output();
         var observation = StageObservation.builder()

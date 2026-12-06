@@ -17,8 +17,9 @@ import java.io.IOException;
  * this port so that it is testable without the job runtime, against a scripted fixture harness.
  * <p>
  * The production adapter verifies the probe against its candidate record and starts it through
- * {@link de.planmarshall.runtime.job.SubprocessJobRunner#startProbe}, or starts a worker through the supervisor; this
- * package runs no program of its own.
+ * {@link de.planmarshall.runtime.job.SubprocessJobRunner#startProbe}. It starts no program of its own, and this plan
+ * delivers the probe adapter only: the worker adapter the process stages need is owed, so a worker task handed to the
+ * probe adapter starts nothing.
  *
  * @since 0.1
  */

@@ -126,7 +126,6 @@ class StageRunnerTest {
             return StageJobOutcome.CANCELLED;
         });
         EasyMock.expect(job.cancel()).andReturn(true);
-        EasyMock.expect(job.output()).andReturn(words().next());
         EasyMock.replay(job);
         var workers = workers(task -> job);
         var request = StageRunRequest.builder()
@@ -139,8 +138,12 @@ class StageRunnerTest {
                 .cancellation(cancelled::get)
                 .build();
 
-        StageRunner.run(request);
+        var run = StageRunner.run(request);
 
+        assertAll(
+                () -> assertEquals(StageStatus.NOT_RUN, run.statusOf(VerificationStages.IDENTITY),
+                        "The cancelled stage is recorded not run"),
+                () -> assertTrue(run.evaluations().isEmpty(), "The cancelled stage is not evaluated"));
         EasyMock.verify(job);
     }
 
@@ -212,7 +215,6 @@ class StageRunnerTest {
                         "The timed-out probe started exactly once"),
                 () -> assertEquals(StageStatus.FAILED, run.statusOf(VerificationStages.IDENTITY),
                         "A timed-out probe fails its stage"));
-        EasyMock.verify(workers);
     }
 
     @Test

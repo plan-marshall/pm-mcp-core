@@ -62,8 +62,8 @@ that runs without an evaluator is an error rather than a silent pass.
 The production probe adapter lives in `runtime.job` (`SubprocessProbes`) rather than in `runtime.verify`, because it
 reads the job runtime's own digest and record store, which that package keeps package-private; `runtime.verify` keeps the
 port and the stage orchestration only. It is a new file the plan's Expected Surface did not name, so the landing reports
-it as surface drift (R19). The adapter and the stage tasks belong to the later deliverables of PLAN-V2-148 (the harness
-scan and probes, the stages and the decoy placement), and they consume this port unchanged.
+it as surface drift (R19). It starts probe jobs only; the worker adapter the four process stages need is owed, and a
+worker task on this adapter starts nothing and answers `FAILED`.
 
 == Source
 

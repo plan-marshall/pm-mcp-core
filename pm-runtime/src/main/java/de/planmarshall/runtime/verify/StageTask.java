@@ -12,6 +12,7 @@ package de.planmarshall.runtime.verify;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
+import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.config.ConsentKind;
@@ -25,6 +26,9 @@ import de.planmarshall.runtime.job.ProbeCandidate.Kind;
  * The probe kind is the budget a probe runs under ({@link de.planmarshall.runtime.job.ProbeBudget}); a worker job names
  * none. The runner starts the task exactly once and never retries it, so a timeout is an observation and not a reason to
  * start again.
+ * <p>
+ * The working directory and the input are the worker task's; a probe of the machine runs in its own job-private
+ * directory and reads no input, so the delivered probe adapter names neither.
  *
  * @param stage            the stage the job observes, one of {@link VerificationStages#ORDERED_STAGES}
  * @param consent          the consent kind the start needs; the runner asks the operator's gate before it starts
@@ -34,6 +38,7 @@ import de.planmarshall.runtime.job.ProbeCandidate.Kind;
  * @param input            the in-memory payload the job reads from its standard input; {@code null} for a job without one
  * @since 0.1
  */
+@Builder
 public record StageTask(String stage, ConsentKind consent, @Nullable Kind probeKind, List<String> argv,
 Path workingDirectory, @Nullable String input) {
 

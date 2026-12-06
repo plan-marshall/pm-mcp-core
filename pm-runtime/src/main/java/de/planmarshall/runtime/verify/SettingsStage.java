@@ -34,8 +34,10 @@ import de.planmarshall.core.profile.stage.SettingsEvaluation;
 public final class SettingsStage {
 
     /** The compiled task the settings stage runs. */
-    public static final String SETTINGS_TASK = "Call each configured provider once, with and without the setting, "
-            + "and report the measured effect.";
+    public static final String SETTINGS_TASK = "Call each configured provider once, with and without the setting. End "
+            + "your answer with a line " + SettingsReport.MARKER + " followed by, for every inline_settings key, "
+            + "setting.<key>.effect=observed|accepted|absent, setting.<key>.control=default|missing and "
+            + "setting.<key>.timeout_ms=<the measured milliseconds>.";
 
     private SettingsStage() {
     }

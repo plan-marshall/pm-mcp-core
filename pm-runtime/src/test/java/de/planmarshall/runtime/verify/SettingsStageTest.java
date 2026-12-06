@@ -109,8 +109,10 @@ class SettingsStageTest {
         var output = SettingsReport.MARKER + "\n"
                 + "setting." + passing + ".effect=observed\n"
                 + "setting." + passing + ".control=default\n"
+                + "setting." + passing + ".timeout_ms=120\n"
                 + "setting." + failing + ".effect=absent\n"
-                + "setting." + failing + ".control=default\n";
+                + "setting." + failing + ".control=default\n"
+                + "setting." + failing + ".timeout_ms=130\n";
 
         var evaluation = evaluate(plan, output);
 
@@ -154,6 +156,18 @@ class SettingsStageTest {
 
         assertTrue(report.present(), "The marker is present");
         assertFalse(report.wellFormed(), "The unknown effect is not understood");
+    }
+
+    @Test
+    @DisplayName("the settings task names the block and every key it must produce")
+    void settingsTaskNamesTheVocabulary() {
+        var task = SettingsStage.SETTINGS_TASK;
+
+        assertAll(
+                () -> assertTrue(task.contains(SettingsReport.MARKER), "The task names the block marker"),
+                () -> assertTrue(task.contains(".effect="), "The task names the effect"),
+                () -> assertTrue(task.contains(".control="), "The task names the control"),
+                () -> assertTrue(task.contains(".timeout_ms="), "The task names the measured timeout"));
     }
 
     @Test

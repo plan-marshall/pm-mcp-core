@@ -651,7 +651,7 @@ class StageEvaluationsTest {
         @Test
         @DisplayName("the required version printed passes the stage")
         void matchedVersionPasses() {
-            var evaluation = new IdentityEvaluation(KEY, KEY);
+            var evaluation = new IdentityEvaluation("2.1.0", "2.1.0");
 
             assertAll(
                     () -> assertEquals(StageStatus.PASSED, evaluation.status(), "the printed version matches"),
@@ -659,10 +659,18 @@ class StageEvaluationsTest {
         }
 
         @Test
+        @DisplayName("a version inside the required range passes the stage")
+        void versionInsideTheRangePasses() {
+            var evaluation = new IdentityEvaluation(">=2.0.0 <3.0.0", "2.1.3");
+
+            assertEquals(StageStatus.PASSED, evaluation.status(), "a version inside the range passes");
+        }
+
+        @Test
         @DisplayName("another version and no version fail the stage")
         void mismatchFails() {
-            var other = new IdentityEvaluation(KEY, ADDED);
-            var absent = new IdentityEvaluation(KEY, null);
+            var other = new IdentityEvaluation("2.1.0", "0.0.1");
+            var absent = new IdentityEvaluation("2.1.0", null);
 
             assertAll(
                     () -> assertEquals(StageStatus.FAILED, other.status(), "another version is a mismatch"),
@@ -746,8 +754,8 @@ class StageEvaluationsTest {
                 (StageEvaluation) new DetectionEvaluation(Set.of(HOME), Set.of(HOME, ADDED), true),
                 new DetectionEvaluation(Set.of(HOME), Set.of(HOME, ADDED), false),
                 new DetectionEvaluation(Set.of(HOME), Set.of(HOME), false),
-                new IdentityEvaluation(KEY, KEY),
-                new IdentityEvaluation(KEY, null),
+                new IdentityEvaluation("2.1.0", "2.1.0"),
+                new IdentityEvaluation("2.1.0", null),
                 new EventsEvaluation(Set.of("text"), Set.of("text")),
                 new EventsEvaluation(Set.of("text"), Set.of()),
                 new UsageEvaluation(true, true, true),

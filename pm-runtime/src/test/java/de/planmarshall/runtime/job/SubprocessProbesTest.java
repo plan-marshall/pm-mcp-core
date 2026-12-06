@@ -15,7 +15,6 @@ import static de.planmarshall.runtime.testing.generators.RuntimeGenerators.words
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -156,12 +155,14 @@ class SubprocessProbesTest {
     }
 
     @Test
-    @DisplayName("a worker task is refused by the probe adapter")
-    void workerTaskIsRefused() {
+    @DisplayName("a worker task starts nothing on the probe adapter")
+    void workerTaskStartsNothing() {
         var task = new StageTask(VerificationStages.LAUNCH, ConsentKind.VERIFY_HARNESS_PROFILE, null,
                 List.of(probe.toString()), fixture.base, "a task");
 
-        assertThrows(IllegalArgumentException.class, () -> probes.start(task),
+        StageJob job = probes.start(task);
+
+        assertEquals(StageJobOutcome.FAILED, job.await(StageCancellation.none()),
                 "The probe adapter starts no worker job");
     }
 

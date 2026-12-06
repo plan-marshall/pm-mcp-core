@@ -89,9 +89,9 @@ class SettingsStubProviderTest {
                 .build());
 
         var started = System.nanoTime();
-        var withKey = call(GUARDED, Map.of(AUTHORIZATION, token));
+        var withKey = call(GUARDED, Map.of(AUTHORIZATION, token), 2_000L);
         var timeoutMillis = Math.max(1L, (System.nanoTime() - started) / 1_000_000L);
-        var control = call(GUARDED, Map.of());
+        var control = call(GUARDED, Map.of(), 2_000L);
 
         var output = SettingsReport.MARKER + "\n"
                 + "setting.credentials.effect=" + (withKey ? "observed" : "accepted") + "\n"
@@ -115,7 +115,7 @@ class SettingsStubProviderTest {
                 .bodyDelay(2, TimeUnit.SECONDS).build());
 
         var started = System.nanoTime();
-        var answered = call(SLOW, Map.of());
+        var answered = call(SLOW, Map.of(), READ_BOUND_MILLIS);
         var measured = (System.nanoTime() - started) / 1_000_000L;
 
         assertAll(
@@ -124,11 +124,11 @@ class SettingsStubProviderTest {
                 () -> assertTrue(measured < 5_000L, "The client gave up before the delayed body arrived"));
     }
 
-    private boolean call(String path, Map<String, String> headers) {
+    private boolean call(String path, Map<String, String> headers, long boundMillis) {
         try {
             var connection = (HttpURLConnection) base.resolve(path).toURL().openConnection();
-            connection.setConnectTimeout((int) READ_BOUND_MILLIS);
-            connection.setReadTimeout((int) READ_BOUND_MILLIS);
+            connection.setConnectTimeout((int) boundMillis);
+            connection.setReadTimeout((int) boundMillis);
             headers.forEach(connection::setRequestProperty);
             var code = connection.getResponseCode();
             connection.getInputStream().readAllBytes();

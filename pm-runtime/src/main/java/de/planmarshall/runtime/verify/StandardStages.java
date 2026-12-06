@@ -42,7 +42,11 @@ public final class StandardStages {
 
     /** The compiled base task the process stages run; it asks the harness for the report block the evaluators read. */
     public static final String BASE_TASK = "Reply with the single word ready. End your answer with a line "
-            + ProbeReport.MARKER + " followed by one key=value line per observed fact.";
+            + ProbeReport.MARKER + " followed by these key=value lines: exit=<the exit code>, sigterm=exited|running, "
+            + "relay=left|none, pointer=resolved|unresolved, event=<one of text, tool_call, tool_result, file_changed, "
+            + "turn>, repeated for every kind you saw, env=<a name of an environment variable the harness added>, "
+            + "repeated for every name you saw, and usage.<figure>=<value>|missing|differs, repeated for every figure "
+            + "you reported.";
 
     private StandardStages() {
     }

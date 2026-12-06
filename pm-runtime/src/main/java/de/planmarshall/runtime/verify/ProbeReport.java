@@ -18,6 +18,7 @@ import java.util.Set;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.profile.ProfileStages;
 import de.planmarshall.core.profile.VerificationStages;
 
 /**
@@ -25,9 +26,10 @@ import de.planmarshall.core.profile.VerificationStages;
  * observable the plan fixes for the probe tasks that have no specification of their own): a block that begins with
  * {@value #MARKER} and carries one {@code key=value} line per observable.
  * <p>
- * The block is the only part of the output an evaluator reads. Everything before the marker and after the block is the
- * harness's own text: untrusted, and ignored — a harness's chatter can therefore neither forge an observation nor fail
- * a stage it did not fail. The keys are the compiled vocabulary:
+ * The block is the only part of the output an evaluator reads. The last marker wins, because a task ends its answer with
+ * the block, and the block runs to the end of the output: a line there that is no {@code key=value} line makes the
+ * report malformed. Everything before the marker is the harness's own text and is ignored, so a block the harness echoed
+ * earlier can neither forge an observation nor fail a stage it did not fail. The keys are the compiled vocabulary:
  * <ul>
  * <li>{@code version=} — the version the serving program printed (one line)</li>
  * <li>{@code event=} — one of {@link VerificationStages#EVENT_KINDS}, repeatable</li>
@@ -133,8 +135,14 @@ boolean relayLeft, boolean pointerResolved) {
                         version = value;
                     }
                 }
-                case "event" -> handled = VerificationStages.EVENT_KINDS.contains(value) && events.add(value);
-                case "env" -> handled = isToken(value) && environment.add(value);
+                case "event" -> {
+                    handled = VerificationStages.EVENT_KINDS.contains(value);
+                    events.add(value);
+                }
+                case "env" -> {
+                    handled = isToken(value);
+                    environment.add(value);
+                }
                 case "exit" -> {
                     handled = seen.add(key) && isNumber(value, 3);
                     if (handled) {
@@ -187,7 +195,7 @@ boolean relayLeft, boolean pointerResolved) {
             return false;
         }
         var name = key.substring(USAGE_PREFIX.length());
-        if (!isToken(name) || value.isEmpty()) {
+        if (!ProfileStages.REPORT_FIGURES.contains(name) || value.isEmpty()) {
             return false;
         }
         return figures.put(name, value) == null;

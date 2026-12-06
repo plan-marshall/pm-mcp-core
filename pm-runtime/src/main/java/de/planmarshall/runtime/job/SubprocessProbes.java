@@ -85,9 +85,9 @@ public final class SubprocessProbes implements StageWorkers {
     public StageJob start(StageTask task) {
         Objects.requireNonNull(task, "task");
         if (!task.probe()) {
-            throw new IllegalArgumentException("A worker job is not a probe: " + task.stage());
+            return new NeverStarted("worker_adapter_absent");
         }
-        var executable = Path.of(task.argv().getFirst());
+        var executable = resolve(Path.of(task.argv().getFirst()));
         if (!(FileDigest.of(executable) instanceof FileDigest.Regular regular)) {
             return new NeverStarted();
         }
@@ -105,6 +105,18 @@ public final class SubprocessProbes implements StageWorkers {
         }
         var jobId = ((JobRunner.StartResult.Started) result).jobId();
         return new ProbeJob(runner, store, jobId, ProbeBudget.of(candidate.kind()).duration().plus(SETTLE_MARGIN));
+    }
+
+    /**
+     * @return the executable's real path, so an installation that is a symbolic link is probed and not reported as
+     *         absent; the path itself when it cannot be resolved
+     */
+    private static Path resolve(Path executable) {
+        try {
+            return executable.toRealPath();
+        } catch (IOException _) {
+            return executable;
+        }
     }
 
     /** The job of a probe that never started: no process, no record and no output. */

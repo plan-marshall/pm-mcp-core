@@ -58,7 +58,7 @@ class StandardStagesTest {
         assertAll(
                 () -> assertEquals(List.of(VerificationStages.IDENTITY, VerificationStages.LAUNCH,
                                 VerificationStages.DETECTION, VerificationStages.EVENTS, VerificationStages.USAGE),
-                        plans.stream().map(StagePlan::stage).toList(), "The table's order keeps launch first"),
+                        plans.stream().map(StagePlan::stage).toList(), "The compiled list runs launch first"),
                 () -> assertEquals(Kind.VERSION, plans.getFirst().task().probeKind(), "Identity runs a version probe"),
                 () -> assertEquals(ConsentKind.VERIFY_HARNESS_PROFILE, plans.getFirst().task().consent(),
                         "The identity probe needs the verification consent"),
@@ -71,6 +71,22 @@ class StandardStagesTest {
                         "The base task asks for the report block"),
                 () -> assertEquals(StandardStages.tasks(plans).size(), StandardStages.evaluators(plans).size(),
                         "Every task carries its evaluator"));
+    }
+
+    @Test
+    @DisplayName("the base task names the block and every key it must produce")
+    void baseTaskNamesTheVocabulary() {
+        var task = StandardStages.BASE_TASK;
+
+        assertAll(
+                () -> assertTrue(task.contains(ProbeReport.MARKER), "The task names the block marker"),
+                () -> assertTrue(task.contains("exit="), "The task names the exit code"),
+                () -> assertTrue(task.contains("sigterm="), "The task names the SIGTERM fact"),
+                () -> assertTrue(task.contains("relay="), "The task names the relay fact"),
+                () -> assertTrue(task.contains("pointer="), "The task names the pointer fact"),
+                () -> assertTrue(task.contains("event="), "The task names the activity kind"),
+                () -> assertTrue(task.contains("env="), "The task names the environment name"),
+                () -> assertTrue(task.contains("usage."), "The task names the usage figures"));
     }
 
     @Test
@@ -147,7 +163,7 @@ class StandardStagesTest {
                 ProbeReport.MARKER + "\nevent=text\nevent=tool_call\n");
         var failed = evaluate(harness, VerificationStages.EVENTS, ProbeReport.MARKER + "\nevent=text\n");
         var malformed = evaluate(harness, VerificationStages.EVENTS,
-                ProbeReport.MARKER + "\nevent=text\nevent=text\nevent=tool_call\n");
+                ProbeReport.MARKER + "\nevent=text\nbogus=1\n");
 
         assertAll(
                 () -> assertEquals(StageStatus.PASSED, passed.status(), "Every declared kind is reported"),
