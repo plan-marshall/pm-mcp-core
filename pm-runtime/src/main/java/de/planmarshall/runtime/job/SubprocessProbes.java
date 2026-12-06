@@ -27,6 +27,7 @@ import de.planmarshall.core.store.JobRecordStore;
 import de.planmarshall.runtime.job.ProbeCandidate.DigestedFile;
 import de.planmarshall.runtime.job.ProbeCandidate.JobPrivate;
 import de.planmarshall.runtime.verify.StageCancellation;
+import de.planmarshall.runtime.verify.StageFacts;
 import de.planmarshall.runtime.verify.StageJob;
 import de.planmarshall.runtime.verify.StageJobOutcome;
 import de.planmarshall.runtime.verify.StageTask;
@@ -236,6 +237,13 @@ public final class SubprocessProbes implements StageWorkers {
         @Override
         public boolean cancel() {
             return runner.cancel(jobId, JobRunner.CancelCause.ENGINE_CANCEL);
+        }
+
+        @Override
+        public StageFacts facts() {
+            var entry = settled.get();
+            return StageFacts.builder().exitCode(entry == null ? null : entry.exitCode())
+                    .signal(entry == null ? null : entry.signal()).build();
         }
 
         private static StageJobOutcome outcomeOf(Fate fate) {

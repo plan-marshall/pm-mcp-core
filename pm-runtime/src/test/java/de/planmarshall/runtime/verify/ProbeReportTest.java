@@ -159,6 +159,17 @@ class ProbeReportTest {
     }
 
     @Test
+    @DisplayName("a value outside its bounds does not enter an observation set")
+    void invalidValuesDoNotEnterTheSets() {
+        var report = ProbeReport.parse("[[pm-probe]]\nenv=\nenv=" + "a".repeat(65) + "\nenv=a\u0001b\nevent=bogus\n");
+
+        assertAll(
+                () -> assertFalse(report.wellFormed(), "An invalid value makes the report malformed"),
+                () -> assertEquals(Set.of(), report.environmentNames(), "No invalid name enters the set"),
+                () -> assertEquals(Set.of(), report.eventKinds(), "No unknown kind enters the set"));
+    }
+
+    @Test
     @DisplayName("an exit code with too many digits makes the report malformed")
     void exitCodeWithTooManyDigitsIsMalformed() {
         var report = ProbeReport.parse("[[pm-probe]]\nexit=2147483648\n");

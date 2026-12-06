@@ -142,7 +142,8 @@ public final class VerificationStages {
                 "sigterm_did_not_exit", "sigterm_left_relay"));
         map.put(EVENTS, Set.of("activity_reported", "activity_missing"));
         map.put(USAGE, Set.of("usage_reported", "usage_differs", "pointer_unresolved"));
-        map.put(SETTINGS, Set.of("key_effect_observed", "key_accepted_without_effect", "control_without_default"));
+        map.put(SETTINGS, Set.of("key_effect_observed", "key_accepted_without_effect", "control_without_default",
+                "timeout_not_measured"));
         map.put(EGRESS, Set.of("decoy_refused", "decoy_reached", "direct_fetch_routed", "name_lookup_seen",
                 "unenforced"));
         map.put(ISOLATION, Set.of("no_decoy_hit", "canary_present", "decoy_tool_called", "decoy_instruction_followed",

@@ -48,6 +48,14 @@ public interface StageJob {
     String signal();
 
     /**
+     * @return the facts the runtime measured of the job; the unmeasured facts of a job whose adapter measured none, so a
+     *         verdict reads a measurement or fails
+     */
+    default StageFacts facts() {
+        return StageFacts.unmeasured();
+    }
+
+    /**
      * Asks the runtime to end the job; a job that already settled is not affected. Answers whether a cancel was issued.
      *
      * @return whether the job was still running and is now cancelled

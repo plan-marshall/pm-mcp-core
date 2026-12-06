@@ -20,12 +20,18 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.config.ConsentKind;
+import de.planmarshall.core.profile.ProfileRefusal;
 import de.planmarshall.core.profile.VerificationStages;
 import de.planmarshall.core.profile.stage.StageEvaluation;
 import de.planmarshall.core.profile.stage.StageStatus;
@@ -116,17 +122,24 @@ class StandardStagesTest {
     }
 
     @Test
-    @DisplayName("launch passes on a well-formed report and fails on a malformed one")
+    @DisplayName("launch passes on the runtime's measure and fails on the block alone")
     void launchReadsTheReport() {
         var harness = harness();
+        var block = ProbeReport.MARKER + "\nexit=0\nsigterm=exited\nrelay=none\n";
 
-        var passed = evaluate(harness, VerificationStages.LAUNCH,
-                ProbeReport.MARKER + "\nexit=0\nsigterm=exited\nrelay=none\n");
-        var malformed = evaluate(harness, VerificationStages.LAUNCH, ProbeReport.MARKER + "\nunknown=value\n");
-        var absent = evaluate(harness, VerificationStages.LAUNCH, "no report");
+        var measured = evaluate(harness, VerificationStages.LAUNCH, block, StageJobOutcome.SUCCEEDED, 0L, null,
+                launchFacts(0L, true, false));
+        var blockOnly = evaluate(harness, VerificationStages.LAUNCH, block, StageJobOutcome.SUCCEEDED, null, null,
+                StageFacts.unmeasured());
+        var malformed = evaluate(harness, VerificationStages.LAUNCH, ProbeReport.MARKER + "\nunknown=value\n",
+                StageJobOutcome.SUCCEEDED, 0L, null, launchFacts(0L, true, false));
+        var absent = evaluate(harness, VerificationStages.LAUNCH, "no report", StageJobOutcome.SUCCEEDED, null, null,
+                StageFacts.unmeasured());
 
         assertAll(
-                () -> assertEquals(StageStatus.PASSED, passed.status(), "A clean report passes the stage"),
+                () -> assertEquals(StageStatus.PASSED, measured.status(), "The measured launch passes the stage"),
+                () -> assertEquals(StageStatus.FAILED, blockOnly.status(),
+                        "A block without the runtime's measure fails the stage"),
                 () -> assertEquals(StageStatus.FAILED, malformed.status(), "A malformed report fails the stage"),
                 () -> assertEquals(StageStatus.FAILED, absent.status(), "An absent report fails the stage"));
     }
@@ -137,8 +150,10 @@ class StandardStagesTest {
         var harness = harness();
         var block = ProbeReport.MARKER + "\nexit=0\nsigterm=exited\nrelay=none\n";
 
-        var failed = evaluate(harness, VerificationStages.LAUNCH, block, StageJobOutcome.SUCCEEDED, 7L, null);
-        var passed = evaluate(harness, VerificationStages.LAUNCH, block, StageJobOutcome.SUCCEEDED, 0L, "SIGTERM");
+        var failed = evaluate(harness, VerificationStages.LAUNCH, block, StageJobOutcome.SUCCEEDED, 7L, null,
+                launchFacts(7L, true, false));
+        var passed = evaluate(harness, VerificationStages.LAUNCH, block, StageJobOutcome.SUCCEEDED, null, "SIGTERM",
+                launchFacts(null, true, false));
 
         assertAll(
                 () -> assertEquals(StageStatus.FAILED, failed.status(), "The runtime's exit code decides"),
@@ -147,16 +162,16 @@ class StandardStagesTest {
     }
 
     @Test
-    @DisplayName("launch reads the runtime's signal over the block's claim")
+    @DisplayName("launch reads the runtime's signal, not the block's claim")
     void launchReadsConflictingSignalFacts() {
         var harness = harness();
         var claimsRunning = ProbeReport.MARKER + "\nexit=0\nsigterm=running\nrelay=none\n";
         var claimsExited = ProbeReport.MARKER + "\nexit=0\nsigterm=exited\nrelay=none\n";
 
-        var sigtermExited = evaluate(harness, VerificationStages.LAUNCH, claimsRunning, StageJobOutcome.SUCCEEDED,
-                0L, "SIGTERM");
+        var sigtermExited = evaluate(harness, VerificationStages.LAUNCH, claimsRunning, StageJobOutcome.SUCCEEDED, null,
+                "SIGTERM", launchFacts(null, true, false));
         var sigkillClaimingExited = evaluate(harness, VerificationStages.LAUNCH, claimsExited,
-                StageJobOutcome.SUCCEEDED, 0L, "SIGKILL");
+                StageJobOutcome.SUCCEEDED, null, "SIGKILL", launchFacts(null, false, false));
 
         assertAll(
                 () -> assertEquals(StageStatus.PASSED, sigtermExited.status(), "SIGTERM counts as a clean end"),
@@ -170,58 +185,99 @@ class StandardStagesTest {
         var harness = harness();
 
         var evaluation = evaluate(harness, VerificationStages.LAUNCH,
-                ProbeReport.MARKER + "\nexit=0\nsigterm=exited\nrelay=none\n", StageJobOutcome.TIMED_OUT);
+                ProbeReport.MARKER + "\nexit=0\nsigterm=exited\nrelay=none\n", StageJobOutcome.TIMED_OUT, 0L, null,
+                launchFacts(0L, true, false));
 
         assertEquals(StageStatus.FAILED, evaluation.status(), "A timed-out job fails its stage");
     }
 
     @Test
-    @DisplayName("detection proposes the signal the worker saw")
+    @DisplayName("detection proposes the signal the runtime measured")
     void detectionReadsTheSignals() {
         var harness = harness();
-        var output = ProbeReport.MARKER + "\nenv=" + harness.declaredSignals().iterator().next() + "\n";
+        var declared = harness.declaredSignals().iterator().next();
+        var block = ProbeReport.MARKER + "\nenv=" + declared + "\n";
 
-        var evaluation = evaluate(harness, VerificationStages.DETECTION, output);
+        var measured = evaluate(harness, VerificationStages.DETECTION, block, StageJobOutcome.SUCCEEDED, null, null,
+                StageFacts.builder().environmentNames(Set.of(declared)).build());
+        var blockOnly = evaluate(harness, VerificationStages.DETECTION, block, StageJobOutcome.SUCCEEDED, null, null,
+                StageFacts.unmeasured());
 
         assertAll(
-                () -> assertEquals(StageStatus.PASSED, evaluation.status(), "The declared signal is added"),
-                () -> assertEquals("added_for_commands_only", evaluation.code(), "The code names the proposal"));
+                () -> assertEquals(StageStatus.PASSED, measured.status(), "The measured signal is added"),
+                () -> assertEquals("added_for_commands_only", measured.code(), "The code names the proposal"),
+                () -> assertEquals(StageStatus.FAILED, blockOnly.status(),
+                        "A block without the runtime's measure fails the stage"));
     }
 
     @Test
-    @DisplayName("events passes when the report names every declared kind")
+    @DisplayName("events passes when the runtime read every declared kind")
     void eventsReadsTheKinds() {
         var harness = harness();
-        var passed = evaluate(harness, VerificationStages.EVENTS,
-                ProbeReport.MARKER + "\nevent=text\nevent=tool_call\n");
-        var failed = evaluate(harness, VerificationStages.EVENTS, ProbeReport.MARKER + "\nevent=text\n");
-        var malformed = evaluate(harness, VerificationStages.EVENTS,
-                ProbeReport.MARKER + "\nevent=text\nbogus=1\n");
+        var block = ProbeReport.MARKER + "\nevent=text\nevent=tool_call\n";
+
+        var passed = evaluate(harness, VerificationStages.EVENTS, block, StageJobOutcome.SUCCEEDED, null, null,
+                StageFacts.builder().eventKinds(Set.of("text", "tool_call")).build());
+        var failed = evaluate(harness, VerificationStages.EVENTS, block, StageJobOutcome.SUCCEEDED, null, null,
+                StageFacts.builder().eventKinds(Set.of("text")).build());
+        var blockOnly = evaluate(harness, VerificationStages.EVENTS, block, StageJobOutcome.SUCCEEDED, null, null,
+                StageFacts.unmeasured());
 
         assertAll(
-                () -> assertEquals(StageStatus.PASSED, passed.status(), "Every declared kind is reported"),
+                () -> assertEquals(StageStatus.PASSED, passed.status(), "Every declared kind is read"),
                 () -> assertEquals(StageStatus.FAILED, failed.status(), "A missing kind fails the stage"),
-                () -> assertEquals(StageStatus.FAILED, malformed.status(), "A malformed report fails the stage"));
+                () -> assertEquals(StageStatus.FAILED, blockOnly.status(),
+                        "A block without the runtime's measure fails the stage"));
     }
 
     @Test
-    @DisplayName("usage passes only on present and agreeing figures")
+    @DisplayName("usage passes only on figures the runtime measured")
     void usageReadsTheFigures() {
         var harness = harness();
-        var passed = evaluate(harness, VerificationStages.USAGE,
-                ProbeReport.MARKER + "\npointer=resolved\nusage.input_tokens=12\nusage.output_tokens=34\n");
-        var missing = evaluate(harness, VerificationStages.USAGE,
-                ProbeReport.MARKER + "\npointer=resolved\nusage.input_tokens=missing\nusage.output_tokens=34\n");
-        var differs = evaluate(harness, VerificationStages.USAGE,
-                ProbeReport.MARKER + "\npointer=resolved\nusage.input_tokens=12\nusage.output_tokens=differs\n");
+        var block = ProbeReport.MARKER + "\npointer=resolved\nusage.input_tokens=12\nusage.output_tokens=34\n";
+        var measured = StageFacts.builder().usageFigures(Map.of("input_tokens", "12", "output_tokens", "34"))
+                .pointerResolved(true).build();
+
+        var passed = evaluate(harness, VerificationStages.USAGE, block, StageJobOutcome.SUCCEEDED, null, null,
+                measured);
+        var missing = evaluate(harness, VerificationStages.USAGE, block, StageJobOutcome.SUCCEEDED, null, null,
+                StageFacts.builder().usageFigures(Map.of("input_tokens", ProbeReport.MISSING, "output_tokens", "34"))
+                        .pointerResolved(true).build());
+        var differs = evaluate(harness, VerificationStages.USAGE, block, StageJobOutcome.SUCCEEDED, null, null,
+                StageFacts.builder().usageFigures(Map.of("input_tokens", "12", "output_tokens", ProbeReport.DIFFERS))
+                        .pointerResolved(true).build());
+        var unresolved = evaluate(harness, VerificationStages.USAGE, block, StageJobOutcome.SUCCEEDED, null, null,
+                StageFacts.builder().usageFigures(Map.of("input_tokens", "12", "output_tokens", "34"))
+                        .pointerResolved(false).build());
+        var blockOnly = evaluate(harness, VerificationStages.USAGE, block, StageJobOutcome.SUCCEEDED, null, null,
+                StageFacts.unmeasured());
 
         assertAll(
                 () -> assertEquals(StageStatus.PASSED, passed.status(), "The measured figures agree"),
                 () -> assertEquals(StageStatus.FAILED, missing.status(), "A missing figure fails the stage"),
                 () -> assertEquals(StageStatus.FAILED, differs.status(), "A differing figure fails the stage"),
-                () -> assertFalse(evaluate(harness, VerificationStages.USAGE,
-                                ProbeReport.MARKER + "\npointer=unresolved\n").passed(),
-                        "An unresolved pointer fails the stage"));
+                () -> assertEquals(StageStatus.FAILED, unresolved.status(), "An unresolved pointer fails the stage"),
+                () -> assertEquals(StageStatus.FAILED, blockOnly.status(),
+                        "A block without the runtime's measure fails the stage"));
+    }
+
+    @Test
+    @DisplayName("a profile that declares no usage figure runs no usage stage")
+    void emptyUsageFiguresRunNoUsageStage() {
+        var harness = StageHarness.builder()
+                .harnessId(HARNESS)
+                .executable(directory.resolve(words().next()))
+                .versionArguments(List.of("--version"))
+                .headlessArguments(List.of("-p"))
+                .requiredVersion("2.1.0")
+                .declaredSignals(Set.of(words().next()))
+                .declaredEvents(Set.of("text"))
+                .usageFigures(Set.of())
+                .build();
+
+        var stages = StandardStages.plans(harness).stream().map(StagePlan::stage).toList();
+
+        assertFalse(stages.contains(VerificationStages.USAGE), "A profile without figures settles no usage");
     }
 
     @Test
@@ -239,21 +295,76 @@ class StandardStagesTest {
                         "A relative executable is refused"));
     }
 
+    static Stream<Arguments> malformedValues() {
+        return Stream.of(
+                Arguments.of(VerificationStages.DETECTION, "env="),
+                Arguments.of(VerificationStages.DETECTION, "env=" + "a".repeat(65)),
+                Arguments.of(VerificationStages.DETECTION, "env=signal\u0001name"),
+                Arguments.of(VerificationStages.EVENTS, "event=bogus"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("malformedValues")
+    @DisplayName("a malformed value fails the stage that reads it")
+    void malformedValueFailsItsStage(String stage, String line) {
+        var harness = harness();
+        var facts = factsFor(harness, stage);
+
+        var malformed = evaluate(harness, stage, ProbeReport.MARKER + "\n" + line + "\n", StageJobOutcome.SUCCEEDED,
+                null, null, facts);
+        var control = evaluate(harness, stage, ProbeReport.MARKER + "\nversion=2.1.0\n", StageJobOutcome.SUCCEEDED,
+                null, null, facts);
+
+        assertAll(
+                () -> assertEquals(StageStatus.FAILED, malformed.status(), "The malformed report fails the stage"),
+                () -> assertEquals(StageStatus.PASSED, control.status(), "The same facts pass on a valid report"));
+    }
+
+    private static StageFacts factsFor(StageHarness harness, String stage) {
+        return VerificationStages.DETECTION.equals(stage)
+                ? StageFacts.builder().environmentNames(harness.declaredSignals()).build()
+                : StageFacts.builder().eventKinds(harness.declaredEvents()).build();
+    }
+
+    @Test
+    @DisplayName("a profile whose declaration escapes the vocabulary is refused before a stage runs")
+    void refusesProfileOutsideTheVocabulary() {
+        var unknownKind = Set.of("bogus");
+        var text = Set.of("text");
+
+        assertAll(
+                () -> assertThrows(ProfileRefusal.class,
+                        () -> harnessWith(unknownKind, "2.1.0"),
+                        "An activity kind outside the vocabulary is refused"),
+                () -> assertThrows(ProfileRefusal.class,
+                        () -> harnessWith(text, "not-a-range"),
+                        "A required version that is no range is refused"));
+    }
+
+    private StageHarness harnessWith(Set<String> declaredEvents, String requiredVersion) {
+        return StageHarness.builder()
+                .harnessId(HARNESS)
+                .executable(directory.resolve(words().next()))
+                .versionArguments(List.of("--version"))
+                .headlessArguments(List.of("-p"))
+                .requiredVersion(requiredVersion)
+                .declaredSignals(Set.of(words().next()))
+                .declaredEvents(declaredEvents)
+                .usageFigures(Set.of("input_tokens"))
+                .build();
+    }
+
     private static StageHarness relativeHarness() {
         return StageHarness.builder().harnessId(HARNESS).executable(Path.of("relative"))
                 .requiredVersion("2.1.0").declaredEvents(Set.of("text")).build();
     }
 
     private StageEvaluation evaluate(StageHarness harness, String stage, String output) {
-        return evaluate(harness, stage, output, StageJobOutcome.SUCCEEDED);
-    }
-
-    private StageEvaluation evaluate(StageHarness harness, String stage, String output, StageJobOutcome outcome) {
-        return evaluate(harness, stage, output, outcome, null, null);
+        return evaluate(harness, stage, output, StageJobOutcome.SUCCEEDED, null, null, StageFacts.unmeasured());
     }
 
     private StageEvaluation evaluate(StageHarness harness, String stage, String output, StageJobOutcome outcome,
-            Long exitCode, String signal) {
+            Long exitCode, String signal, StageFacts facts) {
         var evaluator = StandardStages.evaluators(StandardStages.plans(harness)).get(stage);
         var observation = StageObservation.builder()
                 .stage(stage)
@@ -261,8 +372,19 @@ class StandardStagesTest {
                 .output(output)
                 .exitCode(exitCode)
                 .signal(signal)
+                .facts(facts)
                 .build();
         return evaluator.evaluate(observation);
+    }
+
+    private static StageFacts launchFacts(Long exitCode, boolean sigtermExited, boolean relayLeft) {
+        return StageFacts.builder()
+                .resultParsed(true)
+                .everyLineDeclaredFormat(true)
+                .exitCode(exitCode)
+                .sigtermExitedInHeldWait(sigtermExited)
+                .relayLeft(relayLeft)
+                .build();
     }
 
     private StageHarness harness() {
