@@ -104,7 +104,7 @@ of divergence over one observation interval between the monotonic clock that cou
 |[[periodic-sweep-interval]]Periodic runtime sweep interval
 |
 include::../../../pm-runtime/src/main/resources/de/planmarshall/runtime/start/self-watch.properties[tag=sweep-multiple]
-times the heartbeat threshold (<<heartbeat-threshold>>) between two runs of the runtime's periodic sweep over all enrolled projects. The run is due at the first tick at least one period after the previous run's tick, so the start-to-start period is the period plus up to one tick (3600 to 3630 s at the sweep multiple of 60).
+times the heartbeat threshold (<<heartbeat-threshold>>) between two runs of the runtime's periodic sweep over all enrolled projects. The run is due at the first tick at least one period after the previous run's tick, so the start-to-start period is nominally the period plus up to one tick (3600 to 3630 s at the sweep multiple of 60) while ticks are punctual and the previous run finishes within the period; a run longer than the period, or scheduler delay, pushes the next start later.
 |fixed (a value of the module's properties resource; the period is derived from the heartbeat threshold)
 |—
 |the removal of technical residue, the measurement of the machine store's disk use, and the cleanup's check (its first pass after the start and the first of each new UTC day)

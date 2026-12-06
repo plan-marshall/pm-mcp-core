@@ -216,8 +216,10 @@ public final class WorkflowEngine {
      * @param clock       the clock of {@code updated_at}, {@code pushed_at}, {@code raised_at} and a job's start
      * @param progress    the in-memory awake-clock stamp of a scope's progress, read by the stall detector; {@code null}
      *                    when the runtime records none
-     * @param project     the project the engine writes for; {@code null} when the assembly names none, which keys the
-     *                    stamp under the empty project and leaves it unmatched
+     * @param project     the project the engine writes for; a wired {@code progress} requires a supplier that returns a
+     *                    non-null, non-empty project id, and a {@code null} or empty id is refused at the stamp.
+     *                    {@link de.planmarshall.core.service.ProgressAwakeClock#NONE} never reads the supplier, so an
+     *                    engine that records no stamp runs without one
      * @param composition composes and records the plan instance versions; {@code null} for a scope that composes none
      * @param units       reads the units of the version in force; {@code null} runs the verified unit the engine was
      *                    built with

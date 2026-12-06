@@ -15,8 +15,9 @@ The job runtime specification gives a worker a write set by its role class
 (link:../../../../doc/specification/job-runtime/02-confinement-and-environment.adoc[Job Runtime § Linux Filesystem
 Confinement], the write-access items on the project root and on `write_paths`): a `writer` writes only the worktree of
 the plan its task serves and the project's `.marshall/local/temp/`, and a `read_only` worker and the worker of a chat
-write no path of the project; a `write_paths` entry inside the project root stays writable for the build jobs only,
-and for a `writer` worker only where it lies inside its plan worktree or the project's `.marshall/local/temp/`.
+write no path of the project; a `write_paths` entry inside the project root stays writable for a non-worker job only (a
+build, project script, git or ci job), and for a `writer` worker only where it lies inside its plan worktree or the
+project's `.marshall/local/temp/`.
 Confinement therefore grants a writer neither the project root itself nor another plan's worktree; the plan worktree
 below the root and `.marshall/local/temp/` stay the exceptions, and an entry elsewhere inside the root is dropped.
 

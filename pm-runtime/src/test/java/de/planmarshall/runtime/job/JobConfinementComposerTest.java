@@ -352,7 +352,7 @@ class JobConfinementComposerTest {
         @DisplayName("a writer drops a write_paths entry inside the project root outside its worktree and temp")
         void writerDropsInsideRootEntry() {
             var job = new JobId(jobIds(JobId.Kind.LLM).next());
-            var inside = project.resolve(words().next());
+            var inside = project.resolve("outside-" + words().next());
 
             var confinement = composer().forJob(enrolmentWith(inside), job, List.of(), RoleClass.WRITER,
                     planWorktree(), false);
@@ -388,7 +388,7 @@ class JobConfinementComposerTest {
         void writerDropsEntryContainingRoot() throws Exception {
             var job = new JobId(jobIds(JobId.Kind.LLM).next());
             var nestedRoot = Files.createDirectories(project.resolve(words().next()));
-            var inside = nestedRoot.resolve(words().next());
+            var inside = nestedRoot.resolve("outside-" + words().next());
             var enrolment = ConfinementFixture.enrolment(nestedRoot, null,
                     List.of(cache.toString(), project.toString(), inside.toString()), Map.of(), List.of());
 

@@ -83,9 +83,9 @@ class PeriodicSweepTest {
     void draw() {
         now = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 2_000_000_000L).next());
         clock = Clock.fixed(now, ZoneOffset.UTC);
-        // A non-zero start pins the anchor at start(): a last-run instant left at the default 0 would make the first
-        // tick run immediately instead of a period after the start.
-        awake.set(Generators.longs(1_000L, 1_000_000_000_000L).next());
+        // A start above one sweep period pins the anchor at start(): a last-run instant left at the default 0 would then
+        // make the first raw tick run immediately instead of a period after the start, which the first-tick cell catches.
+        awake.set(Generators.longs(RuntimeSelfWatch.SWEEP_PERIOD.toNanos(), 10_000_000_000_000L).next());
         p1 = "first-" + name();
         p2 = "second-" + name();
         p3 = "third-" + name();

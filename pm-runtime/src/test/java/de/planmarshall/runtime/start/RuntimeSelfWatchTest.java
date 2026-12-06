@@ -364,4 +364,23 @@ class RuntimeSelfWatchTest {
                 () -> assertEquals(Duration.ofSeconds(30), snapshot.gaps().p99(),
                         "the 99th percentile must be 30 seconds"));
     }
+
+    @Test
+    @DisplayName("a touch refreshes the age without a stamp and without changing the next gap")
+    void touchKeepsTheGapAnchor() {
+        var heartbeat = watch.heartbeat(HeartbeatName.PERIODIC_SWEEP);
+        heartbeat.stamp();
+        advance(Duration.ofSeconds(20));
+        heartbeat.touch();
+        advance(Duration.ofSeconds(10));
+        heartbeat.stamp();
+
+        var snapshot = heartbeat.snapshot();
+
+        assertAll(
+                () -> assertEquals(2, heartbeat.stamps(), "the touch must not count as a stamp"),
+                () -> assertEquals(1, snapshot.gaps().sampleCount(), "one gap must be recorded"),
+                () -> assertEquals(Duration.ofSeconds(30), snapshot.gaps().p50(),
+                        "the touch must not shorten the gap"));
+    }
 }

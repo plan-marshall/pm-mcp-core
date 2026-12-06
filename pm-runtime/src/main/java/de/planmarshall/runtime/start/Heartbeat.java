@@ -46,7 +46,9 @@ public final class Heartbeat {
     private final long registeredNanos;
     private final RingBuffer gaps = new RingBuffer(GAP_CAPACITY, TimeUnit.MILLISECONDS);
     private long lastStampNanos;
+    private long freshnessNanos;
     private boolean stamped;
+    private boolean fresh;
     private long episodes;
     private long dumpedEpisodes = -1L;
     private @Nullable String lastThread;
@@ -76,7 +78,9 @@ public final class Heartbeat {
                 gaps.recordMeasurement(TimeUnit.NANOSECONDS.toMillis(now - lastStampNanos));
             }
             lastStampNanos = now;
+            freshnessNanos = now;
             stamped = true;
+            fresh = true;
             episodes++;
             lastThread = Thread.currentThread().getName();
         }
@@ -150,14 +154,14 @@ public final class Heartbeat {
     }
 
     /**
-     * Refreshes the age of the heartbeat without recording a stamp: the sweep's run touches it before each project
-     * and each step, so a run that outlasts the threshold is not judged late, while the gap statistics stay the tick
-     * cadence of the scheduled stamps.
+     * Refreshes the age of the heartbeat without recording a stamp and without touching the gap anchor: the sweep's
+     * run touches it before each project and each step, so a run that outlasts the threshold is not judged late, while
+     * the gap statistics stay the cadence of the scheduled stamps.
      */
     void touch() {
         synchronized (this) {
-            lastStampNanos = ticker.read();
-            stamped = true;
+            freshnessNanos = ticker.read();
+            fresh = true;
         }
     }
 
@@ -172,7 +176,7 @@ public final class Heartbeat {
     }
 
     private Duration age() {
-        var anchor = stamped ? lastStampNanos : registeredNanos;
+        var anchor = fresh ? freshnessNanos : registeredNanos;
         return Duration.ofNanos(Math.max(0L, ticker.read() - anchor));
     }
 }
