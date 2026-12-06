@@ -47,7 +47,10 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * The digest is read-only: it reads files, never writes or repairs one, starts no process and stores the part names with
  * their digests, never the file contents. An input that exists but cannot be read, an include cycle and a bound
- * exceeded are the fail-closed part {@link #UNREADABLE}: an unreadable metadata tree is a difference, never a pass.
+ * exceeded are the fail-closed part {@link #UNREADABLE}: an unreadable metadata tree is a difference, never a pass. A
+ * linked worktree whose directory was removed before {@code git worktree prune} is the opposite, a recorded and
+ * tolerated state: the skipped record is named with its reason and contributes no part and no failure, because the
+ * product creates and removes item worktrees (ADR {@code runtime-job/026}).
  * <p>
  * Specification: {@code doc/specification/job-runtime/02-confinement-and-environment.adoc} (Git Metadata); watch
  * {@code doc/implementation-watch/job-runtime.adoc} ({@code PM-WATCH-JOB-48}).
@@ -60,6 +63,12 @@ public final class GitMetadataDigest {
     /** The part of a fail-closed digest: an input that could not be read, a cycle or a bound exceeded. */
     public static final String UNREADABLE = "unreadable";
 
+    /**
+     * The suffix of the part that digests a configuration file without its {@code [branch ...]} sections: a {@code push}
+     * advances the configuration part only while this part is unchanged, so a worker's other setting stays a difference.
+     */
+    public static final String STABLE = "#stable";
+
     /** How deep an include chain is followed, the bound git itself applies to a running process. */
     static final int MAX_INCLUDE_DEPTH = 10;
 
@@ -67,6 +76,7 @@ public final class GitMetadataDigest {
     private static final String CONFIG = "config";
     private static final String CONFIG_WORKTREE = "config.worktree";
     private static final String HOOKS = "hooks";
+    private static final String BRANCH = "branch";
     private static final String INCLUDE = "include";
     private static final String INCLUDE_IF = "includeif";
     private static final String PATH = "path";
@@ -99,10 +109,14 @@ public final class GitMetadataDigest {
         for (var refusal : paths.refused()) {
             failures.add(name(root, refusal.path()));
         }
-        // a skipped worktree record is no part of the digest: the tree it names goes unread, so the digest fails closed
-        // in every case rather than only when no git directory resolves
+        // a skipped worktree record is no part of the digest: the tree it names goes unread. A record whose target was
+        // removed before `git worktree prune` is a recorded, tolerated state (the product creates and removes item
+        // worktrees, and the advance drops the removed worktree's parts); a record that cannot be read stays
+        // fail-closed in every case rather than only when no git directory resolves
         for (var skipped : paths.skipped()) {
-            failures.add(name(root, skipped.path()));
+            if (!GitMetadataPaths.TARGET_MISSING.equals(skipped.reason())) {
+                failures.add(name(root, skipped.path()));
+            }
         }
         var gitDirectory = paths.gitDirectory();
         if (gitDirectory == null) {
@@ -133,9 +147,51 @@ public final class GitMetadataDigest {
         var config = gitDirectory.resolve(CONFIG);
         var worktreeConfig = gitDirectory.resolve(CONFIG_WORKTREE);
         digestFile(root, config, parts, failures);
+        stableConfig(root, config, parts, failures);
         includes(root, config, parts, failures, 0, new HashSet<>(), budget);
         digestFile(root, worktreeConfig, parts, failures);
+        stableConfig(root, worktreeConfig, parts, failures);
         includes(root, worktreeConfig, parts, failures, 0, new HashSet<>(), budget);
+    }
+
+    /**
+     * Digests a configuration file without its {@code [branch ...]} sections as the part {@code <name>}#stable, so a
+     * {@code push} can advance the configuration part only while no other entry changed.
+     */
+    private static void stableConfig(Path root, Path file, SortedMap<String, String> parts, Set<String> failures) {
+        if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
+            return;
+        }
+        try {
+            if (!Files.isRegularFile(file) || Files.size(file) > MAX_INPUT_BYTES) {
+                failures.add(name(root, file));
+                return;
+            }
+            parts.put(name(root, file) + STABLE,
+                    sha256(withoutBranchSections(Files.readAllBytes(file))));
+        } catch (IOException _) {
+            failures.add(name(root, file));
+        }
+    }
+
+    /**
+     * @param config the bytes of a configuration file
+     * @return the same bytes without the lines of every {@code [branch ...]} section, so a push's branch configuration
+     *         is not part of the stable digest
+     */
+    static byte[] withoutBranchSections(byte[] config) {
+        var kept = new StringBuilder();
+        var inBranch = false;
+        for (var line : new String(config, StandardCharsets.UTF_8).lines().toList()) {
+            var section = SECTION.matcher(line);
+            if (section.matches()) {
+                inBranch = section.group(1).trim().toLowerCase(Locale.ROOT).startsWith(BRANCH);
+            }
+            if (!inBranch) {
+                kept.append(line).append('\n');
+            }
+        }
+        return kept.toString().getBytes(StandardCharsets.UTF_8);
     }
 
     /** Digests every linked worktree's link file and its administration files, their worktree config included. */
@@ -153,6 +209,7 @@ public final class GitMetadataDigest {
                 if (Files.exists(candidate, LinkOption.NOFOLLOW_LINKS)) {
                     digestFile(root, candidate, parts, failures);
                     if (CONFIG_WORKTREE.equals(file)) {
+                        stableConfig(root, candidate, parts, failures);
                         includes(root, candidate, parts, failures, 0, new HashSet<>(), budget);
                     }
                 }
@@ -180,12 +237,72 @@ public final class GitMetadataDigest {
         names.addAll(current.keySet());
         var changed = new TreeSet<String>();
         for (var name : names) {
+            if (name.endsWith(STABLE)) {
+                // the branch-free part is the advance's own guard, not a part a comparison reports
+                continue;
+            }
             if (!Objects.equals(baseline.get(name), current.get(name))) {
                 changed.add(name);
             }
         }
         return changed;
     }
+
+    /**
+     * @param projectRoot the canonical enrolled project root
+     * @param linkName    the part name of a linked worktree's {@code .git} link file
+     * @return the part names of that worktree: its link file and its administration files; empty when the link file is
+     *         absent or names no administration directory
+     */
+    public static SortedSet<String> worktreePartNames(Path projectRoot, String linkName) {
+        var root = projectRoot.toAbsolutePath().normalize();
+        var names = new TreeSet<String>();
+        if (linkName.isEmpty()) {
+            return names;
+        }
+        var link = Path.of(linkName);
+        var absolute = link.isAbsolute() ? link : root.resolve(link);
+        if (!Files.exists(absolute, LinkOption.NOFOLLOW_LINKS)) {
+            return names;
+        }
+        var administration = administration(absolute);
+        if (administration == null) {
+            return names;
+        }
+        names.add(linkName);
+        for (var file : ADMINISTRATION_FILES) {
+            var candidate = administration.resolve(file);
+            if (Files.exists(candidate, LinkOption.NOFOLLOW_LINKS)) {
+                names.add(name(root, candidate));
+            }
+        }
+        return names;
+    }
+
+    /**
+     * @param projectRoot the canonical enrolled project root
+     * @return the part names of the git directory's configuration and of every worktree config, current; the parts a
+     *         {@code push} of the server changes
+     */
+    public static SortedSet<String> configurationParts(Path projectRoot) {
+        var root = projectRoot.toAbsolutePath().normalize();
+        var names = new TreeSet<String>();
+        var paths = GitMetadataPaths.of(root);
+        var directory = paths.gitDirectory();
+        if (directory == null) {
+            return names;
+        }
+        names.add(name(root, directory.resolve(CONFIG)));
+        names.add(name(root, directory.resolve(CONFIG_WORKTREE)));
+        for (var linkFile : paths.linkFiles()) {
+            var administration = administration(linkFile);
+            if (administration != null) {
+                names.add(name(root, administration.resolve(CONFIG_WORKTREE)));
+            }
+        }
+        return names;
+    }
+
 
     private static void includes(Path root, Path file, SortedMap<String, String> parts, Set<String> failures,
             int depth, Set<Path> visited, TraversalBudget budget) {

@@ -20,6 +20,7 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -60,6 +61,10 @@ public final class WorkerEgressProxy implements AutoCloseable {
 
     /** The longest request line the proxy reads. */
     private static final int MAX_REQUEST_LINE = 8 * 1024;
+
+    /** The groups and bytes of an IPv6 literal. */
+    private static final int IPV6_GROUPS = 8;
+    private static final int IPV6_BYTES = 16;
 
     /** How long a tunnel to an admitted destination may take to open. */
     private static final int CONNECT_TIMEOUT_MILLIS = 10_000;
@@ -551,13 +556,16 @@ public final class WorkerEgressProxy implements AutoCloseable {
                 return Optional.empty();
             }
             var literal = asLiteral(host);
-            if (literal == null && isDottedQuad(host)) {
+            if (literal == null && (looksLikeDottedQuad(host) || host.contains(":"))) {
                 return Optional.empty();
             }
             return Optional.of(new Destination(host, Integer.parseInt(portText), literal));
         }
 
-        /** @return the address the text is a literal of, or {@code null} if the text is a name */
+        /**
+         * @return the address the text is a literal of, or {@code null} if the text is no literal; never a name lookup,
+         *         so a colon text that is no IPv6 literal cannot reach the machine's resolver
+         */
         @Nullable
         private static InetAddress asLiteral(String host) {
             if (isDottedQuad(host)) {
@@ -566,27 +574,25 @@ public final class WorkerEgressProxy implements AutoCloseable {
             if (!host.contains(":")) {
                 return null;
             }
-            try {
-                return InetAddress.getByName(host);
-            } catch (UnknownHostException _) {
-                return null;
-            }
+            return ipv6(host);
         }
 
         /**
-         * @param text four decimal octets
-         * @return the IPv4 address the text names, or {@code null} when an octet is above 255; never a name lookup
+         * @param text a bracketed-stripped, lower-cased host
+         * @return the address the text is a literal of, or {@code null} when it is no IPv6 literal: the eight groups,
+         *         at most one {@code ::}, and a dotted-quad tail allowed as the last group; a zone id, an empty group
+         *         and a name after a colon are none
          */
         @Nullable
-        private static InetAddress ipv4(String text) {
-            var parts = text.split("\\.", -1);
-            var octets = new byte[4];
-            for (var index = 0; index < parts.length; index++) {
-                var value = Integer.parseInt(parts[index]);
-                if (value > 255) {
-                    return null;
-                }
-                octets[index] = (byte) value;
+        private static InetAddress ipv6(String text) {
+            var values = ipv6Groups(text);
+            if (values == null) {
+                return null;
+            }
+            var octets = new byte[IPV6_BYTES];
+            for (var index = 0; index < IPV6_GROUPS; index++) {
+                octets[2 * index] = (byte) (values.get(index) >> 8);
+                octets[2 * index + 1] = (byte) (values.get(index) & 0xff);
             }
             try {
                 return InetAddress.getByAddress(octets);
@@ -595,8 +601,107 @@ public final class WorkerEgressProxy implements AutoCloseable {
             }
         }
 
-        /** @return whether the text is four ASCII decimal octets, the shape of an IPv4 literal */
-        private static boolean isDottedQuad(String text) {
+        /** @return the eight 16-bit groups of an IPv6 text, or {@code null} when the text is no IPv6 literal */
+        @Nullable
+        private static List<Integer> ipv6Groups(String text) {
+            if (text.isEmpty() || text.indexOf('%') >= 0) {
+                return null;
+            }
+            var compression = text.indexOf("::");
+            if (compression >= 0 && text.indexOf("::", compression + 1) >= 0) {
+                return null;
+            }
+            if (compression >= 0 && text.substring(0, compression).indexOf('.') >= 0) {
+                // a dotted quad occupies the address's final 32 bits, never a group before the compression
+                return null;
+            }
+            var head = groups(compression < 0 ? text : text.substring(0, compression));
+            if (head == null) {
+                return null;
+            }
+            if (compression < 0) {
+                return head.size() == IPV6_GROUPS ? head : null;
+            }
+            return completedGroups(head, groups(text.substring(compression + 2)));
+        }
+
+        /** @return the head and tail groups with the {@code ::} zeros in between, or {@code null} when they overrun */
+        @Nullable
+        private static List<Integer> completedGroups(List<Integer> head, @Nullable List<Integer> tail) {
+            if (tail == null || head.size() + tail.size() > IPV6_GROUPS - 1) {
+                return null;
+            }
+            var values = new ArrayList<>(head);
+            for (var index = head.size() + tail.size(); index < IPV6_GROUPS; index++) {
+                values.add(0);
+            }
+            values.addAll(tail);
+            return values;
+        }
+
+        /**
+         * @param part a colon-separated part of an IPv6 text
+         * @return its 16-bit groups, a dotted-quad tail as the last two; {@code null} when a group is none
+         */
+        @Nullable
+        private static List<Integer> groups(String part) {
+            var groups = new ArrayList<Integer>();
+            if (part.isEmpty()) {
+                return groups;
+            }
+            var elements = part.split(":", -1);
+            for (var index = 0; index < elements.length; index++) {
+                var element = elements[index];
+                if (element.indexOf('.') >= 0) {
+                    if (index != elements.length - 1 || !isDottedQuad(element)) {
+                        return null;
+                    }
+                    var octets = ipv4Octets(element);
+                    groups.add((octets[0] & 0xff) << 8 | (octets[1] & 0xff));
+                    groups.add((octets[2] & 0xff) << 8 | (octets[3] & 0xff));
+                    continue;
+                }
+                if (element.isEmpty() || element.length() > 4 || !isHex(element)) {
+                    return null;
+                }
+                groups.add(Integer.parseInt(element, 16));
+            }
+            return groups;
+        }
+
+        private static boolean isHex(String text) {
+            for (var index = 0; index < text.length(); index++) {
+                var digit = text.charAt(index);
+                var hex = digit >= '0' && digit <= '9' || digit >= 'a' && digit <= 'f';
+                if (!hex) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        /** @return the octets of a dotted quad text; every caller has checked {@link #isDottedQuad} first */
+        private static byte[] ipv4Octets(String text) {
+            var parts = text.split("\\.", -1);
+            var octets = new byte[4];
+            for (var index = 0; index < parts.length; index++) {
+                octets[index] = (byte) Integer.parseInt(parts[index]);
+            }
+            return octets;
+        }
+
+        /** @return the IPv4 address the text names, or {@code null} when it is no address; never a name lookup */
+        @Nullable
+        private static InetAddress ipv4(String text) {
+            try {
+                return InetAddress.getByAddress(ipv4Octets(text));
+            } catch (UnknownHostException _) {
+                return null;
+            }
+        }
+
+        /** @return whether the text is four dot-separated groups of up to three ASCII digits, whatever their value */
+        private static boolean looksLikeDottedQuad(String text) {
             var parts = text.split("\\.", -1);
             if (parts.length != 4) {
                 return false;
@@ -610,6 +715,19 @@ public final class WorkerEgressProxy implements AutoCloseable {
                     if (digit < '0' || digit > '9') {
                         return false;
                     }
+                }
+            }
+            return true;
+        }
+
+        /** @return whether the text is four ASCII decimal octets, each within 0-255, the shape of an IPv4 literal */
+        private static boolean isDottedQuad(String text) {
+            if (!looksLikeDottedQuad(text)) {
+                return false;
+            }
+            for (var part : text.split("\\.", -1)) {
+                if (Integer.parseInt(part) > 255) {
+                    return false;
                 }
             }
             return true;

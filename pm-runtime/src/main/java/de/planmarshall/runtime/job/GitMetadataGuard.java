@@ -9,6 +9,7 @@
  */
 package de.planmarshall.runtime.job;
 
+import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.Map;
@@ -16,20 +17,31 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.SortedSet;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 
+import de.planmarshall.core.store.GitMetadataBaseline;
+import de.planmarshall.core.store.GitMetadataBaselineStore;
+import de.planmarshall.core.store.StoreRefusal;
+
 /**
  * The baseline of a project's git metadata and its comparison (PM-WATCH-JOB-48): {@code record} takes the digest at a
- * worker's spawn, {@code verify} compares the metadata at the two points the specification names, and
- * {@code rebaseline} is the operator's act that ends a hold. The guard never changes a file and never repairs the git
- * metadata.
+ * worker's spawn, {@code verify} compares the metadata at the two points the specification names, {@code rebaseline} is
+ * the operator's act that ends a hold, and {@code advance} moves the baseline over the parts a legitimate server
+ * {@code git} job changed. The guard never changes a file of the project and never repairs the git metadata.
  * <p>
- * The baseline is kept in memory per project. A runtime restart loses it, and ending the running worker does not revert
- * what that worker wrote, so the next worker's spawn records whatever the tree holds then: a tree tampered with before
- * the restart is baselined as it is. Until that first record a comparison finds no baseline and answers
- * {@code Unchanged}. The operator's {@code rebaseline} is the act that clears a false difference after a legitimate
- * build job changed the metadata.
+ * The baseline is persisted below the project's store (ADR {@code runtime-job/026}): the first spawn of a project the
+ * store holds no baseline for takes it, a later spawn keeps the stored one, and a runtime restart reads it instead of
+ * baselining the tree as it then stands, so a tree tampered with before the restart is a difference and not the new
+ * baseline. Ending the running worker does not revert what that worker wrote. A baseline of a tree that was unreadable
+ * when it would have been taken is stored {@code withheld}: every comparison answers {@code Changed} with the
+ * fail-closed part until the operator's {@code rebaseline} accepts the state.
+ * <p>
+ * A store that cannot be written, or whose document is refused, is read as the fail-closed part
+ * {@code unreadable}: the guard neither repairs nor overwrites it from {@code record}, {@code verify} or
+ * {@code advance} (only the operator's {@code rebaseline} replaces it), and a project without a baseline it can vouch
+ * for is never silently compared. The hold of a write that failed is not cleared by a later spawn.
  * <p>
  * A project without git has the empty baseline ({@code record} stores the empty digest), so a {@code .git} created
  * later is a difference and answers {@code Changed}.
@@ -38,76 +50,248 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class GitMetadataGuard {
 
-    private final Map<Path, SortedMap<String, String>> baselines = new ConcurrentHashMap<>();
+    private static final String STORE = "store";
 
     /**
-     * The projects whose metadata could not be read when a baseline would have been taken. Such a project holds no
-     * baseline it can vouch for, or keeps the one it had, which no longer describes the tree; either way every
-     * comparison answers {@link Changed} with the fail-closed part until the operator's {@link #rebaseline(Path)}
-     * records the accepted state.
+     * The parts a legitimate server {@code git} job may advance the baseline over: the operations whose argv names
+     * them, and nothing else.
      */
-    private final Set<Path> withheld = ConcurrentHashMap.newKeySet();
+    public enum Advance {
+
+        /** The job is no git operation whose parts are known: nothing is advanced. */
+        NONE,
+
+        /** The job created or removed a linked worktree: its link and administration files move in or out. */
+        WORKTREE,
+
+        /** The job changed the branch-tracking configuration: the configuration parts are taken. */
+        BRANCH_CONFIG
+    }
 
     /**
-     * Takes the baseline of a project when it holds none and its metadata can be read. A tree that is unreadable at the
-     * spawn takes no baseline (or keeps the one it had, which no longer describes the tree): {@link #verify(Path)} then
-     * answers {@link Changed} until the operator's {@link #rebaseline(Path)} accepts the state. A withheld project stays
-     * withheld through a later readable spawn, so the detection is cleared by the operator's act alone, never by a spawn.
-     * The first readable spawn of a project in this runtime takes the baseline; a later spawn keeps it.
+     * The projects whose baseline could not be written in this runtime: a project holds no baseline the store can
+     * vouch for, so every comparison answers {@link Changed} with the fail-closed part until a write succeeds.
+     */
+    private final Set<Path> unwritten = ConcurrentHashMap.newKeySet();
+
+    /**
+     * One monitor per project: {@code record}, {@code rebaseline} and the read-compute-write of {@code advance} run
+     * under it, so two of them cannot interleave — a stale advance would otherwise overwrite a baseline another call
+     * wrote in between, and could publish a readable baseline over a withheld one.
+     */
+    private final Map<Path, Object> monitors = new ConcurrentHashMap<>();
+
+    private Object monitor(Path key) {
+        return monitors.computeIfAbsent(key, _ -> new Object());
+    }
+
+    /**
+     * Takes the baseline of a project when the store holds none and its metadata can be read. A stored baseline, of a
+     * readable tree or {@code withheld} for an unreadable one, is kept, so a later spawn never re-blesses what a worker
+     * wrote in between and a withheld project is cleared by the operator's act alone.
+     * <p>
+     * A tree that is unreadable now takes the {@code withheld} baseline, also when the store held a readable one: the
+     * stored parts no longer describe the tree, and every comparison is refused until the operator's
+     * {@link #rebaseline(Path, GitMetadataBaselineStore)}.
      *
      * @param projectRoot the canonical enrolled project root
+     * @param store       the project's baseline store
      */
     // java:S6213 does not apply: the specification names the method 'record' for the baseline it takes at a worker's
     // spawn, so the name is part of the plan's contract.
     @SuppressWarnings("java:S6213")
-    public void record(Path projectRoot) {
+    public void record(Path projectRoot, GitMetadataBaselineStore store) {
         var key = key(projectRoot);
-        var digest = GitMetadataDigest.of(projectRoot);
-        if (digest.containsKey(GitMetadataDigest.UNREADABLE)) {
-            withheld.add(key);
-            return;
+        Objects.requireNonNull(store, STORE);
+        synchronized (monitor(key)) {
+            if (unwritten.contains(key)) {
+                return;
+            }
+            if (stored(store) instanceof Stored.Unreadable) {
+                return;
+            }
+            var digest = GitMetadataDigest.of(key);
+            if (digest.containsKey(GitMetadataDigest.UNREADABLE)) {
+                if (acceptedUnreadable(store)) {
+                    return;
+                }
+                write(key, store, GitMetadataBaseline.withholding());
+                return;
+            }
+            if (stored(store) instanceof Stored.Readable) {
+                return;
+            }
+            write(key, store, GitMetadataBaseline.of(digest));
         }
-        if (withheld.contains(key)) {
-            return;
-        }
-        baselines.putIfAbsent(key, digest);
+    }
+
+    /** @return whether the operator accepted an unreadable tree and the store holds that acceptance */
+    private static boolean acceptedUnreadable(GitMetadataBaselineStore store) {
+        return stored(store) instanceof Stored.Readable(var baseline) && !baseline.withheld()
+                && baseline.parts().containsKey(GitMetadataDigest.UNREADABLE);
     }
 
     /**
-     * Compares the project's git metadata with the baseline.
+     * Compares the project's git metadata with the stored baseline.
      *
      * @param projectRoot the canonical enrolled project root
+     * @param store       the project's baseline store
      * @return {@link Unchanged} for a project without a baseline or with an unchanged metadata tree, otherwise
-     *         {@link Changed} with the parts that differ; an unreadable tree whose baseline was withheld is
-     *         {@link Changed} with the part {@code unreadable}
+     *         {@link Changed} with the parts that differ; an unreadable stored baseline is {@link Changed} with the
+     *         fail-closed part
      */
-    public Verdict verify(Path projectRoot) {
+    public Verdict verify(Path projectRoot, GitMetadataBaselineStore store) {
         var key = key(projectRoot);
-        if (withheld.contains(key)) {
-            return new Changed(new TreeSet<>(Set.of(GitMetadataDigest.UNREADABLE)));
+        Objects.requireNonNull(store, STORE);
+        if (unwritten.contains(key)) {
+            return unreadable();
         }
-        var baseline = baselines.get(key);
-        if (baseline == null) {
-            return new Unchanged();
-        }
-        var parts = GitMetadataDigest.differences(baseline, GitMetadataDigest.of(projectRoot));
-        return parts.isEmpty() ? new Unchanged() : new Changed(parts);
+        return switch (stored(store)) {
+            case Stored.Unreadable() -> unreadable();
+            case Stored.Absent() -> new Unchanged();
+            case Stored.Readable(var baseline) -> baseline.withheld()
+                    ? unreadable()
+                    : differences(baseline.parts(), GitMetadataDigest.of(key));
+        };
     }
 
     /**
      * Moves the baseline to the metadata as it is now: the operator's act that ends a hold. An unreadable tree can be
-     * accepted this way, which stores the fail-closed state as the baseline and ends the refusal.
+     * accepted this way, which stores the fail-closed part as the baseline and ends the refusal.
      *
      * @param projectRoot the canonical enrolled project root
+     * @param store       the project's baseline store
      */
-    public void rebaseline(Path projectRoot) {
+    public void rebaseline(Path projectRoot, GitMetadataBaselineStore store) {
         var key = key(projectRoot);
-        baselines.put(key, GitMetadataDigest.of(projectRoot));
-        withheld.remove(key);
+        Objects.requireNonNull(store, STORE);
+        synchronized (monitor(key)) {
+            write(key, store, GitMetadataBaseline.of(GitMetadataDigest.of(key)));
+        }
+    }
+
+    /**
+     * Moves the baseline over the parts a legitimate server {@code git} job changed, and over those only (ADR
+     * {@code runtime-job/026}). The caller advances only after a job whose pre-check read {@link Unchanged} and that
+     * ended {@code succeeded}.
+     * <p>
+     * A worktree operation advances the parts of the one worktree its argv names, passed as {@code worktreeParts}: a
+     * part that exists on both sides is kept as the baseline holds it, so a worker's write stays a difference, and no
+     * other worktree's part is touched. A {@code push} takes a configuration part only while that file's
+     * {@link GitMetadataDigest#STABLE} part is unchanged, so the branch configuration the push wrote is advanced and a
+     * worker's entry outside it stays a difference. Nothing is advanced for a project whose baseline is absent, withheld
+     * or refused, nor for an unreadable tree, which turns the baseline {@code withheld}.
+     *
+     * @param projectRoot  the canonical enrolled project root
+     * @param store        the project's baseline store
+     * @param advance      what the job's operation can change
+     * @param worktreeParts the part names of the worktree the job names; empty for another operation
+     */
+    public void advance(Path projectRoot, GitMetadataBaselineStore store, Advance advance,
+            SortedSet<String> worktreeParts) {
+        var key = key(projectRoot);
+        Objects.requireNonNull(store, STORE);
+        Objects.requireNonNull(advance, "advance");
+        Objects.requireNonNull(worktreeParts, "worktreeParts");
+        synchronized (monitor(key)) {
+            if (advance == Advance.NONE || unwritten.contains(key)) {
+                return;
+            }
+            if (!(stored(store) instanceof Stored.Readable(var baseline)) || baseline.withheld()) {
+                return;
+            }
+            var current = GitMetadataDigest.of(key);
+            if (current.containsKey(GitMetadataDigest.UNREADABLE)) {
+                write(key, store, GitMetadataBaseline.withholding());
+                return;
+            }
+            var advanced = switch (advance) {
+                case WORKTREE -> advancedWorktreeParts(baseline.parts(), current, worktreeParts);
+                case BRANCH_CONFIG -> advancedConfigurationParts(key, baseline.parts(), current);
+                case NONE -> baseline.parts();
+            };
+            if (!advanced.equals(baseline.parts())) {
+                write(key, store, GitMetadataBaseline.of(advanced));
+            }
+        }
+    }
+
+    /** Takes the target worktree's parts the job created and drops those it removed; a part on both sides stays as it is. */
+    private static SortedMap<String, String> advancedWorktreeParts(Map<String, String> baseline,
+            Map<String, String> current, SortedSet<String> worktreeParts) {
+        var advanced = new TreeMap<>(baseline);
+        for (var name : worktreeParts) {
+            if (current.containsKey(name) && !baseline.containsKey(name)) {
+                advanced.put(name, current.get(name));
+            } else if (baseline.containsKey(name) && !current.containsKey(name)) {
+                advanced.remove(name);
+            }
+        }
+        return advanced;
+    }
+
+    /** Takes a configuration part only while the file's branch-free part is unchanged, so another entry stays a difference. */
+    private static SortedMap<String, String> advancedConfigurationParts(Path root, Map<String, String> baseline,
+            Map<String, String> current) {
+        var advanced = new TreeMap<>(baseline);
+        for (var name : GitMetadataDigest.configurationParts(root)) {
+            var stable = name + GitMetadataDigest.STABLE;
+            var baselineStable = baseline.get(stable);
+            var currentStable = current.get(stable);
+            // a missing stable part on either side leaves the configuration part a difference, never advanced blindly
+            if (baselineStable != null && baselineStable.equals(currentStable) && current.containsKey(name)) {
+                advanced.put(name, current.get(name));
+            }
+        }
+        return advanced;
+    }
+
+    private void write(Path key, GitMetadataBaselineStore store, GitMetadataBaseline baseline) {
+        try {
+            store.write(baseline);
+            unwritten.remove(key);
+        } catch (UncheckedIOException _) {
+            // a write that failed before its rename left the store as it was; after it, only the durability failed. The
+            // project is held either way, so it is never compared silently against a baseline the store may not hold
+            unwritten.add(key);
+        }
+    }
+
+    private static Verdict differences(SortedMap<String, String> baseline, SortedMap<String, String> current) {
+        var parts = GitMetadataDigest.differences(baseline, current);
+        return parts.isEmpty() ? new Unchanged() : new Changed(parts);
+    }
+
+    private static Verdict unreadable() {
+        return new Changed(new TreeSet<>(Set.of(GitMetadataDigest.UNREADABLE)));
+    }
+
+    private static Stored stored(GitMetadataBaselineStore store) {
+        try {
+            return store.read().<Stored>map(Stored.Readable::new).orElseGet(Stored.Absent::new);
+        } catch (StoreRefusal | UncheckedIOException _) {
+            return new Stored.Unreadable();
+        }
     }
 
     private static Path key(Path projectRoot) {
         return Objects.requireNonNull(projectRoot, "projectRoot").toAbsolutePath().normalize();
+    }
+
+    /** What the store held at the moment of the read. */
+    private sealed interface Stored permits Stored.Absent, Stored.Readable, Stored.Unreadable {
+
+        /** The project holds no baseline. */
+        record Absent() implements Stored {
+        }
+
+        /** The project holds a readable baseline. */
+        record Readable(GitMetadataBaseline baseline) implements Stored {
+        }
+
+        /** The project holds a document that is refused, torn or foreign, or one that cannot be read. */
+        record Unreadable() implements Stored {
+        }
     }
 
     /** What a comparison found. */

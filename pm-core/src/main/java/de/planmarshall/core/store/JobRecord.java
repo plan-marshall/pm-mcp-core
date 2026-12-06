@@ -123,7 +123,12 @@ Instant createdAt, @Nullable Instant spawnedAt, @Nullable Instant endedAt, @Null
     private static final Pattern REASON = Pattern.compile("[a-z][a-z0-9_]*");
     private static final Pattern SCOPE_ID = Pattern.compile("[a-z0-9][a-z0-9-]{1,62}[a-z0-9]");
     private static final int MIN_LANDLOCK_ABI = 2;
-    private static final int MIN_CONFINED_ABI = 3;
+
+    /** The lowest Landlock ABI a record may call {@code confined}; the schema's {@code minimum} of the ABI rule. */
+    static final int MIN_CONFINED_ABI = 3;
+
+    /** The ABI a {@code partial(abi=2)} record names; the schema's {@code const} of the ABI rule. */
+    static final int PARTIAL_ABI = 2;
 
     /** The value of the three enforcements, by its wire name. */
     private static final String ENFORCED = "enforced";
@@ -678,8 +683,9 @@ Instant createdAt, @Nullable Instant spawnedAt, @Nullable Instant endedAt, @Null
             throw new IllegalArgumentException("'confinement' confined requires a Landlock ABI of at least "
                     + MIN_CONFINED_ABI + ": " + landlockAbi);
         }
-        if (confinement == Confinement.PARTIAL_ABI_2 && (landlockAbi == null || landlockAbi != 2)) {
-            throw new IllegalArgumentException("'confinement' partial(abi=2) requires the ABI 2, not: " + landlockAbi);
+        if (confinement == Confinement.PARTIAL_ABI_2 && (landlockAbi == null || landlockAbi != PARTIAL_ABI)) {
+            throw new IllegalArgumentException("'confinement' partial(abi=2) requires the ABI " + PARTIAL_ABI
+                    + ", not: " + landlockAbi);
         }
     }
 
