@@ -33,7 +33,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 @DisplayName("Finding scope")
 class FindingScopeTest {
 
+    // static: its 40-digit length is its role, and the hash is only echoed back by the scope
     private static final String SHA_1 = "%040x".formatted(Generators.longs().next() | 0xaL);
+    // static: its 64-digit length is its role, and the hash is only echoed back by the scope
     private static final String SHA_256 = "%064x".formatted(Generators.longs().next() | 0xaL);
 
     static Stream<String> commitHashes() {

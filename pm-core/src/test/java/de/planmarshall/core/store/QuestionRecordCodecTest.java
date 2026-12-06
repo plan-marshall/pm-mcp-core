@@ -47,6 +47,7 @@ import de.planmarshall.core.store.QuestionRecord.Origin;
 import de.planmarshall.core.store.QuestionRecord.QuestionClass;
 import de.planmarshall.core.store.QuestionRecord.Reversibility;
 import de.planmarshall.core.store.StoreRefusal.Outcome;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The question record's own guards and the values of its schema (PM-WF-12, PM-IMPL-2): the decision's limit on the
@@ -63,6 +64,7 @@ class QuestionRecordCodecTest {
 
     // Fixture path: the file a refusal names.
     static final Path FILE = Path.of("/base/projects/pm-mcp-core/plans/a-plan/questions.jsonl");
+    // static: an arbitrary instant, only written and read back by the fixtures of this class.
     static final Instant AT = Instant.ofEpochSecond(Generators.longs(0, 4_000_000_000L).next());
 
     /** A word in a member name that names a deadline or an expiry, found anywhere in the name. */
@@ -74,16 +76,29 @@ class QuestionRecordCodecTest {
     /** The decision title, with punctuation, a quote and a backslash, so the round trip keeps its escapes. */
     static final String TITLE = text(3);
     static final String HEADER = text(5);
-    static final String EVIDENCE_REF = lower(3, 12) + "/" + lower(3, 12) + ".xml";
+    // static: an arbitrary evidence ref, only written and read back by the fixtures.
+    static final String EVIDENCE_REF = CoreGenerators.lowerCaseWords(3, 12).next() + "/"
+            + CoreGenerators.lowerCaseWords(3, 12).next() + ".xml";
+    // static: an arbitrary source entity id, only written and read back by the fixtures.
     static final String SOURCE_ENTITY = id("TASK-%03d", Generators.integers(0, 999).next());
+    // static: an arbitrary plan task id, only written and read back by the fixtures.
     static final String PLAN_TASK_ID = id("TASK-%04d", Generators.integers(0, 9999).next());
-    static final String ASKING_ROLE = lower(2, 32);
-    static final String PHASE = Generators.integers(1, 6).next() + "-" + lower(3, 12);
+    // static: an arbitrary asking role, only written and read back by the fixtures.
+    static final String ASKING_ROLE = CoreGenerators.lowerCaseWords(2, 32).next();
+    // static: an arbitrary phase, only written and read back by the fixtures.
+    static final String PHASE = Generators.integers(1, 6).next() + "-"
+            + CoreGenerators.lowerCaseWords(3, 12).next();
+    // static: an arbitrary adjudication id, only written and read back by the fixtures.
     static final String ADJUDICATION_ID = id("D-%04d", Generators.integers(0, 9999).next());
+    // static: an arbitrary answer decision id, only written and read back by the fixtures.
     static final String ANSWER_DECISION_ID = id("D-%05d", Generators.integers(0, 99_999).next());
-    static final String BRANCH_KEY = lower(2, 32);
-    static final String WITHDRAW_REASON = lower(3, 20);
-    static final String CANCEL_REASON = lower(3, 20) + "_" + lower(3, 20);
+    // static: an arbitrary branch key, only written and read back by the fixtures.
+    static final String BRANCH_KEY = CoreGenerators.lowerCaseWords(2, 32).next();
+    // static: an arbitrary withdrawal reason, only written and read back by the fixtures.
+    static final String WITHDRAW_REASON = CoreGenerators.lowerCaseWords(3, 20).next();
+    // static: an arbitrary cancellation reason, only written and read back by the fixtures.
+    static final String CANCEL_REASON = CoreGenerators.lowerCaseWords(3, 20).next() + "_"
+            + CoreGenerators.lowerCaseWords(3, 20).next();
 
     static final String DECISION_JSON = decisionJson(json(TITLE));
 
@@ -93,11 +108,6 @@ class QuestionRecordCodecTest {
     /** @return the number formatted into the identifier pattern with ASCII digits, whatever the host's locale */
     static String id(String pattern, int number) {
         return String.format(Locale.ROOT, pattern, number);
-    }
-
-    /** @return lower-case letters within the given lengths, the form of a role, a branch key and a reason */
-    static String lower(int min, int max) {
-        return Generators.letterStrings(min, max).next().toLowerCase(Locale.ROOT);
     }
 
     /** @return generated words with spaces, punctuation, a quoted word and a backslash */
@@ -238,7 +248,8 @@ class QuestionRecordCodecTest {
                 Arguments.of("asked, first question of the set", asked("Q-001", "Q-001")),
                 Arguments.of("asked, a further part of the set", asked("Q-002", "Q-001")),
                 Arguments.of("asked by the server, outside a plan", asked("Q-001", "Q-001").toBuilder()
-                        .questionClass(QuestionClass.SETUP).origin(Origin.SERVER).sourceEntity(lower(3, 20))
+                        .questionClass(QuestionClass.SETUP).origin(Origin.SERVER)
+                        .sourceEntity(CoreGenerators.lowerCaseWords(3, 20).next())
                         .askingRole(null).phase(null).planTaskId(null).build()),
                 Arguments.of("revised, with the decision", revised("Q-001", 2).toBuilder().decision(decision())
                         .build()),
@@ -264,11 +275,13 @@ class QuestionRecordCodecTest {
             + " (the message is the contract)")
     void evidenceCount() {
         var fifty = IntStream.rangeClosed(1, 50)
-                .mapToObj(index -> new Evidence(EvidenceKind.FILE, lower(1, 20), null)).toList();
+                .mapToObj(index -> new Evidence(EvidenceKind.FILE, CoreGenerators.lowerCaseWords(1, 20).next(), null))
+                .toList();
         var fiftyOne = IntStream.rangeClosed(1, 51)
-                .mapToObj(index -> new Evidence(EvidenceKind.FILE, lower(1, 20), null)).toList();
-        var title = lower(1, 120);
-        var header = lower(1, 300);
+                .mapToObj(index -> new Evidence(EvidenceKind.FILE, CoreGenerators.lowerCaseWords(1, 20).next(), null))
+                .toList();
+        var title = CoreGenerators.lowerCaseWords(1, 120).next();
+        var header = CoreGenerators.lowerCaseWords(1, 300).next();
 
         var thrown = assertThrows(IllegalArgumentException.class,
                 () -> new Decision(title, header, "", fiftyOne, Reversibility.REVERSIBLE),

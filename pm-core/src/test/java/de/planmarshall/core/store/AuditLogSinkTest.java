@@ -28,7 +28,6 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -48,6 +47,7 @@ import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.store.AuditRecord.Category;
 import de.planmarshall.core.store.AuditRecord.Outcome;
 import de.planmarshall.core.store.AuditRecord.Scope;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The production audit sink (PM-SEC-6, PM-IMPL-7): an {@link AuditEvent} becomes one chained record of the audit log
@@ -78,8 +78,8 @@ class AuditLogSinkTest {
                 Generators.longs(1L, 999_999_999L).next());
         clock = Clock.fixed(at, ZoneOffset.UTC);
         principal = Generators.letterStrings(3, 20).next();
-        project = "project-" + Generators.letterStrings(3, 20).next().toLowerCase(Locale.ROOT);
-        scopeId = "plan-" + Generators.letterStrings(3, 20).next().toLowerCase(Locale.ROOT);
+        project = "project-" + CoreGenerators.lowerCaseWords(3, 20).next();
+        scopeId = "plan-" + CoreGenerators.lowerCaseWords(3, 20).next();
         Files.createDirectories(base.resolve("logs"));
         locks = new RecordingLockManager();
         log = new AuditLog(base, AuditAnchor.NONE, clock, principal);

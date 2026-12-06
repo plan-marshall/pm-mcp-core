@@ -24,7 +24,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.text.Normalizer;
 import java.util.HashSet;
-import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
@@ -44,6 +43,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import de.planmarshall.core.store.ConfinementOutcome.Confined;
 import de.planmarshall.core.store.ConfinementOutcome.Reason;
 import de.planmarshall.core.store.ConfinementOutcome.Rejected;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The adversarial fixtures of the path confinement (PM-SEC-2). Every refusal stands beside the positive control
@@ -90,7 +90,7 @@ class PathConfinementTest {
 
     /** @return a benign generated name that no fixture file carries */
     private static String newName() {
-        return "new-" + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+        return "new-" + CoreGenerators.lowerCaseWords(3, 12).next();
     }
 
     private ConfinementOutcome confine(String rawPath) {

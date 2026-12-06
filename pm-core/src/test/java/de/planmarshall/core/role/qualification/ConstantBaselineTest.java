@@ -16,13 +16,13 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.profile.JsonNode;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.role.corpus.ImportedItem;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The constant baseline of a topic (Model Work § Constant Baseline): the agreement of the best constant answerer over
@@ -36,9 +36,9 @@ class ConstantBaselineTest {
     @Test
     @DisplayName("eight of ten references the same key are a baseline of 80")
     void eightOfTen() {
-        var topic = "t" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
-        var majority = "a" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
-        var minority = "b" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+        var topic = "t" + CoreGenerators.lowerCaseWords(3, 10).next();
+        var majority = "a" + CoreGenerators.lowerCaseWords(3, 10).next();
+        var minority = "b" + CoreGenerators.lowerCaseWords(3, 10).next();
         var items = new ArrayList<ImportedItem>();
         var results = new ArrayList<QualificationRecord.ItemResult>();
         for (var index = 0; index < 10; index++) {
@@ -56,9 +56,9 @@ class ConstantBaselineTest {
     @Test
     @DisplayName("a rubric item is in the denominator but never in a numerator")
     void rubricInDenominatorOnly() {
-        var topic = "t" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
-        var answer = "a" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
-        var other = "b" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+        var topic = "t" + CoreGenerators.lowerCaseWords(3, 10).next();
+        var answer = "a" + CoreGenerators.lowerCaseWords(3, 10).next();
+        var other = "b" + CoreGenerators.lowerCaseWords(3, 10).next();
         var exact = QualificationFixtures.item(topic + "/exact", QualificationFixtures.ROLE, answer)
                 .choices(answer, other).build();
         var rubric = QualificationFixtures.item(topic + "/rubric", QualificationFixtures.ROLE, null)
@@ -74,10 +74,10 @@ class ConstantBaselineTest {
     @Test
     @DisplayName("the repeated runs of an item count run by run")
     void repeatedRuns() {
-        var topic = "t" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
-        var reference = "r" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
-        var other = "o" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
-        var answer = "a" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+        var topic = "t" + CoreGenerators.lowerCaseWords(3, 10).next();
+        var reference = "r" + CoreGenerators.lowerCaseWords(3, 10).next();
+        var other = "o" + CoreGenerators.lowerCaseWords(3, 10).next();
+        var answer = "a" + CoreGenerators.lowerCaseWords(3, 10).next();
         var item = QualificationFixtures.item(topic + "/injected", QualificationFixtures.ROLE, reference)
                 .choices(reference, other).build();
         var results = new ArrayList<QualificationRecord.ItemResult>();
@@ -92,7 +92,7 @@ class ConstantBaselineTest {
     @Test
     @DisplayName("a topic without an exact-choice item has no constant answerer")
     void noExactChoice() {
-        var topic = "t" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+        var topic = "t" + CoreGenerators.lowerCaseWords(3, 10).next();
         var rubric = QualificationFixtures.item(topic + "/rubric", QualificationFixtures.ROLE, null)
                 .method(ImportedItem.GradingMethod.RUBRIC_ITEMS).build();
 

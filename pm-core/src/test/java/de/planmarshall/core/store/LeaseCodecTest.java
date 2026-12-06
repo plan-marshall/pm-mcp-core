@@ -23,7 +23,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
-import java.util.Locale;
 import java.util.OptionalInt;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
@@ -36,6 +35,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.store.StoreRefusal.Outcome;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The document of a lease store (PM-IMPL-7, PM-IMPL-2): one format version, one closed shape, and one shape per
@@ -436,7 +436,7 @@ class LeaseCodecTest {
         void drawRecords() {
             holder = new HolderInstance(Generators.longs(1, Long.MAX_VALUE).next(),
                     Instant.ofEpochMilli(Generators.longs(0, 1_700_000_000_000L).next()));
-            project = "pm-" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+            project = "pm-" + CoreGenerators.lowerCaseWords(3, 10).next();
         }
 
         @Test

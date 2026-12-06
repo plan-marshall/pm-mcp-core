@@ -29,6 +29,7 @@ import org.junit.jupiter.api.io.TempDir;
 @DisplayName("Activity journal masking and lifetime")
 class ActivityJournalMaskingTest {
 
+    // static: a well-formed queue task id that only names the journal, never compared
     private static final String TASK = "qt-" + "%016x".formatted(Generators.longs().next());
 
     @Test

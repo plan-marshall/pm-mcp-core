@@ -18,10 +18,11 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The findings contracts a provider module implements (PM-IMPL-1).
@@ -30,8 +31,11 @@ import org.junit.jupiter.api.Test;
 @DisplayName("Findings contract")
 class FindingsContractTest {
 
+    // static: a well-formed 40-digit hash used as a scope, never compared against another value
     private static final String HEAD = "%040x".formatted(Generators.longs().next());
-    private static final String PROVIDER = "p" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+    // static: a well-formed provider id the fixture echoes as its key, never compared
+    private static final String PROVIDER = "p" + CoreGenerators.lowerCaseWords(3, 10).next();
+    // static: the creation instant is echoed through the finding, no assertion compares it
     private static final Instant CREATED = Instant.ofEpochSecond(
             Generators.longs(1_600_000_000L, 1_900_000_000L).next());
     private static final FindingSourceKey KEY = FindingSourceKey.analysis(PROVIDER);

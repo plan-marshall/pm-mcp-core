@@ -25,7 +25,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -37,6 +36,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * Nothing with state lies below the repository of a project (PM-ARCH-1, PM-IMPL-2): the stores of the operator's acts
@@ -64,7 +64,7 @@ class ProjectStoreNoStateInRepositoryTest {
     private AuditSink audit;
 
     private static String name(String prefix) {
-        return prefix + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+        return prefix + CoreGenerators.lowerCaseWords(3, 12).next();
     }
 
     @BeforeEach

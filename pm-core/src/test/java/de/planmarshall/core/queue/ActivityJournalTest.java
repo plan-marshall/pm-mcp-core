@@ -41,7 +41,9 @@ import de.planmarshall.core.store.LockLevel;
 @DisplayName("Activity journal")
 class ActivityJournalTest {
 
+    // static: a well-formed queue task id that only names the journal, never compared
     private static final String TASK = "qt-" + "%016x".formatted(Generators.longs().next());
+    // static: an arbitrary text prefix that only builds entry text no assertion compares
     private static final String LINE_PREFIX = Generators.letterStrings(3, 8).next();
 
     private static ActivityEntry signal(int seq) {

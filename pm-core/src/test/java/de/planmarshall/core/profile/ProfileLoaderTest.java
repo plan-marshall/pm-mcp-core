@@ -26,7 +26,6 @@ import java.time.Instant;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import javax.crypto.Mac;
 import javax.crypto.SecretKey;
@@ -38,6 +37,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.store.EnrolmentSidecar;
 import de.planmarshall.core.store.StoreDigest;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The loader resolves the three profile sets as whole documents, binds a machine or project profile to its verification
@@ -49,22 +49,32 @@ import de.planmarshall.core.store.StoreDigest;
 class ProfileLoaderTest {
 
     private static final String CLIENT = "acme-cli";
-    private static final String EXECUTABLE = Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
-    private static final String OTHER_CLIENT = "p" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+    // static: the enrolment and the record carry this one value, so their match is by construction
+    private static final String EXECUTABLE = CoreGenerators.lowerCaseWords(3, 10).next();
+    // static: the literal 'p' keeps it apart from CLIENT for every draw, so no seed makes them collide
+    private static final String OTHER_CLIENT = "p" + CoreGenerators.lowerCaseWords(3, 10).next();
     private static final String OTHER_EXECUTABLE = EXECUTABLE + "-other";
-    private static final String PROJECT_ID = "proj" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+    // static: an arbitrary project id that no assertion compares; the project set is read by its harness id
+    private static final String PROJECT_ID = "proj" + CoreGenerators.lowerCaseWords(3, 10).next();
+    // static: only the digest's shape is read; the record carrying it differs in the harness version already
     private static final long DIGEST_SEED = Generators.longs().next();
+    // static: it only names the two HMAC keys, and the ~ below keeps them apart for every seed
     private static final long KEY_SEED = Generators.longs().next();
     private static final String SHA = "sha256:" + "%064x".formatted(DIGEST_SEED);
     private static final String OTHER_SHA = "sha256:" + "%064x".formatted(~DIGEST_SEED);
     private static final String KEY = "%032x".formatted(KEY_SEED);
     private static final String OTHER_KEY = "%032x".formatted(~KEY_SEED);
+    // static: the name is written and read back in the same comparison, never against a literal
     private static final String PRO_NAME = "Acme CLI " + Generators.letterStrings(3, 8).next();
     private static final String EDITED_NAME = PRO_NAME + " edited";
     private static final String PROJECT_NAME = PRO_NAME + " project";
+    // static: an arbitrary model of the record's model list, compared with nothing else
     private static final String MODEL = Generators.letterStrings(3, 10).next();
+    // static: an arbitrary tool version the loader never reads; only the harness version decides the state
     private static final String TOOL_VERSION = Generators.integers(1, 9).next() + ".0.0";
+    // static: an arbitrary tool commit the loader never compares
     private static final String TOOL_COMMIT = "%07x".formatted(Generators.integers(0, 0x0FFFFFF).next());
+    // static: an arbitrary parsable instant carried in the record, never compared
     private static final String VERIFIED_AT = Instant.ofEpochSecond(
             Generators.longs(1_600_000_000L, 1_900_000_000L).next()).toString();
 

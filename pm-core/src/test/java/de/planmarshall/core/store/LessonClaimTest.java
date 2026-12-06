@@ -16,7 +16,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -24,7 +23,6 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.Locale;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import org.easymock.CaptureType;
@@ -43,6 +41,7 @@ import de.planmarshall.core.store.LessonResolution.Found;
 import de.planmarshall.core.store.LessonResolution.Outcome;
 import de.planmarshall.core.store.LessonResolution.Refusal;
 import de.planmarshall.core.store.LessonResolution.Unavailable;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The claim of a lesson by a plan, its release and its end (Store Schemas § Lesson Record, Claim and § A Claimed Lesson
@@ -88,9 +87,9 @@ class LessonClaimTest {
 
     @BeforeEach
     void createStore() throws IOException {
-        project = "project-" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
-        planA = "plan-a-" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
-        planB = "plan-b-" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+        project = "project-" + CoreGenerators.lowerCaseWords(3, 10).next();
+        planA = "plan-a-" + CoreGenerators.lowerCaseWords(3, 10).next();
+        planB = "plan-b-" + CoreGenerators.lowerCaseWords(3, 10).next();
         lessons = JournalScope.lessons(base, project);
         Files.createDirectories(lessons.pathBase());
         store = new LessonStore(lessons);

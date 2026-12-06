@@ -33,7 +33,9 @@ import org.junit.jupiter.api.Test;
 @DisplayName("Stage tokens")
 class StageTokensTest {
 
+    // static: only the multiplier of the expected price, which is computed from it
     private static final int TRIALS = Generators.integers(2, 12).next();
+    // static: an arbitrary model name; only the number of models prices the run
     private static final List<String> MODEL = List.of(Generators.letterStrings(4, 12).next());
     private static final List<String> TWO_MODELS = List.of(MODEL.get(0), MODEL.get(0) + "-b");
 
