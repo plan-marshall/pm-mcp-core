@@ -39,4 +39,13 @@ public class WorkflowGenerators {
     public static TypedGenerator<UnitReference> unitReferences() {
         return new UnitReferenceGenerator();
     }
+
+    /**
+     * @param minLength the shortest identifier the generator yields
+     * @param maxLength the longest identifier the generator yields
+     * @return a generator of identifiers of letters
+     */
+    public static TypedGenerator<String> identifiers(int minLength, int maxLength) {
+        return new IdentifierGenerator(minLength, maxLength);
+    }
 }
