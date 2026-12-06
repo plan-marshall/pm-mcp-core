@@ -127,9 +127,9 @@ class GitMetadataBaselineStoreTest {
         store.write(GitMetadataBaseline.of(new TreeMap<>(Map.of(".git/config", name()))));
         var before = Files.readString(store.file());
         Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("r-x------"));
+        var withholding = GitMetadataBaseline.withholding();
         try {
-            assertThrows(UncheckedIOException.class,
-                    () -> store.write(GitMetadataBaseline.withholding()),
+            assertThrows(UncheckedIOException.class, () -> store.write(withholding),
                     "an unwritable store is reported, never silent");
         } finally {
             Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("rwx------"));
