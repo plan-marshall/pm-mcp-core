@@ -62,7 +62,9 @@ public final class ProjectStore {
         /** The task queue of the project. */
         QUEUE("queue"),
         /** The job journal and the job logs. */
-        JOBS("jobs");
+        JOBS("jobs"),
+        /** The persisted baseline of the project's git metadata. */
+        GIT_METADATA("git-metadata");
 
         private final String directoryName;
 

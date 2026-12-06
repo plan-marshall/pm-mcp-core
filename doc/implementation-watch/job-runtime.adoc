@@ -735,8 +735,10 @@ Source:: Article analyses `secure-architecture-for-ai-agents-owasp-llm` and `sec
 
 _Kept: the guard's full form needs a real launcher with a mount namespace on Linux and macOS, which is
 `pm-exec`'s and outside this repository; the part the runtime owns — the read-only set, the report member, the digest
-with its two comparison points, the refusal, the audit record and the sink — is covered by
-link:../../pm-runtime/src/test/java/de/planmarshall/runtime/job/GitMetadataJobTest.java[GitMetadataJobTest] with a
+with its two comparison points, the persisted baseline with its advance after a legitimate `git` job, the refusal, the
+audit record and the sink — is covered by
+link:../../pm-runtime/src/test/java/de/planmarshall/runtime/job/GitMetadataJobTest.java[GitMetadataJobTest] and
+link:../../pm-runtime/src/test/java/de/planmarshall/runtime/job/GitMetadataGuardTest.java[GitMetadataGuardTest] with a
 fixture launcher that applies nothing, and the protected-path family by
 link:../../pm-core/src/test/java/de/planmarshall/core/store/ProtectedPathsTest.java[ProtectedPathsTest]._
 
@@ -757,7 +759,10 @@ Guard:: Integration tests on Linux and macOS with a writer worker of a fixture h
 an ordinary error, and a sentinel file each program would write stays absent after a `git status` in the checkout; a
 fixture launcher without a mount namespace records `git_metadata: unenforced`, and the same writes then refuse the next
 `git` job with `git_metadata_changed` and a `security` record before it starts, and hold every plan of the project at
-once as `integrity_hold` with the cause `git_metadata_changed`, which one confirmed `rebaseline` releases together; a plan whose worker changes
+once as `integrity_hold` with the cause `git_metadata_changed`, which one confirmed `rebaseline` releases together; a
+legitimate `git worktree add` or `push -u` through the server advances the baseline over the parts its own operation
+changes, so the next `git` job runs without the operator's `rebaseline`, while a worker's write between its pre-check
+and that advance stays a difference; a plan whose worker changes
 `.husky/pre-commit`, or a tracked file in the directory a `core.hooksPath` setting names, holds its next commit for the
 operator's decision on that diff before any commit job runs, and a refused change is reverted, declared or not. Matched control: a
 worker that changes only tracked source files leaves the digest unchanged, and the commit job runs.
