@@ -556,7 +556,7 @@ public final class WorkerEgressProxy implements AutoCloseable {
                 return Optional.empty();
             }
             var literal = asLiteral(host);
-            if (literal == null && (isDottedQuad(host) || host.contains(":"))) {
+            if (literal == null && (looksLikeDottedQuad(host) || host.contains(":"))) {
                 return Optional.empty();
             }
             return Optional.of(new Destination(host, Integer.parseInt(portText), literal));
@@ -657,9 +657,6 @@ public final class WorkerEgressProxy implements AutoCloseable {
                         return null;
                     }
                     var octets = ipv4Octets(element);
-                    if (octets == null) {
-                        return null;
-                    }
                     groups.add((octets[0] & 0xff) << 8 | (octets[1] & 0xff));
                     groups.add((octets[2] & 0xff) << 8 | (octets[3] & 0xff));
                     continue;
@@ -683,45 +680,28 @@ public final class WorkerEgressProxy implements AutoCloseable {
             return true;
         }
 
-        /** @return the octets of a dotted quad text, or {@code null} when one is above 255 */
-        @Nullable
+        /** @return the octets of a dotted quad text; every caller has checked {@link #isDottedQuad} first */
         private static byte[] ipv4Octets(String text) {
             var parts = text.split("\\.", -1);
             var octets = new byte[4];
             for (var index = 0; index < parts.length; index++) {
-                var value = Integer.parseInt(parts[index]);
-                if (value > 255) {
-                    return null;
-                }
-                octets[index] = (byte) value;
+                octets[index] = (byte) Integer.parseInt(parts[index]);
             }
             return octets;
         }
 
-        /**
-         * @param text four decimal octets
-         * @return the IPv4 address the text names, or {@code null} when an octet is above 255; never a name lookup
-         */
+        /** @return the IPv4 address the text names, or {@code null} when it is no address; never a name lookup */
         @Nullable
         private static InetAddress ipv4(String text) {
-            var parts = text.split("\\.", -1);
-            var octets = new byte[4];
-            for (var index = 0; index < parts.length; index++) {
-                var value = Integer.parseInt(parts[index]);
-                if (value > 255) {
-                    return null;
-                }
-                octets[index] = (byte) value;
-            }
             try {
-                return InetAddress.getByAddress(octets);
+                return InetAddress.getByAddress(ipv4Octets(text));
             } catch (UnknownHostException _) {
                 return null;
             }
         }
 
-        /** @return whether the text is four ASCII decimal octets, the shape of an IPv4 literal */
-        private static boolean isDottedQuad(String text) {
+        /** @return whether the text is four dot-separated groups of up to three ASCII digits, whatever their value */
+        private static boolean looksLikeDottedQuad(String text) {
             var parts = text.split("\\.", -1);
             if (parts.length != 4) {
                 return false;
@@ -735,6 +715,19 @@ public final class WorkerEgressProxy implements AutoCloseable {
                     if (digit < '0' || digit > '9') {
                         return false;
                     }
+                }
+            }
+            return true;
+        }
+
+        /** @return whether the text is four ASCII decimal octets, each within 0-255, the shape of an IPv4 literal */
+        private static boolean isDottedQuad(String text) {
+            if (!looksLikeDottedQuad(text)) {
+                return false;
+            }
+            for (var part : text.split("\\.", -1)) {
+                if (Integer.parseInt(part) > 255) {
+                    return false;
                 }
             }
             return true;

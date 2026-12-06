@@ -637,7 +637,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                         clock.instant()).worker(CanonicalJson.write(launch.workerBlock())));
             }
             job = register(first, store, budget, Set.of(), projectRoot(request.enrolment()),
-                    baselineStore(request.enrolment()), GitMetadataGuard.Advance.NONE, new TreeSet<>());
+                    new GitBaseline(baselineStore(request.enrolment()), GitMetadataGuard.Advance.NONE,
+                            new TreeSet<>()));
         } finally {
             admission.unlock();
         }
@@ -895,8 +896,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                     first = admit(transaction, store, draft);
                 }
             }
-            job = register(first, store, budget, candidate.successExitCodes(), null, null,
-                    GitMetadataGuard.Advance.NONE, new TreeSet<>());
+            job = register(first, store, budget, candidate.successExitCodes(), null, null);
         } finally {
             admission.unlock();
         }
@@ -954,15 +954,17 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
      *
      * @return the running job; empty for a job that was refused or recorded {@code queued}
      */
-    private Optional<RunningJob> register(JobRecord first, JobRecordStore store, JobBudget budget,
-            Set<Integer> successExitCodes, @Nullable Path projectRoot,
-            @Nullable GitMetadataBaselineStore baselineStore, GitMetadataGuard.Advance gitAdvance,
+    /** The git-metadata state of a job: the project's store, the advance its operation allows and the worktree's parts. */
+    record GitBaseline(@Nullable GitMetadataBaselineStore store, GitMetadataGuard.Advance advance,
             SortedSet<String> worktreeParts) {
+    }
+
+    private Optional<RunningJob> register(JobRecord first, JobRecordStore store, JobBudget budget,
+            Set<Integer> successExitCodes, @Nullable Path projectRoot, @Nullable GitBaseline gitBaseline) {
         if (first.status() != Status.RUNNING) {
             return Optional.empty();
         }
-        var job = new RunningJob(first, store, budget, successExitCodes, projectRoot, baselineStore, gitAdvance,
-                worktreeParts);
+        var job = new RunningJob(first, store, budget, successExitCodes, projectRoot, gitBaseline);
         running.put(first.jobId(), job);
         return Optional.of(job);
     }
@@ -1179,7 +1181,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             }
             var root = projectRoot(verified.enrolment());
             job = register(first, store, budget, Set.of(), root,
-                    baselineStore(verified.enrolment()), advanceOf(request), worktreeParts(root, request));
+                    new GitBaseline(baselineStore(verified.enrolment()), advanceOf(request), worktreeParts(root, request)));
         } finally {
             admission.unlock();
         }
@@ -1219,8 +1221,9 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         var jobId = job.latest.jobId();
         var log = new JobLog(job.store.logPath(jobId));
         var spawnedAt = clock.instant();
-        if (job.latest.kind() == JobId.Kind.LLM && job.projectRoot != null && job.baselineStore != null) {
-            gitMetadataGuard.record(job.projectRoot, job.baselineStore);
+        if (job.latest.kind() == JobId.Kind.LLM && job.projectRoot != null && job.gitBaseline != null
+                && job.gitBaseline.store() != null) {
+            gitMetadataGuard.record(job.projectRoot, job.gitBaseline.store());
         }
         Launched launched;
         @Nullable Launch launch = null;
@@ -1865,10 +1868,10 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             return;
         }
         var root = job.projectRoot;
-        if (root == null || job.baselineStore == null) {
+        if (root == null || job.gitBaseline == null || job.gitBaseline.store() == null) {
             return;
         }
-        if (gitMetadataGuard.verify(root, job.baselineStore) instanceof GitMetadataGuard.Changed(var parts)) {
+        if (gitMetadataGuard.verify(root, job.gitBaseline.store()) instanceof GitMetadataGuard.Changed(var parts)) {
             reportChange(root, GitMetadataChangeSink.Point.WORKER_END, settled.jobId(), parts);
         }
     }
@@ -1879,22 +1882,23 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
      * {@code succeeded} advances (ADR {@code runtime-job/026}).
      */
     private void advanceGitMetadata(RunningJob job, JobRecord settled) {
-        if (job.gitAdvance == GitMetadataGuard.Advance.NONE || job.projectRoot == null
-                || job.baselineStore == null || settled.fate() != Fate.SUCCEEDED) {
+        var baseline = job.gitBaseline;
+        if (baseline == null || baseline.advance() == GitMetadataGuard.Advance.NONE || job.projectRoot == null
+                || baseline.store() == null || settled.fate() != Fate.SUCCEEDED) {
             return;
         }
         // a worktree the job created has its link file only now; a removed one keeps the parts the pre-check found
-        var parts = job.gitAdvance == GitMetadataGuard.Advance.WORKTREE
-                ? refreshedWorktreeParts(job)
-                : job.worktreeParts;
-        gitMetadataGuard.advance(job.projectRoot, job.baselineStore, job.gitAdvance, parts);
+        var parts = baseline.advance() == GitMetadataGuard.Advance.WORKTREE
+                ? refreshedWorktreeParts(job.projectRoot, baseline.worktreeParts())
+                : baseline.worktreeParts();
+        gitMetadataGuard.advance(job.projectRoot, baseline.store(), baseline.advance(), parts);
     }
 
     /** @return the target worktree's parts as they are now, or the pre-check's names when the worktree is gone */
-    private static SortedSet<String> refreshedWorktreeParts(RunningJob job) {
+    private static SortedSet<String> refreshedWorktreeParts(Path projectRoot, SortedSet<String> worktreeParts) {
         var current = new TreeSet<String>();
-        for (var candidate : job.worktreeParts) {
-            var refreshed = GitMetadataDigest.worktreePartNames(job.projectRoot, candidate);
+        for (var candidate : worktreeParts) {
+            var refreshed = GitMetadataDigest.worktreePartNames(projectRoot, candidate);
             if (refreshed.isEmpty()) {
                 current.add(candidate);
             } else {
@@ -2069,14 +2073,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         /** The project whose git metadata this job may change; {@code null} for a probe. */
         private final @Nullable Path projectRoot;
 
-        /** The baseline store of the project's git metadata; {@code null} for a job that records none. */
-        private final @Nullable GitMetadataBaselineStore baselineStore;
-
-        /** The parts the job's own operation may advance the baseline over, once it ended succeeded. */
-        private final GitMetadataGuard.Advance gitAdvance;
-
-        /** The part names of the worktree the job names, as the pre-check found them. */
-        private final SortedSet<String> worktreeParts;
+        /** The project's baseline store and the advance this job allows; {@code null} for a job that records none. */
+        private final @Nullable GitBaseline gitBaseline;
         private final CompletableFuture<Termination> cause = new CompletableFuture<>();
         private final CompletableFuture<JobRecord> settled = new CompletableFuture<>();
         // java:S3077 does not apply to either volatile field: each is a reference that is replaced as a whole and never
@@ -2117,17 +2115,13 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
          */
         @SuppressWarnings("java:S2637") // sonar's symbolic execution misreads the volatile field's assignment here
         RunningJob(JobRecord latest, JobRecordStore store, JobBudget budget,
-                Set<Integer> successExitCodes, @Nullable Path projectRoot,
-                @Nullable GitMetadataBaselineStore baselineStore, GitMetadataGuard.Advance gitAdvance,
-                SortedSet<String> worktreeParts) {
+                Set<Integer> successExitCodes, @Nullable Path projectRoot, @Nullable GitBaseline gitBaseline) {
             this.latest = Objects.requireNonNull(latest, "latest");
             this.store = store;
             this.budget = budget;
             this.successExitCodes = successExitCodes;
             this.projectRoot = projectRoot;
-            this.baselineStore = baselineStore;
-            this.gitAdvance = Objects.requireNonNull(gitAdvance, "gitAdvance");
-            this.worktreeParts = Objects.requireNonNull(worktreeParts, "worktreeParts");
+            this.gitBaseline = gitBaseline;
         }
 
         void launched(Process launched) {

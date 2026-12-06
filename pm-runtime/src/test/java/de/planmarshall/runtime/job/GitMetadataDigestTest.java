@@ -199,10 +199,10 @@ class GitMetadataDigestTest {
         var root = repository();
         var before = GitMetadataDigest.of(root);
         var config = root.resolve(".git/config");
-        Files.writeString(config, "[core]\n\trepositoryformatversion = 0\n[branch \"main\"]\n\tremote = origin\n");
+        var branchSection = "[core]\n\trepositoryformatversion = 0\n[branch \"main\"]\n\tremote = origin\n";
+        Files.writeString(config, branchSection);
         var branchOnly = GitMetadataDigest.of(root);
-        Files.writeString(config, "[core]\n\trepositoryformatversion = 0\n[branch \"main\"]\n\tremote = origin\n"
-                + "[core]\n\tfsmonitor = attacker\n");
+        Files.writeString(config, branchSection + "[core]\n\tfsmonitor = attacker\n");
         var withSetting = GitMetadataDigest.of(root);
 
         assertAll("The stable part sees only the entries outside the branch sections",

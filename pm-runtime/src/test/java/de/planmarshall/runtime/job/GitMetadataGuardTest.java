@@ -46,6 +46,10 @@ import de.planmarshall.core.store.GitMetadataBaselineStore;
 @DisplayName("Git metadata guard")
 class GitMetadataGuardTest {
 
+    /** The configuration a push writes: a core section and the branch-tracking section it advances. */
+    private static final String BRANCH_SECTION =
+            "[core]\n\trepositoryformatversion = 0\n[branch \"main\"]\n\tremote = origin\n";
+
     @TempDir
     Path base;
 
@@ -314,9 +318,9 @@ class GitMetadataGuardTest {
         var store = store();
         var guard = new GitMetadataGuard();
         guard.record(root, store);
-        var record = worktree(root);
+        var worktreeRecord = worktree(root);
 
-        guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE, worktreeParts(root, record));
+        guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE, worktreeParts(root, worktreeRecord));
 
         assertEquals(new GitMetadataGuard.Unchanged(), guard.verify(root, store),
                 "the created worktree is the new baseline");
@@ -362,8 +366,7 @@ class GitMetadataGuardTest {
         var store = store();
         var guard = new GitMetadataGuard();
         guard.record(root, store);
-        Files.writeString(root.resolve(".git/config"),
-                "[core]\n\trepositoryformatversion = 0\n[branch \"main\"]\n\tremote = origin\n");
+        Files.writeString(root.resolve(".git/config"), BRANCH_SECTION);
 
         guard.advance(root, store, GitMetadataGuard.Advance.BRANCH_CONFIG, new TreeSet<>());
 
@@ -379,8 +382,7 @@ class GitMetadataGuardTest {
         var guard = new GitMetadataGuard();
         guard.record(root, store);
         Files.writeString(root.resolve(".git/config"),
-                "[core]\n\trepositoryformatversion = 0\n[branch \"main\"]\n\tremote = origin\n"
-                        + "[core]\n\tfsmonitor = attacker\n");
+                BRANCH_SECTION + "[core]\n\tfsmonitor = attacker\n");
 
         guard.advance(root, store, GitMetadataGuard.Advance.BRANCH_CONFIG, new TreeSet<>());
 
@@ -462,13 +464,13 @@ class GitMetadataGuardTest {
     }
 
     /** @return the part names of a worktree: its link file and its administration files, as the digest names them */
-    private static SortedSet<String> worktreeParts(Path root, WorktreeRecord record) {
+    private static SortedSet<String> worktreeParts(Path root, WorktreeRecord worktreeRecord) {
         var normalized = root.toAbsolutePath().normalize();
         var names = new TreeSet<String>();
-        var link = record.link().toAbsolutePath().normalize();
+        var link = worktreeRecord.link().toAbsolutePath().normalize();
         names.add(link.startsWith(normalized) ? normalized.relativize(link).toString() : link.toString());
         for (var file : List.of("gitdir", "commondir", "config.worktree")) {
-            var candidate = record.administration().resolve(file);
+            var candidate = worktreeRecord.administration().resolve(file);
             names.add(candidate.startsWith(normalized)
                     ? normalized.relativize(candidate).toString()
                     : candidate.toAbsolutePath().normalize().toString());
