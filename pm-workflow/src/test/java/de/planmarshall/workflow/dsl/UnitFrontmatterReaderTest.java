@@ -34,7 +34,6 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.config.LimitProperties;
 import de.planmarshall.workflow.ast.CallValue;
@@ -42,6 +41,7 @@ import de.planmarshall.workflow.ast.InputType;
 import de.planmarshall.workflow.ast.SourceLocation;
 import de.planmarshall.workflow.ast.UnitFrontmatter.InterfaceElement;
 import de.planmarshall.workflow.ast.UnitType;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 import de.planmarshall.workflow.unit.ProjectUnitLoader;
 
 /**
@@ -541,8 +541,8 @@ class UnitFrontmatterReaderTest {
         @MethodSource("acceptedLetters")
         @DisplayName("accepts a plain ASCII and a plain non-ASCII letter in every field")
         void acceptsLetter(String field, String letter) {
-            var prefix = Generators.letterStrings(1, 3).next();
-            var suffix = Generators.letterStrings(1, 3).next();
+            var prefix = WorkflowGenerators.identifiers(1, 3).next();
+            var suffix = WorkflowGenerators.identifiers(1, 3).next();
             var value = switch (field) {
                 case "name" -> prefix + letter + suffix;
                 case "description" -> prefix + letter;

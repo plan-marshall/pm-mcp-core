@@ -36,28 +36,28 @@ class WorkflowDefinitionRecordsTest {
     void workflowDefinitionBuilderEqualsConstructor() {
         var location = WorkflowGenerators.sourceLocations().next();
         var modificationDate = LocalDate.ofEpochDay(Generators.longs(0, 20_000).next());
-        var frontmatter = new UnitFrontmatter(Generators.letterStrings(1, 20).next(),
-                Generators.letterStrings(1, 40).next(), Generators.enumValues(UnitType.class).next(),
-                Generators.letterStrings(1, 20).next(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(),
-                modificationDate, Generators.letterStrings(1, 20).next(), Generators.letterStrings(1, 20).next(), null,
+        var frontmatter = new UnitFrontmatter(WorkflowGenerators.identifiers(1, 20).next(),
+                WorkflowGenerators.identifiers(1, 40).next(), Generators.enumValues(UnitType.class).next(),
+                WorkflowGenerators.identifiers(1, 20).next(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(),
+                modificationDate, WorkflowGenerators.identifiers(1, 20).next(), WorkflowGenerators.identifiers(1, 20).next(), null,
                 location);
-        var id = Generators.letterStrings(1, 20).next();
+        var id = WorkflowGenerators.identifiers(1, 20).next();
         var version = Generators.integers(1, 99).next();
         var scope = Generators.enumValues(WorkflowScope.class).next();
-        var resultSchema = Generators.letterStrings(1, 20).next();
-        var declarations = Map.of(Generators.letterStrings(1, 20).next(),
+        var resultSchema = WorkflowGenerators.identifiers(1, 20).next();
+        var declarations = Map.of(WorkflowGenerators.identifiers(1, 20).next(),
                 new ValueDeclaration(new CallValue.IntValue(Generators.integers(0, 100).next()), location));
-        var decisions = Map.<String, DecisionDeclaration>of(Generators.letterStrings(1, 20).next(),
+        var decisions = Map.<String, DecisionDeclaration>of(WorkflowGenerators.identifiers(1, 20).next(),
                 new DecisionDeclaration.Ask(location));
         var formatVersion = Generators.integers(1, 5).next();
         var origin = Generators.enumValues(UnitOrigin.class).next();
-        var derivedFrom = Map.of(Generators.letterStrings(1, 20).next(), Generators.integers(1, 9).next());
-        var entryBindings = Map.of(Generators.letterStrings(1, 20).next(),
-                new WorkflowDefinition.EntryBinding(Generators.letterStrings(1, 20).next(), location));
-        var migrations = List.of(new StateMigration(Generators.letterStrings(1, 20).next(),
-                Generators.letterStrings(1, 20).next(), location));
-        var states = Map.of(Generators.letterStrings(1, 20).next(),
-                new StateNode(Generators.letterStrings(1, 20).next(), null, null, null, null,
+        var derivedFrom = Map.of(WorkflowGenerators.identifiers(1, 20).next(), Generators.integers(1, 9).next());
+        var entryBindings = Map.of(WorkflowGenerators.identifiers(1, 20).next(),
+                new WorkflowDefinition.EntryBinding(WorkflowGenerators.identifiers(1, 20).next(), location));
+        var migrations = List.of(new StateMigration(WorkflowGenerators.identifiers(1, 20).next(),
+                WorkflowGenerators.identifiers(1, 20).next(), location));
+        var states = Map.of(WorkflowGenerators.identifiers(1, 20).next(),
+                new StateNode(WorkflowGenerators.identifiers(1, 20).next(), null, null, null, null,
                         new StateBehavior.TerminalState(), location));
 
         var constructed = new WorkflowDefinition(frontmatter, id, version, scope, resultSchema, null,

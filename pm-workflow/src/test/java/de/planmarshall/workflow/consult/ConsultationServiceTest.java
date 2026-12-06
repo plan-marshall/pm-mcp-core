@@ -26,7 +26,6 @@ import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
-import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -36,7 +35,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.queue.QueueStore;
 import de.planmarshall.core.queue.QueueTaskId;
@@ -49,12 +47,14 @@ import de.planmarshall.core.queue.QueueTaskRecord.Outcome;
 import de.planmarshall.core.queue.QueueTaskRecord.Status;
 import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.service.LockManager;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.task.CallResult;
 import de.planmarshall.workflow.task.TaskCall;
 import de.planmarshall.workflow.task.TaskProtocol;
 import de.planmarshall.workflow.task.TaskRefusal;
 import de.planmarshall.workflow.task.WaitAnswer;
 import de.planmarshall.workflow.task.WaitRequest;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * The consultation of one role by another (Model Work § Consultation; Timeouts &amp; Budgets § Consultation Bound): the
@@ -94,7 +94,7 @@ class ConsultationServiceTest {
                 "the first answer is accepted");
         var second = assertInstanceOf(ConsultationOutcome.Refused.class,
                 service.answer(opened.consultationId(), ConsultationFixtures.CONSULTED_GENERATION,
-                        Generators.letterStrings(3, 20).next(), ConsultationFixtures.AT.plusSeconds(1)),
+                        WorkflowGenerators.identifiers(3, 20).next(), ConsultationFixtures.AT.plusSeconds(1)),
                 "a second answer is refused");
 
         var fact = answered.facts().getFirst();
@@ -271,7 +271,7 @@ class ConsultationServiceTest {
                     "each of the three answers is accepted");
         }
 
-        var fourthRole = "fourth-" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+        var fourthRole = "fourth-" + CoreGenerators.lowerCaseWords(3, 10).next();
         var asker = queue.read(ConsultationFixtures.ASKER).orElseThrow();
         var links = service.links(asker, List.of(ConsultationFixtures.REVIEWER, ConsultationFixtures.SECOND_REVIEWER,
                 ConsultationFixtures.THIRD_REVIEWER, fourthRole));
@@ -605,7 +605,7 @@ class ConsultationServiceTest {
         LockManager locks = createMock(LockManager.class);
         expect(locks.openTransaction()).andAnswer(delegate::openTransaction).once();
         expect(locks.openTransaction())
-                .andThrow(new UncheckedIOException(new IOException(Generators.letterStrings(10, 40).next()))).once();
+                .andThrow(new UncheckedIOException(new IOException(WorkflowGenerators.identifiers(10, 40).next()))).once();
         expect(locks.openTransaction()).andAnswer(delegate::openTransaction).anyTimes();
         replay(locks);
         var failing = new ConsultationService(QueueStore.ofProject(base, "project-a", locks));

@@ -25,9 +25,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.workflow.ast.StateBehavior;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * The kind of a state (PM-IMPL-5): every variant of the sealed {@link StateBehavior}, a plain and a composite job
@@ -41,23 +41,23 @@ class StateKindTest {
     static Stream<Arguments> behaviours() {
         return Stream.of(
                 Arguments.of("link state", new StateBehavior.InteractiveLinks(List.of()), "link"),
-                Arguments.of("auto state", new StateBehavior.AutoStep(Generators.letterStrings(1, 8).next(), List.of()),
+                Arguments.of("auto state", new StateBehavior.AutoStep(WorkflowGenerators.identifiers(1, 8).next(), List.of()),
                         "auto"),
                 Arguments.of("job state",
-                        new StateBehavior.JobStep(Generators.letterStrings(1, 8).next(), false, List.of()), "job"),
+                        new StateBehavior.JobStep(WorkflowGenerators.identifiers(1, 8).next(), false, List.of()), "job"),
                 Arguments.of("composite job state",
-                        new StateBehavior.JobStep(Generators.letterStrings(1, 8).next(), true, List.of()),
+                        new StateBehavior.JobStep(WorkflowGenerators.identifiers(1, 8).next(), true, List.of()),
                         "composite_job"),
-                Arguments.of("task state", new StateBehavior.ModelJob(Generators.letterStrings(1, 8).next(),
-                        Generators.letterStrings(1, 8).next(), null, null,
+                Arguments.of("task state", new StateBehavior.ModelJob(WorkflowGenerators.identifiers(1, 8).next(),
+                        WorkflowGenerators.identifiers(1, 8).next(), null, null,
                         StateBehavior.AskForm.NONE, List.of(), List.of()), "job"),
                 Arguments.of("call state", new StateBehavior.SubWorkflowCall(
-                        Generators.letterStrings(1, 8).next(), null, Map.of(), List.of()), "call"),
+                        WorkflowGenerators.identifiers(1, 8).next(), null, Map.of(), List.of()), "call"),
                 Arguments.of("call state through a named entry", new StateBehavior.SubWorkflowCall(
-                        Generators.letterStrings(1, 8).next(), Generators.letterStrings(1, 8).next(),
+                        WorkflowGenerators.identifiers(1, 8).next(), WorkflowGenerators.identifiers(1, 8).next(),
                         Map.of(), List.of()), "call"),
                 Arguments.of("question state",
-                        new StateBehavior.QuestionWait(Generators.letterStrings(1, 8).next(), List.of()),
+                        new StateBehavior.QuestionWait(WorkflowGenerators.identifiers(1, 8).next(), List.of()),
                         "awaiting_user"),
                 Arguments.of("terminal state", new StateBehavior.TerminalState(), "terminal"));
     }

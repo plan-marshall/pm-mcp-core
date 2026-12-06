@@ -38,6 +38,7 @@ import de.planmarshall.workflow.plan.PlanInstanceHeader;
 import de.planmarshall.workflow.plan.PruneReason;
 import de.planmarshall.workflow.plan.PrunedElement;
 import de.planmarshall.workflow.plan.WaivedGate;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -722,7 +723,7 @@ class WorkflowDiagramGeneratorTest {
         @Test
         @DisplayName("Should quote a plain title without escaping anything in it")
         void shouldQuotePlainTitle() {
-            var planId = Generators.letterStrings(1, 8).next();
+            var planId = WorkflowGenerators.identifiers(1, 8).next();
             var rendered = WorkflowDiagramGenerator.renderInstanceMermaid(withPlanId(planId), null);
 
             assertEquals("---\ntitle: \"plan " + planId + " v3 (plan)\"\n---\n", frontMatter(rendered),

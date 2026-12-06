@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Test;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 @EnableGeneratorController
 @DisplayName("Source location, scopes and unit types of the tree")
@@ -30,7 +31,7 @@ class AstVocabularyTest {
     @Test
     @DisplayName("a source location names resource, line and column")
     void sourceLocation() {
-        var resource = Generators.letterStrings(1, 8).next() + ".unit";
+        var resource = WorkflowGenerators.identifiers(1, 8).next() + ".unit";
         var line = Generators.integers(1, 500).next();
         var column = Generators.integers(1, 80).next();
         var location = new SourceLocation(resource, line, column);

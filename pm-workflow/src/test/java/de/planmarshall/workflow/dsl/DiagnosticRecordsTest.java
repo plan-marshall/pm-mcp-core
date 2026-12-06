@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * Proves that the builder of {@link Diagnostic} builds the value of the canonical constructor.
@@ -29,10 +30,10 @@ class DiagnosticRecordsTest {
     @DisplayName("Diagnostic builder builds the canonical constructor's value")
     void diagnosticBuilderEqualsConstructor() {
         var rule = RefusalRule.STRUCTURE;
-        var resourceName = Generators.letterStrings(1, 24).next();
+        var resourceName = WorkflowGenerators.identifiers(1, 24).next();
         var line = Generators.integers(1, 500).next();
         var column = Generators.integers(1, 80).next();
-        var message = Generators.letterStrings(1, 60).next();
+        var message = WorkflowGenerators.identifiers(1, 60).next();
         var constructed = new Diagnostic(rule, resourceName, line, column, message);
         var built = Diagnostic.builder()
                 .rule(rule)

@@ -33,22 +33,22 @@ class UnitFrontmatterRecordsTest {
     @Test
     @DisplayName("the builder builds the unit frontmatter the constructor builds")
     void unitFrontmatterBuilderEqualsConstructor() {
-        var name = Generators.letterStrings(1, 20).next();
-        var description = Generators.letterStrings(1, 40).next();
+        var name = WorkflowGenerators.identifiers(1, 20).next();
+        var description = WorkflowGenerators.identifiers(1, 40).next();
         var type = Generators.enumValues(UnitType.class).next();
-        var icon = Generators.letterStrings(1, 20).next();
-        var entries = List.of(new UnitFrontmatter.InterfaceElement(Generators.letterStrings(1, 20).next(),
-                Generators.letterStrings(1, 40).next()));
-        var exits = List.of(new UnitFrontmatter.InterfaceElement(Generators.letterStrings(1, 20).next(), null));
-        var readsConfig = List.of(Generators.letterStrings(1, 20).next());
-        var readsFact = List.of(Generators.letterStrings(1, 20).next());
-        var inputs = List.of(new InputDecl(Generators.letterStrings(1, 20).next(),
-                new InputType.Enumeration(List.of(Generators.letterStrings(1, 20).next())), false,
+        var icon = WorkflowGenerators.identifiers(1, 20).next();
+        var entries = List.of(new UnitFrontmatter.InterfaceElement(WorkflowGenerators.identifiers(1, 20).next(),
+                WorkflowGenerators.identifiers(1, 40).next()));
+        var exits = List.of(new UnitFrontmatter.InterfaceElement(WorkflowGenerators.identifiers(1, 20).next(), null));
+        var readsConfig = List.of(WorkflowGenerators.identifiers(1, 20).next());
+        var readsFact = List.of(WorkflowGenerators.identifiers(1, 20).next());
+        var inputs = List.of(new InputDecl(WorkflowGenerators.identifiers(1, 20).next(),
+                new InputType.Enumeration(List.of(WorkflowGenerators.identifiers(1, 20).next())), false,
                 new CallValue.IntValue(1), null, null, WorkflowGenerators.sourceLocations().next()));
         var modificationDate = LocalDate.ofEpochDay(Generators.longs(0, 20_000).next());
-        var version = Generators.letterStrings(1, 20).next();
-        var author = Generators.letterStrings(1, 20).next();
-        var signature = Generators.letterStrings(1, 40).next();
+        var version = WorkflowGenerators.identifiers(1, 20).next();
+        var author = WorkflowGenerators.identifiers(1, 20).next();
+        var signature = WorkflowGenerators.identifiers(1, 40).next();
         var location = WorkflowGenerators.sourceLocations().next();
 
         var constructed = new UnitFrontmatter(name, description, type, icon, entries, exits, readsConfig, readsFact,
