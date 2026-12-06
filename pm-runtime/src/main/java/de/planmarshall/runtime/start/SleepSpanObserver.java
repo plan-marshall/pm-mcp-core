@@ -99,27 +99,33 @@ public final class SleepSpanObserver {
     public synchronized List<SleepSpan> observe() {
         var nowWall = wall.get();
         var awakeNow = awake.read();
-        lastObservationFailed = false;
         var sleep = sleepClock;
-        if (sleep != null) {
-            long sleepNow;
-            try {
-                sleepNow = sleep.read();
-            } catch (IllegalStateException _) {
-                // a clock_gettime that fails after the probe is no span of this interval, never a thrown error
-                lastObservationFailed = true;
-                return List.copyOf(spans);
-            }
-            var last = previous;
-            if (last != null) {
-                var divergence = Duration.ofNanos((sleepNow - last.sleepNanos()) - (awakeNow - last.awakeNanos()));
-                if (divergence.compareTo(gap) > 0) {
-                    var observedAt = nowWall.isBefore(last.wall()) ? last.wall() : nowWall;
-                    keep(new SleepSpan(last.wall(), divergence, observedAt));
-                }
-            }
-            previous = new Reading(awakeNow, sleepNow, nowWall);
+        if (sleep == null) {
+            lastObservationFailed = false;
+            return List.copyOf(spans);
         }
+        long sleepNow;
+        try {
+            sleepNow = sleep.read();
+        } catch (IllegalStateException _) {
+            // a clock_gettime that fails after the probe is no span of this interval, never a thrown error
+            lastObservationFailed = true;
+            return List.copyOf(spans);
+        }
+        var last = previous;
+        if (last == null) {
+            // no baseline yet: this read omits the interval since construction, so a caller must not anchor on it
+            previous = new Reading(awakeNow, sleepNow, nowWall);
+            lastObservationFailed = true;
+            return List.copyOf(spans);
+        }
+        lastObservationFailed = false;
+        var divergence = Duration.ofNanos((sleepNow - last.sleepNanos()) - (awakeNow - last.awakeNanos()));
+        if (divergence.compareTo(gap) > 0) {
+            var observedAt = nowWall.isBefore(last.wall()) ? last.wall() : nowWall;
+            keep(new SleepSpan(last.wall(), divergence, observedAt));
+        }
+        previous = new Reading(awakeNow, sleepNow, nowWall);
         return List.copyOf(spans);
     }
 

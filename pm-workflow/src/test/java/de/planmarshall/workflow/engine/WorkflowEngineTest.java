@@ -144,7 +144,11 @@ class WorkflowEngineTest {
 
         var ended = engine.start(JournalScopeType.PLAN, PLAN_ID);
 
-        assertNotNull(ended, "the engine must run without a progress port");
+        assertAll(
+                () -> assertNotNull(ended, "the engine must run without a progress port"),
+                () -> assertFalse(
+                        ProgressAwakeClock.NONE.lastAwake(PROJECT, JournalScopeType.PLAN, PLAN_ID).isPresent(),
+                        "the NONE seam must keep no stamp"));
     }
 
     @Test
