@@ -1,0 +1,110 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.store;
+
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import de.planmarshall.core.SchemaResource;
+
+/**
+ * The codec of the git-metadata baseline keeps parity with its schema (Store Schemas § Git Metadata Baseline, ADR
+ * {@code runtime-job/026}): the members in schema order, every one required, the format version, the bounds of a part
+ * name and digest, and the rule that a withheld baseline names no part. The schema is the file
+ * {@code de/planmarshall/core/store/git-metadata-baseline.schema.json} beside the codec, read from the class path.
+ * <p>
+ * Every datum in this class is a contract: the schema file and its bounds are the specification.
+ */
+@DisplayName("Git metadata baseline schema parity")
+class GitMetadataBaselineSchemaParityTest {
+
+    private static final String SCHEMA = "de/planmarshall/core/store/git-metadata-baseline.schema.json";
+
+    private static Map<?, ?> schema;
+    private static Map<?, ?> properties;
+
+    @BeforeAll
+    static void readSchema() {
+        schema = SchemaResource.load(SCHEMA);
+        properties = SchemaResource.object(schema.get("properties"));
+    }
+
+    @Test
+    @DisplayName("the members of the document are the members of the schema in schema order, every one required")
+    void membersEqualSchema() {
+        var expected = names(properties.keySet());
+
+        assertAll("The document members equal the schema's",
+                () -> assertFalse(expected.isEmpty(), "the schema declares members"),
+                () -> assertEquals("GitMetadataBaseline", schema.get("title"), "the title names the baseline"),
+                () -> assertEquals(GitMetadataBaselineCodec.MEMBERS, expected, "the codec follows the schema order"),
+                () -> assertEquals(Set.copyOf(GitMetadataBaselineCodec.MEMBERS),
+                        Set.copyOf(names(SchemaResource.array(schema.get("required")))),
+                        "the required members are every member"));
+    }
+
+    @Test
+    @DisplayName("the format version and the bounds of a part are the schema's")
+    void boundsEqualSchema() {
+        var parts = SchemaResource.object(properties.get("parts"));
+        var name = SchemaResource.object(parts.get("propertyNames"));
+        var digest = SchemaResource.object(parts.get("additionalProperties"));
+
+        assertAll("The format version and the bounds are the schema's",
+                () -> assertEquals(GitMetadataBaseline.FORMAT_VERSION,
+                        number(SchemaResource.object(properties.get("format_version")).get("const")),
+                        "the format version is the schema's const"),
+                () -> assertEquals(GitMetadataBaseline.MAX_PART_NAME, number(name.get("maxLength")),
+                        "the part name bound is the schema's"),
+                () -> assertEquals(1, number(name.get("minLength")), "a part name is never empty"),
+                () -> assertEquals(GitMetadataBaseline.MAX_DIGEST, number(digest.get("maxLength")),
+                        "the digest bound is the schema's"),
+                () -> assertEquals(1, number(digest.get("minLength")), "a digest is never empty"));
+    }
+
+    @Test
+    @DisplayName("a withheld baseline names no part, as the schema's rule says")
+    void withheldRuleEqualsSchema() {
+        var rule = SchemaResource.object(SchemaResource.array(schema.get("allOf")).getFirst());
+        var condition = SchemaResource.object(SchemaResource.object(rule.get("if")).get("properties"));
+        var then = SchemaResource.object(rule.get("then"));
+
+        assertAll("The withheld rule is the schema's",
+                () -> assertEquals(Boolean.TRUE, booleanOf(condition, "withheld"),
+                        "the rule fires on a withheld baseline"),
+                () -> assertEquals(0, number(SchemaResource.object(
+                                SchemaResource.object(then.get("properties")).get("parts")).get("maxProperties")),
+                        "a withheld baseline names no part"),
+                () -> assertTrue(GitMetadataBaseline.withholding().withheld(),
+                        "the codec writes a withheld baseline without parts"));
+    }
+
+    private static Object booleanOf(Map<?, ?> owner, String name) {
+        return SchemaResource.object(owner.get(name)).get("const");
+    }
+
+    private static int number(Object value) {
+        return ((Number) value).intValue();
+    }
+
+    private static List<String> names(Collection<?> values) {
+        return values.stream().map(String::valueOf).toList();
+    }
+}

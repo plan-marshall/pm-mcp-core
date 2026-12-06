@@ -1,0 +1,158 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.store;
+
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.util.Map;
+import java.util.TreeMap;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+/**
+ * The persisted git-metadata baseline (Store Schemas § Git Metadata Baseline, ADR {@code runtime-job/026}): the codec
+ * round-trips the parts and the withheld marking and refuses every other shape, and the store tells an absent baseline
+ * from a refused one, writes in one atomic replace and reports a store it cannot write.
+ * <p>
+ * Contract literals that stay: the document members, the {@code unreadable} outcome of a refusal and the document
+ * shapes a reader refuses. Part names and digests are generated.
+ */
+@EnableGeneratorController
+@DisplayName("Git metadata baseline store")
+class GitMetadataBaselineStoreTest {
+
+    @TempDir
+    Path base;
+
+    @Test
+    @DisplayName("Should round-trip the parts of a readable baseline")
+    void shouldRoundTripTheParts() {
+        var parts = new TreeMap<String, String>();
+        parts.put(name(), name());
+        parts.put(".git/config", name());
+
+        var read = GitMetadataBaselineCodec.read(file(), GitMetadataBaselineCodec.write(GitMetadataBaseline.of(parts)));
+
+        assertAll("The parts survive the codec",
+                () -> assertFalse(read.withheld(), "a readable baseline is not withheld"),
+                () -> assertEquals(parts, read.parts(), "the parts are the written ones"));
+    }
+
+    @Test
+    @DisplayName("Should round-trip the withheld marking")
+    void shouldRoundTripTheWithheldMarking() {
+        var read = GitMetadataBaselineCodec.read(file(),
+                GitMetadataBaselineCodec.write(GitMetadataBaseline.withholding()));
+
+        assertAll("The withheld marking survives the codec",
+                () -> assertTrue(read.withheld(), "the baseline stays withheld"),
+                () -> assertTrue(read.parts().isEmpty(), "a withheld baseline names no part"));
+    }
+
+    @ParameterizedTest(name = "{0} is refused")
+    @ValueSource(strings = {
+            "{\"format_version\": 1, \"withheld\": false, \"parts\": {}, \"extra\": true}",
+            "{\"format_version\": 1, \"withheld\": false}",
+            "{\"format_version\": 2, \"withheld\": false, \"parts\": {}}",
+            "{\"format_version\": 1, \"withheld\": true, \"parts\": {\"a\": \"b\"}}",
+            "{\"format_version\": 1, \"withheld\": false, \"parts\": {\"\": \"b\"}}",
+            "{\"format_version\": 1, \"withheld\": false, \"parts\": {\"a\": \"\"}}" })
+    @DisplayName("a document of another shape is refused")
+    void shouldRefuseAnotherShape(String document) {
+        assertThrows(StoreRefusal.class,
+                () -> GitMetadataBaselineCodec.read(file(), document.getBytes(StandardCharsets.UTF_8)),
+                "another shape is refused, never read as an empty baseline");
+    }
+
+    @Test
+    @DisplayName("Should tell an absent baseline from a stored and a refused one")
+    void shouldTellAbsentFromStored() throws Exception {
+        var store = new GitMetadataBaselineStore(directory());
+        var absent = store.read();
+        store.write(GitMetadataBaseline.of(new TreeMap<>(Map.of(".git/config", name()))));
+        var stored = store.read();
+        Files.writeString(store.file(), "{\"format_version\": 1, \"withheld\": false, \"parts\": {");
+
+        assertAll("The store tells the three states",
+                () -> assertTrue(absent.isEmpty(), "an absent baseline is empty, not a refusal"),
+                () -> assertTrue(stored.isPresent(), "a written baseline is read"),
+                () -> assertThrows(StoreRefusal.class, store::read, "a torn document is refused"));
+    }
+
+    @Test
+    @DisplayName("Should replace the file in one write and leave no temporary file")
+    void shouldReplaceTheFile() throws Exception {
+        var store = new GitMetadataBaselineStore(directory());
+        var first = GitMetadataBaseline.of(new TreeMap<>(Map.of(".git/config", name())));
+        var second = GitMetadataBaseline.withholding();
+
+        store.write(first);
+        store.write(second);
+
+        assertAll("The last write is the stored one",
+                () -> assertEquals(second, store.read().orElseThrow(), "the second write replaced the first"),
+                () -> assertFalse(Files.exists(store.file().resolveSibling("baseline.json.tmp")),
+                        "the temporary file is gone"));
+    }
+
+    @Test
+    @DisplayName("Should report a store it cannot write and leave the file as it was")
+    void shouldReportAStoreItCannotWrite() throws Exception {
+        var directory = Files.createDirectories(directory());
+        var store = new GitMetadataBaselineStore(directory);
+        store.write(GitMetadataBaseline.of(new TreeMap<>(Map.of(".git/config", name()))));
+        var before = Files.readString(store.file());
+        Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("r-x------"));
+        try {
+            assertThrows(UncheckedIOException.class,
+                    () -> store.write(GitMetadataBaseline.withholding()),
+                    "an unwritable store is reported, never silent");
+        } finally {
+            Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("rwx------"));
+        }
+        assertEquals(before, Files.readString(store.file()), "the stored baseline is left as it was");
+    }
+
+    @Test
+    @DisplayName("Should name the git-metadata directory of the project store")
+    void shouldNameTheStoreFile() {
+        var store = new ProjectStore(base, name());
+        var baseline = GitMetadataBaselineStore.of(store);
+
+        assertEquals(store.directory(ProjectStore.Directory.GIT_METADATA).resolve("baseline.json"),
+                baseline.file(), "the baseline lies below the project's git-metadata directory");
+    }
+
+    private Path file() {
+        return base.resolve("baseline.json");
+    }
+
+    private Path directory() {
+        return base.resolve(name());
+    }
+
+    private static String name() {
+        return Generators.letterStrings(4, 32).next().toLowerCase(java.util.Locale.ROOT);
+    }
+}

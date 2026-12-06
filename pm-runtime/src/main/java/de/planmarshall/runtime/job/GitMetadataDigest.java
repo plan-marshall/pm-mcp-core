@@ -67,6 +67,7 @@ public final class GitMetadataDigest {
     private static final String CONFIG = "config";
     private static final String CONFIG_WORKTREE = "config.worktree";
     private static final String HOOKS = "hooks";
+    private static final String WORKTREES = "worktrees";
     private static final String INCLUDE = "include";
     private static final String INCLUDE_IF = "includeif";
     private static final String PATH = "path";
@@ -186,6 +187,48 @@ public final class GitMetadataDigest {
         }
         return changed;
     }
+
+    /**
+     * @param projectRoot the canonical enrolled project root
+     * @param partName    a part name of a digest
+     * @return whether the part is a linked worktree's {@code .git} link file or an administration file below the
+     *         {@code worktrees} directory: the parts a {@code git worktree} operation of the server creates or removes
+     */
+    public static boolean isWorktreePart(Path projectRoot, String partName) {
+        Objects.requireNonNull(partName, "partName");
+        var root = projectRoot.toAbsolutePath().normalize();
+        var paths = GitMetadataPaths.of(root);
+        var directory = paths.gitDirectory();
+        if (directory != null && partName.startsWith(name(root, directory.resolve(WORKTREES)) + "/")) {
+            return true;
+        }
+        return partName.endsWith("/" + GitMetadataPaths.GIT) || GitMetadataPaths.GIT.equals(partName);
+    }
+
+    /**
+     * @param projectRoot the canonical enrolled project root
+     * @return the part names of the git directory's configuration and of every worktree config, current; the parts a
+     *         {@code push} of the server changes
+     */
+    public static SortedSet<String> configurationParts(Path projectRoot) {
+        var root = projectRoot.toAbsolutePath().normalize();
+        var names = new TreeSet<String>();
+        var paths = GitMetadataPaths.of(root);
+        var directory = paths.gitDirectory();
+        if (directory == null) {
+            return names;
+        }
+        names.add(name(root, directory.resolve(CONFIG)));
+        names.add(name(root, directory.resolve(CONFIG_WORKTREE)));
+        for (var linkFile : paths.linkFiles()) {
+            var administration = administration(linkFile);
+            if (administration != null) {
+                names.add(name(root, administration.resolve(CONFIG_WORKTREE)));
+            }
+        }
+        return names;
+    }
+
 
     private static void includes(Path root, Path file, SortedMap<String, String> parts, Set<String> failures,
             int depth, Set<Path> visited, TraversalBudget budget) {

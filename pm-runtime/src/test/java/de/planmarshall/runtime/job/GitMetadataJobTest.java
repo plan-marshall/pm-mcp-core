@@ -53,6 +53,7 @@ import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.service.JobRunner;
 import de.planmarshall.core.service.JobRunner.CancelCause;
+import de.planmarshall.core.store.GitMetadataBaselineStore;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.JobRecord.BudgetDerivation;
@@ -61,6 +62,7 @@ import de.planmarshall.core.store.JobRecord.Scope;
 import de.planmarshall.core.store.JobRecord.Status;
 import de.planmarshall.core.store.JobRecordStore;
 import de.planmarshall.core.store.ProjectEnrolment.HostToolName;
+import de.planmarshall.core.store.ProjectStore;
 import de.planmarshall.runtime.launch.JobTokenStore;
 import de.planmarshall.runtime.launch.LaunchPrompt;
 import de.planmarshall.runtime.launch.LaunchRefusal;
@@ -314,7 +316,7 @@ class GitMetadataJobTest {
                         "the record names the refusal reason"),
                 () -> assertNull(refusedRecord.gitMetadata(), "a git job records no git metadata"));
 
-        guard.rebaseline(fixture.root);
+        guard.rebaseline(fixture.root, baselineStore());
         var started = assertInstanceOf(JobRunner.StartResult.Started.class, runner.start(gitJob()),
                 "after rebaseline the git job runs again");
         runner.awaitSettled(started.jobId(), SETTLE_TIMEOUT).orElseThrow();
@@ -344,6 +346,114 @@ class GitMetadataJobTest {
     /** Overwrites the fixture's git tool with an enrolled script that succeeds. */
     private void writeGitTool() throws IOException {
         Files.writeString(fixture.tools.get(HostToolName.GIT), "#!/bin/sh\nexit 0\n");
+    }
+
+    /** @return the baseline store of the fixture's project, below its machine store */
+    private GitMetadataBaselineStore baselineStore() {
+        return GitMetadataBaselineStore.of(new ProjectStore(fixture.base, fixture.project));
+    }
+
+    /** Overwrites the fixture's git tool with a script that runs a shell body. */
+    private void writeGitTool(String body) throws IOException {
+        var tool = fixture.tools.get(HostToolName.GIT);
+        Files.writeString(tool, "#!/bin/sh\n" + body + "\nexit 0\n");
+        Files.setPosixFilePermissions(tool, PosixFilePermissions.fromString("rwx------"));
+    }
+
+    /** @return the start request of a git job that runs the given operation */
+    private JobRunner.StartRequest<JobRequest> gitJob(List<String> arguments) {
+        var request = fixture.request(fixture.root.toString(),
+                new JobRequest.HostToolCall(HostToolName.GIT, arguments));
+        return new JobRunner.StartRequest<>(JobId.Kind.GIT, WORKSPACE, BUDGET_KEY, 30, FLOOR, request, null);
+    }
+
+    @Test
+    @DisplayName("a server git worktree job advances the baseline so the next one runs")
+    void worktreeJobAdvancesTheBaseline() throws Exception {
+        Files.writeString(fixture.root.resolve(".git/config"), "[core]\n\trepositoryformatversion = 0\n");
+        var administration = fixture.root.resolve(".git/worktrees/second");
+        var worktree = fixture.base.resolve("second-worktree");
+        writeGitTool("mkdir -p " + administration + "\nmkdir -p " + worktree
+                + "\necho 'gitdir: " + administration + "' > " + worktree.resolve(".git")
+                + "\necho '" + worktree.resolve(".git") + "' > " + administration.resolve("gitdir")
+                + "\necho '../..' > " + administration.resolve("commondir"));
+        fixture.enrol();
+        settleWorker();
+
+        var first = assertInstanceOf(JobRunner.StartResult.Started.class,
+                runner.start(gitJob(List.of("worktree", "add", worktree.toString()))),
+                "the first worktree job runs over an unchanged pre-check");
+        runner.awaitSettled(first.jobId(), SETTLE_TIMEOUT).orElseThrow();
+        var second = runner.start(gitJob(List.of("worktree", "add", worktree.toString())));
+
+        assertAll("The worktree the job created is the new baseline",
+                () -> assertInstanceOf(JobRunner.StartResult.Started.class, second,
+                        "the second worktree job is admitted"),
+                () -> assertEquals(new GitMetadataGuard.Unchanged(),
+                        guard.verify(fixture.root, baselineStore()), "the worktree parts are the baseline"));
+    }
+
+    @Test
+    @DisplayName("a server push job advances the configuration so the next one runs")
+    void pushJobAdvancesTheConfiguration() throws Exception {
+        Files.writeString(fixture.root.resolve(".git/config"), "[core]\n\trepositoryformatversion = 0\n");
+        writeGitTool("printf '[core]\\n\\trepositoryformatversion = 0\\n[branch \"main\"]\\n\\tremote = origin\\n' > "
+                + fixture.root.resolve(".git/config"));
+        fixture.enrol();
+        settleWorker();
+
+        var first = assertInstanceOf(JobRunner.StartResult.Started.class,
+                runner.start(gitJob(List.of("push", "-u", "origin", "main"))), "the push job should run");
+        runner.awaitSettled(first.jobId(), SETTLE_TIMEOUT).orElseThrow();
+        var second = runner.start(gitJob(List.of("push", "-u", "origin", "main")));
+
+        assertAll("The branch configuration the push wrote is the new baseline",
+                () -> assertInstanceOf(JobRunner.StartResult.Started.class, second, "the second push is admitted"),
+                () -> assertEquals(new GitMetadataGuard.Unchanged(),
+                        guard.verify(fixture.root, baselineStore()), "the configuration is the baseline"));
+    }
+
+    @Test
+    @DisplayName("a write between the pre-check and the advance is not advanced")
+    void writeBetweenPreCheckAndAdvanceIsNotAdvanced() throws Exception {
+        Files.writeString(fixture.root.resolve(".git/config"), "[core]\n\trepositoryformatversion = 0\n");
+        var administration = fixture.root.resolve(".git/worktrees/third");
+        var worktree = fixture.base.resolve("third-worktree");
+        var hook = fixture.root.resolve(".git/hooks/pre-commit");
+        writeGitTool("mkdir -p " + administration + "\nmkdir -p " + worktree
+                + "\necho 'gitdir: " + administration + "' > " + worktree.resolve(".git")
+                + "\necho '" + worktree.resolve(".git") + "' > " + administration.resolve("gitdir")
+                + "\necho '../..' > " + administration.resolve("commondir")
+                + "\nmkdir -p " + hook.getParent() + "\necho '#!/bin/sh' > " + hook);
+        fixture.enrol();
+        settleWorker();
+
+        var first = assertInstanceOf(JobRunner.StartResult.Started.class,
+                runner.start(gitJob(List.of("worktree", "add", worktree.toString()))),
+                "the first worktree job should run");
+        runner.awaitSettled(first.jobId(), SETTLE_TIMEOUT).orElseThrow();
+        var second = runner.start(gitJob(List.of("worktree", "add", worktree.toString())));
+
+        assertAll("Only the worktree parts are advanced",
+                () -> assertInstanceOf(JobRunner.StartResult.Refused.class, second,
+                        "the hook the job wrote refuses the next job"),
+                () -> assertInstanceOf(GitMetadataGuard.Changed.class,
+                        guard.verify(fixture.root, baselineStore()), "the hook stays a difference"));
+    }
+
+    @Test
+    @DisplayName("the advance follows the git operation the request names")
+    void advanceFollowsTheGitOperation() {
+        assertAll("Only a named git operation advances the baseline",
+                () -> assertEquals(GitMetadataGuard.Advance.WORKTREE,
+                        SubprocessJobRunner.advanceOf(gitJob(List.of("worktree", "add", "/tmp/x"))),
+                        "a worktree operation advances the worktree parts"),
+                () -> assertEquals(GitMetadataGuard.Advance.BRANCH_CONFIG,
+                        SubprocessJobRunner.advanceOf(gitJob(List.of("push", "-u", "origin", "main"))),
+                        "a push advances the configuration parts"),
+                () -> assertEquals(GitMetadataGuard.Advance.NONE,
+                        SubprocessJobRunner.advanceOf(gitJob(List.of("status"))),
+                        "another operation advances nothing"));
     }
 
     private JobRunner.StartRequest<JobRequest> gitJob() {

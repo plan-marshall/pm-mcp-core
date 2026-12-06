@@ -55,6 +55,7 @@ import de.planmarshall.core.service.JobRunner;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.spi.JobStarter;
+import de.planmarshall.core.store.GitMetadataBaselineStore;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.JobRecord.Confinement;
@@ -66,6 +67,7 @@ import de.planmarshall.core.store.JobRecord.Status;
 import de.planmarshall.core.store.JobRecordStore;
 import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.core.store.ProjectEnrolment.HostToolName;
+import de.planmarshall.core.store.ProjectStore;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.runtime.job.JobEvidence.Exited;
 import de.planmarshall.runtime.job.JobEvidence.LogState;
@@ -585,8 +587,10 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             case JobVerification.Refused(var refusal) -> refuse(request, budget, store, refusal.reason().code());
             case JobVerification.Verified(var job) -> {
                 var projectRoot = projectRoot(job.enrolment());
+                var baselineStore = baselineStore(job.enrolment());
                 if (isGitTarget(request)
-                        && gitMetadataGuard.verify(projectRoot) instanceof GitMetadataGuard.Changed(var parts)) {
+                        && gitMetadataGuard.verify(projectRoot, baselineStore) instanceof GitMetadataGuard.Changed(
+                        var parts)) {
                     yield settleRefused(request, budget, store, GIT_METADATA_CHANGED, projectRoot, parts);
                 }
                 yield launch(request, budget, store, job);
@@ -629,7 +633,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                 first = admit(transaction, store, newRecord(jobId, request.scope(), budget, argvDigest(launch.argv()),
                         clock.instant()).worker(CanonicalJson.write(launch.workerBlock())));
             }
-            job = register(first, store, budget, Set.of(), projectRoot(request.enrolment()));
+            job = register(first, store, budget, Set.of(), projectRoot(request.enrolment()),
+                    baselineStore(request.enrolment()), GitMetadataGuard.Advance.NONE);
         } finally {
             admission.unlock();
         }
@@ -722,6 +727,29 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         return Path.of(enrolment.projectRoot()).toAbsolutePath().normalize();
     }
 
+    /** @return the baseline store of the project's git metadata below its machine store */
+    private GitMetadataBaselineStore baselineStore(ProjectEnrolment enrolment) {
+        return GitMetadataBaselineStore.of(new ProjectStore(base, enrolment.projectId()));
+    }
+
+    /**
+     * @param request a start request
+     * @return the parts the job's own operation may change in the git metadata, so that a legitimate server
+     *         {@code git} job advances the baseline and nothing else does; {@link GitMetadataGuard.Advance#NONE} for a
+     *         job whose operation is not known (a git job by kind whose target is a script, or any other kind)
+     */
+    static GitMetadataGuard.Advance advanceOf(JobRunner.StartRequest<JobRequest> request) {
+        if (!(request.request().target() instanceof JobRequest.HostToolCall(var tool, var arguments))
+                || tool != HostToolName.GIT || arguments.isEmpty()) {
+            return GitMetadataGuard.Advance.NONE;
+        }
+        return switch (arguments.getFirst()) {
+            case "worktree" -> GitMetadataGuard.Advance.WORKTREE;
+            case "push" -> GitMetadataGuard.Advance.BRANCH_CONFIG;
+            default -> GitMetadataGuard.Advance.NONE;
+        };
+    }
+
     /**
      * @param request a start request
      * @return whether the request runs git, by its kind or by a host-tool target, so a kind and a target that disagree
@@ -794,7 +822,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                     first = admit(transaction, store, draft);
                 }
             }
-            job = register(first, store, budget, candidate.successExitCodes(), null);
+            job = register(first, store, budget, candidate.successExitCodes(), null, null,
+                    GitMetadataGuard.Advance.NONE);
         } finally {
             admission.unlock();
         }
@@ -853,11 +882,12 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
      * @return the running job; empty for a job that was refused or recorded {@code queued}
      */
     private Optional<RunningJob> register(JobRecord first, JobRecordStore store, JobBudget budget,
-            Set<Integer> successExitCodes, @Nullable Path projectRoot) {
+            Set<Integer> successExitCodes, @Nullable Path projectRoot,
+            @Nullable GitMetadataBaselineStore baselineStore, GitMetadataGuard.Advance gitAdvance) {
         if (first.status() != Status.RUNNING) {
             return Optional.empty();
         }
-        var job = new RunningJob(first, store, budget, successExitCodes, projectRoot);
+        var job = new RunningJob(first, store, budget, successExitCodes, projectRoot, baselineStore, gitAdvance);
         running.put(first.jobId(), job);
         return Optional.of(job);
     }
@@ -1072,7 +1102,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                 first = admit(transaction, store, newRecord(jobId, request.scope(), budget,
                         argvDigest(verified.argv()), clock.instant()));
             }
-            job = register(first, store, budget, Set.of(), projectRoot(verified.enrolment()));
+            job = register(first, store, budget, Set.of(), projectRoot(verified.enrolment()),
+                    baselineStore(verified.enrolment()), advanceOf(request));
         } finally {
             admission.unlock();
         }
@@ -1112,8 +1143,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         var jobId = job.latest.jobId();
         var log = new JobLog(job.store.logPath(jobId));
         var spawnedAt = clock.instant();
-        if (job.latest.kind() == JobId.Kind.LLM && job.projectRoot != null) {
-            gitMetadataGuard.record(job.projectRoot);
+        if (job.latest.kind() == JobId.Kind.LLM && job.projectRoot != null && job.baselineStore != null) {
+            gitMetadataGuard.record(job.projectRoot, job.baselineStore);
         }
         Launched launched;
         @Nullable Launch launch = null;
@@ -1745,6 +1776,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                 jobTokens.revoke(settled.jobId().value());
             }
             verifyWorkerEnd(job, settled);
+            advanceGitMetadata(job, settled);
         }
     }
 
@@ -1757,12 +1789,25 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             return;
         }
         var root = job.projectRoot;
-        if (root == null) {
+        if (root == null || job.baselineStore == null) {
             return;
         }
-        if (gitMetadataGuard.verify(root) instanceof GitMetadataGuard.Changed(var parts)) {
+        if (gitMetadataGuard.verify(root, job.baselineStore) instanceof GitMetadataGuard.Changed(var parts)) {
             reportChange(root, GitMetadataChangeSink.Point.WORKER_END, settled.jobId(), parts);
         }
+    }
+
+    /**
+     * Advances the git-metadata baseline over the parts a legitimate server {@code git} job changed, after the fate is
+     * recorded: only a job whose pre-check read {@code Unchanged} carries an operation, and only one that ended
+     * {@code succeeded} advances (ADR {@code runtime-job/026}).
+     */
+    private void advanceGitMetadata(RunningJob job, JobRecord settled) {
+        if (job.gitAdvance == GitMetadataGuard.Advance.NONE || job.projectRoot == null
+                || job.baselineStore == null || settled.fate() != Fate.SUCCEEDED) {
+            return;
+        }
+        gitMetadataGuard.advance(job.projectRoot, job.baselineStore, job.gitAdvance);
     }
 
     /**
@@ -1929,6 +1974,12 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
 
         /** The project whose git metadata this job may change; {@code null} for a probe. */
         private final @Nullable Path projectRoot;
+
+        /** The baseline store of the project's git metadata; {@code null} for a job that records none. */
+        private final @Nullable GitMetadataBaselineStore baselineStore;
+
+        /** The parts the job's own operation may advance the baseline over, once it ended succeeded. */
+        private final GitMetadataGuard.Advance gitAdvance;
         private final CompletableFuture<Termination> cause = new CompletableFuture<>();
         private final CompletableFuture<JobRecord> settled = new CompletableFuture<>();
         // java:S3077 does not apply to either volatile field: each is a reference that is replaced as a whole and never
@@ -1969,12 +2020,15 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
          */
         @SuppressWarnings("java:S2637") // sonar's symbolic execution misreads the volatile field's assignment here
         RunningJob(JobRecord latest, JobRecordStore store, JobBudget budget,
-                Set<Integer> successExitCodes, @Nullable Path projectRoot) {
+                Set<Integer> successExitCodes, @Nullable Path projectRoot,
+                @Nullable GitMetadataBaselineStore baselineStore, GitMetadataGuard.Advance gitAdvance) {
             this.latest = Objects.requireNonNull(latest, "latest");
             this.store = store;
             this.budget = budget;
             this.successExitCodes = successExitCodes;
             this.projectRoot = projectRoot;
+            this.baselineStore = baselineStore;
+            this.gitAdvance = Objects.requireNonNull(gitAdvance, "gitAdvance");
         }
 
         void launched(Process launched) {

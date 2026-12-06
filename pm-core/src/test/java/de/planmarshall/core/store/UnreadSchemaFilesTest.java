@@ -56,6 +56,7 @@ class UnreadSchemaFilesTest {
             QUALIFICATION + "/judge-check-record.schema.json",
             QUALIFICATION + "/qualification-record.schema.json",
             "de/planmarshall/core/store/build-timings.schema.json",
+            "de/planmarshall/core/store/git-metadata-baseline.schema.json",
             "de/planmarshall/core/store/plan-overrides.schema.json");
 
     /** A schema file the #404 follow-up owns a reader for; not this plan's case. */
