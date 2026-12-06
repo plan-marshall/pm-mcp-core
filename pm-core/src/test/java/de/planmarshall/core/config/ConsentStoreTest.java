@@ -78,10 +78,6 @@ class ConsentStoreTest {
         locks = new TestLocks();
         store = new ConsentStore(ConsentStore.file(base), locks, events::add);
         file = base.resolve("consents.json");
-    }
-
-    @BeforeEach
-    void drawDigests() {
         var seed = Generators.longs().next();
         sha = "%064x".formatted(seed);
         otherSha = "%064x".formatted(seed + 1L);
