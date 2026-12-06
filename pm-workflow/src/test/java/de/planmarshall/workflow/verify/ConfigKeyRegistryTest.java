@@ -24,7 +24,6 @@ import org.junit.jupiter.api.Test;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.ast.InputType;
-import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * The registry of the closed configuration: its map key and the key of the value it holds are one, so {@code find} and
