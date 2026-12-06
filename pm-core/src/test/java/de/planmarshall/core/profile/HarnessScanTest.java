@@ -19,7 +19,6 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -27,6 +26,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import de.planmarshall.core.profile.HarnessProbe.Outcome;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The harness scan and the step it leads to (PM-CLIENT-5, Harness Profiles § Harness Scan; State Catalogue
@@ -38,13 +38,20 @@ import de.planmarshall.core.profile.HarnessProbe.Outcome;
 @DisplayName("Harness scan of the machine onboarding")
 class HarnessScanTest {
 
-    private static final String AAA_ID = "h-aaa" + Generators.letterStrings(2, 4).next().toLowerCase(Locale.ROOT);
-    private static final String BBB_ID = "h-bbb" + Generators.letterStrings(2, 4).next().toLowerCase(Locale.ROOT);
+    // static: the literal 'h-aaa' prefix fixes the order against BBB_ID for every suffix
+    private static final String AAA_ID = "h-aaa" + CoreGenerators.lowerCaseWords(2, 4).next();
+    // static: the literal 'h-bbb' prefix keeps it after AAA_ID for every suffix
+    private static final String BBB_ID = "h-bbb" + CoreGenerators.lowerCaseWords(2, 4).next();
+    // static: the install hint is read back as the same value, never against a literal
     private static final String HINT = "install " + Generators.letterStrings(4, 8).next();
+    // static: an arbitrary harness version the scan carries, compared with nothing else
     private static final String VERSION = Generators.integers(1, 9).next() + ".0.0";
-    private static final String ZZ_ID = "h-zz" + Generators.letterStrings(2, 4).next().toLowerCase(Locale.ROOT);
-    private static final String AA_ID = "h-aa" + Generators.letterStrings(2, 4).next().toLowerCase(Locale.ROOT);
-    private static final String MM_ID = "h-mm" + Generators.letterStrings(2, 4).next().toLowerCase(Locale.ROOT);
+    // static: the literal 'h-zz' prefix keeps it out of the asserted pairs; only its flags decide its row
+    private static final String ZZ_ID = "h-zz" + CoreGenerators.lowerCaseWords(2, 4).next();
+    // static: it is only listed beside the bbb, zz and mm prefixes it can never equal
+    private static final String AA_ID = "h-aa" + CoreGenerators.lowerCaseWords(2, 4).next();
+    // static: it is only ever the unfound candidate, so neither its order nor its value is asserted
+    private static final String MM_ID = "h-mm" + CoreGenerators.lowerCaseWords(2, 4).next();
 
     @Test
     @DisplayName("the candidates are listed in the order of their harness ids")

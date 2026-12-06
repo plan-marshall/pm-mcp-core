@@ -23,7 +23,6 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
-import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,6 +31,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.role.corpus.JsonValue;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The operator-only projection of the derived facts store (Store Schemas § Derived Facts Store, bullet
@@ -59,7 +59,7 @@ class DerivedFactModelFacingTest {
     @BeforeEach
     void createStore() throws IOException {
         qualifiedIdentity = new DerivedFactKey(DerivedFactKind.AGENT_IDENTITY,
-                "app-" + Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT));
+                "app-" + CoreGenerators.lowerCaseWords(3, 8).next());
         payload = "{\"name\":\"" + Generators.letterStrings(1, 20).next() + "\"}";
         var file = base.resolve("derived-facts.json");
         kinds = new DerivedFactKinds();

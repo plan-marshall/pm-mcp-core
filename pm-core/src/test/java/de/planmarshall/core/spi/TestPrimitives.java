@@ -25,6 +25,7 @@ import de.planmarshall.core.spi.PrimitiveRegistrationException.Reason;
 final class TestPrimitives {
 
     /** The job identifier the job-starting primitive reports. */
+    // static: the primitive reports it and the test compares it to this same value.
     static final String SPAWNED_JOB_ID = "b-" + "%016x".formatted(Generators.longs().next());
 
     private TestPrimitives() {

@@ -21,7 +21,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -31,7 +30,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import org.easymock.CaptureType;
 import org.junit.jupiter.api.BeforeEach;
@@ -41,6 +39,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockTransaction;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The question log of a pending entry (PM-WF-12, PM-IMPL-7): {@code pending/<entry_id>/questions.jsonl} belongs to the
@@ -69,10 +68,10 @@ class EntryQuestionMoveTest {
 
     @BeforeEach
     void createScopes() throws IOException {
-        project = Generators.letterStrings(3, 20).next().toLowerCase(Locale.ROOT);
+        project = CoreGenerators.lowerCaseWords(3, 20).next();
         workspace = JournalScope.workspace(base, project);
         plan = JournalScope.plan(base, project,
-                Generators.letterStrings(3, 20).next().toLowerCase(Locale.ROOT));
+                CoreGenerators.lowerCaseWords(3, 20).next());
         Files.createDirectories(workspace.journalFile().getParent());
         Files.createDirectories(plan.journalFile().getParent());
         entryLog = QuestionLog.ofEntry(workspace, ENTRY);
@@ -258,7 +257,7 @@ class EntryQuestionMoveTest {
     @DisplayName("is refused for an epic target: an entry creates no epic, so its questions move into a plan alone")
     void refusesAnEpicTarget() throws Exception {
         var epic = JournalScope.epic(base, project,
-                Generators.letterStrings(3, 20).next().toLowerCase(Locale.ROOT));
+                CoreGenerators.lowerCaseWords(3, 20).next());
         Files.createDirectories(epic.pathBase());
         askInEntry();
         var entryBytes = Files.readAllBytes(entryLog.store());

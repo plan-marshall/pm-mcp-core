@@ -83,6 +83,9 @@ class PeriodicSweepTest {
     void draw() {
         now = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 2_000_000_000L).next());
         clock = Clock.fixed(now, ZoneOffset.UTC);
+        // A start above one sweep period pins the anchor at start(): a last-run instant left at the default 0 would then
+        // make the first raw tick run immediately instead of a period after the start, which the first-tick cell catches.
+        awake.set(Generators.longs(RuntimeSelfWatch.SWEEP_PERIOD.toNanos(), 10_000_000_000_000L).next());
         p1 = "first-" + name();
         p2 = "second-" + name();
         p3 = "third-" + name();
@@ -302,6 +305,30 @@ class PeriodicSweepTest {
         return TestLoggerFactory.getTestHandler().resolveLogMessagesContaining(TestLogLevel.WARN, text).size();
     }
 
+    @Test
+    @DisplayName("a run whose steps outlast the threshold refreshes the heartbeat between its projects")
+    void shouldRefreshTheHeartbeatBetweenProjectsOfALongRun() {
+        var longStep = step(SweepStep.Name.PENDING_ENTRY_RECORDS, "long", (projectId, _) -> {
+            if (p1.equals(projectId)) {
+                advanceOnePeriod();
+            }
+            return new Outcome.Done(Generators.letterStrings(3, 30).next());
+        });
+        var sweep = sweep(() -> List.of(p1, p2), _ -> true, longStep);
+        selfWatch.heartbeat(HeartbeatName.PERIODIC_SWEEP);
+        sweep.start(executor);
+
+        var lateBeforeTheRun = selfWatch.late();
+        sweep.scheduledRun();
+        var lateAfterTheRun = selfWatch.late();
+
+        assertAll(
+                () -> assertEquals(2, calls.size(), "the step must run for both projects"),
+                () -> assertEquals(List.of(), lateBeforeTheRun, "the heartbeat must be fresh before the run"),
+                () -> assertEquals(List.of(), lateAfterTheRun,
+                        "the run must refresh the heartbeat between the projects"));
+    }
+
     @Nested
     @DisplayName("schedule")
     class Schedule {
@@ -374,6 +401,13 @@ class PeriodicSweepTest {
             var stampsAfterTheFirstTick = heartbeat.stamps();
             advanceOnePeriod();
             executor.tick.run();
+            var callsAfterTheFirstRun = List.copyOf(calls);
+            var stampsAfterTheFirstRun = heartbeat.stamps();
+            executor.tick.run();
+            var callsAfterAnUnadvancedTick = calls.size();
+            advanceOnePeriod();
+            executor.tick.run();
+            var callsAfterTheSecondRun = calls.size();
             advanceOnePeriod();
             var lateBeforeTheStop = selfWatch.late();
             sweep.stop();
@@ -390,15 +424,39 @@ class PeriodicSweepTest {
                             "the steps must not run before the period passed"),
                     () -> assertEquals(1, stampsAfterTheFirstTick,
                             "the first tick must stamp the sweep heartbeat"),
-                    () -> assertEquals(2, heartbeat.stamps(),
-                            "every tick must stamp the sweep heartbeat"),
-                    () -> assertEquals(List.of(call("step", p1)), calls,
-                            "the tick after the period must run the steps"),
+                    () -> assertEquals(List.of(call("step", p1)), callsAfterTheFirstRun,
+                            "the first run must run its one step for the one project"),
+                    () -> assertEquals(2, stampsAfterTheFirstRun,
+                            "every tick must stamp, the boundary refresh must not"),
+                    () -> assertEquals(1, callsAfterAnUnadvancedTick,
+                            "a tick without advancing a period must not run again"),
+                    () -> assertEquals(2, callsAfterTheSecondRun,
+                            "a tick after one more period must run again"),
                     () -> assertEquals(1, lateBeforeTheStop.size(),
                             "the untended sweep heartbeat must be reported late"),
                     () -> assertEquals(List.of(), lateAfterTheStop,
-                            "a stopped sweep must report no late heartbeat"),
-                    () -> assertFinishedLogged(1, 0, 0));
+                            "a stopped sweep must report no late heartbeat"));
+            assertEquals(2, TestLoggerFactory.getTestHandler()
+                            .resolveLogMessagesContaining(TestLogLevel.INFO,
+                                    INFO.PERIODIC_SWEEP_FINISHED.resolveIdentifierString()).size(),
+                    "each completed run must log its counts");
+        }
+
+        @Test
+        @DisplayName("a sweep built without the registry ticks without a null pointer and stamps nothing")
+        void shouldTickWithoutARegistry() {
+            var sweep = new PeriodicSweep(() -> List.of(p1), _ -> true,
+                    List.of(step(SweepStep.Name.PENDING_ENTRY_RECORDS)), clock);
+            sweep.start(executor);
+
+            assertDoesNotThrow(executor.tick::run, "a registry-less tick must not throw");
+            var summary = sweep.runOnce(now);
+
+            assertAll(
+                    () -> assertEquals(new PeriodicSweep.Summary(1, 0, 0), summary,
+                            "the registry-less run must sweep its project"),
+                    () -> assertEquals(List.of(call("step", p1)), calls,
+                            "the step must run without a heartbeat to stamp"));
         }
 
         @Test

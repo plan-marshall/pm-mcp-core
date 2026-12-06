@@ -20,7 +20,6 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
-import java.util.Locale;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -30,6 +29,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.store.StoreRefusal;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The shapes {@code consents.json} accepts and refuses (Store Schemas § Consent Before Acting). The refused documents are
@@ -96,8 +96,8 @@ class ConsentCodecTest {
     @MethodSource("refusedDocuments")
     @DisplayName("a document outside the store's one shape is refused")
     void refused(String template, String what) {
-        var project = "p" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
-        var script = "bin/" + Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT) + ".sh";
+        var project = "p" + CoreGenerators.lowerCaseWords(3, 10).next();
+        var script = "bin/" + CoreGenerators.lowerCaseWords(3, 8).next() + ".sh";
         var granted = Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
         var document = template.replace(PROJECT_TOKEN, project)
                 .replace(GRANTED_TOKEN, granted.toString())
@@ -113,8 +113,8 @@ class ConsentCodecTest {
     @Test
     @DisplayName("writes and reads back every member of an entry, including the web device and the scripts")
     void roundTrip() {
-        var project = "p" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
-        var script = "bin/" + Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT) + ".sh";
+        var project = "p" + CoreGenerators.lowerCaseWords(3, 10).next();
+        var script = "bin/" + CoreGenerators.lowerCaseWords(3, 8).next() + ".sh";
         var digest = "%064x".formatted(Generators.longs().next());
         var granted = Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
         var device = "dev-" + "%012x".formatted(Generators.longs(0L, 0xFFFF_FFFF_FFFFL).next());

@@ -248,7 +248,7 @@ oracle exceeds the baseline and the blind accuracy by the margin and nothing is 
 topic `judge/` the check gates the grading: a check that failed, and one without a verdict (an answer left unscored,
 `JudgeCheck.Record.hasVerdict()`), refuse it with `GradingOutcome.Refused.JUDGE_UNFIT` and write no qualification
 record. A stored check refuses without measuring, and the grading never runs such a check again: no surface of this
-repository reruns it, and the caller the specification names is the gap ADR core-role/008 records. A measured check
+repository reruns it, and ADR core-role/008 records the gap — a caller that the specification does not name. A measured check
 without a verdict is refused and not stored, so the next grading measures it
 again, one measurement per attempt, never two inside one. A stored check that is stale for the judge's digest
 or the corpus revision is measured by the next grading, and a corpus without a `judge/` item runs no check and records no

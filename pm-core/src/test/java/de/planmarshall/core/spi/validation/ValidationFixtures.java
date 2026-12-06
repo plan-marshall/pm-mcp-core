@@ -34,18 +34,31 @@ import de.planmarshall.core.store.OutlineRecord.Verification;
 /** Records and outlines the validation tests share. */
 final class ValidationFixtures {
 
+    // static: arbitrary text within the record's bound, only carried through the record.
     private static final String WHY = Generators.letterStrings(20, 60).next();
+    // static: arbitrary text within the record's bound, only carried through the record.
     private static final String GOAL = Generators.letterStrings(10, 40).next();
+    // static: arbitrary text within the record's bound, only carried through the record.
     private static final String NON_GOAL = Generators.letterStrings(5, 40).next();
+    // static: arbitrary text within the record's bound, only carried through the record.
     private static final String CONSTRAINT = Generators.letterStrings(5, 40).next();
+    // static: arbitrary text within the record's bound, only carried through the record.
     private static final String DECISION = Generators.letterStrings(5, 40).next();
+    // static: arbitrary option text, only carried through the decision; duplicates are allowed.
     private static final String OPTION = Generators.letterStrings(5, 20).next();
+    // static: arbitrary option text, only carried through the decision; duplicates are allowed.
     private static final String OTHER_OPTION = Generators.letterStrings(5, 20).next();
+    // static: arbitrary claim text, only carried through the source claim.
     private static final String CLAIM = Generators.letterStrings(5, 40).next();
+    // static: arbitrary claim text, only carried through the source claim.
     private static final String OTHER_CLAIM = Generators.letterStrings(5, 40).next();
+    // static: arbitrary outline title within the bound, only carried through the record.
     private static final String OUTLINE_TITLE = Generators.letterStrings(20, 60).next();
+    // static: arbitrary deliverable name, only carried through the deliverable.
     private static final String DELIVERABLE_NAME = Generators.letterStrings(5, 20).next();
+    // static: arbitrary deliverable description, only carried through the deliverable.
     private static final String DELIVERABLE_DESCRIPTION = Generators.letterStrings(5, 20).next();
+    // static: arbitrary deliverable change text, only carried through the deliverable.
     private static final String DELIVERABLE_CHANGE = Generators.letterStrings(10, 20).next();
 
     private ValidationFixtures() {

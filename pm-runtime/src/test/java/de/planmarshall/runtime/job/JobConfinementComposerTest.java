@@ -349,27 +349,46 @@ class JobConfinementComposerTest {
         }
 
         @Test
-        @DisplayName("a writer keeps a write_paths entry inside the project root")
-        void writerKeepsInsideRootEntry() {
+        @DisplayName("a writer drops a write_paths entry inside the project root outside its worktree and temp")
+        void writerDropsInsideRootEntry() {
             var job = new JobId(jobIds(JobId.Kind.LLM).next());
-            var inside = project.resolve(words().next());
+            var inside = project.resolve("outside-" + words().next());
 
             var confinement = composer().forJob(enrolmentWith(inside), job, List.of(), RoleClass.WRITER,
                     planWorktree(), false);
 
             assertAll(
-                    () -> assertTrue(confinement.writePaths().contains(inside),
-                            "the inside-root write path is writable"),
+                    () -> assertFalse(confinement.writePaths().contains(inside),
+                            "an inside-root entry outside the worktree is dropped"),
                     () -> assertTrue(confinement.writePaths().contains(cache),
                             "the outside-root write path is writable"));
         }
 
         @Test
-        @DisplayName("a writer drops a write_paths entry that contains the project root and keeps the others")
+        @DisplayName("a writer keeps a write_paths entry inside its plan worktree or the project temp")
+        void writerKeepsInsideRootEntryUnderWorktreeOrTemp() {
+            var job = new JobId(jobIds(JobId.Kind.LLM).next());
+            var worktree = planWorktree();
+            var inWorktree = worktree.resolve(words().next());
+            var inTemp = project.resolve(PROJECT_TEMP).resolve(words().next());
+            var enrolment = ConfinementFixture.enrolment(project, null,
+                    List.of(cache.toString(), inWorktree.toString(), inTemp.toString()), Map.of(), List.of());
+
+            var confinement = composer().forJob(enrolment, job, List.of(), RoleClass.WRITER, worktree, false);
+
+            assertAll(
+                    () -> assertTrue(confinement.writePaths().contains(inWorktree),
+                            "an entry inside the worktree is kept"),
+                    () -> assertTrue(confinement.writePaths().contains(inTemp),
+                            "an entry inside the project temp is kept"));
+        }
+
+        @Test
+        @DisplayName("a writer drops a write_paths entry that contains the project root and the one inside it")
         void writerDropsEntryContainingRoot() throws Exception {
             var job = new JobId(jobIds(JobId.Kind.LLM).next());
             var nestedRoot = Files.createDirectories(project.resolve(words().next()));
-            var inside = nestedRoot.resolve(words().next());
+            var inside = nestedRoot.resolve("outside-" + words().next());
             var enrolment = ConfinementFixture.enrolment(nestedRoot, null,
                     List.of(cache.toString(), project.toString(), inside.toString()), Map.of(), List.of());
 
@@ -379,8 +398,8 @@ class JobConfinementComposerTest {
             assertAll(
                     () -> assertFalse(confinement.writePaths().contains(project),
                             "the entry containing the root is dropped"),
-                    () -> assertTrue(confinement.writePaths().contains(inside),
-                            "the inside-root entry is kept"),
+                    () -> assertFalse(confinement.writePaths().contains(inside),
+                            "the inside-root entry outside the worktree is dropped"),
                     () -> assertTrue(confinement.writePaths().contains(cache),
                             "the outside-root entry is kept"));
         }

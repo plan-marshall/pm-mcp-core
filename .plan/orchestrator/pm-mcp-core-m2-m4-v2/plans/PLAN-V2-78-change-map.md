@@ -86,7 +86,7 @@ None beyond the standing rules named in the First Instruction above.
   - verdict: unverifiable | checked_at: 69595c5c5d90de427e32debd848027cc1c7dc16e | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: design hypothesis about the Expected Surface; no ChangeMap or ChangeSize class at HEAD
 - HYPOTHESIS: Milestone 10 holds; the dependency edges are the four packages of README.adoc:231, not PLAN-V2-83, 96, 77 and 43, and they are stated in the index, not by an orchestrator reading. (re-scoped at 4e0ee0cfb)
   - verdict: contradicted | checked_at: 69595c5c5d90de427e32debd848027cc1c7dc16e | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: text already re-scoped at 4e0ee0cfb and kept; text already rescoped; README.adoc:231-232 (Milestone 10, four edge packages) and change-map.adoc:9 untouched
-- Verify-first clause: before scoping, check that PLAN-96 has landed (the package file and the index row exist), that the packages this one depends on are done or in flight, and list the open pull requests for one that names the package; a refutation loops back to re-scope.
+- Verify-first clause: before scoping, check that PLAN-96 has landed (the package file and the index row exist), that the packages this one relies on are done or in flight, and list the open pull requests for one that names the package; a refutation loops back to re-scope.
   - verdict: unverifiable | checked_at: 69595c5c5d90de427e32debd848027cc1c7dc16e | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: procedural clause; open PRs not readable from git; change-map.adoc and README row still exist, dependency packages still unbuilt
 
 ## Expected Surface
@@ -151,7 +151,7 @@ Written by `pm-mcp-core-m2-m4/cleanup`, measured against `main` at `88ec9c70` (t
 
 - Claim 0: doc/plans/change-map.adoc EXISTS at HEAD (created by 9c9d99c6 #143 on 2026-10-22 19:33, after 4617865; reclassified in 35fba9ed #151) and README row change-map is blocked; doc/plans/own-calls.adoc exists too
 - Claim 3: doc/plans/domain-extensions-and-architecture.adoc (module discovery plus build-file dependency parser) and doc/plans/finalize-pipeline-and-merge.adoc (pre-merge Dependency Delta Check and finalize pipeline) exist at HEAD (cut by #151 35fba9ed); change-map.adoc Left-out bullet now names both and README change-map row depends on them
-- Claim 5: Milestone and item hold: roadmap origin/main line 618 (Milestone 10) names the change-map item with PM-WF-13 and PM-WF-21. The Dependencies edges are stale: README row depends on own-calls, phase-sub-workflows, domain-extensions-and-architecture, finalize-pipeline-and-merge; spec lists PLAN-96, PLAN-V2-77, PLAN-43 only
+- Claim 5: Milestone and item hold: roadmap origin/main line 618 (Milestone 10) names the change-map item with PM-WF-13 and PM-WF-21. The Dependencies edges are stale: README row relies on own-calls, phase-sub-workflows, domain-extensions-and-architecture, finalize-pipeline-and-merge; spec lists PLAN-96, PLAN-V2-77, PLAN-43 only
 
 ### Surface
 
@@ -170,7 +170,7 @@ Written by `pm-mcp-core-m2-m4/cleanup`, measured against `main` at `88ec9c70` (t
 
 ### Open questions for the outline
 
-- Dependency edges are stale: the spec lists PLAN-96, PLAN-V2-77, PLAN-43 but the index row now also depends on domain-extensions-and-architecture and finalize-pipeline-and-merge; the own-calls package is itself blocked on the task envelope submit link and Task Diff Record (no work package)
+- Dependency edges are stale: the spec lists PLAN-96, PLAN-V2-77, PLAN-43 but the index row now also relies on domain-extensions-and-architecture and finalize-pipeline-and-merge; the own-calls package is itself blocked on the task envelope submit link and Task Diff Record (no work package)
 - The completion report is created by operator-reports (PLAN-V2-41) and PLAN-V2-78 Deliverables 4 and 5 add own calls and change map to it, but no dependency edge links the two
 - Merge Danger (roadmap origin/main line 620, Phase Workflows § Merge Danger) reads the change map and no package file or queue spec owns it
 
@@ -187,7 +187,8 @@ Specification changes carried (not yet in the Deliverables above):
 
 ## Dependencies and Sequencing
 
-- Depends on: PLAN-V2-83, PLAN-96, PLAN-V2-77, PLAN-43
+- Depends on: PLAN-V2-83, PLAN-V2-96, PLAN-V2-77, PLAN-V2-43
+- Dependency notes (2026-12-06, handle-open item 6, operator option 1; the previous wording of the bullet above, moved here because the bullet is machine-read): `PLAN-V2-83, PLAN-96, PLAN-V2-77, PLAN-43`. `PLAN-96` and `PLAN-43` are the queue ids `PLAN-V2-96` and `PLAN-V2-43` (archived, shipped, as is `PLAN-V2-83`); `PLAN-V2-77` (own-calls) is parked, so 78 is blocked by it and no longer indeterminate. The real package edges are the four packages of `doc/plans/README.adoc:231`: own-calls (PLAN-V2-77, parked), phase-sub-workflows (PLAN-V2-232, shipped), finalize-pipeline-and-merge (PLAN-V2-207 and 258, shipped) and domain-extensions-and-architecture (PLAN-V2-09, 14, 30, 35, 61, 79 and 80, parked); the outline re-derives them.
 - Dependency notes (the previous wording of the bullet above, moved here because the bullet is machine-read; the index README.adoc:231 names the four work packages own-calls, phase-sub-workflows, domain-extensions-and-architecture and finalize-pipeline-and-merge as the real edges, see claim 5): PLAN-V2-83 (`skills-conformance-foundation`: the dependencies and rule R20); and then: PLAN-96 (`spec-ahead-work-packages`); PLAN-V2-77 (`own-calls`); PLAN-43 (`phase-sub-workflows`)
 - Parked: the module discovery, the build-file dependency parser, the Dependency Delta Check, and the finalize pipeline of Milestone 10 have no work package; the index keeps this package `blocked` on them
 - Blocks: nothing
@@ -293,4 +294,4 @@ Three claims were contradicted by the head; none changes the deliverable (the pl
 
 - Claim 0 corrected: a work package `change-map` exists (package file and a `blocked` index row); the code is still absent.
 - Claim 3 corrected: the waiting-on packages exist as work packages (module discovery in `domain-extensions-and-architecture`, the dependencies step in `finalize-pipeline-and-merge`) and are unbuilt; `Dependency Delta` has no package.
-- Claim 5 corrected: Milestone 10 holds; the real dependency edges are the four packages of `README.adoc:231` (own-calls, phase-sub-workflows, domain-extensions-and-architecture, finalize-pipeline-and-merge), not PLAN-V2-83, 96, 77 and 43. The `Depends on:` bullet still names those ids: PLAN-96 and PLAN-43 have no queue row and PLAN-V2-77 is parked, so the dependency test keeps this spec indeterminate until the bullet is rewritten at the outline.
+- Claim 5 corrected: Milestone 10 holds; the real dependency edges are the four packages of `README.adoc:231` (own-calls, phase-sub-workflows, domain-extensions-and-architecture, finalize-pipeline-and-merge), not PLAN-V2-83, 96, 77 and 43. The dependency bullet still named those ids (the wording at the time): PLAN-96 and PLAN-43 have no queue row and PLAN-V2-77 is parked, so the dependency test keeps this spec indeterminate until the bullet is rewritten at the outline.

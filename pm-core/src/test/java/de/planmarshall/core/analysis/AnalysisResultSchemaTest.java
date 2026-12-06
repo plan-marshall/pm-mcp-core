@@ -18,7 +18,6 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.time.Instant;
 import java.util.List;
-import java.util.Locale;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -35,6 +34,7 @@ import de.planmarshall.core.analysis.AnalysisResult.CountStatus;
 import de.planmarshall.core.analysis.AnalysisResult.Gate;
 import de.planmarshall.core.analysis.AnalysisResult.GateResult;
 import de.planmarshall.core.findings.FindingScope;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * Every line {@link AnalysisResultCodec} writes is valid against the schema {@code AnalysisResult} of Store Schemas
@@ -47,12 +47,19 @@ class AnalysisResultSchemaTest {
 
     // The class-path location of the schema file is a contract.
     private static final String SCHEMA = "de/planmarshall/core/analysis/analysis-result.schema.json";
+    // static: an arbitrary commit sha, only validated against the schema.
     private static final String SHA_1 = "%040x".formatted(Generators.longs().next());
+    // static: an arbitrary pull-request sha, only validated against the schema.
     private static final String SHA_256 = "%064x".formatted(Generators.longs().next());
+    // static: an arbitrary instant, only validated against the schema.
     private static final Instant AT = Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
-    private static final String PROVIDER = "p" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
-    private static final String OTHER_PROVIDER = "p" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+    // static: an arbitrary provider id, only validated against the schema.
+    private static final String PROVIDER = "p" + CoreGenerators.lowerCaseWords(3, 10).next();
+    // static: a second arbitrary provider id, only validated against the schema.
+    private static final String OTHER_PROVIDER = "p" + CoreGenerators.lowerCaseWords(3, 10).next();
+    // static: an arbitrary analysis ref, only validated against the schema.
     private static final String ANALYSIS_REF = Generators.letterStrings(5, 20).next();
+    // static: an arbitrary pull-request number, only validated against the schema.
     private static final int PULL_REQUEST = Generators.integers(1, 10_000).next();
 
     private static Schema schema;
