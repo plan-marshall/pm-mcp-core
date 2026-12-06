@@ -187,7 +187,8 @@ Specification changes carried (not yet in the Deliverables above):
 
 ## Dependencies and Sequencing
 
-- Depends on: PLAN-V2-83, PLAN-96, PLAN-V2-77, PLAN-43
+- Depends on: PLAN-V2-83, PLAN-V2-96, PLAN-V2-77, PLAN-V2-43
+- Dependency notes (2026-12-06, handle-open item 6, operator option 1; the previous wording of the bullet above, moved here because the bullet is machine-read): `PLAN-V2-83, PLAN-96, PLAN-V2-77, PLAN-43`. `PLAN-96` and `PLAN-43` are the queue ids `PLAN-V2-96` and `PLAN-V2-43` (archived, shipped, as is `PLAN-V2-83`); `PLAN-V2-77` (own-calls) is parked, so 78 is blocked by it and no longer indeterminate. The real package edges are the four packages of `doc/plans/README.adoc:231`: own-calls (PLAN-V2-77, parked), phase-sub-workflows (PLAN-V2-232, shipped), finalize-pipeline-and-merge (PLAN-V2-207 and 258, shipped) and domain-extensions-and-architecture (PLAN-V2-09, 14, 30, 35, 61, 79 and 80, parked); the outline re-derives them.
 - Dependency notes (the previous wording of the bullet above, moved here because the bullet is machine-read; the index README.adoc:231 names the four work packages own-calls, phase-sub-workflows, domain-extensions-and-architecture and finalize-pipeline-and-merge as the real edges, see claim 5): PLAN-V2-83 (`skills-conformance-foundation`: the dependencies and rule R20); and then: PLAN-96 (`spec-ahead-work-packages`); PLAN-V2-77 (`own-calls`); PLAN-43 (`phase-sub-workflows`)
 - Parked: the module discovery, the build-file dependency parser, the Dependency Delta Check, and the finalize pipeline of Milestone 10 have no work package; the index keeps this package `blocked` on them
 - Blocks: nothing

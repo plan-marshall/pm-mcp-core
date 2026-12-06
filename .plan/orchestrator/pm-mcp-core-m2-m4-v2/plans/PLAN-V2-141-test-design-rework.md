@@ -49,10 +49,13 @@ Five deliverables, one commit each, in this order; the cut line, if the outline 
    - Skills: pm-dev-java:java-core, pm-dev-java:java-lombok, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
    - Persona: implementer
 5. **The result (R05, R06).** The final measurement as in ADR 024 (three idle runs of `verify -Ppre-commit` and one `verify -Pcoverage`, the host load per run, the module times), the coverage per module against the baseline of ADR 024 (no module below its figure), the test counts before and after with every difference explained (PLAN-V2-140's runs 4 and 6 differ by 39 tests that nobody explained), the retention table complete, the ADR (amended or new) and the guides.
+6. The closeout of the PLAN-V2-261 landing: three tests that cannot fail, and the sentences stronger than the check (tests, Javadoc and one specification line; no behaviour change)
+   - Skills: pm-dev-java:java-core, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
+   - Persona: implementer
 
 **Done when:** Deliverables 1 to 5; the retention table lists every removed, merged or moved test with its break-the-code evidence and is not "none" unless the reading closed every finding without a deletion (then the ADR says so with the evidence); no module is below its coverage baseline (`verify -Pcoverage` per module, the figures in the pull request body); the test count before and after is explained row by row; `verify -Ppre-commit` is not slower than the final measurement of ADR 024 (about 235 s) by more than the run-to-run variance; the guide lines that name a moved fixture are changed. **Sonar:** the SonarCloud search of the pull request (`pullRequest=<N>&resolved=false`) lists no open issue other than one dismissed with its reason, and its quality gate is green, before the pull request is reported ready.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-lombok, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
-   - Persona: implementer
+   - Persona: implementer; Re-read first at the head of main (the analysis read c189c2c30, #754, landings/PLAN-V2-261.md; the points below are the landing's findings and were not re-read by the orchestrator; drop what a merge since then settled and name the commit). (a) SessionLogTest.manyBlankLinesAreSkipped (SessionLogTest.java:80) fails on a scratch mutation that stops skipping blank lines (it gives the same result on the old code today); ProfileWorkerEligibilityTest.aShippedProfileWithEnvAndNotRunSettingsIsEligible (ProfileWorkerEligibilityTest.java:478) is changed so it can fail on a change to envDeclared: a profile that is NOT shipped reaches the envDeclared branch (ProfileWorkerEligibility.java:226 returns eligible first for a shipped profile), with its matched control; HarnessListingsTest.java:123 fails on a scratch mutation of the code it is meant to guard (it passes on the old code today). Each cell has a failing run or a scratch-mutation log id. (b) The class Javadoc of PngSanitiser (:24, :43) and SvgSanitiser (:32) says what the check does and no more (ADR 012 calls the old sentence stronger than the check); the IsolationEvaluation Javadoc at :66 (no caller chooses the count) says that the guard of PM-WATCH-CLIENT-19 is off by omission; doc/specification/harness-profiles/01-profile-schema.adoc:301 is amended beside the D1 acceptance of PLAN-V2-261. No production behaviour changes. The minors of the landing (requireDecodable at SvgSanitiser.java:155 blind to an ASCII start naming another encoding; a transient UncheckedIOException on the icon index read quarantines it and recover() deletes every icon, IconStore.java:288; the sweep deleting a regular .svg or .png, IconStore.java:331) stay in the landing record under R22 and are not this deliverable's.
 
 ## Standing Constraints
 
@@ -103,6 +106,13 @@ Not surface (R19): `doc/plans/README.adoc`, `doc/adr/README.adoc`, `doc/Traceabi
 - OBSERVED (added 2026-11-23 for carried item 98, PLAN-V2-175 landing, at `origin/main` `7259b039`): `doc/adr/README.adoc` (line 34; it is also edited for the new ADR row, so the "Not surface" line above does not apply to it) and `doc/adr/007-specifications-of-the-engine-in-this-repository.adoc` (the Status sentence, line 6).
 
 - OBSERVED (understated, added by the cleanup re-ground of 2026-11-25 at `origin/main` `3ba79c4f`; each path checked to exist): `pm-core/src/test/java/de/planmarshall/core/testing/HandWrittenDoubleScanTest.java`, `pm-runtime/src/test/java/de/planmarshall/runtime/testing/HandWrittenDoubleScanTest.java`, `pm-workflow/src/test/java/de/planmarshall/workflow/testing/HandWrittenDoubleScanTest.java`, `pm-core/src/test/java/de/planmarshall/core/guard/NullMarkedPackagesTest.java`, `doc/adr/024-verify-duration-measured-and-cut.adoc`, `doc/adr/026-the-kept-hand-written-test-doubles-are-a-closed-list.adoc`
+- OBSERVED: `pm-core/src/test/java/de/planmarshall/core/profile/SessionLogTest.java`
+- OBSERVED: `pm-runtime/src/test/java/de/planmarshall/runtime/worker/ProfileWorkerEligibilityTest.java`
+- OBSERVED: `pm-runtime/src/test/java/de/planmarshall/runtime/launch/HarnessListingsTest.java`
+- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/icon/PngSanitiser.java`
+- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/icon/SvgSanitiser.java`
+- OBSERVED: `pm-core/src/main/java/de/planmarshall/core/profile/stage/IsolationEvaluation.java`
+- OBSERVED: `doc/specification/harness-profiles/01-profile-schema.adoc`
 
 ## Dependencies and Sequencing
 
