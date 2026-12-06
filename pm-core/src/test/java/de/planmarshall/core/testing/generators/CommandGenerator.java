@@ -13,7 +13,6 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.TypedGenerator;
 import java.time.Instant;
 import java.util.HexFormat;
-import java.util.Locale;
 
 import de.planmarshall.core.id.CommandId;
 import de.planmarshall.core.id.CorrelationId;
@@ -43,7 +42,8 @@ public final class CommandGenerator implements TypedGenerator<Command> {
         return Command.builder()
                 .commandId(new CommandId("cmd-" + hexDigits()))
                 .correlationId(new CorrelationId("cor-" + hexDigits()))
-                .primitiveId(identifier() + "." + identifier())
+                .primitiveId(CoreGenerators.lowerCaseWords(1, 12).next() + "."
+                        + CoreGenerators.lowerCaseWords(1, 12).next())
                 .input(new Input(Generators.nonBlankStrings().next()))
                 .provenance(new Provenance(Generators.enumValues(Trigger.class).next(),
                         Generators.nonBlankStrings().next()))
@@ -58,9 +58,5 @@ public final class CommandGenerator implements TypedGenerator<Command> {
 
     private static String hexDigits() {
         return HexFormat.of().toHexDigits(Generators.longs().next());
-    }
-
-    private static String identifier() {
-        return Generators.letterStrings(1, 12).next().toLowerCase(Locale.ROOT);
     }
 }

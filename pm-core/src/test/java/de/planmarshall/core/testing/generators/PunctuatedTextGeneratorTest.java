@@ -41,12 +41,24 @@ class PunctuatedTextGeneratorTest {
     }
 
     @Test
-    @DisplayName("Should report the generated type and accept a shorter bound")
+    @DisplayName("Should report the generated type and honour a shorter bound")
     void shouldReportTypeAndAcceptShorterBound() {
-        assertAll("the generator contract",
+        var text = new PunctuatedTextGenerator(5, 40).next();
+
+        assertAll("the shorter bound",
                 () -> assertEquals(String.class, generator.getType(), "The generator names the text type"),
-                () -> assertInstanceOf(String.class, new PunctuatedTextGenerator(5, 40).next(),
-                        "A shorter bound still yields text"));
+                () -> assertTrue(text.length() <= 40, "A shorter bound caps the text length"),
+                () -> assertTrue(text.contains("\""), "A shorter bound still carries the punctuation"));
+    }
+
+    @Test
+    @DisplayName("Should accept the shortest maximum that leaves room for the punctuation")
+    void shouldAcceptTheShortestMaximum() {
+        var text = new PunctuatedTextGenerator(1, 9).next();
+
+        assertAll("the shortest maximum",
+                () -> assertEquals(9, text.length(), "The shortest maximum yields the punctuation alone"),
+                () -> assertTrue(text.contains("\\"), "The shortest maximum still carries punctuation"));
     }
 
     @Test
@@ -57,9 +69,14 @@ class PunctuatedTextGeneratorTest {
     }
 
     @Test
-    @DisplayName("Should refuse bounds too small for the punctuation")
-    void shouldRefuseBoundsTooSmallForThePunctuation() {
-        assertThrows(IllegalArgumentException.class, () -> new PunctuatedTextGenerator(1, 5),
-                "The bounds must leave room for the punctuation");
+    @DisplayName("Should refuse each arm of the bounds check")
+    void shouldRefuseEachArmOfTheBoundsCheck() {
+        assertAll("the refused bounds",
+                () -> assertThrows(IllegalArgumentException.class, () -> new PunctuatedTextGenerator(0, 40),
+                        "A minimum below one is refused"),
+                () -> assertThrows(IllegalArgumentException.class, () -> new PunctuatedTextGenerator(20, 19),
+                        "A maximum below the minimum is refused"),
+                () -> assertThrows(IllegalArgumentException.class, () -> new PunctuatedTextGenerator(1, 8),
+                        "A maximum below the punctuation length is refused"));
     }
 }
