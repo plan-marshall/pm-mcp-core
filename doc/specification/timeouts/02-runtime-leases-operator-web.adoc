@@ -76,7 +76,7 @@ since the last transition or task progress of a non-terminal scope that is neith
 |[[heartbeat-threshold]]Heartbeat threshold
 |
 include::../../../pm-runtime/src/main/resources/de/planmarshall/runtime/start/self-watch.properties[tag=heartbeat-threshold]
-since the last stamp of a heartbeat, the drive loop's and the periodic sweep's each judged by its own stamps; the periodic sweep stamps on every tick of its schedule, a tick being half the threshold.
+since the last stamp of a heartbeat, the drive loop's and the periodic sweep's each judged by its own stamps; the periodic sweep stamps on every tick of its schedule, a tick being half the threshold, and refreshes the heartbeat between the projects and the steps of a run so that a run longer than the threshold is not reported late.
 |fixed (a value of the module's properties resource)
 |—
 |the runtime's self-watch
@@ -104,7 +104,7 @@ of divergence over one observation interval between the monotonic clock that cou
 |[[periodic-sweep-interval]]Periodic runtime sweep interval
 |
 include::../../../pm-runtime/src/main/resources/de/planmarshall/runtime/start/self-watch.properties[tag=sweep-multiple]
-times the heartbeat threshold (<<heartbeat-threshold>>) between two runs of the runtime's periodic sweep over all enrolled projects.
+times the heartbeat threshold (<<heartbeat-threshold>>) between two runs of the runtime's periodic sweep over all enrolled projects. The run is due at the first tick at least one period after the previous run's tick, so the start-to-start period is the period plus up to one tick (3600 to 3630 s at the sweep multiple of 60).
 |fixed (a value of the module's properties resource; the period is derived from the heartbeat threshold)
 |—
 |the removal of technical residue, the measurement of the machine store's disk use, and the cleanup's check (its first pass after the start and the first of each new UTC day)

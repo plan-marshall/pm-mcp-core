@@ -48,7 +48,9 @@ _Requirements:_ link:{req}/01-architecture.adoc#PM-ARCH-7[PM-ARCH-7]
 `PeriodicSweep`:: Ticks at `RuntimeSelfWatch.TICK`, half the heartbeat threshold, and runs every step for every enrolled
 project whose recovery has finished once `RuntimeSelfWatch.SWEEP_PERIOD` — the heartbeat threshold times the sweep
 multiple — has passed since the last run, handing each step the instant of the run, which its records carry. Every tick
-stamps the sweep's heartbeat, and the first run is one period after the start. A
+stamps the sweep's heartbeat, and the first run is one period after the start. The run is due at the first tick at
+least one period after the previous run's tick, so the start-to-start period is the period plus up to one tick — 3600
+to 3630 s at the sweep multiple of 60. A
 failed step is logged at WARN as `PM_RUNTIME-115` (`PERIODIC_SWEEP_STEP_FAILED`) and stops neither the other steps nor
 the other projects.
 `RuntimeSelfWatch`:: The registry of the two heartbeats and their watchdog: `heartbeat(name)` hands out the stamping
@@ -590,6 +592,11 @@ The four-argument constructor of `PeriodicSweep` stays for a caller without a re
 it stamps no heartbeat because it has none. `selfWatch.start()` is the assembly's call: the sweep never starts the
 registry, so a drain that stops the sweep leaves the watchdog to the assembly's `stop()`.
 
+Two wiring rules bind the assembly's follow-up (`owner-register` E34): register `DRIVE_LOOP` at the drive loop's first
+pass and not at construction, because a registered, never-stamped heartbeat is judged from its registration and would
+be dumped at once; and call `PeriodicSweep.stop()` and then `RuntimeSelfWatch.stop()` before the drain shuts the
+executor down, because a registered heartbeat that is left goes late one threshold later.
+
 === The Self-Watch
 
 The runtime's self-watch (link:{spec}/runtime-lifecycle/01-startup-recovery-drain.adoc#runtime-self-watch[Runtime
@@ -603,7 +610,9 @@ pass; the package never runs the drive loop itself, so the stamp is a seam and i
 read through `LimitProperties` when `RuntimeSelfWatch` initializes; a tick is half the threshold, a compiled fraction and
 not a second value. `SWEEP_PERIOD` is the product of the two, and the periodic sweep's period is that value.
 * *The watchdog.* `start()` runs one daemon thread of its own, named `pm-runtime-self-watch` and never the sweep's
-executor, so a hung sweep cannot silence it: the thread waits one tick and checks every heartbeat. `stop()` clears the
+executor, so a hung sweep cannot silence it
+(link:../adr/runtime-start/021-the-watchdog-runs-on-a-thread-of-its-own.adoc[ADR 021]): the thread waits one tick and
+checks every heartbeat. `stop()` clears the
 running flag, interrupts the thread and joins it with a bound of five seconds; a normal stop ends the thread at once,
 while a join whose bound expires leaves the thread to finish its check and exit, so a report already in progress can
 still be written after `stop()` returns. The thread ends the watch only while it is still the registered watchdog, so it
@@ -628,7 +637,9 @@ nor makes a heartbeat late. A heartbeat that was never stamped is judged from it
 
 Each heartbeat keeps the newest 64 awake gaps between its stamps, in milliseconds, on a `RingBuffer` of
 `de.cuioss.tools.concurrent` (link:../adr/runtime-start/023-the-gap-statistics-are-a-ringbuffer.adoc[ADR 023]);
-`snapshot()` exposes them beside the age. A scheduled sweep run stamps at the tick alone and never at a project boundary
+`snapshot()` exposes them beside the age. A scheduled sweep run refreshes the heartbeat between its projects and steps,
+without recording a stamp, so a run longer than the threshold is not judged late while the gap statistics stay the tick
+cadence; a project blocked on its workspace lock stops the refresh and is dumped
 (link:../adr/runtime-start/020-the-sweep-period-is-derived-with-a-tick-between-runs.adoc[ADR 020]).
 
 The per-project recovery, unlike the sweep, has steps that are named seams: `RecoveryStep.notImplemented`
