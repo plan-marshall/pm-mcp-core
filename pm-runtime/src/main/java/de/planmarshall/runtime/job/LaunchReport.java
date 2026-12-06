@@ -21,6 +21,7 @@ import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.store.JobRecord.Confinement;
 import de.planmarshall.core.store.JobRecord.GitMetadata;
+import de.planmarshall.core.store.JobRecord.Seccomp;
 import de.planmarshall.core.store.StrictJson;
 
 /**
@@ -28,6 +29,10 @@ import de.planmarshall.core.store.StrictJson;
  * {@code stderr} right before {@code execve}, so it is the first line of the job log. It names the job PID, which is
  * its process-group id, the process start instant, the confinement applied and the Landlock ABI of the ruleset; a
  * worker's report also names whether the git metadata of its project is unwritable for it.
+ * <p>
+ * The report of the launcher may also carry its marker {@code pm_exec: launched}, the egress the launcher states, the
+ * system call filter {@code seccomp} and {@code no_new_privs}. The marker, the egress and {@code no_new_privs} are
+ * accepted and not stored, so the runtime reads the launcher's real output; {@code seccomp} is recorded for the job.
  * <p>
  * Exactly the first line of the log is the report: {@link #read(String)} takes it, and the job's own output is
  * everything after it, byte for byte. A first line of the job's own output that looks like a report stays in the
@@ -44,23 +49,40 @@ import de.planmarshall.core.store.StrictJson;
  * @param landlockAbi      the Landlock ABI version of the applied ruleset; {@code null} when none was applied
  * @param gitMetadata      whether the git metadata of the project is unwritable for the job; {@code null} when the
  *                         launcher's report names no such member
+ * @param seccomp          whether the launcher's system call filter is applied; {@code null} when the report names no
+ *                         such member
  * @since 0.1
  */
 @Builder
 public record LaunchReport(long pid, Instant processStartedAt, Confinement confinement,
-@Nullable Integer landlockAbi, @Nullable GitMetadata gitMetadata) {
+@Nullable Integer landlockAbi, @Nullable GitMetadata gitMetadata, @Nullable Seccomp seccomp) {
 
     /** The exit codes of the launcher itself: usage, confinement not applied, {@code execve} failed. */
     public static final Set<Integer> LAUNCHER_FAILURE_EXITS = Set.of(64, 126, 127);
 
-    /** The lowest Landlock ABI a ruleset is recorded with; ABI 1 is the confinement {@code partial(abi=1)}. */
-    private static final int MIN_LANDLOCK_ABI = 2;
+    /** The lowest Landlock ABI a ruleset is recorded with; an ABI-2-only ruleset is {@code partial(abi=2)}. */
+    static final int MIN_LANDLOCK_ABI = 2;
+
+    /** The lowest Landlock ABI a report may call {@code confined}; below it the level is {@code partial(abi=2)}. */
+    static final int MIN_CONFINED_ABI = 3;
+
+    /** The ABI a {@code partial(abi=2)} report names. */
+    static final int PARTIAL_ABI = 2;
+
+    /** The egress values the launcher may state; accepted and not stored, the record's value has its own rule. */
+    static final Set<String> EGRESS_VALUES = Set.of("enforced", "unenforced", "open");
 
     private static final String PID_MEMBER = "pid";
     private static final String PROCESS_STARTED_AT = "process_started_at";
     private static final String CONFINEMENT_MEMBER = "confinement";
     private static final String LANDLOCK_ABI = "landlock_abi";
     private static final String GIT_METADATA = "git_metadata";
+    private static final String PM_EXEC = "pm_exec";
+    private static final String NO_NEW_PRIVS = "no_new_privs";
+    private static final String SECCOMP_MEMBER = "seccomp";
+    private static final String EGRESS = "egress";
+    private static final String LAUNCHED = "launched";
+    private static final String UNDECLARED_VALUE = "'%s' has the undeclared value '%s'";
 
     /**
      * @throws NullPointerException     if the start instant or the confinement is {@code null}
@@ -72,6 +94,13 @@ public record LaunchReport(long pid, Instant processStartedAt, Confinement confi
         }
         Objects.requireNonNull(processStartedAt, "processStartedAt");
         Objects.requireNonNull(confinement, CONFINEMENT_MEMBER);
+        if (confinement == Confinement.CONFINED && (landlockAbi == null || landlockAbi < MIN_CONFINED_ABI)) {
+            throw new IllegalArgumentException(
+                    "a confined report needs a Landlock ABI of at least " + MIN_CONFINED_ABI + ": " + landlockAbi);
+        }
+        if (confinement == Confinement.PARTIAL_ABI_2 && (landlockAbi == null || landlockAbi != PARTIAL_ABI)) {
+            throw new IllegalArgumentException("a partial(abi=2) report needs the ABI " + PARTIAL_ABI + ": " + landlockAbi);
+        }
     }
 
     /**
@@ -155,6 +184,7 @@ public record LaunchReport(long pid, Instant processStartedAt, Confinement confi
         @Nullable Confinement confinement = null;
         @Nullable Integer landlockAbi = null;
         @Nullable GitMetadata gitMetadata = null;
+        @Nullable Seccomp seccomp = null;
         var seen = new HashSet<String>();
         try (var parser = StrictJson.factory().createParser(line)) {
             parser.nextToken();
@@ -168,6 +198,10 @@ public record LaunchReport(long pid, Instant processStartedAt, Confinement confi
                     case LANDLOCK_ABI -> landlockAbi = parser.currentToken() == JsonToken.VALUE_NULL ? null
                             : abi(StrictJson.integer(parser, field));
                     case GIT_METADATA -> gitMetadata = gitMetadata(StrictJson.string(parser, field));
+                    case SECCOMP_MEMBER -> seccomp = seccomp(StrictJson.string(parser, field));
+                    case EGRESS -> egress(StrictJson.string(parser, field));
+                    case PM_EXEC -> launched(StrictJson.string(parser, field));
+                    case NO_NEW_PRIVS -> StrictJson.bool(parser, field);
                     default -> throw StrictJson.undeclared(field);
                 }
             }
@@ -177,7 +211,7 @@ public record LaunchReport(long pid, Instant processStartedAt, Confinement confi
         }
         StrictJson.requireFields(seen, "launch report", PID_MEMBER, PROCESS_STARTED_AT, CONFINEMENT_MEMBER,
                 LANDLOCK_ABI);
-        return new LaunchReport(pid, startedAt, confinement, landlockAbi, gitMetadata);
+        return new LaunchReport(pid, startedAt, confinement, landlockAbi, gitMetadata, seccomp);
     }
 
     private static Instant instant(String text) {
@@ -197,12 +231,32 @@ public record LaunchReport(long pid, Instant processStartedAt, Confinement confi
     }
 
     private static Confinement confinement(String wireName) {
-        return Confinement.fromWireName(wireName).orElseThrow(() -> StrictJson.unreadable(
-                "'%s' has the undeclared value '%s'".formatted(CONFINEMENT_MEMBER, wireName)));
+        return Confinement.fromWireName(wireName)
+                .orElseThrow(() -> undeclaredValue(CONFINEMENT_MEMBER, wireName));
     }
 
     private static GitMetadata gitMetadata(String wireName) {
-        return GitMetadata.fromWireName(wireName).orElseThrow(() -> StrictJson.unreadable(
-                "'%s' has the undeclared value '%s'".formatted(GIT_METADATA, wireName)));
+        return GitMetadata.fromWireName(wireName).orElseThrow(() -> undeclaredValue(GIT_METADATA, wireName));
+    }
+
+    private static Seccomp seccomp(String wireName) {
+        return Seccomp.fromWireName(wireName).orElseThrow(() -> undeclaredValue(SECCOMP_MEMBER, wireName));
+    }
+
+    private static void launched(String marker) {
+        if (!LAUNCHED.equals(marker)) {
+            throw undeclaredValue(PM_EXEC, marker);
+        }
+    }
+
+    private static StrictJson.Malformed undeclaredValue(String field, String value) {
+        return StrictJson.unreadable(UNDECLARED_VALUE.formatted(field, value));
+    }
+
+    /** The report may state the job's egress; it is accepted and not stored, the record's value has its own rule. */
+    private static void egress(String wireName) {
+        if (!EGRESS_VALUES.contains(wireName)) {
+            throw undeclaredValue(EGRESS, wireName);
+        }
     }
 }

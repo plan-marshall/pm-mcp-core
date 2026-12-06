@@ -41,7 +41,8 @@ import de.planmarshall.runtime.log.RuntimeLogMessages;
  * CLI; a probe composes its own set ({@link #forProbe}): the system temporary directory, the device nodes, the checkout
  * root of a script with its caches and, for a harness probe, its data directory and the profile's writable paths. A worker's write set follows its role class: a {@code writer} writes its plan worktree
  * and the project's {@value #PROJECT_TEMP} (only the latter without a plan worktree) and every {@code write_paths}
- * entry that does not contain the project root, a {@code read_only}, chat or {@code zero_tool} worker writes no path of the project and keeps only the
+ * entry that does not contain the project root — an entry inside the project root only where it lies inside that
+ * worktree or {@value #PROJECT_TEMP}, so an entry elsewhere in the checkout never widens a writer —, a {@code read_only}, chat or {@code zero_tool} worker writes no path of the project and keeps only the
  * {@code write_paths} entries that lie outside the project root and do not contain it (both directions by the
  * normalized and the real paths, so a link cannot smuggle the root in); every worker adds the system
  * temporary directory unless it equals or contains the project root (a project below {@code /tmp}, for example), the
@@ -173,7 +174,9 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
      * {@code ~/.plan-marshall/} for every kind. A job of every kind but a worker writes the project root and every
      * {@code write_paths} entry; a probe composes its own set ({@link #forProbe}) and is refused here. A worker's project writes follow its role class: a {@code writer} writes its plan worktree and
      * {@code <root>/}{@value #PROJECT_TEMP}, or only the latter without a plan worktree, and every
-     * {@code write_paths} entry that does not contain the project root; a {@code read_only} or {@code zero_tool} worker
+     * {@code write_paths} entry that does not contain the project root — an entry inside the project root only where
+     * it lies inside that worktree or {@value #PROJECT_TEMP}, so an entry elsewhere in the checkout never widens a
+     * writer —; a {@code read_only} or {@code zero_tool} worker
      * writes no path of the project and keeps only the {@code write_paths} entries outside the project root. Every kind
      * writes the system temporary directory, except a worker when that directory equals or contains the project root.
      *
@@ -239,7 +242,8 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
         }
         var write = new ArrayList<Path>();
         if (jobId.kind() == JobId.Kind.LLM) {
-            write.addAll(workerProjectWrites(projectRoot, writePaths, roleClass, planWorktree));
+            write.addAll(workerProjectWrites(projectRoot, writePaths, roleClass, planWorktree, workerReadSet.home(),
+                    jobId));
             // a system temporary directory that equals or contains the project root would make the whole project
             // writable for the worker, so the role-scoped write set leaves it out
             if (!projectUnderSystemTemp(projectRoot, systemTemp)) {
@@ -279,8 +283,9 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
                 write.add(jobPrivate.resolve(DATA));
                 read.add(jobPrivate);
                 // the project root with its worktrees is what the worker works on, readable for every role class
-                // while the write set stays role-scoped
-                read.add(projectRoot);
+                // while the write set stays role-scoped; a root that is the home or contains a credential location is
+                // no grant of a worker's read set (enrolment does not refuse it, so the grant is guarded here)
+                addProjectRootRead(read, projectRoot, workerReadSet.home(), jobId);
                 sockets.add(base.resolve(RUNTIME_SOCKET));
                 read.addAll(workerReadPaths(jobId, workerReadSet));
                 readOnly.addAll(gitMetadataInside(projectRoot, write));
@@ -289,6 +294,18 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
         }
         var denied = listed ? List.<Path>of() : denied(enrolment);
         return new JobConfinement(write, read, readOnly, denied, listed, sockets);
+    }
+
+    /**
+     * Adds the project root to a worker's read set unless it is the home or equals, contains or lies inside a
+     * credential location; a refused root is named in the refusal record.
+     */
+    private void addProjectRootRead(List<Path> read, Path projectRoot, Path home, JobId jobId) {
+        if (CredentialLocations.refuses(projectRoot, home)) {
+            LOGGER.warn(RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED, jobId, List.of(projectRoot));
+        } else {
+            read.add(projectRoot);
+        }
     }
 
     /**
@@ -364,7 +381,7 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
     private void addAgentSockets(List<Path> sockets, ProjectEnrolment enrolment) {
         var environment = enrolment.buildEnvironment();
         var sshAuthSock = optionalAbsolute(environment.get("SSH_AUTH_SOCK"));
-        if (sshAuthSock.isPresent() && !touchesSessionBus(sshAuthSock.get())) {
+        if (sshAuthSock.isPresent() && !refusesSocket(sshAuthSock.get())) {
             sockets.add(sshAuthSock.get());
         }
         if (namesGpgAgent(environment)) {
@@ -385,7 +402,9 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
     /**
      * The project paths a worker writes, which follow its role class: a {@code writer} writes its plan worktree and the
      * project's {@value #PROJECT_TEMP}, or only the latter without a plan worktree, and every {@code write_paths} entry
-     * that does not contain the project root; a {@code read_only} or {@code zero_tool} worker writes no path of the project and keeps only the
+     * that does not contain the project root — an entry inside the project root only where it lies inside that worktree
+     * or {@value #PROJECT_TEMP}, so an entry elsewhere in the checkout never widens a writer; a {@code read_only} or
+     * {@code zero_tool} worker writes no path of the project and keeps only the
      * {@code write_paths} entries that neither lie inside the project root nor contain it: an entry that contains the
      * root would make the whole project writable. Both directions are decided by the normalized paths and by the real
      * paths, so an entry that reaches the root through a symbolic link is dropped as well.
@@ -396,16 +415,20 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
      * @param planWorktree the plan worktree the worker runs in; {@code null} when it runs elsewhere. A writer's plan
      *                     worktree below the project root is taken as given: the composer cannot tell it from another
      *                     directory of the checkout, so the start is trusted for the path
+     * @param home         the home directory the credential locations are relative to
+     * @param jobId        the id of the job, named by the refusal record
      * @throws IllegalArgumentException if the role class is absent, or a writer's plan worktree is the project root or
      *                                  lies outside it
      */
     private static List<Path> workerProjectWrites(Path projectRoot, List<Path> writePaths,
-            @Nullable RoleClass roleClass, @Nullable Path planWorktree) {
+            @Nullable RoleClass roleClass, @Nullable Path planWorktree, Path home, JobId jobId) {
         if (roleClass == null) {
             throw new IllegalArgumentException("A worker job needs the role class of its worker");
         }
         var write = new ArrayList<Path>();
         if (roleClass == RoleClass.WRITER) {
+            var allowedInside = new ArrayList<Path>();
+            var temp = projectRoot.resolve(PROJECT_TEMP);
             if (planWorktree != null) {
                 var worktree = planWorktree.toAbsolutePath().normalize();
                 if (worktree.equals(projectRoot) || !worktree.startsWith(projectRoot)) {
@@ -414,15 +437,33 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
                                     + planWorktree);
                 }
                 write.add(worktree);
+                allowedInside.add(worktree);
             }
-            write.add(projectRoot.resolve(PROJECT_TEMP));
-            writePaths.stream().filter(path -> !contains(path, projectRoot)).forEach(write::add);
+            write.add(temp);
+            allowedInside.add(temp);
+            writePaths.stream()
+                    .filter(path -> !contains(path, projectRoot))
+                    .filter(path -> !contains(projectRoot, path)
+                            || allowedInside.stream().anyMatch(root -> contains(root, path)))
+                    .forEach(write::add);
         } else {
             writePaths.stream()
                     .filter(path -> !contains(projectRoot, path) && !contains(path, projectRoot))
                     .forEach(write::add);
         }
-        return write;
+        return write.stream().filter(path -> keepWorkerWrite(path, home, jobId)).toList();
+    }
+
+    /**
+     * A worker's write set leaves out every entry that equals, contains or lies inside a credential location, after
+     * the link resolution, and names it in the refusal record (PM_RUNTIME-158).
+     */
+    private static boolean keepWorkerWrite(Path path, Path home, JobId jobId) {
+        if (CredentialLocations.refuses(path, home)) {
+            LOGGER.warn(RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED, jobId, List.of(path));
+            return false;
+        }
+        return true;
     }
 
     /**
@@ -690,7 +731,7 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
         }
     }
 
-    private static Optional<Path> unixDockerHost(SortedMap<String, String> environment) {
+    private Optional<Path> unixDockerHost(SortedMap<String, String> environment) {
         var value = environment.get("DOCKER_HOST");
         if (value == null || !value.startsWith("unix:")) {
             return Optional.empty();
@@ -699,7 +740,24 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
         if (path.startsWith("//")) {
             path = path.substring(2);
         }
-        return path.isEmpty() ? Optional.empty() : JobConfinementComposer.optionalAbsolute(path);
+        return path.isEmpty() ? Optional.empty()
+                : JobConfinementComposer.optionalAbsolute(path).filter(candidate -> !refusesSocket(candidate));
+    }
+
+    /**
+     * @param socket a captured socket value
+     * @return whether the value is no socket of the agent the login names: a directory (which grants every socket
+     *         below it), the session bus, or the container engine's socket
+     */
+    private boolean refusesSocket(Path socket) {
+        return Files.isDirectory(socket) || touchesSessionBus(socket) || isEngineSocket(socket);
+    }
+
+    private static boolean isEngineSocket(Path socket) {
+        var normalized = socket.toAbsolutePath().normalize();
+        var resolved = resolvedThroughExistingAncestor(normalized);
+        return CONTAINER_SOCKETS.stream().map(candidate -> Path.of(candidate).toAbsolutePath().normalize())
+                .anyMatch(engine -> normalized.startsWith(engine) || resolved.startsWith(engine));
     }
 
     private List<Path> cliConfigDirectories(SortedMap<String, String> environment) {

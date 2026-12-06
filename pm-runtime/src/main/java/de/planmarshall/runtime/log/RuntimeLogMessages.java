@@ -1271,8 +1271,9 @@ public final class RuntimeLogMessages {
         /**
          * Logged when the git metadata of a project is not fully composable: a symlinked path was refused or a worktree
          * record was skipped, so the read-only set a worker receives is smaller than the metadata it must not write.
-         * The record names the counts, never the paths; the launch continues with the paths that were read, and the
-         * git-metadata digest and guard cover what the read-only set does not.
+         * The record names the project root and the counts, never the paths of the refused and the skipped records; the
+         * launch continues with the paths that were read, and the git-metadata digest and guard cover what the read-only
+         * set does not.
          * <p>
          * The component is {@code JobConfinementComposer} of the job package.
          */
@@ -1310,16 +1311,16 @@ public final class RuntimeLogMessages {
         /**
          * Logged when a heartbeat of the runtime's self-watch is older than the heartbeat threshold and its episode has
          * not been dumped yet: one thread dump of the runtime per late episode, naming the heartbeat, the age of its
-         * last stamp, the thread that stamped last, the gap percentiles and the stack of every thread. Nothing is
-         * stopped or restarted.
+         * last stamp, the thread that stamped last, the gap percentiles and the stack of every platform thread. Nothing
+         * is stopped or restarted.
          * <p>
          * The component is {@code RuntimeSelfWatch} of the runtime start package.
          */
         public static final LogRecord SELF_WATCH_HEARTBEAT_LATE = LogRecordModel.builder()
                 .prefix(PREFIX)
                 .identifier(156)
-                .template("The heartbeat '%s' is late by %s ms: last stamped by thread '%s'; gaps p50 %s ms, p95 %s ms, "
-                        + "p99 %s ms over %s stamp(s); thread dump:%s")
+                .template("The heartbeat '%s' is late: it was last stamped %s ms ago by thread '%s'; gaps p50 %s ms, "
+                        + "p95 %s ms, p99 %s ms over %s gap(s); thread dump:%s")
                 .build();
 
         /**
@@ -1336,17 +1337,18 @@ public final class RuntimeLogMessages {
                 .build();
 
         /**
-         * Logged when the listed read set of a worker leaves out an entry: the entry is the home, a credential location
-         * or a path that overlaps the runtime base directory, and the worker runs without it. The log names the job and
-         * the refused paths; the worker's activity entry that names it is owed with the activity journal's producer.
+         * Logged when a worker's read or write set leaves out an entry: the entry is the home, a credential location, a
+         * path that overlaps the runtime base directory or another refused grant, and the worker runs without it. The
+         * log names the job and the refused paths; the worker's activity entry that names it is owed with the activity
+         * journal's producer.
          * <p>
-         * The component is {@code JobConfinementComposer} of the job package, composing the read set of
+         * The component is {@code JobConfinementComposer} of the job package, composing the read and write sets of
          * {@code WorkerReadSet}.
          */
         public static final LogRecord WORKER_READ_SET_ENTRY_REFUSED = LogRecordModel.builder()
                 .prefix(PREFIX)
                 .identifier(158)
-                .template("The read set of job '%s' leaves out the refused path(s) %s")
+                .template("The read or write set of job '%s' leaves out the refused path(s) %s")
                 .build();
 
         /**
@@ -1360,6 +1362,20 @@ public final class RuntimeLogMessages {
                 .prefix(PREFIX)
                 .identifier(159)
                 .template("The file-change observation could not run git, no observation was taken: %s")
+                .build();
+
+        /**
+         * Logged once per work tree when the file-change observation is unavailable for a take: the git metadata check
+         * refused, git exited non-zero, answered outside its bound or produced more output than the observation admits.
+         * A refused take no longer disables the attempt, so the next take retries; naming it once keeps a dead
+         * observation visible without a line per {@code tool_result}.
+         * <p>
+         * The component is {@code GitWorkTreeStatus}.
+         */
+        public static final LogRecord OBSERVATION_UNAVAILABLE = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(160)
+                .template("The file-change observation is unavailable for '%s', no observation was taken: %s")
                 .build();
     }
 

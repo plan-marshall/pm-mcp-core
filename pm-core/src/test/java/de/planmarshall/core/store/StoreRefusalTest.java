@@ -16,7 +16,6 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -34,6 +33,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.store.StoreRefusal.Outcome;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The one refusal of a store document or record (PM-IMPL-2): a closed set of outcomes, each naming the file; the
@@ -51,16 +51,15 @@ class StoreRefusalTest {
 
     @BeforeEach
     void createFile() {
-        file = Path.of("/base/projects", lowerName(), "plans", "plan-" + lowerName(), "mcp", lowerName() + ".json");
-    }
-
-    private static String lowerName() {
-        return Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+        file = Path.of("/base/projects", CoreGenerators.lowerCaseWords(3, 12).next(), "plans",
+                "plan-" + CoreGenerators.lowerCaseWords(3, 12).next(), "mcp",
+                CoreGenerators.lowerCaseWords(3, 12).next() + ".json");
     }
 
     /** @return a detail with the quotes and spaces a parser puts into its reason */
     private static String detail() {
-        return "field '" + lowerName() + "' " + lowerName();
+        return "field '" + CoreGenerators.lowerCaseWords(3, 12).next() + "' "
+                + CoreGenerators.lowerCaseWords(3, 12).next();
     }
 
     static Stream<Arguments> outcomes() {
@@ -132,9 +131,11 @@ class StoreRefusalTest {
 
         @BeforeEach
         void createEnrolment() {
-            project = "pm-" + lowerName();
+            project = "pm-" + CoreGenerators.lowerCaseWords(3, 12).next();
             enrolment = Path.of("/base/enrolments", project + ".json");
-            reason = lowerName() + ": " + lowerName().toUpperCase(Locale.ROOT) + " is a credential variable";
+            reason = CoreGenerators.lowerCaseWords(3, 12).next() + ": "
+                    + CoreGenerators.lowerCaseWords(3, 12).next().toUpperCase(Locale.ROOT)
+                    + " is a credential variable";
         }
 
         @Test
@@ -256,8 +257,8 @@ class StoreRefusalTest {
         @Test
         @DisplayName("the detail follows the file and versions, and the failure of the parser is the cause")
         void detailAndCause() {
-            var cause = new IOException(lowerName());
-            var detail = "'" + lowerName() + "' must be an array";
+            var cause = new IOException(CoreGenerators.lowerCaseWords(3, 12).next());
+            var detail = "'" + CoreGenerators.lowerCaseWords(3, 12).next() + "' must be an array";
 
             var refusal = StoreRefusal.unreadable(file, 1, detail, cause);
 

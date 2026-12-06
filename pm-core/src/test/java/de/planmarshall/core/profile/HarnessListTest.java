@@ -18,12 +18,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.profile.HarnessList.Key;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The harness list and the usage coverage it shows (PM-CLIENT-5, Harness Profiles § Harness Scan, § Tokens, Not Money;
@@ -35,9 +35,13 @@ import de.planmarshall.core.profile.HarnessList.Key;
 @DisplayName("Harness list and usage coverage")
 class HarnessListTest {
 
-    private static final String AAA_ID = "h-aaa" + Generators.letterStrings(2, 4).next().toLowerCase(Locale.ROOT);
-    private static final String BBB_ID = "h-bbb" + Generators.letterStrings(2, 4).next().toLowerCase(Locale.ROOT);
+    // static: the literal 'h-aaa' prefix fixes the order against BBB_ID for every suffix
+    private static final String AAA_ID = "h-aaa" + CoreGenerators.lowerCaseWords(2, 4).next();
+    // static: the literal 'h-bbb' prefix keeps it after AAA_ID for every suffix
+    private static final String BBB_ID = "h-bbb" + CoreGenerators.lowerCaseWords(2, 4).next();
+    // static: the install hint is read back as the same value, never against a literal
     private static final String HINT = "install " + Generators.letterStrings(4, 8).next();
+    // static: the scan and the coverage key carry it, and OTHER_VERSION is derived to differ
     private static final String VERSION = Generators.integers(1, 9).next() + ".0.0";
     private static final String OTHER_VERSION = VERSION + "-other";
 

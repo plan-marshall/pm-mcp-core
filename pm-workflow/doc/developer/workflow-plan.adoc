@@ -402,7 +402,7 @@ The shipped rules, revision `3`, in file order:
 |`post-run-returned`, `post-run-handed-back`, `post-run-empty-harvest` |`post_run` = the form |prune `order<900` (the form's reason)
 |===
 
-The targets of the provider and code-delta rules are derived from the step catalogue; the rule `no-code-delta` reads the realized footprint, which only the event `realized` reads and the later carrying events carry (<<_the_realized_footprint>>, link:../adr/workflow-plan/029-the-composition-reads-the-realized-change.adoc[ADR 029], which supersedes link:../adr/workflow-plan/008-rule-family-targets-derived.adoc[ADR 008]).
+The targets of the provider and code-delta rules are derived from the step catalogue; the rule `no-code-delta` reads the realized footprint, which only the event `realized` reads and the later carrying events carry (<<_the_realized_footprint>>, link:../adr/workflow-plan/029-the-composition-reads-the-realized-change.adoc[ADR 029], which amends link:../adr/workflow-plan/008-rule-family-targets-derived.adoc[ADR 008] in its `no-code-delta` and `report-change-type` families).
 No rule reads a change type: the rule `report-change-type` and the prune reasons `footprint_disjoint` and `change_type_exempt` are gone, and neither the facts nor the header's inputs carry `change_type`.
 The `plan_default` prunes of the axis variants and the `other_lane` prunes are not rules of the file: the composer derives them from the bound variants and the lane (<<_the_plan_behaviour_axes>>, <<_lane_pruning>>).
 
@@ -410,6 +410,8 @@ The `plan_default` prunes of the axis variants and the `other_lane` prunes are n
 
 The fact `realized_footprint` is the list of repository-relative paths of the plan's diff against its base, absent where it could not be read.
 An absent list is indeterminate for `disjoint`, never disjoint, so the rule `no-code-delta` holds only where the fact is present; the rule grammar knows no events.
+`equals` and `in` compare the fact's text, which `PlanFacts.text` answers empty for it, so they never hold on it.
+`CompositionRules` refuses the operators `empty` and `unset` on this fact at parse time, because a masked or unreadable footprint is not an empty or unset one: no rule can prune on either state.
 `PlanInstanceComposer` decides per event, before it evaluates the rules, whether the facts it reads carry the footprint:
 
 [cols="2,3"]
@@ -426,7 +428,9 @@ An absent list is indeterminate for `disjoint`, never disjoint, so the rule `no-
 |Masked (`PlanFacts.withoutRealizedFootprint()`), whatever the request supplies; a loop-back to the outline re-runs `outline` and `plan` and so restores the steps until the next `realized`.
 |===
 
-The header's `inputs.realized_footprint_digest` is the SHA-256 over the canonical JSON list of the footprint the composition read (`PlanFacts.realizedFootprintDigest()`), `null` where it read none, and its `plan_facts_digest` is the digest of the facts read, so a masked footprint never reaches either (link:../adr/workflow-plan/029-the-composition-reads-the-realized-change.adoc[ADR 029]).
+The header's `inputs.realized_footprint_digest` is the SHA-256 over the canonical JSON list of the footprint the composition read with its paths in natural order (`PlanFacts.realizedFootprintDigest()`), `null` where it read none, and its `plan_facts_digest` is the digest of the facts read, so a masked footprint never reaches either (link:../adr/workflow-plan/029-the-composition-reads-the-realized-change.adoc[ADR 029]). Sorting the list before the digest keeps the order the caller supplies out of both digests, so a carrying request that names the same paths in another order is not refused as another footprint; the fact itself stays in the supplied order for the rules that read it.
+
+A malformed request is refused by `CompositionRequest`'s constructor, not returned as a value: a carrying event after a version that read a footprint and supplies none, or another one, is a defect of the caller that built the request (link:../adr/workflow-plan/029-the-composition-reads-the-realized-change.adoc[ADR 029]), where a version the position rule or a check refuses is a value the composition returns (link:../adr/workflow-plan/002-refused-composition-is-a-value.adoc[ADR workflow-plan/002]).
 
 === Adding a rule
 
@@ -517,7 +521,7 @@ _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/12-
 
 * `PlanInstanceHeaderTest`: canonical JSON (sorted members, byte-identical re-serialisation and digest), round trip, reading refusals, wire names and value semantics; the enumerations derived from the types at run time and compared with the lists of the specification.
 * `HeaderSchemaCheckTest`: a valid header, one violation per constraint, the element `call` and the event `override`, the removed reasons refused, malformed text.
-* `CompositionRulesTest`: the shipped file (one rule per family, the `merge-by-operator` rule, revision `2`, no rule over `merge.auto_merge` or `recipe_id`, floor immunity), the rule shape and each refusal, a rule over an unregistered fact, a binding of every budget parameter `CompiledInvariants.remediationBudgetParameters()` names included.
+* `CompositionRulesTest`: the shipped file (one rule per family, the `merge-by-operator` rule, revision `3`, no rule over `merge.auto_merge` or `recipe_id`, floor immunity), the rule shape and each refusal, a rule over an unregistered fact, a binding of every budget parameter `CompiledInvariants.remediationBudgetParameters()` names included.
 * `CompositionRuleEvaluatorTest`: lanes, configuration, posture, the families with a matched negative control each, the axis facts and the declarations of a bound variant, `self_merge` `false` against `true`, the post-run forms, evaluation order and the plan facts.
 * `DiffSummaryTest`: added and removed prunes, a changed ceiling, a waived and an unwaived gate, an identical pair giving five empty arrays, and the JSON.
 * `InstancePrunerTest`: the pruner arms the composer tests leave open, calling `InstancePruner.prune` directly with explicit `RuleEffects`: the adopt rule's `default:create-pr` prune reaching the pruner and leaving the step out of the kept list while its siblings stay, a `link` selector leaving the link out of the kept question state and listed once, and the empty lane together with the `land` and `adopt` lanes pruning no state.

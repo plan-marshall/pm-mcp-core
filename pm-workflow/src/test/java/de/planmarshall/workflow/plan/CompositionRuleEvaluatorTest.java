@@ -675,6 +675,19 @@ class CompositionRuleEvaluatorTest {
         }
 
         @Test
+        @DisplayName("the realized footprint digest ignores the order the request supplies")
+        void realizedFootprintDigestIgnoresOrder() {
+            var forward = PlanFacts.builder().realizedFootprint(List.of("doc/a.adoc", "README.md")).build();
+            var backward = PlanFacts.builder().realizedFootprint(List.of("README.md", "doc/a.adoc")).build();
+
+            assertAll(
+                    () -> assertEquals(forward.realizedFootprintDigest(), backward.realizedFootprintDigest(),
+                            "the footprint digest ignores the supplied order"),
+                    () -> assertEquals(forward.digest(), backward.digest(),
+                            "the facts digest ignores it too"));
+        }
+
+        @Test
         @DisplayName("the digest of facts with every optional member present is taken over their values")
         void digestOfPresentMembers() {
             var facts = PlanFacts.builder().lane(Lane.DEEP).posture(Posture.FULL)

@@ -10,66 +10,85 @@
 package de.planmarshall.runtime.worker;
 
 import de.cuioss.tools.logging.CuiLogger;
+import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.runtime.log.RuntimeLogMessages;
 
 /**
- * The {@link WorkTreeStatus} of a git work tree: the porcelain lines of {@code git status --porcelain --untracked-files=all}
- * and the SHA-256 of one path.
+ * The {@link WorkTreeStatus} of a git work tree: the porcelain lines of {@code git status --porcelain
+ * --untracked-files=all} and the SHA-256 of one path.
  * <p>
  * The invocation is chosen so that nothing the worker wrote into the git directory can run (Job Runtime § Git Metadata;
- * Harness Profiles § What a Worker Does): {@code core.fsmonitor=false}, an empty hooks path and
- * {@code --no-optional-locks} on the command line, {@code GIT_CONFIG_GLOBAL} and {@code GIT_CONFIG_SYSTEM} emptied,
- * {@code GIT_OPTIONAL_LOCKS=0} in the environment, and the metadata check the caller supplies run before every git
- * invocation. A tree whose metadata check refuses, or a git that fails or does not finish inside its bound, answers
- * empty, so the observer takes no observation rather than reading a tree it cannot trust.
+ * Harness Profiles § What a Worker Does): {@code core.fsmonitor=false}, an empty hooks path,
+ * {@code --no-optional-locks} and {@code --ignore-submodules=all} on the command line, an environment built from an
+ * allowlist with the global and system git configuration emptied, and the metadata check the caller supplies run before
+ * every git invocation. A filter driver whose configured name carries {@code =} would be re-parsed as another key and
+ * is refused, as is a repository whose {@code extensions.worktreeConfig} makes a second configuration file select a
+ * driver; a configuration the observation cannot read refuses it too. A tree whose metadata check refuses, or a git
+ * that fails or does not finish inside its bound, answers empty, so the observer takes no observation rather than
+ * reading a tree it cannot trust.
  * <p>
- * The read is bounded: git's output and a file's content are capped, and a larger file is identified by its size and
- * modification time instead of its bytes, so a worker cannot make the observation allocate without bound. The digests
- * are comparable only inside one attempt: they are a change detector, never a durable identity.
+ * Both git reads — the status and the filter-driver inventory — go through the same bounded reader, so a
+ * worker-written {@code .git/config} that makes git block on its output cannot hang the pump. A git that overruns its
+ * bound is ended and the observation backs off for a while, and a take that is refused is logged once per tree. The
+ * read is bounded in its output too: a larger file is identified by its size and modification time instead of its
+ * bytes, and a path the JVM cannot map is marked {@link WorkTreeDigest#UNREADABLE} instead of throwing out of the take.
  *
  * @since 0.1
  */
 final class GitWorkTreeStatus implements WorkTreeStatus {
 
     private static final CuiLogger LOGGER = new CuiLogger(GitWorkTreeStatus.class);
-    private static final String DIRECTORY = "directory";
-    private static final String UNREADABLE = "unreadable";
-    private static final String LARGE = "large:";
-    private static final String LINK = "link:";
     private static final String GIT = "git";
     private static final String CONFIG = "-c";
     private static final String FILTER = "filter.";
     private static final String HOOKS_PREFIX = "pm-mcp-no-hooks-";
+    private static final String WORKTREE_EXTENSION = "extensions.worktreeConfig";
     private static final int MAX_OUTPUT_BYTES = 4 * 1024 * 1024;
     private static final int MAX_CONTENT_BYTES = 4 * 1024 * 1024;
+    private static final int MAX_DRIVERS = 64;
     private static final Duration GIT_BOUND = Duration.ofSeconds(10);
+    private static final Duration TIMEOUT_BACKOFF = Duration.ofSeconds(30);
+
+    /** The daemon's one empty hooks directory; a second tree reuses it, because the path only has to stay empty. */
+    private static @Nullable Path sharedHooksDirectory;
+
     private final Path workingDirectory;
     private final BooleanSupplier metadataTrusted;
-    private final Path hooksDirectory;
     private final String gitProgram;
+    private final Duration bound;
+    private final AtomicBoolean deadLogged = new AtomicBoolean();
+    private volatile boolean backedOff;
+    private volatile long backoffStartedNanos;
 
-    private GitWorkTreeStatus(Path workingDirectory, BooleanSupplier metadataTrusted, String gitProgram) {
+    private GitWorkTreeStatus(Path workingDirectory, BooleanSupplier metadataTrusted, String gitProgram,
+            Duration bound) {
         this.workingDirectory = workingDirectory.toAbsolutePath().normalize();
         this.metadataTrusted = metadataTrusted;
-        this.hooksDirectory = emptyHooksDirectory();
         this.gitProgram = gitProgram;
+        this.bound = bound;
     }
 
     /**
@@ -83,7 +102,13 @@ final class GitWorkTreeStatus implements WorkTreeStatus {
         if (!Files.exists(root.resolve(".git"))) {
             return Optional.empty();
         }
-        return Optional.of(new GitWorkTreeStatus(root, metadataTrusted, GIT));
+        var program = resolveProgram(GIT, System.getenv("PATH"));
+        if (program == null) {
+            // No absolute git on the search path: the observation refuses rather than letting the child resolve a
+            // relative PATH entry against the worker's directory.
+            return Optional.empty();
+        }
+        return Optional.of(new GitWorkTreeStatus(root, metadataTrusted, program, GIT_BOUND));
     }
 
     /**
@@ -93,25 +118,51 @@ final class GitWorkTreeStatus implements WorkTreeStatus {
      * @return the status of the tree when it is a git work tree, empty otherwise
      */
     static Optional<WorkTreeStatus> forFixture(Path workingDirectory, BooleanSupplier metadataTrusted, Path git) {
+        return forFixture(workingDirectory, metadataTrusted, git, GIT_BOUND);
+    }
+
+    /**
+     * @param workingDirectory the worker's working directory
+     * @param metadataTrusted  whether the git metadata digest has been compared and still holds
+     * @param git              the git program to run; the test points it at a fixture that records its arguments
+     * @param bound            how long one git read may take; a short bound keeps a bound test fast
+     * @return the status of the tree when it is a git work tree, empty otherwise
+     */
+    static Optional<WorkTreeStatus> forFixture(Path workingDirectory, BooleanSupplier metadataTrusted, Path git,
+            Duration bound) {
         var root = workingDirectory.toAbsolutePath().normalize();
         if (!Files.exists(root.resolve(".git"))) {
             return Optional.empty();
         }
-        return Optional.of(new GitWorkTreeStatus(root, metadataTrusted, git.toString()));
+        return Optional.of(new GitWorkTreeStatus(root, metadataTrusted, git.toString(), bound));
     }
 
     @Override
     public Optional<List<String>> porcelainLines() {
+        if (backingOff()) {
+            return Optional.empty();
+        }
         if (!metadataTrusted.getAsBoolean()) {
-            LOGGER.debug("The git metadata check refused the file-change observation of '%s'", workingDirectory);
+            dead("the git metadata check refused");
+            return Optional.empty();
+        }
+        var hooks = hooksDirectory();
+        if (hooks.isEmpty()) {
+            dead("the empty hooks directory could not be created");
             return Optional.empty();
         }
         var drivers = configuredFilterDrivers();
         if (drivers.isEmpty()) {
             return Optional.empty();
         }
-        var builder = new ProcessBuilder(command(drivers.get())).directory(workingDirectory.toFile())
-                .redirectError(ProcessBuilder.Redirect.DISCARD);
+        // The inventory is a second git read of a tree the worker can write: the metadata is checked again right before
+        // the status starts, so a configuration changed after the inventory cannot select a driver it never saw.
+        if (!metadataTrusted.getAsBoolean()) {
+            dead("the git metadata check refused after the inventory");
+            return Optional.empty();
+        }
+        var builder = new ProcessBuilder(command(drivers.get(), hooks.get()))
+                .directory(workingDirectory.toFile()).redirectError(ProcessBuilder.Redirect.DISCARD);
         sanitisedEnvironment(builder);
         Process process;
         try {
@@ -120,31 +171,27 @@ final class GitWorkTreeStatus implements WorkTreeStatus {
             LOGGER.warn(e, RuntimeLogMessages.WARN.OBSERVATION_GIT_FAILED, e.getMessage());
             return Optional.empty();
         }
-        try {
-            var reader = new FutureTask<byte[]>(
-                    () -> process.getInputStream().readNBytes(MAX_OUTPUT_BYTES + 1));
-            Thread.ofVirtual().start(reader);
-            var output = reader.get(GIT_BOUND.toMillis(), TimeUnit.MILLISECONDS);
-            if (output.length > MAX_OUTPUT_BYTES) {
+        var output = readBounded(process);
+        if (output.isEmpty() || output.get().length > MAX_OUTPUT_BYTES) {
+            if (output.isPresent()) {
                 process.destroyForcibly();
-                return Optional.empty();
+                backOff();
+                dead("git produced more output than the observation admits");
             }
-            if (!process.waitFor(GIT_BOUND.toSeconds(), TimeUnit.SECONDS)) {
+            return Optional.empty();
+        }
+        try {
+            if (!process.waitFor(bound.toMillis(), TimeUnit.MILLISECONDS)) {
                 process.destroyForcibly();
+                backOff();
+                dead("git overran its bound");
                 return Optional.empty();
             }
             if (process.exitValue() != 0) {
+                dead("git exited " + process.exitValue());
                 return Optional.empty();
             }
-            return Optional.of(porcelain(new String(output, StandardCharsets.UTF_8)));
-        } catch (TimeoutException _) {
-            // A git that does not answer inside the bound is ended here, so it is not left running for the daemon.
-            process.destroyForcibly();
-            return Optional.empty();
-        } catch (ExecutionException e) {
-            process.destroyForcibly();
-            LOGGER.warn(e, RuntimeLogMessages.WARN.OBSERVATION_GIT_FAILED, e.getMessage());
-            return Optional.empty();
+            return Optional.of(porcelain(new String(output.get(), StandardCharsets.UTF_8)));
         } catch (InterruptedException _) {
             process.destroyForcibly();
             Thread.currentThread().interrupt();
@@ -154,19 +201,26 @@ final class GitWorkTreeStatus implements WorkTreeStatus {
 
     @Override
     public Optional<String> digest(String path) {
-        var candidate = workingDirectory.resolve(path).normalize();
+        Path candidate;
+        try {
+            candidate = workingDirectory.resolve(path).normalize();
+        } catch (InvalidPathException _) {
+            // A path the JVM cannot map is still a path of the tree: the marker keeps it visible without throwing out
+            // of the take.
+            return Optional.of(WorkTreeDigest.UNREADABLE);
+        }
         if (!candidate.startsWith(workingDirectory)) {
             return Optional.empty();
         }
         if (Files.isSymbolicLink(candidate)) {
             try {
-                return Optional.of(LINK + Files.readSymbolicLink(candidate));
+                return Optional.of(WorkTreeDigest.LINK + Files.readSymbolicLink(candidate));
             } catch (IOException _) {
-                return Optional.of(UNREADABLE);
+                return Optional.of(WorkTreeDigest.UNREADABLE);
             }
         }
         if (Files.isDirectory(candidate)) {
-            return Optional.of(DIRECTORY);
+            return Optional.of(WorkTreeDigest.DIRECTORY);
         }
         if (!Files.isRegularFile(candidate)) {
             return Optional.empty();
@@ -174,24 +228,24 @@ final class GitWorkTreeStatus implements WorkTreeStatus {
         try (var input = Files.newInputStream(candidate)) {
             var content = input.readNBytes(MAX_CONTENT_BYTES + 1);
             if (content.length > MAX_CONTENT_BYTES) {
-                return Optional.of(LARGE + Files.size(candidate) + ":"
+                return Optional.of(WorkTreeDigest.LARGE + Files.size(candidate) + ":"
                         + Files.getLastModifiedTime(candidate).toMillis());
             }
             return Optional.of(HexFormat.of().formatHex(digest().digest(content)));
         } catch (IOException _) {
             // A path the runtime cannot read is still a path that changed: the marker keeps it visible without
             // failing the observation of the whole tree.
-            return Optional.of(UNREADABLE);
+            return Optional.of(WorkTreeDigest.UNREADABLE);
         }
     }
 
-    private List<String> command(List<String> drivers) {
+    private List<String> command(List<String> drivers, Path hooks) {
         var command = new ArrayList<String>();
         command.add(gitProgram);
         command.add(CONFIG);
         command.add("core.fsmonitor=false");
         command.add(CONFIG);
-        command.add("core.hooksPath=" + hooksDirectory);
+        command.add("core.hooksPath=" + hooks);
         command.add(CONFIG);
         command.add("diff.external=");
         // A clean filter a worker configures would otherwise run for a path whose stat changed: replace the commands of
@@ -207,6 +261,9 @@ final class GitWorkTreeStatus implements WorkTreeStatus {
         }
         command.add("--no-optional-locks");
         command.add("status");
+        // A gitlink would run a child status in the submodule's own configuration, whose drivers the inventory cannot
+        // see: the observation ignores the submodules instead.
+        command.add("--ignore-submodules=all");
         command.add("--porcelain");
         command.add("--untracked-files=all");
         return command;
@@ -214,44 +271,141 @@ final class GitWorkTreeStatus implements WorkTreeStatus {
 
     /**
      * Reads the driver names of the local git configuration. A read that fails refuses the observation, so no filter a
-     * worker could select runs unneutralised.
+     * worker could select runs unneutralised. A driver whose name carries {@code =} is refused: git would re-parse
+     * {@code -c filter.x=y.clean=cat} as the key {@code filter.x}, so the override would neutralise another driver and
+     * leave that one running. A repository whose {@code extensions.worktreeConfig} is on is refused too: a second
+     * configuration file may define drivers this inventory does not read.
      *
-     * @return the driver names, or empty when the configuration cannot be read
+     * @return the driver names, or empty when the configuration cannot be read or is refused
      */
+    @SuppressWarnings({"java:S3776", "java:S135"}) // one flat parse of the bounded inventory; a rejected entry skips it
     private Optional<List<String>> configuredFilterDrivers() {
         var builder = new ProcessBuilder(gitProgram, "config", "--local", "--includes", "--get-regexp",
-                "^filter\\..*\\.(clean|smudge|process)$")
+                "^(filter\\..*\\.(clean|smudge|process)|" + WORKTREE_EXTENSION + ")$")
                 .directory(workingDirectory.toFile()).redirectError(ProcessBuilder.Redirect.DISCARD);
         sanitisedEnvironment(builder);
+        Process process;
         try {
-            var process = builder.start();
-            var output = process.getInputStream().readNBytes(MAX_OUTPUT_BYTES + 1);
-            if (output.length > MAX_OUTPUT_BYTES) {
-                // A truncated inventory is no inventory: refuse rather than neutralise only a prefix of the drivers.
-                process.destroyForcibly();
-                return Optional.empty();
-            }
-            if (!process.waitFor(GIT_BOUND.toSeconds(), TimeUnit.SECONDS)) {
-                process.destroyForcibly();
-                return Optional.empty();
-            }
-            if (process.exitValue() == 1) {
-                // git config answers 1 when no key matches: no driver is configured.
-                return Optional.of(List.of());
-            }
-            if (process.exitValue() != 0) {
-                return Optional.empty();
-            }
-            return Optional.of(new String(output, StandardCharsets.UTF_8).lines()
-                    .map(line -> line.split(" ")[0])
-                    .flatMap(line -> driverName(line).stream()).distinct().toList());
+            process = builder.start();
         } catch (IOException e) {
             LOGGER.warn(e, RuntimeLogMessages.WARN.OBSERVATION_GIT_FAILED, e.getMessage());
             return Optional.empty();
+        }
+        var output = readBounded(process);
+        if (output.isEmpty() || output.get().length > MAX_OUTPUT_BYTES) {
+            if (output.isPresent()) {
+                process.destroyForcibly();
+                backOff();
+                dead("the filter-driver inventory was truncated");
+            }
+            return Optional.empty();
+        }
+        int exit;
+        try {
+            if (!process.waitFor(bound.toMillis(), TimeUnit.MILLISECONDS)) {
+                process.destroyForcibly();
+                backOff();
+                dead("the filter-driver inventory overran its bound");
+                return Optional.empty();
+            }
+            exit = process.exitValue();
         } catch (InterruptedException _) {
+            process.destroyForcibly();
             Thread.currentThread().interrupt();
             return Optional.empty();
         }
+        if (exit == 1) {
+            // git config answers 1 when no key matches: no driver is configured.
+            return Optional.of(List.of());
+        }
+        if (exit != 0) {
+            dead("the filter-driver inventory exited " + exit);
+            return Optional.empty();
+        }
+        var drivers = new LinkedHashSet<String>();
+        for (var line : new String(output.get(), StandardCharsets.UTF_8).lines().toList()) {
+            var space = line.indexOf(' ');
+            var key = space < 0 ? line : line.substring(0, space);
+            var value = space < 0 ? "" : line.substring(space + 1);
+            if (WORKTREE_EXTENSION.equalsIgnoreCase(key)) {
+                // A valueless key is printed without a space and git reads it as true; an explicit empty value has a
+                // trailing space and reads as false.
+                if (space < 0 || isGitTrue(value)) {
+                    dead("the repository may define drivers in a second configuration file");
+                    return Optional.empty();
+                }
+            } else {
+                var name = driverName(key).orElse(null);
+                if (name != null) {
+                    if (name.indexOf('=') >= 0) {
+                        dead("a filter driver's name carries '='");
+                        return Optional.empty();
+                    }
+                    drivers.add(name);
+                    if (drivers.size() > MAX_DRIVERS) {
+                        dead("the repository configures more filter drivers than the observation admits");
+                        return Optional.empty();
+                    }
+                }
+            }
+        }
+        return Optional.of(List.copyOf(drivers));
+    }
+
+    /**
+     * Reads a running git's output through one bounded reader, so no git invocation can block the caller on its
+     * output. A reader that fails ends the process and answers empty.
+     *
+     * @param process the running git
+     * @return the bytes it wrote, at most {@code MAX_OUTPUT_BYTES + 1}, or empty when it did not answer inside the bound
+     *         or its stream could not be read
+     */
+    Optional<byte[]> readBounded(Process process) {
+        try {
+            var reader = new FutureTask<byte[]>(() -> process.getInputStream().readNBytes(MAX_OUTPUT_BYTES + 1));
+            Thread.ofVirtual().start(reader);
+            return Optional.of(reader.get(bound.toMillis(), TimeUnit.MILLISECONDS));
+        } catch (TimeoutException _) {
+            // A git that does not answer inside the bound is ended here, so it is not left running for the daemon.
+            process.destroyForcibly();
+            backOff();
+            dead("git did not answer inside its bound");
+            return Optional.empty();
+        } catch (ExecutionException e) {
+            process.destroyForcibly();
+            LOGGER.warn(e, RuntimeLogMessages.WARN.OBSERVATION_GIT_FAILED, String.valueOf(e.getCause()));
+            return Optional.empty();
+        } catch (InterruptedException _) {
+            process.destroyForcibly();
+            Thread.currentThread().interrupt();
+            return Optional.empty();
+        }
+    }
+
+    private boolean backingOff() {
+        return backedOff && System.nanoTime() - backoffStartedNanos < TIMEOUT_BACKOFF.toNanos();
+    }
+
+    private void backOff() {
+        backoffStartedNanos = System.nanoTime();
+        backedOff = true;
+    }
+
+    private void dead(String reason) {
+        if (deadLogged.compareAndSet(false, true)) {
+            LOGGER.warn(RuntimeLogMessages.WARN.OBSERVATION_UNAVAILABLE, workingDirectory, reason);
+        }
+    }
+
+    /**
+     * @param value a value git reads as a boolean
+     * @return whether git reads it as true; an unknown spelling is refused as true (the fail-closed direction)
+     */
+    static boolean isGitTrue(String value) {
+        return switch (value.toLowerCase(Locale.ROOT)) {
+            case "false", "no", "off", "0", "" -> false;
+            default -> true;
+        };
     }
 
     private static Optional<String> driverName(String key) {
@@ -263,18 +417,59 @@ final class GitWorkTreeStatus implements WorkTreeStatus {
         return Optional.of(key.substring(prefix.length(), suffix));
     }
 
-    private static void sanitisedEnvironment(ProcessBuilder builder) {
+    /**
+     * Builds the child environment from an allowlist: nothing the parent process holds is inherited except the search
+     * path a scripted git needs and the Windows system directories, so a {@code GIT_CONFIG_COUNT},
+     * {@code GIT_CONFIG_PARAMETERS}, {@code GIT_CEILING_DIRECTORIES} or any other inherited {@code GIT_*} variable
+     * cannot redirect or reconfigure the observation.
+     *
+     * @param builder the process builder whose environment is replaced
+     */
+    static void sanitisedEnvironment(ProcessBuilder builder) {
+        var parent = System.getenv();
         var environment = builder.environment();
-        // The repository the observation reads is the working directory, never one the environment points at.
-        environment.remove("GIT_DIR");
-        environment.remove("GIT_WORK_TREE");
-        environment.remove("GIT_INDEX_FILE");
-        environment.remove("GIT_COMMON_DIR");
-        environment.remove("GIT_OBJECT_DIRECTORY");
+        environment.clear();
+        copyIfPresent(parent, environment, "PATH");
+        copyIfPresent(parent, environment, "SYSTEMROOT");
+        copyIfPresent(parent, environment, "WINDIR");
         environment.put("GIT_CONFIG_GLOBAL", "");
         environment.put("GIT_CONFIG_SYSTEM", "");
         environment.put("GIT_OPTIONAL_LOCKS", "0");
         environment.put("GIT_ATTR_NOSYSTEM", "1");
+    }
+
+    private static void copyIfPresent(Map<String, String> parent, Map<String, String> child,
+            String name) {
+        var value = parent.get(name);
+        if (value != null) {
+            child.put(name, value);
+        }
+    }
+
+    /**
+     * @param program    a git program name or path
+     * @param searchPath the {@code PATH} the parent holds
+     * @return the absolute path of the program when it is found on an absolute entry of the search path; {@code null}
+     *         when a named program has no absolute candidate, because a relative or empty {@code PATH} entry would let
+     *         the child resolve the program against the worker's own directory
+     */
+    static @Nullable String resolveProgram(String program, @Nullable String searchPath) {
+        if (program.indexOf('/') >= 0 || program.indexOf('\\') >= 0) {
+            return Path.of(program).toAbsolutePath().normalize().toString();
+        }
+        if (searchPath == null) {
+            return null;
+        }
+        for (var directory : searchPath.split(File.pathSeparator)) {
+            var base = directory.isEmpty() ? null : Path.of(directory);
+            if (base != null && base.isAbsolute()) {
+                var candidate = base.resolve(program);
+                if (Files.isRegularFile(candidate) && Files.isExecutable(candidate)) {
+                    return candidate.toAbsolutePath().normalize().toString();
+                }
+            }
+        }
+        return null;
     }
 
     private static List<String> porcelain(String output) {
@@ -289,17 +484,31 @@ final class GitWorkTreeStatus implements WorkTreeStatus {
         }
     }
 
-    // The directory is the daemon's own, created 0700 by the JVM and removed on exit; the hooks path only has to be
-    // empty, and one that does not exist runs no hooks. Sonar flags the system temp directory itself.
-    @SuppressWarnings("java:S5443")
-    private static Path emptyHooksDirectory() {
-        try {
-            var directory = Files.createTempDirectory(HOOKS_PREFIX);
-            directory.toFile().deleteOnExit();
-            return directory;
-        } catch (IOException _) {
-            // A hooks path that does not exist runs no hooks, which is the property that matters.
-            return Path.of(System.getProperty("java.io.tmpdir"), HOOKS_PREFIX + "absent");
+    /**
+     * The daemon's one empty hooks directory, created on first use with {@link Files#createTempDirectory(String)} and
+     * removed on exit. No fixed fallback path exists: a fixed name in the shared temp directory is guessable, and a
+     * directory the worker creates there would hold its hooks. A directory that cannot be created refuses the
+     * observation instead.
+     *
+     * @return the directory, or empty when it cannot be created
+     */
+    @SuppressWarnings("java:S5443") // the hooks path only has to be an empty directory the daemon owns
+    private static synchronized Optional<Path> hooksDirectory() {
+        var shared = sharedHooksDirectory;
+        if (shared == null) {
+            try {
+                // The directory is the daemon's own, created 0700 by the JVM and removed on exit; the hooks path only
+                // has to be empty, and one that does not exist runs no hooks. No fixed fallback path exists: a fixed
+                // name in the shared temp directory is guessable, and a directory the worker creates there would hold
+                // its hooks.
+                var directory = Files.createTempDirectory(HOOKS_PREFIX);
+                directory.toFile().deleteOnExit();
+                sharedHooksDirectory = directory;
+                shared = directory;
+            } catch (IOException _) {
+                return Optional.empty();
+            }
         }
+        return Optional.of(shared);
     }
 }

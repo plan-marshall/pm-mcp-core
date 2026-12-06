@@ -1,0 +1,81 @@
+= ADR 026: The Git-Metadata Baseline Is Persisted and Advances after a Git Job
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-06
+
+== Context
+
+`GitMetadataGuard` keeps each project's git-metadata baseline in an in-memory map
+(link:019-git-metadata-digest-and-baseline.adoc[ADR 019]). Two consequences of that storage are recorded there and
+shown by the guard's own Javadoc: a runtime restart loses the baseline, and the next worker's spawn baselines the tree
+as it then stands, so a tree tampered with before the restart is accepted as the baseline and a worker's write is
+never seen; and the baseline moves only at the first spawn of a project in the runtime and on the operator's act
+`rebaseline`, so a legitimate server `git` job that creates or removes a linked worktree leaves the digest different
+and refuses every `git` job of the project until the operator rebaselines.
+
+The operator answered the open decision of PLAN-V2-162 item 41(a) on 2026-11-28 with option 4, the combination:
+persist the baseline outside the process, and advance it after a `git` job whose pre-check read `Unchanged`.
+
+== Decision
+
+The baseline is persisted below the project's store, in a new layout entry
+`projects/<project_id>/git-metadata/baseline.json` (`ProjectStore.Directory.GIT_METADATA`), written by
+`GitMetadataBaselineStore` and read and written by `GitMetadataBaselineCodec` in the format of
+`git-metadata-baseline.schema.json` (version 1). The document holds the fail-closed marking `withheld` and the part
+names with their digests, never their contents. A torn file, a file of another kind or a document of another format
+version is refused fail-closed: the guard treats a refused baseline as `Changed` with the part `unreadable` and never
+overwrites it from `record`, `verify` or `advance` — only the operator's `rebaseline` replaces it, because that act is
+what ends the refusal. `record` writes the baseline on the first
+spawn of a project the store holds none for and keeps an existing one, so a restart reads the stored baseline instead
+of baselining the tree as it then stands. Hereby a project started in a runtime and a worker's spawn in a later
+runtime compare against the same baseline.
+
+After a `git` job that the pre-check read `Unchanged` for and that ended `succeeded`, `GitMetadataGuard.advance` moves
+the baseline over the parts that job's own operation can change, and over those only: a linked worktree's link file and
+administration files are taken into the baseline when the job created that worktree and out of it when the job removed
+it (the parts of no other worktree), and a part that exists on both sides is kept as the baseline holds it; for a `push`
+the branch-tracking configuration is taken, because the configuration part is advanced only while the file's part
+without its `[branch ...]` sections is unchanged. A part the operation cannot change — a hook, an include, an existing
+worktree's link file, a configuration entry outside the branch sections — is never advanced, so a worker's write between
+the pre-check and the advance stays a difference (link:019-git-metadata-digest-and-baseline.adoc[ADR 019]'s hazard,
+kept). An `Unchanged` pre-check is the only trigger: a refused `git` job, a job of another kind and a job whose pre-check
+read `Changed` advance nothing.
+
+== Alternatives Considered
+
+Option A, keeping the baseline in memory, is what ADR 019 took and is replaced here: it leaves the restart window
+open, and a restart cannot be told from a first start. Option 3 of the plan, refusing `git` jobs after a restart until
+the first record, closes the window by refusing work; it was not taken because it refuses legitimate jobs at every
+restart. Option 2 alone, advancing the baseline without persisting it, does not address the restart window; it is
+taken together with option 1 as the operator chose.
+
+Storing the whole git configuration's content instead of digests was rejected by the plan's standing constraint: a
+stored baseline never holds file contents, only the digest parts the guard already names.
+
+Advancing the baseline over every part that differs after a job was rejected: it would re-bless a worker's write made
+between the pre-check and the advance, which is the hazard ADR 019 names.
+
+== Consequences
+
+A restart no longer rebaselines a tampered tree: the stored baseline differs from it and the `git` job is refused
+until the operator rebaselines. A legitimate `git worktree add` or a `push -u` through the server no longer needs a
+rebaseline: the job advances the parts its own operation changes. A `git` job that changes a part outside that set — a
+hook written by a repository hook, an include added by a script — still refuses the next `git` job until the operator
+rebaselines, which stays the operator's act. The store lives below the project's store and is removed with it; a
+project without git keeps the empty baseline, and a `.git` created later is a difference as before. A store that
+cannot be written leaves the project `Changed` with the `unreadable` part until a write succeeds, and that hold is not
+cleared by a later spawn: the operator's `rebaseline` is the act that ends it, never a spawn of a store that became
+writable again.
+
+== Source
+
+PLAN-V2-198, `doc/plans/job-confinement-and-environment.adoc`; the operator's answer of 2026-11-28 (`option 4`) in the
+re-ground record of the plan spec; link:019-git-metadata-digest-and-baseline.adoc[ADR 019];
+`doc/specification/job-runtime/02-confinement-and-environment.adoc#git-metadata`;
+`doc/implementation-watch/job-runtime.adoc#PM-WATCH-JOB-48`.

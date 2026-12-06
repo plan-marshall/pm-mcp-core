@@ -14,18 +14,18 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Locale;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
+
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The credential-location rule of the Job Runtime Specification (Worker Read Set, <em>Credential locations are never
@@ -44,10 +44,6 @@ class CredentialLocationsTest {
             ".ssh", ".gnupg", ".aws", ".azure", ".config/gcloud", ".kube", ".docker", ".netrc",
             ".git-credentials", ".npmrc", ".pypirc", ".m2/settings.xml", ".m2/settings-security.xml",
             ".gradle/gradle.properties", ".config/gh", ".config/glab-cli", "Library/Keychains");
-
-    private static String leaf() {
-        return Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);
-    }
 
     @Test
     @DisplayName("the compiled list is the specification's list")
@@ -74,7 +70,8 @@ class CredentialLocationsTest {
             assertAll(
                     () -> assertTrue(CredentialLocations.refuses(home.resolve(".ssh"), home),
                             "the ssh directory is refused"),
-                    () -> assertTrue(CredentialLocations.refuses(home.resolve(".ssh").resolve(leaf()), home),
+                    () -> assertTrue(CredentialLocations.refuses(
+                                    home.resolve(".ssh").resolve(CoreGenerators.lowerCaseWords(3, 8).next()), home),
                             "a file inside the ssh directory is refused"),
                     () -> assertTrue(CredentialLocations.refuses(home.resolve(".gradle/gradle.properties"), home),
                             "the gradle credentials file is refused"));
@@ -91,9 +88,11 @@ class CredentialLocationsTest {
         @DisplayName("an ordinary cache is accepted")
         void controlAccepted() {
             assertAll(
-                    () -> assertFalse(CredentialLocations.refuses(home.resolve(".cache").resolve(leaf()), home),
+                    () -> assertFalse(CredentialLocations.refuses(
+                                    home.resolve(".cache").resolve(CoreGenerators.lowerCaseWords(3, 8).next()), home),
                             "a cache below the home is accepted"),
-                    () -> assertFalse(CredentialLocations.refuses(home.resolve(".config").resolve(leaf()), home),
+                    () -> assertFalse(CredentialLocations.refuses(
+                                    home.resolve(".config").resolve(CoreGenerators.lowerCaseWords(3, 8).next()), home),
                             "a configuration directory beside gh is accepted"));
         }
 
@@ -102,14 +101,17 @@ class CredentialLocationsTest {
         @DisplayName("a link into a location is refused like the location")
         void linkRefused() throws Exception {
             var ssh = Files.createDirectories(home.resolve(".ssh"));
-            var target = Files.createDirectories(ssh.resolve(leaf()));
-            var link = Files.createSymbolicLink(home.resolve(leaf()), ssh);
-            var linked = Files.createSymbolicLink(home.resolve(leaf() + "-dir"), target);
+            var target = Files.createDirectories(ssh.resolve(CoreGenerators.lowerCaseWords(3, 8).next()));
+            var link = Files.createSymbolicLink(home.resolve(CoreGenerators.lowerCaseWords(3, 8).next()), ssh);
+            var linked = Files.createSymbolicLink(
+                    home.resolve(CoreGenerators.lowerCaseWords(3, 8).next() + "-dir"), target);
 
             assertAll(
-                    () -> assertTrue(CredentialLocations.refuses(link.resolve(leaf()), home),
+                    () -> assertTrue(CredentialLocations.refuses(
+                                    link.resolve(CoreGenerators.lowerCaseWords(3, 8).next()), home),
                             "a path through a link into the ssh directory is refused"),
-                    () -> assertTrue(CredentialLocations.refuses(linked.resolve(leaf()), home),
+                    () -> assertTrue(CredentialLocations.refuses(
+                                    linked.resolve(CoreGenerators.lowerCaseWords(3, 8).next()), home),
                             "a path below a link into the ssh directory is refused"));
         }
     }
@@ -125,7 +127,8 @@ class CredentialLocationsTest {
                     () -> assertTrue(CredentialLocations.refusesHomeRelative("~"), "the home itself is refused"),
                     () -> assertTrue(CredentialLocations.refusesHomeRelative("~/"), "the home itself is refused"),
                     () -> assertTrue(CredentialLocations.refusesHomeRelative("~/.ssh"), "the ssh directory is refused"),
-                    () -> assertTrue(CredentialLocations.refusesHomeRelative("~/.ssh/" + leaf()),
+                    () -> assertTrue(CredentialLocations.refusesHomeRelative(
+                                    "~/.ssh/" + CoreGenerators.lowerCaseWords(3, 8).next()),
                             "a file inside the ssh directory is refused"),
                     () -> assertTrue(CredentialLocations.refusesHomeRelative("~/.config"),
                             "a parent of the gh configuration is refused"),
@@ -137,7 +140,8 @@ class CredentialLocationsTest {
         @DisplayName("a cache beside the locations and a name with their prefix are accepted")
         void accepted() {
             assertAll(
-                    () -> assertFalse(CredentialLocations.refusesHomeRelative("~/.cache/" + leaf()),
+                    () -> assertFalse(CredentialLocations.refusesHomeRelative(
+                                    "~/.cache/" + CoreGenerators.lowerCaseWords(3, 8).next()),
                             "an ordinary cache is accepted"),
                     () -> assertFalse(CredentialLocations.refusesHomeRelative("~/.sshx"),
                             "a name sharing the prefix is no location"));

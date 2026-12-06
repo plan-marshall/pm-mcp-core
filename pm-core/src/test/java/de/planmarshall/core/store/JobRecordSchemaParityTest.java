@@ -34,6 +34,7 @@ import de.planmarshall.core.store.JobRecord.Execution;
 import de.planmarshall.core.store.JobRecord.Fate;
 import de.planmarshall.core.store.JobRecord.GitMetadata;
 import de.planmarshall.core.store.JobRecord.Scope;
+import de.planmarshall.core.store.JobRecord.Seccomp;
 import de.planmarshall.core.store.JobRecord.Status;
 import de.planmarshall.core.store.WorkerState.EndReason;
 import de.planmarshall.core.store.WorkerState.Form;
@@ -132,6 +133,9 @@ class JobRecordSchemaParityTest {
                 () -> assertEquals(enumOf(properties, "egress"),
                         wireNames(Egress.values(), Egress::wireName),
                         "the egress values are the schema's"),
+                () -> assertEquals(enumOf(properties, "seccomp"),
+                        wireNames(Seccomp.values(), Seccomp::wireName),
+                        "the seccomp values are the schema's"),
                 () -> assertEquals(enumOf(derivationProperties, "kind"),
                         wireNames(BudgetDerivation.Kind.values(), BudgetDerivation.Kind::wireName),
                         "the derivation kinds are the schema's kinds"),
@@ -151,7 +155,7 @@ class JobRecordSchemaParityTest {
         var probeThen = SchemaResource.object(probe.get("then"));
 
         assertAll("the kind rules are the schema's",
-                () -> assertEquals(2, allOf.size(), "the schema declares two kind rules"),
+                () -> assertEquals(4, allOf.size(), "the schema declares two kind and two ABI rules"),
                 () -> assertEquals("llm", constOf(llm, "if", "kind"), "the first rule is the llm kind"),
                 () -> assertEquals("probe", constOf(probe, "if", "kind"), "the second rule is the probe kind"),
                 () -> assertEquals("object", typeOf(llmThen, "worker"), "an llm job carries a worker block"),
@@ -167,6 +171,30 @@ class JobRecordSchemaParityTest {
                 () -> assertEquals("process", constOf(probe, "then", "execution"), "a probe job runs as a process"),
                 () -> assertEquals(Set.of("machine", "entry"), enumAt(probeThen, "scope", "type"),
                         "a probe job is scoped to the machine or an entry"));
+    }
+
+    @Test
+    @DisplayName("the two ABI rules are the codec's ABI floor and partial level")
+    void confinementAbiRulesEqualSchema() {
+        var allOf = SchemaResource.array(schema.get("allOf"));
+        var confined = SchemaResource.object(allOf.get(2));
+        var partial = SchemaResource.object(allOf.get(3));
+        var confinedAbi = SchemaResource.object(
+                SchemaResource.object(SchemaResource.object(confined.get("then")).get("properties"))
+                        .get("landlock_abi"));
+        var partialAbi = SchemaResource.object(
+                SchemaResource.object(SchemaResource.object(partial.get("then")).get("properties"))
+                        .get("landlock_abi"));
+
+        assertAll("The ABI rules are the codec's",
+                () -> assertEquals("confined", constOf(confined, "if", "confinement"),
+                        "the third rule is the confined level"),
+                () -> assertEquals(JobRecord.MIN_CONFINED_ABI, number(confinedAbi.get("minimum")),
+                        "a confined record needs the codec's ABI floor"),
+                () -> assertEquals("partial(abi=2)", constOf(partial, "if", "confinement"),
+                        "the fourth rule is the ABI-2 level"),
+                () -> assertEquals(JobRecord.PARTIAL_ABI, number(partialAbi.get("const")),
+                        "a partial(abi=2) record names the codec's ABI"));
     }
 
     @Test

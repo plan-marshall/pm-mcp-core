@@ -20,7 +20,6 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -38,19 +37,25 @@ import de.planmarshall.core.spi.TestPrimitives.CompleteOutcome;
 import de.planmarshall.core.spi.TestPrimitives.CompleteParams;
 import de.planmarshall.core.spi.TestPrimitives.FailOutcome;
 import de.planmarshall.core.spi.TestPrimitives.StartJobParams;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 @EnableGeneratorController
 @DisplayName("Contract of the primitive SPI")
 class PrimitiveContractTest {
 
-    private static final String PLAN_ID = "p" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+    // static: an arbitrary scope id, only carried into the facts it is compared with.
+    private static final String PLAN_ID = "p" + CoreGenerators.lowerCaseWords(3, 10).next();
 
+    // static: an arbitrary subject, only carried into the facts it is compared with.
     private static final String SUBJECT = Generators.letterStrings(5, 20).next();
 
+    // static: derived from SUBJECT so the later value cannot collide with the one it replaces.
     private static final String OTHER_SUBJECT = SUBJECT + "-" + Generators.letterStrings(1, 5).next();
 
+    // static: an arbitrary fact name, only inserted after the copy and never compared.
     private static final String ADDED_FACT = "fact-" + Generators.letterStrings(3, 10).next();
 
+    // static: an arbitrary fact value, only inserted after the copy and never compared.
     private static final String LATER_VALUE = Generators.letterStrings(5, 20).next();
 
     static List<TestPrimitives.Case> oneForEveryOutcomeClass() {

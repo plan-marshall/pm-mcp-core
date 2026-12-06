@@ -145,7 +145,11 @@ class WorkflowEngineTest {
 
         var ended = engine.start(JournalScopeType.PLAN, PLAN_ID);
 
-        assertNotNull(ended, "the engine must run without a progress port");
+        assertAll(
+                () -> assertNotNull(ended, "the engine must run without a progress port"),
+                () -> assertFalse(
+                        ProgressAwakeClock.NONE.lastAwake(PROJECT, JournalScopeType.PLAN, PLAN_ID).isPresent(),
+                        "the NONE seam must keep no stamp"));
     }
 
     @Test
@@ -157,6 +161,19 @@ class WorkflowEngineTest {
 
         assertThrows(NullPointerException.class, () -> engine.start(JournalScopeType.PLAN, PLAN_ID),
                 "a null project must be refused");
+    }
+
+    @Test
+    @DisplayName("an empty project from the port is refused at the stamp")
+    void refusesAnEmptyProject() {
+        ProgressAwakeClock stamps = createMock(ProgressAwakeClock.class);
+        replay(stamps);
+        var engine = fixtures.engine(plan("execute.first", CHAIN), fixtures.ports(stamps, () -> ""));
+
+        var thrown = assertThrows(IllegalArgumentException.class,
+                () -> engine.start(JournalScopeType.PLAN, PLAN_ID), "an empty project must be refused");
+
+        assertTrue(thrown.getMessage().contains("names no project"), "the refusal must name the project");
     }
 
     @Nested

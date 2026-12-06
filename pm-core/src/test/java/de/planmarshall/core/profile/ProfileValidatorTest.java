@@ -16,13 +16,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -32,6 +30,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The client profile validator refuses every value that breaks the schema or a hardening rule, as a whole, with the
@@ -60,6 +60,35 @@ class ProfileValidatorTest {
                         "harness id comes from the file name"),
                 () -> assertEquals("Acme CLI", profile.member("display_name").flatMap(JsonNode::text).orElseThrow(),
                         "display name is read as text"));
+    }
+
+    @Test
+    @DisplayName("a malformed escape in a locator pointer is admitted by the bare slash check")
+    void malformedEscapeInLocatorPointersIsAdmitted() {
+        var malformed = "/a~2b";
+        var turn = new LinkedHashMap<String, Object>();
+        turn.put("match", List.of("result"));
+        turn.put("stop_reason", null);
+        var kinds = new LinkedHashMap<String, Object>();
+        kinds.put("text", null);
+        kinds.put("tool_call", null);
+        kinds.put("tool_result", null);
+        kinds.put("file_changed", null);
+        kinds.put("turn", turn);
+        var events = new LinkedHashMap<String, Object>();
+        events.put("kind_pointer", malformed);
+        events.put("kinds", kinds);
+        var resume = new LinkedHashMap<String, Object>();
+        resume.put("argv", List.of("--resume", "{{session_id}}"));
+        resume.put("session_id", malformed);
+        resume.put("max_age_seconds", 600);
+        var document = ProfileFixtures.valid()
+                .set("/headless/events", events)
+                .set("/headless/resumability/resume", resume)
+                .bytes();
+
+        assertDoesNotThrow(() -> ProfileValidator.validate(document, DOCUMENT, ProfileRules.none()),
+                "kind_pointer and session_id keep the bare slash check");
     }
 
     @Test
@@ -851,14 +880,10 @@ class ProfileValidatorTest {
         private static final String READABLE = "/headless/readable_paths";
         private static final String WRITABLE = "/headless/writable_paths/0";
 
-        /** @return a generated file or directory name below a contract-literal credential location */
-        private static String leaf() {
-            return Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);
-        }
-
         private static Stream<Arguments> refusedEntries() {
             return Stream.of(
-                    Arguments.of("~/.ssh/" + leaf(), "an entry inside the ssh directory"),
+                    Arguments.of("~/.ssh/" + CoreGenerators.lowerCaseWords(3, 8).next(),
+                            "an entry inside the ssh directory"),
                     Arguments.of("~/.config", "the parent of the gh configuration directory"),
                     Arguments.of("~/.gradle/gradle.properties", "the gradle credentials file"),
                     Arguments.of("~/.gnupg", "the gpg home"),
@@ -910,9 +935,10 @@ class ProfileValidatorTest {
         @Test
         @DisplayName("an ordinary cache below the home is accepted as a readable path")
         void controlAccepted() {
-            var entry = "~/.cache/" + leaf();
+            var entry = "~/.cache/" + CoreGenerators.lowerCaseWords(3, 8).next();
             var readable = ProfileFixtures.valid().set(READABLE, new ArrayList<>(List.of(entry))).bytes();
-            var writable = ProfileFixtures.valid().set(WRITABLE, "~/.cache/" + leaf()).bytes();
+            var writable = ProfileFixtures.valid()
+                    .set(WRITABLE, "~/.cache/" + CoreGenerators.lowerCaseWords(3, 8).next()).bytes();
             var rules = ProfileRules.none();
 
             assertAll(

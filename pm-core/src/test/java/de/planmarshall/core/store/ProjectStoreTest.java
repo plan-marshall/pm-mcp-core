@@ -23,7 +23,6 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
-import java.util.Locale;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -37,6 +36,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import de.planmarshall.core.store.ProjectStore.Creation;
 import de.planmarshall.core.store.ProjectStore.Directory;
 import de.planmarshall.core.store.StoreRefusal.Outcome;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The per-project machine store (PM-ARCH-1, PM-IMPL-2): its directories resolve below
@@ -60,7 +60,7 @@ class ProjectStoreTest {
     private ProjectStoreIdentity identity;
 
     private static String name(String prefix) {
-        return prefix + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+        return prefix + CoreGenerators.lowerCaseWords(3, 12).next();
     }
 
     private static String root() {
@@ -103,7 +103,8 @@ class ProjectStoreTest {
         void directories() {
             var names = Arrays.stream(Directory.values()).map(directory -> store.directory(directory)).toList();
 
-            assertEquals(Stream.of("plans", "archive", "workspace", "epics", "pending", "locks", "queue", "jobs")
+            assertEquals(Stream.of("plans", "archive", "workspace", "epics", "pending", "locks", "queue", "jobs",
+                    "git-metadata")
                     .map(store.root()::resolve).toList(), names, "the directories should resolve by name");
         }
 

@@ -88,6 +88,7 @@ import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.JobRecord.BudgetDerivation;
 import de.planmarshall.core.store.JobRecord.Fate;
 import de.planmarshall.core.store.JobRecord.Scope;
+import de.planmarshall.core.store.JobRecord.Seccomp;
 import de.planmarshall.core.store.JobRecord.Status;
 import de.planmarshall.core.store.JobRecordStore;
 import de.planmarshall.core.store.LockKey;
@@ -234,6 +235,15 @@ class SubprocessJobRunnerTest {
                 null);
     }
 
+    private JobRunner.StartRequest<JobRequest> gitWithHooks(long budgetSeconds, boolean hooks, String... arguments) {
+        var base = fixture.request(fixture.root.toString(),
+                new JobRequest.HostToolCall(HostToolName.GIT, List.of(arguments)));
+        var request = new JobRequest(base.projectId(), base.workingDirectory(), base.liveWorktrees(), base.modules(),
+                base.target(), hooks);
+        return new JobRunner.StartRequest<>(JobId.Kind.GIT, WORKSPACE, BUDGET_KEY, budgetSeconds, FLOOR, request,
+                null);
+    }
+
     private JobId started(JobRunner.StartResult result) {
         return assertInstanceOf(JobRunner.StartResult.Started.class, result, "the job should be started").jobId();
     }
@@ -254,6 +264,52 @@ class SubprocessJobRunnerTest {
         assertAll("a git job records no egress",
                 () -> assertEquals(JobId.Kind.GIT, jobId.kind(), "the job is a git job"),
                 () -> assertNull(settled.egress(), "the record leaves the member null"));
+    }
+
+    @Test
+    @EnabledOnOs(OS.LINUX)
+    @DisplayName("the request's repository-hook flag decides the git job's socket and environment")
+    void repositoryHookFlagDecidesSocketAndEnvironment() throws Exception {
+        FakePmExec.install(home, FakePmExec.Mode.REPORT_ARGV);
+        runner = SubprocessJobRunner.builder().base(fixture.base).lockManager(locks).pipeline(fixture.pipeline())
+                .launcher(new PmExecLauncher(home)).termination(new TerminationProtocol(ProcessGroupSignals.system()))
+                .environment(new JobEnvironmentComposer(fixture.base, Path.of("/tmp"), Path.of("/dev")))
+                .probeEnvironment((candidate, jobId) -> ENVIRONMENT)
+                .parser((job, output, cut) -> output.contains("done") ? SUCCESS : ParseResult.NOTHING)
+                .primitives(request -> Optional.empty()).build();
+        var daemonStore = JobConfinementComposer.daemonStore(fixture.base, Path.of("/tmp"), Path.of("/dev"),
+                fixture.enrolment());
+
+        var enabled = started(runner.start(gitWithHooks(30, true, "ok")));
+        var disabled = started(runner.start(gitWithHooks(30, false, "ok")));
+        settled(enabled);
+        settled(disabled);
+
+        var enabledLog = Files.readString(jobs.logPath(enabled));
+        var disabledLog = Files.readString(jobs.logPath(disabled));
+
+        assertAll("the caller's flag reaches the confinement and the environment",
+                () -> assertTrue(enabledLog.contains(daemonStore.toString()),
+                        "a hooks job gets the project's daemon store socket"),
+                () -> assertFalse(disabledLog.contains(daemonStore.toString()),
+                        "a no-hooks job gets no daemon store socket"),
+                () -> assertTrue(enabledLog.contains("TOOLCHAIN:set"),
+                        "a hooks job gets the build toolchain environment"),
+                () -> assertTrue(disabledLog.contains("TOOLCHAIN:unset"),
+                        "a no-hooks job gets no build toolchain environment"));
+    }
+
+    @Test
+    @EnabledOnOs(OS.LINUX)
+    @DisplayName("the launch report's seccomp reaches the job record")
+    void seccompReachesTheRecord() throws Exception {
+        FakePmExec.install(home, FakePmExec.Mode.REPORT_SECCOMP);
+
+        var jobId = started(runner.start(git(30, "ok")));
+        var settled = settled(jobId);
+
+        assertEquals(Seccomp.ENFORCED, settled.seccomp(),
+                "the report's system call filter is recorded");
     }
 
     @Test
@@ -1521,7 +1577,7 @@ class SubprocessJobRunnerTest {
                     .argvDigest(sha256Digests().next()).confinement(JobRecord.Confinement.UNAVAILABLE)
                     .createdAt(Instant.now()).clampedValues(List.of()).build();
             var job = new SubprocessJobRunner.RunningJob(jobRecord, jobs, new JobBudget(BUDGET_KEY, 30, FLOOR),
-                    Set.of(), null);
+                    Set.of(), null, null);
 
             int pid = Generators.integers(2, 4_000_000).next();
             var executable = "/" + Generators.letterStrings(3, 12).next();
@@ -1567,7 +1623,7 @@ class SubprocessJobRunnerTest {
                     .argvDigest(sha256Digests().next()).confinement(JobRecord.Confinement.UNAVAILABLE)
                     .createdAt(Instant.now()).clampedValues(List.of()).build();
             var job = new SubprocessJobRunner.RunningJob(jobRecord, jobs, new JobBudget(BUDGET_KEY, 30, FLOOR),
-                    Set.of(), null);
+                    Set.of(), null, null);
             int pid = Generators.integers(2, 4_000_000).next();
 
             runner.auditSurvivors(job, List.of(new ProcessTreeTracker.Survivor(pid, null),
@@ -1609,7 +1665,7 @@ class SubprocessJobRunnerTest {
                     .confinement(JobRecord.Confinement.UNAVAILABLE).createdAt(Instant.now())
                     .clampedValues(List.of()).build();
             var job = new SubprocessJobRunner.RunningJob(jobRecord, jobs, new JobBudget(BUDGET_KEY, 30, FLOOR),
-                    Set.of(), null);
+                    Set.of(), null, null);
             job.tracks(tracker);
 
             var survivors = job.sweepTree();
@@ -1782,7 +1838,7 @@ class SubprocessJobRunnerTest {
                     .argvDigest(sha256Digests().next()).confinement(JobRecord.Confinement.UNAVAILABLE)
                     .createdAt(Instant.now()).clampedValues(List.of()).build();
             return new SubprocessJobRunner.RunningJob(jobRecord, jobs, new JobBudget(BUDGET_KEY, 30, FLOOR), Set.of(),
-                    null);
+                    null, null);
         }
 
         @Test
@@ -1792,7 +1848,7 @@ class SubprocessJobRunnerTest {
             Set<Integer> successCodes = Set.of();
 
             var thrown = assertThrows(NullPointerException.class,
-                    () -> new SubprocessJobRunner.RunningJob(null, jobs, budget, successCodes, null),
+                    () -> new SubprocessJobRunner.RunningJob(null, jobs, budget, successCodes, null, null),
                     "a running job without a record is refused");
 
             // contract: the parameter name the refusal carries
@@ -1887,7 +1943,7 @@ class SubprocessJobRunnerTest {
                     .argvDigest(sha256Digests().next()).confinement(JobRecord.Confinement.UNAVAILABLE)
                     .createdAt(Instant.now()).clampedValues(List.of()).build();
             return new SubprocessJobRunner.RunningJob(jobRecord, jobs, new JobBudget(BUDGET_KEY, 30, FLOOR), Set.of(),
-                    null);
+                    null, null);
         }
 
         @Test

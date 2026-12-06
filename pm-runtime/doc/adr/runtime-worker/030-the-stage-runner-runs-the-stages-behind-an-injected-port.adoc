@@ -1,0 +1,74 @@
+= ADR 030: The stage runner runs the stages behind an injected port
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-05.
+
+== Context
+
+The profile verification's stages run as jobs of the runtime (link:../../../../doc/specification/harness-profiles/01-profile-schema.adoc#profile-verification[Harness
+Profiles § Profile Verification]): a probe of the serving program or a worker of the harness. PLAN-V2-147 delivered
+the pure stage model — `VerificationStages`, the evaluators and the writer — and PLAN-V2-146 the probe jobs. What was
+missing is the class that produces the observations those evaluators read, and it has to be provable without a real
+harness: no lane can run one, so every proof is against a scripted fixture harness.
+
+A runner that starts `SubprocessJobRunner` directly could be tested only by launching processes, which makes a cancel,
+a refused consent and a stage order a matter of process timing. It would also couple the stage model to the job
+runtime's record, stores and budgets, none of which an evaluator needs.
+
+== Decision
+
+`StageRunner` runs the selected stages behind the injected `StageWorkers` port: `StageWorkers.start(StageTask)` returns
+a `StageJob` whose `await()` answers the closed `StageJobOutcome`, whose `output()` answers the untrusted text, whose
+`facts()` answers the facts the runtime measured and whose `cancel()` asks the runtime to end it. The production probe
+adapter verifies a probe against its candidate record and starts it through `SubprocessJobRunner.startProbe`. The runner
+itself starts no program and opens no connection.
+
+The runner owns the run's order, prerequisites and observation. It executes the table's order with every prerequisite
+ahead of its dependant, because the table lists `detection` before the `launch` it needs, and a stage whose prerequisite
+the run leaves out did not pass it, exactly as `VerificationStages.resolve` reads it, so the stage is `not_run` and
+starts nothing. It asks `StageConsent` before every start — a refused kind leaves its stage `not_run` without a start —
+and hands the run's `StageCancellation` to the running job's `StageJob.await`, which cancels the job and answers
+`CANCELLED`; the run then starts nothing further. A stage the request names no task, no evaluator or no consented start
+for is `not_run`, because the runner invents neither a task nor a verdict. It never starts a task twice, so a timeout is an observation and not a
+reason to retry.
+
+The runner creates the run's `ProbeWorkspace` before the first stage, observes it after every job it started, and
+removes it in a `finally` on a clean run, a refused consent, a cancel and a failure alike. The workspace observation
+travels inside `StageObservation` beside the job's output, so an evaluator sees a returned canary as the untrusted
+observation it is.
+
+== Alternatives Considered
+
+* The runner calling `SubprocessJobRunner` directly, with the job runtime's record as its observation. It needs real
+  processes for every test, and the stage order and the cancel become timing facts rather than assertions.
+* A runner per stage factory without a port, so the stages own their own start. The order and the prerequisites then
+  have as many owners as there are stages, and the cancel leaves the workspace lifecycle to the stage.
+* Running the table's literal order and letting `VerificationStages.resolve` mark `detection` `not_run`. It would skip
+  a stage the table requires and contradict the prerequisite table it implements.
+
+== Consequences
+
+The runner's tests are the scripted fixture harness: an `EasyMock` port answers per stage, so the order, a failed
+prerequisite, a cancelled run that cancels its running job, a refused consent and a single start per probe are asserted
+without a process. A stage the request names no task for is recorded `not_run`; nothing is invented for it, and a stage
+that runs without an evaluator is an error rather than a silent pass.
+
+The production probe adapter lives in `runtime.job` (`SubprocessProbes`) rather than in `runtime.verify`, because it
+reads the job runtime's own digest and record store, which that package keeps package-private; `runtime.verify` keeps the
+port and the stage orchestration only. It is a new file the plan's Expected Surface did not name, so the landing reports
+it as surface drift (R19). It starts probe jobs only; the worker adapter the four process stages need is owed, and a
+worker task on this adapter starts nothing and answers `FAILED`. Every verdict reads the facts the runtime measured
+(`StageFacts`, ADR runtime-worker/032), so an owed measure fails its stage instead of passing on the model's block.
+
+== Source
+
+PLAN-V2-148 Deliverable 1; PLAN-V2-147's stage model (`VerificationStages`, `StageEvaluation`); PLAN-V2-146's probe
+contract (`ProbeBudget`, `ProbeCandidate`, `ProbeVerification`); `StageRunner`, `StageWorkers`, `StageJob`,
+`ProbeWorkspace`; link:../../../../doc/specification/harness-profiles/01-profile-schema.adoc#profile-verification[Harness
+Profiles § Profile Verification].

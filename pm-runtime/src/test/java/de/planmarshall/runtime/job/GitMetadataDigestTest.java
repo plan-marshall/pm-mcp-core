@@ -12,6 +12,7 @@ package de.planmarshall.runtime.job;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -161,16 +162,58 @@ class GitMetadataDigestTest {
     }
 
     @Test
-    @DisplayName("Should answer unreadable for a skipped worktree record beside a git directory")
-    void shouldFailClosedOnASkippedWorktreeRecord() throws Exception {
+    @DisplayName("Should tolerate a worktree record whose target was removed")
+    void shouldTolerateAStaleWorktreeRecord() throws Exception {
         var root = repository();
         var admin = Files.createDirectories(root.resolve(".git/worktrees/lost"));
         Files.writeString(admin.resolve("gitdir"), root.resolve("missing/.git") + "\n");
 
         var parts = GitMetadataDigest.of(root);
 
+        assertAll("A stale record is a recorded, tolerated state",
+                () -> assertFalse(parts.containsKey(GitMetadataDigest.UNREADABLE),
+                        "a removed target is not the fail-closed part"),
+                () -> assertFalse(parts.containsKey("missing/.git"),
+                        "the removed worktree contributes no part"));
+    }
+
+    @Test
+    @DisplayName("Should answer unreadable for a worktree record that does not name its administration back")
+    void shouldFailClosedOnARecordThatNamesNothingBack() throws Exception {
+        var root = repository();
+        var admin = Files.createDirectories(root.resolve(".git/worktrees/lost"));
+        var other = Files.createDirectories(root.resolve("elsewhere"));
+        var link = other.resolve(".git");
+        Files.writeString(link, "gitdir: " + root.resolve(".git/worktrees/other") + "\n");
+        Files.writeString(admin.resolve("gitdir"), link + "\n");
+
+        var parts = GitMetadataDigest.of(root);
+
         assertTrue(parts.containsKey(GitMetadataDigest.UNREADABLE),
-                "a skipped worktree record is the fail-closed part");
+                "a record that cannot be read is the fail-closed part");
+    }
+
+    @Test
+    @DisplayName("Should keep the branch sections out of the stable configuration part")
+    void shouldKeepBranchSectionsOutOfTheStablePart() throws Exception {
+        var root = repository();
+        var before = GitMetadataDigest.of(root);
+        var config = root.resolve(".git/config");
+        var branchSection = "[core]\n\trepositoryformatversion = 0\n[branch \"main\"]\n\tremote = origin\n";
+        Files.writeString(config, branchSection);
+        var branchOnly = GitMetadataDigest.of(root);
+        Files.writeString(config, branchSection + "[core]\n\tfsmonitor = attacker\n");
+        var withSetting = GitMetadataDigest.of(root);
+
+        assertAll("The stable part sees only the entries outside the branch sections",
+                () -> assertNotEquals(before.get(".git/config"), branchOnly.get(".git/config"),
+                        "the whole configuration is the changed part"),
+                () -> assertEquals(before.get(".git/config" + GitMetadataDigest.STABLE),
+                        branchOnly.get(".git/config" + GitMetadataDigest.STABLE),
+                        "a branch section leaves the stable part unchanged"),
+                () -> assertNotEquals(before.get(".git/config" + GitMetadataDigest.STABLE),
+                        withSetting.get(".git/config" + GitMetadataDigest.STABLE),
+                        "another entry changes the stable part"));
     }
 
     @Test

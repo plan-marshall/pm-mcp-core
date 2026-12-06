@@ -1,0 +1,88 @@
+= ADR 031: The probe task text is a compiled list and the observation is one report block
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-05.
+
+== Context
+
+The profile verification's stage table names the tasks its process stages run — the base task, the tool-call task, the
+multi-turn task and the decoy tasks — in one line of prose each
+(link:../../../../doc/specification/harness-profiles/01-profile-schema.adoc#profile-verification[Harness Profiles §
+Profile Verification]). No specification states their text, their prompt or their output format, and a harness's answer
+is untrusted input: nothing of it may enter a record unread.
+
+The plan's ask-at-refine asked whether the task text belongs in this plan's ADR or is left to the outline with a fixed
+compiled list. The operator answered on 2026-12-05: a compiled list, with the observable fixed here.
+
+== Decision
+
+`StandardStages` compiles the list for the five process stages. `identity` runs the version probe (kind `version`) under
+the `verify_harness_profile` consent and reads the version from the probe's own text — the last version on the line that
+names the harness, else the last version anywhere — because a real version probe prints its version and no block.
+`launch`, `detection`, `events` and `usage` run the same compiled base task through a headless worker under the same
+consent, and the base task asks the harness to end its answer with the report block. The base task's text is the
+compiled line this plan owns; a later outline that specifies the tool-call, multi-turn and decoy tasks appends to the
+same list and changes no evaluator.
+
+The observable is `ProbeReport`: a task ends its answer with a block that begins `[[pm-probe]]` and carries one
+`key=value` line per observable — `version`, `event`, `env`, `exit`, `sigterm`, `relay`, `pointer` and
+`usage.<figure>`. The last marker in the output wins, because the task's block is the last thing it writes, and the block
+runs to the end of the output: a line there that is no `key=value` line makes the report malformed. A line before the
+marker is the harness's own text and is ignored. A stage fails when its job did not succeed, and when its report is
+absent or malformed: a job that was killed, or a task that did not write the block, is never read as a measurement.
+
+The block is no longer the source of a stage's facts (ADR runtime-worker/032). `launch`, `detection`, `events` and
+`usage` read the facts the runtime measured — the exit code and the signals, the environment names it compared, the
+activity kinds, the usage figures and the pointer resolution — and the block's presence and shape only lower the
+verdict: a job that did not succeed or a report that is absent or malformed fails the stage, and no block can raise it.
+`identity` keeps reading the version probe's own text, which is the harness's answer to the probe.
+
+The settings stage has its own block for the same reason: `[[pm-settings]]` carries, per `inline_settings` key, the
+effect the run observed (`observed`, `accepted`, `absent`) and the matched control without the key (`default`,
+`missing`) — the two facts only the worker can report — beside the timeout the run measured in milliseconds
+(`setting.<key>.effect|control|timeout_ms`). The effect and the control are the stage's claim. The timeout is the
+runtime's measure: a key whose block declares one and whose runtime measured none fails with `timeout_not_measured`,
+while a key that bounds no timeout passes on its effect and its control. `SettingsStage` names the first key that failed,
+so the stage's one evaluation is that key's.
+
+The stage model gained the three evaluators it lacked, `IdentityEvaluation`, `EventsEvaluation` and
+`UsageEvaluation`, in `pm-core` package `profile.stage`: they are pure functions over the observation and belong with
+the stage model, not with the runtime that produces the observation.
+
+== Alternatives Considered
+
+* Specifying every task's full text in this ADR. The prompt text a real harness needs is a matter of the harness, not of
+  the confinement; writing it here would freeze an untested text and move the outline's work into an ADR.
+* Evaluating the three stages in `runtime.verify`. It leaves the pure stage model split across two modules and gives the
+  runtime an evaluator the record's writer cannot rely on being present.
+* Reading the harness's free text for the observables instead of a block. A harness's own output is untrusted and
+  differs per harness; a regex over it would read a chat message as an observation.
+
+== Consequences
+
+A task that does not end with the block fails its stage — deliberately: a summary the probe did not produce is not an
+observation. The block is no longer the source of a verdict's facts, though: every row of the stage table reads the
+facts the runtime measured (`StageFacts`, ADR runtime-worker/032), and the block can only lower a verdict. `ProbeReport`
+bounds the values it accepts: a version or an environment name is at most 64 characters and carries no control
+character, an exit code is at most three digits, and a usage figure's value must be a bounded token; a value outside
+those bounds makes the report malformed instead of entering the observation. The
+number of names and figures is not capped by this class — the job log's own bound (`JobLog.MAX_BYTES`) bounds the text
+the adapter hands it. The tool-call, multi-turn and decoy tasks of the later stages read the same block and need no new
+parser.
+
+`IdentityEvaluation`, `EventsEvaluation` and `UsageEvaluation` are new files in `pm-core` that the plan's Expected Surface
+did not name; the landing reports them as surface drift (R19).
+
+== Source
+
+PLAN-V2-148 Deliverable 3; the operator's answer of 2026-12-05 on the ask-at-refine; PLAN-V2-147's stage model
+(`VerificationStages`, `StageEvaluation`, the evaluation records); `StandardStages`, `ProbeReport`, `SettingsReport`,
+`Versions`, `IdentityEvaluation`, `EventsEvaluation`, `UsageEvaluation`;
+link:../../../../doc/specification/harness-profiles/01-profile-schema.adoc#profile-verification[Harness Profiles §
+Profile Verification].

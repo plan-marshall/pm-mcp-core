@@ -15,6 +15,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.OptionalLong;
 import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -240,11 +241,14 @@ public final class StalledScopeDetector {
     }
 
     /**
-     * Detects whether the scope is stalled and keeps the episode.
+     * Detects whether the scope is stalled and keeps the episode. The stamp path needs no sleep clock, so a stamped
+     * scope is judged from its stamp even when the sleep clock fails; a persistently failing clock is not logged per
+     * read.
      *
      * @param view what the caller knows about the scope
-     * @param now  the wall instant of the read, used only at the scope's first sighting to derive the fallback
-     *             anchor; a further read of the same episode counts awake time from the anchor, not from {@code now}
+     * @param now  the wall instant of the read, used only at the scope's first sighting, and again when the anchor is
+     *             re-derived because {@code updatedAt} changed, to derive the fallback anchor; a further read of the
+     *             same episode counts awake time from the anchor, not from {@code now}, and the stamp path never uses it
      * @return the hold, when the scope is stalled, with the idle span of this read
      */
     public synchronized Activity detect(View view, Instant now) {
@@ -252,7 +256,8 @@ public final class StalledScopeDetector {
         Objects.requireNonNull(now, "now");
         var status = view.status();
         var key = key(view.projectId(), status);
-        var spans = observer.observe();
+        var observation = observer.observation();
+        var spans = observation.spans();
         announcePending(key);
         if (!stallable(status) || view.paused() || view.operatorWait() || view.otherHold()
                 || view.awaitsExternalEvent() || !awaitsNoEvent(status)) {
@@ -260,13 +265,15 @@ public final class StalledScopeDetector {
             release(key);
             return new Activity(null);
         }
-        if (observer.lastObservationFailed()) {
-            // an eligible scope keeps its open episode, but a read that could not see the sleep clock must neither
-            // open a hold nor anchor an incomplete baseline
+        var stamped = stampedIdleSeconds(view.projectId(), status);
+        if (observation.failed() && stamped.isEmpty()) {
+            // the stamp path needs no sleep clock; only without a comparable stamp must an eligible scope keep its
+            // open episode, neither opening a hold nor anchoring an incomplete baseline
             var episode = stalled.get(key);
             return new Activity(episode == null ? null : episode.hold());
         }
-        var idleSeconds = idleSeconds(key, view.projectId(), status, now, spans);
+        var idleSeconds = stamped.isPresent() ? stamped.getAsLong()
+                : idleSeconds(key, status, now, spans);
         if (idleSeconds < THRESHOLD.toSeconds()) {
             release(key);
             return new Activity(null);
@@ -316,17 +323,13 @@ public final class StalledScopeDetector {
      * span that drops out of the observer's bounded ledger never un-subtracts itself while the anchor lives. Because a
      * kept span is placed at the start of its observation interval, the subtraction is conservative: the fallback may
      * mask a real stall the same observation interval covers, but it never opens a false one for a sleep that begins
-     * after the last progress.
+     * after the last progress, and only for a sleep the observer saw. A platform with no sleep clock, a sleep before
+     * the observer was built, a span evicted from the ledger before a late first sighting and a sleep below the
+     * 30-second gap stay open; the subtraction can hide a real stall of up to the 600-second threshold, and the
+     * recorded idle is then understated by up to the wall idle.
      */
-    private long idleSeconds(String key, String projectId, WorkflowStatus status, Instant now, List<SleepSpan> spans) {
+    private long idleSeconds(String key, WorkflowStatus status, Instant now, List<SleepSpan> spans) {
         var awakeNow = observer.awakeNanos();
-        var stamp = progress.lastAwake(projectId, status.scopeType(), status.scopeId());
-        if (stamp.isPresent()) {
-            var awakeStamp = stamp.getAsLong();
-            if (awakeNow >= awakeStamp && awakeNow - awakeStamp <= observer.awakeLifetimeNanos()) {
-                return Duration.ofNanos(awakeNow - awakeStamp).toSeconds();
-            }
-        }
         var anchor = anchors.compute(key, (ignored, previous) ->
                 previous != null && previous.updatedAt().equals(status.updatedAt())
                         ? previous
@@ -337,6 +340,24 @@ public final class StalledScopeDetector {
         var sleepNanos = Math.min(anchor.wallIdleNanos(), anchor.sleepNanos());
         var idleNanos = anchor.wallIdleNanos() - sleepNanos + awakeSince;
         return Duration.ofNanos(Math.max(0L, idleNanos)).toSeconds();
+    }
+
+    /**
+     * @param projectId the project the scope belongs to
+     * @param status    the stored status of the scope
+     * @return the idle span from the progress stamp, when the scope has one comparable to the observer's clock; empty
+     *         when there is no stamp or it lies outside the observer's awake lifetime
+     */
+    private OptionalLong stampedIdleSeconds(String projectId, WorkflowStatus status) {
+        var stamp = progress.lastAwake(projectId, status.scopeType(), status.scopeId());
+        if (stamp.isEmpty()) {
+            return OptionalLong.empty();
+        }
+        var awakeStamp = stamp.getAsLong();
+        var awakeNow = observer.awakeNanos();
+        return awakeNow >= awakeStamp && awakeNow - awakeStamp <= observer.awakeLifetimeNanos()
+                ? OptionalLong.of(Duration.ofNanos(awakeNow - awakeStamp).toSeconds())
+                : OptionalLong.empty();
     }
 
     /**

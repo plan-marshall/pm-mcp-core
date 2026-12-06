@@ -35,6 +35,7 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 abstract class ProjectResolverFixture {
 
     /** The id of the enrolled project, generated within the project-id grammar of an enrolment. */
+    // static: every checkout path and the expected MainCheckout are built from this same id.
     static final String PROJECT = CoreGenerators.projectEnrolments().next().projectId();
 
     // Plan-id grammar: a compile-time constant, because the worktree tests name it in a @ValueSource table.

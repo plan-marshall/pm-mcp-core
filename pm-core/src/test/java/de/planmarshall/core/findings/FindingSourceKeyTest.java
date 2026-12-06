@@ -16,10 +16,8 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.Arrays;
-import java.util.Locale;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -28,6 +26,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import de.planmarshall.core.testing.generators.CoreGenerators;
+
 /**
  * The key of the findings registry over the store's source vocabulary (PM-IMPL-1).
  */
@@ -35,8 +35,10 @@ import org.junit.jupiter.params.provider.ValueSource;
 @DisplayName("Finding source key")
 class FindingSourceKeyTest {
 
-    private static final String PROVIDER = "p" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
-    private static final String OTHER_PROVIDER = "q" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+    // static: the "p" prefix keeps it apart from OTHER_PROVIDER whatever the seed draws
+    private static final String PROVIDER = "p" + CoreGenerators.lowerCaseWords(3, 10).next();
+    // static: the "q" prefix keeps it apart from PROVIDER whatever the seed draws
+    private static final String OTHER_PROVIDER = "q" + CoreGenerators.lowerCaseWords(3, 10).next();
 
     @Nested
     @DisplayName("accepted")
