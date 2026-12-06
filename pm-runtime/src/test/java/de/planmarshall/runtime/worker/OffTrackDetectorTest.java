@@ -232,6 +232,21 @@ class OffTrackDetectorTest {
     }
 
     @Test
+    @DisplayName("the same failed tests at digests A, B, A count three failed builds")
+    void failingAgainCountsAReturningDigest() {
+        var identity = RuntimeGenerators.words().next() + "." + RuntimeGenerators.words().next()
+                + "#" + RuntimeGenerators.words().next();
+        var a = "a".repeat(64);
+        var b = "b".repeat(64);
+        var builds = List.of(build(a, ChangeLedgerRecord.Outcome.FAILED, null, identity),
+                build(b, ChangeLedgerRecord.Outcome.FAILED, null, identity),
+                build(a, ChangeLedgerRecord.Outcome.FAILED, null, identity));
+
+        assertEquals(3.0, OffTrackDetector.failingAgain(builds),
+                "a digest that returns after another is another failed build");
+    }
+
+    @Test
     @DisplayName("two unavailable digests never count as one digest")
     void failingAgainTreatsUnavailableDigestsAsDistinct() {
         var one = "src/A.java#testA";

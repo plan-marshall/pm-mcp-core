@@ -12,6 +12,7 @@ package de.planmarshall.core.queue;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -115,6 +116,18 @@ class ActivityEntryValidationTest {
         } else {
             assertThrows(IllegalArgumentException.class, build::build, "the kind refuses this source");
         }
+    }
+
+    @Test
+    @DisplayName("a runtime source on a non-file kind names the refusal reason")
+    void runtimeSourceRefusalNamesItsReason() {
+        var build = base(ActivityEntry.Source.RUNTIME, ActivityEntry.Kind.TEXT).text("x");
+
+        var refusal = assertThrows(IllegalArgumentException.class, build::build,
+                "the kind refuses the runtime source");
+
+        assertTrue(refusal.getMessage().contains("not by the runtime"),
+                "the reason names the runtime source");
     }
 
     static Stream<Arguments> memberRefusals() {

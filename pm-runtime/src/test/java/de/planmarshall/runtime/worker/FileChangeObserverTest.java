@@ -428,6 +428,57 @@ class FileChangeObserverTest {
     }
 
     @Test
+    @DisplayName("a ./ prefixed harness pointer meets the porcelain path")
+    void dotSlashPrefixIsNormalised() {
+        var path = Generators.letterStrings(1, 12).next() + ".java";
+        var observer = new FileChangeObserver(changingDigest(path, "one", "two"));
+        observer.beginAttempt();
+        observer.harnessReported("./" + path);
+
+        assertTrue(observer.afterToolResult().isEmpty(), "the ./ prefixed path dedups the write");
+    }
+
+    @Test
+    @DisplayName("a take stops digesting past its time cap")
+    void takeStopsAtItsTimeCap() {
+        var paths = List.of("?? a.txt", "?? b.txt", "?? c.txt", "?? d.txt");
+        var calls = new AtomicInteger();
+        WorkTreeStatus status = createNiceMock(WorkTreeStatus.class);
+        expect(status.porcelainLines()).andReturn(Optional.of(paths)).anyTimes();
+        expect(status.digest(anyString())).andStubAnswer(() -> {
+            calls.incrementAndGet();
+            // 700 ms per path: the third digest ends past the 2000 ms cap, so the fourth is skipped.
+            Thread.sleep(700);
+            return Optional.of("d" + calls.get());
+        });
+        replay(status);
+        var observer = new FileChangeObserver(status);
+
+        var started = System.nanoTime();
+        observer.beginAttempt();
+        var elapsedMillis = (System.nanoTime() - started) / 1_000_000;
+
+        assertAll(
+                () -> assertTrue(observer.hasBaseline(), "the baseline take observes the tree"),
+                () -> assertTrue(elapsedMillis >= FileChangeObserver.MAX_TAKE_MILLIS, "the take reached the cap"),
+                () -> assertEquals(3, calls.get(), "the path past the cap is skipped"));
+    }
+
+    @Test
+    @DisplayName("a repository with more filter drivers than admitted is refused")
+    void tooManyFilterDriversIsRefused(@TempDir Path base) throws Exception {
+        var worktree = Files.createDirectories(base.resolve("tree"));
+        var script = executable(base.resolve("clean.sh"), "#!/bin/sh\ncat\n");
+        run(worktree, "init");
+        for (var index = 0; index <= 64; index++) {
+            run(worktree, "config", "filter.d" + index + ".clean", script.toString());
+        }
+        var status = GitWorkTreeStatus.forWorkingDirectory(worktree, () -> true).orElseThrow();
+
+        assertTrue(status.porcelainLines().isEmpty(), "more drivers than admitted refuse the observation");
+    }
+
+    @Test
     @DisplayName("a path that changes twice within one take is one entry")
     void oneEntryPerTake() {
         var path = Generators.letterStrings(1, 12).next() + ".java";
