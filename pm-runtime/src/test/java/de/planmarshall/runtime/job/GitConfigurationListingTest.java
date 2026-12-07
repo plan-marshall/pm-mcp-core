@@ -34,7 +34,7 @@ class GitConfigurationListingTest {
 
         assertAll("The rows are git's reading",
                 () -> assertTrue(listed.isPresent(), "a valid text is listed"),
-                () -> assertEquals(2, listed.orElseThrow().size(), "two rows are listed"),
+                () -> assertEquals(2, listed.orElseThrow().size(), "two rows are listed in file order"),
                 () -> assertEquals(new GitConfigurationListing.Row("core.bare", ""),
                         listed.orElseThrow().getFirst(), "a valueless key is a row with no value"),
                 () -> assertEquals(new GitConfigurationListing.Row("core.key", "value"),
