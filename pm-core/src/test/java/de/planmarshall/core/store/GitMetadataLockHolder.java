@@ -30,8 +30,10 @@ public final class GitMetadataLockHolder {
      */
     public static void main(String[] arguments) throws Exception {
         try (var channel = FileChannel.open(Path.of(arguments[0]),
-                StandardOpenOption.CREATE, StandardOpenOption.WRITE);
-                var lock = channel.lock()) {
+                     StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+             var lock = channel.lock()) {
+            // the handshake line of a fixture process, read by the test that started it, not the runtime's log
+            // cui-rewrite:disable CuiLoggerStandardsRecipe
             System.out.println("locked");
             System.out.flush();
             Thread.sleep(Long.parseLong(arguments[1]));
