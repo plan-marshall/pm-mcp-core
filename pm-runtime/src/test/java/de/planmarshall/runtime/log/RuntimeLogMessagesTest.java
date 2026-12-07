@@ -17,7 +17,6 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.cuioss.tools.logging.LogRecord;
 import java.lang.reflect.Field;
@@ -27,7 +26,6 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -40,6 +38,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.log.CoreLogMessages;
 import de.planmarshall.core.log.LogMessageListing;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The holder numbers every message of {@code pm-runtime} once (PM-IMPL-1): two messages with one identifier cannot be
@@ -63,7 +62,7 @@ class RuntimeLogMessagesTest {
     private static final List<String> LEVELS = List.of("INFO", "WARN", "ERROR");
 
     private static String lower() {
-        return Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+        return CoreGenerators.lowerCaseWords(3, 12).next();
     }
 
     @ParameterizedTest(name = "{0} holds identifiers {1} to {2}")

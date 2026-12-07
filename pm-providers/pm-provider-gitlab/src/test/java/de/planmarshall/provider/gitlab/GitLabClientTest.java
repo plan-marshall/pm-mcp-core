@@ -18,18 +18,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.URI;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+
+
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
 import mockwebserver3.RecordedRequest;
 
-import de.planmarshall.core.testing.routing.Routing;
-import de.planmarshall.provider.http.HttpClient;
-import de.planmarshall.provider.http.Json;
-import de.planmarshall.provider.http.Result;
-import de.planmarshall.provider.http.testing.generators.HttpGenerators;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.cuioss.test.mockwebserver.EnableMockWebServer;
@@ -38,6 +34,12 @@ import de.cuioss.test.mockwebserver.dispatcher.HttpMethodMapper;
 import de.cuioss.test.mockwebserver.dispatcher.ModuleDispatcher;
 import de.cuioss.test.mockwebserver.dispatcher.ModuleDispatcherElement;
 import de.cuioss.test.mockwebserver.mockresponse.MockResponseConfig;
+import de.planmarshall.core.testing.generators.CoreGenerators;
+import de.planmarshall.core.testing.routing.Routing;
+import de.planmarshall.provider.http.HttpClient;
+import de.planmarshall.provider.http.Json;
+import de.planmarshall.provider.http.Result;
+import de.planmarshall.provider.http.testing.generators.HttpGenerators;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -127,7 +129,7 @@ class GitLabClientTest {
 
     /** @return a generated word, safe in a path, a JSON string and a header */
     private static String word() {
-        return Generators.letterStrings(4, 16).next().toLowerCase(Locale.ROOT);
+        return CoreGenerators.lowerCaseWords(4, 16).next();
     }
 
     /** @return a generated request, issue or job number */

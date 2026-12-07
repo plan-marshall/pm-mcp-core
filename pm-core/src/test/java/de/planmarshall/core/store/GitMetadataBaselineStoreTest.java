@@ -19,9 +19,11 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 import java.util.Locale;
@@ -47,6 +49,35 @@ class GitMetadataBaselineStoreTest {
 
     @TempDir
     Path base;
+
+    @Test
+    @DisplayName("Should refuse a second lock of the same store in one runtime")
+    void shouldRefuseAConcurrentLockInOneRuntime() throws Exception {
+        var store = new GitMetadataBaselineStore(base.resolve("git-metadata"));
+        Files.createDirectories(store.lockFile().getParent());
+
+        try (var channel = FileChannel.open(store.lockFile(), StandardOpenOption.CREATE, StandardOpenOption.WRITE)) {
+            channel.lock();
+            assertThrows(UncheckedIOException.class, () -> store.locked(() -> {
+                // the same JVM already holds the file lock, which the store reports as a fault
+            }), "the overlapping lock is a storage fault");
+        }
+    }
+
+    @Test
+    @DisplayName("Should take the lock file around an action and release it on failure")
+    void shouldTakeAndReleaseTheLock() {
+        var store = new GitMetadataBaselineStore(base.resolve("git-metadata"));
+
+        assertThrows(IllegalStateException.class, () -> store.locked(() -> {
+            throw new IllegalStateException("the action failed");
+        }), "the action's failure is not swallowed");
+        store.locked(() -> store.write(GitMetadataBaseline.withholding()));
+
+        assertAll("The store's lock",
+                () -> assertTrue(Files.exists(store.lockFile()), "the lock file is created"),
+                () -> assertTrue(store.read().orElseThrow().withheld(), "the locked action ran"));
+    }
 
     @Test
     @DisplayName("Should round-trip the parts of a readable baseline")

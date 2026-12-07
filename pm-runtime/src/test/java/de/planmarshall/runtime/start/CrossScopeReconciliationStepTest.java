@@ -27,7 +27,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.concurrent.CopyOnWriteArrayList;
 import org.easymock.Capture;
 import org.easymock.CaptureType;
@@ -41,10 +40,12 @@ import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.store.CrossScopeReconciler;
 import de.planmarshall.core.store.CrossScopeReconciler.Reconciliation;
 import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.lock.FileLockManager;
 import de.planmarshall.runtime.start.RecoveryStep.Outcome;
 import de.planmarshall.runtime.start.RecoveryStepFixtures.CopyReconciler;
 import de.planmarshall.runtime.test.AuditSinkDoubles;
+import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
 /**
  * The cross-scope reconciliation step of the per-project recovery with test reconcilers over plan scopes in a test
@@ -73,14 +74,14 @@ class CrossScopeReconciliationStepTest {
     private JournalScope derived;
 
     private static String name() {
-        return Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+        return CoreGenerators.lowerCaseWords(3, 12).next();
     }
 
     @BeforeEach
     void createScopes() {
         content = ("{\"state\":\"" + name() + "\"}").getBytes(StandardCharsets.UTF_8);
         lockManager = new FileLockManager(auditSink);
-        authoritative = JournalScope.plan(base, PROJECT_A, "plan-" + name());
+        authoritative = JournalScope.plan(base, PROJECT_A, RuntimeGenerators.planIds().next());
         derived = JournalScope.plan(base, PROJECT_A, "derived-" + name());
     }
 

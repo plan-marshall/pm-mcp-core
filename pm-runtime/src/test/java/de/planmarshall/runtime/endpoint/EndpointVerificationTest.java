@@ -38,7 +38,9 @@ import de.planmarshall.core.profile.EndpointProfile;
 import de.planmarshall.core.profile.JsonDocument;
 import de.planmarshall.core.profile.JsonNode;
 import de.planmarshall.core.profile.ProfileStages;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.core.testing.routing.Routing;
+import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
 /**
  * The four stages that verify an endpoint draft (PM-CLIENT-5, Client Profiles § Verification of an Endpoint): the
@@ -89,8 +91,7 @@ class EndpointVerificationTest {
         profile = EndpointFixtures.profile("http://" + host + ":" + uriBuilder.build().getPort());
         decoy = word().toUpperCase(Locale.ROOT) + "-" + Generators.integers(1, 999).next();
         digest = Generators.strings("0123456789abcdef", 12, 12).next();
-        version = Generators.integers(1, 9).next() + "." + Generators.integers(0, 99).next() + "."
-                + Generators.integers(0, 99).next();
+        version = RuntimeGenerators.versions().next();
         var required = word();
         schema = JsonDocument.parse(("{\"type\":\"object\",\"required\":[\"" + required + "\"],\"properties\":{\""
                 + required + "\":{\"type\":\"string\"},\"note\":{\"type\":\"string\"}}}")
@@ -111,7 +112,7 @@ class EndpointVerificationTest {
 
     /** @return a generated lower-case word, safe in a JSON string and a JSON member name */
     private static String word() {
-        return Generators.letterStrings(4, 12).next().toLowerCase(Locale.ROOT);
+        return CoreGenerators.lowerCaseWords(4, 12).next();
     }
 
     /** @return the models listing of the protocol, with the generated digest on every model that carries one */

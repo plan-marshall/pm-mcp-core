@@ -23,6 +23,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.role.RoleClass;
+import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
 /**
  * The projection of a profile's {@code headless} block: the templates per class, the tier map, the effort values, the
@@ -103,7 +104,7 @@ class HeadlessBlockTest {
     @Test
     @DisplayName("checks the supported version range")
     void supportedVersions() {
-        var inside = "1." + minor();
+        var inside = RuntimeGenerators.versions().next();
         // The exclusive upper and inclusive lower bounds of >=1.0.0 <2.0.0 are the contract edges.
         var above = "2.0.0";
         var below = "0.9.9";
@@ -128,9 +129,5 @@ class HeadlessBlockTest {
         var home = Path.of("/home", Generators.letterStrings(2, 12).next());
         assertEquals(List.of(home.resolve(".claude.json"), home.resolve(".claude/sessions")),
                 block.writablePaths(home), "the writable paths resolve against the home");
-    }
-
-    private static String minor() {
-        return Generators.integers(0, 99).next() + "." + Generators.integers(0, 99).next();
     }
 }

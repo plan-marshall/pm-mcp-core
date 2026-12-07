@@ -117,7 +117,7 @@ class JobSettlementTest {
     @BeforeEach
     void createStores() throws IOException {
         project = CoreGenerators.projectEnrolments().next().projectId();
-        plan = new Scope(Scope.Type.PLAN, "plan-" + words().next());
+        plan = new Scope(Scope.Type.PLAN, RuntimeGenerators.planIds().next());
         job = new JobId(RuntimeGenerators.jobIds(JobId.Kind.BUILD).next());
         createdAt = Instant.ofEpochSecond(Generators.longs(0, 4_000_000_000L).next());
         budgetKey = "maven:" + words().next();

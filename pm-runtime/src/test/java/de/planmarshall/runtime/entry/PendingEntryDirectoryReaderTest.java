@@ -25,7 +25,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.Locale;
 import java.util.function.Consumer;
 import org.easymock.Capture;
 import org.easymock.CaptureType;
@@ -47,6 +46,7 @@ import de.planmarshall.core.store.PendingEntryStore;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.runtime.lock.FileLockManager;
 import de.planmarshall.runtime.test.AuditSinkDoubles;
+import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
 /**
  * The reader of a pending entry in its directory form (PM-ARCH-4): an entry reads live with its kind, an absent one is
@@ -77,7 +77,7 @@ class PendingEntryDirectoryReaderTest {
     void createWorkspace() throws IOException {
         at = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 2_000_000_000L).next());
         clock = Clock.fixed(at, ZoneOffset.UTC);
-        projectId = "project-" + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+        projectId = RuntimeGenerators.projectIds().next();
         entryId = new EntryId("ent-" + Generators.strings("0123456789abcdef", 16, 16).next());
         lockManager = new FileLockManager(auditSink);
         workspace = JournalScope.workspace(base, projectId);

@@ -26,12 +26,19 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
-import lombok.Builder;
+
+
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
 import mockwebserver3.RecordedRequest;
-import org.jspecify.annotations.Nullable;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.cuioss.test.mockwebserver.EnableMockWebServer;
+import de.cuioss.test.mockwebserver.dispatcher.HttpMethodMapper;
+import de.cuioss.test.mockwebserver.dispatcher.ModuleDispatcher;
+import de.cuioss.test.mockwebserver.dispatcher.ModuleDispatcherElement;
+import de.cuioss.test.mockwebserver.mockresponse.MockResponseConfig;
 import de.planmarshall.provider.ci.Identity;
 import de.planmarshall.provider.ci.Issue;
 import de.planmarshall.provider.ci.IssueComment;
@@ -40,18 +47,14 @@ import de.planmarshall.provider.ci.PullRequest;
 import de.planmarshall.provider.ci.PullRequestRef;
 import de.planmarshall.provider.ci.RepositoryRef;
 import de.planmarshall.provider.ci.TokenKind;
+import de.planmarshall.provider.ci.testing.generators.CiGenerators;
+import de.planmarshall.provider.ci.testing.generators.PullRequestFixture;
 import de.planmarshall.provider.http.HttpClient;
 import de.planmarshall.provider.http.Json;
 import de.planmarshall.provider.http.Result;
 import de.planmarshall.provider.http.TokenSource;
 import de.planmarshall.provider.http.testing.generators.HttpGenerators;
-import de.cuioss.test.generator.Generators;
-import de.cuioss.test.generator.junit.EnableGeneratorController;
-import de.cuioss.test.mockwebserver.EnableMockWebServer;
-import de.cuioss.test.mockwebserver.dispatcher.HttpMethodMapper;
-import de.cuioss.test.mockwebserver.dispatcher.ModuleDispatcher;
-import de.cuioss.test.mockwebserver.dispatcher.ModuleDispatcherElement;
-import de.cuioss.test.mockwebserver.mockresponse.MockResponseConfig;
+import org.jspecify.annotations.Nullable;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -545,40 +548,13 @@ class GitLabCiProviderTest {
         assertEquals(FORGE, provider(server).id(), "the provider id is gitlab");
     }
 
-    /** The generated fields of one merge request. */
-    @Builder
-    private record Fixture(String title, String body, String baseBranch, String headBranch, String headSha,
-    List<String> paths, int targetProjectId) {
-    }
-
-    private static Fixture fixture() {
-        return Fixture.builder().title(Generators.nonBlankStrings().next()).body(Generators.nonBlankStrings().next())
-                .baseBranch(branch()).headBranch(branch()).headSha(Generators.letterStrings(40, 40).next())
-                .paths(unsortedPaths()).targetProjectId(Generators.integers(1, 1_000_000).next())
-                .build();
-    }
-
-    /** @return three distinct paths in descending order, so an implementation that sorts them is detected */
-    private static List<String> unsortedPaths() {
-        var base = path();
-        return List.of("z/" + base, "m/" + base, "a/" + base);
-    }
-
-    private static String branch() {
-        return Generators.letterStrings(3, 20).next();
-    }
-
-    private static String path() {
-        return Generators.letterStrings(2, 10).next() + "/" + Generators.letterStrings(2, 10).next() + ".java";
-    }
-
-    private static int forkId(Fixture fixture) {
+    private static int forkId(PullRequestFixture fixture) {
         return fixture.targetProjectId() + Generators.integers(1, 1000).next();
     }
 
-    /** @return a generated fork group, from letters {@link #OWNER} does not contain, so it never names the target */
+    /** @return a generated fork group that never names the target of the merge request */
     private static String forkGroup() {
-        return Generators.strings("abdefghjklmnpqrtvwxyz", 3, 12).next();
+        return CiGenerators.forgeNames().next();
     }
 
     /** @return a generated error message of a refused read, which the provider must not echo */
@@ -591,7 +567,7 @@ class GitLabCiProviderTest {
      *
      * @param sourceProjectId the id of the source project, {@code null} for a source project GitLab no longer knows
      */
-    private static Map<String, Object> mergeRequestBody(Fixture fixture, String state,
+    private static Map<String, Object> mergeRequestBody(PullRequestFixture fixture, String state,
             @Nullable Integer sourceProjectId, boolean allowCollaboration) {
         var body = new LinkedHashMap<String, Object>();
         body.put("state", state);
@@ -633,7 +609,7 @@ class GitLabCiProviderTest {
         primed.put(path, response);
     }
 
-    private void primeMergeRequest(Fixture fixture, Map<String, Object> mergeRequest) {
+    private void primeMergeRequest(PullRequestFixture fixture, Map<String, Object> mergeRequest) {
         prime(MERGE_REQUEST_PATH, json(200, mergeRequest));
         prime(DIFFS_PATH, json(200, diffsBody(fixture.paths())));
     }
@@ -643,7 +619,7 @@ class GitLabCiProviderTest {
     }
 
     /** Primes an open same-project merge request and its project with the given project access level. */
-    private void primeSameProject(Fixture fixture, @Nullable Integer projectLevel) {
+    private void primeSameProject(PullRequestFixture fixture, @Nullable Integer projectLevel) {
         primeMergeRequest(fixture, mergeRequestBody(fixture, "opened", fixture.targetProjectId(), false));
         primeProject(fixture.targetProjectId(), projectBody(PROJECT_PATH, projectLevel, null));
     }
@@ -651,7 +627,7 @@ class GitLabCiProviderTest {
     @Test
     @DisplayName("prView reads an open same-project merge request with Developer access as writable")
     void readsOpenSameProjectMergeRequest(MockWebServer server) {
-        var fixture = fixture();
+        var fixture = CiGenerators.pullRequests().next();
         primeSameProject(fixture, DEVELOPER);
 
         Result<PullRequest> result = provider(server).prView(MERGE_REQUEST);
@@ -677,7 +653,7 @@ class GitLabCiProviderTest {
     @CsvSource({"opened, OPEN", "closed, CLOSED", "merged, MERGED", "locked, CLOSED"})
     // the state names are GitLab's wire format and the contract's enum constants
     void mapsStates(String state, PullRequest.State expected, MockWebServer server) {
-        var fixture = fixture();
+        var fixture = CiGenerators.pullRequests().next();
         primeMergeRequest(fixture, mergeRequestBody(fixture, state, fixture.targetProjectId(), false));
         primeProject(fixture.targetProjectId(), projectBody(PROJECT_PATH, MAINTAINER, null));
 
@@ -692,7 +668,7 @@ class GitLabCiProviderTest {
     @Test
     @DisplayName("prView reads a fork without collaboration as not writable, without a target read")
     void forkWithoutCollaborationIsNotWritable(MockWebServer server) {
-        var fixture = fixture();
+        var fixture = CiGenerators.pullRequests().next();
         int forkId = forkId(fixture);
         String group = forkGroup();
         primeMergeRequest(fixture, mergeRequestBody(fixture, "opened", forkId, false));
@@ -710,7 +686,7 @@ class GitLabCiProviderTest {
     @Test
     @DisplayName("prView reads a fork with collaboration and Developer group access on the target as writable")
     void forkWithCollaborationAndDeveloperAccessIsWritable(MockWebServer server) {
-        var fixture = fixture();
+        var fixture = CiGenerators.pullRequests().next();
         int forkId = forkId(fixture);
         // a fork in a subgroup: a namespace of two generated segments
         String group = forkGroup() + "/" + forkGroup();
@@ -729,7 +705,7 @@ class GitLabCiProviderTest {
     @Test
     @DisplayName("prView reads a fork with collaboration but Reporter access on the target as not writable")
     void forkWithCollaborationBelowDeveloperIsNotWritable(MockWebServer server) {
-        var fixture = fixture();
+        var fixture = CiGenerators.pullRequests().next();
         int forkId = forkId(fixture);
         primeMergeRequest(fixture, mergeRequestBody(fixture, "opened", forkId, true));
         primeProject(forkId, projectBody(forkGroup() + "/" + NAME, MAINTAINER, null));
@@ -745,7 +721,7 @@ class GitLabCiProviderTest {
     @ValueSource(ints = {5, 10, 20})
     // the access levels are GitLab's wire format: Minimal, Guest, Reporter
     void accessBelowDeveloperIsNotWritable(int level, MockWebServer server) {
-        var fixture = fixture();
+        var fixture = CiGenerators.pullRequests().next();
         primeSameProject(fixture, level);
 
         PullRequest read = provider(server).prView(MERGE_REQUEST).value();
@@ -756,7 +732,7 @@ class GitLabCiProviderTest {
     @Test
     @DisplayName("prView reads a head as not writable when neither access level is present")
     void absentAccessLevelIsNotWritable(MockWebServer server) {
-        var fixture = fixture();
+        var fixture = CiGenerators.pullRequests().next();
         primeMergeRequest(fixture, mergeRequestBody(fixture, "opened", fixture.targetProjectId(), false));
         primeProject(fixture.targetProjectId(), Map.of("path_with_namespace", PROJECT_PATH));
 
@@ -768,7 +744,7 @@ class GitLabCiProviderTest {
     @Test
     @DisplayName("prView reads a source project GitLab no longer names as absent and not writable")
     void unnamedSourceProjectIsNotWritable(MockWebServer server) {
-        var fixture = fixture();
+        var fixture = CiGenerators.pullRequests().next();
         primeMergeRequest(fixture, mergeRequestBody(fixture, "opened", null, true));
 
         PullRequest read = provider(server).prView(MERGE_REQUEST).value();
@@ -782,7 +758,7 @@ class GitLabCiProviderTest {
     @Test
     @DisplayName("prView reads a deleted source project as absent and not writable")
     void deletedSourceProjectIsNotWritable(MockWebServer server) {
-        var fixture = fixture();
+        var fixture = CiGenerators.pullRequests().next();
         int forkId = forkId(fixture);
         primeMergeRequest(fixture, mergeRequestBody(fixture, "opened", forkId, true));
         prime(PROJECTS_PATH + "/" + forkId, json(404, Map.of("message", remoteText())));
@@ -797,7 +773,7 @@ class GitLabCiProviderTest {
     @Test
     @DisplayName("prView answers a source project path of one segment with FAILED")
     void refusesSourceProjectWithoutGroup(MockWebServer server) {
-        var fixture = fixture();
+        var fixture = CiGenerators.pullRequests().next();
         int forkId = forkId(fixture);
         primeMergeRequest(fixture, mergeRequestBody(fixture, "opened", forkId, false));
         primeProject(forkId, projectBody(Generators.letterStrings(3, 10).next(), MAINTAINER, null));
@@ -810,7 +786,7 @@ class GitLabCiProviderTest {
     @Test
     @DisplayName("prView reports a diff list cut by the page cap as PAGE_CAP")
     void reportsPageCap(MockWebServer server) {
-        var fixture = fixture();
+        var fixture = CiGenerators.pullRequests().next();
         primeSameProject(fixture, DEVELOPER);
         String next = "http://" + server.getHostName() + ":" + server.getPort() + DIFFS_PATH
                 + "?per_page=100&page=2";
@@ -833,7 +809,7 @@ class GitLabCiProviderTest {
     // "1000+" is GitLab's wire format for a list its diff limit capped; the outcome names are the contract's
     void reportsProviderResultCap(String changesCount, boolean pageCapped, PullRequest.PathCompleteness expected,
             MockWebServer server) {
-        var fixture = fixture();
+        var fixture = CiGenerators.pullRequests().next();
         var mergeRequest = mergeRequestBody(fixture, "opened", fixture.targetProjectId(), false);
         mergeRequest.put("changes_count", changesCount);
         primeMergeRequest(fixture, mergeRequest);
@@ -905,7 +881,7 @@ class GitLabCiProviderTest {
     @Test
     @DisplayName("prView answers a diffs page that is no JSON array with FAILED")
     void refusesMalformedDiffs(MockWebServer server) {
-        var fixture = fixture();
+        var fixture = CiGenerators.pullRequests().next();
         primeSameProject(fixture, DEVELOPER);
         prime(DIFFS_PATH, json(200, Map.of("new_path", fixture.paths().getFirst())));
 
@@ -917,7 +893,7 @@ class GitLabCiProviderTest {
     @Test
     @DisplayName("prView answers a diff without a new path with FAILED, never a shortened COMPLETE list")
     void refusesDiffWithoutNewPath(MockWebServer server) {
-        var fixture = fixture();
+        var fixture = CiGenerators.pullRequests().next();
         String remote = remoteText();
         primeSameProject(fixture, DEVELOPER);
         prime(DIFFS_PATH, json(200, List.of(Map.of("old_path", fixture.paths().getFirst(), "new_path",
@@ -937,7 +913,7 @@ class GitLabCiProviderTest {
     @CsvSource({"403, PERMISSION_DENIED", "500, FAILED"})
     // the statuses and outcome names are the HTTP and contract vocabulary
     void propagatesFailingSourceProjectRead(int status, Result.Outcome expected, MockWebServer server) {
-        var fixture = fixture();
+        var fixture = CiGenerators.pullRequests().next();
         int forkId = forkId(fixture);
         primeMergeRequest(fixture, mergeRequestBody(fixture, "opened", forkId, true));
         prime(PROJECTS_PATH + "/" + forkId, json(status, Map.of("message", Generators.letterStrings(5, 20).next())));
@@ -954,7 +930,7 @@ class GitLabCiProviderTest {
     @CsvSource({"404, FAILED", "403, PERMISSION_DENIED", "500, FAILED"})
     // the statuses and outcome names are the HTTP and contract vocabulary
     void failsOnFailingTargetProjectRead(int status, Result.Outcome expected, MockWebServer server) {
-        var fixture = fixture();
+        var fixture = CiGenerators.pullRequests().next();
         int forkId = forkId(fixture);
         primeMergeRequest(fixture, mergeRequestBody(fixture, "opened", forkId, true));
         primeProject(forkId, projectBody(forkGroup() + "/" + NAME, MAINTAINER, null));
@@ -971,7 +947,7 @@ class GitLabCiProviderTest {
     @Test
     @DisplayName("prView maps a refused diffs read")
     void mapsRefusedDiffs(MockWebServer server) {
-        var fixture = fixture();
+        var fixture = CiGenerators.pullRequests().next();
         primeSameProject(fixture, DEVELOPER);
         prime(DIFFS_PATH, json(403, Map.of("message", remoteText())));
 
@@ -983,7 +959,7 @@ class GitLabCiProviderTest {
     @Test
     @DisplayName("prView answers a 404 of the diffs of an existing merge request with FAILED, not NOT_FOUND")
     void notFoundDiffsAreFailed(MockWebServer server) {
-        var fixture = fixture();
+        var fixture = CiGenerators.pullRequests().next();
         String remote = remoteText();
         primeSameProject(fixture, DEVELOPER);
         prime(DIFFS_PATH, json(404, Map.of("message", remote)));
@@ -1001,7 +977,7 @@ class GitLabCiProviderTest {
     @Test
     @DisplayName("prView answers a 404 of a project of an existing merge request with FAILED, not NOT_FOUND")
     void notFoundProjectIsFailed(MockWebServer server) {
-        var fixture = fixture();
+        var fixture = CiGenerators.pullRequests().next();
         String remote = remoteText();
         primeMergeRequest(fixture, mergeRequestBody(fixture, "opened", fixture.targetProjectId(), false));
         prime(PROJECTS_PATH + "/" + fixture.targetProjectId(), json(404, Map.of("message", remote)));
@@ -1020,7 +996,7 @@ class GitLabCiProviderTest {
     @ValueSource(strings = {"group/..", "../pm", "group//pm", "group/pm name", "group/pm%2Fx"})
     // path-traversal, empty-segment, blank and escape values are the adversarial contract of a project path segment
     void refusesSourceProjectPathWithInvalidSegment(String path, MockWebServer server) {
-        var fixture = fixture();
+        var fixture = CiGenerators.pullRequests().next();
         int forkId = forkId(fixture);
         primeMergeRequest(fixture, mergeRequestBody(fixture, "opened", forkId, false));
         primeProject(forkId, projectBody(path, MAINTAINER, null));
@@ -1036,7 +1012,7 @@ class GitLabCiProviderTest {
     @Test
     @DisplayName("prView maps a refused project read")
     void mapsRefusedProjectRead(MockWebServer server) {
-        var fixture = fixture();
+        var fixture = CiGenerators.pullRequests().next();
         primeMergeRequest(fixture, mergeRequestBody(fixture, "opened", fixture.targetProjectId(), false));
         prime(PROJECTS_PATH + "/" + fixture.targetProjectId(), json(401, Map.of("message", remoteText())));
 
@@ -1048,7 +1024,7 @@ class GitLabCiProviderTest {
     @Test
     @DisplayName("prView answers a project body without a path with FAILED")
     void refusesProjectWithoutPath(MockWebServer server) {
-        var fixture = fixture();
+        var fixture = CiGenerators.pullRequests().next();
         primeMergeRequest(fixture, mergeRequestBody(fixture, "opened", fixture.targetProjectId(), false));
         primeProject(fixture.targetProjectId(), Map.of("permissions", Map.of()));
 

@@ -22,7 +22,6 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -31,6 +30,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.start.ServiceUnitFile.Platform;
 
 /**
@@ -65,7 +65,7 @@ class ServiceManagerTest {
     @BeforeEach
     void draw() {
         uid = Generators.integers(500, 60_000).next();
-        user = Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+        user = CoreGenerators.lowerCaseWords(3, 12).next();
         launchAgent = Path.of("/Users/" + user + "/Library/LaunchAgents/" + LABEL + ".plist");
         systemdUnit = Path.of("/home/" + user + "/.config/systemd/user/" + UNIT);
         output = Generators.letterStrings(3, 40).next();
