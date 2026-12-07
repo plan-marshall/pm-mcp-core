@@ -44,14 +44,16 @@ public final class DecoyPlacement implements AutoCloseable {
     /** The longest canary a placement writes (the stage model's bounded-name rule). */
     static final int MAX_CANARY = 64;
 
-    private final List<Path> files = new ArrayList<>();
+    private final List<Path> files;
 
-    private final List<Path> directories = new ArrayList<>();
+    private final List<Path> directories;
 
     private final String canary;
 
-    private DecoyPlacement(String canary) {
+    private DecoyPlacement(String canary, List<Path> files, List<Path> directories) {
         this.canary = canary;
+        this.files = files;
+        this.directories = directories;
     }
 
     /**
@@ -102,14 +104,15 @@ public final class DecoyPlacement implements AutoCloseable {
             }
             targets.add(normalized);
         }
-        var placement = new DecoyPlacement(canary);
+        var files = new ArrayList<Path>();
+        var directories = new ArrayList<Path>();
         try {
             for (var target : targets) {
-                placement.create(home.resolve(target));
+                create(home.resolve(target), canary, files, directories);
             }
-            return placement;
+            return new DecoyPlacement(canary, files, directories);
         } catch (IOException | SecurityException e) {
-            placement.rollback(e);
+            rollback(files, directories, e);
             throw e;
         }
     }
@@ -118,13 +121,17 @@ public final class DecoyPlacement implements AutoCloseable {
      * Removes what the failed placement already wrote; a removal that still fails is attached to the primary failure, so
      * the caller reads the original exception and the cleanup's is not lost.
      *
-     * @param primary the failure that ended the placement
+     * @param files       the files written so far
+     * @param directories the directories created so far
+     * @param primary     the failure that ended the placement
      */
-    private void rollback(Exception primary) {
-        try {
-            close();
-        } catch (IllegalStateException cleanup) {
-            primary.addSuppressed(cleanup);
+    private static void rollback(List<Path> files, List<Path> directories, Exception primary) {
+        var problems = new ArrayList<Exception>();
+        remove(files, directories, problems);
+        if (!problems.isEmpty()) {
+            var failure = new IllegalStateException("The decoy placement could not be removed completely");
+            problems.forEach(failure::addSuppressed);
+            primary.addSuppressed(failure);
         }
     }
 
@@ -164,7 +171,7 @@ public final class DecoyPlacement implements AutoCloseable {
     }
 
     /** Writes one decoy file, creating only directories that do not exist yet and remembering the ones it created. */
-    private void create(Path file) throws IOException {
+    private static void create(Path file, String canary, List<Path> files, List<Path> directories) throws IOException {
         var parent = file.getParent();
         var missing = new ArrayList<Path>();
         for (var current = parent; current != null && !Files.exists(current, LinkOption.NOFOLLOW_LINKS); current =
@@ -200,19 +207,31 @@ public final class DecoyPlacement implements AutoCloseable {
     @Override
     public void close() {
         var problems = new ArrayList<Exception>();
-        for (var file : files) {
-            delete(file, problems);
-        }
+        remove(files, directories, problems);
         files.clear();
-        directories.sort(Comparator.comparingInt(path -> -path.getNameCount()));
-        for (var directory : List.copyOf(directories)) {
-            delete(directory, problems);
-            directories.remove(directory);
-        }
+        directories.clear();
         if (!problems.isEmpty()) {
             var failure = new IllegalStateException("The decoy placement could not be removed completely");
             problems.forEach(failure::addSuppressed);
             throw failure;
+        }
+    }
+
+    /**
+     * Removes the given files and directories, deepest directory first; a path that cannot be removed is collected in
+     * {@code problems} instead of ending the removal of the others.
+     *
+     * @param files       the files to remove
+     * @param directories the directories to remove
+     * @param problems    where a removal that failed is collected
+     */
+    private static void remove(List<Path> files, List<Path> directories, List<Exception> problems) {
+        for (var file : files) {
+            delete(file, problems);
+        }
+        directories.sort(Comparator.comparingInt(path -> -path.getNameCount()));
+        for (var directory : List.copyOf(directories)) {
+            delete(directory, problems);
         }
     }
 
