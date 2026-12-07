@@ -566,6 +566,17 @@ class FileChangeObserverTest {
     }
 
     @Test
+    @DisplayName("a path the JVM cannot map is a marker, not a thrown failure")
+    void unmappablePathIsMarked(@TempDir Path base) throws Exception {
+        var worktree = Files.createDirectories(base.resolve("tree"));
+        Files.createDirectories(worktree.resolve(".git"));
+        var status = GitWorkTreeStatus.forWorkingDirectory(worktree, () -> true).orElseThrow();
+
+        assertEquals(Optional.of("unreadable"), status.digest("bad\u0000name"),
+                "a JVM-unmappable path is a marker");
+    }
+
+    @Test
     @DisplayName("a directory, an absent path, a large file and an outside path digest distinctly")
     void digestKinds(@TempDir Path base) throws Exception {
         var worktree = Files.createDirectories(base.resolve("tree"));
