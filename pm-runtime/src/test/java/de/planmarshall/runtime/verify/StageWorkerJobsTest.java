@@ -12,6 +12,7 @@ package de.planmarshall.runtime.verify;
 import static de.planmarshall.runtime.testing.generators.RuntimeGenerators.words;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -62,7 +63,64 @@ class StageWorkerJobsTest {
                         "The adapter names the job kind it does not own"),
                 () -> assertEquals(StageJobOutcome.FAILED, job.await(StageCancellation.none()),
                         "A refused probe never runs"),
+                () -> assertNull(job.exitCode(), "A refused start has no exit code"),
+                () -> assertNull(job.signal(), "A refused start has no signal"),
+                () -> assertFalse(job.cancel(), "A refused start has nothing to cancel"),
                 () -> assertNull(job.facts().exitCode(), "A refused start measured no exit code"));
+    }
+
+    @Test
+    @DisplayName("a worker that outlives its settle timeout is ended and fails")
+    void aWorkerPastItsSettleTimeoutIsEnded() {
+        var jobId = new JobId("b-0000000000000003");
+        WorkerJobs jobs = EasyMock.createMock(WorkerJobs.class);
+        EasyMock.expect(jobs.awaitSettled(jobId, StageWorkerJobs.POLL)).andReturn(Optional.empty()).anyTimes();
+        EasyMock.expect(jobs.cancel(jobId, JobRunner.CancelCause.ENGINE_CANCEL)).andReturn(true).anyTimes();
+        EasyMock.replay(jobs);
+        var job = new StageWorkerJobs.WorkerJob(jobs, jobId, workerTask(), StageWorkerJobs.StreamFacts.unmeasured(),
+                StageWorkerJobs.Relays.unmeasured(), Duration.ZERO, Duration.ofMillis(1));
+
+        var outcome = job.await(StageCancellation.none());
+
+        assertAll(
+                () -> assertEquals(StageJobOutcome.FAILED, outcome, "A job past its timeout fails"),
+                () -> EasyMock.verify(jobs));
+    }
+
+    @Test
+    @DisplayName("an interrupted wait cancels the worker and answers cancelled")
+    void anInterruptedWaitCancelsTheWorker() {
+        var jobId = new JobId("b-0000000000000004");
+        WorkerJobs jobs = EasyMock.createMock(WorkerJobs.class);
+        EasyMock.expect(jobs.awaitSettled(jobId, StageWorkerJobs.POLL)).andReturn(Optional.empty());
+        EasyMock.expect(jobs.cancel(jobId, JobRunner.CancelCause.ENGINE_CANCEL)).andReturn(true);
+        EasyMock.replay(jobs);
+        var job = new StageWorkerJobs.WorkerJob(jobs, jobId, workerTask(), StageWorkerJobs.StreamFacts.unmeasured(),
+                StageWorkerJobs.Relays.unmeasured(), Duration.ZERO, Duration.ofSeconds(5));
+        StageJobOutcome outcome;
+        Thread.currentThread().interrupt();
+        try {
+            outcome = job.await(StageCancellation.none());
+        } finally {
+            Thread.interrupted();
+        }
+
+        assertAll(
+                () -> assertEquals(StageJobOutcome.CANCELLED, outcome, "An interrupted wait cancels the worker"),
+                () -> EasyMock.verify(jobs));
+    }
+
+    @Test
+    @DisplayName("a worker without a log answers an empty output")
+    void aWorkerWithoutALogAnswersEmptyOutput() {
+        var jobId = new JobId("b-0000000000000005");
+        WorkerJobs jobs = EasyMock.createMock(WorkerJobs.class);
+        EasyMock.expect(jobs.logPath(jobId)).andReturn(workspace.resolve(words().next()));
+        EasyMock.replay(jobs);
+        var job = new StageWorkerJobs.WorkerJob(jobs, jobId, workerTask(), StageWorkerJobs.StreamFacts.unmeasured(),
+                StageWorkerJobs.Relays.unmeasured(), Duration.ZERO, Duration.ofSeconds(5));
+
+        assertEquals("", job.output(), "A missing log is no output");
     }
 
     @Test
