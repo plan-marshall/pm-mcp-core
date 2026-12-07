@@ -315,8 +315,11 @@ class GitMetadataGuardTest {
             Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("rwx------"));
         }
 
-        assertEquals(new GitMetadataGuard.Changed(new TreeSet<>(Set.of(GitMetadataDigest.UNREADABLE))), verdict,
-                "an unwritable store is never compared silently");
+        assertAll("A store that cannot be locked holds the project",
+                () -> assertEquals(new GitMetadataGuard.Changed(new TreeSet<>(Set.of(GitMetadataDigest.UNREADABLE))),
+                        verdict, "an unwritable store is never compared silently"),
+                () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                        WARN.GIT_METADATA_STORAGE_FAULT.resolveIdentifierString()));
     }
 
     @Test

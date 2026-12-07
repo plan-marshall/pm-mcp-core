@@ -12,8 +12,11 @@ package de.planmarshall.core.store;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -127,6 +130,16 @@ class GitMetadataBaselineSchemaParityTest {
 
     private static Map<?, ?> digestSchema() {
         return SchemaResource.object(SchemaResource.object(properties.get("parts")).get("additionalProperties"));
+    }
+
+    @Test
+    @DisplayName("a malformed digest is refused by the codec, as the schema's pattern requires")
+    void malformedDigestIsRefused() {
+        var document = "{\"format_version\": 1, \"withheld\": false, \"parts\": {\"a\": \"not-a-sha\"}}"
+                .getBytes(StandardCharsets.UTF_8);
+
+        assertThrows(StoreRefusal.class, () -> GitMetadataBaselineCodec.read(Path.of("baseline.json"), document),
+                "a malformed digest is refused by the schema's pattern");
     }
 
     private static Object booleanOf(Map<?, ?> owner, String name) {

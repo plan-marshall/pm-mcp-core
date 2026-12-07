@@ -383,7 +383,7 @@ class GitMetadataJobTest {
         var remove = SubprocessJobRunner.worktreeParts(fixture.root,
                 gitJob(List.of("worktree", "remove", worktree.toString())));
         var repair = SubprocessJobRunner.worktreeParts(fixture.root,
-                gitJob(List.of("worktree", "repair", "--expire=now", worktree.toString())));
+                gitJob(List.of("worktree", "repair", worktree.toString())));
         var lock = SubprocessJobRunner.worktreeParts(fixture.root,
                 gitJob(List.of("worktree", "lock", "--reason", "hold", worktree.toString())));
         var unlock = SubprocessJobRunner.worktreeParts(fixture.root,
@@ -401,7 +401,7 @@ class GitMetadataJobTest {
                 () -> assertTrue(prune.contains(".git/worktrees/stale/commondir"),
                         "prune names the record it removes"),
                 () -> assertTrue(remove.contains(link), "remove names its target"),
-                () -> assertTrue(repair.contains(link), "repair names its target past an inline option"),
+                () -> assertTrue(repair.contains(link), "repair names its target"),
                 () -> assertTrue(lock.contains(link), "lock names its target past the reason"),
                 () -> assertTrue(unlock.contains(link), "unlock names its target"),
                 () -> assertTrue(reAdd.contains(link), "add names its target past -B"),

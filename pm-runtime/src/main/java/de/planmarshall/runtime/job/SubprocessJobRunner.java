@@ -874,7 +874,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                     return Optional.empty();
                 }
                 index += 2;
-            } else if (knownFlag(argument) || inlineValue(argument)) {
+            } else if (knownFlag(argument)) {
                 index++;
             } else {
                 // an option this parser does not know may take a value, which would shift the positionals
@@ -887,11 +887,6 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     /** @return whether the option consumes the next argument as its value */
     private static boolean takesValue(String option) {
         return "-b".equals(option) || "-B".equals(option) || "--reason".equals(option) || "--expire".equals(option);
-    }
-
-    /** @return whether the option carries its value in the same argument, so it consumes no argument after it */
-    private static boolean inlineValue(String option) {
-        return option.startsWith("--expire=");
     }
 
     /** @return whether the option is a known flag of a {@code git worktree} subcommand */
