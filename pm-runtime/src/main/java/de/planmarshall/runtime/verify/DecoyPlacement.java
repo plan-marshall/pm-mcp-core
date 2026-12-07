@@ -93,7 +93,8 @@ public final class DecoyPlacement implements AutoCloseable {
                 placement.create(home.resolve(target));
             }
             return placement;
-        } catch (IOException | RuntimeException e) {
+        } catch (IOException | SecurityException e) {
+            // The failure is rethrown, never swallowed: a half-built placement is removed before the caller sees it.
             placement.close();
             throw e;
         }

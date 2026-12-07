@@ -234,7 +234,7 @@ class StageWorkerJobsTest {
                 () -> assertEquals(Boolean.TRUE, exited.sigtermExitedInHeldWait(),
                         "Any exit within the grace ends the held wait"),
                 () -> assertEquals(Boolean.FALSE, finishedOnItsOwn.sigtermExitedInHeldWait(),
-                        "A worker that finished on its own was not ended at the held wait"),
+                        "A worker that finished on its own was never held"),
                 () -> assertEquals(Boolean.FALSE, facts.relayLeft(), "The relay observer's answer is kept"),
                 () -> assertEquals(Set.of("PM_TEST_SIGNAL"), facts.measuredEnvironmentNames(),
                         "The environment comparison is kept"),

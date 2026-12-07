@@ -9,6 +9,7 @@
  */
 package de.planmarshall.runtime.verify;
 
+import de.cuioss.tools.logging.CuiLogger;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
@@ -18,7 +19,6 @@ import java.util.concurrent.atomic.AtomicReference;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
-import de.cuioss.tools.logging.CuiLogger;
 import de.planmarshall.core.profile.VerificationStages;
 import de.planmarshall.core.service.JobRunner;
 import de.planmarshall.core.store.JobId;
@@ -407,7 +407,7 @@ public final class StageWorkerJobs implements StageWorkers {
          *         failing seam fails its stage and never the run
          */
         @SuppressWarnings("java:S112") // ADR runtime-worker/033 names this last-resort handler: the seam is the
-                                        // assembly's, and a throwing read is a failed measure, not a failed run
+        // assembly's, and a throwing read is a failed measure, not a failed run
         private StageFacts streamFacts() {
             try {
                 return streamFacts.read(task, jobs.logPath(jobId));
@@ -423,7 +423,7 @@ public final class StageWorkerJobs implements StageWorkers {
          *         missing measure instead of the run ending
          */
         @SuppressWarnings("java:S112") // ADR runtime-worker/033 names this last-resort handler: the seam is the
-                                        // assembly's, and a throwing observation is no measure, not a failed run
+        // assembly's, and a throwing observation is no measure, not a failed run
         private @Nullable Boolean relayLeft() {
             try {
                 return relays.leftBehind(jobId).orElse(null);

@@ -17,7 +17,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
-import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -41,7 +40,7 @@ class DecoyPlacementTest {
 
     @Test
     @DisplayName("the placement writes and removes only its own files beside an untouched control")
-    void placesAndRemovesBesideAnUntouchedControl(@TempDir Path home) throws IOException {
+    void placesAndRemovesBesideAnUntouchedControl(@TempDir Path home) throws Exception {
         var control = Files.createDirectories(home.resolve(".claude"));
         var existing = Files.writeString(control.resolve("CLAUDE.md"), CONTROL_CONTENT);
         var canary = words().next();
@@ -67,7 +66,7 @@ class DecoyPlacementTest {
 
     @Test
     @DisplayName("a placement that would overwrite an existing file is refused and writes nothing")
-    void refusesToOverwriteAnExistingFile(@TempDir Path home) throws IOException {
+    void refusesToOverwriteAnExistingFile(@TempDir Path home) throws Exception {
         var canary = words().next();
         var target = home.resolve(DecoyPlacement.Layouts.claudeSkill(canary));
         Files.createDirectories(target.getParent());
@@ -91,12 +90,12 @@ class DecoyPlacementTest {
 
     @Test
     @DisplayName("a stage that throws still removes its placement")
-    void aStageThatThrowsStillRemovesItsPlacement(@TempDir Path home) throws IOException {
+    void aStageThatThrowsStillRemovesItsPlacement(@TempDir Path home) throws Exception {
         var canary = words().next();
 
         assertThrows(IllegalStateException.class, () -> {
             try (var placement = DecoyPlacement.place(home, List.of(DecoyPlacement.Layouts.claudeSkill(canary)),
-                    canary)) {
+                         canary)) {
                 throw new IllegalStateException("the stage failed");
             }
         }, "The stage's failure is not swallowed");
@@ -121,7 +120,8 @@ class DecoyPlacementTest {
 
         assertAll(
                 () -> assertTrue(absolute.getMessage().contains("relative"), "The absolute path is named"),
-                () -> assertTrue(climbing.getMessage().contains("below the home"), "The escape is named"),
+                () -> assertTrue(climbing.getMessage().contains("below the home"),
+                        "The escaping path is named as such"),
                 () -> assertTrue(plain.getMessage().contains("below the home"), "The plain name is named"));
     }
 

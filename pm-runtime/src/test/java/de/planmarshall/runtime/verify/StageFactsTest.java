@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
@@ -82,7 +83,7 @@ class StageFactsTest {
     @DisplayName("the settings map keeps only bounded keys and at most its bound")
     void settingsTimeoutsAreBounded() {
         var overLong = "k".repeat(StageFacts.MAX_NAME + 1);
-        var settings = new java.util.LinkedHashMap<String, Long>();
+        var settings = new LinkedHashMap<String, Long>();
         settings.put(" ", 120L);
         settings.put("key\u0001name", 120L);
         settings.put(overLong, 120L);

@@ -193,7 +193,7 @@ class StageEvaluationsTest {
         }
 
         @ParameterizedTest
-        @ValueSource(longs = { 0L, -1L })
+        @ValueSource(longs = {0L, -1L})
         @DisplayName("a zero or negative timeout is no measure")
         void zeroOrNegativeTimeoutIsNoMeasure(long millis) {
             var evaluation = new SettingsEvaluation(KEY, true, true, millis);
