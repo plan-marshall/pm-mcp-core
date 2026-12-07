@@ -16,7 +16,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -39,7 +38,6 @@ import de.planmarshall.core.store.OutlineStore.Revision;
  * file is carried, and the two
  * negative controls prove the comparison reports a member only one side has.
  */
-@EnableGeneratorController
 @SuppressWarnings("java:S5778")
 // each assertAll entry builds its value under test in the assertion, by design
 @DisplayName("Outline store and record schema parity")

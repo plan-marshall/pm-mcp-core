@@ -33,6 +33,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.role.corpus.JsonValue;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The store and its reads (Store Schemas § Derived Facts Store; PM-EXT-6, PM-IMPL-2): the empty store, each variant of
@@ -44,7 +45,6 @@ import de.planmarshall.core.role.corpus.JsonValue;
 class DerivedFactStoreTest {
 
     private static final Instant NOW = Instant.parse("2026-10-29T12:00:00Z");
-    private static final String PROJECT = "pm-mcp-core";
     private static final String SCHEMA = "{\"type\":\"object\",\"required\":[\"name\"],"
             + "\"additionalProperties\":false,\"properties\":{\"name\":{\"type\":\"string\"}}}";
     private static final DerivedFactKey LOCAL_KEY = new DerivedFactKey(DerivedFactKind.MODULE_DISCOVERY, null);
@@ -56,17 +56,20 @@ class DerivedFactStoreTest {
     private Path file;
     private DerivedFactKinds kinds;
     private DerivedFactStore store;
+    /** The store scope: a generated slug no assertion compares. */
+    private String project;
     /** A schema-valid payload; the member value is generated, the member name is the fixture schema. */
     private String value;
 
     @BeforeEach
     void createStore() {
+        project = "project-" + CoreGenerators.lowerCaseWords(3, 10).next();
         value = "{\"name\":\"" + Generators.letterStrings(1, 20).next() + "\"}";
         file = base.resolve("derived-facts.json");
         kinds = new DerivedFactKinds();
         kinds.register(DerivedFactKind.MODULE_DISCOVERY, spec(DerivedFact.DerivationClass.LOCAL));
         kinds.register(DerivedFactKind.MERGE_METHODS_ALLOWED, spec(DerivedFact.DerivationClass.NETWORK));
-        store = new DerivedFactStore(new AtomicStoreFile(file, LockKey.derivedFacts(base, PROJECT)),
+        store = new DerivedFactStore(new AtomicStoreFile(file, LockKey.derivedFacts(base, project)),
                 new RecordingLockManager(), kinds);
     }
 
@@ -244,7 +247,7 @@ class DerivedFactStoreTest {
         @Test
         @DisplayName("a store file of another lock level is refused at construction")
         void foreignLockLevelIsRefused() {
-            var timings = new AtomicStoreFile(file, LockKey.buildTimings(base, PROJECT));
+            var timings = new AtomicStoreFile(file, LockKey.buildTimings(base, project));
             var manager = new RecordingLockManager();
 
             assertThrows(IllegalArgumentException.class,
