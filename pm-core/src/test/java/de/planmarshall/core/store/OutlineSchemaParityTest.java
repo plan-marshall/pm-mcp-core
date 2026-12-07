@@ -35,9 +35,8 @@ import de.planmarshall.core.store.OutlineStore.Revision;
 
 /**
  * The outline store and the outline record keep parity with the schema files of {@code store-schemas/06}: their members,
- * the members of a deliverable and every enumeration are the files', every required member a record shares with its
- * file is carried, and the two
- * negative controls prove the comparison reports a member only one side has.
+ * the members of a deliverable, every enumeration and every required list are the files', each required list is pinned
+ * by refusal in both directions, and the two negative controls prove the comparison reports a member only one side has.
  */
 @SuppressWarnings("java:S5778")
 // each assertAll entry builds its value under test in the assertion, by design

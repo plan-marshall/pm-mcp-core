@@ -79,12 +79,13 @@ WorkflowStatus ──write──► WorkflowStatusCodec ──bytes──► Sco
       └──read── WorkflowStatusCodec ◄──bytes── StoreSnapshot ◄─┘
 ----
 
-The gaps a fallback records (`gaps[]`, Store Schemas § Gap Record) carry the closed `cause` of the schema file
-`gap-record.schema.json` beside the status document, and this plan's three values of it: `baseline_red` is the hand-back
-of a plan whose pre-merge barrier ended `baseline_red_required` with every red required check of `HEAD` covered by a
-`baseline_red` row of the change ledger, and the gap lists the checks and the base commit that shows them red;
-`pr_closed` and `pr_merged` are the hand-back of a plan whose pull request was observed closed, or merged without the
-plan's `HEAD`.
+The gaps a fallback records (`gaps[]`, Store Schemas § Gap Record) carry a `cause` of the closed list the schema file
+`gap-record.schema.json` beside the status document declares. Three of its values are the hand-back of a plan the merge
+path could not land: `baseline_red` is the hand-back of a plan whose pre-merge barrier ended `baseline_red_required` with
+every red required check of `HEAD` covered by a `baseline_red` row of the change ledger — the base still shows the same
+red, which the plan cannot remedy and the provider does not merge over, and the hand-back lists the checks and the base
+commit the read used; `pr_closed` and `pr_merged` are the hand-back of a plan whose pull request was observed closed, or
+merged without the plan's `HEAD`.
 
 === Invariants
 
