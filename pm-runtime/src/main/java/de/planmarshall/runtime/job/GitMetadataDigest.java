@@ -15,6 +15,7 @@ import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.MessageDigest;
@@ -97,6 +98,9 @@ public final class GitMetadataDigest {
 
     /** How many include files one digest may visit; a larger traversal is fail-closed. */
     private static final int MAX_INCLUDE_FILES = 1024;
+
+    /** How many rows one configuration file may contribute; a larger text is fail-closed rather than read. */
+    static final int MAX_ENTRIES = 100_000;
 
     /** A section header of a git config file, with an optional key or comment after the bracket. */
     private static final Pattern SECTION = Pattern.compile("^\\s*\\[([^\\]]+)](.*)$");
@@ -373,7 +377,7 @@ public final class GitMetadataDigest {
             var part = name(root, file);
             parts.put(part, sha256(bytes));
             var listed = GitConfigurationListing.of(bytes);
-            if (listed.isEmpty()) {
+            if (listed.isEmpty() || listed.get().size() > MAX_ENTRIES) {
                 unreadable = true;
                 continue;
             }
@@ -482,13 +486,16 @@ public final class GitMetadataDigest {
         return files;
     }
 
-    /** @return the bytes of a configuration file, or {@code null} when it is absent, unreadable or too large */
+    /** @return the bytes of a configuration file, or {@code null} when it is absent, unreadable or over its bound */
     private static byte @Nullable [] read(Path file) {
         try {
-            if (!Files.isRegularFile(file) || Files.size(file) > MAX_INPUT_BYTES) {
+            if (!Files.isRegularFile(file)) {
                 return null;
             }
-            return Files.readAllBytes(file);
+            try (var input = Files.newInputStream(file)) {
+                var bytes = input.readNBytes((int) MAX_INPUT_BYTES + 1);
+                return bytes.length > MAX_INPUT_BYTES ? null : bytes;
+            }
         } catch (IOException _) {
             return null;
         }
@@ -535,6 +542,10 @@ public final class GitMetadataDigest {
         var entries = new ArrayList<Entry>();
         String section = null;
         for (var line : logicalLines(new String(bytes, StandardCharsets.UTF_8).lines().toList())) {
+            if (entries.size() >= MAX_ENTRIES) {
+                // an oversized text is no evidence of a configured remote: it declares none this scan trusts
+                return List.of();
+            }
             var stripped = line.strip();
             if (stripped.isEmpty() || stripped.startsWith("#") || stripped.startsWith(";")) {
                 continue;
@@ -662,15 +673,11 @@ public final class GitMetadataDigest {
 
     /** @return the paths a git config file includes, resolved against its directory */
     private static IncludeScan includePaths(Path file) {
-        List<String> lines;
-        try {
-            if (!Files.isRegularFile(file) || Files.size(file) > MAX_INPUT_BYTES) {
-                return new IncludeScan(List.of(), true);
-            }
-            lines = logicalLines(Files.readAllLines(file, StandardCharsets.UTF_8));
-        } catch (IOException _) {
+        var bytes = read(file);
+        if (bytes == null) {
             return new IncludeScan(List.of(), true);
         }
+        var lines = logicalLines(new String(bytes, StandardCharsets.UTF_8).lines().toList());
         var includes = new ArrayList<Path>();
         var inIncludeSection = false;
         for (var line : lines) {
@@ -857,8 +864,17 @@ public final class GitMetadataDigest {
         }
     }
 
+    /**
+     * @return the administration directory a link file names, or {@code null} when the file is no regular file, is over
+     *         the pointer bound, lacks the {@code gitdir:} prefix or names nothing; a symbolic link, a FIFO and a device
+     *         are none, so a worker's file is never followed and never blocks the read
+     */
     private static @Nullable Path administration(Path linkFile) {
         try {
+            var attributes = Files.readAttributes(linkFile, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            if (!attributes.isRegularFile() || attributes.size() > GitMetadataPaths.POINTER_FILE_LIMIT) {
+                return null;
+            }
             var content = Files.readString(linkFile).strip();
             if (!content.startsWith(GITDIR_PREFIX)) {
                 return null;

@@ -1287,6 +1287,10 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             JobRecordStore store, VerifiedJob verified, GitMetadataDigest.Configuration configurationSnapshot) {
         JobRecord first;
         Optional<RunningJob> job;
+        var root = projectRoot(verified.enrolment());
+        // the parts are read before the admission lock: a worker's link file is untrusted input, and one that never
+        // answers must not stall the admission of every job of the runtime
+        var parts = worktreeParts(root, request);
         admission.lock();
         try {
             try (var transaction = lockManager.openTransaction()) {
@@ -1294,9 +1298,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                 first = admit(transaction, store, newRecord(jobId, request.scope(), budget,
                         argvDigest(verified.argv()), clock.instant()));
             }
-            var root = projectRoot(verified.enrolment());
             job = register(first, store, budget, Set.of(), root,
-                    new GitBaseline(baselineStore(verified.enrolment()), advanceOf(request), worktreeParts(root, request),
+                    new GitBaseline(baselineStore(verified.enrolment()), advanceOf(request), parts,
                             configurationSnapshot));
         } finally {
             admission.unlock();

@@ -313,10 +313,13 @@ public final class GitMetadataGuard {
     /** @return the bytes of a worker-writable part, or {@code null} when it is absent, over its bound or unreadable */
     private static byte @Nullable [] readBounded(Path file) {
         try {
-            if (!Files.isRegularFile(file) || Files.size(file) > GitMetadataDigest.MAX_INPUT_BYTES) {
+            if (!Files.isRegularFile(file)) {
                 return null;
             }
-            return Files.readAllBytes(file);
+            try (var input = Files.newInputStream(file)) {
+                var bytes = input.readNBytes((int) GitMetadataDigest.MAX_INPUT_BYTES + 1);
+                return bytes.length > GitMetadataDigest.MAX_INPUT_BYTES ? null : bytes;
+            }
         } catch (IOException _) {
             return null;
         }

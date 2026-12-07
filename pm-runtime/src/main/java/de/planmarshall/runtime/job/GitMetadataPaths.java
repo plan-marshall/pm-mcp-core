@@ -76,7 +76,7 @@ public final class GitMetadataPaths {
     private static final String WORKTREES = "worktrees";
 
     /** A pointer file holds one path; a larger file is none. */
-    private static final long POINTER_FILE_LIMIT = 8192;
+    static final long POINTER_FILE_LIMIT = 8192;
 
     /**
      * Finds the metadata paths of a project.

@@ -22,8 +22,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Set;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
@@ -623,6 +627,55 @@ class GitMetadataDigestTest {
         var parts = GitMetadataDigest.of(root);
 
         assertTrue(parts.containsKey(GitMetadataDigest.UNREADABLE), "an invalid include path is fail closed");
+    }
+
+    @Test
+    @EnabledOnOs(OS.LINUX)
+    @DisplayName("Should not block on a FIFO at a link path")
+    void shouldNotBlockOnAFifoAtALinkPath() throws Exception {
+        var root = repository();
+        var worktree = Files.createDirectories(root.resolve("wt"));
+        var link = worktree.resolve(".git");
+        new ProcessBuilder("mkfifo", link.toString()).start().waitFor();
+        var executor = Executors.newSingleThreadExecutor();
+        try {
+            var names = executor.submit(() -> GitMetadataDigest.worktreePartNames(root, "wt/.git"));
+            assertTrue(names.get(5, TimeUnit.SECONDS).isEmpty(),
+                    "a FIFO link file names no metadata part");
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    @DisplayName("Should refuse a link file over the pointer bound")
+    void shouldRefuseALinkFileOverThePointerBound() throws Exception {
+        var root = repository();
+        var administration = Files.createDirectories(root.resolve(".git/worktrees").resolve(name()));
+        var worktree = Files.createDirectories(root.resolve("wt"));
+        var link = worktree.resolve(".git");
+        Files.writeString(link, "gitdir: " + administration + " ".repeat(9000));
+        Files.writeString(administration.resolve("gitdir"), link + "\n");
+
+        var names = GitMetadataDigest.worktreePartNames(root, "wt/.git");
+        var parts = GitMetadataDigest.of(root);
+
+        assertAll("A link file over the pointer bound",
+                () -> assertTrue(names.isEmpty(), "an over-bound link file names no part"),
+                () -> assertTrue(parts.containsKey(GitMetadataDigest.UNREADABLE),
+                        "an over-bound link file is a difference"));
+    }
+
+    @Test
+    @DisplayName("Should not read a configuration file over its byte bound")
+    void shouldNotReadAConfigurationFileOverItsBound() throws Exception {
+        var root = repository();
+        Files.write(root.resolve(".git/config"), new byte[(int) GitMetadataDigest.MAX_INPUT_BYTES + 1]);
+
+        var configuration = GitMetadataDigest.configuration(root);
+
+        assertFalse(configuration.parts().containsKey(".git/config"),
+                "an over-bound configuration file is not a part");
     }
 
     @Test
