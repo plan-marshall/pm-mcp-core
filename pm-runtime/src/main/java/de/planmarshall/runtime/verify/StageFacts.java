@@ -221,4 +221,13 @@ public record StageFacts(@Nullable Long exitCode, @Nullable Boolean sigtermExite
         }
         return millis;
     }
+
+    /**
+     * @param budgetMillis the budget of the job the settings timeouts were measured in
+     * @return these facts with that budget, so a timeout above it reads as no measure
+     */
+    public StageFacts withSettingsBudget(long budgetMillis) {
+        return new StageFacts(exitCode, sigtermExitedInHeldWait, relayLeft, resultParsed, everyLineDeclaredFormat,
+                environmentNames, eventKinds, usageFigures, pointerResolved, settingsTimeoutsMillis, budgetMillis);
+    }
 }

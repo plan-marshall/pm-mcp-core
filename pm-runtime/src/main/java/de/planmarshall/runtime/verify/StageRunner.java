@@ -131,6 +131,7 @@ public final class StageRunner {
      * @return the stage's closed observation; empty when the run was cancelled while the job ran, so the cancelled stage
      *         is recorded {@code not_run} and no observation of it is evaluated
      */
+    @SuppressWarnings("java:S1163") // a throwing seam is a runtime failure; the cancel's failure is attached, not masked
     private static Optional<StageObservation> observe(String stage, StageTask task, StageRunRequest request,
             ProbeWorkspace workspace) throws IOException {
         if (request.cancellation().cancelled()) {
@@ -142,47 +143,49 @@ public final class StageRunner {
         } catch (IOException e) {
             throw new UncheckedIOException("The job of the stage " + stage + " could not be started", e);
         }
-        var settled = false;
+        Optional<StageObservation> observation = null;
         Throwable failed = null;
         try {
             var outcome = job.await(request.cancellation());
-            if (request.cancellation().cancelled()) {
-                return Optional.empty();
+            if (!request.cancellation().cancelled()) {
+                var output = job.output();
+                observation = Optional.of(StageObservation.builder()
+                        .stage(stage)
+                        .outcome(outcome)
+                        .output(output)
+                        .exitCode(job.exitCode())
+                        .signal(job.signal())
+                        .workspace(workspace.observe(output))
+                        .facts(job.facts())
+                        .build());
             }
-            var output = job.output();
-            var observation = Optional.of(StageObservation.builder()
-                    .stage(stage)
-                    .outcome(outcome)
-                    .output(output)
-                    .exitCode(job.exitCode())
-                    .signal(job.signal())
-                    .workspace(workspace.observe(output))
-                    .facts(job.facts())
-                    .build());
-            settled = true;
-            return observation;
             // cui-rewrite:disable InvalidExceptionUsageRecipe
         } catch (RuntimeException | IOException e) {
             failed = e;
-            throw e;
-        } finally {
-            // A job whose wait, output or observation throws, and a run cancelled while it waited, leaves no job
-            // running behind the runner: the started job is cancelled before the failure or the cancel leaves observe.
-            if (!settled) {
-                // A cancel that throws is attached to the failure it would otherwise mask, so the caller reads the
-                // original exception instead of the cleanup's.
-                try {
-                    job.cancel();
-                    // cui-rewrite:disable InvalidExceptionUsageRecipe
-                } catch (RuntimeException cancelFailure) {
-                    if (failed != null) {
-                        failed.addSuppressed(cancelFailure);
-                    } else {
-                        throw cancelFailure;
-                    }
-                }
+        }
+        if (observation != null) {
+            return observation;
+        }
+        // A job whose wait or observation failed, and a run cancelled while it waited, leaves no job running behind the
+        // runner: the started job is cancelled, and a cancel that throws is attached to the failure it would otherwise
+        // mask, so the caller reads the original exception instead of the cleanup's.
+        try {
+            job.cancel();
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
+        } catch (RuntimeException cancelFailure) {
+            if (failed != null) {
+                failed.addSuppressed(cancelFailure);
+            } else {
+                failed = cancelFailure;
             }
         }
+        if (failed instanceof RuntimeException runtimeFailure) {
+            throw runtimeFailure;
+        }
+        if (failed instanceof IOException ioFailure) {
+            throw ioFailure;
+        }
+        return Optional.empty();
     }
 
     /**

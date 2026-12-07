@@ -18,6 +18,7 @@ import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -242,7 +243,7 @@ class WorkerActivityPumpTest {
         pump.pump(task, generation, 1, new JobLog(log));
 
         assertAll(
-                () -> assertTrue(reports.get() != null, "The repeating signal survives a missing baseline"),
+                () -> assertNotNull(reports.get(), "The repeating signal survives a missing baseline"),
                 () -> assertEquals("repeating", reports.get().signal(), "The reported signal is repeating"));
     }
 

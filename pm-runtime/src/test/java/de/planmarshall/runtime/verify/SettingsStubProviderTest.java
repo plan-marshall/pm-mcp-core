@@ -123,8 +123,8 @@ class SettingsStubProviderTest {
                 .andAnswer(() -> slowRead(SLOW, "credentials", readBound, answered, elapsedMillis)).once();
         EasyMock.replay(reader);
         var plan = SettingsStage.plan(harness(), List.of("credentials"));
-        var facts = StageWorkerJobs.measuredFacts(0L, null, false, reader.read(plan.task(), directory.resolve("log")),
-                false, 60_000L);
+        var facts = StageWorkerJobs.measuredFacts(0L, null, false,
+                reader.read(plan.task(), directory.resolve("log")).withSettingsBudget(60_000L), false);
         var output = SettingsReport.MARKER + "\n"
                 + "setting.credentials.effect=observed\n"
                 + "setting.credentials.control=default\n";

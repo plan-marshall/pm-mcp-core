@@ -435,7 +435,7 @@ class SupervisionPassTest {
 
     @Test
     @DisplayName("a begin that keeps failing logs one warning per generation")
-    void aFailingBeginLogsOncePerGeneration() throws Exception {
+    void aFailingBeginLogsOncePerGeneration() {
         writeRunning(generation);
         lease();
         var pass = new SupervisionPass(supervisor, calls, ending, recycling, tasks, silentDetector(), _ -> {

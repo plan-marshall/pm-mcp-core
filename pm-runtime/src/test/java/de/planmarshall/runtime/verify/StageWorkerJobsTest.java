@@ -152,8 +152,8 @@ class StageWorkerJobsTest {
                 .settingsTimeoutsMillis(Map.of("compaction", 120L))
                 .build();
 
-        var facts = StageWorkerJobs.measuredFacts(null, "SIGTERM", true, stream, false, 60_000L);
-        var exited = StageWorkerJobs.measuredFacts(0L, null, true, StageFacts.unmeasured(), null, 60_000L);
+        var facts = StageWorkerJobs.measuredFacts(null, "SIGTERM", true, stream, false);
+        var exited = StageWorkerJobs.measuredFacts(0L, null, true, StageFacts.unmeasured(), null);
 
         assertAll(
                 () -> assertNull(facts.exitCode(), "A signalled job has no exit code"),
@@ -174,7 +174,7 @@ class StageWorkerJobsTest {
     @Test
     @DisplayName("a source that measured nothing leaves its fact unmeasured")
     void unmeasuredSourcesLeaveTheFactEmpty() {
-        var facts = StageWorkerJobs.measuredFacts(null, null, true, StageFacts.unmeasured(), null, 60_000L);
+        var facts = StageWorkerJobs.measuredFacts(null, null, true, StageFacts.unmeasured(), null);
 
         assertAll(
                 () -> assertNull(facts.exitCode(), "An unsettled job has no exit code"),

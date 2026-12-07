@@ -161,11 +161,10 @@ public final class StageWorkerJobs implements StageWorkers {
      * @param stream         the facts the caller's reader measured of the job's log
      * @param relayLeft      whether the caller observed a relay or a descendant left behind; {@code null} when it could
      *                       not
-     * @param budgetMillis   the budget of the job the timeouts were measured in; {@code null} when it is not stated
      * @return the measured facts
      */
     static StageFacts measuredFacts(@Nullable Long exitCode, @Nullable String signal, boolean sigtermSent,
-            StageFacts stream, @Nullable Boolean relayLeft, @Nullable Long budgetMillis) {
+            StageFacts stream, @Nullable Boolean relayLeft) {
         return StageFacts.builder()
                 .exitCode(exitCode)
                 .sigtermExitedInHeldWait(heldWaitEnd(exitCode, signal, sigtermSent))
@@ -177,7 +176,7 @@ public final class StageWorkerJobs implements StageWorkers {
                 .usageFigures(stream.usageFigures())
                 .pointerResolved(stream.pointerResolved())
                 .settingsTimeoutsMillis(stream.settingsTimeoutsMillis())
-                .settingsBudgetMillis(budgetMillis != null ? budgetMillis : stream.settingsBudgetMillis())
+                .settingsBudgetMillis(stream.settingsBudgetMillis())
                 .build();
     }
 
@@ -362,8 +361,8 @@ public final class StageWorkerJobs implements StageWorkers {
                 // reader is called and every fact stays unmeasured.
                 return StageFacts.unmeasured();
             }
-            return measuredFacts(entry.exitCode(), entry.signal(), sigtermSent, streamFacts(), relayLeft(),
-                    budget.toMillis());
+            return measuredFacts(entry.exitCode(), entry.signal(), sigtermSent,
+                    streamFacts().withSettingsBudget(budget.toMillis()), relayLeft());
         }
 
         /**
