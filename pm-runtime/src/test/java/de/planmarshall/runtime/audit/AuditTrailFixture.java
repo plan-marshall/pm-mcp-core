@@ -24,7 +24,6 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
@@ -40,6 +39,7 @@ import de.planmarshall.core.store.AuditLog;
 import de.planmarshall.core.store.AuditLogSink;
 import de.planmarshall.core.store.AuditRecord;
 import de.planmarshall.core.store.LockKey;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.credentials.CredentialAccount;
 import de.planmarshall.runtime.credentials.SecretStore;
 import de.planmarshall.runtime.credentials.SecretStoreException;
@@ -89,7 +89,7 @@ final class AuditTrailFixture {
      */
     AuditTrailFixture(Path base, AuditRotation.Limits limits) {
         this.base = base;
-        event = Generators.letterStrings(8, 16).next().toLowerCase(Locale.ROOT);
+        event = CoreGenerators.lowerCaseWords(8, 16).next();
         start = Instant.ofEpochSecond(Generators.longs(EARLIEST_START, LATEST_START).next());
         clock = new MutableClock(start);
         try {

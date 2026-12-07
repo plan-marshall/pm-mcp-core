@@ -46,6 +46,11 @@ public class RuntimeGenerators {
         return new WordGenerator(2, 10);
     }
 
+    /** @return a generator of versions in the written form {@code major.minor.patch}, always inside the supported range */
+    public static TypedGenerator<String> versions() {
+        return new VersionGenerator();
+    }
+
     /**
      * @param kind the kind whose prefix every generated id carries
      * @return a generator of job ids of that kind in their written form, the prefix, {@code -} and 16 hex digits

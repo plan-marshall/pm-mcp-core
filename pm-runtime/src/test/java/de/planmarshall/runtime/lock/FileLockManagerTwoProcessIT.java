@@ -28,7 +28,6 @@ import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -47,6 +46,7 @@ import org.junit.jupiter.api.io.TempDir;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.LockLevel;
 import de.planmarshall.runtime.test.AuditSinkDoubles;
+import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
 /**
  * The lock of the operating system that the lock manager takes on a lock file, seen from a second process
@@ -88,8 +88,8 @@ class FileLockManagerTwoProcessIT {
 
     @BeforeEach
     void ids() {
-        projectId = "project-" + Generators.letterStrings(2, 10).next().toLowerCase(Locale.ROOT);
-        planId = "plan-" + Generators.letterStrings(2, 10).next().toLowerCase(Locale.ROOT);
+        projectId = RuntimeGenerators.projectIds().next();
+        planId = RuntimeGenerators.planIds().next();
     }
 
     @AfterEach

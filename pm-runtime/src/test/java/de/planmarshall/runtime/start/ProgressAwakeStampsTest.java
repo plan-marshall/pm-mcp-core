@@ -20,6 +20,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.store.JournalScopeType;
+import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
 /**
  * The in-memory awake-clock stamps of the scopes a runtime watches (Runtime Lifecycle Specification, Clock Gap): the
@@ -33,11 +34,11 @@ class ProgressAwakeStampsTest {
     private final ProgressAwakeStamps stamps = new ProgressAwakeStamps();
 
     private static String project() {
-        return "project-" + Generators.letterStrings(3, 12).next();
+        return RuntimeGenerators.projectIds().next();
     }
 
     private static String scope() {
-        return "plan-" + Generators.letterStrings(3, 12).next();
+        return RuntimeGenerators.planIds().next();
     }
 
     @Test

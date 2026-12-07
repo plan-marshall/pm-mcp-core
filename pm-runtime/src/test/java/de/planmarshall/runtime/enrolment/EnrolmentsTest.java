@@ -19,7 +19,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.cuioss.test.juli.LogAsserts;
 import de.cuioss.test.juli.TestLogLevel;
@@ -37,7 +36,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 import org.junit.jupiter.api.BeforeEach;
@@ -69,6 +67,7 @@ import de.planmarshall.core.store.StoreDigest;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.StoreRefusal.Outcome;
 import de.planmarshall.core.store.TransactionId;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.credentials.FileSecretStore;
 import de.planmarshall.runtime.credentials.SecretStoreException;
 import de.planmarshall.runtime.credentials.SecretStoreException.Reason;
@@ -114,9 +113,9 @@ class EnrolmentsTest {
 
     @BeforeEach
     void create() throws IOException {
-        livePlan = Generators.letterStrings(3, 20).next().toLowerCase(Locale.ROOT);
-        liveEpic = Generators.letterStrings(3, 20).next().toLowerCase(Locale.ROOT);
-        liveJob = Generators.letterStrings(3, 20).next().toLowerCase(Locale.ROOT);
+        livePlan = CoreGenerators.lowerCaseWords(3, 20).next();
+        liveEpic = CoreGenerators.lowerCaseWords(3, 20).next();
+        liveJob = CoreGenerators.lowerCaseWords(3, 20).next();
         Files.createDirectories(base.resolve(EnrolmentStore.DIRECTORY_NAME));
         state = Files.createDirectories(base.resolve("state"));
         store = new EnrolmentStore(base);

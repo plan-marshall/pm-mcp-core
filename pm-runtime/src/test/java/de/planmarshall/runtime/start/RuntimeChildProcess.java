@@ -25,7 +25,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 import lombok.experimental.UtilityClass;
 
@@ -40,6 +39,7 @@ import de.planmarshall.core.store.JobRecord.Execution;
 import de.planmarshall.core.store.JobRecord.Status;
 import de.planmarshall.core.store.JobRecordStore;
 import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.job.FakePmExec;
 import de.planmarshall.runtime.job.JobEvidence;
 import de.planmarshall.runtime.job.OutcomeDerivation;
@@ -306,7 +306,7 @@ final class RuntimeChildProcess {
 
     /** @return a generated budget key of the grammar {@code <tool>:<command>} */
     private static String budgetKey() {
-        return "maven:" + Generators.letterStrings(1, 12).next().toLowerCase(Locale.ROOT);
+        return "maven:" + CoreGenerators.lowerCaseWords(1, 12).next();
     }
 
     /** @return a generated argument vector digest: 64 lower-case hex digits, the form of a SHA-256 */

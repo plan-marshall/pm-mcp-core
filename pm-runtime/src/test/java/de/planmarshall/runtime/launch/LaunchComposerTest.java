@@ -75,7 +75,7 @@ class LaunchComposerTest {
     @BeforeEach
     void setUp() {
         generation = RuntimeGenerators.jobIds(JobId.Kind.LLM).next();
-        harnessVersion = "1." + Generators.integers(0, 99).next() + "." + Generators.integers(0, 99).next();
+        harnessVersion = RuntimeGenerators.versions().next();
     }
 
     @Test

@@ -34,7 +34,6 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -48,6 +47,7 @@ import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.store.EnrolmentCodec;
 import de.planmarshall.core.store.EnrolmentStore;
 import de.planmarshall.core.store.TransactionId;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.credentials.CredentialAccount;
 import de.planmarshall.runtime.credentials.SecretStore;
 import de.planmarshall.runtime.credentials.SecretStoreException;
@@ -58,6 +58,7 @@ import de.planmarshall.runtime.log.RuntimeLogMessages.ERROR;
 import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
 import de.planmarshall.runtime.start.RecoveryStep.Name;
 import de.planmarshall.runtime.start.RecoveryStep.Outcome;
+import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
 /**
  * Step 1 of the per-project recovery (PM-SEC-5): a stopped write of the enrolment pair is settled first, then the
@@ -84,13 +85,13 @@ class EnrolmentIntegrityStepTest {
     private byte[] newSidecar;
 
     private static String name() {
-        return Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+        return CoreGenerators.lowerCaseWords(3, 12).next();
     }
 
     /** Enrols both projects; keeps the bytes of the old and of a new pair of the project, the old one in place. */
     @BeforeEach
     void enrol() throws IOException {
-        project = "project-" + name();
+        project = RuntimeGenerators.projectIds().next();
         other = "other-" + name();
         fixture = new EnrolmentFixture(base);
         step = new EnrolmentIntegrityStep(fixture.store, fixture.check, fixture.locks);

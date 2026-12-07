@@ -30,7 +30,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.BrokenBarrierException;
@@ -62,6 +61,7 @@ import de.planmarshall.core.store.WorkflowStatus.CallFrame;
 import de.planmarshall.core.store.WorkflowStatus.JobEntry;
 import de.planmarshall.core.store.WorkflowStatus.PendingCondition;
 import de.planmarshall.core.store.WorkflowStatus.TaskEntry;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.start.StalledScopeDetector.Activity;
 import de.planmarshall.runtime.start.StalledScopeDetector.Cause;
 import de.planmarshall.runtime.start.StalledScopeDetector.OperatorPort;
@@ -126,8 +126,8 @@ class StalledScopeDetectorTest {
         awake.set(0L);
         sleep.set(0L);
         lastProgress = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 2_000_000_000L).next());
-        project = "project-" + name();
-        planId = "plan-" + name();
+        project = RuntimeGenerators.projectIds().next();
+        planId = RuntimeGenerators.planIds().next();
         epicId = "epic-" + name();
         failure = Generators.letterStrings(3, 40).next();
         failNextRelease = false;
@@ -137,7 +137,7 @@ class StalledScopeDetectorTest {
     }
 
     private static String name() {
-        return Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+        return CoreGenerators.lowerCaseWords(3, 12).next();
     }
 
     /** @return a generated id with the given prefix and 16 hexadecimal digits */
@@ -313,7 +313,7 @@ class StalledScopeDetectorTest {
     }
 
     Stream<Arguments> awaitedEvents() {
-        var localPlan = "plan-" + name();
+        var localPlan = RuntimeGenerators.planIds().next();
         var localAt = Instant.parse("2020-01-01T00:00:00Z");
         var jobId = hexId("b-");
         var taskId = hexId("qt-");
@@ -459,7 +459,7 @@ class StalledScopeDetectorTest {
 
     Stream<Arguments> instanceVersions() {
         var version = Generators.integers(1, 100).next();
-        var localPlan = "plan-" + name();
+        var localPlan = RuntimeGenerators.planIds().next();
         var localEpic = "epic-" + name();
         var localAt = Instant.parse("2020-01-01T00:00:00Z");
         return Stream.of(

@@ -34,7 +34,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -64,6 +63,7 @@ import de.planmarshall.core.store.JobRecord.Scope;
 import de.planmarshall.core.store.JobRecord.Status;
 import de.planmarshall.core.store.JobRecordStore;
 import de.planmarshall.core.store.LeaseRecord;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.job.ProcessGroupSignals;
 import de.planmarshall.runtime.job.ProcessGroupSignals.Signal;
 import de.planmarshall.runtime.job.SettlementStep;
@@ -71,6 +71,7 @@ import de.planmarshall.runtime.job.TerminationProtocol;
 import de.planmarshall.runtime.lock.FileLockManager;
 import de.planmarshall.runtime.start.RecoveryStep.Outcome;
 import de.planmarshall.runtime.test.AuditSinkDoubles;
+import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
 /**
  * The jobs part of recovery step 3 (PM-ARCH-7, PM-EXEC-4) over a real job record store: one case per rule of the
@@ -110,7 +111,7 @@ class JobRecoveryStepTest {
     @BeforeEach
     void createStore(@TempDir Path base) {
         this.base = base;
-        plan = new Scope(Scope.Type.PLAN, "plan-" + name());
+        plan = new Scope(Scope.Type.PLAN, RuntimeGenerators.planIds().next());
         boot = boot();
         createdAt = boot.plus(Duration.ofMinutes(Generators.integers(1, 600).next()));
         now = createdAt.plus(Duration.ofMinutes(Generators.integers(1, 600).next()));
@@ -179,7 +180,7 @@ class JobRecoveryStepTest {
     }
 
     private static String name() {
-        return Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+        return CoreGenerators.lowerCaseWords(3, 12).next();
     }
 
     private static String hex(int length) {
@@ -534,7 +535,7 @@ class JobRecoveryStepTest {
         @Test
         @DisplayName("a project without job records has no job to settle")
         void noRecords() {
-            assertEquals(new Outcome.Done(NO_JOB), step().run("project-" + name()),
+            assertEquals(new Outcome.Done(NO_JOB), step().run(RuntimeGenerators.projectIds().next()),
                     "a project without records has no job to settle");
         }
 

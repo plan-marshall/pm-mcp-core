@@ -50,7 +50,6 @@ import java.time.Instant;
 import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -105,6 +104,7 @@ import de.planmarshall.runtime.job.SettlementStep.Name;
 import de.planmarshall.runtime.log.RuntimeLogMessages.ERROR;
 import de.planmarshall.runtime.log.RuntimeLogMessages.INFO;
 import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
+import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
 /**
  * The subprocess runner (PM-EXEC-4, PM-ARCH-7) over a real enrolment, a real job record store and the fake launcher
@@ -2025,7 +2025,7 @@ class SubprocessJobRunnerTest {
 
         @BeforeEach
         void drawPlan() {
-            planId = "plan-" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+            planId = RuntimeGenerators.planIds().next();
         }
 
         private JobId startedBuild(String budgetKey, JobRequest.Target target) {

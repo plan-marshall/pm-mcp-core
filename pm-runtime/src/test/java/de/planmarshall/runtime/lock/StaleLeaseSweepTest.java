@@ -61,6 +61,7 @@ import de.planmarshall.runtime.lock.StaleLeaseSweep.Rule;
 import de.planmarshall.runtime.log.RuntimeLogMessages.INFO;
 import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
 import de.planmarshall.runtime.test.AuditSinkDoubles;
+import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
 /**
  * The sweep of a lease store at a runtime start (PM-IMPL-7), over a real lease store and the lock manager of the
@@ -103,9 +104,9 @@ class StaleLeaseSweepTest {
     void createStore() throws IOException {
         acquiredAt = Instant.ofEpochSecond(Generators.integers(0, Integer.MAX_VALUE / 2).next());
         now = acquiredAt.plusSeconds(Generators.integers(1, 1_000_000).next());
-        project = "project-" + shortWords().next();
+        project = RuntimeGenerators.projectIds().next();
         otherProject = project + "-other";
-        planId = "plan-" + shortWords().next();
+        planId = RuntimeGenerators.planIds().next();
         slot = slotKey();
         store = Files.createDirectories(base.resolve("state")).resolve("build-slots.json");
         storeKey = LockKey.buildSlots(base);

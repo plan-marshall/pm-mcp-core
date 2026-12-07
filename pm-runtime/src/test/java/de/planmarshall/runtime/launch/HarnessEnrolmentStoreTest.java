@@ -317,7 +317,6 @@ class HarnessEnrolmentStoreTest {
     }
 
     private static String version() {
-        return Generators.integers(0, 9).next() + "." + Generators.integers(0, 20).next() + "."
-                + Generators.integers(0, 20).next();
+        return RuntimeGenerators.versions().next();
     }
 }

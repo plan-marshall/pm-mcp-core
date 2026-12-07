@@ -15,11 +15,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
-import java.util.Locale;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The Markdown AST stage of the ingestion validator. The refused inputs are the attack shapes the stage exists for and
@@ -33,7 +34,7 @@ class IngestionValidatorTest {
     private final IngestionValidator validator = new IngestionValidator();
 
     private static String lower() {
-        return Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+        return CoreGenerators.lowerCaseWords(3, 12).next();
     }
 
     @Test

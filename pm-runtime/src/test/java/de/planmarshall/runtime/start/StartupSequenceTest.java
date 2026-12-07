@@ -34,7 +34,6 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -51,9 +50,11 @@ import org.junit.jupiter.params.provider.ValueSource;
 import de.planmarshall.api.MachinePaths;
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.log.RuntimeLogMessages.INFO;
 import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
 import de.planmarshall.runtime.test.TestBases;
+import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
 /**
  * Startup steps 1 to 5. The modes, file names, token length and log texts the tests read are the specified layout and
@@ -90,7 +91,7 @@ class StartupSequenceTest {
     }
 
     private static String name() {
-        return Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+        return CoreGenerators.lowerCaseWords(3, 12).next();
     }
 
     private StartupSequence.Outcome run() throws IOException {
@@ -311,11 +312,11 @@ class StartupSequenceTest {
         @DisplayName("reads nothing below enrolments/, projects/ or a plan directory")
         void shouldReadNoStoreOrUnit() throws Exception {
             ((StartupSequence.Outcome.Ready) run()).lock().close();
-            var project = "project-" + name();
+            var project = RuntimeGenerators.projectIds().next();
             // Contract literals: the directory layout of the base and the minimal JSON of a store
             var enrolment = Files.writeString(base.resolve("enrolments").resolve(project + ".json"), "{}");
             var plan = Files.createDirectories(base.resolve("projects").resolve(project).resolve("plans")
-                    .resolve("plan-" + name()));
+                    .resolve(RuntimeGenerators.planIds().next()));
             Files.writeString(plan.resolve("status.json"), "{}");
             var projects = base.resolve("projects");
             Files.setPosixFilePermissions(enrolment, Set.of());

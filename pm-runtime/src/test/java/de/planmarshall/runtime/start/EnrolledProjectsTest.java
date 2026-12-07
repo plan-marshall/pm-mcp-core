@@ -23,7 +23,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.Locale;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -32,6 +31,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.store.EnrolmentStore;
 import de.planmarshall.core.store.TransactionId;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The enrolled projects as the enrolment store lists them: the population of the recovery and the periodic sweep.
@@ -58,7 +58,7 @@ class EnrolledProjectsTest {
     /** @return generated project ids, distinct by their prefixes, in the order of the ids */
     private static List<String> projectIds(int count) {
         return Stream.iterate(0, i -> i + 1).limit(count)
-                .map(i -> (char) ('a' + i) + "-" + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT))
+                .map(i -> (char) ('a' + i) + "-" + CoreGenerators.lowerCaseWords(3, 12).next())
                 .toList();
     }
 

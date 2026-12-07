@@ -25,7 +25,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Locale;
 import org.easymock.Capture;
 import org.easymock.CaptureType;
 import org.junit.jupiter.api.BeforeEach;
@@ -36,9 +35,11 @@ import org.junit.jupiter.api.io.TempDir;
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.lock.FileLockManager;
 import de.planmarshall.runtime.start.RecoveryStep.Outcome;
 import de.planmarshall.runtime.test.AuditSinkDoubles;
+import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
 /**
  * The journal roll-forward step of the per-project recovery over plan scopes in a test base, on the lock manager of
@@ -65,13 +66,13 @@ class JournalRollForwardStepTest {
     private JournalScope planB;
 
     private static String name() {
-        return Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+        return CoreGenerators.lowerCaseWords(3, 12).next();
     }
 
     @BeforeEach
     void createScopes() {
         content = ("{\"state\":\"" + name() + "\"}").getBytes(StandardCharsets.UTF_8);
-        planAId = "plan-" + name();
+        planAId = RuntimeGenerators.planIds().next();
         planBId = "other-" + name();
         lockManager = new FileLockManager(auditSink);
         planA = JournalScope.plan(base, PROJECT_A, planAId);

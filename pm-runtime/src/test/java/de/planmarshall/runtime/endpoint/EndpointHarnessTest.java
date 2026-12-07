@@ -28,7 +28,6 @@ import de.cuioss.test.mockwebserver.dispatcher.ModuleDispatcherElement;
 import de.cuioss.test.mockwebserver.mockresponse.MockResponseConfig;
 import java.net.Inet6Address;
 import java.nio.charset.StandardCharsets;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
@@ -39,6 +38,7 @@ import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.profile.JsonDocument;
 import de.planmarshall.core.profile.JsonNode;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.core.testing.routing.Routing;
 import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
 
@@ -96,7 +96,7 @@ class EndpointHarnessTest {
 
     /** @return a generated lower-case word, safe in a URL, a JSON string and a host label */
     private static String word() {
-        return Generators.letterStrings(4, 12).next().toLowerCase(Locale.ROOT);
+        return CoreGenerators.lowerCaseWords(4, 12).next();
     }
 
     /** @return the content of the answer: a JSON object naming the generated verdict */

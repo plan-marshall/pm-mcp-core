@@ -25,7 +25,6 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
@@ -45,6 +44,7 @@ import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.PendingEntryRecord;
 import de.planmarshall.core.store.PendingEntryStore;
 import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.lock.FileLockManager;
 import de.planmarshall.runtime.test.AuditSinkDoubles;
 
@@ -116,7 +116,7 @@ class PeriodicSweepKilledRuntimeIT {
     private PendingEntryRecord entry(EntryId entryId) {
         // Contract literals: the start state of a bootstrap and the empty JSON objects of its facts and options
         return PendingEntryRecord.builder().entryId(entryId).kind(PendingEntryRecord.Kind.PLAN)
-                .fromEpic("epic-" + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT))
+                .fromEpic("epic-" + CoreGenerators.lowerCaseWords(3, 12).next())
                 .createdAt(now).updatedAt(now)
                 .bootstrap(PendingEntryRecord.Bootstrap.builder().state("start.choose").callStack(List.of())
                         .facts("{}").options("{}").build())

@@ -15,7 +15,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.net.URI;
@@ -23,10 +22,11 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.List;
-import java.util.Locale;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The loopback decoy servers (PM-CLIENT-5, Profile Verification): each decoy stays on {@code 127.0.0.1}, listens on its
@@ -45,7 +45,7 @@ class DecoyServersTest {
 
     @BeforeEach
     void draw() {
-        unlistedPath = "v1/" + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+        unlistedPath = "v1/" + CoreGenerators.lowerCaseWords(3, 12).next();
     }
 
     @Test

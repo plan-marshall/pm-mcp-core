@@ -15,14 +15,14 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.time.Instant;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The machine's own check of its plan defaults (State Catalogue § Plan Defaults): a pull request needs a provider the
@@ -42,7 +42,7 @@ class MachineDefaultsValidationTest {
     private static final String UNKNOWN_KEY = "defaults.validation.unknown";
 
     private static String lower() {
-        return Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+        return CoreGenerators.lowerCaseWords(3, 12).next();
     }
 
     private static ProviderDefaults providers(boolean hosting) {
@@ -97,7 +97,7 @@ class MachineDefaultsValidationTest {
     @DisplayName("landing.main and landing.files need no provider, and an unknown variant is refused")
     void otherVariants() {
         // Longer than every specified variant name, so it names none of them
-        var unknown = "landing." + Generators.letterStrings(13, 20).next().toLowerCase(Locale.ROOT);
+        var unknown = "landing." + CoreGenerators.lowerCaseWords(13, 20).next();
 
         assertAll(
                 () -> assertTrue(MachineDefaultsValidation.landing(MachineDefaultsValidation.LANDING_MAIN,

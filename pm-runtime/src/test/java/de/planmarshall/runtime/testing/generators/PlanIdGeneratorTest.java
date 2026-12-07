@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -20,13 +21,16 @@ import org.junit.jupiter.api.Test;
 @EnableGeneratorController
 class PlanIdGeneratorTest {
 
+    private static final int DRAWS = 100;
+
     @Test
-    @DisplayName("Should yield a number, a hyphen and a short lower-case word")
+    @DisplayName("Should yield a number, a hyphen and a short lower-case word on every draw")
     void shouldYieldTheShapeOfAPlanId() {
-        var planId = RuntimeGenerators.planIds().next();
+        var planIds = IntStream.range(0, DRAWS).mapToObj(index -> RuntimeGenerators.planIds().next()).toList();
 
         // The pattern is the contract of the generator: 1 to 999, a hyphen, 2 to 10 lower-case letters
-        assertTrue(planId.matches("([1-9]\\d{0,2})-[a-z]{2,10}"), "The plan id is a number, hyphen and word");
+        assertTrue(planIds.stream().allMatch(planId -> planId.matches("([1-9]\\d{0,2})-[a-z]{2,10}")),
+                "Every plan id is a number, hyphen and word");
     }
 
     @Test

@@ -9,7 +9,6 @@
  */
 package de.planmarshall.runtime.launch;
 
-import static de.planmarshall.runtime.testing.generators.RuntimeGenerators.shortWords;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -53,6 +52,7 @@ import de.planmarshall.runtime.launch.ModelSlotScheduler.Granted;
 import de.planmarshall.runtime.launch.ModelSlotScheduler.Queued;
 import de.planmarshall.runtime.launch.ModelSlotScheduler.Request;
 import de.planmarshall.runtime.lock.FileLockManager;
+import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
 /**
  * The admission of the machine model slots (PM-WF-14, Model Work § Model Slots &amp; One Writer per Plan).
@@ -84,8 +84,8 @@ class ModelSlotSchedulerTest {
     @BeforeEach
     void createStore() throws IOException {
         now = Instant.ofEpochSecond(Generators.integers(0, Integer.MAX_VALUE).next());
-        project = "project-" + shortWords().next();
-        plan = "plan-" + shortWords().next();
+        project = RuntimeGenerators.projectIds().next();
+        plan = RuntimeGenerators.planIds().next();
         otherPlan = plan + "-other";
         jobBase = Generators.integers(0, 1_000_000).next();
         file = Files.createDirectories(base.resolve("state")).resolve("model-slots.json");

@@ -69,13 +69,13 @@ class WorkerEgressProxyTest {
 
     /** @return a generated endpoint {@code host:port} in lower case below the reserved domain {@code test} */
     private static String endpoint() {
-        return Generators.letterStrings(1, 16).next().toLowerCase(Locale.ROOT) + ".test:"
+        return RuntimeGenerators.words().next() + ".test:"
                 + Generators.integers(1, 65535).next();
     }
 
     /** @return a generated name below the reserved domain {@code test} */
     private static String name() {
-        return Generators.letterStrings(1, 16).next().toLowerCase(Locale.ROOT) + ".test";
+        return RuntimeGenerators.words().next() + ".test";
     }
 
     @Test

@@ -27,7 +27,6 @@ import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -52,6 +51,7 @@ import de.planmarshall.core.store.JobRecord.BudgetDerivation;
 import de.planmarshall.core.store.JobRecord.Egress;
 import de.planmarshall.core.store.JobRecord.Scope;
 import de.planmarshall.core.store.JobRecordStore;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.launch.JobTokenStore;
 import de.planmarshall.runtime.launch.LaunchPrompt;
 import de.planmarshall.runtime.launch.LaunchRefusal;
@@ -102,7 +102,7 @@ class EgressJobTest {
         fixture = new JobEnrolmentFixture();
         generation = RuntimeGenerators.jobIds(JobId.Kind.LLM).next();
         token = Generators.letterStrings(16, 32).next();
-        role = Generators.letterStrings(4, 16).next().toLowerCase(Locale.ROOT);
+        role = CoreGenerators.lowerCaseWords(4, 16).next();
         budgetSeconds = Generators.integers(60, 3600).next();
         script = fixture.base.resolve("worker/run");
         Files.createDirectories(script.getParent());
@@ -183,7 +183,7 @@ class EgressJobTest {
                 JsonDocument.parse(workerBlock().getBytes(StandardCharsets.UTF_8), "worker"));
         return new WorkerStart(launch, fixture.enrolment(), PROJECT, "worker:" + role, budgetSeconds, FLOOR,
                 List.of(), null, RoleClass.WRITER,
-                fixture.root.resolve(Generators.letterStrings(4, 16).next().toLowerCase(Locale.ROOT)));
+                fixture.root.resolve(CoreGenerators.lowerCaseWords(4, 16).next()));
     }
 
     private String workerBlock() {
@@ -203,8 +203,7 @@ class EgressJobTest {
 
     /** @return a generated version of the form major.minor.patch */
     private static String version() {
-        return Generators.integers(0, 99).next() + "." + Generators.integers(0, 99).next() + "."
-                + Generators.integers(0, 99).next();
+        return RuntimeGenerators.versions().next();
     }
 
     /** The environment of the test worker: the allowlist of the fixture, as an EasyMock double. */

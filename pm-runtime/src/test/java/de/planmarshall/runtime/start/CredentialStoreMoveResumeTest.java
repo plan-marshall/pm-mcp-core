@@ -33,7 +33,6 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -49,6 +48,7 @@ import de.planmarshall.core.store.EnrolmentSidecar;
 import de.planmarshall.core.store.EnrolmentStore;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.TransactionId;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.audit.AuditHead;
 import de.planmarshall.runtime.credentials.CredentialAccount;
 import de.planmarshall.runtime.credentials.CredentialStoreChoice;
@@ -67,6 +67,7 @@ import de.planmarshall.runtime.enrolment.EnrolmentKey;
 import de.planmarshall.runtime.enrolment.HarnessesSidecarCheck;
 import de.planmarshall.runtime.lock.FileLockManager;
 import de.planmarshall.runtime.log.RuntimeLogMessages.INFO;
+import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
 /**
  * The resume of a move between the credential stores cut by a stop (PM-CRED-2): the machine state a stop leaves
@@ -108,7 +109,7 @@ class CredentialStoreMoveResumeTest {
     private CredentialStoreMoveResume resume;
 
     private static String name() {
-        return Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+        return CoreGenerators.lowerCaseWords(3, 12).next();
     }
 
     private static String secret() {
@@ -127,7 +128,7 @@ class CredentialStoreMoveResumeTest {
     @BeforeEach
     void setUp() throws IOException {
         github = CredentialAccount.global("token-" + name());
-        sonar = CredentialAccount.project("project-" + name(), "token-" + name());
+        sonar = CredentialAccount.project(RuntimeGenerators.projectIds().next(), "token-" + name());
         githubSecret = secret();
         sonarSecret = secret();
         started = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 2_000_000_000L).next());

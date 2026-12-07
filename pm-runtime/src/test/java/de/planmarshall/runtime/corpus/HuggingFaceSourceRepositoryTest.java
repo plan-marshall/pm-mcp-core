@@ -68,6 +68,7 @@ import de.planmarshall.core.role.corpus.SourceOverlay;
 import de.planmarshall.core.role.corpus.SourceOverlay.Row;
 import de.planmarshall.core.role.corpus.SourceOverlayCodec;
 import de.planmarshall.core.role.corpus.SourceRepository;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.core.testing.routing.Routing;
 import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
 
@@ -137,7 +138,7 @@ class HuggingFaceSourceRepositoryTest {
 
     /** @return a generated lower-case word, safe in a URL path and a CSV cell */
     private static String word() {
-        return Generators.letterStrings(4, 12).next().toLowerCase(Locale.ROOT);
+        return CoreGenerators.lowerCaseWords(4, 12).next();
     }
 
     private static MockResponse notFound() {

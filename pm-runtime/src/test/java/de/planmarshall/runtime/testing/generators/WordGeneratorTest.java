@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -22,16 +23,20 @@ import org.junit.jupiter.api.Test;
 @EnableGeneratorController
 class WordGeneratorTest {
 
+    private static final int DRAWS = 100;
+
     @Test
-    @DisplayName("Should yield lower-case words within the length range of the factory")
+    @DisplayName("Should yield lower-case words within the length range of the factory on every draw")
     void shouldYieldLowerCaseWordsInRange() {
-        var word = RuntimeGenerators.words().next();
-        var shortWord = RuntimeGenerators.shortWords().next();
+        var words = IntStream.range(0, DRAWS).mapToObj(index -> RuntimeGenerators.words().next()).toList();
+        var shortWords = IntStream.range(0, DRAWS).mapToObj(index -> RuntimeGenerators.shortWords().next()).toList();
 
         // The ranges are the contract of the two factory methods: 1 to 16 and 2 to 10 letters
         assertAll("generated words",
-                () -> assertTrue(word.matches("[a-z]{1,16}"), "A word has 1 to 16 lower-case letters"),
-                () -> assertTrue(shortWord.matches("[a-z]{2,10}"), "A short word has 2 to 10 lower-case letters"));
+                () -> assertTrue(words.stream().allMatch(word -> word.matches("[a-z]{1,16}")),
+                        "A word has 1 to 16 lower-case letters"),
+                () -> assertTrue(shortWords.stream().allMatch(word -> word.matches("[a-z]{2,10}")),
+                        "A short word has 2 to 10 lower-case letters"));
     }
 
     @Test

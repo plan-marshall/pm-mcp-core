@@ -29,7 +29,6 @@ import de.cuioss.test.juli.junit5.EnableTestLogger;
 import de.cuioss.tools.concurrent.Ticker;
 import java.time.Duration;
 import java.util.List;
-import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -40,6 +39,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
 
 /**
@@ -97,7 +97,7 @@ class RuntimeSelfWatchTest {
     }
 
     private static String heldThreadName() {
-        return "held-" + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+        return "held-" + CoreGenerators.lowerCaseWords(3, 12).next();
     }
 
     @Test

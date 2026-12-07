@@ -74,8 +74,7 @@ class ProviderVerificationTest {
         credentialIdentity = RuntimeGenerators.words().next();
         toolIdentity = credentialIdentity;
         otherIdentity = credentialIdentity + "-other";
-        toolVersion = Generators.integers(1, 9).next() + "." + Generators.integers(0, 99).next() + "."
-                + Generators.integers(0, 99).next();
+        toolVersion = RuntimeGenerators.versions().next();
         notLoggedIn = Generators.letterStrings(3, 30).next();
     }
 

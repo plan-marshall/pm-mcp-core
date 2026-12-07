@@ -39,6 +39,7 @@ import de.planmarshall.runtime.job.JobRequest.JsonNull;
 import de.planmarshall.runtime.job.JobRequest.Numeric;
 import de.planmarshall.runtime.job.JobRequest.Text;
 import de.planmarshall.runtime.job.JobRequest.Value;
+import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
 /**
  * The argument schema subset of a project script (PM-EXEC-1, PM-EXT-5): one test per keyword, each with a violating
@@ -75,7 +76,7 @@ class ArgumentSchemaValidatorTest {
 
     /** @return a generated word of lower-case letters */
     private static String lower() {
-        return Generators.letterStrings(1, 16).next().toLowerCase(Locale.ROOT);
+        return RuntimeGenerators.words().next();
     }
 
     private static Numeric number(String value) {

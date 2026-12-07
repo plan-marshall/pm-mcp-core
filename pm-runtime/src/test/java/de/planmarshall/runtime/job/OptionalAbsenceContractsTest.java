@@ -19,6 +19,7 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.config.MachineDefaultsValidation;
 import de.planmarshall.runtime.config.ProviderDefault;
 import de.planmarshall.runtime.credentials.CredentialAccount;
@@ -36,7 +37,7 @@ class OptionalAbsenceContractsTest {
 
     /** @return a generated word, safe in a path, a body and a reason */
     private static String word() {
-        return Generators.letterStrings(4, 16).next();
+        return CoreGenerators.lowerCaseWords(4, 16).next();
     }
 
     @Test

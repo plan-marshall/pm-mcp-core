@@ -252,7 +252,7 @@ class HarnessVerifierTest {
 
     /** @return a version inside the fixture profile's supported range {@code >=1.0.0 <2.0.0} */
     private static String supportedVersion() {
-        return "1." + Generators.integers(0, 20).next() + "." + Generators.integers(0, 20).next();
+        return RuntimeGenerators.versions().next();
     }
 
     private static String script(String printed) {
