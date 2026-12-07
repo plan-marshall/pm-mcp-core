@@ -21,7 +21,6 @@ import lombok.Builder;
 import de.planmarshall.core.service.JobRunner;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecord;
-import de.planmarshall.core.store.JobRecord.Fate;
 import de.planmarshall.core.store.JobRecord.Scope;
 import de.planmarshall.core.store.JobRecordStore;
 import de.planmarshall.runtime.job.ProbeCandidate.DigestedFile;
@@ -31,6 +30,7 @@ import de.planmarshall.runtime.verify.StageFacts;
 import de.planmarshall.runtime.verify.StageJob;
 import de.planmarshall.runtime.verify.StageJobOutcome;
 import de.planmarshall.runtime.verify.StageTask;
+import de.planmarshall.runtime.verify.StageJobSupport;
 import de.planmarshall.runtime.verify.StageWorkers;
 
 /**
@@ -86,11 +86,11 @@ public final class SubprocessProbes implements StageWorkers {
     public StageJob start(StageTask task) {
         Objects.requireNonNull(task, "task");
         if (!task.probe()) {
-            return new NeverStarted("worker_adapter_absent");
+            return StageJobSupport.refused("worker_adapter_absent");
         }
         var executable = resolve(Path.of(task.argv().getFirst()));
         if (!(FileDigest.of(executable) instanceof FileDigest.Regular(var sha256))) {
-            return new NeverStarted();
+            return StageJobSupport.refused(NEVER_STARTED);
         }
         var candidate = ProbeCandidate.builder()
                 .kind(Objects.requireNonNull(task.probeKind(), "probeKind"))
@@ -102,7 +102,7 @@ public final class SubprocessProbes implements StageWorkers {
                 .build();
         var result = runner.startProbe(new JobRunner.ProbeRequest<>(candidate, true));
         if (result instanceof JobRunner.StartResult.Refused(var reason)) {
-            return new NeverStarted(reason);
+            return StageJobSupport.refused(reason);
         }
         var started = (JobRunner.StartResult.Started) result;
         return new ProbeJob(runner, store, started.jobId(), ProbeBudget.of(candidate.kind()).duration().plus(SETTLE_MARGIN));
@@ -121,44 +121,6 @@ public final class SubprocessProbes implements StageWorkers {
     }
 
     /** The job of a probe that never started: no process, no record and no output. */
-    private static final class NeverStarted implements StageJob {
-
-        private final String output;
-
-        private NeverStarted() {
-            this(NEVER_STARTED);
-        }
-
-        private NeverStarted(String output) {
-            this.output = output;
-        }
-
-        @Override
-        public StageJobOutcome await(StageCancellation cancellation) {
-            return StageJobOutcome.FAILED;
-        }
-
-        @Override
-        public String output() {
-            return output;
-        }
-
-        @Override
-        public Long exitCode() {
-            return null;
-        }
-
-        @Override
-        public String signal() {
-            return null;
-        }
-
-        @Override
-        public boolean cancel() {
-            return false;
-        }
-    }
-
     /** The job of a started probe: its record's fate and facts, its log as the output and the runner's cancel. */
     private static final class ProbeJob implements StageJob {
 
@@ -189,7 +151,7 @@ public final class SubprocessProbes implements StageWorkers {
                 var entry = runner.awaitSettled(jobId, POLL);
                 if (entry.isPresent()) {
                     settled.set(entry.get());
-                    return outcomeOf(entry.get().fate());
+                    return StageJobSupport.outcome(entry.get().fate());
                 }
                 if (Thread.currentThread().isInterrupted()) {
                     Thread.currentThread().interrupt();
@@ -207,17 +169,7 @@ public final class SubprocessProbes implements StageWorkers {
 
         @Override
         public String output() {
-            if (new JobLog(store.logPath(jobId)).readWhole(0) instanceof JobLog.Complete complete) {
-                return jobOutput(complete.reading());
-            }
-            return NEVER_STARTED;
-        }
-
-        private static String jobOutput(LaunchReport.Reading reading) {
-            return switch (reading) {
-                case LaunchReport.Reported reported -> reported.jobOutput();
-                case LaunchReport.Unreported unreported -> unreported.jobOutput();
-            };
+            return StageJobSupport.output(new JobLog(store.logPath(jobId)), NEVER_STARTED);
         }
 
         @Override
@@ -241,15 +193,6 @@ public final class SubprocessProbes implements StageWorkers {
         public StageFacts facts() {
             var entry = settled.get();
             return entry == null ? StageFacts.unmeasured() : StageFacts.builder().exitCode(entry.exitCode()).build();
-        }
-
-        private static StageJobOutcome outcomeOf(Fate fate) {
-            return switch (fate) {
-                case SUCCEEDED -> StageJobOutcome.SUCCEEDED;
-                case TIMED_OUT -> StageJobOutcome.TIMED_OUT;
-                case CANCELLED -> StageJobOutcome.CANCELLED;
-                default -> StageJobOutcome.FAILED;
-            };
         }
     }
 }

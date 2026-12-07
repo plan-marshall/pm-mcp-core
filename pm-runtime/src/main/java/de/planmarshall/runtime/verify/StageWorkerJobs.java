@@ -21,9 +21,7 @@ import org.jspecify.annotations.Nullable;
 import de.planmarshall.core.service.JobRunner;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecord;
-import de.planmarshall.core.store.JobRecord.Fate;
 import de.planmarshall.runtime.job.JobLog;
-import de.planmarshall.runtime.job.LaunchReport;
 import de.planmarshall.runtime.job.WorkerStart;
 
 /**
@@ -98,15 +96,15 @@ public final class StageWorkerJobs implements StageWorkers {
     public StageJob start(StageTask task) {
         Objects.requireNonNull(task, "task");
         if (task.probe()) {
-            return new NotStarted(PROBE_NOT_HERE);
+            return StageJobSupport.refused(PROBE_NOT_HERE);
         }
         var request = launches.compose(task);
         if (request == null) {
-            return new NotStarted(NO_LAUNCH);
+            return StageJobSupport.refused(NO_LAUNCH);
         }
         var result = jobs.start(request);
         if (result instanceof JobRunner.StartResult.Refused(var reason)) {
-            return new NotStarted(reason);
+            return StageJobSupport.refused(reason);
         }
         var started = (JobRunner.StartResult.Started) result;
         return new WorkerJob(jobs, started.jobId(), task, streamFacts, relays, holdWait, settleTimeout);
@@ -187,45 +185,6 @@ public final class StageWorkerJobs implements StageWorkers {
         }
     }
 
-    /** The job of a worker that never started: no process, no record and no output. */
-    private static final class NotStarted implements StageJob {
-
-        private final String output;
-
-        private NotStarted() {
-            this("");
-        }
-
-        private NotStarted(String output) {
-            this.output = output;
-        }
-
-        @Override
-        public StageJobOutcome await(StageCancellation cancellation) {
-            return StageJobOutcome.FAILED;
-        }
-
-        @Override
-        public String output() {
-            return output;
-        }
-
-        @Override
-        public Long exitCode() {
-            return null;
-        }
-
-        @Override
-        public String signal() {
-            return null;
-        }
-
-        @Override
-        public boolean cancel() {
-            return false;
-        }
-    }
-
     /** The job of a started worker: its record's facts, its log as the output, the held wait and the runner's cancel. */
     static final class WorkerJob implements StageJob {
 
@@ -266,7 +225,7 @@ public final class StageWorkerJobs implements StageWorkers {
                 var entry = jobs.awaitSettled(jobId, POLL);
                 if (entry.isPresent()) {
                     settled.set(entry.get());
-                    return outcomeOf(entry.get().fate());
+                    return StageJobSupport.outcome(entry.get().fate());
                 }
                 if (!sigtermSent && !holdWait.isZero() && Instant.now().isAfter(held)) {
                     // The held wait: the runtime sends the SIGTERM itself and reads the end off the job's record.
@@ -289,13 +248,7 @@ public final class StageWorkerJobs implements StageWorkers {
 
         @Override
         public String output() {
-            if (new JobLog(jobs.logPath(jobId)).readWhole(0) instanceof JobLog.Complete complete) {
-                return switch (complete.reading()) {
-                    case LaunchReport.Reported reported -> reported.jobOutput();
-                    case LaunchReport.Unreported unreported -> unreported.jobOutput();
-                };
-            }
-            return "";
+            return StageJobSupport.output(new JobLog(jobs.logPath(jobId)), "");
         }
 
         @Override
@@ -320,15 +273,6 @@ public final class StageWorkerJobs implements StageWorkers {
             var entry = settled.get();
             return measuredFacts(entry == null ? null : entry.exitCode(), entry == null ? null : entry.signal(),
                     sigtermSent, streamFacts.read(task, jobs.logPath(jobId)), relays.leftBehind(jobId).orElse(null));
-        }
-
-        private static StageJobOutcome outcomeOf(Fate fate) {
-            return switch (fate) {
-                case SUCCEEDED -> StageJobOutcome.SUCCEEDED;
-                case TIMED_OUT -> StageJobOutcome.TIMED_OUT;
-                case CANCELLED -> StageJobOutcome.CANCELLED;
-                default -> StageJobOutcome.FAILED;
-            };
         }
     }
 }
