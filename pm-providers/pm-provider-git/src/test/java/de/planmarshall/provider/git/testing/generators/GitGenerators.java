@@ -39,4 +39,14 @@ public class GitGenerators {
     public static TypedGenerator<String> commitMessages() {
         return new CommitMessageGenerator();
     }
+
+    /** @return a generator of full commit ids, 40 lower-case hexadecimal characters */
+    public static TypedGenerator<String> commitIds() {
+        return new CommitIdGenerator();
+    }
+
+    /** @return a generator of repository names that are unique within one generator and never read as a commit id */
+    public static TypedGenerator<String> repositoryNames() {
+        return new RepositoryNameGenerator();
+    }
 }

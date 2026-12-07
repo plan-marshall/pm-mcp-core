@@ -23,6 +23,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.provider.ci.testing.generators.CiGenerators;
 
 import org.junit.jupiter.api.DisplayName;
@@ -46,7 +47,7 @@ class ValueTypesTest {
     }
 
     private static String word() {
-        return Generators.letterStrings(1, 20).next();
+        return CoreGenerators.lowerCaseWords(1, 20).next();
     }
 
     private static String issueUrl() {

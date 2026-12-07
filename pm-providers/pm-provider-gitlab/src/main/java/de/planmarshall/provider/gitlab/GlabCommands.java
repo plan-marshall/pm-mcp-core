@@ -17,9 +17,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Pattern;
-import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.provider.http.Json;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The argument vectors of the {@code glab} CLI variant, composed server-side from a closed set of

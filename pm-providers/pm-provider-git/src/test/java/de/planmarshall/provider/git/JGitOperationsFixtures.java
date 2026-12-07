@@ -36,6 +36,7 @@ import de.planmarshall.provider.git.GitOperations.CommitInfo;
 import de.planmarshall.provider.git.GitOperations.CommitInput;
 import de.planmarshall.provider.git.GitOperations.Identity;
 import de.planmarshall.provider.git.GitOperations.WorktreeSha;
+import de.planmarshall.provider.git.testing.generators.GitGenerators;
 
 /**
  * The fixture the {@link JGitOperations} test classes share: one initialised repository with its README commit, the
@@ -70,7 +71,7 @@ abstract class JGitOperationsFixtures {
     void initRepository() throws IOException {
         // names from lower-case letters outside the hex digits: valid ref and path names, never a commit id, ordered
         // as the administration directories are
-        names = Generators.uniqueValues(Generators.strings("ghijklmnopqrstuvwxyz", 4, 12));
+        names = GitGenerators.repositoryNames();
         author = new Identity(Generators.letterStrings(3, 12).next(), new EmailGenerator().next());
         agent = new Identity(Generators.letterStrings(3, 12).next(), new EmailGenerator().next());
         branch = names.next();

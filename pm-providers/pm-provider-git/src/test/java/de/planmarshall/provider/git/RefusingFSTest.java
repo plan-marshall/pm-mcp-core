@@ -17,7 +17,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -29,6 +28,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import de.planmarshall.core.testing.generators.CoreGenerators;
+
 @EnableGeneratorController
 @DisplayName("RefusingFS")
 class RefusingFSTest {
@@ -39,7 +40,7 @@ class RefusingFSTest {
     private final RefusingFS fs = new RefusingFS();
 
     private static String word() {
-        return Generators.letterStrings(1, 12).next();
+        return CoreGenerators.lowerCaseWords(1, 12).next();
     }
 
     @Test

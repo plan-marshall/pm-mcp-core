@@ -1,0 +1,55 @@
+= ADR 012: One Pull-Request Fixture Serves Both Adapters
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-07
+
+== Context
+
+`GitHubCiProviderTest` and `GitLabCiProviderTest` each carried a private record of the generated fields of one pull
+request (a merge request on GitLab) with its own `fixture()`, `branch()` and `path()` helpers: the same two texts, the
+same two branches, the same 40-character head commit id and the same three paths, copied twice. GitLab's record carried
+one field more, the target project id, because GitLab's wire format names the project a change goes into and GitHub's
+does not. The two modules adapt the same CI contract (`pm-provider-ci`), and that contract's test artifact
+(`pm-provider-ci:tests`, ADR `doc/adr/012-generator-artifacts.adoc`) is consumable by both.
+
+== Decision
+
+The fixture is one generated record of the CI contract's artifact: `PullRequestFixture` with the components `title`,
+`body`, `baseBranch`, `headBranch`, `headSha`, `paths` and `targetProjectId`, drawn by `CiGenerators.pullRequests()`
+(`PullRequestFixtureGenerator`). Both adapters draw it and both records are gone; GitHub's tests ignore the target
+project id, which is the field only GitLab's wire format carries.
+
+The generator draws the three paths in DESCENDING order (`z/…`, `m/…`, `a/…` over one generated file name), so an
+implementation that sorts the paths of a change is detected, as the deleted private helpers drew them.
+
+== Alternatives Considered
+
+* **One fixture per adapter.** This is the duplication the plan removes; two records of the same seven facts drift
+  apart, and one of them would eventually lose a field the contract gained.
+* **Two records in the artifact, one per forge.** The difference between them is one field that GitHub's wire format
+  does not have, and a test of GitHub's adapter would then have to know which of the two it draws. Not taken.
+* **A generator per field in `CiGenerators`** (a title generator, a branch generator, …). A caller that wants a pull
+  request would have to assemble it, and the descending order of the paths is a property of the FIXTURE, not of a path
+  generator; it belongs with the record it serves.
+
+== Consequences
+
+* A field the write of a pull request gains is added once, in `pm-provider-ci`, and both adapters draw it.
+* `pm-provider-github` and `pm-provider-gitlab` declare `pm-provider-ci:tests` beside `pm-provider-http:tests`; the
+  consumption matrix of ADR `doc/adr/012-generator-artifacts.adoc` already admits both.
+* A provider that adapts the CI contract and needs the fixture takes it from the artifact; it never writes a record of
+  its own in its test tree.
+* `GitLabCiProviderTest`'s commit-id site (`GlabCommandsTest.sha()`) draws the head commit id of the same fixture
+  instead of writing 40 hexadecimal characters by hand, because `pm-provider-git:tests` reaches no other provider.
+
+== Source
+
+The pull request of PLAN-V2-203, workstream WS-11 of the epic `pm-mcp-core-m2-m4-v2`; ADR
+`doc/adr/012-generator-artifacts.adoc` (the artifacts and their consumers) and the coding-skill rule `cui-test-generator`
+(R20) that test data come from a generator of the module that owns the type.
