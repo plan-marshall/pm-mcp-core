@@ -136,19 +136,22 @@ public class LimitProperties {
     }
 
     private static int separatorIndex(String line) {
-        var index = 0;
-        while (index < line.length()) {
+        var escaped = false;
+        for (var index = 0; index < line.length(); index++) {
             var character = line.charAt(index);
-            if (character == '\\') {
-                index += 2;
-            } else if (character == '=' || character == ':' || character == ' ' || character == '\t'
-                    || character == '\f') {
+            if (escaped) {
+                escaped = false;
+            } else if (character == '\\') {
+                escaped = true;
+            } else if (isSeparator(character)) {
                 return index;
-            } else {
-                index++;
             }
         }
         return -1;
+    }
+
+    private static boolean isSeparator(char character) {
+        return character == '=' || character == ':' || character == ' ' || character == '\t' || character == '\f';
     }
 
     /** @return the key with the escapes {@link Properties} decodes in a key removed */
