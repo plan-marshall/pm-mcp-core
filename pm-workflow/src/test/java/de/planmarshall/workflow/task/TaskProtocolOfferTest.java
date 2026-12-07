@@ -26,7 +26,6 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.queue.QueueStore;
 import de.planmarshall.core.queue.QueueTaskRecord;
@@ -39,6 +38,7 @@ import de.planmarshall.core.queue.QueueTaskRecord.Lease;
 import de.planmarshall.core.queue.QueueTaskRecord.Scope;
 import de.planmarshall.core.queue.QueueTaskRecord.ScopeType;
 import de.planmarshall.core.queue.QueueTaskRecord.Status;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * The offer rule of the task protocol (Model Work § Offer): the role, the role's current configuration digest, the one
@@ -236,7 +236,7 @@ class TaskProtocolOfferTest {
                 .askedBy(TaskFixtures.GENERATION)
                 .askedAt(TaskFixtures.AT)
                 .status(ConsultationStatus.ANSWERED)
-                .answer(Generators.letterStrings(10, 20).next())
+                .answer(WorkflowGenerators.identifiers(10, 20).next())
                 .closedAt(TaskFixtures.AT.plusSeconds(1))
                 .deliveredAt(TaskFixtures.AT.plusSeconds(1))
                 .deliveredTo(DeliveredTo.WAIT)

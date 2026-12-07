@@ -27,7 +27,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -46,8 +45,10 @@ import org.junit.jupiter.params.provider.ValueSource;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.SchemaResource;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.ast.CallValue;
 import de.planmarshall.workflow.ast.UnitOrigin;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -229,9 +230,9 @@ class PlanInstanceHeaderTest {
         @Test
         @DisplayName("re-serializing an unchanged header yields a byte-identical line and digest")
         void byteIdentical() {
-            var planId = Generators.letterStrings(3, 20).next().toLowerCase(Locale.ROOT);
+            var planId = CoreGenerators.lowerCaseWords(3, 20).next();
             var header = fullHeader(planId, Generators.integers(1, 100_000).next(),
-                    Generators.letterStrings(1, 30).next());
+                    WorkflowGenerators.identifiers(1, 30).next());
 
             var first = HeaderJson.write(header);
             var second = HeaderJson.write(header);
@@ -268,9 +269,9 @@ class PlanInstanceHeaderTest {
         @Test
         @DisplayName("a header read back from its line equals the header written")
         void fullHeaderSurvives() {
-            var planId = Generators.letterStrings(3, 20).next().toLowerCase(Locale.ROOT);
+            var planId = CoreGenerators.lowerCaseWords(3, 20).next();
             var header = PlanInstanceHeaderTest.fullHeader(planId, Generators.integers(1, 100_000).next(),
-                    Generators.letterStrings(1, 30).next());
+                    WorkflowGenerators.identifiers(1, 30).next());
 
             assertEquals(header, HeaderJson.read(HeaderJson.write(header)),
                     "a full header reads back equal after writing");

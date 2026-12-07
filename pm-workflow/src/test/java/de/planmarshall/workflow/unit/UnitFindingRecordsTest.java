@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * Proves that the builder of {@link UnitFinding} builds the value of the canonical constructor.
@@ -31,9 +32,9 @@ class UnitFindingRecordsTest {
     void unitFindingBuilderEqualsConstructor() {
         var kind = UnitFinding.Kind.RULE;
         var code = UnitFinding.FORMAT_OUTDATED;
-        var file = Generators.letterStrings(1, 24).next();
+        var file = WorkflowGenerators.identifiers(1, 24).next();
         var line = Generators.integers(1, 500).next();
-        var message = Generators.letterStrings(1, 60).next();
+        var message = WorkflowGenerators.identifiers(1, 60).next();
         var constructed = new UnitFinding(kind, code, file, line, message);
         var built = UnitFinding.builder()
                 .kind(kind)
@@ -51,9 +52,9 @@ class UnitFindingRecordsTest {
     void unitFindingBuilderRefusesMissingKind() {
         var builder = UnitFinding.builder()
                 .code(UnitFinding.FORMAT_OUTDATED)
-                .file(Generators.letterStrings(1, 24).next())
+                .file(WorkflowGenerators.identifiers(1, 24).next())
                 .line(Generators.integers(1, 500).next())
-                .message(Generators.letterStrings(1, 60).next());
+                .message(WorkflowGenerators.identifiers(1, 60).next());
         var exception = assertThrows(NullPointerException.class, builder::build,
                 "the builder names the missing kind");
 

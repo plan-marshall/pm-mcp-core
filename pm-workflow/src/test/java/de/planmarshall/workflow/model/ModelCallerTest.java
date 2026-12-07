@@ -38,7 +38,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.role.EffectiveRole;
 import de.planmarshall.core.role.RoleCatalog;
@@ -47,6 +46,7 @@ import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.role.RoleResolution;
 import de.planmarshall.core.role.RoleResolver;
 import de.planmarshall.core.role.RoleValidationReason;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -142,7 +142,7 @@ class ModelCallerTest {
     @Test
     @DisplayName("an invalid role closes role_undefined naming the reason")
     void invalidRoleClosesWithReason() {
-        var detail = Generators.letterStrings(10, 40).next();
+        var detail = WorkflowGenerators.identifiers(10, 40).next();
         RoleResolver refusing = name -> new RoleResolution.Undefined(name,
                 RoleValidationReason.MODEL_NOT_ALLOWED, detail);
         var fixtures = new Fixtures(refusing, ModelFixtures.resolver(Map.of()));
@@ -229,8 +229,8 @@ class ModelCallerTest {
         @Test
         @DisplayName("a steward task is queued from its machine configuration, not from the role resolver")
         void stewardIsQueued() {
-            var harness = Generators.letterStrings(5, 12).next();
-            var model = Generators.letterStrings(5, 12).next();
+            var harness = WorkflowGenerators.identifiers(5, 12).next();
+            var model = WorkflowGenerators.identifiers(5, 12).next();
             var steward = ModelFixtures.roleIn(STEWARD, RoleClass.READ_ONLY, RoleForm.FRESH, harness, model);
             var artifactSteward = ModelFixtures.role(STEWARD, RoleClass.READ_ONLY, RoleForm.FRESH);
             var fixtures = new Fixtures(ModelFixtures.resolver(Map.of(STEWARD, artifactSteward)),
@@ -328,14 +328,14 @@ class ModelCallerTest {
     }
 
     private static ModelJob job(@Nullable String scopeId, String entityKind, String role, boolean consultation) {
-        var entity = "entity-" + Generators.letterStrings(3, 12).next();
+        var entity = "entity-" + WorkflowGenerators.identifiers(3, 12).next();
         return consultation
                 ? ModelJob.consultation(scopeId, STATE, entity, role)
                 : ModelJob.forModelJob(scopeId, STATE, entity, entityKind, role);
     }
 
     private static String planId() {
-        return "plan-" + Generators.letterStrings(3, 12).next();
+        return "plan-" + WorkflowGenerators.identifiers(3, 12).next();
     }
 
     /** One caller with its EasyMock task queue. */

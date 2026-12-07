@@ -36,6 +36,7 @@ import de.planmarshall.workflow.ast.GuardResult;
 import de.planmarshall.workflow.ast.LinkSpec;
 import de.planmarshall.workflow.ast.ResultGuard;
 import de.planmarshall.workflow.ast.StateBehavior;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * Guards (PM-IMPL-5, PM-WF-3, PM-WF-16): a guard has three values, {@code and}, {@code or} and {@code not} propagate
@@ -238,7 +239,7 @@ class GuardEvaluatorTest {
                     () -> assertTrue(GuardEvaluator.holds(pushed, Map.of("pushed", true)), "true holds the guard"),
                     () -> assertFalse(GuardEvaluator.holds(pushed, Map.of("pushed", false)), "false does not hold it"),
                     () -> assertTrue(GuardEvaluator.holds(pushed,
-                                    Map.of("pushed", Generators.letterStrings(1, 8).next())),
+                                    Map.of("pushed", WorkflowGenerators.identifiers(1, 8).next())),
                             "any present value holds the guard"),
                     () -> assertFalse(GuardEvaluator.holds(pushed, Map.of()), "an absent field does not hold it"),
                     () -> assertTrue(GuardEvaluator.holds(notPushed, Map.of()), "not holds an absent field"),

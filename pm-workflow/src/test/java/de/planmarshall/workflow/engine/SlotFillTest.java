@@ -30,10 +30,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 import de.planmarshall.workflow.verify.WorkflowCatalog;
 
 /**
@@ -143,7 +143,7 @@ class SlotFillTest {
 
     /** @return a generated Conventional Commit message: the type prefix is the grammar, the rest is generated */
     private static String generatedMessage() {
-        return COMMIT_TYPE + Generators.letterStrings(1, 40).next();
+        return COMMIT_TYPE + WorkflowGenerators.identifiers(1, 40).next();
     }
 
     @Nested
@@ -173,7 +173,7 @@ class SlotFillTest {
         @Test
         @DisplayName("Should refuse a submitted value that is no commit message")
         void shouldRefuseAnInvalidSubmission() {
-            var notACommit = Generators.letterStrings(1, 40).next();
+            var notACommit = WorkflowGenerators.identifiers(1, 40).next();
             var engine = fixtures.engine(parse("plan.pmwf", TASK_UNIT));
             var atTask = engine.start(JournalScopeType.PLAN, PLAN_ID).status();
             var settlement = new EngineEvent.TasksSettled(Map.of("change", "submitted"),
@@ -204,7 +204,7 @@ class SlotFillTest {
         @Test
         @DisplayName("Should leave the slot empty when no submission carries its parameter")
         void shouldLeaveTheSlotEmpty() {
-            var other = Generators.letterStrings(1, 40).next();
+            var other = WorkflowGenerators.identifiers(1, 40).next();
             var engine = fixtures.engine(parse("plan.pmwf", TASK_UNIT));
             var atTask = engine.start(JournalScopeType.PLAN, PLAN_ID).status();
 
@@ -255,7 +255,7 @@ class SlotFillTest {
         @Test
         @DisplayName("Should refuse an answer that does not fit the slot's type")
         void shouldRefuseAnInvalidAnswer() {
-            var notACommit = Generators.letterStrings(1, 40).next();
+            var notACommit = WorkflowGenerators.identifiers(1, 40).next();
             var engine = operatorEngine(parse("plan.pmwf", OPERATOR_UNIT));
             var atLink = engine.start(JournalScopeType.PLAN, PLAN_ID).status();
             var act = new EngineEvent.OperatorAct("execute.answer", "answer", Map.of("note", notACommit));
@@ -270,7 +270,7 @@ class SlotFillTest {
         @Test
         @DisplayName("Should leave the slot empty when the act carries no value for its parameter")
         void shouldLeaveTheSlotEmpty() {
-            var other = Generators.letterStrings(1, 40).next();
+            var other = WorkflowGenerators.identifiers(1, 40).next();
             var engine = operatorEngine(parse("plan.pmwf", OPERATOR_UNIT));
             var atLink = engine.start(JournalScopeType.PLAN, PLAN_ID).status();
 

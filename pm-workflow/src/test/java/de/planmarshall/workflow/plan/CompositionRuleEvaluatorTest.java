@@ -38,6 +38,7 @@ import de.planmarshall.workflow.ast.CallValue;
 import de.planmarshall.workflow.plan.PlanInstanceHeader.Lane;
 import de.planmarshall.workflow.plan.PlanInstanceHeader.Posture;
 import de.planmarshall.workflow.plan.PrunedElement.Kind;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * The evaluation of the shipped composition rules against the facts of a plan (PM-IMPL-5, PM-EXT-7): each rule that
@@ -64,7 +65,7 @@ class CompositionRuleEvaluatorTest {
 
     /** Facts with the analysis provider configured and every other fact unknown. */
     private static PlanFacts.Builder facts() {
-        return PlanFacts.builder().configuration(SONAR, Generators.letterStrings(1, 12).next());
+        return PlanFacts.builder().configuration(SONAR, WorkflowGenerators.identifiers(1, 12).next());
     }
 
     private static PrunedElement step(String id, PruneReason reason, String fact) {
@@ -146,7 +147,7 @@ class CompositionRuleEvaluatorTest {
         void localOnlyControl() {
             assertAll(
                     () -> assertEquals(NOTHING, evaluate(facts().configuration("derived.push_remote",
-                            Generators.letterStrings(1, 12).next()).build()),
+                            WorkflowGenerators.identifiers(1, 12).next()).build()),
                             "a known push remote prunes nothing at all"),
                     () -> assertEquals(NOTHING, evaluate(facts().build()),
                             "an underivable push remote prunes nothing either"));
@@ -219,15 +220,15 @@ class CompositionRuleEvaluatorTest {
         @DisplayName("a configured analysis provider keeps the analysis roundtrip")
         void providerConfiguredControl() {
             assertEquals(NOTHING, evaluate(PlanFacts.builder().configuration(SONAR,
-                    Generators.letterStrings(1, 12).next()).build()),
+                    WorkflowGenerators.identifiers(1, 12).next()).build()),
                     "a configured analysis provider keeps the analysis roundtrip");
         }
 
         @Test
         @DisplayName("a realized footprint of documentation only prunes simplify and the ADR proposal, no_code_delta")
         void realizedFootprintWithoutCode() {
-            var docs = List.of(Generators.letterStrings(1, 12).next() + ".adoc",
-                    "doc/" + Generators.letterStrings(1, 12).next() + ".adoc");
+            var docs = List.of(WorkflowGenerators.identifiers(1, 12).next() + ".adoc",
+                    "doc/" + WorkflowGenerators.identifiers(1, 12).next() + ".adoc");
 
             assertEquals(new RuleEffects(List.of(
                             step("default:finalize-step-simplify", PruneReason.NO_CODE_DELTA, REALIZED),
@@ -357,7 +358,7 @@ class CompositionRuleEvaluatorTest {
                             CompositionRuleEvaluator.evaluate(rules, PlanFacts.builder().build()).prunes(),
                             "an unset provider key holds the unset condition"),
                     () -> assertEquals(NOTHING, CompositionRuleEvaluator.evaluate(rules, PlanFacts.builder()
-                                    .configuration(SONAR, Generators.letterStrings(1, 12).next()).build()),
+                                    .configuration(SONAR, WorkflowGenerators.identifiers(1, 12).next()).build()),
                             "a set provider key does not hold the unset condition"));
         }
 
@@ -586,8 +587,8 @@ class CompositionRuleEvaluatorTest {
         @Test
         @DisplayName("name every plan fact and every configuration key, and nothing else")
         void accessors() {
-            var path = Generators.letterStrings(1, 8).next();
-            var remote = Generators.letterStrings(1, 12).next();
+            var path = WorkflowGenerators.identifiers(1, 8).next();
+            var remote = WorkflowGenerators.identifiers(1, 12).next();
             var facts = PlanFacts.builder().lane(Lane.DEEP).posture(Posture.FULL)
                     .postRun("returned").realizedFootprint(List.of(path))
                     .configuration("derived.push_remote", remote).build();
