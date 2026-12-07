@@ -21,7 +21,6 @@ import de.cuioss.test.mockwebserver.URIBuilder;
 import de.cuioss.test.mockwebserver.dispatcher.HttpMethodMapper;
 import de.cuioss.test.mockwebserver.dispatcher.ModuleDispatcher;
 import de.cuioss.test.mockwebserver.dispatcher.ModuleDispatcherElement;
-import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 import java.net.Inet6Address;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -41,6 +40,7 @@ import de.planmarshall.core.profile.JsonNode;
 import de.planmarshall.core.profile.ProfileStages;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.core.testing.routing.Routing;
+import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
 /**
  * The four stages that verify an endpoint draft (PM-CLIENT-5, Client Profiles § Verification of an Endpoint): the
