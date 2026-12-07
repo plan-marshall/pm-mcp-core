@@ -138,7 +138,7 @@ public final class HarnessScanner {
         var argv = new ArrayList<String>(arguments.size() + 1);
         argv.add(target.executable().toString());
         argv.addAll(arguments);
-        var task = new StageTask(VerificationStages.IDENTITY, consentKind, kind, argv, target.workingDirectory(), null);
+        var task = new StageTask(VerificationStages.IDENTITY, consentKind, kind, argv, null, null);
         var job = workers.start(task);
         return job.await(StageCancellation.none()) == StageJobOutcome.SUCCEEDED
                 ? Optional.of(job.output()) : Optional.empty();

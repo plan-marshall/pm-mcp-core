@@ -142,8 +142,9 @@ public final class StageRunner {
         } catch (IOException e) {
             throw new UncheckedIOException("The job of the stage " + stage + " could not be started", e);
         }
-        var settled = false;
-        try {
+        // The resource cancels an unsettled job on every exit, an Error included; a cancel that throws is suppressed
+        // onto the primary failure, so the caller reads the original exception instead of the cleanup's.
+        try (var pending = new PendingJob(job)) {
             var outcome = job.await(request.cancellation());
             if (request.cancellation().cancelled()) {
                 return Optional.empty();
@@ -158,11 +159,28 @@ public final class StageRunner {
                     .workspace(workspace.observe(output))
                     .facts(job.facts())
                     .build());
-            settled = true;
+            pending.settled();
             return observation;
-        } finally {
-            // A job whose wait, output or observation throws, and a run cancelled while it waited, leaves no job
-            // running behind the runner: the started job is cancelled before the failure or the cancel leaves observe.
+        }
+    }
+
+    /** The started job, cancelled by its close unless the observation settled. */
+    private static final class PendingJob implements AutoCloseable {
+
+        private final StageJob job;
+
+        private boolean settled;
+
+        private PendingJob(StageJob job) {
+            this.job = job;
+        }
+
+        private void settled() {
+            settled = true;
+        }
+
+        @Override
+        public void close() {
             if (!settled) {
                 job.cancel();
             }

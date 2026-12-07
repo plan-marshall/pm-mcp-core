@@ -130,8 +130,8 @@ public final class FileChangeObserver {
     }
 
     /**
-     * @return whether the attempt has a baseline; without one no line may be compared, so the pump reads none until a
-     *         take succeeds
+     * @return whether the attempt has a baseline; without one the file-change signals stay off, while the pump keeps
+     *         reading the worker's lines
      */
     boolean hasBaseline() {
         return baseline != null;
@@ -152,10 +152,11 @@ public final class FileChangeObserver {
      * since that take.
      * <p>
      * A retry after a write threw returns only the paths not yet written, so the retry appends the rest instead of the
-     * paths the journal already holds. A take that fails keeps the baseline: the next take that succeeds becomes the
-     * baseline, so a refused first take does not leave the attempt unobserved.
+     * paths the journal already holds. A take that fails keeps the baseline; the pump takes a fresh baseline while none
+     * exists, so a refused first take does not leave the attempt unobserved.
      *
-     * @return the changed paths still owed, sorted; empty when no observation can be taken or nothing changed
+     * @return the changed paths still owed, sorted; empty when the take failed or nothing changed
+     * @throws IllegalStateException if the attempt has no baseline; the pump takes one before it calls this path
      */
     List<String> afterToolResult() {
         if (pending != null) {
@@ -176,13 +177,11 @@ public final class FileChangeObserver {
             // good observation, so the changes of the failed window are not lost.
             return List.of();
         }
+        // The caller observed a baseline: the pump takes the attempt's first take before it calls this path, and a
+        // failed take keeps it null, so it never reaches a comparison.
         var previous = baseline;
         if (previous == null) {
-            // The attempt's first take failed: this good take becomes the baseline, so the attempt resumes instead of
-            // staying unobserved for its whole life.
-            baseline = current;
-            harnessReported.clear();
-            return List.of();
+            throw new IllegalStateException("The attempt has no baseline to compare against");
         }
         // A path whose git status row disappeared may still be present with unchanged content (the change was
         // committed). Ask the worktree for its digest before it counts as a removal; a real deletion digests empty.

@@ -538,13 +538,17 @@ under the fixed budget of its kind (15 s version, 30 s models, 120 s login); an 
 starts nothing. `HarnessScanner` runs the version, login and model probes through the port with their consents
 (`scan_harnesses`, `probe_harness_login`, `probe_harness_models`) and builds `HarnessScan` and `HarnessProbe`.
 
-Every verdict reads the facts the runtime measured, never the model's block. `StageFacts` carries one member per fact
+Four of the five rows — `launch`, `detection`, `events`, `usage` — read the facts the runtime measured, never the
+model's block; `settings` is the one row whose block is load-bearing, as the paragraph below states. `StageFacts`
+carries one member per fact
 the stage table names — the exit code, the held-wait `SIGTERM`, the relay end, the structured result and line format, the
 environment names the runtime compared, the activity kinds, the usage figures, the pointer resolution and the settings
-timeout — and a member stays `null` when the runtime measured it not
+timeout of every key — and a member stays `null` when the runtime measured it not
 (link:../adr/runtime-worker/032-the-stage-verdicts-read-the-runtime-measured-facts.adoc[ADR runtime-worker/032]).
-A stage whose measure is missing fails, so the block of `ProbeReport` can only lower a verdict, and `usage` on a profile
-that declares no figure is `not_run` rather than a vacuous pass.
+A `launch`, `detection`, `events` or `usage` stage whose measure is missing fails, so for those four rows the block of
+`ProbeReport` never raises a verdict, and `usage` on a profile that declares no figure is `not_run` rather than a vacuous
+pass. `settings` is the exception the ADR names: the effect and the control are the worker's report because the runtime
+cannot measure them, while the timeout is the runtime's per-key measure.
 
 `StandardStages` compiles the task and evaluator of the five process stages (`identity`, `launch`, `detection`,
 `events`, `usage`) for one `StageHarness`: `identity` reads the version probe's own text, and the four process stages
@@ -558,10 +562,13 @@ own member, both from the settled record. The
 worker adapter `StageWorkerJobs` starts a composed worker through the supervisor, holds the `launch` row's worker and
 ends it with the supervisor's `SIGTERM`, and fills the facts from the settled record, the assembly's stream reader and
 its relay observer (link:../adr/runtime-worker/033-the-worker-adapter-is-an-injected-port-without-a-caller-here.adoc[ADR
-runtime-worker/033]). It has no production caller in this repository: the assembly composes the launch and wires it, so a
-worker task on the probe adapter starts nothing and its stages fail on the missing measure. The stage tasks of
-`isolation`, `egress`, `paths`, `classes`, `limits`, `faults` and `resumability` and the decoy placement are the later
-deliverables of PLAN-V2-148 and PLAN-V2-269.
+runtime-worker/033]). An end the runtime asked for is `StageJobOutcome.ENDED_AT_HELD_WAIT`, not a plain cancel unless
+an explicit cancel arrives before the settled record is read; that cancel answers `CANCELLED`. Otherwise the `launch`
+row reads the worker's report; a worker that handles the `SIGTERM` and exits `0` within the settle grace keeps
+`SUCCEEDED`, and the held-wait end is the fact the adapter credits. It has no production caller in this repository: the
+assembly composes the launch and wires it, so a worker task on the probe adapter starts nothing and its stages fail on
+the missing measure. The stage tasks of `isolation`, `egress`, `paths`, `classes`, `limits`, `faults` and `resumability`
+and the decoy placement remain owed: the repository builds none of them yet.
 
 == Ports and the Assembly Adapter
 

@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -254,7 +255,7 @@ class FileChangeObserverTest {
     }
 
     @Test
-    @DisplayName("a failed first take does not disable the attempt")
+    @DisplayName("a re-taken baseline resumes the attempt at the next good take")
     void failedFirstTakeResumesAtTheNextGoodTake() {
         var path = Generators.letterStrings(1, 12).next() + ".java";
         var lines = new AtomicReference<Optional<List<String>>>(Optional.empty());
@@ -263,6 +264,8 @@ class FileChangeObserverTest {
         observer.beginAttempt();
         lines.set(Optional.of(List.of(" M " + path)));
         digests.put(path, Optional.of("one"));
+        // The pump re-takes the attempt's baseline while none exists; the good take becomes it.
+        observer.beginAttempt();
 
         var resuming = observer.afterToolResult();
         observer.committed();
@@ -565,6 +568,17 @@ class FileChangeObserverTest {
     }
 
     @Test
+    @DisplayName("a path the JVM cannot map is a marker, not a thrown failure")
+    void unmappablePathIsMarked(@TempDir Path base) throws Exception {
+        var worktree = Files.createDirectories(base.resolve("tree"));
+        Files.createDirectories(worktree.resolve(".git"));
+        var status = GitWorkTreeStatus.forWorkingDirectory(worktree, () -> true).orElseThrow();
+
+        assertEquals(Optional.of("unreadable"), status.digest("bad\u0000name"),
+                "a JVM-unmappable path is a marker");
+    }
+
+    @Test
     @DisplayName("a directory, an absent path, a large file and an outside path digest distinctly")
     void digestKinds(@TempDir Path base) throws Exception {
         var worktree = Files.createDirectories(base.resolve("tree"));
@@ -608,7 +622,10 @@ class FileChangeObserverTest {
         observer.harnessReported(null);
         observer.forget();
 
-        assertTrue(observer.afterToolResult().isEmpty(), "a forgotten baseline observes nothing");
+        assertAll(
+                () -> assertFalse(observer.hasBaseline(), "a forgotten baseline is dropped"),
+                () -> assertThrows(IllegalStateException.class, observer::afterToolResult,
+                        "a take without a baseline is refused"));
     }
 
     @Test
@@ -898,6 +915,8 @@ class FileChangeObserverTest {
 
         pump.begin(task, generation, 1, new JobLog(log));
         var withoutBaseline = pump.pump(task, generation, 1, new JobLog(log));
+        // A second failing take in the same attempt: the warning is once per attempt, not once per take.
+        pump.pump(task, generation, 1, new JobLog(log));
         var runtimeWithoutBaseline = journal.entries(task).stream()
                 .filter(entry -> entry.source() == ActivityEntry.Source.RUNTIME).count();
 

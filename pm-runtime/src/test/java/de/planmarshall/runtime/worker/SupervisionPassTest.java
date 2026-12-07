@@ -434,6 +434,23 @@ class SupervisionPassTest {
     }
 
     @Test
+    @DisplayName("a begin that keeps failing logs one warning per generation")
+    void aFailingBeginLogsOncePerGeneration() {
+        writeRunning(generation);
+        lease();
+        var pass = new SupervisionPass(supervisor, calls, ending, recycling, tasks, silentDetector(), _ -> {
+            throw new IllegalStateException("the pump cannot be composed");
+        });
+
+        var leased = supervisor.generation(generation.generationId()).orElseThrow();
+        pass.begin(leased);
+        pass.begin(leased);
+
+        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                RuntimeLogMessages.WARN.WORKER_ADVANCE_FAILED.resolveIdentifierString());
+    }
+
+    @Test
     @DisplayName("a pass pumps the lines a log gained exactly once, however many passes follow")
     void aPassPumpsEachLineOnce() throws Exception {
         writeRunning(generation);
