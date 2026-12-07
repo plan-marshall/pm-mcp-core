@@ -43,8 +43,10 @@ import de.planmarshall.runtime.job.WorkerStart;
  * This adapter measures the exit code from the job's own record, the terminating signal from the same record, the
  * held-wait end from whether the runtime sent the {@code SIGTERM} and how the record settled, the relay through the
  * caller's observer, and every stream fact the caller's reader measured. An end the runtime asked for is
- * {@link StageJobOutcome#ENDED_AT_HELD_WAIT}, never a plain cancel, so the {@code launch} stage reads the worker's
- * report; a harness that handles the {@code SIGTERM} and exits cleanly within the settle grace counts as that end too.
+ * {@link StageJobOutcome#ENDED_AT_HELD_WAIT}, never a plain cancel unless an explicit cancel arrives before the settled
+ * record is read; that cancel answers {@link StageJobOutcome#CANCELLED}. Otherwise the {@code launch} stage reads the
+ * worker's report; a harness that handles the {@code SIGTERM} and exits cleanly within the settle grace counts as that
+ * end too.
  *
  * @since 0.1
  */
@@ -115,6 +117,7 @@ public final class StageWorkerJobs implements StageWorkers {
         if (request == null) {
             return StageJobSupport.refused(NO_LAUNCH);
         }
+        var startedAt = Instant.now();
         var result = jobs.start(request);
         if (result instanceof JobRunner.StartResult.Refused(var reason)) {
             return StageJobSupport.refused(reason);
@@ -122,9 +125,12 @@ public final class StageWorkerJobs implements StageWorkers {
         var started = (JobRunner.StartResult.Started) result;
         var settle = settleTimeout != null ? settleTimeout
                 : Duration.ofSeconds(request.budgetSeconds()).plus(SETTLE_MARGIN);
-        // The held wait is the launch row's: every other stage reads its worker to the end.
+        // The held wait is the launch row's: every other stage reads its worker to the end. The budget counts from the
+        // spawn, so the time the start call spent waiting for the launch report is not available to the held wait.
         var budget = Duration.ofSeconds(request.budgetSeconds());
-        var hold = VerificationStages.LAUNCH.equals(task.stage()) ? heldWait(holdWait, budget) : Duration.ZERO;
+        var startup = Duration.between(startedAt, Instant.now());
+        var hold = VerificationStages.LAUNCH.equals(task.stage()) ? heldWait(holdWait, budget.minus(startup))
+                : Duration.ZERO;
         return new WorkerJob(jobs, started.jobId(), task, streamFacts, relays, new JobLimits(hold, settle, budget));
     }
 

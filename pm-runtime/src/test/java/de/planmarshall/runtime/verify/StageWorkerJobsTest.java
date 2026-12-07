@@ -217,7 +217,8 @@ class StageWorkerJobsTest {
         var jobId = new JobId("b-0000000000000007");
         WorkerJobs jobs = EasyMock.createMock(WorkerJobs.class);
         EasyMock.expect(jobs.cancel(jobId, JobRunner.CancelCause.ENGINE_CANCEL)).andReturn(true);
-        EasyMock.expect(jobs.awaitSettled(jobId, StageWorkerJobs.POLL)).andReturn(Optional.of(settledCleanly()));
+        EasyMock.expect(jobs.awaitSettled(jobId, StageWorkerJobs.POLL))
+                .andReturn(Optional.of(settledCancelledCleanly()));
         EasyMock.expect(jobs.logPath(jobId)).andReturn(workspace.resolve(words().next())).anyTimes();
         EasyMock.replay(jobs);
         var job = new StageWorkerJobs.WorkerJob(jobs, jobId, workerTask(), StageWorkerJobs.StreamFacts.unmeasured(),
@@ -227,7 +228,8 @@ class StageWorkerJobsTest {
         var outcome = job.await(StageCancellation.none());
 
         assertAll(
-                () -> assertEquals(StageJobOutcome.SUCCEEDED, outcome, "A clean exit after the SIGTERM succeeds"),
+                () -> assertEquals(StageJobOutcome.ENDED_AT_HELD_WAIT, outcome,
+                        "A clean exit after the SIGTERM ends at the held wait"),
                 () -> assertEquals(Boolean.TRUE, job.facts().sigtermExitedInHeldWait(),
                         "The graceful exit within the grace is the held-wait end"),
                 () -> EasyMock.verify(jobs));
@@ -415,8 +417,8 @@ class StageWorkerJobsTest {
                 List.of(words().next() + " worker"), workspace, null);
     }
 
-    /** A settled record of a worker that handled the {@code SIGTERM} and exited cleanly. */
-    private static JobRecord settledCleanly() {
+    /** A settled record of a worker that handled the {@code SIGTERM} and exited cleanly: the cancel's fate. */
+    private static JobRecord settledCancelledCleanly() {
         var createdAt = Instant.parse("2026-12-06T00:00:00Z");
         return JobRecord.builder()
                 .jobId(new JobId("b-0000000000000007"))
@@ -429,8 +431,8 @@ class StageWorkerJobsTest {
                 .confinement(JobRecord.Confinement.UNAVAILABLE)
                 .createdAt(createdAt)
                 .clampedValues(List.of())
-                .fate(JobRecord.Fate.SUCCEEDED)
-                .outcomeRow(1)
+                .fate(JobRecord.Fate.CANCELLED)
+                .outcomeRow(2)
                 .exitCode(0L)
                 .build();
     }

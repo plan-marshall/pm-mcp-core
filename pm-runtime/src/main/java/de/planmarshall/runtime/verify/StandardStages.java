@@ -48,11 +48,18 @@ import de.planmarshall.runtime.job.ProbeCandidate.Kind;
 public final class StandardStages {
 
     /**
-     * The compiled base task the process stages run. The task holds the worker past the runtime's held wait — the
-     * {@code launch} row ends it with a {@code SIGTERM}, and a worker that finished before the wait measured no end —
-     * and the block's marker is the only line it asks the model for.
+     * The compiled base task the process stages run: it ends after its answer, and the block's marker is the only line
+     * it asks the model for. The {@code detection}, {@code events} and {@code usage} stages run this task, because the
+     * runtime never stops their worker.
      */
-    public static final String BASE_TASK = "Reply with the single word ready, then keep running until you are stopped. "
+    public static final String BASE_TASK = "Reply with the single word ready. End your answer with a line "
+            + ProbeReport.MARKER + " and print nothing after it.";
+
+    /**
+     * The compiled task of the {@code launch} row: it holds the worker past the runtime's held wait, which the runtime
+     * ends with a {@code SIGTERM}; a worker that finished before the wait measured no end. Only the launch stage runs it.
+     */
+    public static final String HELD_TASK = "Reply with the single word ready, then keep running until you are stopped. "
             + "End your answer with a line " + ProbeReport.MARKER + " and print nothing after it.";
 
     /**
@@ -113,7 +120,8 @@ public final class StandardStages {
         var argv = new ArrayList<String>();
         argv.add(harness.executable().toString());
         argv.addAll(harness.headlessArguments());
-        argv.add(BASE_TASK);
+        // Only the launch row is ended by the runtime; every other worker stage must finish on its own.
+        argv.add(VerificationStages.LAUNCH.equals(stage) ? HELD_TASK : BASE_TASK);
         return new StageTask(stage, ConsentKind.VERIFY_HARNESS_PROFILE, null, argv, null, null);
     }
 

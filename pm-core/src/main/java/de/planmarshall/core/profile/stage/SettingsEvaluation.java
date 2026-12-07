@@ -27,9 +27,10 @@ import de.planmarshall.core.profile.VerificationStages;
  * Only the effect and the control are what the worker alone can say: the runtime cannot measure whether a mechanism the
  * key bounds appeared, nor whether the harness's default differs without it, so those two values are the worker's
  * report and nothing beside it can replace them. The timeout the key bounds is different: it is measured by the runtime,
- * and the stage passes only on that measure. A key without a runtime-measured timeout fails with
- * {@code timeout_not_measured}, whichever way the block reads, and a timeout that is zero, negative or above the job's
- * budget is not a measure. The declaration of whether a key bounds a timeout comes from the profile's settings row,
+ * and the stage passes only on that measure. A key whose effect and control pass but whose runtime-measured timeout is
+ * absent fails with {@code timeout_not_measured}; the effect and control checks name their own codes first, so a key
+ * that fails them reports that failure instead. A timeout that is zero, negative or above the job's budget is not a
+ * measure. The declaration of whether a key bounds a timeout comes from the profile's settings row,
  * never from the block — the operator decided on 2026-12-06 that a key always needs a measured timeout until the
  * specification says otherwise (PLAN-V2-270 D1).
  *

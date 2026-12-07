@@ -23,6 +23,7 @@ import de.cuioss.test.mockwebserver.dispatcher.ModuleDispatcher;
 import de.cuioss.test.mockwebserver.dispatcher.ModuleDispatcherElement;
 import java.io.IOException;
 import java.net.HttpURLConnection;
+import java.net.SocketTimeoutException;
 import java.net.URI;
 import java.nio.file.Path;
 import java.util.List;
@@ -117,10 +118,11 @@ class SettingsStubProviderTest {
         // blocks until the body arrives and fails the elapsed assertion.
         var readBound = Math.max(1L, SLOW_BODY_DELAY_MILLIS / 4);
         var answered = new AtomicBoolean();
+        var timedOut = new AtomicBoolean();
         var elapsedMillis = new AtomicLong();
         StageWorkerJobs.StreamFacts reader = EasyMock.createMock(StageWorkerJobs.StreamFacts.class);
         EasyMock.expect(reader.read(EasyMock.anyObject(StageTask.class), EasyMock.anyObject(Path.class)))
-                .andAnswer(() -> slowRead(SLOW, "credentials", readBound, answered, elapsedMillis)).once();
+                .andAnswer(() -> slowRead(SLOW, "credentials", readBound, answered, timedOut, elapsedMillis)).once();
         EasyMock.replay(reader);
         var plan = SettingsStage.plan(harness(), List.of("credentials"));
         var facts = StageWorkerJobs.measuredFacts(0L, null, false,
@@ -138,6 +140,9 @@ class SettingsStubProviderTest {
 
         assertAll(
                 () -> assertFalse(answered.get(), "The read bound cut the body before it arrived"),
+                () -> assertTrue(timedOut.get(), "The read timed out at the bound, not on another failure"),
+                () -> assertTrue(elapsedMillis.get() >= readBound / 2,
+                        "The read spent time at the bound before it was cut"),
                 () -> assertTrue(elapsedMillis.get() < SLOW_BODY_DELAY_MILLIS,
                         "The read bound was enforced"),
                 () -> assertEquals(StageStatus.PASSED, evaluation.status(),
@@ -169,7 +174,7 @@ class SettingsStubProviderTest {
      * elapsed assertion fails and the bound is proven enforced.
      */
     private StageFacts slowRead(String path, String key, long boundMillis, AtomicBoolean answered,
-            AtomicLong elapsedMillis) {
+            AtomicBoolean timedOut, AtomicLong elapsedMillis) {
         var started = System.nanoTime();
         try {
             var connection = (HttpURLConnection) base.resolve(path).toURL().openConnection();
@@ -179,6 +184,9 @@ class SettingsStubProviderTest {
             connection.getInputStream().readAllBytes();
             connection.disconnect();
             answered.set(code == 200);
+        } catch (SocketTimeoutException _) {
+            answered.set(false);
+            timedOut.set(true);
         } catch (IOException _) {
             answered.set(false);
         }
