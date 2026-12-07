@@ -214,8 +214,9 @@ public final class GitMetadataGuard {
      * ended {@code succeeded}.
      * <p>
      * A worktree operation advances the parts of the one worktree its argv names, passed as {@code worktreeParts}: a
-     * part that exists on both sides is kept as the baseline holds it, so a worker's entry outside the eligible set stays a
-     * difference, and no other worktree's part is touched. A {@code push} advances a configuration part only when every entry that changed
+     * part that exists on both sides is kept as the baseline holds it, unless the job's operation rewrote it and the
+     * bytes prove the derivation — a moved or repaired record's {@code gitdir} — so a worker's entry outside the
+     * eligible set stays a difference, and no other worktree's part is touched. A {@code push} advances a configuration part only when every entry that changed
      * since the job's own snapshot, taken before it started, is a key a {@code push -u} writes — a
      * {@code branch.<name>.remote} naming a configured remote and a {@code branch.<name>.merge} — read as git lists the
      * text, so a worker's entry in the window stays a difference and a text git cannot list is fail-closed. A worktree part is taken only when the job's own operation derives it from the read it is
@@ -270,24 +271,37 @@ public final class GitMetadataGuard {
     }
 
     /**
-     * Takes the target worktree's parts the job created and drops those it removed; a part on both sides stays as it is,
-     * and a part the job's own operation does not derive — a {@code config.worktree}, or a {@code commondir} that leaves
-     * the git directory — is never taken, so what a worker wrote in the window stays a difference.
+     * Takes the target worktree's parts the job created, drops those it removed, and takes a part both sides hold only
+     * when the job's own operation rewrote it and the bytes prove the derivation: a {@code git worktree move} and a
+     * {@code git worktree repair} rewrite the record's {@code gitdir}, so a legitimate move is advanced and a
+     * {@code config.worktree} a worker wrote in the window stays a difference.
      */
     private static SortedMap<String, String> advancedWorktreeParts(Path root, Map<String, String> baseline,
             Map<String, String> current, SortedSet<String> worktreeParts) {
         var advanced = new TreeMap<>(baseline);
         for (var name : worktreeParts) {
-            if (current.containsKey(name) && !baseline.containsKey(name)) {
-                var derived = derivedWorktreePart(root, name);
-                if (derived != null) {
-                    advanced.put(name, derived);
+            if (current.containsKey(name)) {
+                if (!baseline.containsKey(name)) {
+                    takeDerived(root, current, name, advanced);
+                } else if (!Objects.equals(baseline.get(name), current.get(name)) && kind(name) == PartKind.GITDIR) {
+                    // only a record's gitdir is rewritten by a move or a repair; every other part both sides hold
+                    // stays as the baseline holds it, so a worker's rewrite of it stays a difference
+                    takeDerived(root, current, name, advanced);
                 }
-            } else if (baseline.containsKey(name) && !current.containsKey(name) && removable(root, name)) {
+            } else if (baseline.containsKey(name) && removable(root, name)) {
                 advanced.remove(name);
             }
         }
         return advanced;
+    }
+
+    /** Takes a part's current digest when the job's operation derives it, and the read agrees with the digest it names. */
+    private static void takeDerived(Path root, Map<String, String> current, String name,
+            Map<String, String> advanced) {
+        var derived = derivedWorktreePart(root, name);
+        if (derived != null && derived.equals(current.get(name))) {
+            advanced.put(name, derived);
+        }
     }
 
     /**
@@ -326,16 +340,13 @@ public final class GitMetadataGuard {
     }
 
     /**
-     * @return whether the job's operation can have removed the part: a link file leaves with its worktree, and a record's
-     *         administration file leaves only with the record itself, so a part a worker deleted from a surviving record
-     *         stays a difference
+     * @return whether the job's operation can have removed the part: a link file leaves with its worktree directory, and
+     *         a record's administration file leaves only with the record itself, so the part's own directory must be
+     *         gone. A part whose directory still exists was not removed by the operation, and a worker's deletion of it
+     *         stays a difference.
      */
     private static boolean removable(Path root, String name) {
-        var registry = root.resolve(GitMetadataPaths.GIT).resolve(WORKTREES).toAbsolutePath().normalize();
         var file = root.resolve(name).toAbsolutePath().normalize();
-        if (!file.startsWith(registry)) {
-            return true;
-        }
         return !Files.exists(file.getParent(), LinkOption.NOFOLLOW_LINKS);
     }
 

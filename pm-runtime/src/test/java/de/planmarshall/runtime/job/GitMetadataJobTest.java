@@ -380,6 +380,18 @@ class GitMetadataJobTest {
         var move = SubprocessJobRunner.worktreeParts(fixture.root,
                 gitJob(List.of("worktree", "move", fixture.base.resolve("old").toString(), worktree.toString())));
         var prune = SubprocessJobRunner.worktreeParts(fixture.root, gitJob(List.of("worktree", "prune")));
+        var remove = SubprocessJobRunner.worktreeParts(fixture.root,
+                gitJob(List.of("worktree", "remove", worktree.toString())));
+        var repair = SubprocessJobRunner.worktreeParts(fixture.root,
+                gitJob(List.of("worktree", "repair", "--expire=now", worktree.toString())));
+        var lock = SubprocessJobRunner.worktreeParts(fixture.root,
+                gitJob(List.of("worktree", "lock", "--reason", "hold", worktree.toString())));
+        var unlock = SubprocessJobRunner.worktreeParts(fixture.root,
+                gitJob(List.of("worktree", "unlock", worktree.toString())));
+        var reAdd = SubprocessJobRunner.worktreeParts(fixture.root,
+                gitJob(List.of("worktree", "add", "-B", "main", worktree.toString(), "HEAD")));
+        var expire = SubprocessJobRunner.worktreeParts(fixture.root,
+                gitJob(List.of("worktree", "prune", "--expire=now")));
 
         assertAll("The worktree target is the subcommand's positional",
                 () -> assertEquals(detach, add, "the branch option does not shift the target"),
@@ -387,7 +399,14 @@ class GitMetadataJobTest {
                 () -> assertTrue(move.contains(link), "the move target is the new path"),
                 () -> assertTrue(move.contains(source), "the move source leaves the baseline"),
                 () -> assertTrue(prune.contains(".git/worktrees/stale/commondir"),
-                        "prune names the record it removes"));
+                        "prune names the record it removes"),
+                () -> assertTrue(remove.contains(link), "remove names its target"),
+                () -> assertTrue(repair.contains(link), "repair names its target past an inline option"),
+                () -> assertTrue(lock.contains(link), "lock names its target past the reason"),
+                () -> assertTrue(unlock.contains(link), "unlock names its target"),
+                () -> assertTrue(reAdd.contains(link), "add names its target past -B"),
+                () -> assertTrue(expire.contains(".git/worktrees/stale/commondir"),
+                        "prune --expire= names the record it removes"));
     }
 
     @Test

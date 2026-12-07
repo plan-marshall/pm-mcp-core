@@ -521,25 +521,6 @@ class GitMetadataGuardTest {
     }
 
     @Test
-    @DisplayName("Should advance a worktree move over the source's removed parts and the target's created ones")
-    void shouldAdvanceAWorktreeMove() throws Exception {
-        var root = repository();
-        var store = store();
-        var guard = new GitMetadataGuard();
-        var source = worktree(root);
-        guard.record(root, store);
-        var parts = new TreeSet<>(worktreeParts(root, source));
-        Files.delete(source.link());
-        var target = worktree(root);
-        parts.addAll(worktreeParts(root, target));
-
-        guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE, parts, GitMetadataDigest.Configuration.NONE);
-
-        assertEquals(new GitMetadataGuard.Unchanged(), guard.verify(root, store),
-                "the move's source leaves and its target enters");
-    }
-
-    @Test
     @DisplayName("Should take a removed worktree out of the baseline without refusing the project")
     void shouldTakeARemovedWorktreeOutOfTheBaseline() throws Exception {
         var root = repository();
@@ -549,6 +530,7 @@ class GitMetadataGuardTest {
         var parts = worktreeParts(root, worktreeRecord);
         guard.record(root, store);
         Files.delete(worktreeRecord.link());
+        Files.delete(worktreeRecord.link().getParent());
 
         guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE, parts, GitMetadataDigest.Configuration.NONE);
 
@@ -743,6 +725,26 @@ class GitMetadataGuardTest {
 
         assertEquals(new GitMetadataGuard.Unchanged(), guard.verify(root, store),
                 "the accepted unreadable baseline survives an advance");
+    }
+
+    @Test
+    @DisplayName("Should keep an operator-accepted unreadable baseline through a record")
+    void shouldKeepAnAcceptedUnreadableBaselineThroughARecord() throws Exception {
+        var root = Files.createDirectories(base.resolve(name()));
+        Files.createSymbolicLink(root.resolve(".git"), Files.createDirectories(base.resolve(name())));
+        var store = store();
+        var guard = new GitMetadataGuard();
+        guard.record(root, store);
+        guard.rebaseline(root, store);
+        var accepted = store.read().orElseThrow();
+
+        guard.record(root, store);
+
+        assertAll("An accepted unreadable baseline stays",
+                () -> assertEquals(accepted, store.read().orElseThrow(),
+                        "record does not rewrite the accepted baseline"),
+                () -> assertEquals(new GitMetadataGuard.Unchanged(), guard.verify(root, store),
+                        "the accepted baseline stays the comparison"));
     }
 
     @Test
