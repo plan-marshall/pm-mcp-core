@@ -19,6 +19,7 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -103,6 +104,37 @@ class AuditSchemaParityTest {
         assertEquals(List.of(), violations, "the written document has no schema violation");
     }
 
+    /** @return a valid audit record with every member the schema declares */
+    private static AuditRecord record() {
+        return AuditRecord.builder().eventId(EVENT_ID).prevHash(AuditCodec.GENESIS_HASH)
+                .timestamp(Instant.ofEpochSecond(
+                        Generators.longs(1_600_000_000L, 1_900_000_000L).next()))
+                .category(Category.STORE).event("transaction_rolled_forward").scopeType(Scope.PLAN)
+                .scopeId("plan-" + CoreGenerators.lowerCaseWords(3, 20).next())
+                .actor(Generators.letterStrings(3, 20).next()).outcome(Outcome.SUCCEEDED)
+                .details(Map.of("targets", List.of("status.json"), "count",
+                        Generators.integers(0, 100).next(), "flag", true))
+                .build();
+    }
+
+    private static Map<String, Object> mutable(Map<?, ?> document) {
+        var copy = new LinkedHashMap<String, Object>();
+        document.forEach((name, value) -> copy.put(String.valueOf(name), value));
+        return copy;
+    }
+
+    private static Map<String, Object> with(Map<String, Object> document, String name, Object value) {
+        var copy = mutable(document);
+        copy.put(name, value);
+        return copy;
+    }
+
+    private static Map<String, Object> without(Map<String, Object> document, String name) {
+        var copy = mutable(document);
+        copy.remove(name);
+        return copy;
+    }
+
     @Nested
     @DisplayName("audit record")
     class Records {
@@ -154,15 +186,7 @@ class AuditSchemaParityTest {
         @Test
         @DisplayName("a written record is valid against the schema, with and without a scope id")
         void valid() {
-            var scoped = AuditRecord.builder().eventId(EVENT_ID).prevHash(AuditCodec.GENESIS_HASH)
-                    .timestamp(Instant.ofEpochSecond(
-                            Generators.longs(1_600_000_000L, 1_900_000_000L).next()))
-                    .category(Category.STORE).event("transaction_rolled_forward").scopeType(Scope.PLAN)
-                    .scopeId("plan-" + CoreGenerators.lowerCaseWords(3, 20).next())
-                    .actor(Generators.letterStrings(3, 20).next()).outcome(Outcome.SUCCEEDED)
-                    .details(Map.of("targets", List.of("status.json"), "count",
-                            Generators.integers(0, 100).next(), "flag", true))
-                    .build();
+            var scoped = record();
             var machine = scoped.withScopeType(Scope.MACHINE).withScopeId(null);
             var entry = scoped.withScopeType(Scope.ENTRY)
                     .withScopeId("ent-"
@@ -173,6 +197,24 @@ class AuditSchemaParityTest {
                     () -> assertValid(validator, AuditCodec.writeRecord(scoped)),
                     () -> assertValid(validator, AuditCodec.writeRecord(machine)),
                     () -> assertValid(validator, AuditCodec.writeRecord(entry)));
+        }
+
+        @Test
+        @DisplayName("the schema rejects an undeclared member, a value outside an enum and a missing required member")
+        void rejectsWhatTheCodecCannotWrite() {
+            var validator = validator(SCHEMA);
+            var document = mutable(SchemaParity.document(AuditCodec.writeRecord(record())));
+
+            assertAll("the schema rejects each malformed record",
+                    () -> assertFalse(SchemaValidation.validate(validator,
+                                    SchemaParity.text(with(document, "undeclared_member", 1))).isEmpty(),
+                            "an undeclared member is refused"),
+                    () -> assertFalse(SchemaValidation.validate(validator,
+                                    SchemaParity.text(with(document, "category", "no_such_category"))).isEmpty(),
+                            "a value outside the category enum is refused"),
+                    () -> assertFalse(SchemaValidation.validate(validator,
+                                    SchemaParity.text(without(document, "event_id"))).isEmpty(),
+                            "a missing required member is refused"));
         }
     }
 
