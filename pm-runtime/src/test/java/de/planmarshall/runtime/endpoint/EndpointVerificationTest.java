@@ -21,6 +21,7 @@ import de.cuioss.test.mockwebserver.URIBuilder;
 import de.cuioss.test.mockwebserver.dispatcher.HttpMethodMapper;
 import de.cuioss.test.mockwebserver.dispatcher.ModuleDispatcher;
 import de.cuioss.test.mockwebserver.dispatcher.ModuleDispatcherElement;
+import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 import java.net.Inet6Address;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -90,8 +91,7 @@ class EndpointVerificationTest {
         profile = EndpointFixtures.profile("http://" + host + ":" + uriBuilder.build().getPort());
         decoy = word().toUpperCase(Locale.ROOT) + "-" + Generators.integers(1, 999).next();
         digest = Generators.strings("0123456789abcdef", 12, 12).next();
-        version = Generators.integers(1, 9).next() + "." + Generators.integers(0, 99).next() + "."
-                + Generators.integers(0, 99).next();
+        version = RuntimeGenerators.versions().next();
         var required = word();
         schema = JsonDocument.parse(("{\"type\":\"object\",\"required\":[\"" + required + "\"],\"properties\":{\""
                 + required + "\":{\"type\":\"string\"},\"note\":{\"type\":\"string\"}}}")

@@ -103,7 +103,7 @@ class HeadlessBlockTest {
     @Test
     @DisplayName("checks the supported version range")
     void supportedVersions() {
-        var inside = "1." + minor();
+        var inside = RuntimeGenerators.versions().next();
         // The exclusive upper and inclusive lower bounds of >=1.0.0 <2.0.0 are the contract edges.
         var above = "2.0.0";
         var below = "0.9.9";
@@ -128,9 +128,5 @@ class HeadlessBlockTest {
         var home = Path.of("/home", Generators.letterStrings(2, 12).next());
         assertEquals(List.of(home.resolve(".claude.json"), home.resolve(".claude/sessions")),
                 block.writablePaths(home), "the writable paths resolve against the home");
-    }
-
-    private static String minor() {
-        return Generators.integers(0, 99).next() + "." + Generators.integers(0, 99).next();
     }
 }

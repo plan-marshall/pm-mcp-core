@@ -85,7 +85,7 @@ generators the repeated test helpers of those modules needed, and the two adapte
 artifact:
 
 * `RuntimeGenerators.versions()` (`VersionGenerator`) — a version in the written form `major.minor.patch`, with the
-  major fixed at 1, the one major every harness profile of the product supports (`>=1.0.0 <2.0.0`).
+  major fixed at 1, the only major the range the harness-profile fixtures check (`>=1.0.0 <2.0.0`) admits.
 * `CiGenerators.pullRequests()` (`PullRequestFixture`, `PullRequestFixtureGenerator`) — the fields of one pull request or
   merge request: two texts, both branches, the head commit id, three paths in descending order and the target project id
   that GitLab's wire format alone carries. One fixture serves both adapters, because both wrote that record twice

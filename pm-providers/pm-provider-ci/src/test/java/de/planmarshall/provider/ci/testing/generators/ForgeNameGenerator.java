@@ -23,7 +23,7 @@ import de.cuioss.test.generator.TypedGenerator;
 public final class ForgeNameGenerator implements TypedGenerator<String> {
 
     /**
-     * The alphabet: a to z without the eight letters the owner {@code cuioss} carries, so no draw names the target
+     * The alphabet: a to z without the five letters the owner {@code cuioss} carries, so no draw names the target
      * (contract: the letters of the fixture's owner).
      */
     private static final String ALPHABET = "abdefghjklmnpqrtvwxyz";

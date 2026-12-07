@@ -14,16 +14,16 @@ import de.cuioss.test.generator.TypedGenerator;
 
 /**
  * Generates a version in the written form a harness reports it and a supported range compares it:
- * {@code major.minor.patch}. The major stays {@code 1}, the one major every harness profile of this product supports
- * ({@code >=1.0.0 <2.0.0}), so a generated version is inside the range wherever a test asserts membership; the minor
- * and the patch are drawn from {@code 0} to {@code 99}. A test uses the value where the code under test reports,
- * stores or compares a version but never resolves one.
+ * {@code major.minor.patch}. The major stays {@code 1}, the only major the range the harness-profile fixtures of this
+ * repository check ({@code >=1.0.0 <2.0.0}) admits, so a generated version is inside that range wherever a test asserts
+ * membership; the minor and the patch are drawn from {@code 0} to {@code 99}. A test uses the value where the code
+ * under test reports, stores or compares a version but never resolves one.
  *
  * @since 0.1
  */
 public final class VersionGenerator implements TypedGenerator<String> {
 
-    /** The major of every generated version: the profiles of the product accept no other. */
+    /** The major of every generated version: the range the profile fixtures check admits no other. */
     public static final int MAJOR = 1;
 
     /** The largest minor and the largest patch this generator yields. */
