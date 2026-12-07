@@ -16,6 +16,7 @@ import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -396,21 +397,21 @@ class GitMetadataJobTest {
         settleWorker();
 
         var failed = settle(gitJob(List.of("worktree", "add", failedWorktree.toString()), 60));
-        var afterFailure = guard.verify(fixture.root, baselineStore());
+        var failedBaseline = baselineStore().read().orElseThrow();
         guard.rebaseline(fixture.root, baselineStore());
 
         worktreeScript(tool, "not-advanced-timed", true, 0);
         fixture.enrol();
         var timedOut = settle(gitJob(List.of("worktree", "add",
                 fixture.base.resolve("not-advanced-timed").toString()), 1));
-        var afterTimeout = guard.verify(fixture.root, baselineStore());
+        var timedBaseline = baselineStore().read().orElseThrow();
         guard.rebaseline(fixture.root, baselineStore());
 
         worktreeScript(tool, "not-advanced-cancelled", true, 0);
         fixture.enrol();
         var cancelled = startAndCancel(gitJob(List.of("worktree", "add",
                 fixture.base.resolve("not-advanced-cancelled").toString()), 60));
-        var afterCancel = guard.verify(fixture.root, baselineStore());
+        var cancelledBaseline = baselineStore().read().orElseThrow();
 
         assertAll("Only a succeeded git job advances",
                 () -> assertTrue(Files.exists(failedWorktree.resolve(".git")),
@@ -418,12 +419,15 @@ class GitMetadataJobTest {
                 () -> assertEquals(Fate.FAILED, failed.fate(), "the failing job failed"),
                 () -> assertEquals(Fate.TIMED_OUT, timedOut.fate(), "the timed job timed out"),
                 () -> assertEquals(Fate.CANCELLED, cancelled.fate(), "the cancelled job was cancelled"),
-                () -> assertInstanceOf(GitMetadataGuard.Changed.class, afterFailure,
-                        "a failed job leaves the baseline untouched"),
-                () -> assertInstanceOf(GitMetadataGuard.Changed.class, afterTimeout,
-                        "a timed-out job leaves the baseline untouched"),
-                () -> assertInstanceOf(GitMetadataGuard.Changed.class, afterCancel,
-                        "a cancelled job leaves the baseline untouched"));
+                () -> assertFalse(failedBaseline.parts().keySet().stream()
+                                .anyMatch(part -> part.contains("not-advanced-failed")),
+                        "the failed job's worktree is not the baseline"),
+                () -> assertFalse(timedBaseline.parts().keySet().stream()
+                                .anyMatch(part -> part.contains("not-advanced-timed")),
+                        "the timed job's worktree is not the baseline"),
+                () -> assertFalse(cancelledBaseline.parts().keySet().stream()
+                                .anyMatch(part -> part.contains("not-advanced-cancelled")),
+                        "the cancelled job's worktree is not the baseline"));
     }
 
     /** Writes the git tool to create a worktree and then fail, sleep or succeed; returns the worktree path. */
