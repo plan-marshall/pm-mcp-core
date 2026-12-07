@@ -23,6 +23,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.role.RoleClass;
+import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
 /**
  * The projection of a profile's {@code headless} block: the templates per class, the tier map, the effort values, the
