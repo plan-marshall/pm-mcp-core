@@ -23,6 +23,7 @@ import de.planmarshall.core.service.JobRunner;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.runtime.job.JobLog;
+import de.planmarshall.runtime.job.TerminationProtocol;
 import de.planmarshall.runtime.job.WorkerStart;
 
 /**
@@ -61,11 +62,14 @@ public final class StageWorkerJobs implements StageWorkers {
     /** How long past the task's settle timeout the adapter waits, so the supervisor's own bound is the one read. */
     static final Duration SETTLE_MARGIN = Duration.ofSeconds(30);
 
-    /** The lead before the job's budget at which the held wait ends, so the runtime's SIGTERM precedes the budget. */
-    static final Duration HELD_WAIT_LEAD = Duration.ofSeconds(1);
+    /**
+     * The lead before the job's budget at which the held wait ends: the supervisor's termination grace plus a margin, so
+     * a worker that handles the {@code SIGTERM} itself still ends before the job's own budget does.
+     */
+    static final Duration HELD_WAIT_LEAD = TerminationProtocol.GRACE_PERIOD.plusSeconds(1);
 
-    /** How long a cancel is waited for, so the runner never removes a workspace a live worker still writes. */
-    static final Duration CANCEL_SETTLE = Duration.ofSeconds(5);
+    /** How long a cancel is waited for: the grace and the drain's margin, so the workspace goes only after the end. */
+    static final Duration CANCEL_SETTLE = TerminationProtocol.GRACE_PERIOD.plusSeconds(10);
 
     private final WorkerJobs jobs;
 
@@ -126,8 +130,9 @@ public final class StageWorkerJobs implements StageWorkers {
 
     /**
      * The boundary of the held wait. A wait past the job's budget would time the job out before the runtime's
-     * {@code SIGTERM}, so the fact the launch row measures could never be taken: the wait ends one second before the
-     * budget instead. A zero or negative wait is the caller's own hook and is kept.
+     * {@code SIGTERM}, so the fact the launch row measures could never be taken: the wait ends the termination grace and
+     * a margin before the budget instead, so the worker still ends after the {@code SIGTERM}. A zero or negative wait is
+     * the caller's own hook and is kept.
      *
      * @param hold   the configured held wait
      * @param budget the job's budget

@@ -136,7 +136,7 @@ class StageFactsTest {
 
         assertAll(
                 () -> assertTrue(facts.measuredUsageFigures().isEmpty(), "No admissible figure survives"),
-                () -> assertFalse(facts.usageMeasured(), "A dropped figure map is no measurement"));
+                () -> assertNull(facts.usageFigures(), "A dropped figure map is no measurement"));
     }
 
     @Test

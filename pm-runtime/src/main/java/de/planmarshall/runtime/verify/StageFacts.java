@@ -81,7 +81,8 @@ public record StageFacts(@Nullable Long exitCode, @Nullable Boolean sigtermExite
     public StageFacts {
         environmentNames = validatedNames(environmentNames);
         eventKinds = validatedKinds(eventKinds);
-        usageFigures = validatedFigures(usageFigures);
+        var figures = validatedFigures(usageFigures);
+        usageFigures = figures == null ? null : Map.copyOf(figures);
         if (environmentNames != null) {
             environmentNames = Set.copyOf(environmentNames);
         }
@@ -190,9 +191,11 @@ public record StageFacts(@Nullable Long exitCode, @Nullable Boolean sigtermExite
         return usageFigures != null && pointerResolved != null;
     }
 
-    /** @return whether the runtime measured a settings timeout for any key */
+    /** @return whether the runtime measured a positive settings timeout for any key */
     public boolean settingsTimeoutMeasured() {
-        return settingsTimeoutsMillis != null;
+        var timeouts = settingsTimeoutsMillis;
+        return timeouts != null && timeouts.values().stream()
+                .anyMatch(millis -> millis != null && millis > 0);
     }
 
     /**

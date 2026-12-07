@@ -13,7 +13,6 @@ import static de.planmarshall.runtime.testing.generators.RuntimeGenerators.words
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -295,7 +294,7 @@ class StageWorkerJobsTest {
 
         assertAll(
                 () -> assertFalse(facts.resultParsed(), "A throwing reader measures no result"),
-                () -> assertNotSame(Boolean.TRUE, facts.everyLineDeclaredFormat(),
+                () -> assertNull(facts.everyLineDeclaredFormat(),
                         "A throwing reader measures no line format"),
                 () -> EasyMock.verify(jobs));
     }
@@ -304,9 +303,9 @@ class StageWorkerJobsTest {
     @DisplayName("the held wait ends before the job's budget")
     void heldWaitEndsBeforeTheBudget() {
         assertAll(
-                () -> assertEquals(Duration.ofSeconds(9),
+                () -> assertEquals(Duration.ofSeconds(10).minus(StageWorkerJobs.HELD_WAIT_LEAD),
                         StageWorkerJobs.heldWait(Duration.ofSeconds(60), Duration.ofSeconds(10)),
-                        "A hold past the budget ends one second early"),
+                        "A hold past the budget ends the grace early"),
                 () -> assertEquals(Duration.ofSeconds(3),
                         StageWorkerJobs.heldWait(Duration.ofSeconds(3), Duration.ofSeconds(10)),
                         "A hold inside the budget is kept"),

@@ -155,7 +155,8 @@ public final class FileChangeObserver {
      * paths the journal already holds. A take that fails keeps the baseline; the pump takes a fresh baseline while none
      * exists, so a refused first take does not leave the attempt unobserved.
      *
-     * @return the changed paths still owed, sorted; empty when no observation can be taken or nothing changed
+     * @return the changed paths still owed, sorted; empty when the take failed or nothing changed
+     * @throws IllegalStateException if the attempt has no baseline; the pump takes one before it calls this path
      */
     List<String> afterToolResult() {
         if (pending != null) {
@@ -178,7 +179,10 @@ public final class FileChangeObserver {
         }
         // The caller observed a baseline: the pump takes the attempt's first take before it calls this path, and a
         // failed take keeps it null, so it never reaches a comparison.
-        var previous = Objects.requireNonNull(baseline, "baseline");
+        var previous = baseline;
+        if (previous == null) {
+            throw new IllegalStateException("The attempt has no baseline to compare against");
+        }
         // A path whose git status row disappeared may still be present with unchanged content (the change was
         // committed). Ask the worktree for its digest before it counts as a removal; a real deletion digests empty.
         // These digests share the take's budget. A digest the budget skips leaves the skipped marker, so a status row

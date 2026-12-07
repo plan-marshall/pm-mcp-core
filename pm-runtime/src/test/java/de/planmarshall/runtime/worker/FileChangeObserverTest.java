@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -254,7 +255,7 @@ class FileChangeObserverTest {
     }
 
     @Test
-    @DisplayName("a failed first take does not disable the attempt")
+    @DisplayName("a re-taken baseline resumes the attempt at the next good take")
     void failedFirstTakeResumesAtTheNextGoodTake() {
         var path = Generators.letterStrings(1, 12).next() + ".java";
         var lines = new AtomicReference<Optional<List<String>>>(Optional.empty());
@@ -621,7 +622,10 @@ class FileChangeObserverTest {
         observer.harnessReported(null);
         observer.forget();
 
-        assertFalse(observer.hasBaseline(), "a forgotten baseline is dropped");
+        assertAll(
+                () -> assertFalse(observer.hasBaseline(), "a forgotten baseline is dropped"),
+                () -> assertThrows(IllegalStateException.class, observer::afterToolResult,
+                        "a take without a baseline is refused"));
     }
 
     @Test
