@@ -72,6 +72,9 @@ public record StageFacts(@Nullable Long exitCode, @Nullable Boolean sigtermExite
     /** The longest usage figure value an evaluator keeps (the block parser's bound). */
     static final int MAX_FIGURE_VALUE = 64;
 
+    /** The most {@code inline_settings} keys one measurement keeps (the settings row's own bound). */
+    static final int MAX_SETTINGS_KEYS = 64;
+
     /** The facts of a job the runtime measured nothing of, the matched control of every row. */
     private static final StageFacts UNMEASURED = builder().build();
 
@@ -89,9 +92,7 @@ public record StageFacts(@Nullable Long exitCode, @Nullable Boolean sigtermExite
         if (eventKinds != null) {
             eventKinds = Set.copyOf(eventKinds);
         }
-        if (settingsTimeoutsMillis != null) {
-            settingsTimeoutsMillis = Map.copyOf(settingsTimeoutsMillis);
-        }
+        settingsTimeoutsMillis = validatedTimeouts(settingsTimeoutsMillis);
     }
 
     /**
@@ -153,6 +154,29 @@ public record StageFacts(@Nullable Long exitCode, @Nullable Boolean sigtermExite
         return valid.isEmpty() && !figures.isEmpty() ? null : valid;
     }
 
+    /**
+     * @param timeouts the per-key timeouts a producer measured, or {@code null}
+     * @return the timeouts whose key is a bounded name, at most {@value #MAX_SETTINGS_KEYS} keys, or {@code null} when
+     *         none is admissible
+     * @throws NullPointerException if a key or a value is {@code null}, refused before the record exists
+     */
+    @SuppressWarnings("java:S1168") // null is the "not measured" absence the record models; an empty map would claim a measurement
+    private static @Nullable Map<String, Long> validatedTimeouts(@Nullable Map<String, Long> timeouts) {
+        if (timeouts == null) {
+            return null;
+        }
+        var valid = new LinkedHashMap<String, Long>();
+        for (var entry : Map.copyOf(timeouts).entrySet()) {
+            var key = entry.getKey();
+            if (!key.isBlank() && key.length() <= MAX_NAME
+                    && key.chars().noneMatch(character -> Character.isISOControl((char) character))
+                    && valid.size() < MAX_SETTINGS_KEYS) {
+                valid.put(key, entry.getValue());
+            }
+        }
+        return valid.isEmpty() && !timeouts.isEmpty() ? null : valid;
+    }
+
     /** @return the facts of a job the runtime measured nothing of */
     public static StageFacts unmeasured() {
         return UNMEASURED;
@@ -189,13 +213,6 @@ public record StageFacts(@Nullable Long exitCode, @Nullable Boolean sigtermExite
     /** @return whether the runtime read usage figures through the declared pointers */
     public boolean usageMeasured() {
         return usageFigures != null && pointerResolved != null;
-    }
-
-    /** @return whether the runtime measured a positive settings timeout for any key */
-    public boolean settingsTimeoutMeasured() {
-        var timeouts = settingsTimeoutsMillis;
-        return timeouts != null && timeouts.values().stream()
-                .anyMatch(millis -> millis != null && millis > 0);
     }
 
     /**

@@ -48,6 +48,12 @@ launch row reads the worker's report instead of failing it as a user cancel. The
 outcome: a worker that exits within the settle grace after the `SIGTERM` is credited in the fact
 `sigtermExitedInHeldWait`, and the record keeps the fate the settlement gave it.
 
+Both seam reads are guarded by one last-resort handler: a `RuntimeException` a seam throws is caught, logged as
+`PM_RUNTIME-163` with its cause, and answered as an unmeasured fact (`null` for the relay, the unmeasured `StageFacts`
+for the stream). The handler is named here because the seams are the assembly's and their failure types are not this
+repository's to enumerate: a throwing read is a failed measure, not a failed run, and the operator sees why the stage
+failed instead of a stage that fails silently. The suppression `java:S112` is reasoned on each declaration.
+
 `StageWorkerJobs` has **no production caller in this repository**. Its only callers are its tests, which script `WorkerJobs`
 and the three seams. None of the three seams is implemented here, so the only facts the shipped adapter measures in code
 that runs are the exit code and the held-wait `SIGTERM` end of the record; the environment comparison, the event stream,
@@ -79,7 +85,9 @@ positive hold the launch row's held-wait `SIGTERM` never fires, so the launch me
 
 The tests are fixture-driven: `StageWorkerJobsTest` scripts `WorkerJobs` and the seams, and the held wait's `SIGTERM` is
 asserted at the supervisor call (`JobRunner.CancelCause.ENGINE_CANCEL`) and at the settled record's signal. No real
-harness is claimed.
+harness is claimed. The slow-stream test of `SettingsStubProviderTest` guards the fixture's own read bound and not a
+bound of the adapter: this repository ships no read bound, so the test is named and documented as the fixture's contract,
+and the stage's timeout rule is pinned in `SettingsStageTest` and `StageFactsTest`.
 
 == Source
 

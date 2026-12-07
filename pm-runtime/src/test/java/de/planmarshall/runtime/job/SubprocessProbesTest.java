@@ -15,6 +15,7 @@ import static de.planmarshall.runtime.testing.generators.RuntimeGenerators.words
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -130,7 +131,7 @@ class SubprocessProbesTest {
         assertAll(
                 () -> assertEquals(0, facts.measuredExitCode(), "The probe's exit code is measured"),
                 () -> assertTrue(facts.measuredEnvironmentNames().isEmpty(), "No environment was measured"),
-                () -> assertFalse(facts.settingsTimeoutMeasured(), "No settings timeout was measured"));
+                () -> assertNull(facts.settingsTimeoutsMillis(), "No settings timeout was measured"));
     }
 
     @Test

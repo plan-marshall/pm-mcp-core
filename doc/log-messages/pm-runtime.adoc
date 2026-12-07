@@ -112,6 +112,7 @@
 |PM_RUNTIME-160 |The file-change observation is unavailable for '%s', no observation was taken: %s
 |PM_RUNTIME-161 |The file-change observation has no baseline for '%s'; the log is read and its file-change signals are off
 |PM_RUNTIME-162 |The git metadata baseline of project '%s' could not be %s: %s
+|PM_RUNTIME-163 |The measured facts of stage '%s' could not be read
 |===
 
 === ERROR Level (200-299)
