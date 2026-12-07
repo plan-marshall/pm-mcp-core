@@ -18,11 +18,13 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.SchemaResource;
+import de.planmarshall.core.profile.JsonDocument;
 
 /**
  * The codec of the git-metadata baseline keeps parity with its schema (Store Schemas § Git Metadata Baseline, ADR
@@ -94,6 +96,26 @@ class GitMetadataBaselineSchemaParityTest {
                         "a withheld baseline names no part"),
                 () -> assertTrue(GitMetadataBaseline.withholding().withheld(),
                         "the codec writes a withheld baseline without parts"));
+    }
+
+    @Test
+    @DisplayName("the document the codec writes satisfies the schema's members and bounds")
+    void writtenDocumentSatisfiesSchema() {
+        var parts = new TreeMap<String, String>();
+        parts.put(".git/config", "a".repeat(64));
+        var document = JsonDocument.parse(GitMetadataBaselineCodec.write(GitMetadataBaseline.of(parts)), "baseline");
+        var formatVersion = document.member("format_version").orElseThrow().integerValue().orElseThrow();
+        var withheld = document.member("withheld").orElseThrow().booleanValue().orElseThrow();
+        var partsNode = document.member("parts").orElseThrow();
+
+        assertAll("The written document satisfies the schema",
+                () -> assertEquals(names(properties.keySet()), List.copyOf(document.members().keySet()),
+                        "the members are the schema's, in its order"),
+                () -> assertEquals(GitMetadataBaseline.FORMAT_VERSION, (int) formatVersion,
+                        "the format version is the schema's const"),
+                () -> assertFalse(withheld, "a recorded baseline is not withheld"),
+                () -> assertTrue(partsNode.isObject(), "the parts are an object"),
+                () -> assertTrue(partsNode.member(".git/config").isPresent(), "the written part is present"));
     }
 
     private static Object booleanOf(Map<?, ?> owner, String name) {
