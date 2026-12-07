@@ -49,6 +49,21 @@ class GitMetadataBaselineStoreTest {
     Path base;
 
     @Test
+    @DisplayName("Should take the lock file around an action and release it on failure")
+    void shouldTakeAndReleaseTheLock() {
+        var store = new GitMetadataBaselineStore(base.resolve("git-metadata"));
+
+        assertThrows(IllegalStateException.class, () -> store.locked(() -> {
+            throw new IllegalStateException("the action failed");
+        }), "the action's failure is not swallowed");
+        store.locked(() -> store.write(GitMetadataBaseline.withholding()));
+
+        assertAll("The store's lock",
+                () -> assertTrue(Files.exists(store.lockFile()), "the lock file is created"),
+                () -> assertTrue(store.read().orElseThrow().withheld(), "the locked action ran"));
+    }
+
+    @Test
     @DisplayName("Should round-trip the parts of a readable baseline")
     void shouldRoundTripTheParts() {
         var parts = new TreeMap<String, String>();

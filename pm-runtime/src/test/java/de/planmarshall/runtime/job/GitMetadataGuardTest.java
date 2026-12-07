@@ -532,6 +532,26 @@ class GitMetadataGuardTest {
     }
 
     @Test
+    @DisplayName("Should withhold the baseline when the tree becomes unreadable before an advance")
+    void shouldWithholdWhenTheTreeBecomesUnreadableBeforeAnAdvance() throws Exception {
+        var root = repository();
+        var store = store();
+        var guard = new GitMetadataGuard();
+        guard.record(root, store);
+        Files.delete(root.resolve(".git/config"));
+        Files.delete(root.resolve(".git/hooks"));
+        Files.delete(root.resolve(".git"));
+        Files.createSymbolicLink(root.resolve(".git"), Files.createDirectories(base.resolve(name())));
+
+        guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE, new TreeSet<>(), new TreeMap<>());
+
+        assertAll("An unreadable tree turns the baseline withheld",
+                () -> assertTrue(store.read().orElseThrow().withheld(), "the stored baseline is withheld"),
+                () -> assertEquals(new GitMetadataGuard.Changed(new TreeSet<>(Set.of(GitMetadataDigest.UNREADABLE))),
+                        guard.verify(root, store), "the project is refused until the operator's act"));
+    }
+
+    @Test
     @DisplayName("Should not advance a worktree config or a commondir a worker created in the window")
     void shouldNotAdvanceAWorkerCreatedWorktreePart() throws Exception {
         var root = repository();
@@ -548,6 +568,7 @@ class GitMetadataGuardTest {
         Files.writeString(escaping.resolve("gitdir"), escapingLink + "\n");
         var commondir = escaping.resolve("commondir");
         Files.writeString(commondir, "../../../../attacker\n");
+        parts.add(root.relativize(configuration).toString());
         parts.add(root.relativize(commondir).toString());
 
         guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE, parts, new TreeMap<>());
@@ -678,7 +699,7 @@ class GitMetadataGuardTest {
             Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("rwx------"));
         }
 
-        LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
+        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
                 WARN.GIT_METADATA_STORAGE_FAULT.resolveIdentifierString());
     }
 

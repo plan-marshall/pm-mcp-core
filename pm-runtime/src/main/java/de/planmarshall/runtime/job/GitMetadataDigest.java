@@ -343,53 +343,75 @@ public final class GitMetadataDigest {
     }
 
     /**
-     * Reads the entries of every configuration file the digest covers, by a name that is stable across a rewrite: a
-     * section header contributes its canonical name, a key its {@code section.key}, and a header line that carries
-     * anything after its closing bracket, or a key line outside a section, a {@code #raw:} entry. The digest of an entry
-     * is the SHA-256 of its own text, so a rewrite that moves an entry keeps it, and the advance can take exactly the
-     * entries a {@code push} wrote.
+     * The configuration of a project as one read: the part names of its files with the digest of their bytes, the
+     * entries of those same bytes, and the entries a {@code push -u} may write. One read per file, so the part an
+     * advance persists is the part its decision was made on. An entry name is stable across a rewrite: a section header
+     * contributes its canonical name, a key its {@code section.key}, and a header line that carries anything after its
+     * closing bracket, or a key line outside a section, a {@code #raw:} entry that is never advanceable.
      *
+     * @param parts       the configuration files' part names with the digest of their bytes
+     * @param entries     the entry names with the digest of their text
+     * @param advanceable the entry names a {@code push -u} may write
+     * @since 0.1
+     */
+    public record Configuration(SortedMap<String, String> parts, SortedMap<String, String> entries,
+            SortedSet<String> advanceable) {
+    }
+
+    /**
+     * @param projectRoot the canonical enrolled project root
+     * @return the configuration of the project as one read; empty for a project without git
+     */
+    public static Configuration configuration(Path projectRoot) {
+        var root = projectRoot.toAbsolutePath().normalize();
+        var parts = new TreeMap<String, String>();
+        var entries = new TreeMap<String, String>();
+        var advanceable = new TreeSet<String>();
+        for (var file : configurationFiles(root)) {
+            var bytes = read(file);
+            if (bytes == null) {
+                continue;
+            }
+            var part = name(root, file);
+            parts.put(part, sha256(bytes));
+            var fileEntries = entries(bytes);
+            var remotes = configuredRemotes(fileEntries);
+            for (var entry : fileEntries) {
+                var entryName = part + ENTRY + entry.name();
+                entries.put(entryName, entry.digest());
+                if (entry.section().startsWith(BRANCH + ".") && advanceable(entry, remotes)) {
+                    advanceable.add(entryName);
+                }
+            }
+        }
+        return new Configuration(parts, entries, advanceable);
+    }
+
+    /** @return whether a {@code push -u} writes the entry: a branch header, a merge, or a remote naming a configured remote */
+    private static boolean advanceable(Entry entry, SortedSet<String> remotes) {
+        if (entry.key() == null) {
+            return true;
+        }
+        if (MERGE.equals(entry.key())) {
+            return true;
+        }
+        return REMOTE.equals(entry.key()) && entry.value() != null && remotes.contains(entry.value());
+    }
+
+    /**
      * @param projectRoot the canonical enrolled project root
      * @return the entry names with the digest of their text, sorted; empty for a project without git
      */
     public static SortedMap<String, String> configurationEntries(Path projectRoot) {
-        var root = projectRoot.toAbsolutePath().normalize();
-        var entries = new TreeMap<String, String>();
-        for (var file : configurationFiles(root)) {
-            for (var entry : entries(file)) {
-                entries.put(entryName(root, file, entry), entry.digest());
-            }
-        }
-        return entries;
+        return configuration(projectRoot).entries();
     }
 
     /**
-     * The configuration entries a {@code push -u} may write: a {@code branch.<name>} header, a
-     * {@code branch.<name>.remote} whose value names a configured remote, and a {@code branch.<name>.merge}. Every other
-     * entry a worker wrote in the advance window stays a difference.
-     *
      * @param projectRoot the canonical enrolled project root
-     * @return the entry names the advance may take, sorted; empty for a project without git
+     * @return the entry names a {@code push -u} may write, sorted; empty for a project without git
      */
     public static SortedSet<String> advanceableConfigurationEntries(Path projectRoot) {
-        var root = projectRoot.toAbsolutePath().normalize();
-        var names = new TreeSet<String>();
-        for (var file : configurationFiles(root)) {
-            var entries = entries(file);
-            var remotes = configuredRemotes(entries);
-            for (var entry : entries) {
-                if (!entry.section().startsWith(BRANCH + ".")) {
-                    continue;
-                }
-                var advanceable = entry.key() == null
-                        || MERGE.equals(entry.key())
-                        || REMOTE.equals(entry.key()) && entry.value() != null && remotes.contains(entry.value());
-                if (advanceable) {
-                    names.add(entryName(root, file, entry));
-                }
-            }
-        }
-        return names;
+        return configuration(projectRoot).advanceable();
     }
 
     /** @return the configuration files the digest covers: the git directory's and every worktree's */
@@ -411,9 +433,21 @@ public final class GitMetadataDigest {
         return files;
     }
 
-    /** @return the name of an entry as a part of the digest's part map */
-    private static String entryName(Path root, Path file, Entry entry) {
-        return name(root, file) + ENTRY + entry.name();
+    /** @return the bytes of a configuration file, or {@code null} when it is absent, unreadable or too large */
+    private static byte @Nullable [] read(Path file) {
+        try {
+            if (!Files.isRegularFile(file) || Files.size(file) > MAX_INPUT_BYTES) {
+                return null;
+            }
+            return Files.readAllBytes(file);
+        } catch (IOException _) {
+            return null;
+        }
+    }
+
+    /** @return the SHA-256 of the bytes, for a caller that digests a part from the read it validated */
+    static String digestOf(byte[] bytes) {
+        return sha256(bytes);
     }
 
     /** @return the remote names the configuration declares by a {@code remote.<name>.url} entry */
@@ -433,18 +467,10 @@ public final class GitMetadataDigest {
      * reader cannot place — text after a header's closing bracket, a key line before any header — becomes a
      * {@code #raw:} entry that is never advanceable, so a form this reader does not follow is fail-closed.
      *
-     * @return the entries of the file, in the order they appear; empty when the file is absent or unreadable
+     * @return the entries of the bytes, in the order they appear
      */
-    private static List<Entry> entries(Path file) {
-        List<String> lines;
-        try {
-            if (!Files.isRegularFile(file) || Files.size(file) > MAX_INPUT_BYTES) {
-                return List.of();
-            }
-            lines = logicalLines(Files.readAllLines(file, StandardCharsets.UTF_8));
-        } catch (IOException _) {
-            return List.of();
-        }
+    private static List<Entry> entries(byte[] bytes) {
+        var lines = logicalLines(new String(bytes, StandardCharsets.UTF_8).lines().toList());
         var entries = new ArrayList<Entry>();
         String section = null;
         for (var line : lines) {

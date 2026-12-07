@@ -9,8 +9,12 @@
  */
 package de.planmarshall.runtime.job;
 
+import static de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
+
+import de.cuioss.tools.logging.CuiLogger;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
@@ -24,12 +28,11 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 
+import org.jspecify.annotations.Nullable;
+
 import de.planmarshall.core.store.GitMetadataBaseline;
 import de.planmarshall.core.store.GitMetadataBaselineStore;
 import de.planmarshall.core.store.StoreRefusal;
-import de.cuioss.tools.logging.CuiLogger;
-
-import static de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
 
 /**
  * The baseline of a project's git metadata and its comparison (PM-WATCH-JOB-48): {@code record} takes the digest at a
@@ -59,6 +62,11 @@ public final class GitMetadataGuard {
     private static final CuiLogger LOGGER = new CuiLogger(GitMetadataGuard.class);
 
     private static final String STORE = "store";
+
+    /** The prefix of a link file's record, and the names of a worktree record's administration files. */
+    private static final String GITDIR_PREFIX = "gitdir:";
+    private static final String WORKTREES = "worktrees";
+    private static final String GITDIR = "gitdir";
 
     /** The number of monitors one JVM holds for the projects it guards: a bounded set. */
     private static final int MONITOR_COUNT = 64;
@@ -208,8 +216,10 @@ public final class GitMetadataGuard {
      * since the job's own snapshot, taken before it started, is a key a {@code push -u} writes — a
      * {@code branch.<name>} header, a {@code branch.<name>.remote} naming a configured remote and a
      * {@code branch.<name>.merge} — so a worker's entry in the window stays a difference and a form the reader cannot
-     * place is fail-closed. Nothing is advanced for a project whose baseline is absent, withheld or refused, nor for an
-     * unreadable tree, which turns the baseline {@code withheld}.
+     * place is fail-closed. A worktree part is taken only when the job's own operation derives it from the read it is
+     * validated on: a link file that names its record back, a {@code gitdir} that names its link back, and a
+     * {@code commondir} that names the git directory itself. Nothing is advanced for a project whose baseline is absent,
+     * withheld or refused, nor for an unreadable tree, which turns the baseline {@code withheld}.
      *
      * @param projectRoot            the canonical enrolled project root
      * @param store                  the project's baseline store
@@ -249,8 +259,7 @@ public final class GitMetadataGuard {
         }
         var advanced = switch (advance) {
             case WORKTREE -> advancedWorktreeParts(key, baseline.parts(), current, worktreeParts);
-            case BRANCH_CONFIG -> advancedConfigurationParts(key, baseline.parts(), current,
-                    configurationSnapshot);
+            case BRANCH_CONFIG -> advancedConfigurationParts(key, baseline.parts(), configurationSnapshot);
             case NONE -> baseline.parts();
         };
         if (!advanced.equals(baseline.parts())) {
@@ -268,8 +277,9 @@ public final class GitMetadataGuard {
         var advanced = new TreeMap<>(baseline);
         for (var name : worktreeParts) {
             if (current.containsKey(name) && !baseline.containsKey(name)) {
-                if (derivedWorktreePart(root, name)) {
-                    advanced.put(name, current.get(name));
+                var derived = derivedWorktreePart(root, name);
+                if (derived != null) {
+                    advanced.put(name, derived);
                 }
             } else if (baseline.containsKey(name) && !current.containsKey(name)) {
                 advanced.remove(name);
@@ -279,59 +289,145 @@ public final class GitMetadataGuard {
     }
 
     /**
-     * @return whether the job's own {@code git worktree} operation derives the part: its link file, its {@code gitdir},
-     *         and a {@code commondir} that names a relative path inside the git directory. A {@code config.worktree} is
-     *         never derived, and neither is a {@code commondir} whose value a worker chose to leave the git directory.
+     * @return the digest of the part when the job's own {@code git worktree} operation derives it, from the same read the
+     *         derivation is checked on; {@code null} for a {@code config.worktree}, a link file that names no record back,
+     *         a {@code gitdir} that names no link back, and a {@code commondir} that is not the git directory
      */
-    private static boolean derivedWorktreePart(Path root, String name) {
-        if (name.equals(GitMetadataPaths.GIT) || name.endsWith("/" + GitMetadataPaths.GIT)
-                || name.endsWith("/gitdir")) {
-            return true;
+    private static @Nullable String derivedWorktreePart(Path root, String name) {
+        var file = root.resolve(name);
+        byte[] bytes;
+        try {
+            bytes = Files.readAllBytes(file);
+        } catch (IOException _) {
+            return null;
         }
-        if (!name.endsWith("/commondir")) {
+        var derived = switch (kind(name)) {
+            case LINK -> namesRecordBack(root, file, bytes);
+            case GITDIR -> namesLinkBack(root, file, bytes);
+            case COMMONDIR -> namesGitDirectory(root, file, bytes);
+            case OTHER -> false;
+        };
+        return derived ? GitMetadataDigest.digestOf(bytes) : null;
+    }
+
+    /** The kinds of part a {@code git worktree} operation derives. */
+    private enum PartKind {
+        LINK, GITDIR, COMMONDIR, OTHER
+    }
+
+    private static PartKind kind(String name) {
+        if (GitMetadataPaths.GIT.equals(name) || name.endsWith("/" + GitMetadataPaths.GIT)) {
+            return PartKind.LINK;
+        }
+        if (name.endsWith("/gitdir")) {
+            return PartKind.GITDIR;
+        }
+        return name.endsWith("/commondir") ? PartKind.COMMONDIR : PartKind.OTHER;
+    }
+
+    /** @return whether the link file names a record under the worktree registry, and that record names the link back */
+    private static boolean namesRecordBack(Path root, Path link, byte[] bytes) {
+        var target = pointer(new String(bytes, StandardCharsets.UTF_8), GITDIR_PREFIX);
+        if (target == null) {
             return false;
         }
-        var file = root.resolve(name);
+        var administration = link.getParent().resolve(target).toAbsolutePath().normalize();
+        var gitDirectory = GitMetadataPaths.of(root).gitDirectory();
+        if (gitDirectory == null || !administration.startsWith(gitDirectory.resolve(WORKTREES))) {
+            return false;
+        }
+        return recordNames(administration.resolve(GITDIR), link);
+    }
+
+    /** @return whether the record's {@code gitdir} names the link file */
+    private static boolean recordNames(Path gitdir, Path link) {
         try {
-            var value = Files.readString(file).strip();
-            var target = Path.of(value);
-            if (target.isAbsolute()) {
+            var content = Files.readString(gitdir).strip();
+            if (content.isEmpty()) {
                 return false;
             }
-            var administration = file.getParent();
-            var resolved = administration.resolve(target).toAbsolutePath().normalize();
-            return resolved.startsWith(administration.getParent().getParent());
-        } catch (IOException | InvalidPathException _) {
+            return gitdir.getParent().resolve(content).toAbsolutePath().normalize()
+                    .equals(link.toAbsolutePath().normalize());
+        } catch (IOException _) {
             return false;
         }
     }
 
+    /** @return whether the {@code gitdir} record names a link file that names the record back */
+    private static boolean namesLinkBack(Path root, Path gitdir, byte[] bytes) {
+        var record = gitdir.getParent();
+        var target = pointer(new String(bytes, StandardCharsets.UTF_8), "");
+        if (target == null) {
+            return false;
+        }
+        return namesBack(record.resolve(target), record);
+    }
+
+    /** @return whether the {@code commondir} names the git directory itself */
+    private static boolean namesGitDirectory(Path root, Path commondir, byte[] bytes) {
+        var gitDirectory = GitMetadataPaths.of(root).gitDirectory();
+        if (gitDirectory == null) {
+            return false;
+        }
+        var value = new String(bytes, StandardCharsets.UTF_8).strip();
+        if (value.isEmpty()) {
+            return false;
+        }
+        try {
+            var target = Path.of(value);
+            return !target.isAbsolute()
+                    && commondir.getParent().resolve(target).toAbsolutePath().normalize().equals(gitDirectory);
+        } catch (InvalidPathException _) {
+            return false;
+        }
+    }
+
+    /** @return whether the link file names the administration directory back */
+    private static boolean namesBack(Path link, Path administration) {
+        try {
+            var content = Files.readString(link).strip();
+            if (!content.startsWith(GITDIR_PREFIX)) {
+                return false;
+            }
+            return link.getParent().resolve(content.substring(GITDIR_PREFIX.length()).strip())
+                    .toAbsolutePath().normalize().equals(administration);
+        } catch (IOException _) {
+            return false;
+        }
+    }
+
+    /** @return the value after the prefix, or {@code null} when the text lacks it or names nothing */
+    private static @Nullable String pointer(String content, String prefix) {
+        var stripped = content.strip();
+        if (!stripped.startsWith(prefix)) {
+            return null;
+        }
+        var value = stripped.substring(prefix.length()).strip();
+        return value.isEmpty() ? null : value;
+    }
+
     /**
-     * Takes a configuration part only when every entry that changed since the job's snapshot is one a {@code push -u}
-     * writes, so a worker's entry in the window stays a difference.
+     * Takes the configuration parts only when every entry that changed since the job's snapshot is one a {@code push -u}
+     * writes, and takes them from the same read the decision was made on, so a value a worker wrote between two reads is
+     * never persisted.
      */
     private static SortedMap<String, String> advancedConfigurationParts(Path root, Map<String, String> baseline,
-            Map<String, String> current, Map<String, String> snapshot) {
-        var after = GitMetadataDigest.configurationEntries(root);
-        var advanceable = GitMetadataDigest.advanceableConfigurationEntries(root);
+            Map<String, String> snapshot) {
+        var configuration = GitMetadataDigest.configuration(root);
         var names = new TreeSet<String>();
         names.addAll(snapshot.keySet());
-        names.addAll(after.keySet());
+        names.addAll(configuration.entries().keySet());
         var changed = new TreeSet<String>();
         for (var name : names) {
-            if (!Objects.equals(snapshot.get(name), after.get(name))) {
+            if (!Objects.equals(snapshot.get(name), configuration.entries().get(name))) {
                 changed.add(name);
             }
         }
         var advanced = new TreeMap<>(baseline);
-        if (changed.isEmpty() || !advanceable.containsAll(changed)) {
+        if (changed.isEmpty() || !configuration.advanceable().containsAll(changed)) {
             return advanced;
         }
-        for (var name : GitMetadataDigest.configurationParts(root)) {
-            if (current.containsKey(name)) {
-                advanced.put(name, current.get(name));
-            }
-        }
+        advanced.putAll(configuration.parts());
         return advanced;
     }
 

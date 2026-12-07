@@ -829,6 +829,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                     if (positionals.size() < 2) {
                         return List.of();
                     }
+                    targets.add(Path.of(positionals.get(0)));
                     targets.add(Path.of(positionals.get(1)));
                 }
                 case "repair" -> {
@@ -1277,9 +1278,12 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                         argvDigest(verified.argv()), clock.instant()));
             }
             var root = projectRoot(verified.enrolment());
+            var advance = advanceOf(request);
             job = register(first, store, budget, Set.of(), root,
-                    new GitBaseline(baselineStore(verified.enrolment()), advanceOf(request), worktreeParts(root, request),
-                            GitMetadataDigest.configurationEntries(root)));
+                    new GitBaseline(baselineStore(verified.enrolment()), advance, worktreeParts(root, request),
+                            advance == GitMetadataGuard.Advance.BRANCH_CONFIG
+                                    ? GitMetadataDigest.configurationEntries(root)
+                                    : new TreeMap<>()));
         } finally {
             admission.unlock();
         }

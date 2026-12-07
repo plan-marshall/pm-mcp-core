@@ -12,6 +12,7 @@ package de.planmarshall.core.store;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.channels.FileChannel;
+import java.nio.channels.OverlappingFileLockException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -105,6 +106,9 @@ public final class GitMetadataBaselineStore {
             }
         } catch (IOException e) {
             throw new UncheckedIOException("Git-metadata baseline cannot be locked: " + lockFile(), e);
+        } catch (OverlappingFileLockException e) {
+            throw new UncheckedIOException("Git-metadata baseline is locked in this runtime: " + lockFile(),
+                    new IOException(e));
         }
     }
 

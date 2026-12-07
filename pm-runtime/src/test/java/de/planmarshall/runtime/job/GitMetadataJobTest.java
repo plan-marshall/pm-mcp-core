@@ -371,6 +371,7 @@ class GitMetadataJobTest {
         fixture.enrol();
         var worktree = fixture.base.resolve("target-worktree");
         var link = worktree.resolve(".git").toString();
+        var source = fixture.base.resolve("old").resolve(".git").toString();
 
         var add = SubprocessJobRunner.worktreeParts(fixture.root,
                 gitJob(List.of("worktree", "add", "-b", "topic", worktree.toString(), "HEAD")));
@@ -384,6 +385,7 @@ class GitMetadataJobTest {
                 () -> assertEquals(detach, add, "the branch option does not shift the target"),
                 () -> assertTrue(add.contains(link), "the add target is the worktree path"),
                 () -> assertTrue(move.contains(link), "the move target is the new path"),
+                () -> assertTrue(move.contains(source), "the move source leaves the baseline"),
                 () -> assertTrue(prune.contains(".git/worktrees/stale/commondir"),
                         "prune names the record it removes"));
     }

@@ -74,6 +74,12 @@ write in the advance window stays a difference for every part the job's own oper
 defence in depth beside the confinement of `pm-exec`: it enforces nothing on a host where that confinement is absent,
 and no document claims otherwise.
 
+The retired `#stable` parts are not migrated (the standing constraint forbids a migration of the earlier stored form).
+A baseline persisted before this decision still names them, and a new digest has no counterpart, so the first comparison
+of such a project after the upgrade is a difference and holds it until one `rebaseline` per project accepts the tree.
+That hold is the fail-closed direction and is announced in the pull request; the alternative, skipping the retired names
+for one comparison, would let a worker's write through exactly where the decision is meant to close it.
+
 == Source
 
 PLAN-V2-271, deliverables 1 and 2; the landing analysis `landings/PLAN-V2-198.md` (L3-1, L3-2, L3-3, L3-7, L3-8);
