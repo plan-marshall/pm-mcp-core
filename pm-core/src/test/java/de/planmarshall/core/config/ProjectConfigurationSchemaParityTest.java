@@ -15,7 +15,6 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.lang.reflect.RecordComponent;
 import java.util.Arrays;
 import java.util.List;
@@ -36,7 +35,6 @@ import de.planmarshall.core.store.SchemaParity;
  * are the file's. The four other configuration files have no codec yet; their tests are the task of the package that
  * builds it.
  */
-@EnableGeneratorController
 @DisplayName("Project configuration schema parity")
 class ProjectConfigurationSchemaParityTest {
 

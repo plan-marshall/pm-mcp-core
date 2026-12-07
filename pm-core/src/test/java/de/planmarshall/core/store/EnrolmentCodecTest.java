@@ -49,6 +49,7 @@ import de.planmarshall.core.store.ProjectEnrolment.TextValue;
 import de.planmarshall.core.store.ProjectEnrolment.WorkerKind;
 import de.planmarshall.core.store.ProjectEnrolment.WrapperName;
 import de.planmarshall.core.store.StoreRefusal.Outcome;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The enrolment file of a project and its integrity sidecar (PM-EXEC-2, PM-MIG-2, PM-IMPL-2): one format version, a
@@ -457,10 +458,12 @@ class EnrolmentCodecTest {
         }
 
         private ProjectEnrolment budgets(String key) {
-            return new ProjectEnrolment("pm-mcp-core", "/home/dev/git/pm-mcp-core",
-                    Instant.parse("2026-10-11T08:00:00Z"), false, null, null, List.of(), List.of(), Build.defaults(),
-                    Map.of(), new TreeMap<>(), new TreeMap<>(), new TreeMap<>(Map.of(key, 1L)), List.of(),
-                    new TreeMap<>());
+            var generated = CoreGenerators.projectEnrolments().next();
+            return new ProjectEnrolment(generated.projectId(), generated.projectRoot(), generated.enrolledAt(),
+                    generated.pilot(), generated.containerEngine(), generated.releasedAt(), generated.wrappers(),
+                    generated.hostTools(), generated.build(), generated.providers(), generated.projectScripts(),
+                    generated.languageServers(), new TreeMap<>(Map.of(key, 1L)), generated.writePaths(),
+                    generated.buildEnvironment());
         }
     }
 
