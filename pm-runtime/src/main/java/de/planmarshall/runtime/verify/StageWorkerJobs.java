@@ -211,7 +211,7 @@ public final class StageWorkerJobs implements StageWorkers {
         if (!sigtermSent || (fate == null && signal == null && exitCode == null)) {
             return null;
         }
-        return "SIGTERM".equals(signal) || fate == Fate.CANCELLED;
+        return "SIGTERM".equals(signal) || (signal == null && fate == Fate.CANCELLED);
     }
 
     /** The composition of one worker task's start, from the assembly that holds the enrolment and the profile. */

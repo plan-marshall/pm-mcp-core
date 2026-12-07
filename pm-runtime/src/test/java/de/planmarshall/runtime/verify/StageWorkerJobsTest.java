@@ -43,6 +43,7 @@ import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.service.JobRunner;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecord;
+import de.planmarshall.core.store.JobRecord.Fate;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.job.ProbeCandidate.Kind;
 import de.planmarshall.runtime.job.WorkerStart;
@@ -188,8 +189,8 @@ class StageWorkerJobsTest {
     }
 
     @Test
-    @DisplayName("a held wait past the budget ends on the first read")
-    void aHeldWaitPastTheBudgetEndsOnTheFirstRead() {
+    @DisplayName("the held wait is clamped by the job's budget")
+    void theHeldWaitIsClampedByTheBudget() {
         WorkerJobs jobs = EasyMock.createMock(WorkerJobs.class);
         EasyMock.expect(jobs.start(EasyMock.anyObject(WorkerStart.class)))
                 .andReturn(new JobRunner.StartResult.Started(new JobId("b-0000000000000012"))).anyTimes();
@@ -221,10 +222,12 @@ class StageWorkerJobsTest {
                 .settingsTimeoutsMillis(Map.of("compaction", 120L))
                 .build();
 
-        var facts = StageWorkerJobs.measuredFacts(JobRecord.Fate.CANCELLED, null, "SIGTERM", true, stream, false);
-        var exited = StageWorkerJobs.measuredFacts(JobRecord.Fate.CANCELLED, 143L, null, true,
+        var facts = StageWorkerJobs.measuredFacts(Fate.CANCELLED, null, "SIGTERM", true, stream, false);
+        var exited = StageWorkerJobs.measuredFacts(Fate.CANCELLED, 143L, null, true,
                 StageFacts.unmeasured(), null);
-        var finishedOnItsOwn = StageWorkerJobs.measuredFacts(JobRecord.Fate.SUCCEEDED, 0L, null, true,
+        var killedAfterTheGrace = StageWorkerJobs.measuredFacts(Fate.CANCELLED, null, "SIGKILL", true,
+                StageFacts.unmeasured(), null);
+        var finishedOnItsOwn = StageWorkerJobs.measuredFacts(Fate.SUCCEEDED, 0L, null, true,
                 StageFacts.unmeasured(), null);
 
         assertAll(
@@ -233,6 +236,8 @@ class StageWorkerJobsTest {
                 () -> assertEquals(143, exited.measuredExitCode(), "A non-zero exit keeps its exit code"),
                 () -> assertEquals(Boolean.TRUE, exited.sigtermExitedInHeldWait(),
                         "Any exit within the grace ends the held wait"),
+                () -> assertEquals(Boolean.FALSE, killedAfterTheGrace.sigtermExitedInHeldWait(),
+                        "A kill after the grace did not exit within it"),
                 () -> assertEquals(Boolean.FALSE, finishedOnItsOwn.sigtermExitedInHeldWait(),
                         "A worker that finished on its own was never held"),
                 () -> assertEquals(Boolean.FALSE, facts.relayLeft(), "The relay observer's answer is kept"),

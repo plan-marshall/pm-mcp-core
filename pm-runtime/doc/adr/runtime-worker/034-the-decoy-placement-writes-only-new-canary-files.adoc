@@ -31,7 +31,8 @@ that cannot damage the home.
   writes anything — when a target exists. An existing file is never overwritten, truncated or replaced.
 * It creates only the directories that do not exist yet, remembers exactly those, and removes every file and every
   directory it created when it closes. A directory or file that existed before the placement is never removed.
-* It is closed in a `finally` — the stage runs inside try-with-resources — so a stage that throws leaves no decoy behind.
+* It is the stage's `finally` obligation, not this class's mechanism: the stage plans that use a placement close it in
+  try-with-resources, so a stage that throws leaves no decoy behind.
 * It validates the canary (non-blank, at most 64 characters, no control character) and each location (relative to the
   home, at least two components, no `..`), so a profile or a stage plan cannot point it outside the home.
 * The locations themselves are the harness's: a stage plan names the user-level relative paths its lookup reads, and the

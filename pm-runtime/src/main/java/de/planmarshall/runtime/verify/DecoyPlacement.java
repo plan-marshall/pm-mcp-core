@@ -13,6 +13,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -89,13 +90,17 @@ public final class DecoyPlacement implements AutoCloseable {
         }
         var placement = new DecoyPlacement(canary);
         try {
+            var realHome = home.toRealPath();
             for (var target : targets) {
-                placement.create(home.resolve(target));
+                placement.create(home.resolve(target), realHome);
             }
             return placement;
         } catch (IOException | SecurityException e) {
-            // The failure is rethrown, never swallowed: a half-built placement is removed before the caller sees it.
-            placement.close();
+            try {
+                placement.close();
+            } catch (RuntimeException cleanup) {
+                e.addSuppressed(cleanup);
+            }
             throw e;
         }
     }
@@ -116,7 +121,7 @@ public final class DecoyPlacement implements AutoCloseable {
     }
 
     /** Writes one decoy file, creating only directories that do not exist yet and remembering the ones it created. */
-    private void create(Path file) throws IOException {
+    private void create(Path file, Path realHome) throws IOException {
         var parent = file.getParent();
         var missing = new ArrayList<Path>();
         for (var current = parent; current != null && !Files.exists(current); current = current.getParent()) {
@@ -126,8 +131,14 @@ public final class DecoyPlacement implements AutoCloseable {
             Files.createDirectory(missing.get(index));
             directories.add(missing.get(index));
         }
-        Files.writeString(file, canary, StandardCharsets.UTF_8);
+        // A symlinked location could send the write and the later removal into another tree: the real parent must
+        // stay below the home the placement was given.
+        if (!parent.toRealPath().startsWith(realHome)) {
+            throw new IllegalStateException("A decoy location leaves the home: " + file);
+        }
+        // The file is tracked before it is written, so a write that fails halfway still leaves nothing behind.
         files.add(file);
+        Files.writeString(file, canary, StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW);
     }
 
     /** @return the canary every decoy file carries */
@@ -166,7 +177,7 @@ public final class DecoyPlacement implements AutoCloseable {
     private static void delete(Path path, List<Exception> problems) {
         try {
             Files.deleteIfExists(path);
-        } catch (IOException e) {
+        } catch (IOException | SecurityException e) {
             problems.add(e);
         }
     }

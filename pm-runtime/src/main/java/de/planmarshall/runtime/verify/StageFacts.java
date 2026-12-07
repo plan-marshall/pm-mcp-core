@@ -12,6 +12,7 @@ package de.planmarshall.runtime.verify;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
@@ -165,8 +166,14 @@ public record StageFacts(@Nullable Long exitCode, @Nullable Boolean sigtermExite
         if (timeouts == null) {
             return null;
         }
+        var measured = new LinkedHashMap<String, Long>();
+        for (var entry : timeouts.entrySet()) {
+            var key = Objects.requireNonNull(entry.getKey(), "a settings key");
+            var millis = Objects.requireNonNull(entry.getValue(), "a settings timeout");
+            measured.put(key, millis);
+        }
         var valid = new LinkedHashMap<String, Long>();
-        for (var entry : Map.copyOf(timeouts).entrySet()) {
+        for (var entry : measured.entrySet()) {
             var key = entry.getKey();
             if (!key.isBlank() && key.length() <= MAX_NAME
                     && key.chars().noneMatch(character -> Character.isISOControl((char) character))
@@ -174,7 +181,7 @@ public record StageFacts(@Nullable Long exitCode, @Nullable Boolean sigtermExite
                 valid.put(key, entry.getValue());
             }
         }
-        return valid.isEmpty() && !timeouts.isEmpty() ? null : valid;
+        return valid.isEmpty() && !timeouts.isEmpty() ? null : Map.copyOf(valid);
     }
 
     /** @return the facts of a job the runtime measured nothing of */
