@@ -211,6 +211,8 @@ public final class StageWorkerJobs implements StageWorkers {
 
         private boolean sigtermSent;
 
+        private boolean cancelRefused;
+
         WorkerJob(WorkerJobs jobs, JobId jobId, StageTask task, StreamFacts streamFacts, Relays relays,
                 Duration holdWait, Duration settleTimeout) {
             this.jobs = jobs;
@@ -231,6 +233,7 @@ public final class StageWorkerJobs implements StageWorkers {
                     // The held wait: the runtime sends the SIGTERM itself and reads the end off the job's record. A
                     // refused cancel (another caller ended the job first) leaves the fact unmeasured, not credited.
                     sigtermSent = jobs.cancel(jobId, JobRunner.CancelCause.ENGINE_CANCEL);
+                    cancelRefused = !sigtermSent;
                 }
                 var entry = jobs.awaitSettled(jobId, pollBefore(held));
                 if (entry.isPresent()) {
@@ -253,7 +256,7 @@ public final class StageWorkerJobs implements StageWorkers {
 
         /** @return a poll bounded by the held-wait boundary, so a worker that settles before it is read as it ended */
         private Duration pollBefore(Instant held) {
-            if (sigtermSent || holdWait.isZero()) {
+            if (sigtermSent || holdWait.isZero() || cancelRefused) {
                 return POLL;
             }
             var remaining = Duration.between(Instant.now(), held);
