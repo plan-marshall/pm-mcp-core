@@ -84,20 +84,25 @@ public class LimitProperties {
             }
             index++;
             var line = logical.toString().stripLeading();
-            if (line.isEmpty() || line.startsWith("#") || line.startsWith("!") || !holdsMalformedEscape(line)) {
-                continue;
+            if (!isComment(line) && holdsMalformedEscape(line)) {
+                var separator = separatorIndex(line);
+                return separator < 0 ? "an unnamed key" : decodedKey(line.substring(0, separator));
             }
-            var separator = separatorIndex(line);
-            return separator < 0 ? "an unnamed key" : decodedKey(line.substring(0, separator));
         }
         return "an unnamed key";
+    }
+
+    private static boolean isComment(String line) {
+        return line.isEmpty() || line.startsWith("#") || line.startsWith("!");
     }
 
     /** @return whether the line ends in an odd number of backslashes, so the next line continues it */
     private static boolean continues(CharSequence line) {
         var backslashes = 0;
-        for (var index = line.length() - 1; index >= 0 && line.charAt(index) == '\\'; index--) {
+        var index = line.length() - 1;
+        while (index >= 0 && line.charAt(index) == '\\') {
             backslashes++;
+            index--;
         }
         return backslashes % 2 == 1;
     }
@@ -105,39 +110,42 @@ public class LimitProperties {
     private static boolean holdsMalformedEscape(String line) {
         var index = 0;
         while (index < line.length()) {
-            if (line.charAt(index) != '\\' || index + 1 >= line.length()) {
-                index++;
-                continue;
-            }
-            if (line.charAt(index + 1) == '\\') {
-                index += 2;
-                continue;
-            }
-            if (line.charAt(index + 1) != 'u') {
-                index += 2;
-                continue;
-            }
-            if (index + 6 > line.length()) {
+            var consumed = consumedByEscape(line, index);
+            if (consumed < 0) {
                 return true;
             }
-            var escape = line.substring(index + 2, index + 6);
-            if (!escape.chars().allMatch(character -> Character.digit(character, 16) >= 0)) {
-                return true;
-            }
-            index += 6;
+            index += consumed;
         }
         return false;
     }
 
+    /** @return the characters the escape at the index consumes, or {@code -1} when it is malformed */
+    private static int consumedByEscape(String line, int index) {
+        if (line.charAt(index) != '\\' || index + 1 >= line.length()) {
+            return 1;
+        }
+        var next = line.charAt(index + 1);
+        if (next == '\\' || next != 'u') {
+            return 2;
+        }
+        if (index + 6 > line.length()) {
+            return -1;
+        }
+        var escape = line.substring(index + 2, index + 6);
+        return escape.chars().allMatch(character -> Character.digit(character, 16) >= 0) ? 6 : -1;
+    }
+
     private static int separatorIndex(String line) {
-        for (var index = 0; index < line.length(); index++) {
+        var index = 0;
+        while (index < line.length()) {
             var character = line.charAt(index);
             if (character == '\\') {
-                index++;
-                continue;
-            }
-            if (character == '=' || character == ':' || character == ' ' || character == '\t' || character == '\f') {
+                index += 2;
+            } else if (character == '=' || character == ':' || character == ' ' || character == '\t'
+                    || character == '\f') {
                 return index;
+            } else {
+                index++;
             }
         }
         return -1;
@@ -146,21 +154,31 @@ public class LimitProperties {
     /** @return the key with the escapes {@link Properties} decodes in a key removed */
     private static String decodedKey(String raw) {
         var decoded = new StringBuilder();
-        for (var index = 0; index < raw.length(); index++) {
+        var index = 0;
+        while (index < raw.length()) {
             var character = raw.charAt(index);
             if (character != '\\' || index + 1 >= raw.length()) {
                 decoded.append(character);
-                continue;
+                index++;
+            } else if (raw.charAt(index + 1) == 'u') {
+                decoded.append((char) Integer.parseInt(raw.substring(index + 2, index + 6), 16));
+                index += 6;
+            } else {
+                decoded.append(unescaped(raw.charAt(index + 1)));
+                index += 2;
             }
-            var next = raw.charAt(++index);
-            if (next != 'u') {
-                decoded.append(next == 't' ? '\t' : next == 'n' ? '\n' : next == 'r' ? '\r' : next == 'f' ? '\f' : next);
-                continue;
-            }
-            decoded.append((char) Integer.parseInt(raw.substring(index + 1, index + 5), 16));
-            index += 4;
         }
         return decoded.toString().strip();
+    }
+
+    private static char unescaped(char escaped) {
+        return switch (escaped) {
+            case 't' -> '\t';
+            case 'n' -> '\n';
+            case 'r' -> '\r';
+            case 'f' -> '\f';
+            default -> escaped;
+        };
     }
 
     /**
