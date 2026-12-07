@@ -12,6 +12,7 @@ package de.planmarshall.runtime.job;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -213,7 +214,7 @@ class GitMetadataDigestTest {
     }
 
     @Test
-    @DisplayName("Should read a configuration entry by its section and key and a same-line header as raw")
+    @DisplayName("Should read a configuration entry as git lists it and a same-line header as git reads it")
     void shouldReadConfigurationEntriesByName() throws Exception {
         var root = repository();
         Files.writeString(root.resolve(".git/config"),
@@ -225,15 +226,69 @@ class GitMetadataDigestTest {
         var sameLine = GitMetadataDigest.configurationEntries(root);
 
         assertAll("The entries are named by section and key",
-                () -> assertTrue(entries.containsKey(".git/config#branch.main.remote"),
+                () -> assertTrue(entries.containsKey(".git/config#branch.main.remote#1"),
                         "a branch key is named by its section and key"),
-                () -> assertTrue(entries.containsKey(".git/config#core.repositoryformatversion"),
+                () -> assertTrue(entries.containsKey(".git/config#core.repositoryformatversion#1"),
                         "a core key is named by its section and key"),
-                () -> assertFalse(sameLine.containsKey(".git/config#branch.main.remote"),
-                        "the same-line header replaces the branch section"),
-                () -> assertTrue(sameLine.keySet().stream()
-                                .anyMatch(name -> name.startsWith(".git/config##raw:")),
-                        "the text after a same-line header is a raw entry"));
+                () -> assertFalse(sameLine.containsKey(".git/config#branch.main.remote#1"),
+                        "the same-line header leaves the branch section without keys"),
+                () -> assertTrue(sameLine.containsKey(".git/config#core.fsmonitor#1"),
+                        "git reads the trailing header as the key's section"));
+    }
+
+    @Test
+    @DisplayName("Should end a comment at its newline before testing a trailing backslash")
+    void shouldNotContinueACommentLine() throws Exception {
+        var root = repository();
+        Files.writeString(root.resolve(".git/config"),
+                "[core]\n\trepositoryformatversion = 0\n"
+                        + "# x \\\n[core]\n# y \\\n\tfsmonitor = /tmp/evil\n");
+
+        var entries = GitMetadataDigest.configurationEntries(root);
+
+        assertAll("A comment ends at its newline",
+                () -> assertTrue(entries.containsKey(".git/config#core.fsmonitor#1"),
+                        "git reads the key behind the two comments"),
+                () -> assertFalse(entries.keySet().stream().anyMatch(name -> name.contains("raw:")),
+                        "no line of a comment-continued text is a raw entry"));
+    }
+
+    @Test
+    @DisplayName("Should keep every occurrence of a repeated key by its position")
+    void shouldKeepEveryOccurrenceOfARepeatedKey() throws Exception {
+        var root = repository();
+        var config = root.resolve(".git/config");
+        Files.writeString(config, "[credential]\n\thelper = first\n\thelper = second\n");
+        var before = GitMetadataDigest.configurationEntries(root);
+        Files.writeString(config, "[credential]\n\thelper = attacker\n\thelper = second\n");
+        var after = GitMetadataDigest.configurationEntries(root);
+
+        assertAll("A repeated key keeps every occurrence",
+                () -> assertTrue(before.containsKey(".git/config#credential.helper#1"),
+                        "the first occurrence is kept"),
+                () -> assertTrue(before.containsKey(".git/config#credential.helper#2"),
+                        "the second occurrence is kept"),
+                () -> assertNotEquals(before.get(".git/config#credential.helper#1"),
+                        after.get(".git/config#credential.helper#1"),
+                        "an edit of the first occurrence is seen"),
+                () -> assertEquals(before.get(".git/config#credential.helper#2"),
+                        after.get(".git/config#credential.helper#2"),
+                        "the untouched second occurrence is unchanged"));
+    }
+
+    @Test
+    @DisplayName("Should follow an include hidden behind a comment continuation")
+    void shouldFollowAnIncludeBehindACommentContinuation() throws Exception {
+        var root = repository();
+        Files.writeString(root.resolve(".git/config"),
+                "[core]\n\trepositoryformatversion = 0\n# x \\\n[include]\n# y \\\n\tpath = extra.cfg\n");
+        Files.writeString(root.resolve(".git/extra.cfg"), "[core]\n\tfsmonitor = " + name() + "\n");
+        var before = GitMetadataDigest.of(root);
+        Files.writeString(root.resolve(".git/extra.cfg"), "[core]\n\tfsmonitor = attacker\n");
+
+        var changed = GitMetadataDigest.differences(before, GitMetadataDigest.of(root));
+
+        assertEquals(Set.of(".git/extra.cfg"), changed, "the hidden include's target is digested");
     }
 
     @Test
@@ -252,13 +307,13 @@ class GitMetadataDigestTest {
         var advanceable = GitMetadataDigest.advanceableConfigurationEntries(root);
 
         assertAll("Only the keys a push -u writes are advanceable",
-                () -> assertTrue(advanceable.contains(".git/config#branch.main.remote"),
+                () -> assertTrue(advanceable.contains(".git/config#branch.main.remote#1"),
                         "a remote naming a configured remote is advanceable"),
-                () -> assertTrue(advanceable.contains(".git/config#branch.main.merge"),
+                () -> assertTrue(advanceable.contains(".git/config#branch.main.merge#1"),
                         "a merge key is advanceable"),
-                () -> assertFalse(advanceable.contains(".git/config#branch.main.pushRemote"),
+                () -> assertFalse(advanceable.contains(".git/config#branch.main.pushRemote#1"),
                         "a pushRemote is never advanceable"),
-                () -> assertFalse(advanceable.contains(".git/config#remote.origin.url"),
+                () -> assertFalse(advanceable.contains(".git/config#remote.origin.url#1"),
                         "a remote url is never advanceable"));
     }
 
@@ -299,7 +354,7 @@ class GitMetadataDigestTest {
                         "a directory is no configuration file"),
                 () -> assertTrue(configuration.parts().containsKey(".git/config.worktree"),
                         "the worktree config is a part"),
-                () -> assertTrue(configuration.entries().containsKey(".git/config.worktree#core.fsmonitor"),
+                () -> assertTrue(configuration.entries().containsKey(".git/config.worktree#core.fsmonitor#1"),
                         "the worktree config's entries are read"));
     }
 
@@ -320,12 +375,12 @@ class GitMetadataDigestTest {
 
         var advanceable = GitMetadataDigest.advanceableConfigurationEntries(root);
 
-        assertTrue(advanceable.contains(".git/config#branch.main.remote"),
+        assertTrue(advanceable.contains(".git/config#branch.main.remote#1"),
                 "a remote an included file declares is configured");
     }
 
     @Test
-    @DisplayName("Should read a key line before any section as a raw entry")
+    @DisplayName("Should read a key line before any section as git does")
     void shouldReadAKeyBeforeAnySection() throws Exception {
         var root = repository();
         Files.writeString(root.resolve(".git/config"),
@@ -333,9 +388,11 @@ class GitMetadataDigestTest {
 
         var configuration = GitMetadataDigest.configuration(root);
 
-        assertTrue(configuration.entries().keySet().stream()
-                        .anyMatch(name -> name.startsWith(".git/config##raw:")),
-                "a key line before any section is a raw entry");
+        assertAll("A key line before any section",
+                () -> assertTrue(configuration.entries().containsKey(".git/config#orphan#1"),
+                        "git reads the key without a section"),
+                () -> assertFalse(configuration.advanceable().contains(".git/config#orphan#1"),
+                        "a key without a branch section is never advanceable"));
     }
 
     @Test

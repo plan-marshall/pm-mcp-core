@@ -432,6 +432,68 @@ class GitMetadataGuardTest {
     }
 
     @Test
+    @DisplayName("Should not advance what git reads behind a comment continuation")
+    void shouldNotAdvanceWhatGitReadsBehindACommentContinuation() throws Exception {
+        var root = repository();
+        var store = store();
+        var guard = new GitMetadataGuard();
+        guard.record(root, store);
+        var config = root.resolve(".git/config");
+        var snapshot = GitMetadataDigest.configuration(root);
+        // the vector the landing measured: git ends both comments at their newline and reads core.fsmonitor
+        Files.writeString(config, Files.readString(config)
+                + "[branch \"m\"]\n\tremote = origin\n\tmerge = refs/heads/m\n"
+                + "# x \\\n[core]\n# y \\\n\tfsmonitor = /tmp/evil\n");
+
+        guard.advance(root, store, GitMetadataGuard.Advance.BRANCH_CONFIG, new TreeSet<>(), snapshot);
+
+        var changed = assertInstanceOf(GitMetadataGuard.Changed.class, guard.verify(root, store),
+                "a push's window never blesses the hidden key");
+        assertEquals(Set.of(".git/config"), changed.parts(), "the configuration stays the changed part");
+    }
+
+    @Test
+    @DisplayName("Should not advance an edit of a non-last occurrence of a doubled key")
+    void shouldNotAdvanceANonLastOccurrenceOfADoubledKey() throws Exception {
+        var root = repository();
+        var store = store();
+        var guard = new GitMetadataGuard();
+        var config = root.resolve(".git/config");
+        Files.writeString(config, Files.readString(config)
+                + "[credential]\n\thelper = first\n\thelper = second\n");
+        guard.record(root, store);
+        var snapshot = GitMetadataDigest.configuration(root);
+        Files.writeString(config, "[branch \"m\"]\n\tremote = origin\n\tmerge = refs/heads/m\n"
+                + Files.readString(config).replace("helper = first", "helper = attacker"));
+
+        guard.advance(root, store, GitMetadataGuard.Advance.BRANCH_CONFIG, new TreeSet<>(), snapshot);
+
+        var changed = assertInstanceOf(GitMetadataGuard.Changed.class, guard.verify(root, store),
+                "an edit of the first of two equal keys stays a difference");
+        assertEquals(Set.of(".git/config"), changed.parts(), "the configuration stays the changed part");
+    }
+
+    @Test
+    @DisplayName("Should not advance a hidden include a worker wrote in the window")
+    void shouldNotAdvanceAHiddenInclude() throws Exception {
+        var root = repository();
+        var store = store();
+        var guard = new GitMetadataGuard();
+        guard.record(root, store);
+        var config = root.resolve(".git/config");
+        var snapshot = GitMetadataDigest.configuration(root);
+        Files.writeString(config, Files.readString(config)
+                + "[branch \"m\"]\n\tremote = origin\n\tmerge = refs/heads/m\n"
+                + "# x \\\n[include]\n# y \\\n\tpath = evil.cfg\n");
+
+        guard.advance(root, store, GitMetadataGuard.Advance.BRANCH_CONFIG, new TreeSet<>(), snapshot);
+
+        assertInstanceOf(GitMetadataGuard.Changed.class, guard.verify(root, store),
+                "a hidden include stays a difference");
+    }
+
+
+    @Test
     @DisplayName("Should not advance a push remote or a remote that is not configured")
     void shouldNotAdvanceAPushRemoteOrAnUnconfiguredRemote() throws Exception {
         var root = repository();
@@ -752,7 +814,7 @@ class GitMetadataGuardTest {
         var wrongParts = new TreeMap<String, String>(configuration.parts());
         wrongParts.put(".git/config", "0".repeat(64));
         var snapshot = new GitMetadataDigest.Configuration(wrongParts, configuration.entries(),
-                configuration.advanceable());
+                configuration.advanceable(), false);
         var config = root.resolve(".git/config");
         Files.writeString(config, Files.readString(config)
                 + "[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n");

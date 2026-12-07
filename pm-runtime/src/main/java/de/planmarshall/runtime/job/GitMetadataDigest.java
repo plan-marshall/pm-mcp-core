@@ -35,6 +35,7 @@ import java.util.SortedSet;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
+import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
@@ -332,22 +333,24 @@ public final class GitMetadataDigest {
 
     /**
      * The configuration of a project as one read: the part names of its files with the digest of their bytes, the
-     * entries of those same bytes, and the entries a {@code push -u} may write. One read per file, so the part an
-     * advance persists is the part its decision was made on. An entry name is stable across a rewrite: a section header
-     * contributes its canonical name, a key its {@code section.key}, and a header line that carries anything after its
-     * closing bracket, or a key line outside a section, a {@code #raw:} entry that is never advanceable.
+     * entries of those same bytes as git lists them, and the entries a {@code push -u} may write. One read per file, so
+     * the part an advance persists is the part its decision was made on. An entry name is stable across a rewrite: a key
+     * is its {@code section.key}, an occurrence of a repeated key carries the position git gave it, and an entry's
+     * digest is the digest of its text.
      *
      * @param parts       the configuration files' part names with the digest of their bytes
-     * @param entries     the entry names with the digest of their text
+     * @param entries     the entry names with the digest of their text, one name per occurrence
      * @param advanceable the entry names a {@code push -u} may write
+     * @param unreadable  whether a present configuration file could not be listed as git reads it
      * @since 0.1
      */
+    @Builder
     public record Configuration(SortedMap<String, String> parts, SortedMap<String, String> entries,
-    SortedSet<String> advanceable) {
+    SortedSet<String> advanceable, boolean unreadable) {
 
         /** The configuration of a project the digest read nothing for. */
         public static final Configuration NONE = new Configuration(new TreeMap<>(), new TreeMap<>(),
-                new TreeSet<>());
+                new TreeSet<>(), false);
     }
 
     /**
@@ -359,8 +362,9 @@ public final class GitMetadataDigest {
         var parts = new TreeMap<String, String>();
         var entries = new TreeMap<String, String>();
         var advanceable = new TreeSet<String>();
-        var files = new ArrayList<Map.Entry<String, List<Entry>>>();
+        var files = new ArrayList<Map.Entry<String, List<GitConfigurationListing.Row>>>();
         var remotes = new TreeSet<String>();
+        var unreadable = false;
         for (var file : configurationFiles(root)) {
             var bytes = read(file);
             if (bytes == null) {
@@ -368,23 +372,28 @@ public final class GitMetadataDigest {
             }
             var part = name(root, file);
             parts.put(part, sha256(bytes));
-            var fileEntries = entries(bytes);
-            remotes.addAll(configuredRemotes(fileEntries));
+            var listed = GitConfigurationListing.of(bytes);
+            if (listed.isEmpty()) {
+                unreadable = true;
+                continue;
+            }
+            remotes.addAll(configuredRemotes(listed.get()));
             remotes.addAll(includedRemotes(file));
-            files.add(Map.entry(part, fileEntries));
+            files.add(Map.entry(part, listed.get()));
         }
         var occurrences = new TreeMap<String, Integer>();
         for (var file : files) {
-            for (var entry : file.getValue()) {
-                var entryName = file.getKey() + ENTRY + entry.name();
+            for (var row : file.getValue()) {
+                var entryName = file.getKey() + ENTRY + row.key();
                 var occurrence = occurrences.merge(entryName, 1, Integer::sum);
-                entries.put(entryName, entry.digest() + "#" + occurrence);
-                if (entry.section().startsWith(BRANCH + ".") && advanceable(entry, remotes)) {
-                    advanceable.add(entryName);
+                var name = entryName + ENTRY + occurrence;
+                entries.put(name, sha256((row.key() + '\0' + row.value()).getBytes(StandardCharsets.UTF_8)));
+                if (advanceable(row, remotes)) {
+                    advanceable.add(name);
                 }
             }
         }
-        return new Configuration(parts, entries, advanceable);
+        return new Configuration(parts, entries, advanceable, unreadable);
     }
 
     /**
@@ -417,21 +426,25 @@ public final class GitMetadataDigest {
             }
             var bytes = read(target);
             if (bytes != null) {
-                remotes.addAll(configuredRemotes(entries(bytes)));
+                remotes.addAll(entryRemotes(entries(bytes)));
             }
             pending.add(target);
         }
     }
 
-    /** @return whether a {@code push -u} writes the entry: a branch header, a merge, or a remote naming a configured remote */
-    private static boolean advanceable(Entry entry, SortedSet<String> remotes) {
-        if (entry.key() == null) {
+    /**
+     * @return whether a {@code push -u} writes the row: a {@code branch.<name>.merge} or a
+     *         {@code branch.<name>.remote} naming a configured remote
+     */
+    private static boolean advanceable(GitConfigurationListing.Row row, SortedSet<String> remotes) {
+        var key = row.key();
+        if (!key.startsWith(BRANCH + ".")) {
+            return false;
+        }
+        if (key.endsWith("." + MERGE)) {
             return true;
         }
-        if (MERGE.equals(entry.key())) {
-            return true;
-        }
-        return REMOTE.equals(entry.key()) && entry.value() != null && remotes.contains(entry.value());
+        return key.endsWith("." + REMOTE) && remotes.contains(row.value());
     }
 
     /**
@@ -486,12 +499,25 @@ public final class GitMetadataDigest {
         return sha256(bytes);
     }
 
-    /** @return the remote names the configuration declares by a {@code remote.<name>.url} entry */
-    private static SortedSet<String> configuredRemotes(List<Entry> entries) {
+    /** @return the remote names an included file declares, read by the include scan's own reader */
+    private static SortedSet<String> entryRemotes(List<Entry> entries) {
         var remotes = new TreeSet<String>();
         for (var entry : entries) {
             if (URL.equals(entry.key()) && entry.section().startsWith(REMOTE + ".")) {
                 remotes.add(entry.section().substring(REMOTE.length() + 1));
+            }
+        }
+        return remotes;
+    }
+
+    /** @return the remote names the configuration declares by a {@code remote.<name>.url} row */
+    private static SortedSet<String> configuredRemotes(List<GitConfigurationListing.Row> rows) {
+        var remotes = new TreeSet<String>();
+        for (var row : rows) {
+            var key = row.key();
+            if (key.startsWith(REMOTE + ".") && key.endsWith("." + URL)
+                    && key.length() > REMOTE.length() + URL.length() + 2) {
+                remotes.add(key.substring(REMOTE.length() + 1, key.length() - URL.length() - 1));
             }
         }
         return remotes;
@@ -662,13 +688,14 @@ public final class GitMetadataDigest {
 
     /**
      * @return the physical lines joined as git reads them: a trailing backslash joins the next line, so a value may
-     *         continue on the following physical line
+     *         continue on the following physical line; a comment ends at its newline, so a backslash inside one joins
+     *         nothing and the line after it is read on its own
      */
     private static List<String> logicalLines(List<String> lines) {
         var logical = new ArrayList<String>();
         var current = new StringBuilder();
         for (var line : lines) {
-            if (line.endsWith("\\")) {
+            if (line.endsWith("\\") && !isComment(line)) {
                 current.append(line, 0, line.length() - 1);
             } else {
                 current.append(line);
@@ -680,6 +707,12 @@ public final class GitMetadataDigest {
             logical.add(current.toString());
         }
         return logical;
+    }
+
+    /** @return whether git reads the physical line as a comment, which its newline ends */
+    private static boolean isComment(String line) {
+        var stripped = line.strip();
+        return stripped.startsWith("#") || stripped.startsWith(";");
     }
 
     /**

@@ -217,9 +217,8 @@ public final class GitMetadataGuard {
      * part that exists on both sides is kept as the baseline holds it, so a worker's entry outside the eligible set stays a
      * difference, and no other worktree's part is touched. A {@code push} advances a configuration part only when every entry that changed
      * since the job's own snapshot, taken before it started, is a key a {@code push -u} writes — a
-     * {@code branch.<name>} header, a {@code branch.<name>.remote} naming a configured remote and a
-     * {@code branch.<name>.merge} — so a worker's entry in the window stays a difference and a form the reader cannot
-     * place is fail-closed. A worktree part is taken only when the job's own operation derives it from the read it is
+     * {@code branch.<name>.remote} naming a configured remote and a {@code branch.<name>.merge} — read as git lists the
+     * text, so a worker's entry in the window stays a difference and a text git cannot list is fail-closed. A worktree part is taken only when the job's own operation derives it from the read it is
      * validated on: a link file that names its record back, a {@code gitdir} that names its link back, and a
      * {@code commondir} that names the git directory itself. Nothing is advanced for a project whose baseline is absent,
      * withheld or refused, nor for an unreadable tree, which turns the baseline {@code withheld}.
@@ -457,6 +456,10 @@ public final class GitMetadataGuard {
             GitMetadataDigest.Configuration snapshot) {
         var advanced = new TreeMap<>(baseline);
         var configuration = GitMetadataDigest.configuration(root);
+        if (snapshot.unreadable() || configuration.unreadable()) {
+            // a text git cannot list is never advanced: the rows of a refused text are no evidence of a push's write
+            return advanced;
+        }
         for (var part : configuration.parts().keySet()) {
             if (!Objects.equals(snapshot.parts().get(part), baseline.get(part))) {
                 // the snapshot is not the baseline, so a write before it is not the job's: advance nothing
