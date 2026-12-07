@@ -75,25 +75,25 @@ final class GitConfigurationListing {
      * @return the rows in the order git lists them; empty when git cannot list the text inside its bound
      */
     static Optional<List<Row>> of(byte[] text) {
-        Path copy = null;
         try {
-            copy = copy(text);
-            return list(copy);
+            var copy = copy(text);
+            try {
+                return list(copy);
+            } finally {
+                delete(copy);
+            }
         } catch (IOException | UnsupportedOperationException _) {
             return Optional.empty();
-        } finally {
-            delete(copy);
         }
     }
 
-    /** @return the private copy of the text, owner-only where the file system has POSIX permissions */
+    /**
+     * @return the private copy of the text, owner-only where the file system has POSIX permissions; a file system
+     *         without them refuses the listing (the exception reaches {@link #of} as an empty answer), so no advance is
+     *         decided on a text whose private copy could not be owner-only
+     */
     private static Path copy(byte[] text) throws IOException {
-        Path copy;
-        try {
-            copy = Files.createTempFile(TEMPORARY_PREFIX, TEMPORARY_SUFFIX, OWNER_ONLY_FILE);
-        } catch (UnsupportedOperationException _) {
-            copy = Files.createTempFile(TEMPORARY_PREFIX, TEMPORARY_SUFFIX);
-        }
+        var copy = Files.createTempFile(TEMPORARY_PREFIX, TEMPORARY_SUFFIX, OWNER_ONLY_FILE);
         Files.write(copy, text, StandardOpenOption.TRUNCATE_EXISTING);
         return copy;
     }
@@ -166,10 +166,10 @@ final class GitConfigurationListing {
             if (end < 0) {
                 end = text.length();
             }
-            var record = text.substring(start, end);
-            var separator = record.indexOf('\n');
-            var key = separator < 0 ? record : record.substring(0, separator);
-            var value = separator < 0 ? "" : record.substring(separator + 1);
+            var row = text.substring(start, end);
+            var separator = row.indexOf('\n');
+            var key = separator < 0 ? row : row.substring(0, separator);
+            var value = separator < 0 ? "" : row.substring(separator + 1);
             if (!key.isEmpty()) {
                 rows.add(new Row(key, value));
             }
@@ -186,6 +186,8 @@ final class GitConfigurationListing {
      *
      * @return the absolute program path, or empty when no absolute entry holds an executable git
      */
+    // java:S135 does not apply: one flat scan of the search path, a rejected entry skipping it
+    @SuppressWarnings("java:S135")
     private static Optional<String> resolveProgram() {
         var path = System.getenv("PATH");
         if (path == null) {
@@ -244,9 +246,6 @@ final class GitConfigurationListing {
     }
 
     private static void delete(Path copy) {
-        if (copy == null) {
-            return;
-        }
         try {
             Files.deleteIfExists(copy);
         } catch (IOException _) {

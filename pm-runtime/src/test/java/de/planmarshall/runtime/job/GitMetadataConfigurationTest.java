@@ -64,6 +64,7 @@ class GitMetadataConfigurationTest {
 
     @Test
     @DisplayName("Should end a comment at its newline before testing a trailing backslash")
+    @SuppressWarnings("java:S6126") // the backslashes are the measured vector, not prose to fold into a text block
     void shouldNotContinueACommentLine() throws Exception {
         var root = repository();
         Files.writeString(root.resolve(".git/config"),

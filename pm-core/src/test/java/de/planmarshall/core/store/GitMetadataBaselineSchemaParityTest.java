@@ -137,8 +137,9 @@ class GitMetadataBaselineSchemaParityTest {
     void malformedDigestIsRefused() {
         var document = "{\"format_version\": 1, \"withheld\": false, \"parts\": {\"a\": \"not-a-sha\"}}"
                 .getBytes(StandardCharsets.UTF_8);
+        var file = Path.of("baseline.json");
 
-        assertThrows(StoreRefusal.class, () -> GitMetadataBaselineCodec.read(Path.of("baseline.json"), document),
+        assertThrows(StoreRefusal.class, () -> GitMetadataBaselineCodec.read(file, document),
                 "a malformed digest is refused by the schema's pattern");
     }
 

@@ -46,6 +46,7 @@ class GitMetadataBaselineLockTest {
 
     @Test
     @DisplayName("Should fail with a named error when another process holds the lock")
+    @SuppressWarnings("java:S2093") // java.lang.Process is not AutoCloseable; the holder is destroyed in the finally
     void shouldFailWhenAnotherProcessHoldsTheLock() throws Exception {
         var directory = Files.createDirectories(base.resolve("store"));
         var holder = new ProcessBuilder(javaCommand(), "-cp", System.getProperty("java.class.path"),

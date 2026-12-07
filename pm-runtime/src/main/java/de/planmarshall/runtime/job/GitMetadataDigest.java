@@ -371,6 +371,8 @@ public final class GitMetadataDigest {
      * @param projectRoot the canonical enrolled project root
      * @return the configuration of the project as one read; empty for a project without git
      */
+    // java:S135 does not apply: one pass over the configuration files, an absent file skipping it
+    @SuppressWarnings("java:S135")
     public static Configuration configuration(Path projectRoot) {
         var root = projectRoot.toAbsolutePath().normalize();
         var parts = new TreeMap<String, String>();

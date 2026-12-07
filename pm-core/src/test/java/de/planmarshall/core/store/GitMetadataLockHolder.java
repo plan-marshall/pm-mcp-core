@@ -28,6 +28,8 @@ public final class GitMetadataLockHolder {
      * @param arguments the lock file and how long to hold it, in milliseconds
      * @throws Exception if the lock cannot be taken or the wait is interrupted
      */
+    // java:S1481 and java:S2925 do not apply: the fixture holds the lock it acquired for a bounded time
+    @SuppressWarnings({"java:S1481", "java:S2925"})
     public static void main(String[] arguments) throws Exception {
         try (var channel = FileChannel.open(Path.of(arguments[0]),
                      StandardOpenOption.CREATE, StandardOpenOption.WRITE);

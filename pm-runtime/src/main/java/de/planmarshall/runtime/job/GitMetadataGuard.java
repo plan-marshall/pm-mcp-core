@@ -280,15 +280,12 @@ public final class GitMetadataGuard {
             Map<String, String> current, SortedSet<String> worktreeParts) {
         var advanced = new TreeMap<>(baseline);
         for (var name : worktreeParts) {
-            if (current.containsKey(name)) {
-                if (!baseline.containsKey(name)) {
-                    takeDerived(root, current, name, advanced);
-                } else if (!Objects.equals(baseline.get(name), current.get(name)) && kind(name) == PartKind.GITDIR) {
-                    // only a record's gitdir is rewritten by a move or a repair; every other part both sides hold
-                    // stays as the baseline holds it, so a worker's rewrite of it stays a difference
-                    takeDerived(root, current, name, advanced);
-                }
-            } else if (baseline.containsKey(name) && removable(root, name)) {
+            if (current.containsKey(name) && (!baseline.containsKey(name)
+                    || (!Objects.equals(baseline.get(name), current.get(name)) && kind(name) == PartKind.GITDIR))) {
+                // only a record's gitdir is rewritten by a move or a repair; every other part both sides hold
+                // stays as the baseline holds it, so a worker's rewrite of it stays a difference
+                takeDerived(root, current, name, advanced);
+            } else if (!current.containsKey(name) && baseline.containsKey(name) && removable(root, name)) {
                 advanced.remove(name);
             }
         }
