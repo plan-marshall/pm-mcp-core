@@ -1,0 +1,81 @@
+= ADR 027: The Advance Takes Only What the Job's Own Operation Derives
+:nofooter:
+
+== Status
+
+Accepted. Amends link:026-the-baseline-is-persisted-and-advances-after-a-git-job.adoc[ADR 026].
+
+== Date
+
+2026-12-07
+
+== Context
+
+ADR 026 advanced the persisted git-metadata baseline after a legitimate server `git` job, over the parts that job's
+operation can change. The landing analysis of PLAN-V2-198 (`landings/PLAN-V2-198.md`, merge `8b5916379`) found the
+advance half unsound in three ways, and the operator staged PLAN-V2-271 for them on 2026-12-07.
+
+A worker that can write `.git/config` could make the advance bless its own write. The digest kept a second part per
+configuration file, `<file>#stable`, taken without the lines of every `[branch ...]` section, and the advance took the
+whole file whenever that part was unchanged. The scanner that removed the branch sections followed only a header at the
+start of a line: `git` parses the rest of a line, so `[branch "x"] [core]` followed by `fsmonitor = /tmp/evil` is a
+`core` key to `git` and a dropped line to the scanner. The stable part stayed equal, the whole file was taken, and the
+next server `git` job ran the worker's `core.fsmonitor`, `core.hooksPath`, `core.sshCommand` or `credential.helper`
+outside the confinement. Branch sections were blessed wholesale, so a `branch.<name>.pushRemote` or a `branch.<name>.url`
+written in a push window could redirect a later argument-less push. And `differences` skipped every part whose name ended
+in `#stable`, so a hook or an include target named that way was never compared.
+
+The worktree advance took every name of the target set that was in the current tree and not in the baseline. For a
+`git worktree add` the new `.git/worktrees/<name>/{gitdir,commondir,config.worktree}` are all new, so a worker's
+`commondir` or `config.worktree` written in the window was blessed and a later `git` run in that worktree read it. The
+target path was the last non-dash argument of the argv, so `worktree add -b <branch> <path> <commit-ish>`,
+`worktree add --detach <path> HEAD`, `worktree prune` and `worktree move <a> <b>` named a wrong path or none.
+
+The operator answered the plan's two design questions on 2026-12-07: no stable-part heuristic at all — a pre-job
+snapshot of the entries the job can change — and only the keys a `push -u` writes.
+
+== Decision
+
+`GitMetadataDigest` keeps no `#stable` part. The advance of a `push` compares the configuration entries as they were
+before the job started (`SubprocessJobRunner` takes the snapshot in `launch`, in `GitBaseline.configurationSnapshot`)
+with the entries the file holds after it, and takes the configuration parts only when every changed entry is one a
+`push -u` writes: a `branch.<name>` header, a `branch.<name>.merge`, or a `branch.<name>.remote` whose value names a
+remote the configuration declares by a `remote.<name>.url`. The entry reader names a section by its canonical name and
+a key by `section.key`; text after a section header's closing bracket, and a key line before any header, become a
+`#raw:` entry that is never advanceable, so a form the reader does not follow is fail-closed rather than blessed.
+`differences` compares every part, so a hook or an include target named `*#stable` is a difference like any other.
+
+The advance of a `worktree` operation takes a new part only when the job's own operation derives it: the link file, the
+`gitdir`, and a `commondir` that names a relative path inside the git directory. A `config.worktree` is never taken, and
+neither is a `commondir` whose value leaves the git directory. The target path is the subcommand's positional after its
+options for `add`, `move`, `remove`, `repair`, `lock` and `unlock`; `prune` names every record's parts, so the parts it
+removes go out of the baseline; a form the parser cannot place advances nothing. `GitMetadataDigest` also digests the
+administration files of every record below the worktree registry, so a stale record's `commondir` and `config.worktree`
+are digested while it is stale and a later `repair`, `move` or `add` cannot bless what a worker prepared.
+
+== Alternatives Considered
+
+Option (i) of the plan, a scanner that follows git's configuration grammar completely, was rejected: it needs a second
+parser of a grammar git owns, and the reader that decides advanceability must then agree with git on quoted subsections,
+comments, continuations and includes. Option (ii), the pre-job snapshot, was taken: it needs no second grammar, because
+an entry the reader cannot place is simply never advanceable.
+
+Blessing branch sections wholesale was rejected: a `pushRemote` or a `url` written in a push window can redirect a later
+argument-less push. Taking every new worktree part was rejected: the advance would bless a worker's `config.worktree`.
+Keeping the last non-dash argument as the worktree path was rejected: it names the wrong path for the common create
+form. Leaving a stale record's administration files undigested was rejected: a later `repair`, `move` or `add` would
+bless what a worker prepared.
+
+== Consequences
+
+The advance is fail-closed on every form it cannot read: a `config.worktree` a legitimate `git worktree add` creates in a
+repository with `extensions.worktreeConfig` stays a difference, and the operator ends it with `rebaseline`. A worker's
+write in the advance window stays a difference for every part the job's own operation does not derive. The guard remains
+defence in depth beside the confinement of `pm-exec`: it enforces nothing on a host where that confinement is absent,
+and no document claims otherwise.
+
+== Source
+
+PLAN-V2-271, deliverables 1 and 2; the landing analysis `landings/PLAN-V2-198.md` (L3-1, L3-2, L3-3, L3-7, L3-8);
+`doc/specification/job-runtime/02-confinement-and-environment.adoc` (Git Metadata); `doc/implementation-watch/job-runtime.adoc`
+(`PM-WATCH-JOB-48`); pull request of PLAN-V2-271.

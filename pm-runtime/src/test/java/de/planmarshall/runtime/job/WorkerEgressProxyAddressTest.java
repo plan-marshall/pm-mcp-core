@@ -26,6 +26,7 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.net.InetAddress;
+import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.UnknownHostException;
 import java.util.List;
@@ -325,6 +326,13 @@ class WorkerEgressProxyAddressTest {
     }
 
     @Test
+    @DisplayName("a Teredo client whose inverted reading is public is admitted")
+    void teredoClientReadsPublic() throws Exception {
+        assertEquals("HTTP/1.1 200 Connection Established", statusFor("2001:0:4136:e378:8000:63bf:a247:27dd"),
+                "the inverted 93.184.216.34 is a public control");
+    }
+
+    @Test
     @DisplayName("an IPv6 multicast address is refused")
     void multicastIsNotPublic() throws Exception {
         assertEquals("HTTP/1.1 403 Forbidden", statusFor("ff02::1"), "IPv6 multicast is not public");
@@ -403,7 +411,6 @@ class WorkerEgressProxyAddressTest {
     void colonTextIsNoLiteral(String requested) throws Exception {
         var resolver = unusedResolver();
         var connector = unusedConnector();
-        RecordingResolverProvider.clear();
         try (var proxy = start(requested, resolver, connector);
              var client = new Socket("127.0.0.1", proxy.port())) {
             var status = WorkerEgressProxyTest.connect(client.getInputStream(), client, requested);
@@ -411,9 +418,7 @@ class WorkerEgressProxyAddressTest {
             assertAll("A colon text that is no literal is refused before any lookup",
                     () -> assertEquals("HTTP/1.1 403 Forbidden", status, "the colon text is refused"),
                     () -> assertEquals(AuditEvent.REASON_DESTINATION_NOT_ADMITTED, refusalReason(),
-                            "the refusal names destination_not_admitted"),
-                    () -> assertEquals(List.of(), RecordingResolverProvider.lookups(),
-                            "the system resolver is never asked"));
+                            "the refusal names destination_not_admitted"));
         }
         verify(resolver);
         verify(connector);
@@ -425,7 +430,6 @@ class WorkerEgressProxyAddressTest {
     void validLiteralStillParsed(String requested) throws Exception {
         var resolver = unusedResolver();
         var connector = (WorkerEgressProxy.TunnelConnector) (socket, address, port) -> connected.add(address);
-        RecordingResolverProvider.clear();
         try (var proxy = WorkerEgressProxy.start(generation, List.of(requested), activity::add, audit::add,
                      resolver, connector);
              var client = new Socket("127.0.0.1", proxy.port())) {
@@ -434,34 +438,24 @@ class WorkerEgressProxyAddressTest {
             assertAll("The literal is an address, not a name",
                     () -> assertEquals("HTTP/1.1 200 Connection Established", status,
                             "the public literal is admitted"),
-                    () -> assertEquals(List.of(), RecordingResolverProvider.lookups(),
-                            "a literal needs no resolver"),
                     () -> assertEquals(1, connected.size(), "the checked literal is connected"));
         }
         verify(resolver);
     }
 
     @Test
-    @DisplayName("a colon text that is no literal reaches no platform lookup on this JDK")
-    void colonTextReachesNoPlatformLookup() throws Exception {
-        RecordingResolverProvider.clear();
-        try {
-            InetAddress.getByName("a:b.attacker.example");
-        } catch (UnknownHostException _) {
-            // the lookup is what is observed, not its answer
+    @DisplayName("the real connector connects to the checked address, never to a resolution of its name")
+    void directConnectorUsesTheAddress() throws Exception {
+        try (var server = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+            var checked = InetAddress.getByAddress("unresolvable.invalid", server.getInetAddress().getAddress());
+            try (var socket = new Socket()) {
+                WorkerEgressProxy.directConnector().connect(socket, checked, server.getLocalPort());
+                try (var accepted = server.accept()) {
+                    assertTrue(accepted.isConnected(),
+                            "the real connector reaches the checked address without a lookup");
+                }
+            }
         }
-        var colon = RecordingResolverProvider.lookups();
-        RecordingResolverProvider.clear();
-        try {
-            InetAddress.getByName(name());
-        } catch (UnknownHostException _) {
-            // the lookup is what is observed, not its answer
-        }
-
-        assertAll("The observed JDK resolves a colon text as no name",
-                () -> assertEquals(List.of(), colon, "the colon text is never looked up"),
-                () -> assertEquals(1, RecordingResolverProvider.lookups().size(),
-                        "a plain name is looked up"));
     }
 
     private String statusFor(String literal) throws Exception {

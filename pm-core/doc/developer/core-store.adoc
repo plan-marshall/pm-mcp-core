@@ -805,6 +805,42 @@ the required members, the values of every enumeration, the confinement and `job_
 range of `outcome_row`.
 
 [#_lesson_record_and_file_format]
+== The Git-Metadata Baseline Store
+
+`GitMetadataBaselineStore` keeps one document per project, `git-metadata/baseline.json` below the project's machine
+store (`ProjectStore.Directory.GIT_METADATA`), written by `GitMetadataBaselineCodec` in the format of
+`git-metadata-baseline.schema.json` (version 1) and described by ADR `runtime-job/026` and `runtime-job/027`. The
+document holds the fail-closed marking `withheld` and the part names with their digests, never their contents: a
+normalized path relative to the project root, or an absolute path for a linked worktree outside it, with the SHA-256 of
+the part's bytes (a hook's mode appended).
+
+The read is lock-free and tells an absent baseline from a refused one: a torn, truncated or foreign document and one of
+another format version are a `StoreRefusal`, never an empty baseline. The write replaces the file by one atomic rename
+and forces its directory, so a concurrent read sees the content before or after a write and never a part of one; a write
+that cannot be made is an `UncheckedIOException` — before the rename the file is unchanged, and after it the file holds
+the new content and only its durability failed.
+
+`locked(Runnable)` takes the advisory lock `git-metadata/baseline.lock` around a read-modify-write, so two runtimes on
+one project's store serialise the advance. `GitMetadataGuard` holds the lock for `record`, `rebaseline` and `advance`,
+and a lock that cannot be taken is a storage fault: the project is held fail-closed and `PM_RUNTIME-162` names it, so a
+full disk is never read as tampering.
+
+=== Invariants
+
+* The document holds digests, never file contents.
+* A write is one atomic rename followed by a directory force; a concurrent read never sees a part of a document.
+* A refused document is never overwritten by `record`, `verify` or `advance`; only the operator's `rebaseline` replaces
+  it.
+* The lock file is created before the first read-modify-write and never removed; a stale lock file is harmless, because
+  the exclusion is the channel's lock, not the file's existence.
+
+=== Failure Modes
+
+* A full disk or a torn document is a storage fault, logged as `PM_RUNTIME-162` and held fail-closed; the operator's
+  `rebaseline` ends it.
+* Two runtimes on one store serialise through `baseline.lock`; within one runtime a bounded set of monitors, keyed by
+  the canonical project path, serialises the same project.
+
 == Lesson Record and File Format
 _Requirements: link:{docs}/Requirements.adoc#PM-IMPL-2[PM-IMPL-2]_
 
