@@ -71,6 +71,7 @@ class TaskProtocolReOfferTest {
         measurement = threshold + 1;
         reOfferBudget = Generators.integers(1, 10).next();
         executable = "/usr/local/bin/" + Generators.letterStrings(4, 12).next();
+        TaskFixtures.reseed();
     }
 
     private record Harness(QueueStore queue, TaskProtocol protocol, Capture<SecurityAudit.Event> auditEvents) {
