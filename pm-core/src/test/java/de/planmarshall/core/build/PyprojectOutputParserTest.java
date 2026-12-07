@@ -14,7 +14,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -22,10 +21,12 @@ import org.junit.jupiter.api.Test;
 /**
  * The ported tests of {@link PyprojectOutputParser} (PM-TEST-2): one case per plain-file fixture below
  * {@code ported/build/pyproject}, derived by hand from the original's log and its two pytest suites.
+ * <p>
+ * Contract: the fixture data is the golden data and is never generated; the {@code crlf}, {@code filter-out} and
+ * inline {@code log} directives assemble the parser input from it.
  *
  * @since 0.1
  */
-@EnableGeneratorController
 @DisplayName("PyprojectOutputParser")
 class PyprojectOutputParserTest extends ParsedBuildPortedTest {
 

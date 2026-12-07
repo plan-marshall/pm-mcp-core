@@ -45,8 +45,8 @@ import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
  * writer of a plan, the pause of a plan, the undelivered consultation, the machine's own queue and the order of the
  * queue.
  */
-// Queue ids, store paths, digests, the plan and the instants are the fixture's contract; roles, entities, states and
-// the consultation answer are generated.
+// Contract: the queue-task id grammar ({@code ^qt-[0-9a-f]{16}$}) and the store layout. The project name, the concrete
+// queue ids, the digests, the plan id and the instants are fixture data, fixed or generated as each case needs.
 @SuppressWarnings("java:S5778")
 // the refusal cases call one throwing method per case, by design
 @EnableGeneratorController

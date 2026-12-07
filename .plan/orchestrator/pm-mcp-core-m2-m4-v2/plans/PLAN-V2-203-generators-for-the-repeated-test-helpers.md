@@ -85,7 +85,7 @@ About 93 files: 65 runtime test files, 7 provider test classes, 2 Fixture copies
 
 ## Dependencies and Sequencing
 
-- Depends on: PLAN-V2-268
+- No dependency (the previous wording of this bullet named PLAN-V2-268, moved here because the bullet is machine-read; thirtieth pass, 2026-12-07, mid-flight reading of 268: the one generator this plan consumes, `CoreGenerators.lowerCaseWords(int, int)`, is on main since #769 (`1bbcd4f85`), and no remaining part of 268 changes `CoreGenerators`; 268 stays running and overlaps one file).
 - Dependency note (2026-12-05, analyze of the landing of PLAN-V2-125): the word generator of `pm-core:tests` is Deliverable 3 of PLAN-V2-125, which #762 did not deliver (it landed D1 and D2, and added only `CoreGenerators.punctuatedTexts`); D3 is now PLAN-V2-268, so the bullet above names 268 where it named 125, and the sentence "must be on main first" of this spec is read as PLAN-V2-268.
 - Dependency notes (the previous wording of the bullet above, moved here because the bullet is machine-read): PLAN-V2-125 (hard). It adds the word generator to `pm-core:tests`. This plan is unemittable until PLAN-V2-125 merged.
 - Overlaps with: PLAN-V2-125 (`BuildLogText`, `LimitProperties`, generators), PLAN-V2-141 (the assembly check of the artifacts) and this series' S8 to S10 (different test files; S8 edits `SonarClientTest`, `EndpointHarnessTest`, the provider routing tests). Serialise S7 before S8 where the same test class is edited.
