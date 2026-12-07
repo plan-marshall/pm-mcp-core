@@ -449,9 +449,8 @@ class GitMetadataJobTest {
 
     /** Starts a git job and returns its settled record. */
     private JobRecord settle(JobRunner.StartRequest<JobRequest> request) {
-        var result = runner.start(request);
-        var jobId = assertInstanceOf(JobRunner.StartResult.Started.class, result,
-                () -> "the git job should start: " + result).jobId();
+        var jobId = assertInstanceOf(JobRunner.StartResult.Started.class, runner.start(request),
+                "the git job should start").jobId();
         return runner.awaitSettled(jobId, SETTLE_TIMEOUT).orElseThrow();
     }
 

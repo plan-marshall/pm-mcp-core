@@ -9,14 +9,13 @@
  */
 package de.planmarshall.runtime.job;
 
+import static de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
-import static de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -559,7 +558,7 @@ class GitMetadataGuardTest {
                 () -> assertTrue(changed.parts().contains(root.relativize(configuration).toString()),
                         "the config.worktree stays a difference"),
                 () -> assertTrue(changed.parts().contains(root.relativize(commondir).toString()),
-                        "the commondir that leaves the git directory stays a difference"));
+                        "the escaping commondir stays a difference"));
     }
 
     @Test

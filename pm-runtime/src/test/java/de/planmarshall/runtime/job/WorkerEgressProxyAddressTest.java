@@ -452,7 +452,7 @@ class WorkerEgressProxyAddressTest {
                 WorkerEgressProxy.directConnector().connect(socket, checked, server.getLocalPort());
                 try (var accepted = server.accept()) {
                     assertTrue(accepted.isConnected(),
-                            "the real connector reaches the checked address without a lookup");
+                            "the real connector reaches the checked address");
                 }
             }
         }
