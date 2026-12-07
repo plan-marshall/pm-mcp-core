@@ -37,7 +37,6 @@ class StageFactsTest {
 
         assertAll(
                 () -> assertNull(facts.exitCode(), "No exit code was measured"),
-                () -> assertNull(facts.signal(), "No signal was measured"),
                 () -> assertNull(facts.sigtermExitedInHeldWait(), "No held wait was measured"),
                 () -> assertNull(facts.relayLeft(), "No relay end was measured"),
                 () -> assertFalse(facts.resultParsed(), "No structured result was read"),
@@ -56,7 +55,6 @@ class StageFactsTest {
     void measuredAnswersTheValues() {
         var facts = StageFacts.builder()
                 .exitCode(0L)
-                .signal("SIGTERM")
                 .sigtermExitedInHeldWait(true)
                 .relayLeft(false)
                 .resultParsed(true)
@@ -70,12 +68,37 @@ class StageFactsTest {
 
         assertAll(
                 () -> assertEquals(0, facts.measuredExitCode(), "The measured exit code is read"),
-                () -> assertEquals("SIGTERM", facts.signal(), "The measured signal is read"),
                 () -> assertEquals(Set.of("PM_TEST_SIGNAL"), facts.measuredEnvironmentNames(), "The measured names are read"),
                 () -> assertEquals(Set.of("text"), facts.measuredEventKinds(), "The measured kinds are read"),
                 () -> assertEquals(Map.of("input_tokens", "12"), facts.measuredUsageFigures(), "The figures are read"),
                 () -> assertTrue(facts.environmentMeasured(), "The environment was compared"),
                 () -> assertTrue(facts.usageMeasured(), "The measured usage is read"),
                 () -> assertTrue(facts.settingsTimeoutMeasured(), "The timeout was measured"));
+    }
+
+    @Test
+    @DisplayName("an environment name outside the model's bound is dropped at construction")
+    void invalidEnvironmentNamesAreDropped() {
+        var truncated = "a".repeat(StageFacts.MAX_NAME + 1);
+
+        var facts = StageFacts.builder()
+                .environmentNames(Set.of(truncated, "", " ", "signal\u0001name", "PM_TEST_SIGNAL"))
+                .build();
+
+        assertAll(
+                () -> assertEquals(Set.of("PM_TEST_SIGNAL"), facts.measuredEnvironmentNames(),
+                        "Only the bounded name survives"),
+                () -> assertTrue(facts.environmentMeasured(),
+                        "The runtime did compare the two environments"));
+    }
+
+    @Test
+    @DisplayName("an activity kind outside the closed vocabulary is dropped at construction")
+    void invalidEventKindsAreDropped() {
+        var facts = StageFacts.builder()
+                .eventKinds(Set.of("text", "bogus"))
+                .build();
+
+        assertEquals(Set.of("text"), facts.measuredEventKinds(), "Only the declared kind survives");
     }
 }

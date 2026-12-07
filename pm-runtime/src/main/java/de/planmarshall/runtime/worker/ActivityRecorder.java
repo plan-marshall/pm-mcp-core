@@ -132,7 +132,7 @@ public final class ActivityRecorder {
      * <p>
      * The journal commits the line inside its lock transaction and its close can still throw after that write, so a
      * caller that retried on the throw must not append a second end. The committed entry is the authority: the retry
-     * reads the journal's last end of the attempt and answers it only when it names the retry's own end; a retry with
+     * reads the journal's end entry of the attempt and answers it only when it names the retry's own end; a retry with
      * a different end appends that one.
      *
      * @param queueTaskId  the task

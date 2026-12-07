@@ -24,23 +24,23 @@ import de.planmarshall.core.profile.VerificationStages;
  * names the key; the matched control states that the harness's own default differs, which is what makes the measured
  * effect the key's and not the harness's.
  * <p>
- * Only the effect and the control are what the worker alone can say. A key that bounds a timeout — the header and chunk
- * timeouts of a provider, not every key of the block — is measured by the runtime, and the worker's declaration that the
- * key bounds one is what requires that measure: a declared timeout the runtime did not measure fails the stage with
- * {@code timeout_not_measured}, while a key that bounds none passes on its effect and its control. The block can
- * therefore only lower this verdict, never raise it.
+ * Only the effect and the control are what the worker alone can say. The timeout the key bounds is measured by the
+ * runtime, and the stage passes only on that measure: a key without a runtime-measured timeout fails with
+ * {@code timeout_not_measured}, whichever way the block reads. The declaration of whether a key bounds a timeout comes
+ * from the profile's settings row, never from the block — the operator decided on 2026-12-06 that a key always needs a
+ * measured timeout until the specification says otherwise (PLAN-V2-270 D1). The block can therefore only lower this
+ * verdict, never raise it.
  *
  * @param key                 the key or harness switch the stage tested
  * @param effectObserved      whether the mechanism the key bounds appeared under the setting
  * @param controlShowsDefault whether the same check without the setting showed the harness's default
- * @param timeoutDeclared     whether the worker declared a timeout for the key, so the runtime must have measured it
  * @param timeoutMillis       the timeout the runtime measured in the provider's stream; {@code null} when it measured
  *                            none
  * @since 0.1
  */
 @Builder
 public record SettingsEvaluation(String key, boolean effectObserved, boolean controlShowsDefault,
-boolean timeoutDeclared, @Nullable Long timeoutMillis) implements StageEvaluation {
+@Nullable Long timeoutMillis) implements StageEvaluation {
 
     /**
      * @throws NullPointerException     if the key is {@code null}
@@ -57,8 +57,7 @@ boolean timeoutDeclared, @Nullable Long timeoutMillis) implements StageEvaluatio
 
     @Override
     public StageStatus status() {
-        return effectObserved && controlShowsDefault && (!timeoutDeclared || timeoutMillis != null)
-                ? StageStatus.PASSED : StageStatus.FAILED;
+        return effectObserved && controlShowsDefault && timeoutMillis != null ? StageStatus.PASSED : StageStatus.FAILED;
     }
 
     @Override
@@ -69,7 +68,7 @@ boolean timeoutDeclared, @Nullable Long timeoutMillis) implements StageEvaluatio
         if (!controlShowsDefault) {
             return "control_without_default";
         }
-        return timeoutDeclared && timeoutMillis == null ? "timeout_not_measured" : "key_effect_observed";
+        return timeoutMillis == null ? "timeout_not_measured" : "key_effect_observed";
     }
 
     /** @return the key or switch the stage tested, which a failed stage names */

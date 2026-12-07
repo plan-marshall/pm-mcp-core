@@ -28,24 +28,25 @@ import de.planmarshall.runtime.job.ProbeCandidate.Kind;
  * start again.
  * <p>
  * The working directory and the input are the worker task's; a probe of the machine runs in its own job-private
- * directory and reads no input, so the delivered probe adapter names neither.
+ * directory and reads no input. A worker task's directory may be absent, because the runner binds every worker task to
+ * the run's probe workspace; a probe names its own directory, which must be absolute.
  *
  * @param stage            the stage the job observes, one of {@link VerificationStages#ORDERED_STAGES}
  * @param consent          the consent kind the start needs; the runner asks the operator's gate before it starts
  * @param probeKind        the kind of the probe, which selects its budget; {@code null} for a worker job
  * @param argv             the command the job runs, at least the program
- * @param workingDirectory the directory the job runs in
+ * @param workingDirectory the directory the job runs in; {@code null} for a worker task, which the runner binds
  * @param input            the in-memory payload the job reads from its standard input; {@code null} for a job without one
  * @since 0.1
  */
 @Builder
 public record StageTask(String stage, ConsentKind consent, @Nullable Kind probeKind, List<String> argv,
-Path workingDirectory, @Nullable String input) {
+@Nullable Path workingDirectory, @Nullable String input) {
 
     /**
      * @throws NullPointerException     if a non-nullable component is {@code null}
-     * @throws IllegalArgumentException if the stage is not a stage of the verification, the command is empty, or the
-     *                                  working directory is not absolute
+     * @throws IllegalArgumentException if the stage is not a stage of the verification, the command is empty, a named
+     *                                  working directory is not absolute, or a probe names no working directory
      */
     public StageTask {
         Objects.requireNonNull(stage, "stage");
@@ -57,9 +58,11 @@ Path workingDirectory, @Nullable String input) {
         if (argv.isEmpty()) {
             throw new IllegalArgumentException("A stage task names the program it runs");
         }
-        Objects.requireNonNull(workingDirectory, "workingDirectory");
-        if (!workingDirectory.isAbsolute()) {
+        if (workingDirectory != null && !workingDirectory.isAbsolute()) {
             throw new IllegalArgumentException("A stage task runs in an absolute working directory");
+        }
+        if (probeKind != null && workingDirectory == null) {
+            throw new IllegalArgumentException("A probe task names the directory it runs in");
         }
     }
 

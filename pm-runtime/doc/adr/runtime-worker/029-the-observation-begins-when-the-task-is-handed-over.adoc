@@ -57,15 +57,22 @@ reads", not "no write is ever missed" on that edge.
 == Consequences
 
 A write the worker makes after it receives the task and before its first output line is observed. The hand-over now
-carries one observation per offered task: the filter-driver inventory and the status, each bounded by the observation's
-git bound, plus the take's own digest budget, so a repository the observation refuses (ADR 028) delays the answer by at
-most those bounds. The assembly keeps its `FileChangeObserver.forWorker` construction; it needs no change to receive
+carries one observation per offered task: the filter-driver inventory and the status, each with its read bound and its
+wait bound, plus the take's own digest budget and the previous attempt's tail close, so a repository the observation
+refuses (ADR 028) delays the answer by at most the configured git timeouts plus that additional synchronous work, not by
+one enforced total. The assembly keeps its `FileChangeObserver.forWorker` construction; it needs no change to receive
 the earlier baseline, because the supervisor drives it through the pass.
 
 The offer is a supervisor call, so the baseline is taken while the calls' monitor is held: a repository whose `git`
 runs into the observation's bound delays that monitor for the bound, and the observation backs off afterwards. The
 pass's own step takes the same baseline under its own monitor, so with several generations it can be delayed by one
 such bound each. The normal case is one fast `git status`; the cost is stated here rather than hidden.
+
+The pump reads the log regardless of the baseline: a take that keeps failing leaves no path to compare, so the runtime
+appends no `file_changed` entry for those passes, and the pump names the missing baseline once per attempt
+(`PM_RUNTIME-161`); the activity entries, the model decision and the textual off-track signals are not held
+(PLAN-V2-270 D6). Only the observation's own file-change signal waits for a successful take, and a write the worker makes
+while no baseline exists is folded into that next successful baseline: it is not replayed as its own entry.
 
 == Source
 

@@ -56,8 +56,8 @@ observation it is.
 
 The runner's tests are the scripted fixture harness: an `EasyMock` port answers per stage, so the order, a failed
 prerequisite, a cancelled run that cancels its running job, a refused consent and a single start per probe are asserted
-without a process. A stage the request names no task for is recorded `not_run`; nothing is invented for it, and a stage
-that runs without an evaluator is an error rather than a silent pass.
+without a process. A stage the request names no task or no evaluator for is recorded `not_run`; nothing is invented for
+it, and no stage runs without its evaluator.
 
 The production probe adapter lives in `runtime.job` (`SubprocessProbes`) rather than in `runtime.verify`, because it
 reads the job runtime's own digest and record store, which that package keeps package-private; `runtime.verify` keeps the

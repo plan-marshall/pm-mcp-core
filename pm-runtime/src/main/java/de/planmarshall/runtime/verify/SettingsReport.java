@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import lombok.Builder;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The report the settings task writes into its output (PM-CLIENT-5, Harness Profiles § Profile Verification, row
@@ -25,10 +26,11 @@ import lombok.Builder;
  * The keys are {@code setting.<key>.effect} ({@code observed}, {@code accepted} or {@code absent}),
  * {@code setting.<key>.control} ({@code default} or {@code missing}) and, where the key bounds a timeout,
  * {@code setting.<key>.timeout_ms} (a decimal count of milliseconds). As with {@link ProbeReport}, the last marker wins
- * and the block runs to the end of the output. A named key needs its effect and its control; the timeout line is
- * optional, because not every key of {@code inline_settings} bounds one, and a key that declares a timeout requires the
- * runtime's own measure of it. A line the vocabulary does not know, a duplicated line and a value outside its closed set
- * make the report malformed too, and a malformed or absent report fails the stage.
+ * and the block runs to the end of the output. A named key needs its effect and its control; the timeout line is still
+ * understood — it is the vocabulary the compiled task had before PLAN-V2-270 — but it is never a verdict source: the
+ * runtime measures the timeout and the evaluation reads that measure. A line the vocabulary does not know, a duplicated
+ * line and a value outside its closed set make the report malformed too, and a malformed or absent report fails the
+ * stage.
  *
  * @param present    whether the output carried the marker at all
  * @param wellFormed whether the block named every key's effect and control and every line was understood
@@ -190,6 +192,7 @@ public record SettingsReport(boolean present, boolean wellFormed, Map<String, Se
 
         private boolean controlShowsDefault;
 
+        @Nullable
         private Long timeoutMillis;
 
         private boolean effectSeen;

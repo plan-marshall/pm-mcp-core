@@ -14,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import lombok.experimental.UtilityClass;
 
 import de.planmarshall.core.config.ConsentKind;
 import de.planmarshall.core.profile.VerificationStages;
@@ -35,21 +36,20 @@ import de.planmarshall.runtime.job.ProbeCandidate.Kind;
  * the probe's own text, and the four stages that need a process run the compiled base task through a headless worker and
  * read the {@link ProbeReport} block the task is asked to end its answer with. A job that did not succeed, and a report
  * that is absent or malformed, fails its stage: an observation the task did not produce is never read as a measurement.
+ * <p>
+ * Since PLAN-V2-269 the block only gates {@code readable()} and carries no value a verdict reads; every value is the
+ * runtime's measure in {@link StageFacts}. The block's value members are kept because the block is the compiled
+ * vocabulary of ADR runtime-worker/031 and the tests pin it; the compiled base task therefore no longer asks the model
+ * to print values nothing reads.
  *
  * @since 0.1
  */
+@UtilityClass
 public final class StandardStages {
 
-    /** The compiled base task the process stages run; it asks the harness for the report block the evaluators read. */
+    /** The compiled base task the process stages run; the block's marker is the only line it asks the model for. */
     public static final String BASE_TASK = "Reply with the single word ready. End your answer with a line "
-            + ProbeReport.MARKER + " followed by these key=value lines: exit=<the exit code>, sigterm=exited|running, "
-            + "relay=left|none, pointer=resolved|unresolved, event=<one of text, tool_call, tool_result, file_changed, "
-            + "turn>, repeated for every kind you saw, env=<a name of an environment variable the harness added>, "
-            + "repeated for every name you saw, and usage.<figure>=<value>|missing|differs, repeated for every figure "
-            + "you reported.";
-
-    private StandardStages() {
-    }
+            + ProbeReport.MARKER + " and print nothing after it.";
 
     /**
      * @param harness the harness the stages are built for
@@ -110,7 +110,7 @@ public final class StandardStages {
         argv.add(harness.executable().toString());
         argv.addAll(harness.headlessArguments());
         argv.add(BASE_TASK);
-        return new StageTask(stage, ConsentKind.VERIFY_HARNESS_PROFILE, null, argv, harness.workingDirectory(), null);
+        return new StageTask(stage, ConsentKind.VERIFY_HARNESS_PROFILE, null, argv, null, null);
     }
 
     private static StageEvaluator identity(StageHarness harness) {
@@ -153,12 +153,13 @@ public final class StandardStages {
     private static StageEvaluator detection(StageHarness harness) {
         return observation -> {
             // The runtime compares the environment it composed with the child's: the names it measured the harness add
-            // are the candidate signals, and an unmeasured comparison adds none. A job that did not succeed, or a report
-            // the harness did not print in the asked shape, lowers the verdict beside the measure.
+            // are the candidate signals, and an unmeasured comparison adds none. A report the harness did not print in
+            // the asked shape lowers the verdict beside the measure, so it is read before any name is handed over.
             var facts = observation.facts();
-            return new DetectionEvaluation(Set.of(), facts.measuredEnvironmentNames(),
-                    report(observation).readable() && facts.environmentMeasured()
-                            && facts.measuredEnvironmentNames().containsAll(harness.declaredSignals()));
+            var readable = report(observation).readable();
+            Set<String> observed = readable ? facts.measuredEnvironmentNames() : Set.of();
+            return new DetectionEvaluation(Set.of(), observed,
+                    readable && facts.environmentMeasured() && observed.containsAll(harness.declaredSignals()));
         };
     }
 

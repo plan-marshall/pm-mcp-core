@@ -110,6 +110,7 @@
 |PM_RUNTIME-158 |The read or write set of job '%s' leaves out the refused path(s) %s
 |PM_RUNTIME-159 |The file-change observation could not run git, no observation was taken: %s
 |PM_RUNTIME-160 |The file-change observation is unavailable for '%s', no observation was taken: %s
+|PM_RUNTIME-161 |The file-change observation has no baseline for '%s'; the log is read and its file-change signals are off
 |===
 
 === ERROR Level (200-299)

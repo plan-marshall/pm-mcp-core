@@ -9,6 +9,7 @@
  */
 package de.planmarshall.runtime.worker;
 
+import de.cuioss.tools.logging.CuiLogger;
 import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -17,6 +18,7 @@ import de.planmarshall.core.queue.ActivityEntry;
 import de.planmarshall.core.queue.QueueTaskRecord;
 import de.planmarshall.runtime.job.JobEvidence.LogState;
 import de.planmarshall.runtime.job.JobLog;
+import de.planmarshall.runtime.log.RuntimeLogMessages;
 
 /**
  * Reads a running worker's output stream into its task's activity journal (Model Work § Output Read While the Worker
@@ -29,12 +31,21 @@ import de.planmarshall.runtime.job.JobLog;
  * whose lease ended without an end path gets, so every attempt carries its own lines and one end entry per end reason:
  * a retry of a finish that threw after its end was committed appends no second end of the same reason, and a retry that
  * names another end appends that one because the journal does not hold it.
+ * <p>
+ * A take of the file-change observation that keeps failing does not leave the log unread (PLAN-V2-270 D6): the pump
+ * reads the lines regardless, and a missing baseline switches off only the file-change signals, logged once per attempt
+ * through {@link RuntimeLogMessages}. The activity entries, the {@code model_differs} decision and the
+ * {@code repeating}, {@code no_progress} and {@code edit_churn} signals therefore keep being evaluated while git is
+ * unwell; only the runtime's own {@code file_changed} entries wait for a take, and a write made during the gap is folded
+ * into the next successful baseline rather than replayed as its own entry.
  *
  * @since 0.1
  */
 public final class WorkerActivityPump {
 
     private static final String QUEUE_TASK_ARGUMENT = "queueTaskId";
+
+    private static final CuiLogger LOGGER = new CuiLogger(WorkerActivityPump.class);
 
     private final ActivityEventMapper mapper;
     private final ActivityRecorder recorder;
@@ -48,6 +59,7 @@ public final class WorkerActivityPump {
     private int batchObserved;
     private long batchOffset = -1;
     private @Nullable Ended ended;
+    private boolean baselineWarned;
 
     /**
      * @param mapper   the harness's line mapper
@@ -100,8 +112,12 @@ public final class WorkerActivityPump {
         if (switching && !closeTracked(generationId, log).switched()) {
             return false;
         }
-        if (task == null || switching || (observer != null && !observer.hasBaseline())) {
+        if (task == null || switching) {
+            baselineWarned = false;
+            // The watch restarts when an attempt begins, never on a baseline retry.
             watch.restart();
+        }
+        if (task == null || switching || (observer != null && !observer.hasBaseline())) {
             if (observer != null) {
                 observer.beginAttempt();
             }
@@ -130,18 +146,20 @@ public final class WorkerActivityPump {
             // The previous attempt's tail cannot be read yet: switching now would append its lines to the next task.
             return 0;
         }
-        if (task == null || switching || (observer != null && !observer.hasBaseline())) {
+        if (task == null || switching) {
+            baselineWarned = false;
             // The closing attempt's served models stay readable until the next attempt begins, when the watch starts
-            // over from the launch model (ADR 023, amended 2026-12-04).
+            // over from the launch model (ADR 023, amended 2026-12-04). A baseline retry is no new attempt.
             watch.restart();
-            if (observer != null) {
-                observer.beginAttempt();
-            }
         }
         if (observer != null && !observer.hasBaseline()) {
-            // No take has succeeded yet, so no line can be compared: the log is left unread and the pass retries the
-            // baseline on its next step instead of folding the worker's writes into the first good take.
-            return 0;
+            observer.beginAttempt();
+        }
+        if (observer != null && !observer.hasBaseline() && !baselineWarned) {
+            // A persistently failing take no longer blinds the attempt's supervision: the lines are read below and only
+            // the file-change signals are off. Naming it once per attempt keeps a dead observation visible.
+            LOGGER.warn(RuntimeLogMessages.WARN.OBSERVATION_WITHOUT_BASELINE, queueTaskId);
+            baselineWarned = true;
         }
         var read = log.readLines(offset);
         var appended = read instanceof JobLog.Lines lines ? appendLines(queueTaskId, generationId, attempt, lines, false)
@@ -172,7 +190,8 @@ public final class WorkerActivityPump {
      * heal ({@code UNREADABLE}) answers no switch, because the lines it would leave behind are the next task's if the
      * pump moved on; a log that does not exist and one that shrank close the attempt with the lines they offered.
      * <p>
-     * An end a finish of the same task committed before it threw is the attempt's end: the close reads the tail as
+     * An end a finish of the same task committed before it threw is the attempt's end, of any end reason: the close
+     * reads the tail as
      * always, so the offset leaves no line for the next task, but it answers that end and appends no second one.
      *
      * @param generationId the worker's generation
@@ -206,6 +225,7 @@ public final class WorkerActivityPump {
             observer.forget();
         }
         ended = null;
+        baselineWarned = false;
         return new Closed(true, written);
     }
 
@@ -241,6 +261,7 @@ public final class WorkerActivityPump {
             observer.forget();
         }
         ended = null;
+        baselineWarned = false;
         return written;
     }
 
@@ -335,7 +356,9 @@ public final class WorkerActivityPump {
      */
     private int observe(String queueTaskId, String generationId) {
         var fileChanges = this.observer;
-        if (fileChanges == null) {
+        if (fileChanges == null || !fileChanges.hasBaseline()) {
+            // Without a baseline the take cannot name what changed, so the file-change signals stay off; every other
+            // signal of the entry is evaluated as usual.
             return 0;
         }
         var observed = 0;
