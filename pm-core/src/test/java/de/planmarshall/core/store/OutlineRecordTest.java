@@ -303,13 +303,19 @@ class OutlineRecordTest {
         var summary = valid().summary();
         var deliverables = List.of(deliverable(1, text(), List.of(), criterion(), text()));
 
+        var nullSummary = assertThrows(NullPointerException.class,
+                () -> new OutlineRecord(null, null, deliverables),
+                "a null summary should be refused");
+        var nullDeliverables = assertThrows(NullPointerException.class,
+                () -> new OutlineRecord(summary, null, null),
+                "a null deliverable list should be refused");
+
         assertAll(
-                () -> assertThrows(NullPointerException.class,
-                        () -> new OutlineRecord(null, null, deliverables),
-                        "a null summary should be refused"),
-                () -> assertThrows(NullPointerException.class,
-                        () -> new OutlineRecord(summary, null, null),
-                        "a null deliverable list should be refused"));
+                // the guard's own text is the contract: it names the member the guard refuses
+                () -> assertEquals("summary", nullSummary.getMessage(),
+                        "the refusal should name the null summary"),
+                () -> assertEquals("deliverables", nullDeliverables.getMessage(),
+                        "the refusal should name the null deliverable list"));
     }
 
     private static OutlineRecord outlineSatisfying(String entry) {

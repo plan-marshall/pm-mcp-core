@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -108,6 +109,47 @@ class OutlineSchemaParityTest {
                         "the required deliverable members match both ways"));
     }
 
+    @Test
+    @DisplayName("the required members of a revision are the file's, in both directions")
+    void revisionRequiredMembers() {
+        var declaration = SchemaParity.object(SchemaParity.object(
+                SchemaParity.load(STORE).get("$defs")).get("revision"));
+
+        assertAll(
+                () -> assertFalse(SchemaParity.required(declaration).isEmpty(),
+                        "the revision declares its required members"),
+                () -> assertEquals(Set.copyOf(SchemaParity.required(declaration)), revisionRequiredByCodec(),
+                        "the required revision members match both ways"));
+    }
+
+    @Test
+    @DisplayName("the required members of an affected file are the file's, in both directions")
+    void affectedFileRequiredMembers() {
+        var deliverable = SchemaParity.object(SchemaParity.member(SchemaParity.load(RECORD), "deliverables")
+                .get("items"));
+        var declaration = SchemaParity.object(SchemaParity.member(deliverable, "affected_files").get("items"));
+
+        assertAll(
+                () -> assertFalse(SchemaParity.required(declaration).isEmpty(),
+                        "the affected file declares its required members"),
+                () -> assertEquals(Set.copyOf(SchemaParity.required(declaration)), affectedFileRequiredByCodec(),
+                        "the required affected-file members match both ways"));
+    }
+
+    @Test
+    @DisplayName("the required members of a verification are the file's, in both directions")
+    void verificationRequiredMembers() {
+        var deliverable = SchemaParity.object(SchemaParity.member(SchemaParity.load(RECORD), "deliverables")
+                .get("items"));
+        var declaration = SchemaParity.object(SchemaParity.member(deliverable, "verification").get("items"));
+
+        assertAll(
+                () -> assertFalse(SchemaParity.required(declaration).isEmpty(),
+                        "the verification declares its required members"),
+                () -> assertEquals(Set.copyOf(SchemaParity.required(declaration)), verificationRequiredByCodec(),
+                        "the required verification members match both ways"));
+    }
+
     /**
      * The codec's read-side required list is defined by refusal: a member whose absence the reader refuses is required.
      * Removing each member of the record in turn and reading the store again therefore yields the record's required
@@ -115,8 +157,7 @@ class OutlineSchemaParityTest {
      *
      * @return the record members whose absence {@link OutlineCodec#read} refuses
      */
-    private static Set<String> recordRequiredByCodec() {
-        var document = recordDocument();
+    private static Set<String> recordRequiredByCodec() {        var document = recordDocument();
         var required = new TreeSet<String>();
         for (var member : SchemaParity.members(document)) {
             var without = asMap(document);
@@ -156,12 +197,93 @@ class OutlineSchemaParityTest {
         var current = asMap(store.get("current"));
         current.put("record", recordDocument);
         store.put("current", current);
+        return refusedStore(store);
+    }
+
+    /**
+     * @param store a whole store document as a map
+     * @return whether the reader refuses it
+     */
+    private static boolean refusedStore(Map<String, Object> store) {
         try {
             OutlineCodec.read(FILE, SchemaParity.text(store).getBytes(UTF_8));
             return false;
         } catch (StoreRefusal _) {
             return true;
         }
+    }
+
+    /**
+     * @return the members of the written revision whose absence {@link OutlineCodec#read} refuses
+     */
+    private static Set<String> revisionRequiredByCodec() {
+        var store = asMap(SchemaParity.document(written()));
+        var revision = asMap(store.get("current"));
+        var required = new TreeSet<String>();
+        for (var member : revision.keySet()) {
+            var without = new LinkedHashMap<>(revision);
+            without.remove(member);
+            var copy = new LinkedHashMap<>(store);
+            copy.put("current", without);
+            if (refusedStore(copy)) {
+                required.add(member);
+            }
+        }
+        return required;
+    }
+
+    /**
+     * @return the members of the first written affected file whose absence {@link OutlineCodec#read} refuses
+     */
+    private static Set<String> affectedFileRequiredByCodec() {
+        var record = asMap(recordDocument());
+        var deliverable = asMap(SchemaParity.array(record.get("deliverables")).getFirst());
+        var affectedFile = asMap(SchemaParity.array(deliverable.get("affected_files")).getFirst());
+        var required = new TreeSet<String>();
+        for (var member : affectedFile.keySet()) {
+            var without = new LinkedHashMap<>(affectedFile);
+            without.remove(member);
+            var changed = new LinkedHashMap<>(deliverable);
+            changed.put("affected_files", List.of(without));
+            if (refused(withRecordDeliverable(record, changed))) {
+                required.add(member);
+            }
+        }
+        return required;
+    }
+
+    /**
+     * @return the members of the first written verification whose absence {@link OutlineCodec#read} refuses
+     */
+    private static Set<String> verificationRequiredByCodec() {
+        var record = asMap(recordDocument());
+        var deliverable = asMap(SchemaParity.array(record.get("deliverables")).getFirst());
+        var verification = asMap(SchemaParity.array(deliverable.get("verification")).getFirst());
+        var required = new TreeSet<String>();
+        for (var member : verification.keySet()) {
+            var without = new LinkedHashMap<>(verification);
+            without.remove(member);
+            var changed = new LinkedHashMap<>(deliverable);
+            changed.put("verification", List.of(without));
+            if (refused(withRecordDeliverable(record, changed))) {
+                required.add(member);
+            }
+        }
+        return required;
+    }
+
+    /**
+     * @param record      the record document as a map
+     * @param deliverable the first deliverable, changed
+     * @return the record document with that deliverable in place of the first
+     */
+    private static Map<String, Object> withRecordDeliverable(Map<String, Object> record,
+            Map<String, Object> deliverable) {
+        var copy = new LinkedHashMap<>(record);
+        var deliverables = new ArrayList<Object>(SchemaParity.array(record.get("deliverables")));
+        deliverables.set(0, deliverable);
+        copy.put("deliverables", deliverables);
+        return copy;
     }
 
     private static Map<String, Object> asMap(Object value) {

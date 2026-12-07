@@ -259,6 +259,17 @@ class RemovedSchemaMembersTest {
                     () -> assertTrue(required.contains("done_when"),
                             "the completion criterion should stay required"));
         }
+
+        @Test
+        @DisplayName("the status description names the merged-with-another-head observation in its abandoned clause")
+        void abandonedClauseNamesTheMergedWithAnotherHeadObservation() {
+            var row = schema(STORE + "queue-row.schema.json");
+            var description = String.valueOf(object(properties(row).get("status")).get("description"));
+            var abandoned = description.substring(description.indexOf("abandoned ("));
+
+            assertTrue(abandoned.contains("merged with another head"),
+                    "the abandoned clause should name a merged-with-another-head pull request");
+        }
     }
 
     @Nested
