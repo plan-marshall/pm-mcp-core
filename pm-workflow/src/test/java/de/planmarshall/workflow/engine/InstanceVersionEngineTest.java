@@ -38,7 +38,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
@@ -56,7 +56,6 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.service.ProgressAwakeClock;
 import de.planmarshall.core.store.JournalScope;
@@ -95,12 +94,11 @@ class InstanceVersionEngineTest {
 
     private static final String EXECUTE = "phase-5-execute";
 
-    private static final String PROJECT = "project-"
-            + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
-
     private static final String SHA = "0".repeat(64);
 
     private static final Instant T0 = Instant.parse("2026-11-18T10:00:00Z");
+
+    private final String PROJECT = "project-" + CoreGenerators.lowerCaseWords(3, 12).next();
 
     @TempDir
     Path base;
