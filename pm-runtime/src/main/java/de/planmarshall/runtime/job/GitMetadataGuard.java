@@ -22,6 +22,7 @@ import java.nio.file.Path;
 import java.util.Collections;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.SortedSet;
@@ -299,43 +300,43 @@ public final class GitMetadataGuard {
     private static void takeDerived(Path root, Map<String, String> current, String name,
             Map<String, String> advanced) {
         var derived = derivedWorktreePart(root, name);
-        if (derived != null && derived.equals(current.get(name))) {
-            advanced.put(name, derived);
+        if (derived.isPresent() && derived.get().equals(current.get(name))) {
+            advanced.put(name, derived.get());
         }
     }
 
     /**
      * @return the digest of the part when the job's own {@code git worktree} operation derives it, from the same read the
-     *         derivation is checked on; {@code null} for a {@code config.worktree}, a link file that names no record back,
-     *         a {@code gitdir} that names no link back, and a {@code commondir} that is not the git directory
+     *         derivation is checked on; empty for a {@code config.worktree}, a link file that names no record back, a
+     *         {@code gitdir} that names no link back, and a {@code commondir} that is not the git directory
      */
-    private static @Nullable String derivedWorktreePart(Path root, String name) {
+    private static Optional<String> derivedWorktreePart(Path root, String name) {
         var file = root.resolve(name);
         var bytes = readBounded(file);
-        if (bytes == null) {
-            return null;
+        if (bytes.isEmpty()) {
+            return Optional.empty();
         }
         var derived = switch (kind(name)) {
-            case LINK -> namesRecordBack(root, file, bytes);
-            case GITDIR -> namesLinkBack(file, bytes);
-            case COMMONDIR -> namesGitDirectory(root, file, bytes);
+            case LINK -> namesRecordBack(root, file, bytes.get());
+            case GITDIR -> namesLinkBack(file, bytes.get());
+            case COMMONDIR -> namesGitDirectory(root, file, bytes.get());
             case OTHER -> false;
         };
-        return derived ? GitMetadataDigest.digestOf(bytes) : null;
+        return derived ? Optional.of(GitMetadataDigest.digestOf(bytes.get())) : Optional.empty();
     }
 
-    /** @return the bytes of a worker-writable part, or {@code null} when it is absent, over its bound or unreadable */
-    private static byte @Nullable [] readBounded(Path file) {
+    /** @return the bytes of a worker-writable part; empty when it is absent, over its bound or unreadable */
+    private static Optional<byte[]> readBounded(Path file) {
         try {
             if (!Files.isRegularFile(file)) {
-                return null;
+                return Optional.empty();
             }
             try (var input = Files.newInputStream(file)) {
                 var bytes = input.readNBytes((int) GitMetadataDigest.MAX_INPUT_BYTES + 1);
-                return bytes.length > GitMetadataDigest.MAX_INPUT_BYTES ? null : bytes;
+                return bytes.length > GitMetadataDigest.MAX_INPUT_BYTES ? Optional.empty() : Optional.of(bytes);
             }
         } catch (IOException _) {
-            return null;
+            return Optional.empty();
         }
     }
 
@@ -368,12 +369,12 @@ public final class GitMetadataGuard {
     /** @return whether the link file names a record under the worktree registry, and that record names the link back */
     private static boolean namesRecordBack(Path root, Path link, byte[] bytes) {
         var target = pointer(new String(bytes, StandardCharsets.UTF_8), GITDIR_PREFIX);
-        if (target == null) {
+        if (target.isEmpty()) {
             return false;
         }
         Path administration;
         try {
-            administration = link.getParent().resolve(target).toAbsolutePath().normalize();
+            administration = link.getParent().resolve(target.get()).toAbsolutePath().normalize();
         } catch (InvalidPathException _) {
             return false;
         }
@@ -387,11 +388,11 @@ public final class GitMetadataGuard {
     /** @return whether the record's {@code gitdir} names the link file */
     private static boolean recordNames(Path gitdir, Path link) {
         var content = content(gitdir);
-        if (content == null) {
+        if (content.isEmpty()) {
             return false;
         }
         try {
-            return gitdir.getParent().resolve(content).toAbsolutePath().normalize()
+            return gitdir.getParent().resolve(content.get()).toAbsolutePath().normalize()
                     .equals(link.toAbsolutePath().normalize());
         } catch (InvalidPathException _) {
             return false;
@@ -402,11 +403,11 @@ public final class GitMetadataGuard {
     private static boolean namesLinkBack(Path gitdir, byte[] bytes) {
         var administration = gitdir.getParent();
         var target = pointer(new String(bytes, StandardCharsets.UTF_8), "");
-        if (target == null) {
+        if (target.isEmpty()) {
             return false;
         }
         try {
-            return namesBack(administration.resolve(target), administration);
+            return namesBack(administration.resolve(target.get()), administration);
         } catch (InvalidPathException _) {
             return false;
         }
@@ -434,31 +435,30 @@ public final class GitMetadataGuard {
     /** @return whether the link file names the administration directory back */
     private static boolean namesBack(Path link, Path administration) {
         var content = content(link);
-        if (content == null || !content.startsWith(GITDIR_PREFIX)) {
+        if (content.isEmpty() || !content.get().startsWith(GITDIR_PREFIX)) {
             return false;
         }
         try {
-            return link.getParent().resolve(content.substring(GITDIR_PREFIX.length()).strip())
+            return link.getParent().resolve(content.get().substring(GITDIR_PREFIX.length()).strip())
                     .toAbsolutePath().normalize().equals(administration);
         } catch (InvalidPathException _) {
             return false;
         }
     }
 
-    /** @return the stripped content of a worker-writable pointer file, or {@code null} when it is over its bound */
-    private static @Nullable String content(Path file) {
-        var bytes = readBounded(file);
-        return bytes == null ? null : new String(bytes, StandardCharsets.UTF_8).strip();
+    /** @return the stripped content of a worker-writable pointer file; empty when it is over its bound or unreadable */
+    private static Optional<String> content(Path file) {
+        return readBounded(file).map(bytes -> new String(bytes, StandardCharsets.UTF_8).strip());
     }
 
-    /** @return the value after the prefix, or {@code null} when the text lacks it or names nothing */
-    private static @Nullable String pointer(String content, String prefix) {
+    /** @return the value after the prefix; empty when the text lacks it or names nothing */
+    private static Optional<String> pointer(String content, String prefix) {
         var stripped = content.strip();
         if (!stripped.startsWith(prefix)) {
-            return null;
+            return Optional.empty();
         }
         var value = stripped.substring(prefix.length()).strip();
-        return value.isEmpty() ? null : value;
+        return value.isEmpty() ? Optional.empty() : Optional.of(value);
     }
 
     /**

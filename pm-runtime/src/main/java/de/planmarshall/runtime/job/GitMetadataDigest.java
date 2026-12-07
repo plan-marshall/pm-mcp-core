@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.SortedSet;
@@ -371,12 +372,12 @@ public final class GitMetadataDigest {
         var unreadable = false;
         for (var file : configurationFiles(root)) {
             var bytes = read(file);
-            if (bytes == null) {
+            if (bytes.isEmpty()) {
                 continue;
             }
             var part = name(root, file);
-            parts.put(part, sha256(bytes));
-            var listed = GitConfigurationListing.of(bytes);
+            parts.put(part, sha256(bytes.get()));
+            var listed = GitConfigurationListing.of(bytes.get());
             if (listed.isEmpty() || listed.get().size() > MAX_ENTRIES) {
                 unreadable = true;
                 continue;
@@ -429,8 +430,8 @@ public final class GitMetadataDigest {
                 continue;
             }
             var bytes = read(target);
-            if (bytes != null) {
-                remotes.addAll(entryRemotes(entries(bytes)));
+            if (bytes.isPresent()) {
+                remotes.addAll(entryRemotes(entries(bytes.get())));
             }
             pending.add(target);
         }
@@ -455,7 +456,7 @@ public final class GitMetadataDigest {
      * @param projectRoot the canonical enrolled project root
      * @return the entry names with the digest of their text, sorted; empty for a project without git
      */
-    public static SortedMap<String, String> configurationEntries(Path projectRoot) {
+    static SortedMap<String, String> configurationEntries(Path projectRoot) {
         return configuration(projectRoot).entries();
     }
 
@@ -486,18 +487,18 @@ public final class GitMetadataDigest {
         return files;
     }
 
-    /** @return the bytes of a configuration file, or {@code null} when it is absent, unreadable or over its bound */
-    private static byte @Nullable [] read(Path file) {
+    /** @return the bytes of a configuration file; empty when it is absent, unreadable or over its bound */
+    private static Optional<byte[]> read(Path file) {
         try {
             if (!Files.isRegularFile(file)) {
-                return null;
+                return Optional.empty();
             }
             try (var input = Files.newInputStream(file)) {
                 var bytes = input.readNBytes((int) MAX_INPUT_BYTES + 1);
-                return bytes.length > MAX_INPUT_BYTES ? null : bytes;
+                return bytes.length > MAX_INPUT_BYTES ? Optional.empty() : Optional.of(bytes);
             }
         } catch (IOException _) {
-            return null;
+            return Optional.empty();
         }
     }
 
@@ -551,7 +552,7 @@ public final class GitMetadataDigest {
                 continue;
             }
             if (stripped.startsWith("[")) {
-                section = sectionHeader(stripped, entries);
+                section = sectionHeader(stripped, entries).orElse(null);
             } else {
                 keyLine(stripped, section, entries);
             }
@@ -559,12 +560,12 @@ public final class GitMetadataDigest {
         return entries;
     }
 
-    /** @return the section the header leaves open, or {@code null} for a line the reader cannot place */
-    private static @Nullable String sectionHeader(String line, List<Entry> entries) {
+    /** @return the section the header leaves open; empty for a line the reader cannot place */
+    private static Optional<String> sectionHeader(String line, List<Entry> entries) {
         var header = HEADER.matcher(line);
         if (!header.matches()) {
             entries.add(rawEntry(line));
-            return null;
+            return Optional.empty();
         }
         var section = canonicalSection(header.group(1));
         entries.add(new Entry(section, section, null, null,
@@ -573,7 +574,7 @@ public final class GitMetadataDigest {
         if (!remainder.isEmpty() && !remainder.startsWith("#") && !remainder.startsWith(";")) {
             entries.add(rawEntry(remainder));
         }
-        return section;
+        return Optional.of(section);
     }
 
     /** Appends the entry a key line sets, or a raw entry when the reader cannot place it */
@@ -620,6 +621,7 @@ public final class GitMetadataDigest {
     }
 
     /** One entry of a configuration file: its name, its section, its key and value when it sets one, and its digest. */
+    @Builder
     private record Entry(String name, String section, @Nullable String key, @Nullable String value, String digest) {
     }
 
@@ -674,10 +676,10 @@ public final class GitMetadataDigest {
     /** @return the paths a git config file includes, resolved against its directory */
     private static IncludeScan includePaths(Path file) {
         var bytes = read(file);
-        if (bytes == null) {
+        if (bytes.isEmpty()) {
             return new IncludeScan(List.of(), true);
         }
-        var lines = logicalLines(new String(bytes, StandardCharsets.UTF_8).lines().toList());
+        var lines = logicalLines(new String(bytes.get(), StandardCharsets.UTF_8).lines().toList());
         var includes = new ArrayList<Path>();
         var inIncludeSection = false;
         for (var line : lines) {

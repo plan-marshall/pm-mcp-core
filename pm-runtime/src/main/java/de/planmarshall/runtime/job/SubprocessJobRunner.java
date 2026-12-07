@@ -778,18 +778,18 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         }
         var normalized = root.toAbsolutePath().normalize();
         var subcommand = subcommand(argv);
-        if (subcommand == null) {
+        if (subcommand.isEmpty()) {
             return names;
         }
-        if ("prune".equals(subcommand)) {
+        if ("prune".equals(subcommand.get())) {
             names.addAll(GitMetadataDigest.worktreePartNames(normalized));
             return names;
         }
-        var targets = worktreeTargets(subcommand, argv);
-        if (targets == null) {
+        var targets = worktreeTargets(subcommand.get(), argv);
+        if (targets.isEmpty()) {
             return names;
         }
-        for (var target : targets) {
+        for (var target : targets.get()) {
             var absolute = target.isAbsolute() ? target : normalized.resolve(target);
             var link = absolute.normalize().resolve(GitMetadataPaths.GIT);
             var name = partName(normalized, link);
@@ -799,70 +799,70 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         return names;
     }
 
-    /** @return the git {@code worktree} subcommand, or {@code null} when the vector names none */
-    private static @Nullable String subcommand(List<String> argv) {
+    /** @return the git {@code worktree} subcommand; empty when the vector names none */
+    private static Optional<String> subcommand(List<String> argv) {
         var index = operationIndex(argv);
-        return index < 0 || index + 1 >= argv.size() ? null : argv.get(index + 1);
+        return index < 0 || index + 1 >= argv.size() ? Optional.empty() : Optional.of(argv.get(index + 1));
     }
 
     /**
      * @param subcommand the {@code git worktree} subcommand
      * @param argv       a git argument vector
      * @return the worktree paths the subcommand names, after its options; empty for a form that names no path, and
-     *         {@code null} for a form this parser cannot place, which advances nothing
+     *         {@link Optional#empty()} for a form this parser cannot place, which advances nothing
      */
-    private static @Nullable List<Path> worktreeTargets(String subcommand, List<String> argv) {
+    private static Optional<List<Path>> worktreeTargets(String subcommand, List<String> argv) {
         var index = operationIndex(argv);
         if (index < 0) {
-            return List.of();
+            return Optional.of(List.of());
         }
         var positionals = positionals(argv.subList(index + 2, argv.size()));
-        if (positionals == null) {
-            return null;
+        if (positionals.isEmpty()) {
+            return Optional.empty();
         }
+        var values = positionals.get();
         var targets = new ArrayList<Path>();
         try {
             switch (subcommand) {
                 case "add", "remove", "lock", "unlock" -> {
-                    if (positionals.isEmpty()) {
-                        return List.of();
+                    if (values.isEmpty()) {
+                        return Optional.of(List.of());
                     }
-                    targets.add(Path.of(positionals.getFirst()));
+                    targets.add(Path.of(values.getFirst()));
                 }
                 case "move" -> {
-                    if (positionals.size() < 2) {
-                        return List.of();
+                    if (values.size() < 2) {
+                        return Optional.of(List.of());
                     }
-                    targets.add(Path.of(positionals.get(0)));
-                    targets.add(Path.of(positionals.get(1)));
+                    targets.add(Path.of(values.get(0)));
+                    targets.add(Path.of(values.get(1)));
                 }
                 case "repair" -> {
-                    for (var positional : positionals) {
+                    for (var positional : values) {
                         targets.add(Path.of(positional));
                     }
                 }
                 default -> {
-                    return List.of();
+                    return Optional.of(List.of());
                 }
             }
         } catch (InvalidPathException _) {
-            return null;
+            return Optional.empty();
         }
-        return targets;
+        return Optional.of(targets);
     }
 
     /**
-     * @return the positional arguments after a subcommand's options, or {@code null} when an option that takes a value
-     *         has none
+     * @return the positional arguments after a subcommand's options; empty when an option that takes a value has none
      */
-    private static @Nullable List<String> positionals(List<String> arguments) {
+    private static Optional<List<String>> positionals(List<String> arguments) {
         var positionals = new ArrayList<String>();
         var index = 0;
         while (index < arguments.size()) {
             var argument = arguments.get(index);
             if ("--".equals(argument)) {
                 positionals.addAll(arguments.subList(index + 1, arguments.size()));
-                return positionals;
+                return Optional.of(positionals);
             }
             if (!argument.startsWith("-")) {
                 positionals.add(argument);
@@ -871,17 +871,17 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             }
             if (takesValue(argument)) {
                 if (index + 1 >= arguments.size()) {
-                    return null;
+                    return Optional.empty();
                 }
                 index += 2;
             } else if (knownFlag(argument) || inlineValue(argument)) {
                 index++;
             } else {
                 // an option this parser does not know may take a value, which would shift the positionals
-                return null;
+                return Optional.empty();
             }
         }
-        return positionals;
+        return Optional.of(positionals);
     }
 
     /** @return whether the option consumes the next argument as its value */
@@ -1068,6 +1068,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
      * The git-metadata state of a job: the project's store, the advance its operation allows, the worktree's parts and
      * the configuration entries as they were before the job started.
      */
+    @Builder
     record GitBaseline(@Nullable GitMetadataBaselineStore store, GitMetadataGuard.Advance advance,
     SortedSet<String> worktreeParts, GitMetadataDigest.Configuration configurationSnapshot) {
     }
