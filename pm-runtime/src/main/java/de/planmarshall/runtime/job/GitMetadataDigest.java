@@ -355,7 +355,7 @@ public final class GitMetadataDigest {
      * @since 0.1
      */
     public record Configuration(SortedMap<String, String> parts, SortedMap<String, String> entries,
-            SortedSet<String> advanceable) {
+    SortedSet<String> advanceable) {
     }
 
     /**
