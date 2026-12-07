@@ -575,8 +575,12 @@ explicit cancel that arrives before the settled record is read answers `CANCELLE
 the worker's report. The fate is never rewritten to a second outcome: a worker that exits within the settle grace after
 the `SIGTERM` is credited in the fact `sigtermExitedInHeldWait`, not as `SUCCEEDED`. It has no production caller in this
 repository: the assembly composes the launch and wires it, so a worker task on the probe adapter starts nothing and its
-stages fail on the missing measure. The stage tasks of `isolation`, `egress`, `paths`, `classes`, `limits`, `faults`
-and `resumability` and the decoy placement remain owed: the repository builds none of them yet.
+stages fail on the missing measure. The decoy placement of the `isolation` and `classes` stages is
+`DecoyPlacement` (link:../adr/runtime-worker/034-the-decoy-placement-writes-only-new-canary-files.adoc[ADR
+runtime-worker/034]): it writes only new canary-named files below the harness's user-level locations, refuses to
+overwrite an existing file and removes everything it created when it closes. The stage tasks of `isolation`, `egress`,
+`paths`, `classes`, `limits`, `faults` and `resumability` and the decoy report they read remain owed: the repository
+builds none of them yet.
 
 == Ports and the Assembly Adapter
 
