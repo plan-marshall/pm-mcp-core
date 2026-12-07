@@ -83,8 +83,8 @@ class GitMetadataBaselineStoreTest {
     @DisplayName("Should round-trip the parts of a readable baseline")
     void shouldRoundTripTheParts() {
         var parts = new TreeMap<String, String>();
-        parts.put(name(), name());
-        parts.put(".git/config", name());
+        parts.put(name(), digest());
+        parts.put(".git/config", digest());
 
         var read = GitMetadataBaselineCodec.read(file(), GitMetadataBaselineCodec.write(GitMetadataBaseline.of(parts)));
 
@@ -111,7 +111,8 @@ class GitMetadataBaselineStoreTest {
             "{\"format_version\": 2, \"withheld\": false, \"parts\": {}}",
             "{\"format_version\": 1, \"withheld\": true, \"parts\": {\"a\": \"b\"}}",
             "{\"format_version\": 1, \"withheld\": false, \"parts\": {\"\": \"b\"}}",
-            "{\"format_version\": 1, \"withheld\": false, \"parts\": {\"a\": \"\"}}"})
+            "{\"format_version\": 1, \"withheld\": false, \"parts\": {\"a\": \"\"}}",
+            "{\"format_version\": 1, \"withheld\": false, \"parts\": {\"a\": \"not-a-sha\"}}"})
     @DisplayName("a document of another shape is refused")
     void shouldRefuseAnotherShape(String document) {
         var bytes = document.getBytes(StandardCharsets.UTF_8);
@@ -126,7 +127,7 @@ class GitMetadataBaselineStoreTest {
     void shouldTellAbsentFromStored() throws Exception {
         var store = new GitMetadataBaselineStore(directory());
         var absent = store.read();
-        store.write(GitMetadataBaseline.of(new TreeMap<>(Map.of(".git/config", name()))));
+        store.write(GitMetadataBaseline.of(new TreeMap<>(Map.of(".git/config", "a".repeat(64)))));
         var stored = store.read();
         Files.writeString(store.file(), "{\"format_version\": 1, \"withheld\": false, \"parts\": {");
 
@@ -140,7 +141,7 @@ class GitMetadataBaselineStoreTest {
     @DisplayName("Should replace the file in one write and leave no temporary file")
     void shouldReplaceTheFile() {
         var store = new GitMetadataBaselineStore(directory());
-        var first = GitMetadataBaseline.of(new TreeMap<>(Map.of(".git/config", name())));
+        var first = GitMetadataBaseline.of(new TreeMap<>(Map.of(".git/config", "a".repeat(64))));
         var second = GitMetadataBaseline.withholding();
 
         store.write(first);
@@ -157,7 +158,7 @@ class GitMetadataBaselineStoreTest {
     void shouldReportAStoreItCannotWrite() throws Exception {
         var directory = Files.createDirectories(directory());
         var store = new GitMetadataBaselineStore(directory);
-        store.write(GitMetadataBaseline.of(new TreeMap<>(Map.of(".git/config", name()))));
+        store.write(GitMetadataBaseline.of(new TreeMap<>(Map.of(".git/config", digest()))));
         var before = Files.readString(store.file());
         Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("r-x------"));
         var withholding = GitMetadataBaseline.withholding();
@@ -199,5 +200,10 @@ class GitMetadataBaselineStoreTest {
 
     private static String name() {
         return Generators.letterStrings(4, 32).next().toLowerCase(Locale.ROOT);
+    }
+
+    /** @return a digest the schema's pattern admits: 64 lower-case hexadecimal characters */
+    private static String digest() {
+        return "a".repeat(64);
     }
 }

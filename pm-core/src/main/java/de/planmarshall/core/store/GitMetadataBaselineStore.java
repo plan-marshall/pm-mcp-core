@@ -12,6 +12,7 @@ package de.planmarshall.core.store;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.channels.FileChannel;
+import java.nio.channels.FileLock;
 import java.nio.channels.OverlappingFileLockException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -20,6 +21,7 @@ import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.FileAttribute;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.time.Duration;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -55,6 +57,12 @@ public final class GitMetadataBaselineStore {
     private static final String TEMPORARY_PREFIX = "baseline-";
     private static final String TEMPORARY_SUFFIX = ".tmp";
 
+    /** How long a read-modify-write waits for the advisory lock of another process before it fails. */
+    private static final Duration DEFAULT_LOCK_WAIT = Duration.ofSeconds(10);
+
+    /** How long one attempt of the bounded wait sleeps before it tries the lock again. */
+    private static final long LOCK_POLL_MILLIS = 50;
+
     private static final FileAttribute<Set<PosixFilePermission>> OWNER_ONLY_DIRECTORY =
             PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------"));
 
@@ -62,13 +70,24 @@ public final class GitMetadataBaselineStore {
             PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------"));
 
     private final Path directory;
+    private final Duration lockWait;
 
     /**
      * @param directory the git-metadata directory of a project's store
      * @throws NullPointerException if the directory is {@code null}
      */
     public GitMetadataBaselineStore(Path directory) {
+        this(directory, DEFAULT_LOCK_WAIT);
+    }
+
+    /**
+     * @param directory the git-metadata directory of a project's store
+     * @param lockWait  how long a read-modify-write waits for the advisory lock before it fails
+     * @throws NullPointerException if a parameter is {@code null}
+     */
+    GitMetadataBaselineStore(Path directory, Duration lockWait) {
         this.directory = Objects.requireNonNull(directory, "directory").toAbsolutePath().normalize();
+        this.lockWait = Objects.requireNonNull(lockWait, "lockWait");
     }
 
     /**
@@ -92,24 +111,57 @@ public final class GitMetadataBaselineStore {
 
     /**
      * Runs the action while holding the store's advisory lock, so two runtimes on one project's store serialise their
-     * read-modify-write. The lock is released when the action ends, by the runtime or by an exception.
+     * read-modify-write. The lock is released when the action ends, by the runtime or by an exception. A lock another
+     * process holds is waited for at most {@link #DEFAULT_LOCK_WAIT} and then fails, so a stalled foreign holder cannot
+     * block this runtime without bound.
      *
      * @param action the read-modify-write to run under the lock
-     * @throws UncheckedIOException if the lock file cannot be opened or locked
+     * @throws UncheckedIOException if the lock file cannot be opened, the lock is not taken inside the bound, or the
+     *                              lock is already held by this runtime
      */
     public void locked(Runnable action) {
         Objects.requireNonNull(action, "action");
         try {
             Files.createDirectories(directory, OWNER_ONLY_DIRECTORY);
             try (var channel = FileChannel.open(lockFile(), StandardOpenOption.CREATE, StandardOpenOption.WRITE)) {
-                channel.lock();
-                action.run();
+                var lock = awaitLock(channel);
+                if (lock == null) {
+                    throw new UncheckedIOException(
+                            "Git-metadata baseline is locked by another process: " + lockFile(),
+                            new IOException("the advisory lock was not taken within " + lockWait.toMillis() + "ms"));
+                }
+                try (lock) {
+                    action.run();
+                }
             }
         } catch (IOException e) {
             throw new UncheckedIOException("Git-metadata baseline cannot be locked: " + lockFile(), e);
         } catch (OverlappingFileLockException e) {
             throw new UncheckedIOException("Git-metadata baseline is locked in this runtime: " + lockFile(),
                     new IOException(e));
+        }
+    }
+
+    /**
+     * @param channel the channel of the lock file
+     * @return the lock, or {@code null} when another process held it for the whole bound
+     */
+    private @Nullable FileLock awaitLock(FileChannel channel) throws IOException {
+        var deadline = System.nanoTime() + lockWait.toNanos();
+        while (true) {
+            var lock = channel.tryLock();
+            if (lock != null) {
+                return lock;
+            }
+            if (System.nanoTime() >= deadline) {
+                return null;
+            }
+            try {
+                Thread.sleep(LOCK_POLL_MILLIS);
+            } catch (InterruptedException _) {
+                Thread.currentThread().interrupt();
+                return null;
+            }
         }
     }
 

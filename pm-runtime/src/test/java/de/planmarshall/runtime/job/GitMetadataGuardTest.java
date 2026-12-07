@@ -806,6 +806,39 @@ class GitMetadataGuardTest {
     }
 
     @Test
+    @DisplayName("Should log a storage fault by its record when the store cannot be read")
+    void shouldLogAStorageFaultOnARead() throws Exception {
+        var root = repository();
+        var store = store();
+        Files.createDirectories(store.file().getParent());
+        Files.writeString(store.file(), "{\"format_version\": 1, \"parts\": {");
+
+        new GitMetadataGuard().verify(root, store);
+
+        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                WARN.GIT_METADATA_STORAGE_FAULT.resolveIdentifierString());
+    }
+
+    @Test
+    @DisplayName("Should log a storage fault by its record when the baseline cannot be written")
+    void shouldLogAStorageFaultOnAWrite() throws Exception {
+        var root = repository();
+        var store = store();
+        var directory = Files.createDirectories(store.file().getParent());
+        Files.createFile(store.lockFile());
+        Files.setPosixFilePermissions(store.lockFile(), PosixFilePermissions.fromString("rw-------"));
+        Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("r-x------"));
+        try {
+            new GitMetadataGuard().record(root, store);
+        } finally {
+            Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("rwx------"));
+        }
+
+        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                WARN.GIT_METADATA_STORAGE_FAULT.resolveIdentifierString());
+    }
+
+    @Test
     @DisplayName("Should not advance when the snapshot is not the stored baseline")
     void shouldNotAdvanceWhenTheSnapshotIsNotTheBaseline() throws Exception {
         var root = repository();

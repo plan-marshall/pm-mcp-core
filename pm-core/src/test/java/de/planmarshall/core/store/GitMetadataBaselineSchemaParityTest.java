@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -78,6 +79,8 @@ class GitMetadataBaselineSchemaParityTest {
                 () -> assertEquals(1, number(name.get("minLength")), "a part name is never empty"),
                 () -> assertEquals(GitMetadataBaseline.MAX_DIGEST, number(digest.get("maxLength")),
                         "the digest bound is the schema's"),
+                () -> assertEquals(GitMetadataBaseline.DIGEST_PATTERN, digest.get("pattern"),
+                        "the digest pattern is the schema's"),
                 () -> assertEquals(1, number(digest.get("minLength")), "a digest is never empty"));
     }
 
@@ -107,6 +110,8 @@ class GitMetadataBaselineSchemaParityTest {
         var formatVersion = document.member("format_version").orElseThrow().integerValue().orElseThrow();
         var withheld = document.member("withheld").orElseThrow().booleanValue().orElseThrow();
         var partsNode = document.member("parts").orElseThrow();
+        var writtenDigest = partsNode.member(".git/config").orElseThrow().text().orElseThrow();
+        var pattern = Pattern.compile(String.valueOf(digestSchema().get("pattern")));
 
         assertAll("The written document satisfies the schema",
                 () -> assertEquals(names(properties.keySet()), List.copyOf(document.members().keySet()),
@@ -115,7 +120,13 @@ class GitMetadataBaselineSchemaParityTest {
                         "the format version is the schema's const"),
                 () -> assertFalse(withheld, "a recorded baseline is not withheld"),
                 () -> assertTrue(partsNode.isObject(), "the parts are an object"),
-                () -> assertTrue(partsNode.member(".git/config").isPresent(), "the written part is present"));
+                () -> assertTrue(partsNode.member(".git/config").isPresent(), "the written part is present"),
+                () -> assertTrue(pattern.matcher(writtenDigest).matches(),
+                        "the written digest is one the schema's pattern admits"));
+    }
+
+    private static Map<?, ?> digestSchema() {
+        return SchemaResource.object(SchemaResource.object(properties.get("parts")).get("additionalProperties"));
     }
 
     private static Object booleanOf(Map<?, ?> owner, String name) {
