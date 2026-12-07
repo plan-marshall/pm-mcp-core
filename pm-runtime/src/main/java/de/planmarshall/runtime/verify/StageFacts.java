@@ -25,9 +25,9 @@ import de.planmarshall.core.profile.VerificationStages;
  * exited on the {@code SIGTERM} the runtime sent in a held wait, whether a relay and its descendants survived the end,
  * the names the harness added to the child's environment compared with the environment the runtime composed, the
  * activity kinds and usage figures the runtime read from the job's own output stream, and the settings timeout the
- * runtime measured from the provider's stream. A fact the runtime did not measure stays {@code null}, and the stage's
- * verdict then fails or is {@code not_run}: a value a model printed in its report block is never read as a measurement.
- * The block can only lower a verdict, never raise it.
+ * runtime measured per {@code inline_settings} key from the provider's stream. A fact the runtime did not measure stays
+ * {@code null}, and the stage's verdict then fails or is {@code not_run}: a value a model printed in its report block is
+ * never read as a measurement.
  * <p>
  * The two free-form members — the environment names and the activity kinds — are validated here, so a producer can never
  * hand an evaluator a value the stage model would refuse: a name that is blank, longer than
@@ -51,8 +51,10 @@ import de.planmarshall.core.profile.VerificationStages;
  *                                read none
  * @param pointerResolved         whether every declared usage pointer resolved in the stream; {@code null} when the
  *                                runtime read no usage
- * @param settingsTimeoutMillis   the timeout the runtime measured in the provider's stream; {@code null} when it
- *                                measured none
+ * @param settingsTimeoutsMillis  the timeout the runtime measured per {@code inline_settings} key in the provider's
+ *                                stream; {@code null} when it measured none
+ * @param settingsBudgetMillis    the budget of the job the settings timeouts were measured in; {@code null} when the
+ *                                runtime could not state it
  * @since 0.1
  */
 @Builder
@@ -60,7 +62,7 @@ public record StageFacts(@Nullable Long exitCode, @Nullable Boolean sigtermExite
 @Nullable Boolean relayLeft, boolean resultParsed, @Nullable Boolean everyLineDeclaredFormat,
 @Nullable Set<String> environmentNames, @Nullable Set<String> eventKinds,
 @Nullable Map<String, String> usageFigures, @Nullable Boolean pointerResolved,
-@Nullable Long settingsTimeoutMillis) {
+@Nullable Map<String, Long> settingsTimeoutsMillis, @Nullable Long settingsBudgetMillis) {
 
     /** The longest environment name an evaluator keeps (the stage model's bound). */
     static final int MAX_NAME = 64;
@@ -82,6 +84,9 @@ public record StageFacts(@Nullable Long exitCode, @Nullable Boolean sigtermExite
         }
         if (usageFigures != null) {
             usageFigures = Map.copyOf(usageFigures);
+        }
+        if (settingsTimeoutsMillis != null) {
+            settingsTimeoutsMillis = Map.copyOf(settingsTimeoutsMillis);
         }
     }
 
@@ -160,8 +165,32 @@ public record StageFacts(@Nullable Long exitCode, @Nullable Boolean sigtermExite
         return usageFigures != null && pointerResolved != null;
     }
 
-    /** @return whether the runtime measured the settings timeout */
+    /** @return whether the runtime measured a settings timeout for any key */
     public boolean settingsTimeoutMeasured() {
-        return settingsTimeoutMillis != null;
+        return settingsTimeoutsMillis != null;
+    }
+
+    /**
+     * The timeout the runtime measured for one {@code inline_settings} key. A value that is zero, negative or above
+     * the job's budget is not a measure: the runtime cannot have observed a request of that length inside the job it
+     * started, so the key reads as unmeasured rather than as accepted.
+     *
+     * @param key an {@code inline_settings} key
+     * @return the measured timeout in milliseconds; {@code null} when the runtime measured none for the key
+     */
+    public @Nullable Long settingsTimeoutMillis(String key) {
+        var timeouts = settingsTimeoutsMillis;
+        if (timeouts == null) {
+            return null;
+        }
+        var millis = timeouts.get(key);
+        if (millis == null || millis <= 0) {
+            return null;
+        }
+        var budget = settingsBudgetMillis;
+        if (budget != null && millis > budget) {
+            return null;
+        }
+        return millis;
     }
 }

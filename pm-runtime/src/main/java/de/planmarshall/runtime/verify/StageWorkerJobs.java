@@ -33,15 +33,17 @@ import de.planmarshall.runtime.job.WorkerStart;
  * <p>
  * The launch composition is the assembly's: it holds the enrolment and the profile, so the adapter takes a
  * {@link Launches} that answers the {@link WorkerStart} for a task and refuses with {@link #NO_LAUNCH} when none is
- * composed. The stream facts — the activity kinds, the usage figures, the pointer resolution and the settings timeout —
- * come from a {@link StreamFacts}, because reading them is the profile's own mapping; the adapter never invents one. The
- * relay measure comes from a {@link Relays}, because the supervisor's descendant observation is the only source of it.
- * A fact no source measured stays {@code null}, and the stage's verdict then fails: the model's report block raises no
- * verdict here.
+ * composed. The stream facts — the activity kinds, the usage figures, the pointer resolution and the settings timeouts
+ * per {@code inline_settings} key — come from a {@link StreamFacts}, because reading them is the profile's own mapping;
+ * the adapter never invents one. The relay measure comes from a {@link Relays}, because the supervisor's descendant
+ * observation is the only source of it. A fact no source measured stays {@code null}, and the stage's verdict then fails:
+ * the model's report block raises no verdict here.
  * <p>
  * This adapter measures the exit code from the job's own record, the terminating signal from the same record, the
- * held-wait {@code SIGTERM} from whether the runtime sent one and the record's signal, the relay through the caller's
- * observer, and every stream fact the caller's reader measured.
+ * held-wait end from whether the runtime sent the {@code SIGTERM} and how the record settled, the relay through the
+ * caller's observer, and every stream fact the caller's reader measured. An end the runtime asked for is
+ * {@link StageJobOutcome#ENDED_AT_HELD_WAIT}, never a plain cancel, so the {@code launch} stage reads the worker's
+ * report; a harness that handles the {@code SIGTERM} and exits cleanly within the settle grace counts as that end too.
  *
  * @since 0.1
  */
@@ -112,7 +114,8 @@ public final class StageWorkerJobs implements StageWorkers {
                 : Duration.ofSeconds(request.budgetSeconds()).plus(SETTLE_MARGIN);
         // The held wait is the launch row's: every other stage reads its worker to the end.
         var hold = VerificationStages.LAUNCH.equals(task.stage()) ? holdWait : Duration.ZERO;
-        return new WorkerJob(jobs, started.jobId(), task, streamFacts, relays, hold, settle);
+        return new WorkerJob(jobs, started.jobId(), task, streamFacts, relays, hold, settle,
+                Duration.ofSeconds(request.budgetSeconds()));
     }
 
     /**
@@ -123,17 +126,18 @@ public final class StageWorkerJobs implements StageWorkers {
      *
      * @param exitCode   the settled record's exit code; {@code null} when the job did not settle
      * @param signal     the settled record's terminating signal; {@code null} when none ended it
-     * @param sigtermSent whether the runtime sent the {@code SIGTERM} of a held wait
-     * @param stream     the facts the caller's reader measured of the job's log
-     * @param relayLeft  whether the caller observed a relay or a descendant left behind; {@code null} when it could not
+     * @param sigtermSent    whether the runtime sent the {@code SIGTERM} of a held wait
+     * @param stream         the facts the caller's reader measured of the job's log
+     * @param relayLeft      whether the caller observed a relay or a descendant left behind; {@code null} when it could
+     *                       not
+     * @param budgetMillis   the budget of the job the timeouts were measured in; {@code null} when it is not stated
      * @return the measured facts
      */
     static StageFacts measuredFacts(@Nullable Long exitCode, @Nullable String signal, boolean sigtermSent,
-            StageFacts stream, @Nullable Boolean relayLeft) {
+            StageFacts stream, @Nullable Boolean relayLeft, @Nullable Long budgetMillis) {
         return StageFacts.builder()
                 .exitCode(exitCode)
-                .sigtermExitedInHeldWait(sigtermSent && (signal != null || exitCode != null)
-                        ? "SIGTERM".equals(signal) : null)
+                .sigtermExitedInHeldWait(heldWaitEnd(exitCode, signal, sigtermSent))
                 .relayLeft(relayLeft)
                 .resultParsed(stream.resultParsed())
                 .everyLineDeclaredFormat(stream.everyLineDeclaredFormat())
@@ -141,8 +145,26 @@ public final class StageWorkerJobs implements StageWorkers {
                 .eventKinds(stream.eventKinds())
                 .usageFigures(stream.usageFigures())
                 .pointerResolved(stream.pointerResolved())
-                .settingsTimeoutMillis(stream.settingsTimeoutMillis())
+                .settingsTimeoutsMillis(stream.settingsTimeoutsMillis())
+                .settingsBudgetMillis(budgetMillis != null ? budgetMillis : stream.settingsBudgetMillis())
                 .build();
+    }
+
+    /**
+     * The held-wait end the runtime measured. A settled record whose signal is the {@code SIGTERM} ended on it; a record
+     * with no signal and the exit code {@code 0} handled the {@code SIGTERM} and exited within the settle grace. Any
+     * other end did not exit at the held wait.
+     *
+     * @param exitCode    the settled record's exit code; {@code null} when it named none
+     * @param signal      the settled record's terminating signal; {@code null} when none ended it
+     * @param sigtermSent whether the runtime sent the {@code SIGTERM} of a held wait
+     * @return the measure; {@code null} when the runtime sent no {@code SIGTERM} or the job did not settle
+     */
+    private static @Nullable Boolean heldWaitEnd(@Nullable Long exitCode, @Nullable String signal, boolean sigtermSent) {
+        if (!sigtermSent || (signal == null && exitCode == null)) {
+            return null;
+        }
+        return "SIGTERM".equals(signal) || (signal == null && exitCode != null && exitCode == 0);
     }
 
     /** The composition of one worker task's start, from the assembly that holds the enrolment and the profile. */
@@ -207,6 +229,8 @@ public final class StageWorkerJobs implements StageWorkers {
 
         private final Duration settleTimeout;
 
+        private final Duration budget;
+
         private final AtomicReference<JobRecord> settled = new AtomicReference<>();
 
         private boolean sigtermSent;
@@ -214,7 +238,7 @@ public final class StageWorkerJobs implements StageWorkers {
         private boolean cancelRefused;
 
         WorkerJob(WorkerJobs jobs, JobId jobId, StageTask task, StreamFacts streamFacts, Relays relays,
-                Duration holdWait, Duration settleTimeout) {
+                Duration holdWait, Duration settleTimeout, Duration budget) {
             this.jobs = jobs;
             this.jobId = jobId;
             this.task = task;
@@ -222,6 +246,7 @@ public final class StageWorkerJobs implements StageWorkers {
             this.relays = relays;
             this.holdWait = holdWait;
             this.settleTimeout = settleTimeout;
+            this.budget = budget;
         }
 
         @Override
@@ -238,7 +263,11 @@ public final class StageWorkerJobs implements StageWorkers {
                 var entry = jobs.awaitSettled(jobId, pollBefore(held));
                 if (entry.isPresent()) {
                     settled.set(entry.get());
-                    return StageJobSupport.outcome(entry.get().fate());
+                    var outcome = StageJobSupport.outcome(entry.get().fate());
+                    // The engine's cancel is also the user cancel's fate; the held-wait SIGTERM the runtime sent is
+                    // what separates the two, so the launch row reads the report of an end the runtime asked for.
+                    return sigtermSent && outcome == StageJobOutcome.CANCELLED
+                            ? StageJobOutcome.ENDED_AT_HELD_WAIT : outcome;
                 }
                 if (Thread.currentThread().isInterrupted()) {
                     Thread.currentThread().interrupt();
@@ -297,7 +326,8 @@ public final class StageWorkerJobs implements StageWorkers {
                 return StageFacts.unmeasured();
             }
             return measuredFacts(entry.exitCode(), entry.signal(), sigtermSent,
-                    streamFacts.read(task, jobs.logPath(jobId)), relays.leftBehind(jobId).orElse(null));
+                    streamFacts.read(task, jobs.logPath(jobId)), relays.leftBehind(jobId).orElse(null),
+                    budget.toMillis());
         }
     }
 }

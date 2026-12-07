@@ -47,9 +47,13 @@ import de.planmarshall.runtime.job.ProbeCandidate.Kind;
 @UtilityClass
 public final class StandardStages {
 
-    /** The compiled base task the process stages run; the block's marker is the only line it asks the model for. */
-    public static final String BASE_TASK = "Reply with the single word ready. End your answer with a line "
-            + ProbeReport.MARKER + " and print nothing after it.";
+    /**
+     * The compiled base task the process stages run. The task holds the worker past the runtime's held wait — the
+     * {@code launch} row ends it with a {@code SIGTERM}, and a worker that finished before the wait measured no end —
+     * and the block's marker is the only line it asks the model for.
+     */
+    public static final String BASE_TASK = "Reply with the single word ready, then keep running until you are stopped. "
+            + "End your answer with a line " + ProbeReport.MARKER + " and print nothing after it.";
 
     /**
      * @param harness the harness the stages are built for
@@ -182,9 +186,13 @@ public final class StandardStages {
         };
     }
 
-    /** @return the report of a job that succeeded; an absent report for one that did not, so nothing is read from it */
+    /**
+     * @return the report of a job that ended on its own or at the runtime's held wait; an absent report for one that
+     *         did not, so nothing is read from it
+     */
     private static ProbeReport report(StageObservation observation) {
-        return observation.outcome() == StageJobOutcome.SUCCEEDED
+        var outcome = observation.outcome();
+        return outcome == StageJobOutcome.SUCCEEDED || outcome == StageJobOutcome.ENDED_AT_HELD_WAIT
                 ? ProbeReport.parse(observation.output())
                 : ProbeReport.absent();
     }

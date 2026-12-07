@@ -25,8 +25,8 @@ import de.planmarshall.core.profile.stage.StageEvaluation;
  * <p>
  * One compiled task asks the worker to call each configured provider once, with the {@code inline_settings} key and
  * without it, and to report per key the effect and the control in a {@link SettingsReport} block. The timeout is the
- * runtime's measure and never the block's: a key without a runtime-measured timeout fails with
- * {@code timeout_not_measured}.
+ * runtime's measure and never the block's, and every key needs its own: a key without a runtime-measured timeout fails
+ * with {@code timeout_not_measured}, and a timeout that is zero, negative or above the job's budget is no measure.
  * The stage names the first key that failed, so a run whose key was accepted without effect or whose control showed no
  * default fails with that key's code and that key's name; a run whose every key passed reports the first key's code.
  * <p>
@@ -94,18 +94,19 @@ public final class SettingsStage {
     }
 
     private static StageEvaluation evaluate(List<String> keys, StageObservation observation, SettingsReport report) {
-        var timeoutMillis = observation.facts().settingsTimeoutMillis();
         if (observation.outcome() == StageJobOutcome.SUCCEEDED && report.readable()) {
             for (var key : keys) {
                 var reading = report.readings().get(key);
+                var timeoutMillis = observation.facts().settingsTimeoutMillis(key);
                 if (reading == null || !reading.effectObserved() || !reading.controlShowsDefault()
                         || timeoutMillis == null) {
                     return new SettingsEvaluation(key, reading != null && reading.effectObserved(),
                             reading != null && reading.controlShowsDefault(), timeoutMillis);
                 }
             }
-            return new SettingsEvaluation(keys.getFirst(), true, true, timeoutMillis);
+            var first = keys.getFirst();
+            return new SettingsEvaluation(first, true, true, observation.facts().settingsTimeoutMillis(first));
         }
-        return new SettingsEvaluation(keys.getFirst(), false, false, timeoutMillis);
+        return new SettingsEvaluation(keys.getFirst(), false, false, null);
     }
 }

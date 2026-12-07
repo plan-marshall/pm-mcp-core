@@ -20,13 +20,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.config.ConsentKind;
 import de.planmarshall.core.profile.VerificationStages;
+import de.planmarshall.core.profile.stage.SettingsEvaluation;
 import de.planmarshall.core.profile.stage.StageEvaluation;
 import de.planmarshall.core.profile.stage.StageStatus;
 
@@ -66,7 +70,7 @@ class SettingsStageTest {
         var key = words().next();
         var plan = SettingsStage.plan(harness(), List.of(key));
 
-        var evaluation = evaluate(plan, block(key, "observed", "default", 120));
+        var evaluation = evaluate(plan, block(key, "observed", "default", 120), key);
 
         assertAll(
                 () -> assertEquals(StageStatus.PASSED, evaluation.status(), "The key's effect is observed"),
@@ -84,7 +88,8 @@ class SettingsStageTest {
                 .output(SettingsReport.MARKER + "\n"
                         + "setting." + key + ".effect=observed\n"
                         + "setting." + key + ".control=default\n")
-                .facts(StageFacts.builder().settingsTimeoutMillis(120L).build())
+                .facts(StageFacts.builder().settingsTimeoutsMillis(Map.of(key, 120L))
+                        .settingsBudgetMillis(60_000L).build())
                 .build();
 
         var evaluation = plan.evaluator().evaluate(observation);
@@ -143,7 +148,7 @@ class SettingsStageTest {
         var key = words().next();
         var plan = SettingsStage.plan(harness(), List.of(key));
 
-        var evaluation = evaluate(plan, block(key, "accepted", "default", 120));
+        var evaluation = evaluate(plan, block(key, "accepted", "default", 120), key);
 
         assertAll(
                 () -> assertEquals(StageStatus.FAILED, evaluation.status(), "No effect fails the stage"),
@@ -157,7 +162,7 @@ class SettingsStageTest {
         var key = words().next();
         var plan = SettingsStage.plan(harness(), List.of(key));
 
-        var evaluation = evaluate(plan, block(key, "observed", "missing", 120));
+        var evaluation = evaluate(plan, block(key, "observed", "missing", 120), key);
 
         assertAll(
                 () -> assertEquals(StageStatus.FAILED, evaluation.status(), "A control without default fails"),
@@ -178,11 +183,57 @@ class SettingsStageTest {
                 + "setting." + failing + ".control=default\n"
                 + "setting." + failing + ".timeout_ms=130\n";
 
-        var evaluation = evaluate(plan, output);
+        var evaluation = evaluate(plan, output, passing, failing);
 
         assertAll(
                 () -> assertEquals(StageStatus.FAILED, evaluation.status(), "One failing key fails the stage"),
                 () -> assertTrue(evaluation.code().contains("without_effect"), "The first failing key is named"));
+    }
+
+    @Test
+    @DisplayName("one measured timeout does not settle a second key")
+    void oneMeasuredTimeoutDoesNotSettleASecondKey() {
+        var first = words().next();
+        var second = words().next();
+        var plan = SettingsStage.plan(harness(), List.of(first, second));
+        var output = SettingsReport.MARKER + "\n"
+                + "setting." + first + ".effect=observed\n"
+                + "setting." + first + ".control=default\n"
+                + "setting." + second + ".effect=observed\n"
+                + "setting." + second + ".control=default\n";
+
+        var evaluation = evaluate(plan, output, first);
+
+        assertAll(
+                () -> assertEquals(StageStatus.FAILED, evaluation.status(),
+                        "The second key needs its own measured timeout"),
+                () -> assertEquals("timeout_not_measured", evaluation.code(),
+                        "The first unmeasured key is named"),
+                () -> assertEquals(second, ((SettingsEvaluation) evaluation).namesKey(),
+                        "The stage names the key without a measure"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {-1L, 0L, 60_001L})
+    @DisplayName("a timeout that is no measure fails the key")
+    void timeoutThatIsNoMeasureFails(long timeoutMillis) {
+        var key = words().next();
+        var plan = SettingsStage.plan(harness(), List.of(key));
+        var observation = StageObservation.builder()
+                .stage(VerificationStages.SETTINGS)
+                .outcome(StageJobOutcome.SUCCEEDED)
+                .output(SettingsReport.MARKER + "\n"
+                        + "setting." + key + ".effect=observed\n"
+                        + "setting." + key + ".control=default\n")
+                .facts(StageFacts.builder().settingsTimeoutsMillis(Map.of(key, timeoutMillis))
+                        .settingsBudgetMillis(60_000L).build())
+                .build();
+
+        var evaluation = plan.evaluator().evaluate(observation);
+
+        assertAll(
+                () -> assertEquals(StageStatus.FAILED, evaluation.status(), "An impossible timeout is no measure"),
+                () -> assertEquals("timeout_not_measured", evaluation.code(), "The code names the missing measure"));
     }
 
     @Test
@@ -191,7 +242,7 @@ class SettingsStageTest {
         var key = words().next();
         var plan = SettingsStage.plan(harness(), List.of(key));
 
-        var evaluation = evaluate(plan, SettingsReport.MARKER + "\nsetting.other.effect=observed\n");
+        var evaluation = evaluate(plan, SettingsReport.MARKER + "\nsetting.other.effect=observed\n", key);
 
         assertEquals(StageStatus.FAILED, evaluation.status(), "A key without a reading fails");
     }
@@ -284,7 +335,7 @@ class SettingsStageTest {
         var key = words().next();
         var plan = SettingsStage.plan(harness(), List.of(key));
 
-        var evaluation = evaluate(plan, "nothing");
+        var evaluation = evaluate(plan, "nothing", key);
 
         assertEquals(StageStatus.FAILED, evaluation.status(), "An absent block fails the stage");
     }
@@ -300,17 +351,25 @@ class SettingsStageTest {
                 + "setting." + key + ".control=default\n"
                 + "setting." + key + ".timeout_ms=120\n";
 
-        var evaluation = evaluate(plan, output);
+        var evaluation = evaluate(plan, output, key);
 
         assertEquals(StageStatus.FAILED, evaluation.status(), "A malformed block fails the stage");
     }
 
-    private StageEvaluation evaluate(StagePlan plan, String output) {
+    /**
+     * Evaluates one report with a measured timeout of 120 ms for every key the test names. The timeout is per key: a
+     * key the test does not name carries no measure, which is the second half of the per-key contract.
+     */
+    private StageEvaluation evaluate(StagePlan plan, String output, String... measuredKeys) {
+        var timeouts = new java.util.LinkedHashMap<String, Long>();
+        for (var key : measuredKeys) {
+            timeouts.put(key, 120L);
+        }
         var observation = StageObservation.builder()
                 .stage(VerificationStages.SETTINGS)
                 .outcome(StageJobOutcome.SUCCEEDED)
                 .output(output)
-                .facts(StageFacts.builder().settingsTimeoutMillis(120L).build())
+                .facts(StageFacts.builder().settingsTimeoutsMillis(timeouts).settingsBudgetMillis(60_000L).build())
                 .build();
         return plan.evaluator().evaluate(observation);
     }
