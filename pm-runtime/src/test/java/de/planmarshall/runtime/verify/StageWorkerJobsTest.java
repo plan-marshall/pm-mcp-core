@@ -217,6 +217,26 @@ class StageWorkerJobsTest {
     }
 
     @Test
+    @DisplayName("a refused held-wait cancel leaves the SIGTERM measure unset")
+    void aRefusedHeldWaitCancelLeavesTheMeasureUnset() {
+        var jobId = new JobId("b-0000000000000006");
+        WorkerJobs jobs = EasyMock.createMock(WorkerJobs.class);
+        EasyMock.expect(jobs.cancel(jobId, JobRunner.CancelCause.ENGINE_CANCEL)).andReturn(false);
+        EasyMock.expect(jobs.awaitSettled(jobId, StageWorkerJobs.POLL)).andReturn(Optional.of(settled()));
+        EasyMock.expect(jobs.logPath(jobId)).andReturn(workspace.resolve(words().next())).anyTimes();
+        EasyMock.replay(jobs);
+        var job = new StageWorkerJobs.WorkerJob(jobs, jobId, workerTask(), StageWorkerJobs.StreamFacts.unmeasured(),
+                StageWorkerJobs.Relays.unmeasured(), Duration.ofMillis(-1), Duration.ofSeconds(5));
+
+        job.await(StageCancellation.none());
+
+        assertAll(
+                () -> assertNull(job.facts().sigtermExitedInHeldWait(),
+                        "A refused cancel credits no SIGTERM to the held wait"),
+                () -> EasyMock.verify(jobs));
+    }
+
+    @Test
     @DisplayName("every settled fate maps to its stage outcome")
     void everyFateMapsToItsOutcome() {
         assertAll(
