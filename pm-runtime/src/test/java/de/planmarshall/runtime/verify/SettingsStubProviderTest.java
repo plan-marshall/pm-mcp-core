@@ -124,6 +124,7 @@ class SettingsStubProviderTest {
 
         assertAll(
                 () -> assertFalse(answered, "The slow stream did not settle within the read bound"),
+                () -> assertTrue(elapsedMillis >= readBound, "The read bound elapsed before the body"),
                 () -> assertEquals(StageStatus.FAILED, withoutMeasure.status(),
                         "An unenforced read bound leaves the stage without a timeout"),
                 () -> assertEquals("timeout_not_measured", withoutMeasure.code(),

@@ -68,8 +68,10 @@ caller here is a finding of the plan, and the wiring in `plan-marshall-mcp` is o
 The facts exist and are filled from the runtime's sources; `SettingsEvaluation` reads the measured timeout through
 `StreamFacts.settingsTimeoutMillis()`, and no verdict reads `met` from the model's block. `launch` still fails until a
 `Relays` observes its relay, and every row fails until the assembly wires a `Launches` that composes the worker. The
-wiring — `StageWorkerJobs.builder().jobs(WorkerJobs.of(runner, store)).launches(...).streamFacts(...).relays(...)` in
-`plan-marshall-mcp` — is owed there and is listed in the pull request body as owed outside this repository.
+wiring — `StageWorkerJobs.builder().jobs(WorkerJobs.of(runner, store)).launches(...).streamFacts(...).relays(...)`
+with a positive `.holdWait(Duration.ofSeconds(...))` for the launch row in
+`plan-marshall-mcp` — is owed there and is listed in the pull request body as owed outside this repository. Without the
+positive hold the launch row's held-wait `SIGTERM` never fires, so the launch measurement stays unmeasured.
 
 The tests are fixture-driven: `StageWorkerJobsTest` scripts `WorkerJobs` and the seams, and the held wait's `SIGTERM` is
 asserted at the supervisor call (`JobRunner.CancelCause.ENGINE_CANCEL`) and at the settled record's signal. No real

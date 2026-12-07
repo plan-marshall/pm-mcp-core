@@ -18,6 +18,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.profile.VerificationStages;
 import de.planmarshall.core.service.JobRunner;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecord;
@@ -68,7 +69,7 @@ public final class StageWorkerJobs implements StageWorkers {
 
     private final Duration holdWait;
 
-    private final Duration settleTimeout;
+    private final @Nullable Duration settleTimeout;
 
     /**
      * @param jobs          the supervisor operations
@@ -89,7 +90,7 @@ public final class StageWorkerJobs implements StageWorkers {
         this.streamFacts = streamFacts == null ? StreamFacts.unmeasured() : streamFacts;
         this.relays = relays == null ? Relays.unmeasured() : relays;
         this.holdWait = holdWait == null ? Duration.ZERO : holdWait;
-        this.settleTimeout = settleTimeout == null ? Duration.ofMinutes(10).plus(SETTLE_MARGIN) : settleTimeout;
+        this.settleTimeout = settleTimeout;
     }
 
     @Override
@@ -107,7 +108,11 @@ public final class StageWorkerJobs implements StageWorkers {
             return StageJobSupport.refused(reason);
         }
         var started = (JobRunner.StartResult.Started) result;
-        return new WorkerJob(jobs, started.jobId(), task, streamFacts, relays, holdWait, settleTimeout);
+        var settle = settleTimeout != null ? settleTimeout
+                : Duration.ofSeconds(request.budgetSeconds()).plus(SETTLE_MARGIN);
+        // The held wait is the launch row's: every other stage reads its worker to the end.
+        var hold = VerificationStages.LAUNCH.equals(task.stage()) ? holdWait : Duration.ZERO;
+        return new WorkerJob(jobs, started.jobId(), task, streamFacts, relays, hold, settle);
     }
 
     /**
@@ -222,15 +227,15 @@ public final class StageWorkerJobs implements StageWorkers {
             var deadline = Instant.now().plus(settleTimeout);
             var held = Instant.now().plus(holdWait);
             while (!cancellation.cancelled()) {
-                var entry = jobs.awaitSettled(jobId, POLL);
+                if (!sigtermSent && !holdWait.isZero() && !Instant.now().isBefore(held)) {
+                    // The held wait: the runtime sends the SIGTERM itself and reads the end off the job's record. A
+                    // refused cancel (another caller ended the job first) leaves the fact unmeasured, not credited.
+                    sigtermSent = jobs.cancel(jobId, JobRunner.CancelCause.ENGINE_CANCEL);
+                }
+                var entry = jobs.awaitSettled(jobId, pollBefore(held));
                 if (entry.isPresent()) {
                     settled.set(entry.get());
                     return StageJobSupport.outcome(entry.get().fate());
-                }
-                if (!sigtermSent && !holdWait.isZero() && Instant.now().isAfter(held)) {
-                    // The held wait: the runtime sends the SIGTERM itself and reads the end off the job's record.
-                    jobs.cancel(jobId, JobRunner.CancelCause.ENGINE_CANCEL);
-                    sigtermSent = true;
                 }
                 if (Thread.currentThread().isInterrupted()) {
                     Thread.currentThread().interrupt();
@@ -244,6 +249,16 @@ public final class StageWorkerJobs implements StageWorkers {
             }
             cancel();
             return StageJobOutcome.CANCELLED;
+        }
+
+        /** @return a poll bounded by the held-wait boundary, so a worker that settles before it is read as it ended */
+        private Duration pollBefore(Instant held) {
+            if (sigtermSent || holdWait.isZero()) {
+                return POLL;
+            }
+            var remaining = Duration.between(Instant.now(), held);
+            return remaining.compareTo(Duration.ofMillis(1)) < 0 ? Duration.ofMillis(1)
+                    : remaining.compareTo(POLL) < 0 ? remaining : POLL;
         }
 
         @Override
@@ -271,8 +286,13 @@ public final class StageWorkerJobs implements StageWorkers {
         @Override
         public StageFacts facts() {
             var entry = settled.get();
-            return measuredFacts(entry == null ? null : entry.exitCode(), entry == null ? null : entry.signal(),
-                    sigtermSent, streamFacts.read(task, jobs.logPath(jobId)), relays.leftBehind(jobId).orElse(null));
+            if (entry == null) {
+                // The job did not settle: the log may still change and the supervisor may still end descendants, so no
+                // reader is called and every fact stays unmeasured.
+                return StageFacts.unmeasured();
+            }
+            return measuredFacts(entry.exitCode(), entry.signal(), sigtermSent,
+                    streamFacts.read(task, jobs.logPath(jobId)), relays.leftBehind(jobId).orElse(null));
         }
     }
 }

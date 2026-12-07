@@ -36,7 +36,8 @@ import de.planmarshall.runtime.log.RuntimeLogMessages;
  * reads the lines regardless, and a missing baseline switches off only the file-change signals, logged once per attempt
  * through {@link RuntimeLogMessages}. The activity entries, the {@code model_differs} decision and the
  * {@code repeating}, {@code no_progress} and {@code edit_churn} signals therefore keep being evaluated while git is
- * unwell; only the runtime's own {@code file_changed} entries wait for a take.
+ * unwell; only the runtime's own {@code file_changed} entries wait for a take, and a write made during the gap is folded
+ * into the next successful baseline rather than replayed as its own entry.
  *
  * @since 0.1
  */
@@ -113,9 +114,10 @@ public final class WorkerActivityPump {
         }
         if (task == null || switching) {
             baselineWarned = false;
+            // The watch restarts when an attempt begins, never on a baseline retry.
+            watch.restart();
         }
         if (task == null || switching || (observer != null && !observer.hasBaseline())) {
-            watch.restart();
             if (observer != null) {
                 observer.beginAttempt();
             }
@@ -146,14 +148,12 @@ public final class WorkerActivityPump {
         }
         if (task == null || switching) {
             baselineWarned = false;
-        }
-        if (task == null || switching || (observer != null && !observer.hasBaseline())) {
             // The closing attempt's served models stay readable until the next attempt begins, when the watch starts
-            // over from the launch model (ADR 023, amended 2026-12-04).
+            // over from the launch model (ADR 023, amended 2026-12-04). A baseline retry is no new attempt.
             watch.restart();
-            if (observer != null) {
-                observer.beginAttempt();
-            }
+        }
+        if (observer != null && !observer.hasBaseline()) {
+            observer.beginAttempt();
         }
         if (observer != null && !observer.hasBaseline() && !baselineWarned) {
             // A persistently failing take no longer blinds the attempt's supervision: the lines are read below and only

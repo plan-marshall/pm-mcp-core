@@ -67,8 +67,9 @@ map only after the finish completed. No generic exception is caught anywhere on 
 
 * A retry whose end the journal already holds appends nothing, and a retry that names another end appends that one: an
   attempt carries at most one `attempt_end` per end reason, whether the completion failed before or after the end was
-  committed, whether the failure was the signal report or the lock release, and whether the retry finishes the attempt
-  or closes it because its task closed first.
+  committed, and whether the failure was the signal report or the lock release. A close after a finish that committed
+  its end answers that kept end and appends no `closed` end. A close after a finish that threw before the commit appends
+  its `closed` end.
   `WorkerActivityPumpTest.aCloseAfterAFailedFinishAppendsTheEndOnce` reproduced the close path's second end of the same
   reason before the fix; `WorkerActivityPumpTest.aReleaseFailureAfterTheEndAppendsOneEnd` pins the release path, and
   `retryWithAnotherEndAppendsItsOwn` pins the two ends of two reasons.

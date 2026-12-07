@@ -183,7 +183,6 @@ class StageWorkerJobsTest {
     void heldWaitSendsTheSigterm() {
         var jobId = new JobId("b-0000000000000001");
         WorkerJobs jobs = EasyMock.createMock(WorkerJobs.class);
-        EasyMock.expect(jobs.awaitSettled(jobId, StageWorkerJobs.POLL)).andReturn(Optional.empty());
         EasyMock.expect(jobs.cancel(jobId, JobRunner.CancelCause.ENGINE_CANCEL)).andReturn(true);
         EasyMock.expect(jobs.awaitSettled(jobId, StageWorkerJobs.POLL)).andReturn(Optional.of(settled()));
         EasyMock.expect(jobs.logPath(jobId)).andReturn(workspace.resolve(words().next())).anyTimes();

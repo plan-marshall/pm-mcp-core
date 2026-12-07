@@ -13,6 +13,7 @@ import static de.planmarshall.runtime.testing.generators.RuntimeGenerators.words
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -244,6 +245,8 @@ class StageRunnerTest {
             // StageFacts validated it.
             case VerificationStages.DETECTION -> job(StageJobOutcome.SUCCEEDED,
                     ProbeReport.MARKER + "\nversion=2.1.0\n", unvalidatedFacts());
+            case VerificationStages.EVENTS -> job(StageJobOutcome.SUCCEEDED,
+                    ProbeReport.MARKER + "\n" + reportLine + "\n", StageFacts.builder().eventKinds(Set.of("text")).build());
             default -> job(StageJobOutcome.SUCCEEDED, ProbeReport.MARKER + "\n" + reportLine + "\n");
         });
         var request = StageRunRequest.builder()
@@ -481,8 +484,10 @@ class StageRunnerTest {
     @DisplayName("a worker task is bound to the run's probe workspace")
     void workerTaskIsBoundToTheWorkspace() {
         var started = new ArrayList<StageTask>();
+        var existedDuringStart = new AtomicBoolean();
         var workers = workers(task -> {
             started.add(task);
+            existedDuringStart.set(Files.isDirectory(task.workingDirectory()));
             return job(StageJobOutcome.SUCCEEDED, words().next());
         });
         var elsewhere = workspaceParent.resolve(words().next());
@@ -500,8 +505,12 @@ class StageRunnerTest {
 
         StageRunner.run(request);
 
-        assertEquals(workspaceParent.toAbsolutePath(), started.getFirst().workingDirectory().getParent(),
-                "The runner rebinds the worker to the workspace");
+        assertAll(
+                () -> assertEquals(workspaceParent.toAbsolutePath(), started.getFirst().workingDirectory().getParent(),
+                        "The runner rebinds the worker under the workspace parent"),
+                () -> assertNotEquals(elsewhere.toAbsolutePath(), started.getFirst().workingDirectory(),
+                        "The worker does not keep its own directory"),
+                () -> assertTrue(existedDuringStart.get(), "The worker ran in an existing workspace directory"));
     }
 
     @Test
