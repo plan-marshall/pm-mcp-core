@@ -49,6 +49,7 @@ import de.planmarshall.provider.git.GitOperations.CommitInput;
 import de.planmarshall.provider.git.GitOperations.FetchCommitInput;
 import de.planmarshall.provider.git.GitOperations.Identity;
 import de.planmarshall.provider.git.GitOperations.ReadFileInput;
+import de.planmarshall.provider.git.testing.generators.GitGenerators;
 
 /**
  * The cache repository operations of the git contract (PM-EXEC-5) against a JGit repository on disk, reached over
@@ -79,7 +80,7 @@ class JGitCacheRepositoryTest {
 
     /** @return a generated full commit id: 40 lower-case hex digits */
     static String commitId() {
-        return Generators.strings("0123456789abcdef", 40, 40).next();
+        return GitGenerators.commitIds().next();
     }
 
     /** @return generated text of one line, ended by a line feed */

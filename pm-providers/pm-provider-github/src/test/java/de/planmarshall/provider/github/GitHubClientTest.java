@@ -24,6 +24,7 @@ import lombok.Builder;
 import mockwebserver3.MockResponse;
 import mockwebserver3.RecordedRequest;
 
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.core.testing.routing.Routing;
 import de.planmarshall.provider.github.GitHubClient.ReviewThread;
 import de.planmarshall.provider.http.HttpClient;
@@ -122,7 +123,7 @@ class GitHubClientTest {
 
     /** @return a generated word, safe in a path, a JSON string and a header */
     private static String word() {
-        return Generators.letterStrings(4, 16).next();
+        return CoreGenerators.lowerCaseWords(4, 16).next();
     }
 
     /** @return a generated issue or pull-request number */

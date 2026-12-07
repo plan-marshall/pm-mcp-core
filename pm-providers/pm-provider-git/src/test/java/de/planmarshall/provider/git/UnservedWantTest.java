@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
+import de.planmarshall.provider.git.testing.generators.GitGenerators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
@@ -34,7 +35,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 class UnservedWantTest {
 
     static Stream<String> refusals() {
-        var sha = Generators.strings("0123456789abcdef", 40, 40).next();
+        var sha = GitGenerators.commitIds().next();
         return Stream.of(
                 "upload-pack: not our ref " + sha,
                 "https://github.com/o/r: remote error: upload-pack: not our ref " + sha,
