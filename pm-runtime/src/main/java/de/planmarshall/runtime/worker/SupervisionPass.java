@@ -397,7 +397,8 @@ public final class SupervisionPass {
     /**
      * Appends the attempt's end to the journal of the task the generation held, through the pump that read its log; a
      * generation whose log was never pumped appends nothing, because the attempt has no journal in this run. The
-     * attempt gets one end however often a failed completion is retried ({@link WorkerActivityPump#finish}).
+     * attempt's end of one reason is written once: a retry of that end answers the committed entry, while a retry that
+     * names another end appends that one ({@link WorkerActivityPump#finish}).
      */
     private void finishAttempt(WorkerGeneration generation, @Nullable EndCause cause, @Nullable LossSignal loss,
             @Nullable EndReason recorded) {

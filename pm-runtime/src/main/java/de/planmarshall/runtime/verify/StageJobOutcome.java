@@ -25,7 +25,12 @@ public enum StageJobOutcome {
     /** The job exceeded its budget and was ended by the runtime. */
     TIMED_OUT("timed_out"),
     /** The job was cancelled, by the runner's cancel request or a stop of the runtime. */
-    CANCELLED("cancelled");
+    CANCELLED("cancelled"),
+    /**
+     * The job ended at the held wait the runtime itself ended with its {@code SIGTERM}; the settled record's fate is
+     * {@code CANCELLED}, but the runtime asked for the end, so the {@code launch} stage may read the worker's report.
+     */
+    ENDED_AT_HELD_WAIT("ended_at_held_wait");
 
     private final String wireName;
 

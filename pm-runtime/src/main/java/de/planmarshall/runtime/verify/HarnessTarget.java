@@ -72,12 +72,6 @@ String installHint) {
         return SupportedVersions.parse(supportedVersions, harnessId, "headless.supported_versions").contains(version);
     }
 
-    /** @return the directory the version probe runs in, the executable's own directory */
-    public Path workingDirectory() {
-        var parent = executable.getParent();
-        return parent != null ? parent : executable;
-    }
-
     private static void requireName(String value, String name) {
         Objects.requireNonNull(value, "The harness " + name);
         if (value.isBlank()) {

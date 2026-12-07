@@ -63,7 +63,8 @@ class StageFactsTest {
                 .eventKinds(Set.of("text"))
                 .usageFigures(Map.of("input_tokens", "12"))
                 .pointerResolved(true)
-                .settingsTimeoutMillis(120L)
+                .settingsTimeoutsMillis(Map.of("compaction", 120L))
+                .settingsBudgetMillis(60_000L)
                 .build();
 
         assertAll(
@@ -73,7 +74,25 @@ class StageFactsTest {
                 () -> assertEquals(Map.of("input_tokens", "12"), facts.measuredUsageFigures(), "The figures are read"),
                 () -> assertTrue(facts.environmentMeasured(), "The environment was compared"),
                 () -> assertTrue(facts.usageMeasured(), "The measured usage is read"),
-                () -> assertTrue(facts.settingsTimeoutMeasured(), "The timeout was measured"));
+                () -> assertTrue(facts.settingsTimeoutMeasured(), "The timeout was measured"),
+                () -> assertEquals(120L, facts.settingsTimeoutMillis("compaction"),
+                        "The measured timeout of the key is read"));
+    }
+
+    @Test
+    @DisplayName("a timeout that is no measure stays unmeasured per key")
+    void invalidSettingsTimeoutsAreNoMeasure() {
+        var facts = StageFacts.builder()
+                .settingsTimeoutsMillis(Map.of("zero", 0L, "negative", -5L, "over", 61_000L, "measured", 120L))
+                .settingsBudgetMillis(60_000L)
+                .build();
+
+        assertAll(
+                () -> assertNull(facts.settingsTimeoutMillis("zero"), "A zero timeout is no measure"),
+                () -> assertNull(facts.settingsTimeoutMillis("negative"), "A negative timeout is no measure"),
+                () -> assertNull(facts.settingsTimeoutMillis("over"), "A timeout past the budget is no measure"),
+                () -> assertNull(facts.settingsTimeoutMillis("absent"), "A key without a timeout is unmeasured"),
+                () -> assertEquals(120L, facts.settingsTimeoutMillis("measured"), "The measured timeout is a measure"));
     }
 
     @Test
@@ -90,6 +109,34 @@ class StageFactsTest {
                         "Only the bounded name survives"),
                 () -> assertTrue(facts.environmentMeasured(),
                         "The runtime did compare the two environments"));
+    }
+
+    @Test
+    @DisplayName("a comparison whose every name was dropped is no measurement")
+    void aComparisonWithoutAnAdmissibleNameIsNoMeasurement() {
+        var truncated = "a".repeat(StageFacts.MAX_NAME + 1);
+
+        var facts = StageFacts.builder()
+                .environmentNames(Set.of(truncated, "", " ", "signal\u0001name"))
+                .build();
+
+        assertAll(
+                () -> assertNull(facts.environmentNames(), "No admissible name leaves the comparison unmeasured"),
+                () -> assertFalse(facts.environmentMeasured(), "A dropped name is not a measurement"));
+    }
+
+    @Test
+    @DisplayName("a usage figure outside the closed set or over the bound is dropped")
+    void usageFiguresAreBounded() {
+        var overLong = "a".repeat(StageFacts.MAX_FIGURE_VALUE + 1);
+
+        var facts = StageFacts.builder()
+                .usageFigures(Map.of("bogus_figure", "1", "input_tokens", overLong))
+                .build();
+
+        assertAll(
+                () -> assertTrue(facts.measuredUsageFigures().isEmpty(), "No admissible figure survives"),
+                () -> assertNull(facts.usageFigures(), "A dropped figure map is no measurement"));
     }
 
     @Test

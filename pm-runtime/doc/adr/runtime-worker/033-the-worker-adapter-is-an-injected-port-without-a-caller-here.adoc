@@ -35,14 +35,17 @@ project-specific inputs through three seams the assembly implements:
   `ProbeWorkspace`.
 * `StageWorkerJobs.StreamFacts` — the assembly reads the facts of the worker's own log through the profile's mapping: the
   structured result and line format, the activity kinds, the usage figures, the pointer resolution and the settings
-  timeout.
+  timeout of every `inline_settings` key.
 * `StageWorkerJobs.Relays` — the assembly observes the relay or descendant a worker left behind, or answers empty when the
   supervisor's descendant observation cannot answer it.
 
 The adapter starts the composed worker through the supervisor (`WorkerJobs.of(SubprocessJobRunner, JobRecordStore)`), holds
 the `launch` row's worker for the configured wait and ends it with the supervisor's own `SIGTERM`, and fills the facts
 from the settled record, the seams and no other source. A fact no seam measured stays `null`; the stage's verdict then
-fails, and the model's `[[pm-probe]]` block raises nothing.
+fails, and the model's `[[pm-probe]]` block raises nothing. The settled record of an end the runtime asked for is
+`CANCELLED`; the adapter answers `StageJobOutcome.ENDED_AT_HELD_WAIT` for it, so the launch row reads the worker's report
+instead of failing it as a user cancel. A worker that handles the `SIGTERM` and exits `0` within the settle grace is
+credited as that end as well.
 
 `StageWorkerJobs` has **no production caller in this repository**. Its only callers are its tests, which script `WorkerJobs`
 and the three seams. None of the three seams is implemented here, so the only facts the shipped adapter measures in code
@@ -65,10 +68,10 @@ caller here is a finding of the plan, and the wiring in `plan-marshall-mcp` is o
 
 == Consequences
 
-The facts exist and are filled from the runtime's sources; `SettingsEvaluation` reads the measured timeout through
-`StreamFacts.settingsTimeoutMillis()`, and no verdict reads `met` from the model's block. `launch` still fails until a
-`Relays` observes its relay, and every row fails until the assembly wires a `Launches` that composes the worker. The
-wiring — `StageWorkerJobs.builder().jobs(WorkerJobs.of(runner, store)).launches(...).streamFacts(...).relays(...)`
+The facts exist and are filled from the runtime's sources; `SettingsStage` reads the measured timeout of each key
+through `StageFacts.settingsTimeoutMillis(String)`, and no verdict reads `met` from the model's block. `launch` still
+fails until a `Relays` observes its relay, and every row fails until the assembly wires a `Launches` that composes the
+worker. The wiring — `StageWorkerJobs.builder().jobs(WorkerJobs.of(runner, store)).launches(...).streamFacts(...).relays(...)`
 with a positive `.holdWait(Duration.ofSeconds(...))` for the launch row in
 `plan-marshall-mcp` — is owed there and is listed in the pull request body as owed outside this repository. Without the
 positive hold the launch row's held-wait `SIGTERM` never fires, so the launch measurement stays unmeasured.

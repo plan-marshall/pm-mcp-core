@@ -9,6 +9,7 @@
  */
 package de.planmarshall.runtime.verify;
 
+import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.store.JobRecord.Fate;
@@ -23,10 +24,8 @@ import de.planmarshall.runtime.job.LaunchReport;
  *
  * @since 0.1
  */
+@UtilityClass
 public final class StageJobSupport {
-
-    private StageJobSupport() {
-    }
 
     /**
      * @param output the refusal the adapter answers as the job's output

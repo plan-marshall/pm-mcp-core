@@ -9,12 +9,14 @@
  */
 package de.planmarshall.runtime.verify;
 
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.profile.ProfileStages;
 import de.planmarshall.core.profile.VerificationStages;
 
 /**
@@ -25,9 +27,9 @@ import de.planmarshall.core.profile.VerificationStages;
  * exited on the {@code SIGTERM} the runtime sent in a held wait, whether a relay and its descendants survived the end,
  * the names the harness added to the child's environment compared with the environment the runtime composed, the
  * activity kinds and usage figures the runtime read from the job's own output stream, and the settings timeout the
- * runtime measured from the provider's stream. A fact the runtime did not measure stays {@code null}, and the stage's
- * verdict then fails or is {@code not_run}: a value a model printed in its report block is never read as a measurement.
- * The block can only lower a verdict, never raise it.
+ * runtime measured per {@code inline_settings} key from the provider's stream. A fact the runtime did not measure stays
+ * {@code null}, and the stage's verdict then fails or is {@code not_run}: a value a model printed in its report block is
+ * never read as a measurement.
  * <p>
  * The two free-form members — the environment names and the activity kinds — are validated here, so a producer can never
  * hand an evaluator a value the stage model would refuse: a name that is blank, longer than
@@ -51,8 +53,10 @@ import de.planmarshall.core.profile.VerificationStages;
  *                                read none
  * @param pointerResolved         whether every declared usage pointer resolved in the stream; {@code null} when the
  *                                runtime read no usage
- * @param settingsTimeoutMillis   the timeout the runtime measured in the provider's stream; {@code null} when it
- *                                measured none
+ * @param settingsTimeoutsMillis  the timeout the runtime measured per {@code inline_settings} key in the provider's
+ *                                stream; {@code null} when it measured none
+ * @param settingsBudgetMillis    the budget of the job the settings timeouts were measured in; {@code null} when the
+ *                                runtime could not state it
  * @since 0.1
  */
 @Builder
@@ -60,10 +64,13 @@ public record StageFacts(@Nullable Long exitCode, @Nullable Boolean sigtermExite
 @Nullable Boolean relayLeft, boolean resultParsed, @Nullable Boolean everyLineDeclaredFormat,
 @Nullable Set<String> environmentNames, @Nullable Set<String> eventKinds,
 @Nullable Map<String, String> usageFigures, @Nullable Boolean pointerResolved,
-@Nullable Long settingsTimeoutMillis) {
+@Nullable Map<String, Long> settingsTimeoutsMillis, @Nullable Long settingsBudgetMillis) {
 
     /** The longest environment name an evaluator keeps (the stage model's bound). */
     static final int MAX_NAME = 64;
+
+    /** The longest usage figure value an evaluator keeps (the block parser's bound). */
+    static final int MAX_FIGURE_VALUE = 64;
 
     /** The facts of a job the runtime measured nothing of, the matched control of every row. */
     private static final StageFacts UNMEASURED = builder().build();
@@ -74,14 +81,16 @@ public record StageFacts(@Nullable Long exitCode, @Nullable Boolean sigtermExite
     public StageFacts {
         environmentNames = validatedNames(environmentNames);
         eventKinds = validatedKinds(eventKinds);
+        var figures = validatedFigures(usageFigures);
+        usageFigures = figures == null ? null : Map.copyOf(figures);
         if (environmentNames != null) {
             environmentNames = Set.copyOf(environmentNames);
         }
         if (eventKinds != null) {
             eventKinds = Set.copyOf(eventKinds);
         }
-        if (usageFigures != null) {
-            usageFigures = Map.copyOf(usageFigures);
+        if (settingsTimeoutsMillis != null) {
+            settingsTimeoutsMillis = Map.copyOf(settingsTimeoutsMillis);
         }
     }
 
@@ -101,7 +110,9 @@ public record StageFacts(@Nullable Long exitCode, @Nullable Boolean sigtermExite
                 valid.add(name);
             }
         }
-        return valid;
+        // A comparison that produced no admissible name is not a measurement: otherwise a variable with a bad name
+        // reads as compared and the detection stage passes on an empty observation.
+        return valid.isEmpty() && !names.isEmpty() ? null : valid;
     }
 
     /**
@@ -120,6 +131,26 @@ public record StageFacts(@Nullable Long exitCode, @Nullable Boolean sigtermExite
             }
         }
         return valid;
+    }
+
+    /**
+     * @param figures the figures a producer measured, or {@code null}
+     * @return the figures of the closed report set with a bounded value, or {@code null} when none is admissible
+     */
+    @SuppressWarnings("java:S1168") // null is the "not measured" absence the record models; an empty map would claim a measurement
+    private static @Nullable Map<String, String> validatedFigures(@Nullable Map<String, String> figures) {
+        if (figures == null) {
+            return null;
+        }
+        var valid = new LinkedHashMap<String, String>();
+        for (var entry : Map.copyOf(figures).entrySet()) {
+            var value = entry.getValue();
+            if (ProfileStages.REPORT_FIGURES.contains(entry.getKey()) && value != null && !value.isBlank()
+                    && value.length() <= MAX_FIGURE_VALUE) {
+                valid.put(entry.getKey(), value);
+            }
+        }
+        return valid.isEmpty() && !figures.isEmpty() ? null : valid;
     }
 
     /** @return the facts of a job the runtime measured nothing of */
@@ -160,8 +191,43 @@ public record StageFacts(@Nullable Long exitCode, @Nullable Boolean sigtermExite
         return usageFigures != null && pointerResolved != null;
     }
 
-    /** @return whether the runtime measured the settings timeout */
+    /** @return whether the runtime measured a positive settings timeout for any key */
     public boolean settingsTimeoutMeasured() {
-        return settingsTimeoutMillis != null;
+        var timeouts = settingsTimeoutsMillis;
+        return timeouts != null && timeouts.values().stream()
+                .anyMatch(millis -> millis != null && millis > 0);
+    }
+
+    /**
+     * The timeout the runtime measured for one {@code inline_settings} key. A value that is zero, negative or above
+     * the job's budget is not a measure: the runtime cannot have observed a request of that length inside the job it
+     * started, so the key reads as unmeasured rather than as accepted.
+     *
+     * @param key an {@code inline_settings} key
+     * @return the measured timeout in milliseconds; {@code null} when the runtime measured none for the key
+     */
+    public @Nullable Long settingsTimeoutMillis(String key) {
+        var timeouts = settingsTimeoutsMillis;
+        if (timeouts == null) {
+            return null;
+        }
+        var millis = timeouts.get(key);
+        if (millis == null || millis <= 0) {
+            return null;
+        }
+        var budget = settingsBudgetMillis;
+        if (budget != null && millis > budget) {
+            return null;
+        }
+        return millis;
+    }
+
+    /**
+     * @param budgetMillis the budget of the job the settings timeouts were measured in
+     * @return these facts with that budget, so a timeout above it reads as no measure
+     */
+    public StageFacts withSettingsBudget(long budgetMillis) {
+        return new StageFacts(exitCode, sigtermExitedInHeldWait, relayLeft, resultParsed, everyLineDeclaredFormat,
+                environmentNames, eventKinds, usageFigures, pointerResolved, settingsTimeoutsMillis, budgetMillis);
     }
 }

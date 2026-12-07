@@ -70,8 +70,10 @@ the stage model, not with the runtime that produces the observation.
 == Consequences
 
 A task that does not end with the block fails its stage — deliberately: a summary the probe did not produce is not an
-observation. The block is no longer the source of a verdict's facts, though: every row of the stage table reads the
-facts the runtime measured (`StageFacts`, ADR runtime-worker/032), and the block can only lower a verdict. `ProbeReport`
+observation. The block is no longer the source of a verdict's facts, though: `launch`, `detection`, `events` and `usage`
+read the facts the runtime measured (`StageFacts`, ADR runtime-worker/032), and there the block can only lower a verdict.
+`settings` is the one row whose block carries the effect and the control, while its timeout is the runtime's per-key
+measure (ADR runtime-worker/032). `ProbeReport`
 bounds the values it accepts: a version or an environment name is at most 64 characters and carries no control
 character, an exit code is at most three digits, and a usage figure's value must be a bounded token; a value outside
 those bounds makes the report malformed instead of entering the observation. The

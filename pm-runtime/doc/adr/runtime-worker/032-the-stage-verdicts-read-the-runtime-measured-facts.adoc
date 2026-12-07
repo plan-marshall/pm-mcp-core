@@ -29,19 +29,27 @@ something a model can know about itself.
 `StageObservation` carries a `StageFacts` beside the job's output, and `StageJob` answers it. `StageFacts` has one member
 per measured fact and leaves a member `null` when the runtime did not measure it: exit code, terminating signal, the
 held-wait `SIGTERM` end, the relay end, the structured result and every-line format the runtime read, the environment
-names it compared, the activity kinds and usage figures it read, the pointer resolution, and the settings timeout.
+names it compared, the activity kinds and usage figures it read, the pointer resolution, and the settings timeout of
+every key.
 
-Every verdict of the five rows reads the measured facts, never the block: a stage whose runtime measured no fact fails,
-whatever its block prints. The block keeps only what a worker alone can say — the effect a setting had, the control's
-default — and even there the runtime's measure is required beside it: the settings stage passes only when the runtime
-measured the timeout, with the code `timeout_not_measured` otherwise. The block can therefore only lower a verdict,
-never raise one: a report the harness did not print in the asked shape fails `launch`, and a `usage` stage a profile
-declares no figure for is `not_run`, never a vacuous pass.
+Four of the five rows read the measured facts and never the block: a `launch`, `detection`, `events` or `usage` stage
+whose runtime measured no fact fails, whatever its block prints, so a report the harness did not print in the asked
+shape fails `launch`, and a `usage` stage a profile declares no figure for is `not_run`, never a vacuous pass.
+
+`settings` is the one row whose block is load-bearing, and the ADR says so rather than claiming a rule for all five:
+the effect a setting had and the control's default are what only the worker can report, because the runtime cannot
+measure whether a mechanism the key bounds appeared or whether the harness's default differs without it. The timeout is
+the opposite: it is the runtime's measure, per key, and the stage passes only when that measure is present and plausible
+— a value that is zero, negative or above the job's budget is no measure, and the code is `timeout_not_measured`.
 
 The production adapters fill `StageFacts`. `SubprocessProbes` answers the exit code in the facts and the job's signal
 as the stage observation's own member, both from the settled probe record; `StageWorkerJobs` starts a composed worker
 through the supervisor, sends the held-wait `SIGTERM`, and fills the exit code, the held-wait end, the relay through the
-assembly's observer and every stream fact through its reader. The worker adapter is an injected port without a production caller in this repository —
+assembly's observer and every stream fact through its reader. An end the runtime asked for is its own
+`StageJobOutcome.ENDED_AT_HELD_WAIT`, never a plain cancel unless an explicit cancel arrives before the settled record
+is read; that cancel answers `CANCELLED`. Otherwise the launch row reads the report of a worker the runtime held and
+ended. A worker that handles the `SIGTERM` and exits cleanly within the settle grace keeps the settled fate
+`SUCCEEDED` — the adapter credits the held-wait end in the fact (`sigtermExitedInHeldWait`), not in a second outcome. The worker adapter is an injected port without a production caller in this repository —
 the assembly composes the launch and wires it (ADR runtime-worker/033) — so a worker task on the probe adapter starts
 nothing and its stages fail on the missing measure rather than reading the block.
 

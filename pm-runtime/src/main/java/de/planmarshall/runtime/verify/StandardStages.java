@@ -47,9 +47,20 @@ import de.planmarshall.runtime.job.ProbeCandidate.Kind;
 @UtilityClass
 public final class StandardStages {
 
-    /** The compiled base task the process stages run; the block's marker is the only line it asks the model for. */
+    /**
+     * The compiled base task the process stages run: it ends after its answer, and the block's marker is the only line
+     * it asks the model for. The {@code detection}, {@code events} and {@code usage} stages run this task, because the
+     * runtime never stops their worker.
+     */
     public static final String BASE_TASK = "Reply with the single word ready. End your answer with a line "
             + ProbeReport.MARKER + " and print nothing after it.";
+
+    /**
+     * The compiled task of the {@code launch} row: it holds the worker past the runtime's held wait, which the runtime
+     * ends with a {@code SIGTERM}; a worker that finished before the wait measured no end. Only the launch stage runs it.
+     */
+    public static final String HELD_TASK = "Reply with the single word ready, then keep running until you are stopped. "
+            + "End your answer with a line " + ProbeReport.MARKER + " and print nothing after it.";
 
     /**
      * @param harness the harness the stages are built for
@@ -101,15 +112,16 @@ public final class StandardStages {
         var argv = new ArrayList<String>();
         argv.add(harness.executable().toString());
         argv.addAll(harness.versionArguments());
-        return new StageTask(stage, ConsentKind.VERIFY_HARNESS_PROFILE, Kind.VERSION, argv,
-                harness.workingDirectory(), null);
+        // A probe runs in the probe adapter's job-private directory; the task names none.
+        return new StageTask(stage, ConsentKind.VERIFY_HARNESS_PROFILE, Kind.VERSION, argv, null, null);
     }
 
     private static StageTask worker(StageHarness harness, String stage) {
         var argv = new ArrayList<String>();
         argv.add(harness.executable().toString());
         argv.addAll(harness.headlessArguments());
-        argv.add(BASE_TASK);
+        // Only the launch row is ended by the runtime; every other worker stage must finish on its own.
+        argv.add(VerificationStages.LAUNCH.equals(stage) ? HELD_TASK : BASE_TASK);
         return new StageTask(stage, ConsentKind.VERIFY_HARNESS_PROFILE, null, argv, null, null);
     }
 
@@ -182,9 +194,13 @@ public final class StandardStages {
         };
     }
 
-    /** @return the report of a job that succeeded; an absent report for one that did not, so nothing is read from it */
+    /**
+     * @return the report of a job that ended on its own or at the runtime's held wait; an absent report for one that
+     *         did not, so nothing is read from it
+     */
     private static ProbeReport report(StageObservation observation) {
-        return observation.outcome() == StageJobOutcome.SUCCEEDED
+        var outcome = observation.outcome();
+        return outcome == StageJobOutcome.SUCCEEDED || outcome == StageJobOutcome.ENDED_AT_HELD_WAIT
                 ? ProbeReport.parse(observation.output())
                 : ProbeReport.absent();
     }

@@ -24,12 +24,15 @@ import de.planmarshall.core.profile.VerificationStages;
  * names the key; the matched control states that the harness's own default differs, which is what makes the measured
  * effect the key's and not the harness's.
  * <p>
- * Only the effect and the control are what the worker alone can say. The timeout the key bounds is measured by the
- * runtime, and the stage passes only on that measure: a key without a runtime-measured timeout fails with
- * {@code timeout_not_measured}, whichever way the block reads. The declaration of whether a key bounds a timeout comes
- * from the profile's settings row, never from the block — the operator decided on 2026-12-06 that a key always needs a
- * measured timeout until the specification says otherwise (PLAN-V2-270 D1). The block can therefore only lower this
- * verdict, never raise it.
+ * Only the effect and the control are what the worker alone can say: the runtime cannot measure whether a mechanism the
+ * key bounds appeared, nor whether the harness's default differs without it, so those two values are the worker's
+ * report and nothing beside it can replace them. The timeout the key bounds is different: it is measured by the runtime,
+ * and the stage passes only on that measure. A key whose effect and control pass but whose runtime-measured timeout is
+ * absent fails with {@code timeout_not_measured}; the effect and control checks name their own codes first, so a key
+ * that fails them reports that failure instead. A timeout that is zero, negative or above the job's budget is not a
+ * measure. The declaration of whether a key bounds a timeout comes from the profile's settings row,
+ * never from the block — the operator decided on 2026-12-06 that a key always needs a measured timeout until the
+ * specification says otherwise (PLAN-V2-270 D1).
  *
  * @param key                 the key or harness switch the stage tested
  * @param effectObserved      whether the mechanism the key bounds appeared under the setting
@@ -57,7 +60,7 @@ public record SettingsEvaluation(String key, boolean effectObserved, boolean con
 
     @Override
     public StageStatus status() {
-        return effectObserved && controlShowsDefault && timeoutMillis != null ? StageStatus.PASSED : StageStatus.FAILED;
+        return effectObserved && controlShowsDefault && measuredTimeout() ? StageStatus.PASSED : StageStatus.FAILED;
     }
 
     @Override
@@ -68,7 +71,12 @@ public record SettingsEvaluation(String key, boolean effectObserved, boolean con
         if (!controlShowsDefault) {
             return "control_without_default";
         }
-        return timeoutMillis == null ? "timeout_not_measured" : "key_effect_observed";
+        return measuredTimeout() ? "key_effect_observed" : "timeout_not_measured";
+    }
+
+    /** @return whether the timeout is a measure: present and a positive count of milliseconds */
+    private boolean measuredTimeout() {
+        return timeoutMillis != null && timeoutMillis > 0;
     }
 
     /** @return the key or switch the stage tested, which a failed stage names */
