@@ -67,8 +67,7 @@ abstract class GitStageAndCommitPrimitiveFixtures {
     @TempDir
     Path temp;
 
-    final TypedGenerator<String> names =
-            Generators.uniqueValues(Generators.strings("ghijklmnopqrstuvwxyz", 4, 12));
+    final TypedGenerator<String> names = GitGenerators.repositoryNames();
 
     final TypedGenerator<String> messages = GitGenerators.commitMessages();
 

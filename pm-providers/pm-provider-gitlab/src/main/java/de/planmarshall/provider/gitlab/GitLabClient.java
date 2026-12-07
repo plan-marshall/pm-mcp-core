@@ -16,8 +16,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import lombok.Builder;
-import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.provider.ci.Issue;
 import de.planmarshall.provider.ci.PullRequest;
@@ -26,6 +24,8 @@ import de.planmarshall.provider.http.Json;
 import de.planmarshall.provider.http.PagedResult;
 import de.planmarshall.provider.http.Response;
 import de.planmarshall.provider.http.Result;
+import lombok.Builder;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A thin GitLab REST client ({@code /api/v4}) for the merge path, the review operations of the native variant and

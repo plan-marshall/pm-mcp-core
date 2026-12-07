@@ -16,7 +16,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.provider.http.Endpoint;
 import de.planmarshall.provider.http.HttpClient;
@@ -24,6 +23,7 @@ import de.planmarshall.provider.http.Json;
 import de.planmarshall.provider.http.Response;
 import de.planmarshall.provider.http.Result;
 import de.planmarshall.provider.http.TokenSource;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The issue client of Sonar (SonarQube and SonarCloud) over the shared HTTP base: the one read the later adapter of
