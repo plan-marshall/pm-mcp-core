@@ -24,6 +24,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -56,36 +57,58 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 @DisplayName("Worker state codec")
 class WorkerStateCodecTest {
 
+    @BeforeEach
+    void reseedFixtures() {
+        reseed();
+    }
+
     /** The generation of the fixtures; the contract {@link JobRecordStoreTest} names its worker record by. */
     static final JobId GENERATION = new JobId("l-00000000000000ff");
-    // static: every state instant and the before/after cases are derived from it, so the order holds.
-    static final Instant CONNECTED_AT = Instant.ofEpochSecond(Generators.longs(0, 4_000_000_000L).next());
 
     // Fixture path: the file a refusal names.
     private static final Path FILE = Path.of("/pm-base/projects/sample-project/jobs/l-00000000000000ff.json");
     private static final String DIGEST = hex(32);
-    private static final String ROLE = CoreGenerators.lowerCaseWords(3, 12).next();
-    private static final String HARNESS = CoreGenerators.lowerCaseWords(3, 12).next();
-    // static: an arbitrary harness version, only written and read back by the fixtures.
-    private static final String HARNESS_VERSION = Generators.integers(0, 9).next() + "."
-            + Generators.integers(0, 99).next() + "." + Generators.integers(0, 99).next();
-    private static final String MODEL = CoreGenerators.lowerCaseWords(3, 12).next() + "-"
-            + CoreGenerators.lowerCaseWords(3, 12).next();
-    private static final String PLAN_ID = "plan-" + CoreGenerators.lowerCaseWords(3, 12).next();
-    private static final String EFFORT = CoreGenerators.lowerCaseWords(3, 12).next();
-    private static final String EFFORT_NARROWED_FROM = EFFORT + "x";
-    private static final List<String> SERVED_TASKS = List.of(taskId(), taskId());
-    private static final String LEASED_TASK = taskId();
     private static final String HEAD = hex(20);
-    private static final String CHANGED_PATH = "src/" + CoreGenerators.lowerCaseWords(3, 12).next() + "/"
-            + CoreGenerators.lowerCaseWords(3, 12).next() + ".java";
-    private static final String SKILL_URI = "skill://pm/" + CoreGenerators.lowerCaseWords(3, 12).next() + ":"
-            + CoreGenerators.lowerCaseWords(3, 12).next();
-    // static: an arbitrary idle-wakeup count, only written and read back by the fixtures.
-    private static final long IDLE_WAKEUPS = Generators.integers(1, 10).next();
-    // static: an arbitrary measured token count, only written and read back by the fixtures.
-    private static final long CONTEXT_TOKENS = Generators.longs(0, 200_000).next();
-    private static final String HARNESS_ERROR = text(3);
+
+    // The drawn fixture values are assigned by reseed(), which this class and JobRecordStoreTest call from
+    // @BeforeEach, so they are drawn inside the seed of the running test and a replay reproduces them.
+    static Instant CONNECTED_AT;
+    static String ROLE;
+    static String HARNESS;
+    static String HARNESS_VERSION;
+    static String MODEL;
+    static String PLAN_ID;
+    static String EFFORT;
+    static String EFFORT_NARROWED_FROM;
+    static List<String> SERVED_TASKS;
+    static String LEASED_TASK;
+    static String CHANGED_PATH;
+    static String SKILL_URI;
+    static long IDLE_WAKEUPS;
+    static long CONTEXT_TOKENS;
+    static String HARNESS_ERROR;
+
+    /** Draws the fixture values of one test, inside the seed the generator controller set for it. */
+    static void reseed() {
+        CONNECTED_AT = Instant.ofEpochSecond(Generators.longs(0, 4_000_000_000L).next());
+        ROLE = CoreGenerators.lowerCaseWords(3, 12).next();
+        HARNESS = CoreGenerators.lowerCaseWords(3, 12).next();
+        HARNESS_VERSION = Generators.integers(0, 9).next() + "." + Generators.integers(0, 99).next() + "."
+                + Generators.integers(0, 99).next();
+        MODEL = CoreGenerators.lowerCaseWords(3, 12).next() + "-" + CoreGenerators.lowerCaseWords(3, 12).next();
+        PLAN_ID = "plan-" + CoreGenerators.lowerCaseWords(3, 12).next();
+        EFFORT = CoreGenerators.lowerCaseWords(3, 12).next();
+        EFFORT_NARROWED_FROM = EFFORT + "x";
+        SERVED_TASKS = List.of(taskId(), taskId());
+        LEASED_TASK = taskId();
+        CHANGED_PATH = "src/" + CoreGenerators.lowerCaseWords(3, 12).next() + "/"
+                + CoreGenerators.lowerCaseWords(3, 12).next() + ".java";
+        SKILL_URI = "skill://pm/" + CoreGenerators.lowerCaseWords(3, 12).next() + ":"
+                + CoreGenerators.lowerCaseWords(3, 12).next();
+        IDLE_WAKEUPS = Generators.integers(1, 10).next();
+        CONTEXT_TOKENS = Generators.longs(0, 200_000).next();
+        HARNESS_ERROR = text(3);
+    }
 
     /** @return the given number of generated bytes as lower-case hex digits */
     private static String hex(int bytes) {
