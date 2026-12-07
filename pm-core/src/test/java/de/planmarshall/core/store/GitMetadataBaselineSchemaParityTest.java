@@ -115,7 +115,7 @@ class GitMetadataBaselineSchemaParityTest {
                         "the format version is the schema's const"),
                 () -> assertFalse(withheld, "a recorded baseline is not withheld"),
                 () -> assertTrue(partsNode.isObject(), "the parts are an object"),
-                () -> assertTrue(partsNode.member(".git/config").isPresent(), "the part is written"));
+                () -> assertTrue(partsNode.member(".git/config").isPresent(), "the written part is present"));
     }
 
     private static Object booleanOf(Map<?, ?> owner, String name) {

@@ -100,7 +100,7 @@ public final class GitMetadataBaselineStore {
         try {
             Files.createDirectories(directory, OWNER_ONLY_DIRECTORY);
             try (var channel = FileChannel.open(lockFile(), StandardOpenOption.CREATE, StandardOpenOption.WRITE);
-                    var lock = channel.lock()) {
+                 var lock = channel.lock()) {
                 action.run();
             }
         } catch (IOException e) {
