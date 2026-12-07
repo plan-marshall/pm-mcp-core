@@ -127,6 +127,54 @@ class LimitPropertiesTest {
     }
 
     @Test
+    @DisplayName("an escaped key is named decoded, not with its escape characters")
+    void anEscapedKeyIsNamedDecoded() {
+        // contract: the fixture's key is written with escaped separators; the refusal names the decoded key
+        var escaped = "/de/planmarshall/core/config/escaped-key-limits.properties";
+
+        var refusal = assertThrows(IllegalStateException.class,
+                () -> LimitProperties.read(escaped, "pm.core.test.limit"), "the malformed escape must fail");
+
+        assertTrue(refusal.getMessage().contains("'pm.core.test.limit'"), "the decoded key is named");
+    }
+
+    @Test
+    @DisplayName("a continued value keeps the key of its logical line")
+    void aContinuedValueKeepsItsKey() {
+        // contract: the malformed escape sits on the continuation line of pm.core.test.limit
+        var continued = "/de/planmarshall/core/config/continued-limits.properties";
+
+        var refusal = assertThrows(IllegalStateException.class,
+                () -> LimitProperties.read(continued, "pm.core.test.limit"), "the malformed escape must fail");
+
+        assertTrue(refusal.getMessage().contains("'pm.core.test.limit'"), "the logical line's key is named");
+    }
+
+    @Test
+    @DisplayName("a truncated escape names its key instead of no key")
+    void aTruncatedEscapeNamesItsKey() {
+        // contract: the fixture's escape has fewer than four hex digits
+        var truncated = "/de/planmarshall/core/config/truncated-limits.properties";
+
+        var refusal = assertThrows(IllegalStateException.class,
+                () -> LimitProperties.read(truncated, "pm.core.test.limit"), "the truncated escape must fail");
+
+        assertTrue(refusal.getMessage().contains("'pm.core.test.limit'"), "the truncated escape's key is named");
+    }
+
+    @Test
+    @DisplayName("an escaped backslash before the fault is not named")
+    void anEscapedBackslashIsNotNamed() {
+        // contract: the first line's \\u00ZZ is a literal backslash and text, the second line is the fault
+        var escaped = "/de/planmarshall/core/config/escaped-backslash-limits.properties";
+
+        var refusal = assertThrows(IllegalStateException.class,
+                () -> LimitProperties.read(escaped, "pm.core.test.limit"), "the malformed escape must fail");
+
+        assertFalse(refusal.getMessage().contains("'literal'"), "the escaped-backslash key is not named");
+    }
+
+    @Test
     @DisplayName("reads an int-ranged value of the resource")
     void readsAnIntRangedValue() {
         assertEquals(42, LimitProperties.readInt(RESOURCE, KEY), "the int reader must return the resource value");

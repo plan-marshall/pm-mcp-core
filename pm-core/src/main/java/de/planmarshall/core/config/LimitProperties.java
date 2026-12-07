@@ -69,26 +69,56 @@ public class LimitProperties {
         }
     }
 
-    /** @return the key of the first line of the resource whose unicode escape is malformed */
+    /**
+     * @return the decoded key of the first logical line of the resource whose escape is malformed, or
+     *         {@code "an unnamed key"} when that line has no separator
+     */
     private static String offendingKey(byte[] bytes) {
-        for (var line : new String(bytes, StandardCharsets.ISO_8859_1).split("\\R", -1)) {
-            var stripped = line.stripLeading();
-            if (stripped.isEmpty() || stripped.startsWith("#") || stripped.startsWith("!")
-                    || !holdsMalformedEscape(stripped)) {
+        var lines = new String(bytes, StandardCharsets.ISO_8859_1).split("\\R", -1);
+        var index = 0;
+        while (index < lines.length) {
+            var logical = new StringBuilder(lines[index]);
+            while (continues(logical) && index + 1 < lines.length) {
+                logical.setLength(logical.length() - 1);
+                logical.append(lines[++index].stripLeading());
+            }
+            index++;
+            var line = logical.toString().stripLeading();
+            if (line.isEmpty() || line.startsWith("#") || line.startsWith("!") || !holdsMalformedEscape(line)) {
                 continue;
             }
-            var separator = separatorIndex(stripped);
-            return separator > 0 ? stripped.substring(0, separator).strip() : "an unnamed key";
+            var separator = separatorIndex(line);
+            return separator < 0 ? "an unnamed key" : decodedKey(line.substring(0, separator));
         }
         return "an unnamed key";
     }
 
+    /** @return whether the line ends in an odd number of backslashes, so the next line continues it */
+    private static boolean continues(CharSequence line) {
+        var backslashes = 0;
+        for (var index = line.length() - 1; index >= 0 && line.charAt(index) == '\\'; index--) {
+            backslashes++;
+        }
+        return backslashes % 2 == 1;
+    }
+
     private static boolean holdsMalformedEscape(String line) {
         var index = 0;
-        while (index + 5 < line.length()) {
-            if (line.charAt(index) != '\\' || line.charAt(index + 1) != 'u') {
+        while (index < line.length()) {
+            if (line.charAt(index) != '\\' || index + 1 >= line.length()) {
                 index++;
                 continue;
+            }
+            if (line.charAt(index + 1) == '\\') {
+                index += 2;
+                continue;
+            }
+            if (line.charAt(index + 1) != 'u') {
+                index += 2;
+                continue;
+            }
+            if (index + 6 > line.length()) {
+                return true;
             }
             var escape = line.substring(index + 2, index + 6);
             if (!escape.chars().allMatch(character -> Character.digit(character, 16) >= 0)) {
@@ -102,11 +132,35 @@ public class LimitProperties {
     private static int separatorIndex(String line) {
         for (var index = 0; index < line.length(); index++) {
             var character = line.charAt(index);
+            if (character == '\\') {
+                index++;
+                continue;
+            }
             if (character == '=' || character == ':' || character == ' ' || character == '\t' || character == '\f') {
                 return index;
             }
         }
         return -1;
+    }
+
+    /** @return the key with the escapes {@link Properties} decodes in a key removed */
+    private static String decodedKey(String raw) {
+        var decoded = new StringBuilder();
+        for (var index = 0; index < raw.length(); index++) {
+            var character = raw.charAt(index);
+            if (character != '\\' || index + 1 >= raw.length()) {
+                decoded.append(character);
+                continue;
+            }
+            var next = raw.charAt(++index);
+            if (next != 'u') {
+                decoded.append(next == 't' ? '\t' : next == 'n' ? '\n' : next == 'r' ? '\r' : next == 'f' ? '\f' : next);
+                continue;
+            }
+            decoded.append((char) Integer.parseInt(raw.substring(index + 1, index + 5), 16));
+            index += 4;
+        }
+        return decoded.toString().strip();
     }
 
     /**
