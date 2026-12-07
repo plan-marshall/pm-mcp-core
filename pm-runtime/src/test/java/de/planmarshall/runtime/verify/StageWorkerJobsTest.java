@@ -16,7 +16,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
@@ -30,12 +32,20 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.config.ConsentKind;
+import de.planmarshall.core.profile.JsonDocument;
 import de.planmarshall.core.profile.VerificationStages;
 import de.planmarshall.core.profile.stage.StageStatus;
+import de.planmarshall.core.role.RoleClass;
+import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.service.JobRunner;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecord;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.job.ProbeCandidate.Kind;
+import de.planmarshall.runtime.job.WorkerStart;
+import de.planmarshall.runtime.launch.LaunchPrompt;
+import de.planmarshall.runtime.launch.WorkerLaunch;
+import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
 /**
  * The production worker adapter (PM-CLIENT-5, Harness Profiles § Profile Verification; ADR runtime-worker/033): the job
@@ -145,6 +155,57 @@ class StageWorkerJobsTest {
     }
 
     @Test
+    @DisplayName("the launch stage alone is held and the budget bounds its wait")
+    void theLaunchStageAloneIsHeld() {
+        WorkerJobs jobs = EasyMock.createMock(WorkerJobs.class);
+        EasyMock.expect(jobs.start(EasyMock.anyObject(WorkerStart.class)))
+                .andReturn(new JobRunner.StartResult.Started(new JobId("b-0000000000000011"))).anyTimes();
+        EasyMock.replay(jobs);
+        var adapter = StageWorkerJobs.builder()
+                .jobs(jobs)
+                .launches(task -> start(60))
+                .holdWait(Duration.ofSeconds(10))
+                .build();
+
+        var launched = (StageWorkerJobs.WorkerJob) adapter.start(workerTask(VerificationStages.LAUNCH));
+        var other = (StageWorkerJobs.WorkerJob) adapter.start(workerTask(VerificationStages.SETTINGS));
+
+        assertAll(
+                () -> assertEquals(Duration.ofSeconds(10), launched.limits().holdWait(),
+                        "The launch row is held for the configured wait"),
+                () -> assertEquals(Duration.ZERO, other.limits().holdWait(),
+                        "No row but the launch row is held"),
+                () -> assertEquals(Duration.ofSeconds(60).plus(StageWorkerJobs.SETTLE_MARGIN),
+                        launched.limits().settleTimeout(), "The default settle is the budget and the margin"),
+                () -> assertEquals(Duration.ofSeconds(60), launched.limits().budget(),
+                        "The job's budget is the composed request's"),
+                () -> EasyMock.verify(jobs));
+    }
+
+    @Test
+    @DisplayName("a held wait past the budget ends on the first read")
+    void aHeldWaitPastTheBudgetEndsOnTheFirstRead() {
+        WorkerJobs jobs = EasyMock.createMock(WorkerJobs.class);
+        EasyMock.expect(jobs.start(EasyMock.anyObject(WorkerStart.class)))
+                .andReturn(new JobRunner.StartResult.Started(new JobId("b-0000000000000012"))).anyTimes();
+        EasyMock.replay(jobs);
+        var adapter = StageWorkerJobs.builder()
+                .jobs(jobs)
+                .launches(task -> start(1))
+                .holdWait(Duration.ofSeconds(60))
+                .build();
+
+        var launched = (StageWorkerJobs.WorkerJob) adapter.start(workerTask(VerificationStages.LAUNCH));
+
+        assertAll(
+                () -> assertEquals(Duration.ofMillis(1), launched.limits().holdWait(),
+                        "A hold past the budget ends the grace early"),
+                () -> assertEquals(Duration.ofSeconds(1), launched.limits().budget(),
+                        "The job's budget is the composed request's"),
+                () -> EasyMock.verify(jobs));
+    }
+
+    @Test
     @DisplayName("the stream and relay facts of the caller reach the measured facts")
     void mergesTheMeasuredFacts() {
         var stream = StageFacts.builder()
@@ -208,6 +269,53 @@ class StageWorkerJobsTest {
                         "The held-wait end is the runtime's own end"),
                 () -> assertEquals(Boolean.TRUE, job.facts().sigtermExitedInHeldWait(),
                         "The runtime's SIGTERM ended the worker"),
+                () -> EasyMock.verify(jobs));
+    }
+
+    @Test
+    @DisplayName("a throwing relay observer fails its stage and never the run")
+    void aThrowingRelayObserverFailsTheStage() {
+        var jobId = new JobId("b-0000000000000013");
+        WorkerJobs jobs = EasyMock.createMock(WorkerJobs.class);
+        EasyMock.expect(jobs.cancel(jobId, JobRunner.CancelCause.ENGINE_CANCEL)).andReturn(true);
+        EasyMock.expect(jobs.awaitSettled(jobId, StageWorkerJobs.POLL)).andReturn(Optional.of(settled()));
+        EasyMock.expect(jobs.logPath(jobId)).andReturn(workspace.resolve(words().next())).anyTimes();
+        EasyMock.replay(jobs);
+        StageWorkerJobs.Relays throwing = EasyMock.createMock(StageWorkerJobs.Relays.class);
+        EasyMock.expect(throwing.leftBehind(jobId)).andThrow(new IllegalStateException("the observer cannot answer"))
+                .anyTimes();
+        EasyMock.replay(throwing);
+        var job = new StageWorkerJobs.WorkerJob(jobs, jobId, workerTask(), StageWorkerJobs.StreamFacts.unmeasured(),
+                throwing,
+                new StageWorkerJobs.JobLimits(Duration.ofMillis(-1), Duration.ofSeconds(5), Duration.ofSeconds(60)));
+
+        var outcome = job.await(StageCancellation.none());
+        var observation = StageObservation.builder()
+                .stage(VerificationStages.LAUNCH)
+                .outcome(outcome)
+                .output(ProbeReport.MARKER + "\nexit=0\nsigterm=exited\nrelay=none\n")
+                .exitCode(job.exitCode())
+                .signal(job.signal())
+                .facts(job.facts())
+                .build();
+        var harness = StageHarness.builder()
+                .harnessId("claude")
+                .executable(workspace.resolve("claude"))
+                .versionArguments(List.of("--version"))
+                .headlessArguments(List.of("-p"))
+                .requiredVersion("2.1.0")
+                .declaredSignals(Set.of("PM_TEST_SIGNAL"))
+                .declaredEvents(Set.of("text"))
+                .usageFigures(Set.of("input_tokens"))
+                .build();
+        var evaluator = StandardStages.evaluators(StandardStages.plans(harness)).get(VerificationStages.LAUNCH);
+
+        var evaluation = evaluator.evaluate(observation);
+
+        assertAll(
+                () -> assertNull(job.facts().relayLeft(), "A throwing observer measures no relay"),
+                () -> assertEquals(StageStatus.FAILED, evaluation.status(),
+                        "A throwing observer fails its stage, not the run"),
                 () -> EasyMock.verify(jobs));
     }
 
@@ -413,8 +521,32 @@ class StageWorkerJobsTest {
     }
 
     private StageTask workerTask() {
-        return new StageTask(VerificationStages.LAUNCH, ConsentKind.VERIFY_HARNESS_PROFILE, null,
+        return workerTask(VerificationStages.LAUNCH);
+    }
+
+    private StageTask workerTask(String stage) {
+        return new StageTask(stage, ConsentKind.VERIFY_HARNESS_PROFILE, null,
                 List.of(words().next() + " worker"), workspace, null);
+    }
+
+    /**
+     * A composed worker start: the shape the supervisor accepts is the launch's contract; the values are generated, the
+     * harness and its role are the only literals.
+     */
+    private static WorkerStart start(long budgetSeconds) {
+        var generation = RuntimeGenerators.jobIds(JobId.Kind.LLM).next();
+        var role = words().next();
+        var prompt = new LaunchPrompt(words().next(), words().next(), List.of(), 0);
+        var launch = new WorkerLaunch(generation, role, RoleClass.WRITER, RoleForm.FRESH,
+                List.of(Path.of("/usr/bin", role).toString()), Map.of("PATH", "/usr/bin:/bin"),
+                Path.of("/tmp", role), Path.of("/tmp", role, "job"), Path.of("/tmp", role, "prompt.md"), prompt,
+                null, null, Generators.letterStrings(16, 32).next(), Generators.letterStrings(64, 64).next(),
+                "claude", "1.0.0", "frontier", null, null,
+                JsonDocument.parse("{}".getBytes(StandardCharsets.UTF_8), "worker"));
+        return new WorkerStart(launch, CoreGenerators.projectEnrolments().next(),
+                new JobRecord.Scope(JobRecord.Scope.Type.MACHINE, null), "verify:" + words().next(), budgetSeconds,
+                new JobRecord.BudgetDerivation(JobRecord.BudgetDerivation.Kind.FLOOR_DEFAULT, null), List.of(), null,
+                RoleClass.WRITER, null);
     }
 
     /** A settled record of a worker that handled the {@code SIGTERM} and exited cleanly: the cancel's fate. */
@@ -452,7 +584,8 @@ class StageWorkerJobsTest {
                 .createdAt(createdAt)
                 .clampedValues(List.of())
                 .fate(JobRecord.Fate.CANCELLED)
-                .outcomeRow(7)
+                // Contract literal: the engine cancel settles as outcome row 2 (OutcomeDerivation.terminated).
+                .outcomeRow(2)
                 .signal("SIGTERM")
                 .build();
     }

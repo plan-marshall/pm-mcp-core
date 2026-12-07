@@ -42,10 +42,11 @@ project-specific inputs through three seams the assembly implements:
 The adapter starts the composed worker through the supervisor (`WorkerJobs.of(SubprocessJobRunner, JobRecordStore)`), holds
 the `launch` row's worker for the configured wait and ends it with the supervisor's own `SIGTERM`, and fills the facts
 from the settled record, the seams and no other source. A fact no seam measured stays `null`; the stage's verdict then
-fails, and the model's `[[pm-probe]]` block raises nothing. The settled record of an end the runtime asked for is
-`CANCELLED`; the adapter answers `StageJobOutcome.ENDED_AT_HELD_WAIT` for it, so the launch row reads the worker's report
-instead of failing it as a user cancel. A worker that handles the `SIGTERM` and exits `0` within the settle grace is
-credited as that end as well.
+fails, and the model's `[[pm-probe]]` block raises nothing. The settled record of an end the runtime asked for keeps the
+fate `CANCELLED` (the engine cancel, outcome row 2); the adapter maps it to `StageJobOutcome.ENDED_AT_HELD_WAIT`, so the
+launch row reads the worker's report instead of failing it as a user cancel. The fate is not rewritten to a second
+outcome: a worker that exits within the settle grace after the `SIGTERM` is credited in the fact
+`sigtermExitedInHeldWait`, and the record keeps the fate the settlement gave it.
 
 `StageWorkerJobs` has **no production caller in this repository**. Its only callers are its tests, which script `WorkerJobs`
 and the three seams. None of the three seams is implemented here, so the only facts the shipped adapter measures in code

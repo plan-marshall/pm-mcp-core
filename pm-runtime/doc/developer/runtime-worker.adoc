@@ -562,13 +562,14 @@ own member, both from the settled record. The
 worker adapter `StageWorkerJobs` starts a composed worker through the supervisor, holds the `launch` row's worker and
 ends it with the supervisor's `SIGTERM`, and fills the facts from the settled record, the assembly's stream reader and
 its relay observer (link:../adr/runtime-worker/033-the-worker-adapter-is-an-injected-port-without-a-caller-here.adoc[ADR
-runtime-worker/033]). An end the runtime asked for is `StageJobOutcome.ENDED_AT_HELD_WAIT`, not a plain cancel unless
-an explicit cancel arrives before the settled record is read; that cancel answers `CANCELLED`. Otherwise the `launch`
-row reads the worker's report; a worker that handles the `SIGTERM` and exits `0` within the settle grace keeps
-`SUCCEEDED`, and the held-wait end is the fact the adapter credits. It has no production caller in this repository: the
-assembly composes the launch and wires it, so a worker task on the probe adapter starts nothing and its stages fail on
-the missing measure. The stage tasks of `isolation`, `egress`, `paths`, `classes`, `limits`, `faults` and `resumability`
-and the decoy placement remain owed: the repository builds none of them yet.
+runtime-worker/033]). The record of an end the runtime asked for keeps the fate `CANCELLED` (the engine cancel, outcome
+row 2), and the adapter maps it to `StageJobOutcome.ENDED_AT_HELD_WAIT` when it sent the held-wait `SIGTERM`; an
+explicit cancel that arrives before the settled record is read answers `CANCELLED`. Otherwise the `launch` row reads
+the worker's report. The fate is never rewritten to a second outcome: a worker that exits within the settle grace after
+the `SIGTERM` is credited in the fact `sigtermExitedInHeldWait`, not as `SUCCEEDED`. It has no production caller in this
+repository: the assembly composes the launch and wires it, so a worker task on the probe adapter starts nothing and its
+stages fail on the missing measure. The stage tasks of `isolation`, `egress`, `paths`, `classes`, `limits`, `faults`
+and `resumability` and the decoy placement remain owed: the repository builds none of them yet.
 
 == Ports and the Assembly Adapter
 

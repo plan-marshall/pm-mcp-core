@@ -42,11 +42,13 @@ import de.planmarshall.runtime.job.WorkerStart;
  * <p>
  * This adapter measures the exit code from the job's own record, the terminating signal from the same record, the
  * held-wait end from whether the runtime sent the {@code SIGTERM} and how the record settled, the relay through the
- * caller's observer, and every stream fact the caller's reader measured. An end the runtime asked for is
- * {@link StageJobOutcome#ENDED_AT_HELD_WAIT}, never a plain cancel unless an explicit cancel arrives before the settled
- * record is read; that cancel answers {@link StageJobOutcome#CANCELLED}. Otherwise the {@code launch} stage reads the
- * worker's report; a harness that handles the {@code SIGTERM} and exits cleanly within the settle grace counts as that
- * end too.
+ * caller's observer, and every stream fact the caller's reader measured. The record of an end the runtime asked for
+ * settles with the fate {@code CANCELLED} (the engine cancel, outcome row 2); when the runtime sent the held-wait
+ * {@code SIGTERM}, the adapter maps that record to {@link StageJobOutcome#ENDED_AT_HELD_WAIT}, so the {@code launch}
+ * stage reads the worker's report instead of failing it as a user cancel. The fate stays {@code CANCELLED}: the
+ * held-wait end is never recorded as a second fate such as {@code SUCCEEDED}. An explicit cancel that arrives before
+ * the settled record is read answers {@link StageJobOutcome#CANCELLED}, and a harness that exits within the settle
+ * grace after the {@code SIGTERM} is credited as that end too.
  *
  * @since 0.1
  */
@@ -288,6 +290,11 @@ public final class StageWorkerJobs implements StageWorkers {
             this.streamFacts = streamFacts;
             this.relays = relays;
             this.limits = limits;
+        }
+
+        /** @return the bounds this job runs under, so a test pins the held wait and the default settle */
+        JobLimits limits() {
+            return limits;
         }
 
         @Override
