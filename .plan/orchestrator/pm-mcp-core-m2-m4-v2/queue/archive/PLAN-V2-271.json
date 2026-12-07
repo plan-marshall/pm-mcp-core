@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-V2-271",
+  "slug": "git-baseline-advance-window",
+  "workstream": "WS-06",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-v2-271-git-baseline-advance-window",
+  "pr": "#794",
+  "landing": "landings/PLAN-V2-271.md",
+  "seq": 259
+}
