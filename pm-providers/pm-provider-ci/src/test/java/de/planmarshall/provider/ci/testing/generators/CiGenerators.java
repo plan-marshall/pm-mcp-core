@@ -28,4 +28,14 @@ public class CiGenerators {
     public static TypedGenerator<RepositoryRef> repositoryRefs() {
         return new RepositoryRefGenerator();
     }
+
+    /** @return a generator of the fields of one pull request, with the target project id GitLab's wire format carries */
+    public static TypedGenerator<PullRequestFixture> pullRequests() {
+        return new PullRequestFixtureGenerator();
+    }
+
+    /** @return a generator of fork owner and group names that never name the target owner */
+    public static TypedGenerator<String> forgeNames() {
+        return new ForgeNameGenerator();
+    }
 }
