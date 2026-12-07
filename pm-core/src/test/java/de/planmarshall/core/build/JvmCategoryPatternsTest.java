@@ -25,7 +25,8 @@ import org.junit.jupiter.params.provider.MethodSource;
  * The ported tests of {@link JvmCategoryPatterns} (PM-TEST-2): the category cases of the Maven suite, carried by the
  * fixture {@code ported/build/jvm-patterns/maven-categories}.
  * <p>
- * Contract: the build log is the golden file; the fixture is read as written and never generated.
+ * Contract: the {@code categorize} directives of the fixture are the golden data — each names a message and the category
+ * the original suite pinned, and the test feeds those messages to the table. No case is generated.
  * <p>
  * The table is one compiled artifact, so its cases live in a fixture directory of their own rather than in the Maven
  * parser's; the roster there maps them. A case of the original's source-level lint (that no Python pattern string carries
