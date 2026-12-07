@@ -38,7 +38,8 @@ import org.jspecify.annotations.Nullable;
  * and only its durability failed.
  * <p>
  * Each write takes a temporary file of its own, a name the store's legal entry namespace ({@value #FILE_NAME}) does
- * not contain.
+ * not contain. {@link #LOCK_FILE_NAME} beside it is the advisory lock of a read-modify-write ({@link #locked}); it
+ * carries no content and is never removed.
  *
  * @since 0.1
  */

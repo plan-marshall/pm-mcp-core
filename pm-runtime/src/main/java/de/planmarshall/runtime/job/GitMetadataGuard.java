@@ -71,8 +71,9 @@ public final class GitMetadataGuard {
     private static final int MONITOR_COUNT = 64;
 
     /**
-     * The monitors of this JVM, keyed by the canonical project path: a bounded set, so a long-lived runtime cannot grow
-     * it without bound. The file lock of the store carries the same exclusion across processes.
+     * The monitors of this JVM, indexed by the canonical project path's hash: a bounded set, so a long-lived runtime
+     * cannot grow it without bound. Two projects may share one monitor, which serialises them without changing the
+     * result. The file lock of the store carries the same exclusion across processes.
      */
     private static final Object[] MONITORS = monitors();
 
@@ -107,9 +108,10 @@ public final class GitMetadataGuard {
     private final Set<Path> unwritten = ConcurrentHashMap.newKeySet();
 
     /**
-     * One monitor per project: {@code record}, {@code rebaseline} and the read-compute-write of {@code advance} run
-     * under it, so two of them cannot interleave — a stale advance would otherwise overwrite a baseline another call
-     * wrote in between, and could publish a readable baseline over a withheld one.
+     * The monitors of this JVM, indexed by the canonical project path's hash: {@code record}, {@code rebaseline} and the
+     * read-compute-write of {@code advance} run under one, so two of them cannot interleave — a stale advance would
+     * otherwise overwrite a baseline another call wrote in between, and could publish a readable baseline over a
+     * withheld one.
      */
     private static Object monitor(Path key) {
         return MONITORS[Math.floorMod(key.hashCode(), MONITOR_COUNT)];
@@ -294,19 +296,29 @@ public final class GitMetadataGuard {
      */
     private static @Nullable String derivedWorktreePart(Path root, String name) {
         var file = root.resolve(name);
-        byte[] bytes;
-        try {
-            bytes = Files.readAllBytes(file);
-        } catch (IOException _) {
+        var bytes = readBounded(file);
+        if (bytes == null) {
             return null;
         }
         var derived = switch (kind(name)) {
             case LINK -> namesRecordBack(root, file, bytes);
-            case GITDIR -> namesLinkBack(root, file, bytes);
+            case GITDIR -> namesLinkBack(file, bytes);
             case COMMONDIR -> namesGitDirectory(root, file, bytes);
             case OTHER -> false;
         };
         return derived ? GitMetadataDigest.digestOf(bytes) : null;
+    }
+
+    /** @return the bytes of a worker-writable part, or {@code null} when it is absent, over its bound or unreadable */
+    private static byte @Nullable [] readBounded(Path file) {
+        try {
+            if (!Files.isRegularFile(file) || Files.size(file) > GitMetadataDigest.MAX_INPUT_BYTES) {
+                return null;
+            }
+            return Files.readAllBytes(file);
+        } catch (IOException _) {
+            return null;
+        }
     }
 
     /** The kinds of part a {@code git worktree} operation derives. */
@@ -330,7 +342,12 @@ public final class GitMetadataGuard {
         if (target == null) {
             return false;
         }
-        var administration = link.getParent().resolve(target).toAbsolutePath().normalize();
+        Path administration;
+        try {
+            administration = link.getParent().resolve(target).toAbsolutePath().normalize();
+        } catch (InvalidPathException _) {
+            return false;
+        }
         var gitDirectory = GitMetadataPaths.of(root).gitDirectory();
         if (gitDirectory == null || !administration.startsWith(gitDirectory.resolve(WORKTREES))) {
             return false;
@@ -340,26 +357,30 @@ public final class GitMetadataGuard {
 
     /** @return whether the record's {@code gitdir} names the link file */
     private static boolean recordNames(Path gitdir, Path link) {
+        var content = content(gitdir);
+        if (content == null) {
+            return false;
+        }
         try {
-            var content = Files.readString(gitdir).strip();
-            if (content.isEmpty()) {
-                return false;
-            }
             return gitdir.getParent().resolve(content).toAbsolutePath().normalize()
                     .equals(link.toAbsolutePath().normalize());
-        } catch (IOException _) {
+        } catch (InvalidPathException _) {
             return false;
         }
     }
 
     /** @return whether the {@code gitdir} record names a link file that names the record back */
-    private static boolean namesLinkBack(Path root, Path gitdir, byte[] bytes) {
+    private static boolean namesLinkBack(Path gitdir, byte[] bytes) {
         var record = gitdir.getParent();
         var target = pointer(new String(bytes, StandardCharsets.UTF_8), "");
         if (target == null) {
             return false;
         }
-        return namesBack(record.resolve(target), record);
+        try {
+            return namesBack(record.resolve(target), record);
+        } catch (InvalidPathException _) {
+            return false;
+        }
     }
 
     /** @return whether the {@code commondir} names the git directory itself */
@@ -383,16 +404,22 @@ public final class GitMetadataGuard {
 
     /** @return whether the link file names the administration directory back */
     private static boolean namesBack(Path link, Path administration) {
-        try {
-            var content = Files.readString(link).strip();
-            if (!content.startsWith(GITDIR_PREFIX)) {
-                return false;
-            }
-            return link.getParent().resolve(content.substring(GITDIR_PREFIX.length()).strip())
-                    .toAbsolutePath().normalize().equals(administration);
-        } catch (IOException _) {
+        var content = content(link);
+        if (content == null || !content.startsWith(GITDIR_PREFIX)) {
             return false;
         }
+        try {
+            return link.getParent().resolve(content.substring(GITDIR_PREFIX.length()).strip())
+                    .toAbsolutePath().normalize().equals(administration);
+        } catch (InvalidPathException _) {
+            return false;
+        }
+    }
+
+    /** @return the stripped content of a worker-writable pointer file, or {@code null} when it is over its bound */
+    private static @Nullable String content(Path file) {
+        var bytes = readBounded(file);
+        return bytes == null ? null : new String(bytes, StandardCharsets.UTF_8).strip();
     }
 
     /** @return the value after the prefix, or {@code null} when the text lacks it or names nothing */

@@ -459,6 +459,25 @@ class GitMetadataGuardTest {
     }
 
     @Test
+    @DisplayName("Should advance a worktree move over the source's removed parts and the target's created ones")
+    void shouldAdvanceAWorktreeMove() throws Exception {
+        var root = repository();
+        var store = store();
+        var guard = new GitMetadataGuard();
+        var source = worktree(root);
+        guard.record(root, store);
+        var parts = new TreeSet<>(worktreeParts(root, source));
+        Files.delete(source.link());
+        var target = worktree(root);
+        parts.addAll(worktreeParts(root, target));
+
+        guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE, parts, new TreeMap<>());
+
+        assertEquals(new GitMetadataGuard.Unchanged(), guard.verify(root, store),
+                "the move's source leaves the baseline and its target enters it");
+    }
+
+    @Test
     @DisplayName("Should take a removed worktree out of the baseline without refusing the project")
     void shouldTakeARemovedWorktreeOutOfTheBaseline() throws Exception {
         var root = repository();

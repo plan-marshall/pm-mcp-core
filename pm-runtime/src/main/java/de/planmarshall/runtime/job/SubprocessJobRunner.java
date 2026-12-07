@@ -592,12 +592,17 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             case JobVerification.Verified(var job) -> {
                 var projectRoot = projectRoot(job.enrolment());
                 var baselineStore = baselineStore(job.enrolment());
+                // the snapshot is taken before the pre-check, so a write between the two is a difference either way:
+                // before it, the pre-check refuses the job; after it, the entry is not advanceable
+                SortedMap<String, String> snapshot = advanceOf(request) == GitMetadataGuard.Advance.BRANCH_CONFIG
+                        ? GitMetadataDigest.configurationEntries(projectRoot)
+                        : new TreeMap<>();
                 if (isGitTarget(request)
                         && gitMetadataGuard.verify(projectRoot, baselineStore) instanceof GitMetadataGuard.Changed(
                         var parts)) {
                     yield settleRefused(request, budget, store, GIT_METADATA_CHANGED, projectRoot, parts);
                 }
-                yield launch(request, budget, store, job);
+                yield launch(request, budget, store, job, snapshot);
             }
         };
     }
@@ -1267,7 +1272,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
      * post-spawn record.
      */
     private JobRunner.StartResult launch(JobRunner.StartRequest<JobRequest> request, JobBudget budget,
-            JobRecordStore store, VerifiedJob verified) {
+            JobRecordStore store, VerifiedJob verified, SortedMap<String, String> configurationSnapshot) {
         JobRecord first;
         Optional<RunningJob> job;
         admission.lock();
@@ -1278,12 +1283,9 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                         argvDigest(verified.argv()), clock.instant()));
             }
             var root = projectRoot(verified.enrolment());
-            var advance = advanceOf(request);
             job = register(first, store, budget, Set.of(), root,
-                    new GitBaseline(baselineStore(verified.enrolment()), advance, worktreeParts(root, request),
-                            advance == GitMetadataGuard.Advance.BRANCH_CONFIG
-                                    ? GitMetadataDigest.configurationEntries(root)
-                                    : new TreeMap<>()));
+                    new GitBaseline(baselineStore(verified.enrolment()), advanceOf(request), worktreeParts(root, request),
+                            configurationSnapshot));
         } finally {
             admission.unlock();
         }

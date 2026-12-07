@@ -39,7 +39,7 @@ runtime compare against the same baseline.
 
 After a `git` job that the pre-check read `Unchanged` for and that ended `succeeded`, `GitMetadataGuard.advance` moves
 the baseline over the parts that job's own operation can change, and over those only (ADR 027 replaces this rule): a
-linked worktree's link file, its `gitdir` and a `commondir` that names a relative path inside the git directory are
+linked worktree's link file, its `gitdir` and a `commondir` that names the git directory itself are
 taken into the baseline when the job created that worktree, and the parts of a removed worktree go out of it (the parts
 of no other worktree), and a part that exists on both sides is kept as the baseline holds it; for a `push` the
 configuration parts are taken only when every entry that changed since the job's own pre-job snapshot is a key a

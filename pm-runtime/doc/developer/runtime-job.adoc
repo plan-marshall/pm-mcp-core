@@ -452,7 +452,7 @@ also leaves the project `Changed`; that hold is not cleared by a later spawn, on
 After a `git` job whose pre-check read `Unchanged` and that ended `succeeded`, `advance` moves the baseline over the
 parts that job's own operation changes and over those only. A `git worktree` operation takes a new part only when the
 job's own operation derives it — the worktree's link file, its `gitdir`, and a `commondir` that names a relative path
-inside the git directory — drops the parts of a removed worktree, keeps every part that exists on both sides as the
+a `commondir` that is the git directory — drops the parts of a removed worktree, keeps every part that exists on both sides as the
 baseline holds it and touches no other worktree's part; a `config.worktree` the job did not derive and a `commondir`
 whose value leaves the git directory stay differences. A `push` takes the configuration parts only when every entry that
 changed since the job's own snapshot, taken before it started, is a key a `push -u` writes — a `branch.<name>` header, a

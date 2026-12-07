@@ -838,8 +838,8 @@ full disk is never read as tampering.
 
 * A full disk or a torn document is a storage fault, logged as `PM_RUNTIME-162` and held fail-closed; the operator's
   `rebaseline` ends it.
-* Two runtimes on one store serialise through `baseline.lock`; within one runtime a bounded set of monitors, keyed by
-  the canonical project path, serialises the same project.
+* Two runtimes on one store serialise through `baseline.lock`; within one runtime a bounded set of monitors, indexed by
+  the canonical project path's hash, serialises the same project.
 
 == Lesson Record and File Format
 _Requirements: link:{docs}/Requirements.adoc#PM-IMPL-2[PM-IMPL-2]_

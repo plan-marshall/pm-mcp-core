@@ -46,7 +46,7 @@ a key by `section.key`; text after a section header's closing bracket, and a key
 `differences` compares every part, so a hook or an include target named `*#stable` is a difference like any other.
 
 The advance of a `worktree` operation takes a new part only when the job's own operation derives it: the link file, the
-`gitdir`, and a `commondir` that names a relative path inside the git directory. A `config.worktree` is never taken, and
+`gitdir`, and a `commondir` that names the git directory itself. A `config.worktree` is never taken, and
 neither is a `commondir` whose value leaves the git directory. The target path is the subcommand's positional after its
 options for `add`, `move`, `remove`, `repair`, `lock` and `unlock`; `prune` names every record's parts, so the parts it
 removes go out of the baseline; a form the parser cannot place advances nothing. `GitMetadataDigest` also digests the

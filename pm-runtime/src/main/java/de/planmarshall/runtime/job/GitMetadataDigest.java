@@ -90,7 +90,7 @@ public final class GitMetadataDigest {
     private static final List<String> ADMINISTRATION_FILES = List.of("gitdir", "commondir", CONFIG_WORKTREE);
 
     /** Largest metadata input the digest reads; a larger file is fail-closed rather than read. */
-    private static final long MAX_INPUT_BYTES = 8L * 1024 * 1024;
+    static final long MAX_INPUT_BYTES = 8L * 1024 * 1024;
 
     /** How many include files one digest may visit; a larger traversal is fail-closed. */
     private static final int MAX_INCLUDE_FILES = 1024;
@@ -329,20 +329,6 @@ public final class GitMetadataDigest {
     }
 
     /**
-     * @param projectRoot the canonical enrolled project root
-     * @return the part names of the git directory's configuration and of every worktree config, current; the parts a
-     *         {@code push} of the server changes
-     */
-    public static SortedSet<String> configurationParts(Path projectRoot) {
-        var root = projectRoot.toAbsolutePath().normalize();
-        var names = new TreeSet<String>();
-        for (var file : configurationFiles(root)) {
-            names.add(name(root, file));
-        }
-        return names;
-    }
-
-    /**
      * The configuration of a project as one read: the part names of its files with the digest of their bytes, the
      * entries of those same bytes, and the entries a {@code push -u} may write. One read per file, so the part an
      * advance persists is the part its decision was made on. An entry name is stable across a rewrite: a section header
@@ -367,6 +353,8 @@ public final class GitMetadataDigest {
         var parts = new TreeMap<String, String>();
         var entries = new TreeMap<String, String>();
         var advanceable = new TreeSet<String>();
+        var files = new ArrayList<Map.Entry<String, List<Entry>>>();
+        var remotes = new TreeSet<String>();
         for (var file : configurationFiles(root)) {
             var bytes = read(file);
             if (bytes == null) {
@@ -375,9 +363,12 @@ public final class GitMetadataDigest {
             var part = name(root, file);
             parts.put(part, sha256(bytes));
             var fileEntries = entries(bytes);
-            var remotes = configuredRemotes(fileEntries);
-            for (var entry : fileEntries) {
-                var entryName = part + ENTRY + entry.name();
+            remotes.addAll(configuredRemotes(fileEntries));
+            files.add(Map.entry(part, fileEntries));
+        }
+        for (var file : files) {
+            for (var entry : file.getValue()) {
+                var entryName = file.getKey() + ENTRY + entry.name();
                 entries.put(entryName, entry.digest());
                 if (entry.section().startsWith(BRANCH + ".") && advanceable(entry, remotes)) {
                     advanceable.add(entryName);
@@ -410,7 +401,7 @@ public final class GitMetadataDigest {
      * @param projectRoot the canonical enrolled project root
      * @return the entry names a {@code push -u} may write, sorted; empty for a project without git
      */
-    public static SortedSet<String> advanceableConfigurationEntries(Path projectRoot) {
+    static SortedSet<String> advanceableConfigurationEntries(Path projectRoot) {
         return configuration(projectRoot).advanceable();
     }
 

@@ -89,10 +89,11 @@
  * The baseline is persisted below the project's store and advanced after a {@code git} job whose pre-check read
  * {@code Unchanged} and that ended {@code succeeded}: a {@code push} takes the configuration parts only when every entry
  * that changed since the job's own pre-job snapshot is a key a {@code push -u} writes, and a {@code worktree} operation
- * takes only the parts its own operation derives — the link file, the {@code gitdir} and a {@code commondir} inside the
- * git directory. A part a worker could have written is a difference. Two runtimes on one store serialise the
+ * takes only the parts its own operation derives — the link file, the {@code gitdir} and a {@code commondir} that is
+ * the git directory. A part a worker could have written is a difference. Two runtimes on one store serialise the
  * read-modify-write through the advisory lock of
- * {@link de.planmarshall.core.store.GitMetadataBaselineStore}, and a storage fault is logged as
+ * {@link de.planmarshall.core.store.GitMetadataBaselineStore}, and within one runtime a bounded set of monitors,
+ * indexed by the canonical project path's hash, serialises the same project. A storage fault is logged as
  * {@code PM_RUNTIME-162}, so a full disk is never read as tampering.
  * <p>
  * Specification: {@code doc/specification/job-runtime/01-pipeline-and-subprocesses.adoc} (Verify-Not-Resolve Execution
