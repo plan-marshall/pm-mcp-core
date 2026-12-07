@@ -29,12 +29,12 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.workflow.finalize.FinalizeStepDescriptor.ConfigurableKey;
 import de.planmarshall.workflow.finalize.FinalizeStepDescriptor.InputScope;
 import de.planmarshall.workflow.finalize.FinalizeStepDescriptor.Lane;
 import de.planmarshall.workflow.finalize.FinalizeStepDescriptor.LaneClass;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * The descriptor of a finalize step (PM-IMPL-5) is immutable: it copies its lists and sets, refuses a missing required
@@ -51,16 +51,16 @@ class FinalizeStepDescriptorTest {
         @Test
         @DisplayName("copies its lists and sets, so a later change of the source leaves it unchanged")
         void copies() {
-            var preset = Generators.letterStrings(3, 12).next();
-            var read = Generators.letterStrings(3, 12).next();
-            var finding = Generators.letterStrings(3, 12).next();
-            var otherPreset = Generators.letterStrings(3, 12).next() + "-p";
-            var otherRead = Generators.letterStrings(3, 12).next() + "-r";
+            var preset = WorkflowGenerators.identifiers(3, 12).next();
+            var read = WorkflowGenerators.identifiers(3, 12).next();
+            var finding = WorkflowGenerators.identifiers(3, 12).next();
+            var otherPreset = WorkflowGenerators.identifiers(3, 12).next() + "-p";
+            var otherRead = WorkflowGenerators.identifiers(3, 12).next() + "-r";
             var presets = new HashSet<>(Set.of(preset));
             var reads = new ArrayList<>(List.of(read));
             var findings = new ArrayList<>(List.of(finding));
             var descriptor = new FinalizeStepDescriptor("default:sonar-roundtrip", 40, true, presets,
-                    Generators.letterStrings(1, 30).next(), false, false, null, List.of(), false, false,
+                    WorkflowGenerators.identifiers(1, 30).next(), false, false, null, List.of(), false, false,
                     reads, List.of(), List.of(), null, List.of(), List.of(), null, List.of(), null, findings);
 
             presets.add(otherPreset);
@@ -86,7 +86,7 @@ class FinalizeStepDescriptorTest {
             var configurable = descriptor.configurable();
             var requiresPromptFields = descriptor.requiresPromptFields();
             var filesFindings = descriptor.filesFindings();
-            var item = Generators.letterStrings(1, 5).next();
+            var item = WorkflowGenerators.identifiers(1, 5).next();
 
             assertAll(
                     () -> assertThrows(UnsupportedOperationException.class, () -> presets.add(item),
@@ -147,8 +147,8 @@ class FinalizeStepDescriptorTest {
         @Test
         @DisplayName("accepts an absent input scope, lane, persona and unreachable defect as null")
         void absentComponents() {
-            var descriptor = new FinalizeStepDescriptor(Generators.letterStrings(1, 10).next(), 1, true, Set.of(),
-                    Generators.letterStrings(1, 20).next(), false, false, null, List.of(), false, false, List.of(),
+            var descriptor = new FinalizeStepDescriptor(WorkflowGenerators.identifiers(1, 10).next(), 1, true, Set.of(),
+                    WorkflowGenerators.identifiers(1, 20).next(), false, false, null, List.of(), false, false, List.of(),
                     List.of(), List.of(), null, List.of(), List.of(), null, List.of(), null, List.of());
 
             assertAll(
@@ -161,7 +161,7 @@ class FinalizeStepDescriptorTest {
         @Test
         @DisplayName("accepts a lane without a tier or a prune condition")
         void absentLaneComponents() {
-            var lane = new Lane(LaneClass.CORE, null, null, Generators.letterStrings(1, 3).next());
+            var lane = new Lane(LaneClass.CORE, null, null, WorkflowGenerators.identifiers(1, 3).next());
 
             assertAll(
                     () -> assertNull(lane.tier(), "an absent tier is null"),
@@ -177,11 +177,11 @@ class FinalizeStepDescriptorTest {
             List<String> empty = List.of();
             Set<String> noPresets = Set.of();
             List<ConfigurableKey> noKeys = List.of();
-            var name = Generators.letterStrings(1, 10).next();
-            var description = Generators.letterStrings(1, 20).next();
-            var key = Generators.letterStrings(1, 10).next();
-            var value = Generators.letterStrings(1, 10).next();
-            var costSize = Generators.letterStrings(1, 3).next();
+            var name = WorkflowGenerators.identifiers(1, 10).next();
+            var description = WorkflowGenerators.identifiers(1, 20).next();
+            var key = WorkflowGenerators.identifiers(1, 10).next();
+            var value = WorkflowGenerators.identifiers(1, 10).next();
+            var costSize = WorkflowGenerators.identifiers(1, 3).next();
             return Stream.of(
                     missing("name", () -> new FinalizeStepDescriptor(null, 1, true, noPresets, description, false,
                             false, null, empty, false, false, empty, empty, empty, null, empty, noKeys, null, empty,

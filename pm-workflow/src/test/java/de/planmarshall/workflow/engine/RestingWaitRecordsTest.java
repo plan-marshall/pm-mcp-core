@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.spi.AwaitedEvent;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * Proves that the builder of {@link RestingWait} builds the value of the canonical constructor.
@@ -32,10 +33,10 @@ class RestingWaitRecordsTest {
     @Test
     @DisplayName("RestingWait builder builds the canonical constructor's value")
     void restingWaitBuilderEqualsConstructor() {
-        var stateId = Generators.letterStrings(1, 8).next();
+        var stateId = WorkflowGenerators.identifiers(1, 8).next();
         var awaitedEvent = Generators.enumValues(AwaitedEvent.class).next();
-        var jobIds = Set.of(Generators.letterStrings(1, 8).next());
-        var taskEntities = Set.of(Generators.letterStrings(1, 8).next());
+        var jobIds = Set.of(WorkflowGenerators.identifiers(1, 8).next());
+        var taskEntities = Set.of(WorkflowGenerators.identifiers(1, 8).next());
         var constructed = new RestingWait(stateId, awaitedEvent, jobIds, taskEntities);
         var built = RestingWait.builder()
                 .stateId(stateId)

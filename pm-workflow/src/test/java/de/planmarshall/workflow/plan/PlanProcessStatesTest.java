@@ -24,14 +24,12 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
 import java.util.function.Consumer;
 
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.store.JournalScope;
@@ -40,9 +38,11 @@ import de.planmarshall.core.store.PlanHistory;
 import de.planmarshall.core.store.PlanHistoryLine;
 import de.planmarshall.core.store.PlanHistoryLine.Event;
 import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.ast.UnitOrigin;
 import de.planmarshall.workflow.plan.PlanProcessStates.NodeState;
 import de.planmarshall.workflow.plan.PlanProcessStates.State;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * The node states derived from a plan's history (Store Schemas § The Plan's History): done, running, waiting for the
@@ -122,10 +122,10 @@ class PlanProcessStatesTest {
     void waitingForOperatorAtALinkState() {
         var text = PlanFixtures.read("dsl/valid/session-unit.pmwf");
         var unit = PlanFixtures.parse("session-unit.pmwf", text, UnitOrigin.DEFAULT);
-        var planId = Generators.letterStrings(3, 20).next().toLowerCase(Locale.ROOT);
-        var inputs = new CompositionInputs(Generators.letterStrings(1, 8).next(), List.of(), List.of(),
-                Generators.letterStrings(1, 8).next(), Generators.letterStrings(1, 8).next(),
-                Generators.letterStrings(1, 8).next(), null, null);
+        var planId = CoreGenerators.lowerCaseWords(3, 20).next();
+        var inputs = new CompositionInputs(WorkflowGenerators.identifiers(1, 8).next(), List.of(), List.of(),
+                WorkflowGenerators.identifiers(1, 8).next(), WorkflowGenerators.identifiers(1, 8).next(),
+                WorkflowGenerators.identifiers(1, 8).next(), null, null);
         var header = new PlanInstanceHeader(planId, unit.version(), CompositionEvent.PLAN, T0, inputs, null, null,
                 new PlanInstanceHeader.Steps(List.of(), List.of()), List.of(), List.of(), List.of());
         var instance = new PlanInstance(unit.version(), header, unit, text, List.of(), null);
@@ -186,7 +186,7 @@ class PlanProcessStatesTest {
     @Test
     @DisplayName("a node state needs its node and state, and its outcome and reason may be absent")
     void nodeStateComponents() {
-        var node = Generators.letterStrings(1, 12).next();
+        var node = WorkflowGenerators.identifiers(1, 12).next();
         var absent = new NodeState(node, State.PLANNED, null, null);
 
         assertAll(

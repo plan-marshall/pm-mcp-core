@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * Proves that the builder of {@link UnitLoadResult.Refusal} builds the value of the canonical constructor.
@@ -29,9 +30,9 @@ class UnitLoadResultRecordsTest {
     @DisplayName("Refusal builder builds the canonical constructor's value")
     void refusalBuilderEqualsConstructor() {
         var code = UnitLoadResult.CONFIG_INVALID;
-        var file = Generators.letterStrings(1, 24).next();
+        var file = WorkflowGenerators.identifiers(1, 24).next();
         var line = Generators.integers(1, 500).next();
-        var message = Generators.letterStrings(1, 60).next();
+        var message = WorkflowGenerators.identifiers(1, 60).next();
         var constructed = new UnitLoadResult.Refusal(code, file, line, message);
         var built = UnitLoadResult.Refusal.builder()
                 .code(code)

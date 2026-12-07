@@ -18,7 +18,6 @@ import static org.easymock.EasyMock.replay;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 
 import de.cuioss.test.generator.Generators;
@@ -28,6 +27,7 @@ import de.planmarshall.core.queue.QueueTaskRecord.Scope;
 import de.planmarshall.core.queue.QueueTaskRecord.ScopeType;
 import de.planmarshall.core.queue.QueueTaskRecord.Status;
 import de.planmarshall.core.queue.QueueTaskRecord.TaskClass;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The records and collaborators the tests of the task protocol use. They are written for the tests, never taken from
@@ -42,11 +42,16 @@ final class TaskFixtures {
     static final String THIRD = "l-0000000000000003";
     static final String DIGEST = "a".repeat(64);
     static final String OTHER_DIGEST = "b".repeat(64);
-    static final String ROLE = "writer-" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
-    static final String REVIEWER = "reviewer-" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+    // static: the same role names the queued task and the waiting generation, compared only with itself
+    static final String ROLE = "writer-" + CoreGenerators.lowerCaseWords(3, 10).next();
+    // static: only written into a task or consultation and read back from the same record
+    static final String REVIEWER = "reviewer-" + CoreGenerators.lowerCaseWords(3, 10).next();
+    // static: only written into the continuation and read back from the same record
     static final String SESSION = "session-" + Generators.letterStrings(3, 10).next();
+    // static: only written into the queued task's entity field, never compared with another entity
     static final String ENTITY = "envelope-" + Generators.integers(1, 999).next();
-    static final String STATE = "state." + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+    // static: only written into the queued task's state id, never compared with another state
+    static final String STATE = "state." + CoreGenerators.lowerCaseWords(3, 10).next();
     static final String PLAN = "plan-a";
     static final Instant AT = Instant.parse("2026-10-23T10:00:00Z");
 

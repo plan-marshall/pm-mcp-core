@@ -27,8 +27,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * The selection and the windows of the waits a model holds (PM-WF-8, PM-IMPL-4): a bounded wait answers at its
@@ -46,7 +46,8 @@ class ModelWaitTest {
 
     private static final Duration IDLE = Duration.ofSeconds(1800);
 
-    private static final String TOKEN = Generators.letterStrings(1, 8).next();
+    // static: only the token's presence selects the progress wait; its value is never read
+    private static final String TOKEN = WorkflowGenerators.identifiers(1, 8).next();
 
     private final EngineFixtures.ManualClock clock = new EngineFixtures.ManualClock(T0);
 
