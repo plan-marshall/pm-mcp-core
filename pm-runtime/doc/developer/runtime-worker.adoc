@@ -539,9 +539,9 @@ starts nothing. `HarnessScanner` runs the version, login and model probes throug
 (`scan_harnesses`, `probe_harness_login`, `probe_harness_models`) and builds `HarnessScan` and `HarnessProbe`.
 
 Every verdict reads the facts the runtime measured, never the model's block. `StageFacts` carries one member per fact
-the stage table names — the exit code, the terminating signal, the held-wait `SIGTERM`, the relay end, the structured
-result and line format, the environment names the runtime compared, the activity kinds, the usage figures, the pointer
-resolution and the settings timeout — and a member stays `null` when the runtime measured it not
+the stage table names — the exit code, the held-wait `SIGTERM`, the relay end, the structured result and line format, the
+environment names the runtime compared, the activity kinds, the usage figures, the pointer resolution and the settings
+timeout — and a member stays `null` when the runtime measured it not
 (link:../adr/runtime-worker/032-the-stage-verdicts-read-the-runtime-measured-facts.adoc[ADR runtime-worker/032]).
 A stage whose measure is missing fails, so the block of `ProbeReport` can only lower a verdict, and `usage` on a profile
 that declares no figure is `not_run` rather than a vacuous pass.
@@ -553,11 +553,15 @@ failed, from the `[[pm-settings]]` block of `SettingsReport`: the effect and the
 the timeout is the runtime's measure — a stage without one fails with `timeout_not_measured`
 (link:../adr/runtime-worker/031-the-probe-task-text-is-a-compiled-list.adoc[ADR runtime-worker/031]).
 
-The production probe adapter fills the exit code and the signals from the settled record; the worker adapter the four
-process stages need — the supervisor start, the held-wait `SIGTERM` and the relay measure — is owed, so a worker task on
-the probe adapter starts nothing and its stages fail on the missing measure. The stage tasks of `isolation`, `egress`,
-`paths`, `classes`, `limits`, `faults` and `resumability` and the decoy placement are the later deliverables of
-PLAN-V2-148 and PLAN-V2-269.
+The production probe adapter fills the exit code in the facts and answers the job's signal as the stage observation's
+own member, both from the settled record. The
+worker adapter `StageWorkerJobs` starts a composed worker through the supervisor, holds the `launch` row's worker and
+ends it with the supervisor's `SIGTERM`, and fills the facts from the settled record, the assembly's stream reader and
+its relay observer (link:../adr/runtime-worker/033-the-worker-adapter-is-an-injected-port-without-a-caller-here.adoc[ADR
+runtime-worker/033]). It has no production caller in this repository: the assembly composes the launch and wires it, so a
+worker task on the probe adapter starts nothing and its stages fail on the missing measure. The stage tasks of
+`isolation`, `egress`, `paths`, `classes`, `limits`, `faults` and `resumability` and the decoy placement are the later
+deliverables of PLAN-V2-148 and PLAN-V2-269.
 
 == Ports and the Assembly Adapter
 
@@ -980,7 +984,9 @@ once whichever line of the batch reported it; both sides of the dedup are normal
 an absolute or `./`-prefixed harness pointer meets git's repository-relative path. That normalisation rests on the
 worker's working directory being the repository root, which the launch sets; a launch that ran a worker in a
 subdirectory would have to relativise both sides against the repository root instead. A take that fails does not disable
-the attempt: the next take that succeeds becomes the baseline. A retry after a write threw returns only the paths whose
+the attempt: the log is read regardless, a missing baseline switches off only the file-change signals and is named once
+per attempt (`PM_RUNTIME-161`), and the next take that succeeds becomes the baseline. A retry after a write threw
+returns only the paths whose
 entries are not yet in the journal. An ignored path never reaches the observer because `git status` lists none; a
 `zero_tool` worker or a directory without a git work tree has no observation; the closed (tail) pass records the harness
 lines of the tail and takes no observation after the lease ended.

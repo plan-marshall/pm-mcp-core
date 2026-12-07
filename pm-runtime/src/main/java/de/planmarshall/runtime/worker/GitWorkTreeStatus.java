@@ -40,7 +40,8 @@ import de.planmarshall.runtime.log.RuntimeLogMessages;
  * The {@link WorkTreeStatus} of a git work tree: the porcelain lines of {@code git status --porcelain
  * --untracked-files=all} and the SHA-256 of one path.
  * <p>
- * The invocation is chosen so that nothing the worker wrote into the git directory can run (Job Runtime § Git Metadata;
+ * The invocation is chosen so that nothing the worker wrote into the git directory can run through the surfaces the
+ * observation neutralises or refuses (Job Runtime § Git Metadata;
  * Harness Profiles § What a Worker Does): {@code core.fsmonitor=false}, an empty hooks path,
  * {@code --no-optional-locks} and {@code --ignore-submodules=all} on the command line, an environment built from an
  * allowlist with the global and system git configuration emptied, and the metadata check the caller supplies run before

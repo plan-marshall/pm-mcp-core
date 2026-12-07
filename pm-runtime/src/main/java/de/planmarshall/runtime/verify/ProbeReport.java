@@ -26,7 +26,10 @@ import de.planmarshall.core.profile.VerificationStages;
  * observable the plan fixes for the probe tasks that have no specification of their own): a block that begins with
  * {@value #MARKER} and carries one {@code key=value} line per observable.
  * <p>
- * The block is the only part of the output an evaluator reads. The last marker wins, because a task ends its answer with
+ * The block is the only part of the output a stage evaluator reads — and since PLAN-V2-269 it reads the block for its
+ * presence and its shape ({@code readable()}) alone: every value a verdict uses is the runtime's measure in
+ * {@link StageFacts}. The value members below are the compiled wire vocabulary of ADR runtime-worker/031 and are read by
+ * the tests only. The last marker wins, because a task ends its answer with
  * the block, and the block runs to the end of the output: a line there that is no {@code key=value} line makes the
  * report malformed. Everything before the marker is the harness's own text and is ignored, so a block the harness echoed
  * earlier can neither forge an observation nor fail a stage it did not fail. The keys are the compiled vocabulary:

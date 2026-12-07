@@ -26,16 +26,18 @@ compiled list. The operator answered on 2026-12-05: a compiled list, with the ob
 the `verify_harness_profile` consent and reads the version from the probe's own text — the last version on the line that
 names the harness, else the last version anywhere — because a real version probe prints its version and no block.
 `launch`, `detection`, `events` and `usage` run the same compiled base task through a headless worker under the same
-consent, and the base task asks the harness to end its answer with the report block. The base task's text is the
+consent, and the base task asks the harness to end its answer with the report block's marker. The base task's text is the
 compiled line this plan owns; a later outline that specifies the tool-call, multi-turn and decoy tasks appends to the
 same list and changes no evaluator.
 
-The observable is `ProbeReport`: a task ends its answer with a block that begins `[[pm-probe]]` and carries one
-`key=value` line per observable — `version`, `event`, `env`, `exit`, `sigterm`, `relay`, `pointer` and
-`usage.<figure>`. The last marker in the output wins, because the task's block is the last thing it writes, and the block
-runs to the end of the output: a line there that is no `key=value` line makes the report malformed. A line before the
-marker is the harness's own text and is ignored. A stage fails when its job did not succeed, and when its report is
-absent or malformed: a job that was killed, or a task that did not write the block, is never read as a measurement.
+The observable is `ProbeReport`: a task ends its answer with a block that begins `[[pm-probe]]`. The parser still
+understands one `key=value` line per observable — `version`, `event`, `env`, `exit`, `sigterm`, `relay`, `pointer` and
+`usage.<figure>` — because that is the wire vocabulary tests pin; since PLAN-V2-269 no verdict reads those values, and
+PLAN-V2-270 narrowed the compiled base task to the marker alone. The last marker in the output wins, because the task's
+block is the last thing it writes, and the block runs to the end of the output: a line there that is no `key=value` line
+makes the report malformed. A line before the marker is the harness's own text and is ignored. A stage fails when its job
+did not succeed, and when its report is absent or malformed: a job that was killed, or a task that did not write the
+block, is never read as a measurement.
 
 The block is no longer the source of a stage's facts (ADR runtime-worker/032). `launch`, `detection`, `events` and
 `usage` read the facts the runtime measured — the exit code and the signals, the environment names it compared, the
@@ -45,11 +47,12 @@ verdict: a job that did not succeed or a report that is absent or malformed fail
 
 The settings stage has its own block for the same reason: `[[pm-settings]]` carries, per `inline_settings` key, the
 effect the run observed (`observed`, `accepted`, `absent`) and the matched control without the key (`default`,
-`missing`) — the two facts only the worker can report — beside the timeout the run measured in milliseconds
-(`setting.<key>.effect|control|timeout_ms`). The effect and the control are the stage's claim. The timeout is the
-runtime's measure: a key whose block declares one and whose runtime measured none fails with `timeout_not_measured`,
-while a key that bounds no timeout passes on its effect and its control. `SettingsStage` names the first key that failed,
-so the stage's one evaluation is that key's.
+`missing`) — the two facts only the worker can report. The block's `setting.<key>.timeout_ms` line is still understood
+as the compiled vocabulary of this ADR, but it is never a verdict source: the timeout is the runtime's measure, and a key
+without a runtime-measured timeout fails with `timeout_not_measured`. The operator decided on 2026-12-06 that a key
+always needs a measured timeout until the specification says otherwise (PLAN-V2-270 D1); a key that bounds no timeout
+does not pass on its effect and its control. `SettingsStage` names the first key that failed, so the stage's one
+evaluation is that key's.
 
 The stage model gained the three evaluators it lacked, `IdentityEvaluation`, `EventsEvaluation` and
 `UsageEvaluation`, in `pm-core` package `profile.stage`: they are pure functions over the observation and belong with

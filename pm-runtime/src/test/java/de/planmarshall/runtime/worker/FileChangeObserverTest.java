@@ -428,6 +428,68 @@ class FileChangeObserverTest {
     }
 
     @Test
+    @DisplayName("a ./ prefixed harness pointer meets the porcelain path")
+    void dotSlashPrefixIsNormalised() {
+        var path = Generators.letterStrings(1, 12).next() + ".java";
+        var observer = new FileChangeObserver(changingDigest(path, "one", "two"));
+        observer.beginAttempt();
+        observer.harnessReported("./" + path);
+
+        assertTrue(observer.afterToolResult().isEmpty(), "the ./ prefixed path dedups the write");
+    }
+
+    @SuppressWarnings("java:S2925") // the take's wall-clock cap is the subject of this test
+    @Test
+    @DisplayName("a take stops digesting past its time cap")
+    void takeStopsAtItsTimeCap() {
+        var paths = List.of("?? a.txt", "?? b.txt", "?? c.txt");
+        var calls = new AtomicInteger();
+        WorkTreeStatus status = createNiceMock(WorkTreeStatus.class);
+        expect(status.porcelainLines()).andReturn(Optional.of(paths)).anyTimes();
+        expect(status.digest(anyString())).andStubAnswer(() -> {
+            calls.incrementAndGet();
+            // 1200 ms per path: the second digest ends past the 2000 ms cap, so the third is skipped.
+            Thread.sleep(1200);
+            return Optional.of("d" + calls.get());
+        });
+        replay(status);
+        var observer = new FileChangeObserver(status);
+
+        var started = System.nanoTime();
+        observer.beginAttempt();
+        var elapsedMillis = (System.nanoTime() - started) / 1_000_000;
+
+        assertAll(
+                () -> assertTrue(observer.hasBaseline(), "the baseline take observes the tree"),
+                () -> assertTrue(elapsedMillis >= FileChangeObserver.MAX_TAKE_MILLIS, "the take reached the cap"),
+                () -> assertTrue(calls.get() <= 2, "the path past the cap is skipped"));
+    }
+
+    @Test
+    @DisplayName("a repository with more filter drivers than admitted is refused")
+    void tooManyFilterDriversIsRefused(@TempDir Path base) throws Exception {
+        var admitted = driverRepository(base.resolve("admitted"), 64);
+        var refused = driverRepository(base.resolve("refused"), 65);
+
+        assertAll(
+                () -> assertTrue(admitted.porcelainLines().isPresent(),
+                        "64 drivers are admitted and the status is read"),
+                () -> assertTrue(refused.porcelainLines().isEmpty(),
+                        "more drivers than admitted refuse the observation"));
+    }
+
+    private static WorkTreeStatus driverRepository(Path worktree, int drivers) throws Exception {
+        Files.createDirectories(worktree);
+        run(worktree, "init");
+        var script = executable(worktree.resolve("clean.sh"), "#!/bin/sh\ncat\n");
+        for (var index = 0; index < drivers; index++) {
+            run(worktree, "config", "filter.d" + index + ".clean", script.toString());
+        }
+        Files.writeString(worktree.resolve("new.txt"), "one\n", StandardCharsets.UTF_8);
+        return GitWorkTreeStatus.forWorkingDirectory(worktree, () -> true).orElseThrow();
+    }
+
+    @Test
     @DisplayName("a path that changes twice within one take is one entry")
     void oneEntryPerTake() {
         var path = Generators.letterStrings(1, 12).next() + ".java";
@@ -820,8 +882,8 @@ class FileChangeObserverTest {
     }
 
     @Test
-    @DisplayName("no log line is read while the attempt has no baseline")
-    void noLineIsReadWithoutABaseline(@TempDir Path base) {
+    @DisplayName("a missing baseline leaves the log read and only the file-change signals off")
+    void aMissingBaselineLeavesTheLogRead(@TempDir Path base) {
         var path = Generators.letterStrings(1, 12).next() + ".java";
         var lines = new AtomicReference<Optional<List<String>>>(Optional.empty());
         var digests = new HashMap<String, Optional<String>>();
@@ -831,21 +893,30 @@ class FileChangeObserverTest {
         var generation = RuntimeGenerators.jobIds(JobId.Kind.LLM).next();
         var pump = pump(journal, new FileChangeObserver(status(lines, digests)));
         append(log, "{\"type\":\"tool_result\",\"size\":10,\"failed\":false}");
+        append(log, "{\"type\":\"assistant\",\"message\":{\"content\":\"ready\"}}");
 
         pump.begin(task, generation, 1, new JobLog(log));
-        var blocked = pump.pump(task, generation, 1, new JobLog(log));
-        var afterBlocked = journal.entries(task).size();
+        var withoutBaseline = pump.pump(task, generation, 1, new JobLog(log));
+        var runtimeWithoutBaseline = journal.entries(task).stream()
+                .filter(entry -> entry.source() == ActivityEntry.Source.RUNTIME).count();
+
+        lines.set(Optional.of(List.of()));
+        append(log, "{\"type\":\"tool_result\",\"size\":11,\"failed\":false}");
+        pump.pump(task, generation, 1, new JobLog(log));
         lines.set(Optional.of(List.of(" M " + path)));
         digests.put(path, Optional.of("one"));
-        var recovered = pump.pump(task, generation, 1, new JobLog(log));
+        append(log, "{\"type\":\"tool_result\",\"size\":12,\"failed\":false}");
+        var changed = pump.pump(task, generation, 1, new JobLog(log));
+        var runtimeAfter = journal.entries(task).stream()
+                .filter(entry -> entry.source() == ActivityEntry.Source.RUNTIME).count();
 
         assertAll(
-                () -> assertEquals(0, blocked, "no line is read while the baseline is absent"),
-                () -> assertEquals(0, afterBlocked, "the blocked pass appends nothing"),
-                () -> assertEquals(1, recovered, "the recovered pass reads the held batch once"),
-                () -> assertEquals(0, journal.entries(task).stream()
-                                .filter(entry -> entry.source() == ActivityEntry.Source.RUNTIME).count(),
-                        "the first good take becomes the baseline"));
+                () -> assertEquals(2, withoutBaseline, "the activity lines are read without a baseline"),
+                () -> assertEquals(0, runtimeWithoutBaseline, "the file-change signals stay off"),
+                () -> assertTrue(changed > 0, "the pass after the baseline reads its lines"),
+                () -> assertEquals(1, runtimeAfter, "the first good take becomes the baseline"),
+                () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                        RuntimeLogMessages.WARN.OBSERVATION_WITHOUT_BASELINE.resolveIdentifierString()));
     }
 
     @Test

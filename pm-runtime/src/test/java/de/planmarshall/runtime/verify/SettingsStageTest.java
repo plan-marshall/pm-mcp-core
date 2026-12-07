@@ -74,8 +74,30 @@ class SettingsStageTest {
     }
 
     @Test
-    @DisplayName("a key bounded by no timeout passes without a measured one")
-    void keyWithoutTimeoutPasses() {
+    @DisplayName("a key whose timeout the runtime measured passes without a block timeout line")
+    void measuredTimeoutWithoutBlockLinePasses() {
+        var key = words().next();
+        var plan = SettingsStage.plan(harness(), List.of(key));
+        var observation = StageObservation.builder()
+                .stage(VerificationStages.SETTINGS)
+                .outcome(StageJobOutcome.SUCCEEDED)
+                .output(SettingsReport.MARKER + "\n"
+                        + "setting." + key + ".effect=observed\n"
+                        + "setting." + key + ".control=default\n")
+                .facts(StageFacts.builder().settingsTimeoutMillis(120L).build())
+                .build();
+
+        var evaluation = plan.evaluator().evaluate(observation);
+
+        assertAll(
+                () -> assertEquals(StageStatus.PASSED, evaluation.status(),
+                        "The runtime's timeout settles the key"),
+                () -> assertEquals("key_effect_observed", evaluation.code(), "The code names the effect"));
+    }
+
+    @Test
+    @DisplayName("a key with neither a measured nor a declared timeout fails the stage")
+    void neitherMeasuredNorDeclaredTimeoutFails() {
         var key = words().next();
         var plan = SettingsStage.plan(harness(), List.of(key));
         var observation = StageObservation.builder()
@@ -88,7 +110,11 @@ class SettingsStageTest {
 
         var evaluation = plan.evaluator().evaluate(observation);
 
-        assertEquals(StageStatus.PASSED, evaluation.status(), "The effect and the control settle the key");
+        assertAll(
+                () -> assertEquals(StageStatus.FAILED, evaluation.status(),
+                        "A key needs a runtime-measured timeout"),
+                () -> assertEquals("timeout_not_measured", evaluation.code(),
+                        "The block's omission cannot raise the verdict"));
     }
 
     @Test
@@ -197,7 +223,7 @@ class SettingsStageTest {
     }
 
     @Test
-    @DisplayName("the settings task names the block and every key it must produce")
+    @DisplayName("the settings task names the block and what only the worker can report")
     void settingsTaskNamesTheVocabulary() {
         var task = SettingsStage.SETTINGS_TASK;
 
@@ -205,7 +231,26 @@ class SettingsStageTest {
                 () -> assertTrue(task.contains(SettingsReport.MARKER), "The task names the block marker"),
                 () -> assertTrue(task.contains(".effect="), "The task names the effect"),
                 () -> assertTrue(task.contains(".control="), "The task names the control"),
-                () -> assertTrue(task.contains(".timeout_ms="), "The task names the measured timeout"));
+                () -> assertFalse(task.contains(".timeout_ms="),
+                        "The task asks for no timeout the runtime measures"));
+    }
+
+    @Test
+    @DisplayName("an out-of-bound settings key is refused before the stage starts")
+    void outOfBoundKeyIsRefused() {
+        var tooLong = "a".repeat(SettingsStage.MAX_KEY_LENGTH + 1);
+        var harness = harness();
+        var tooLongKeys = List.of(tooLong);
+        var blankKeys = List.of("   ");
+        var controlKeys = List.of("bad\u0001key");
+
+        assertAll(
+                () -> assertThrows(IllegalArgumentException.class, () -> SettingsStage.plan(harness, tooLongKeys),
+                        "A key over the profile's bound is refused"),
+                () -> assertThrows(IllegalArgumentException.class, () -> SettingsStage.plan(harness, blankKeys),
+                        "A blank key is refused"),
+                () -> assertThrows(IllegalArgumentException.class, () -> SettingsStage.plan(harness, controlKeys),
+                        "A key with a control character is refused"));
     }
 
     @Test
