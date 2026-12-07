@@ -216,6 +216,20 @@ class StageWorkerJobsTest {
         assertNull(job.facts().relayLeft(), "An observer that could not measure leaves the relay empty");
     }
 
+    @Test
+    @DisplayName("every settled fate maps to its stage outcome")
+    void everyFateMapsToItsOutcome() {
+        assertAll(
+                () -> assertEquals(StageJobOutcome.SUCCEEDED,
+                        StageJobSupport.outcome(JobRecord.Fate.SUCCEEDED), "A succeeded job succeeds"),
+                () -> assertEquals(StageJobOutcome.TIMED_OUT,
+                        StageJobSupport.outcome(JobRecord.Fate.TIMED_OUT), "A timed-out job times out"),
+                () -> assertEquals(StageJobOutcome.CANCELLED,
+                        StageJobSupport.outcome(JobRecord.Fate.CANCELLED), "A cancelled job answers cancelled"),
+                () -> assertEquals(StageJobOutcome.FAILED,
+                        StageJobSupport.outcome(JobRecord.Fate.FAILED), "Any other fate fails"));
+    }
+
     private StageWorkerJobs adapter(StageWorkerJobs.Launches launches) {
         WorkerJobs jobs = EasyMock.createMock(WorkerJobs.class);
         EasyMock.replay(jobs);
