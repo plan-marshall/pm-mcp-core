@@ -45,8 +45,8 @@ public record StageTask(String stage, ConsentKind consent, @Nullable Kind probeK
 
     /**
      * @throws NullPointerException     if a non-nullable component is {@code null}
-     * @throws IllegalArgumentException if the stage is not a stage of the verification, the command is empty, or a named
-     *                                  working directory is not absolute
+     * @throws IllegalArgumentException if the stage is not a stage of the verification, the command is empty, a named
+     *                                  working directory is not absolute, or a probe names no working directory
      */
     public StageTask {
         Objects.requireNonNull(stage, "stage");

@@ -91,10 +91,14 @@ class StageWorkerJobsTest {
                 .build();
 
         var facts = StageWorkerJobs.measuredFacts(null, "SIGTERM", true, stream, false);
+        var exited = StageWorkerJobs.measuredFacts(0L, null, true, StageFacts.unmeasured(), null);
 
         assertAll(
                 () -> assertNull(facts.exitCode(), "A signalled job has no exit code"),
                 () -> assertEquals(Boolean.TRUE, facts.sigtermExitedInHeldWait(), "The SIGTERM end is the measure"),
+                () -> assertEquals(0, exited.measuredExitCode(), "A clean exit keeps its exit code"),
+                () -> assertEquals(Boolean.FALSE, exited.sigtermExitedInHeldWait(),
+                        "A clean exit did not end on the SIGTERM"),
                 () -> assertEquals(Boolean.FALSE, facts.relayLeft(), "The relay observer's answer is kept"),
                 () -> assertEquals(Set.of("PM_TEST_SIGNAL"), facts.measuredEnvironmentNames(),
                         "The environment comparison is kept"),
@@ -133,7 +137,7 @@ class StageWorkerJobsTest {
         var outcome = job.await(StageCancellation.none());
 
         assertAll(
-                () -> assertEquals(StageJobOutcome.SUCCEEDED, outcome, "The settled job answers its fate"),
+                () -> assertEquals(StageJobOutcome.CANCELLED, outcome, "The held-wait end is the runtime's cancel"),
                 () -> assertEquals(Boolean.TRUE, job.facts().sigtermExitedInHeldWait(),
                         "The runtime's SIGTERM ended the worker"),
                 () -> EasyMock.verify(jobs));
@@ -188,7 +192,7 @@ class StageWorkerJobsTest {
                 .confinement(JobRecord.Confinement.UNAVAILABLE)
                 .createdAt(createdAt)
                 .clampedValues(List.of())
-                .fate(JobRecord.Fate.SUCCEEDED)
+                .fate(JobRecord.Fate.CANCELLED)
                 .outcomeRow(7)
                 .signal("SIGTERM")
                 .build();

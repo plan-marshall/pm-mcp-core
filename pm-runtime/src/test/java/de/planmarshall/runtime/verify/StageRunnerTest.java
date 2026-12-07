@@ -430,7 +430,7 @@ class StageRunnerTest {
     }
 
     @Test
-    @DisplayName("rejects a task outside the stage table and a relative directory")
+    @DisplayName("rejects an invalid task, a relative directory and a probe without one")
     void rejectsAnInvalidTask() {
         var argv = List.of("probe");
         var relative = Path.of("relative");
