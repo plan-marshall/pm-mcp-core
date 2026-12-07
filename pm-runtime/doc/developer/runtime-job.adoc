@@ -427,11 +427,13 @@ file it includes (`include.path` and `includeIf.*.path`, relative to the includi
 regular file of `<git directory>/hooks/` with its mode, and the link file plus the `gitdir`, `commondir` and
 `config.worktree` files of every linked worktree's administration directory. `HEAD`, the index, refs, logs, objects and
 the tracked source stay out, because a server `git` job changes them legitimately. The include scan is hand-written and no
-dependency is added; an existing input that cannot be read, an include cycle and a bound exceeded are the fail-closed part
-`unreadable`, so an unreadable tree is a difference and never a pass. A linked worktree whose directory was removed
-before `git worktree prune` is not that part: the skipped record is named with its reason, contributes no part of its
-own, and the advance drops the removed worktree's parts, so a removal the product makes itself does not refuse every
-`git` job of the project.
+dependency is added. A worker's file is read as a regular file only — a symbolic link, a FIFO and a device are a
+difference — and the read itself is bounded (`readNBytes(limit + 1)`, never a size check followed by an unbounded read),
+as is the number of rows one configuration file may contribute. An existing input that cannot be read, an include cycle
+and a bound exceeded are the fail-closed part `unreadable`, so an unreadable tree is a difference and never a pass. A
+linked worktree whose directory was removed before `git worktree prune` is not that part: the skipped record is named with
+its reason, contributes no part of its own, and the advance drops the removed worktree's parts — only when their
+directory is gone, so a removal the product makes itself does not refuse every `git` job of the project.
 
 `GitMetadataGuard` keeps one baseline per project, persisted below the project's store (ADR
 link:../adr/runtime-job/026-the-baseline-is-persisted-and-advances-after-a-git-job.adoc[ADR 026]): `record` takes it at
@@ -452,14 +454,19 @@ also leaves the project `Changed`; that hold is not cleared by a later spawn, on
 After a `git` job whose pre-check read `Unchanged` and that ended `succeeded`, `advance` moves the baseline over the
 parts that job's own operation changes and over those only. A `git worktree` operation takes a new part only when the
 job's own operation derives it — the worktree's link file, its `gitdir`, and a `commondir` that resolves to the git
-directory itself — drops the parts of a removed worktree, keeps every part that exists on both sides as the
-baseline holds it and touches no other worktree's part; a `config.worktree` the job did not derive and a `commondir`
-whose value leaves the git directory stay differences. A `push` takes the configuration parts only when every entry that
-changed since the job's own snapshot, taken before it started, is a key a `push -u` writes — a `branch.<name>` header, a
-`branch.<name>.merge`, or a `branch.<name>.remote` naming a configured remote — so a `pushRemote`, a `url`, an
-unconfigured remote and any text the entry reader cannot place in a section stay differences. The worktree target is the
-subcommand's positional after its options; a form the parser cannot place advances nothing. Nothing is advanced for a
-refused job, a job of another kind or a job whose pre-check read `Changed`.
+directory itself — takes a part both sides hold only when the operation rewrote it and the bytes prove the derivation (a
+moved or repaired record's `gitdir`, whose link file names the record back), drops the parts of a removed worktree whose
+directory is gone, and touches no other worktree's part; a `config.worktree` the job did not derive and a `commondir`
+whose value leaves the git directory stay differences. A `push` reads the configuration as git lists it:
+`GitMetadataDigest.configuration` writes the bytes it read to a private, owner-only copy and runs
+`git config --file <copy> --list --null --no-includes` on it, so a comment ends at its newline, a repeated key is a
+repeated row in the order the file declares it, and an include is one `include.path` row the listing does not follow. The
+advance takes the configuration parts only when every row that changed since the job's own snapshot, taken in `start`
+before the pre-check, is one a `push -u` writes — a `branch.<name>.merge`, or a `branch.<name>.remote` naming a
+configured remote — so a `pushRemote`, a `url`, an unconfigured remote, an edit of a non-last occurrence of a repeated
+key and a text git refuses stay differences. The worktree target is the subcommand's positional after its options; a form
+the parser cannot place advances nothing. Nothing is advanced for a refused job, a job of another kind or a job whose
+pre-check read `Changed`.
 
 A difference at a worker's end writes a `security` audit record `git_metadata_changed` (the project, the point
 `worker_end` or `git_job`, the job id and the parts, never their contents), a WARN record and one call of
