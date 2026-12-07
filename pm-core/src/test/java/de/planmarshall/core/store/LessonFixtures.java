@@ -10,7 +10,6 @@
 package de.planmarshall.core.store;
 
 import de.cuioss.test.generator.Generators;
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -35,7 +34,6 @@ import de.planmarshall.core.store.LessonStore.NewLesson;
  * A literal stays only where it is the contract: the identifier and the digest are wire-format values, so
  * {@link #lessonId()} and the watch fixtures are spelled out; everything else is generated.
  */
-@EnableGeneratorController
 @UtilityClass
 public class LessonFixtures {
 

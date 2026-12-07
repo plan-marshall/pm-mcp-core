@@ -18,6 +18,8 @@ import org.junit.jupiter.api.Test;
 /**
  * The extraction of a build line's location, including the numbers too large for an {@code int}: a hostile log must not
  * make the parse throw, and a dropped line drops its column with it.
+ * <p>
+ * Contract: the build-log line shapes are the wire format; the literals are the contract and are never generated.
  */
 @DisplayName("JvmFileLocation")
 class JvmFileLocationTest {

@@ -30,6 +30,10 @@ import lombok.experimental.UtilityClass;
 /**
  * Loads the plain-file fixtures of the ported build parsers from the test class path (PM-TEST-2).
  * <p>
+ * Contract: the log text is the golden data; a fixture's {@code log-file} is read as written, and the {@code crlf} and
+ * {@code filter-out} directives that follow it assemble the input the parser sees ({@code filter-out} drops matching
+ * lines, and a missing final newline is added). No line of the log is generated.
+ * <p>
  * The fixtures are enumerated from their directory: every {@code *.txt} file of it is a fixture, except the roster
  * {@value #ROSTER}. A fixture is never listed by hand, so a file added to the directory runs without a code change.
  * <p>

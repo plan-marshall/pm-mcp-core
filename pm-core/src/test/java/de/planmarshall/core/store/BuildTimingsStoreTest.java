@@ -30,6 +30,7 @@ import org.junit.jupiter.api.io.TempDir;
 import de.planmarshall.core.store.BuildTimings.Baseline;
 import de.planmarshall.core.store.BuildTimings.KeyTimings;
 import de.planmarshall.core.store.BuildTimings.Residue;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The learned budgets of a project (Store Schemas § Build Timings Store): the max-biased blend of a finished run, the
@@ -47,13 +48,16 @@ class BuildTimingsStoreTest {
     private Path file;
     private BuildTimingsStore store;
     private Instant observedAt;
+    /** The store scope: a generated slug no assertion compares. */
+    private String project;
 
     @BeforeEach
     void createStore() {
         observedAt = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 1_800_000_000L).next());
+        project = "project-" + CoreGenerators.lowerCaseWords(3, 10).next();
         file = base.resolve("build-timings.json");
         store = new BuildTimingsStore(
-                new AtomicStoreFile(file, LockKey.buildTimings(base, "pm-mcp-core")), new RecordingLockManager());
+                new AtomicStoreFile(file, LockKey.buildTimings(base, project)), new RecordingLockManager());
     }
 
     private KeyTimings observe(long seconds) {
@@ -171,7 +175,7 @@ class BuildTimingsStoreTest {
             observe(120);
 
             var restarted = new BuildTimingsStore(
-                    new AtomicStoreFile(file, LockKey.buildTimings(base, "pm-mcp-core")),
+                    new AtomicStoreFile(file, LockKey.buildTimings(base, project)),
                     new RecordingLockManager());
 
             assertAll("A restarted store reads what was written",

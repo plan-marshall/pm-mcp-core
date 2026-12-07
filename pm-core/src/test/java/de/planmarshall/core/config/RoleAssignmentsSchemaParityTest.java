@@ -15,7 +15,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import com.networknt.schema.Schema;
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -35,7 +34,6 @@ import de.planmarshall.core.role.EffortValue;
  * {@link SchemaResource}. The member names, the role name and the effort value are contracts; they are literals here for
  * that reason.
  */
-@EnableGeneratorController
 @DisplayName("Role assignments schema parity")
 class RoleAssignmentsSchemaParityTest {
 

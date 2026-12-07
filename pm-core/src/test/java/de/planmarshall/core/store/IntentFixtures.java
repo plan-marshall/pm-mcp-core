@@ -10,7 +10,6 @@
 package de.planmarshall.core.store;
 
 import de.cuioss.test.generator.Generators;
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
@@ -34,7 +33,6 @@ import de.planmarshall.core.store.IntentStore.Revision;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /** Records and contexts the intent-store tests share. */
-@EnableGeneratorController
 final class IntentFixtures {
 
     /** The plan id of the fixture: an identifier the record and its acceptance are addressed by. */
