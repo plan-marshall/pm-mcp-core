@@ -307,9 +307,14 @@ class GitMetadataDigestTest {
     @DisplayName("Should name a branch remote advanceable when an included file declares the remote")
     void shouldFindARemoteInAnIncludedFile() throws Exception {
         var root = repository();
-        Files.writeString(root.resolve(".git/config"),
-                "[core]\n\trepositoryformatversion = 0\n[include]\n\tpath = \"remote.cfg\"\n"
-                        + "[branch \"main\"]\n\tremote = origin\n");
+        Files.writeString(root.resolve(".git/config"), """
+                [core]
+                \trepositoryformatversion = 0
+                [include]
+                \tpath = "remote.cfg"
+                [branch "main"]
+                \tremote = origin
+                """);
         Files.writeString(root.resolve(".git/remote.cfg"),
                 "[remote \"origin\"]\n\turl = https://example.invalid/repo\n");
 
