@@ -17,12 +17,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Locale;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -39,8 +37,10 @@ import de.planmarshall.core.spi.QuestionRecordReader.ReadRequest;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.QuestionEvent;
 import de.planmarshall.core.store.QuestionRecord;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.lock.FileLockManager;
 import de.planmarshall.runtime.question.QuestionFixtures.EndOfLine;
+import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
 /**
  * The boundaries of the adapter (PM-ARCH-4, PM-IMPL-5): the question id grammar, the scope id grammar, a log of one
@@ -63,8 +63,8 @@ class QuestionLogRecordReaderBoundaryTest {
 
     @BeforeEach
     void createRuntime() throws IOException {
-        project = Generators.letterStrings(3, 20).next().toLowerCase(Locale.ROOT);
-        planId = "plan-" + Generators.letterStrings(3, 20).next().toLowerCase(Locale.ROOT);
+        project = CoreGenerators.lowerCaseWords(3, 20).next();
+        planId = RuntimeGenerators.planIds().next();
         base = temp.toRealPath();
         plan = JournalScope.plan(base, project, planId);
         Files.createDirectories(plan.journalFile().getParent());

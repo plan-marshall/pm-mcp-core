@@ -502,7 +502,7 @@ class BuildOutputParserTest {
 
     private static JobRecord job(JobId.Kind kind, String budgetKey) {
         return JobRecord.builder().jobId(new JobId(RuntimeGenerators.jobIds(kind).next()))
-                .execution(Execution.PROCESS).scope(new Scope(Scope.Type.PLAN, "plan-" + words().next()))
+                .execution(Execution.PROCESS).scope(new Scope(Scope.Type.PLAN, RuntimeGenerators.planIds().next()))
                 .budgetKey(budgetKey).budgetSeconds(Generators.integers(10, 3600).next())
                 .budgetDerivation(new BudgetDerivation(BudgetDerivation.Kind.FLOOR_DEFAULT, null))
                 .argvDigest(RuntimeGenerators.sha256Digests().next()).status(Status.RUNNING)

@@ -38,6 +38,7 @@ import de.planmarshall.core.profile.EndpointProfile;
 import de.planmarshall.core.profile.JsonDocument;
 import de.planmarshall.core.profile.JsonNode;
 import de.planmarshall.core.profile.ProfileStages;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.core.testing.routing.Routing;
 
 /**
@@ -111,7 +112,7 @@ class EndpointVerificationTest {
 
     /** @return a generated lower-case word, safe in a JSON string and a JSON member name */
     private static String word() {
-        return Generators.letterStrings(4, 12).next().toLowerCase(Locale.ROOT);
+        return CoreGenerators.lowerCaseWords(4, 12).next();
     }
 
     /** @return the models listing of the protocol, with the generated digest on every model that carries one */
