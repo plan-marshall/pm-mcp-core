@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -29,6 +30,11 @@ import de.planmarshall.core.store.OutlineRecord;
 // Every datum in this class is a contract: the criterion and deliverable ids and the asserted messages.
 @DisplayName("The outline's satisfies coverage")
 class OutlineCoverageTest {
+
+    @BeforeEach
+    void reseedFixtures() {
+        ValidationFixtures.reseed();
+    }
 
     private final OutlineValidator validator = new OutlineValidator();
 
