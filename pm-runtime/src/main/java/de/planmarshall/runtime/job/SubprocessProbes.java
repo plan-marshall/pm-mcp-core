@@ -29,8 +29,8 @@ import de.planmarshall.runtime.verify.StageCancellation;
 import de.planmarshall.runtime.verify.StageFacts;
 import de.planmarshall.runtime.verify.StageJob;
 import de.planmarshall.runtime.verify.StageJobOutcome;
-import de.planmarshall.runtime.verify.StageTask;
 import de.planmarshall.runtime.verify.StageJobSupport;
+import de.planmarshall.runtime.verify.StageTask;
 import de.planmarshall.runtime.verify.StageWorkers;
 
 /**

@@ -23,8 +23,8 @@ import org.junit.jupiter.api.Test;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
-import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 import de.cuioss.test.valueobjects.junit5.contracts.ShouldHandleObjectContracts;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * The value-object contract of the composer's provenance mark: {@link Verified} writes its own {@code equals} and
