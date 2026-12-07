@@ -468,9 +468,11 @@ public final class GitMetadataDigest {
             if (stripped.isEmpty() || stripped.startsWith("#") || stripped.startsWith(";")) {
                 continue;
             }
-            section = stripped.startsWith("[")
-                    ? sectionHeader(stripped, entries)
-                    : keyLine(stripped, section, entries);
+            if (stripped.startsWith("[")) {
+                section = sectionHeader(stripped, entries);
+            } else {
+                keyLine(stripped, section, entries);
+            }
         }
         return entries;
     }
@@ -492,18 +494,17 @@ public final class GitMetadataDigest {
         return section;
     }
 
-    /** @return the section the key line leaves open */
-    private static @Nullable String keyLine(String line, @Nullable String section, List<Entry> entries) {
+    /** Appends the entry a key line sets, or a raw entry when the reader cannot place it */
+    private static void keyLine(String line, @Nullable String section, List<Entry> entries) {
         var separator = line.indexOf('=');
         var key = (separator < 0 ? line : line.substring(0, separator)).strip().toLowerCase(Locale.ROOT);
         if (section == null || key.isEmpty()) {
             entries.add(rawEntry(line));
-            return section;
+            return;
         }
         var value = separator < 0 ? "" : value(line.substring(separator + 1));
         entries.add(new Entry(section + "." + key, section, key, value,
                 sha256((key + '\0' + value).getBytes(StandardCharsets.UTF_8))));
-        return section;
     }
 
     /** @return an entry the advance never takes, for text the reader cannot place in a section */
