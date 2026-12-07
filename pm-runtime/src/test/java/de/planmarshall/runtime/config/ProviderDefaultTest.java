@@ -20,10 +20,11 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.time.Instant;
 import java.util.List;
-import java.util.Locale;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * One provider of the machine's defaults (Store Schemas § Machine Provider Defaults, ADR {@code runtime-config/001}): a
@@ -42,7 +43,7 @@ class ProviderDefaultTest {
     @BeforeEach
     void draw() {
         at = Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
-        credentialKey = Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+        credentialKey = CoreGenerators.lowerCaseWords(3, 12).next();
     }
 
     private VerificationResult passed() {

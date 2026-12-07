@@ -22,14 +22,12 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.Socket;
 import java.net.UnknownHostException;
 import java.util.List;
-import java.util.Locale;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
@@ -502,7 +500,7 @@ class WorkerEgressProxyAddressTest {
 
     /** @return a generated name below the reserved domain {@code test} */
     private static String name() {
-        return Generators.letterStrings(1, 16).next().toLowerCase(Locale.ROOT) + ".test";
+        return RuntimeGenerators.words().next() + ".test";
     }
 
     private static InetAddress address(String literal) throws UnknownHostException {

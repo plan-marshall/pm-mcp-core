@@ -28,10 +28,10 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Locale;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.test.TestBases;
 
 /**
@@ -54,7 +54,7 @@ class WebTlsTest {
 
     /** @return a generated host name, a single lower-case DNS label */
     private static String hostName() {
-        return Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+        return CoreGenerators.lowerCaseWords(3, 12).next();
     }
 
     /** @return a generated address of the private range 10.0.0.0/8, as an interface of the host carries it */

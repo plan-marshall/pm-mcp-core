@@ -20,7 +20,6 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.function.Function;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,8 +32,10 @@ import de.planmarshall.core.profile.HarnessListEntry;
 import de.planmarshall.core.profile.HarnessScan;
 import de.planmarshall.core.profile.HarnessUsageCoverage;
 import de.planmarshall.core.profile.ProfileStages;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.launch.HarnessEnrolment.UsageReport;
 import de.planmarshall.runtime.launch.HarnessEnrolment.UsageSource;
+import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
 /**
  * The bridge from the enrolment store to the harness list (PM-CLIENT-5, Harness Profiles § Tokens, Not Money): a harness
@@ -56,12 +57,12 @@ class HarnessListingsTest {
 
     @BeforeEach
     void draw() {
-        aaaId = "h-aaa" + Generators.letterStrings(2, 4).next().toLowerCase(Locale.ROOT);
-        bbbId = "h-bbb" + Generators.letterStrings(2, 4).next().toLowerCase(Locale.ROOT);
+        aaaId = "h-aaa" + CoreGenerators.lowerCaseWords(2, 4).next();
+        bbbId = "h-bbb" + CoreGenerators.lowerCaseWords(2, 4).next();
         hint = "install " + Generators.letterStrings(4, 8).next();
-        version = Generators.integers(1, 9).next() + ".0.0";
+        version = RuntimeGenerators.versions().next();
         otherVersion = version + "-other";
-        orphanId = "h-zzz" + Generators.letterStrings(2, 4).next().toLowerCase(Locale.ROOT);
+        orphanId = "h-zzz" + CoreGenerators.lowerCaseWords(2, 4).next();
         model = Generators.letterStrings(5, 12).next();
         startTokens = Generators.longs(1_000, 9_000).next();
     }
@@ -121,7 +122,7 @@ class HarnessListingsTest {
     @Test
     @DisplayName("an enrolment without a scan candidate takes its harness-id place, not the end of the list")
     void enrolmentWithoutCandidateTakesItsIdPlace() {
-        var middleId = "h-ab" + Generators.letterStrings(2, 4).next().toLowerCase(Locale.ROOT);
+        var middleId = "h-ab" + CoreGenerators.lowerCaseWords(2, 4).next();
         var enrolments = new LinkedHashMap<String, HarnessEnrolment>();
         enrolments.put(middleId, enrolment(middleId, version, complete()));
 

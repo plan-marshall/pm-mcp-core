@@ -27,6 +27,7 @@ import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.SchemaResource;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The file {@link FileSecretStore} writes is narrower than {@code credential-file.schema.json}: the schema requires the
@@ -87,7 +88,7 @@ class CredentialFileSchemaDeviationTest {
     }
 
     private Set<String> writtenMembers() throws IOException {
-        var key = "key-" + Generators.letterStrings(3, 12).next().toLowerCase();
+        var key = "key-" + CoreGenerators.lowerCaseWords(3, 12).next();
         var store = new FileSecretStore(temporaryDirectory.resolve("credentials"));
         var account = CredentialAccount.global(key);
         store.put(account, Generators.letterStrings(8, 24).next());
