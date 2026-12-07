@@ -14,10 +14,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Locale;
+
+import de.planmarshall.provider.http.Json;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
-import de.planmarshall.core.testing.generators.CoreGenerators;
-import de.planmarshall.provider.http.Json;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -38,7 +39,7 @@ class AbsenceContractsTest {
     private final GlabCommands commands = new GlabCommands("gitlab.example", "group/project");
 
     private static String word() {
-        return CoreGenerators.lowerCaseWords(4, 16).next();
+        return Generators.letterStrings(4, 16).next().toLowerCase(Locale.ROOT);
     }
 
     @Test

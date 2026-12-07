@@ -36,7 +36,6 @@ import de.planmarshall.provider.git.GitOperations.CommitInfo;
 import de.planmarshall.provider.git.GitOperations.CommitInput;
 import de.planmarshall.provider.git.GitOperations.Identity;
 import de.planmarshall.provider.git.GitOperations.WorktreeAddInput;
-import de.planmarshall.provider.git.testing.generators.GitGenerators;
 
 /**
  * The git identity rules (PM-WATCH-GEN-59): a pinned commit is an identity, never a name. A branch named like the pinned
@@ -63,7 +62,7 @@ class GitIdentityTest {
     @BeforeEach
     void initRepository() throws IOException {
         // names from letters outside the hex digits, so no name reads as an abbreviated commit id
-        names = GitGenerators.repositoryNames();
+        names = Generators.uniqueValues(Generators.strings("ghijklmnopqrstuvwxyz", 4, 12));
         author = new Identity(names.next(), new EmailGenerator().next());
         agent = new Identity(names.next(), new EmailGenerator().next());
         git = new JGitOperations(RemotePolicy.localOnly());

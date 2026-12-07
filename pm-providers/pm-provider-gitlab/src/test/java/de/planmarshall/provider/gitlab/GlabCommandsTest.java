@@ -19,11 +19,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
+import de.planmarshall.provider.http.Json;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
-import de.planmarshall.core.testing.generators.CoreGenerators;
-import de.planmarshall.provider.ci.testing.generators.CiGenerators;
-import de.planmarshall.provider.http.Json;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -62,12 +60,11 @@ class GlabCommandsTest {
     }
 
     private static String word() {
-        return CoreGenerators.lowerCaseWords(3, 12).next();
+        return Generators.strings("abcdefghijklmnopqrstuvwxyz", 3, 12).next();
     }
 
-    /** @return the head commit id of a generated merge request fixture */
     private static String sha() {
-        return CiGenerators.pullRequests().next().headSha();
+        return Generators.strings("0123456789abcdef", 40, 40).next();
     }
 
     private List<String> argv(List<String> head, List<String> tail) {

@@ -27,6 +27,7 @@ import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import lombok.Builder;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
 import mockwebserver3.RecordedRequest;
@@ -40,8 +41,6 @@ import de.planmarshall.provider.ci.PullRequest;
 import de.planmarshall.provider.ci.PullRequestRef;
 import de.planmarshall.provider.ci.RepositoryRef;
 import de.planmarshall.provider.ci.TokenKind;
-import de.planmarshall.provider.ci.testing.generators.CiGenerators;
-import de.planmarshall.provider.ci.testing.generators.PullRequestFixture;
 import de.planmarshall.provider.http.HttpClient;
 import de.planmarshall.provider.http.Json;
 import de.planmarshall.provider.http.Result;
@@ -798,9 +797,35 @@ class GitHubCiProviderTest {
                         "the user access token authors the comment"));
     }
 
-    /** @return a generated fork owner that never names the base of the pull request */
+    /** The generated fields of one pull request. */
+    @Builder
+    private record Fixture(String title, String body, String baseBranch, String headBranch, String headSha,
+    List<String> paths) {
+    }
+
+    private static Fixture fixture() {
+        return Fixture.builder().title(Generators.nonBlankStrings().next()).body(Generators.nonBlankStrings().next())
+                .baseBranch(branch()).headBranch(branch()).headSha(Generators.letterStrings(40, 40).next())
+                .paths(unsortedPaths()).build();
+    }
+
+    /** @return three distinct paths in descending order, so an implementation that sorts them is detected */
+    private static List<String> unsortedPaths() {
+        var base = path();
+        return List.of("z/" + base, "m/" + base, "a/" + base);
+    }
+
+    private static String branch() {
+        return Generators.letterStrings(3, 20).next();
+    }
+
+    private static String path() {
+        return Generators.letterStrings(2, 10).next() + "/" + Generators.letterStrings(2, 10).next() + ".java";
+    }
+
+    /** @return a generated fork owner, from letters {@link #OWNER} does not contain, so it never names the base */
     private static String forkOwner() {
-        return CiGenerators.forgeNames().next();
+        return Generators.strings("abdefghjklmnpqrtvwxyz", 3, 12).next();
     }
 
     /** @return the body of a repository read with that push permission; the member names are GitHub's wire format */
@@ -813,7 +838,7 @@ class GitHubCiProviderTest {
      *
      * @param headOwner the owner of the head repository, {@code null} for a deleted head repository
      */
-    private static Map<String, Object> pullBody(PullRequestFixture fixture, String state, boolean merged,
+    private static Map<String, Object> pullBody(Fixture fixture, String state, boolean merged,
             @Nullable String headOwner, boolean maintainerCanModify, int changedFiles) {
         return pullBody(fixture, state, merged, headOwner, NAME, maintainerCanModify, changedFiles);
     }
@@ -822,7 +847,7 @@ class GitHubCiProviderTest {
      * The same body with the head repository named by owner and name, and the changed-file count as the JSON value a
      * test puts on the wire, which is a number for GitHub and anything for a malformed response.
      */
-    private static Map<String, Object> pullBody(PullRequestFixture fixture, String state, boolean merged,
+    private static Map<String, Object> pullBody(Fixture fixture, String state, boolean merged,
             @Nullable String headOwner, String headName, boolean maintainerCanModify, Object changedFiles) {
         var head = new LinkedHashMap<String, Object>();
         head.put("ref", fixture.headBranch());
@@ -866,12 +891,12 @@ class GitHubCiProviderTest {
         return json(200, body);
     }
 
-    private void prime(PullRequestFixture fixture, Map<String, Object> pull) {
+    private void prime(Fixture fixture, Map<String, Object> pull) {
         pullResponse.set(json(200, pull));
         filesResponse.set(json(200, filesBody(fixture.paths())));
     }
 
-    private void primeOpen(PullRequestFixture fixture, @Nullable String headOwner, boolean maintainerCanModify) {
+    private void primeOpen(Fixture fixture, @Nullable String headOwner, boolean maintainerCanModify) {
         prime(fixture, pullBody(fixture, "open", false, headOwner, maintainerCanModify, fixture.paths().size()));
     }
 
@@ -880,7 +905,7 @@ class GitHubCiProviderTest {
     @MockResponseConfig(path = "/repos/cuioss/pm", method = HttpMethodMapper.GET, status = 200,
             stringContent = "{\"permissions\":{\"push\":true,\"pull\":true}}")
     void readsOpenPullRequest(MockWebServer server) {
-        var fixture = CiGenerators.pullRequests().next();
+        var fixture = fixture();
         primeOpen(fixture, OWNER, false);
 
         Result<PullRequest> result = tokenProvider(server, CLASSIC_TOKEN).prView(PULL_REQUEST);
@@ -908,7 +933,7 @@ class GitHubCiProviderTest {
     @MockResponseConfig(path = "/repos/cuioss/pm", method = HttpMethodMapper.GET, status = 200,
             stringContent = "{\"permissions\":{\"push\":true}}")
     void mapsStates(String state, boolean merged, PullRequest.State expected, MockWebServer server) {
-        var fixture = CiGenerators.pullRequests().next();
+        var fixture = fixture();
         prime(fixture, pullBody(fixture, state, merged, "cuioss", false, fixture.paths().size()));
 
         Result<PullRequest> result = tokenProvider(server, CLASSIC_TOKEN).prView(PULL_REQUEST);
@@ -923,7 +948,7 @@ class GitHubCiProviderTest {
     @DisplayName("prView reads a fork head with maintainer edits but no push on the base as not writable, "
             + "and the same fork with push as writable")
     void forkWithoutPushIsNotWritable(MockWebServer server) {
-        var fixture = CiGenerators.pullRequests().next();
+        var fixture = fixture();
         String owner = forkOwner();
         primeOpen(fixture, owner, true);
         repositoryResponse.set(permissions(false));
@@ -944,7 +969,7 @@ class GitHubCiProviderTest {
     @MockResponseConfig(path = "/repos/cuioss/pm", method = HttpMethodMapper.GET, status = 200,
             stringContent = "{\"permissions\":{\"push\":true}}")
     void forkWithMaintainerEditsAndPushIsWritable(MockWebServer server) {
-        var fixture = CiGenerators.pullRequests().next();
+        var fixture = fixture();
         primeOpen(fixture, forkOwner(), true);
 
         PullRequest read = tokenProvider(server, CLASSIC_TOKEN).prView(PULL_REQUEST).value();
@@ -957,7 +982,7 @@ class GitHubCiProviderTest {
     @MockResponseConfig(path = "/repos/cuioss/pm", method = HttpMethodMapper.GET, status = 200,
             stringContent = "{\"permissions\":{\"push\":true}}")
     void forkWithoutMaintainerEditsIsNotWritable(MockWebServer server) {
-        var fixture = CiGenerators.pullRequests().next();
+        var fixture = fixture();
         primeOpen(fixture, forkOwner(), false);
 
         PullRequest read = tokenProvider(server, CLASSIC_TOKEN).prView(PULL_REQUEST).value();
@@ -970,7 +995,7 @@ class GitHubCiProviderTest {
     @Test
     @DisplayName("prView reads a deleted head repository as absent and not writable")
     void deletedHeadRepositoryIsNotWritable(MockWebServer server) {
-        var fixture = CiGenerators.pullRequests().next();
+        var fixture = fixture();
         primeOpen(fixture, null, true);
 
         PullRequest read = tokenProvider(server, CLASSIC_TOKEN).prView(PULL_REQUEST).value();
@@ -986,7 +1011,7 @@ class GitHubCiProviderTest {
     @MockResponseConfig(path = "/repos/cuioss/pm", method = HttpMethodMapper.GET, status = 200,
             stringContent = "{\"permissions\":{\"pull\":true}}")
     void absentPushMemberIsNotWritable(MockWebServer server) {
-        var fixture = CiGenerators.pullRequests().next();
+        var fixture = fixture();
         primeOpen(fixture, OWNER, false);
 
         PullRequest read = tokenProvider(server, CLASSIC_TOKEN).prView(PULL_REQUEST).value();
@@ -999,7 +1024,7 @@ class GitHubCiProviderTest {
     @MockResponseConfig(path = "/repos/cuioss/pm", method = HttpMethodMapper.GET, status = 200,
             stringContent = "{\"permissions\":{\"push\":true}}")
     void reportsPageCap(MockWebServer server) {
-        var fixture = CiGenerators.pullRequests().next();
+        var fixture = fixture();
         primeOpen(fixture, OWNER, false);
         String next = "http://" + server.getHostName() + ":" + server.getPort() + PULLS_PATH
                 + "/7/files?per_page=100&page=2";
@@ -1021,7 +1046,7 @@ class GitHubCiProviderTest {
     @MockResponseConfig(path = "/repos/cuioss/pm", method = HttpMethodMapper.GET, status = 200,
             stringContent = "{\"permissions\":{\"push\":true}}")
     void reportsProviderResultCap(MockWebServer server) {
-        var fixture = CiGenerators.pullRequests().next();
+        var fixture = fixture();
         // One more than the listed count is the lowest cap case the provider reports.
         int changedFiles = fixture.paths().size() + 1;
         prime(fixture, pullBody(fixture, "open", false, OWNER, false, changedFiles));
@@ -1082,7 +1107,7 @@ class GitHubCiProviderTest {
     @Test
     @DisplayName("prView answers a changed-files page that is no JSON array with FAILED")
     void refusesMalformedFiles(MockWebServer server) {
-        var fixture = CiGenerators.pullRequests().next();
+        var fixture = fixture();
         primeOpen(fixture, OWNER, false);
         filesResponse.set(json(200, Map.of("filename", fixture.paths().getFirst())));
 
@@ -1094,7 +1119,7 @@ class GitHubCiProviderTest {
     @Test
     @DisplayName("prView answers a changed-files entry without a filename with FAILED, not PROVIDER_RESULT_CAP")
     void refusesFilesEntryWithoutFilename(MockWebServer server) {
-        var fixture = CiGenerators.pullRequests().next();
+        var fixture = fixture();
         prime(fixture, pullBody(fixture, "open", false, OWNER, false, fixture.paths().size() + 1));
         var entries = new ArrayList<Object>(filesBody(fixture.paths()));
         entries.add(Generators.integers(1, fixture.paths().size()).next(),
@@ -1115,7 +1140,7 @@ class GitHubCiProviderTest {
     @Test
     @DisplayName("prView maps a refused changed-files read")
     void mapsRefusedFiles(MockWebServer server) {
-        var fixture = CiGenerators.pullRequests().next();
+        var fixture = fixture();
         primeOpen(fixture, OWNER, false);
         filesResponse.set(json(403, Map.of("message", Generators.letterStrings(5, 20).next())));
 
@@ -1129,7 +1154,7 @@ class GitHubCiProviderTest {
     @MockResponseConfig(path = "/repos/cuioss/pm", method = HttpMethodMapper.GET, status = 401,
             stringContent = "{\"message\":\"Bad credentials\"}")
     void mapsRefusedPermissionRead(MockWebServer server) {
-        var fixture = CiGenerators.pullRequests().next();
+        var fixture = fixture();
         primeOpen(fixture, OWNER, false);
 
         var result = tokenProvider(server, CLASSIC_TOKEN).prView(PULL_REQUEST);
@@ -1142,7 +1167,7 @@ class GitHubCiProviderTest {
     @MockResponseConfig(path = "/repos/cuioss/pm", method = HttpMethodMapper.GET, status = 404,
             stringContent = "{\"message\":\"Not Found\"}")
     void notFoundPermissionReadIsNotWritable(MockWebServer server) {
-        var fixture = CiGenerators.pullRequests().next();
+        var fixture = fixture();
         primeOpen(fixture, OWNER, false);
 
         var result = appProvider(server).prView(PULL_REQUEST);
@@ -1161,7 +1186,7 @@ class GitHubCiProviderTest {
     @MockResponseConfig(path = "/repos/cuioss/pm", method = HttpMethodMapper.GET, status = 404,
             stringContent = "{\"message\":\"Not Found\"}")
     void notFoundBasePermissionReadIsNotWritable(MockWebServer server) {
-        var fixture = CiGenerators.pullRequests().next();
+        var fixture = fixture();
         primeOpen(fixture, forkOwner(), true);
 
         var result = tokenProvider(server, CLASSIC_TOKEN).prView(PULL_REQUEST);
@@ -1175,7 +1200,7 @@ class GitHubCiProviderTest {
     @Test
     @DisplayName("prView answers a 404 of the changed files of a read pull request with FAILED, not NOT_FOUND")
     void notFoundFilesAreFailed(MockWebServer server) {
-        var fixture = CiGenerators.pullRequests().next();
+        var fixture = fixture();
         String remote = Generators.letterStrings(12, 30).next();
         primeOpen(fixture, OWNER, false);
         filesResponse.set(json(404, Map.of("message", remote)));
@@ -1195,7 +1220,7 @@ class GitHubCiProviderTest {
     @CsvSource({"'..', pm", "'fork/evil', pm", "cuioss, '..'", "cuioss, 'pm/../x'", "'ow ner', pm"})
     // path-traversal, separator and blank values are the adversarial contract of a plain path segment
     void refusesHeadRepositoryThatIsNoSegment(String owner, String name, MockWebServer server) {
-        var fixture = CiGenerators.pullRequests().next();
+        var fixture = fixture();
         prime(fixture, pullBody(fixture, "open", false, owner, name, true, fixture.paths().size()));
 
         var result = tokenProvider(server, CLASSIC_TOKEN).prView(PULL_REQUEST);
@@ -1212,7 +1237,7 @@ class GitHubCiProviderTest {
     @ValueSource(strings = {"-1", "many", "1.5", "99999999999"})
     // values GitHub never sends: below zero, no number, a fraction and a count beyond the int range
     void refusesUnusableChangedFileCount(String count, MockWebServer server) {
-        var fixture = CiGenerators.pullRequests().next();
+        var fixture = fixture();
         prime(fixture, pullBody(fixture, "open", false, "cuioss", "pm", false, count));
 
         var result = tokenProvider(server, CLASSIC_TOKEN).prView(PULL_REQUEST);
@@ -1242,7 +1267,7 @@ class GitHubCiProviderTest {
     @MockResponseConfig(path = "/repos/cuioss/pm", method = HttpMethodMapper.GET, status = 200,
             stringContent = "{\"permissions\":{\"push\":true}}")
     void readsAppPermissionWithUserToken(MockWebServer server) throws Exception {
-        var fixture = CiGenerators.pullRequests().next();
+        var fixture = fixture();
         primeOpen(fixture, OWNER, false);
 
         var result = appProvider(server).prView(PULL_REQUEST);

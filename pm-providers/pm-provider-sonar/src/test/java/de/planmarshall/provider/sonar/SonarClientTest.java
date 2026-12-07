@@ -23,14 +23,17 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
-
-
 import mockwebserver3.MockResponse;
 import mockwebserver3.RecordedRequest;
 
+import de.planmarshall.core.testing.routing.Routing;
+import de.planmarshall.provider.http.Endpoint;
+import de.planmarshall.provider.http.Json;
+import de.planmarshall.provider.http.Result;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.cuioss.test.mockwebserver.EnableMockWebServer;
@@ -38,11 +41,6 @@ import de.cuioss.test.mockwebserver.URIBuilder;
 import de.cuioss.test.mockwebserver.dispatcher.HttpMethodMapper;
 import de.cuioss.test.mockwebserver.dispatcher.ModuleDispatcher;
 import de.cuioss.test.mockwebserver.dispatcher.ModuleDispatcherElement;
-import de.planmarshall.core.testing.generators.CoreGenerators;
-import de.planmarshall.core.testing.routing.Routing;
-import de.planmarshall.provider.http.Endpoint;
-import de.planmarshall.provider.http.Json;
-import de.planmarshall.provider.http.Result;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -157,7 +155,7 @@ class SonarClientTest {
 
     /** @return a generated word, safe in a query, a JSON string and a header */
     private static String word() {
-        return CoreGenerators.lowerCaseWords(4, 16).next();
+        return Generators.letterStrings(4, 16).next().toLowerCase(Locale.ROOT);
     }
 
     /** @return a generated open issue; the severity and the type are values of Sonar's wire format */

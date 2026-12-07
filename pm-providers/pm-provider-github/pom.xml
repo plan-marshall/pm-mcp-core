@@ -35,13 +35,6 @@
             <type>test-jar</type>
             <scope>test</scope>
         </dependency>
-        <!-- The pull-request fixture and forge-name generators of the CI contract (test scope, tests classifier). -->
-        <dependency>
-            <groupId>de.planmarshall</groupId>
-            <artifactId>pm-provider-ci</artifactId>
-            <type>test-jar</type>
-            <scope>test</scope>
-        </dependency>
         <dependency>
             <groupId>de.planmarshall</groupId>
             <artifactId>pm-core</artifactId>

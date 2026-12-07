@@ -9,9 +9,9 @@
  */
 package de.planmarshall.provider.http.testing.generators;
 
+import de.planmarshall.provider.http.Response;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.TypedGenerator;
-import de.planmarshall.provider.http.Response;
 
 /**
  * Generates a valid successful {@link Response} with a generated body and {@code ETag}; the next target and the rate

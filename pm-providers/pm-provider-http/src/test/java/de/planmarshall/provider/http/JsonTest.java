@@ -24,10 +24,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
-import de.planmarshall.core.testing.generators.CoreGenerators;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -176,7 +174,7 @@ class JsonTest {
     }
 
     private static String word() {
-        return CoreGenerators.lowerCaseWords(1, 12).next();
+        return Generators.letterStrings(1, 12).next();
     }
 
     private static String phrase() {

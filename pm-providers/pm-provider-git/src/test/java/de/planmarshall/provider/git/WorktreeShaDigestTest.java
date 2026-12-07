@@ -29,8 +29,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import de.planmarshall.provider.git.testing.generators.GitGenerators;
-
 /**
  * The version-1 framing of the working-tree digest. The entry tags {@code F}, {@code L} and {@code D}, the NUL
  * separators and the 8-byte big-endian length are the framing of the specification; the head, the paths and the
@@ -86,8 +84,8 @@ class WorktreeShaDigestTest {
     @BeforeEach
     void generate() {
         head = JGitCacheRepositoryTest.commitId();
-        // distinct lower-case names, so the byte order of the paths is the order of the strings
-        names = GitGenerators.repositoryNames();
+        // lower-case ASCII names, distinct, so the byte order of the paths is the order of the strings
+        names = Generators.uniqueValues(Generators.strings("abcdefghijklmnopqrstuvwxyz", 1, 10));
     }
 
     private static String content() {

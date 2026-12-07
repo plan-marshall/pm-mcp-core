@@ -10,7 +10,6 @@
 package de.planmarshall.provider.sonar;
 
 import java.util.Objects;
-
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 

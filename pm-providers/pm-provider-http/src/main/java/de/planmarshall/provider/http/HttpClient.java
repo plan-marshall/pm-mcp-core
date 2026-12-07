@@ -26,13 +26,12 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.jspecify.annotations.Nullable;
 
-
+import de.planmarshall.provider.http.Response.Outcome;
 import de.cuioss.http.client.handler.HttpHandler;
 import de.cuioss.http.client.handler.RedirectNotAllowedException;
 import de.cuioss.http.client.handler.RedirectPolicy;
-import de.planmarshall.provider.http.Response.Outcome;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The shared HTTP base of the native provider clients, over {@code cui-http}'s {@link HttpHandler}.
