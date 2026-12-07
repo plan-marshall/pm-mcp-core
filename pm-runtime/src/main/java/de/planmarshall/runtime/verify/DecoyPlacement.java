@@ -109,12 +109,22 @@ public final class DecoyPlacement implements AutoCloseable {
             }
             return placement;
         } catch (IOException | SecurityException e) {
-            try {
-                placement.close();
-            } catch (RuntimeException cleanup) {
-                e.addSuppressed(cleanup);
-            }
+            placement.rollback(e);
             throw e;
+        }
+    }
+
+    /**
+     * Removes what the failed placement already wrote; a removal that still fails is attached to the primary failure, so
+     * the caller reads the original exception and the cleanup's is not lost.
+     *
+     * @param primary the failure that ended the placement
+     */
+    private void rollback(Exception primary) {
+        try {
+            close();
+        } catch (IllegalStateException cleanup) {
+            primary.addSuppressed(cleanup);
         }
     }
 

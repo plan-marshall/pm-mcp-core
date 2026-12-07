@@ -108,7 +108,7 @@ class DecoyPlacementTest {
 
     @Test
     @DisplayName("a dangling symlink at the target is refused and left in place")
-    void refusesADanglingSymlinkWithoutRemovingIt(@TempDir Path home) throws IOException {
+    void refusesADanglingSymlinkWithoutRemovingIt(@TempDir Path home) throws Exception {
         var canary = words().next();
         var target = home.resolve(DecoyPlacement.Layouts.claudeSkill(canary));
         Files.createDirectories(target.getParent());
@@ -128,7 +128,7 @@ class DecoyPlacementTest {
 
     @Test
     @DisplayName("a linked ancestor is refused before a directory is created outside the home")
-    void refusesALinkedAncestorBeforeCreatingAnything(@TempDir Path home, @TempDir Path outside) throws IOException {
+    void refusesALinkedAncestorBeforeCreatingAnything(@TempDir Path home, @TempDir Path outside) throws Exception {
         var canary = words().next();
         Files.createSymbolicLink(home.resolve("linked"), outside);
         var layout = List.of(Path.of("linked", "new", DecoyPlacement.CANARY_PREFIX + canary, "decoy.txt"));
