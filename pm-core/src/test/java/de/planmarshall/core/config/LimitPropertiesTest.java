@@ -11,6 +11,7 @@ package de.planmarshall.core.config;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -62,11 +63,10 @@ class LimitPropertiesTest {
     @DisplayName("a non-numeric value fails the load instead of defaulting")
     void aNonNumericValueFails() {
         var properties = new Properties();
-        properties.setProperty(CoreGenerators.lowerCaseWords(3, 12).next(),
-                CoreGenerators.lowerCaseWords(3, 12).next());
+        var key = CoreGenerators.lowerCaseWords(3, 12).next();
+        properties.setProperty(key, CoreGenerators.lowerCaseWords(3, 12).next());
 
-        assertThrows(IllegalStateException.class,
-                () -> LimitProperties.value(properties, properties.stringPropertyNames().iterator().next(), "limits"),
+        assertThrows(IllegalStateException.class, () -> LimitProperties.value(properties, key, "limits"),
                 "a non-numeric value must fail the load");
     }
 
@@ -94,6 +94,36 @@ class LimitPropertiesTest {
         assertAll("the malformed-escape refusal",
                 () -> assertTrue(refusal.getMessage().contains(malformedKey), "the refusal names the limit key"),
                 () -> assertTrue(refusal.getMessage().contains(malformed), "the refusal names the resource"));
+    }
+
+    @Test
+    @DisplayName("a well-formed escape before the malformed one is not the key that is named")
+    void aWellFormedEscapeIsNotNamed() {
+        // contract: the resource holds a valid escape under pm.core.test.escaped before the malformed one
+        var malformed = "/de/planmarshall/core/config/malformed-limits.properties";
+
+        var refusal = assertThrows(IllegalStateException.class,
+                () -> LimitProperties.read(malformed, "pm.core.test.malformed"), "the malformed escape must fail");
+
+        assertAll("the scanned refusal",
+                () -> assertTrue(refusal.getMessage().contains("pm.core.test.malformed"),
+                        "the malformed key is named"),
+                () -> assertFalse(refusal.getMessage().contains("pm.core.test.escaped"),
+                        "the well-formed key is not named"));
+    }
+
+    @Test
+    @DisplayName("a malformed escape on a line without a separator names no key but names the resource")
+    void aMalformedEscapeWithoutAKeyNamesTheResource() {
+        // contract: the resource's only line has a malformed escape and no key separator
+        var nameless = "/de/planmarshall/core/config/malformed-key-less-limits.properties";
+
+        var refusal = assertThrows(IllegalStateException.class,
+                () -> LimitProperties.read(nameless, "pm.core.test.limit"), "the nameless escape must fail");
+
+        assertAll("the nameless refusal",
+                () -> assertTrue(refusal.getMessage().contains("an unnamed key"), "the refusal names no key"),
+                () -> assertTrue(refusal.getMessage().contains(nameless), "the refusal names the resource"));
     }
 
     @Test

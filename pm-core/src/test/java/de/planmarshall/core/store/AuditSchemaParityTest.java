@@ -105,7 +105,7 @@ class AuditSchemaParityTest {
     }
 
     /** @return a valid audit record with every member the schema declares */
-    private static AuditRecord record() {
+    private static AuditRecord auditRecord() {
         return AuditRecord.builder().eventId(EVENT_ID).prevHash(AuditCodec.GENESIS_HASH)
                 .timestamp(Instant.ofEpochSecond(
                         Generators.longs(1_600_000_000L, 1_900_000_000L).next()))
@@ -186,7 +186,7 @@ class AuditSchemaParityTest {
         @Test
         @DisplayName("a written record is valid against the schema, with and without a scope id")
         void valid() {
-            var scoped = record();
+            var scoped = auditRecord();
             var machine = scoped.withScopeType(Scope.MACHINE).withScopeId(null);
             var entry = scoped.withScopeType(Scope.ENTRY)
                     .withScopeId("ent-"
@@ -203,7 +203,7 @@ class AuditSchemaParityTest {
         @DisplayName("the schema rejects an undeclared member, a value outside an enum and a missing required member")
         void rejectsWhatTheCodecCannotWrite() {
             var validator = validator(SCHEMA);
-            var document = mutable(SchemaParity.document(AuditCodec.writeRecord(record())));
+            var document = mutable(SchemaParity.document(AuditCodec.writeRecord(auditRecord())));
 
             assertAll("the schema rejects each malformed record",
                     () -> assertFalse(SchemaValidation.validate(validator,

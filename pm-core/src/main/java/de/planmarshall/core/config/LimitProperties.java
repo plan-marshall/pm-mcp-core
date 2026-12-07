@@ -84,15 +84,17 @@ public class LimitProperties {
     }
 
     private static boolean holdsMalformedEscape(String line) {
-        for (var index = 0; index + 5 < line.length(); index++) {
+        var index = 0;
+        while (index + 5 < line.length()) {
             if (line.charAt(index) != '\\' || line.charAt(index + 1) != 'u') {
+                index++;
                 continue;
             }
             var escape = line.substring(index + 2, index + 6);
             if (!escape.chars().allMatch(character -> Character.digit(character, 16) >= 0)) {
                 return true;
             }
-            index += 5;
+            index += 6;
         }
         return false;
     }
