@@ -113,8 +113,17 @@ public final class ProjectUnitLoader {
      * The most bytes a project unit file may hold; a larger file is refused before it is read whole. Read from the
      * module's limits resource when the class loads.
      */
-    public static final int MAX_UNIT_FILE_BYTES = Math.toIntExact(
-            LimitProperties.read(UnitLimits.RESOURCE, UnitLimits.MAX_UNIT_FILE_BYTES));
+    public static final int MAX_UNIT_FILE_BYTES = maxUnitFileBytes(UnitLimits.RESOURCE);
+
+    /**
+     * Reads the unit-file byte limit from a limits resource.
+     *
+     * @param resource the absolute classpath resource that holds the limit
+     * @return the limit, refused when it is above {@link Integer#MAX_VALUE}
+     */
+    static int maxUnitFileBytes(String resource) {
+        return LimitProperties.readInt(resource, UnitLimits.MAX_UNIT_FILE_BYTES);
+    }
 
     /** The line that opens and closes the frontmatter of a unit. */
     private static final String FRONTMATTER_DELIMITER = "---";
@@ -240,8 +249,8 @@ public final class ProjectUnitLoader {
                 try (var source = Files.newInputStream(confinedPath)) {
                     var cap = (long) MAX_UNIT_FILE_BYTES + 1;
                     var bytes = source.readNBytes((int) Math.min(cap, Integer.MAX_VALUE));
-                    if (bytes.length > MAX_UNIT_FILE_BYTES
-                            || (bytes.length == Integer.MAX_VALUE && source.read() >= 0)) {
+                    if (exceedsByteLimit(MAX_UNIT_FILE_BYTES, bytes.length,
+                            bytes.length == Integer.MAX_VALUE ? source.read() : -1)) {
                         findings.add(UnitFinding.builder()
                                 .kind(UnitFinding.Kind.MISSING)
                                 .code(UnitFinding.UNIT_TOO_LARGE)
@@ -274,6 +283,21 @@ public final class ProjectUnitLoader {
                 }
             }
         };
+    }
+
+    /**
+     * Decides whether the bytes read from a unit file exceed the limit. The second arm is the case the first cannot
+     * express: a read that filled the whole {@code int} range while the source still holds a byte was cut at
+     * {@link Integer#MAX_VALUE} bytes, so the file is larger than a limit of {@link Integer#MAX_VALUE} even though the
+     * count does not exceed it.
+     *
+     * @param limit     the byte limit
+     * @param readBytes the number of bytes read, at most {@link Integer#MAX_VALUE}
+     * @param nextByte  the next byte of the source, or a negative value when the source is exhausted
+     * @return whether the file holds more than the limit
+     */
+    static boolean exceedsByteLimit(int limit, int readBytes, int nextByte) {
+        return readBytes > limit || (readBytes == Integer.MAX_VALUE && nextByte >= 0);
     }
 
     private static Optional<WorkflowDefinition> parse(String path, String source, List<UnitFinding> findings) {

@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -49,6 +50,7 @@ import de.planmarshall.workflow.ast.UnitOrigin;
 import de.planmarshall.workflow.dsl.ParseResult;
 import de.planmarshall.workflow.dsl.RefusalRule;
 import de.planmarshall.workflow.dsl.UnitFrontmatterReader;
+import de.planmarshall.workflow.dsl.UnitLimits;
 import de.planmarshall.workflow.dsl.WorkflowParser;
 import de.planmarshall.workflow.finalize.PipelineRule;
 import de.planmarshall.workflow.log.WorkflowLogMessages.INFO;
@@ -84,6 +86,36 @@ class ProjectUnitLoaderTest {
     private UnitLoadResult load(UnitFixtures.Mutation... mutations) {
         UnitFixtures.writeProject(project, mutations);
         return UnitFixtures.load(projectId, project, List.of(), Set.of());
+    }
+
+    @Test
+    @DisplayName("the size check reaches its second arm only at the int-range limit")
+    void reachesTheSecondArmOfTheSizeCheck() {
+        assertAll("the byte limit decision",
+                () -> assertTrue(ProjectUnitLoader.exceedsByteLimit(10, 11, -1),
+                        "a read above the limit exceeds it"),
+                () -> assertFalse(ProjectUnitLoader.exceedsByteLimit(10, 10, -1),
+                        "a read at the limit with no byte left does not"),
+                () -> assertTrue(ProjectUnitLoader.exceedsByteLimit(Integer.MAX_VALUE, Integer.MAX_VALUE, 0),
+                        "a full int-range read with a byte left exceeds it"),
+                () -> assertFalse(ProjectUnitLoader.exceedsByteLimit(Integer.MAX_VALUE, Integer.MAX_VALUE, -1),
+                        "a full int-range read that exhausted the source does not"));
+    }
+
+    @Test
+    @DisplayName("the file-byte constant reads its resource, never a fixed value")
+    void theFileByteConstantReadsItsResource() {
+        var alternate = "/de/planmarshall/workflow/dsl/alternate-limits.properties";
+
+        assertAll("the file-byte seam",
+                () -> assertEquals(ProjectUnitLoader.MAX_UNIT_FILE_BYTES,
+                        ProjectUnitLoader.maxUnitFileBytes(UnitLimits.RESOURCE),
+                        "the constant reads the shipped resource"),
+                () -> assertEquals(1024, ProjectUnitLoader.maxUnitFileBytes(alternate),
+                        "the seam takes the alternate value"),
+                () -> assertNotEquals(ProjectUnitLoader.MAX_UNIT_FILE_BYTES,
+                        ProjectUnitLoader.maxUnitFileBytes(alternate),
+                        "the constant is not the alternate value"));
     }
 
     /**

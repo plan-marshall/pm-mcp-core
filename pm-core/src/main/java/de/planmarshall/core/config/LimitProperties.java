@@ -9,9 +9,11 @@
  */
 package de.planmarshall.core.config;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 import java.util.Properties;
 import lombok.experimental.UtilityClass;
@@ -43,16 +45,143 @@ public class LimitProperties {
     public static long read(String resource, String key) {
         Objects.requireNonNull(resource, "resource");
         Objects.requireNonNull(key, "key");
+        var bytes = resourceBytes(resource);
         var properties = new Properties();
-        try (InputStream in = LimitProperties.class.getResourceAsStream(resource)) {
-            if (in == null) {
-                throw new IllegalStateException("the limit resource '" + resource + "' is absent");
-            }
-            properties.load(in);
+        try {
+            properties.load(new ByteArrayInputStream(bytes));
+        } catch (IllegalArgumentException e) {
+            throw new IllegalStateException("the limit resource '" + resource + "' holds a malformed escape at '"
+                    + offendingKey(bytes) + "'", e);
         } catch (IOException e) {
             throw new UncheckedIOException("the limit resource '" + resource + "' cannot be read", e);
         }
         return value(properties, key, resource);
+    }
+
+    private static byte[] resourceBytes(String resource) {
+        try (InputStream in = LimitProperties.class.getResourceAsStream(resource)) {
+            if (in == null) {
+                throw new IllegalStateException("the limit resource '" + resource + "' is absent");
+            }
+            return in.readAllBytes();
+        } catch (IOException e) {
+            throw new UncheckedIOException("the limit resource '" + resource + "' cannot be read", e);
+        }
+    }
+
+    /**
+     * @return the decoded key of the first logical line of the resource whose escape is malformed, or
+     *         {@code "an unnamed key"} when that line has no separator
+     */
+    private static String offendingKey(byte[] bytes) {
+        var lines = new String(bytes, StandardCharsets.ISO_8859_1).split("\\R", -1);
+        var index = 0;
+        while (index < lines.length) {
+            var logical = new StringBuilder(lines[index]);
+            while (continues(logical) && index + 1 < lines.length) {
+                logical.setLength(logical.length() - 1);
+                logical.append(lines[++index].stripLeading());
+            }
+            index++;
+            var line = logical.toString().stripLeading();
+            if (!isComment(line) && holdsMalformedEscape(line)) {
+                var separator = separatorIndex(line);
+                return separator < 0 ? "an unnamed key" : decodedKey(line.substring(0, separator));
+            }
+        }
+        return "an unnamed key";
+    }
+
+    private static boolean isComment(String line) {
+        return line.isEmpty() || line.startsWith("#") || line.startsWith("!");
+    }
+
+    /** @return whether the line ends in an odd number of backslashes, so the next line continues it */
+    private static boolean continues(CharSequence line) {
+        var backslashes = 0;
+        var index = line.length() - 1;
+        while (index >= 0 && line.charAt(index) == '\\') {
+            backslashes++;
+            index--;
+        }
+        return backslashes % 2 == 1;
+    }
+
+    private static boolean holdsMalformedEscape(String line) {
+        var index = 0;
+        while (index < line.length()) {
+            var consumed = consumedByEscape(line, index);
+            if (consumed < 0) {
+                return true;
+            }
+            index += consumed;
+        }
+        return false;
+    }
+
+    /** @return the characters the escape at the index consumes, or {@code -1} when it is malformed */
+    private static int consumedByEscape(String line, int index) {
+        if (line.charAt(index) != '\\' || index + 1 >= line.length()) {
+            return 1;
+        }
+        var next = line.charAt(index + 1);
+        if (next == '\\' || next != 'u') {
+            return 2;
+        }
+        if (index + 6 > line.length()) {
+            return -1;
+        }
+        var escape = line.substring(index + 2, index + 6);
+        return escape.chars().allMatch(character -> Character.digit(character, 16) >= 0) ? 6 : -1;
+    }
+
+    private static int separatorIndex(String line) {
+        var escaped = false;
+        for (var index = 0; index < line.length(); index++) {
+            var character = line.charAt(index);
+            if (escaped) {
+                escaped = false;
+            } else if (character == '\\') {
+                escaped = true;
+            } else if (isSeparator(character)) {
+                return index;
+            }
+        }
+        return -1;
+    }
+
+    private static boolean isSeparator(char character) {
+        return character == '=' || character == ':' || character == ' ' || character == '\t' || character == '\f';
+    }
+
+    /** @return the key with the escapes {@link Properties} decodes in a key removed */
+    private static String decodedKey(String raw) {
+        var decoded = new StringBuilder();
+        var index = 0;
+        while (index < raw.length()) {
+            var character = raw.charAt(index);
+            if (character != '\\' || index + 1 >= raw.length()) {
+                decoded.append(character);
+                index++;
+            } else if (raw.charAt(index + 1) == 'u') {
+                decoded.append((char) Integer.parseInt(raw.substring(index + 2, index + 6), 16));
+                index += 6;
+            } else {
+                decoded.append(unescaped(raw.charAt(index + 1)));
+                index += 2;
+            }
+        }
+        return decoded.toString().strip();
+    }
+
+    private static char unescaped(char escaped) {
+        return switch (escaped) {
+            case 't' -> '\t';
+            case 'n' -> '\n';
+            case 'r' -> '\r';
+            case 'f' -> '\f';
+            default -> escaped;
+        };
     }
 
     /**

@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -42,7 +43,6 @@ import de.planmarshall.workflow.ast.SourceLocation;
 import de.planmarshall.workflow.ast.UnitFrontmatter.InterfaceElement;
 import de.planmarshall.workflow.ast.UnitType;
 import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
-import de.planmarshall.workflow.unit.ProjectUnitLoader;
 
 /**
  * The reader of the unit frontmatter (PM-IMPL-5): a valid frontmatter is read field by field, and every form outside
@@ -1024,18 +1024,47 @@ class UnitFrontmatterReaderTest {
         }
 
         @Test
-        @DisplayName("reads the three limits from the module's limits resource")
+        @DisplayName("reads the two frontmatter limits from the module's limits resource")
         void constantsAreReadFromTheLimitsResource() {
             assertAll(
-                    () -> assertEquals(
-                            ProjectUnitLoader.MAX_UNIT_FILE_BYTES,
-                            LimitProperties.read(UnitLimits.RESOURCE, UnitLimits.MAX_UNIT_FILE_BYTES), "the file bound must come from the resource"),
-                    () -> assertEquals(
-                            UnitFrontmatterReader.MAX_FRONTMATTER_LINES,
-                            LimitProperties.read(UnitLimits.RESOURCE, UnitLimits.MAX_FRONTMATTER_LINES), "the line bound must come from the resource"),
-                    () -> assertEquals(
-                            UnitFrontmatterReader.MAX_ECHO_LENGTH,
-                            LimitProperties.read(UnitLimits.RESOURCE, UnitLimits.MAX_ECHO_LENGTH), "the echo bound must come from the resource"));
+                    () -> assertEquals(UnitFrontmatterReader.MAX_FRONTMATTER_LINES,
+                            UnitFrontmatterReader.frontmatterLines(UnitLimits.RESOURCE),
+                            "the line bound reads the shipped resource"),
+                    () -> assertEquals(UnitFrontmatterReader.MAX_ECHO_LENGTH,
+                            UnitFrontmatterReader.echoLength(UnitLimits.RESOURCE),
+                            "the echo bound reads the shipped resource"));
+        }
+
+        @Test
+        @DisplayName("a constant takes the value of the resource it is given, never a fixed one")
+        void aConstantTakesTheValueOfTheResourceItIsGiven() {
+            var alternate = "/de/planmarshall/workflow/dsl/alternate-limits.properties";
+
+            assertAll("the seams read the alternate resource",
+                    () -> assertEquals(64, UnitFrontmatterReader.frontmatterLines(alternate),
+                            "the line seam takes the alternate value"),
+                    () -> assertEquals(42, UnitFrontmatterReader.echoLength(alternate),
+                            "the echo seam takes the alternate value"),
+                    () -> assertNotEquals(UnitFrontmatterReader.MAX_FRONTMATTER_LINES,
+                            UnitFrontmatterReader.frontmatterLines(alternate),
+                            "the line constant is not the alternate value"),
+                    () -> assertNotEquals(UnitFrontmatterReader.MAX_ECHO_LENGTH,
+                            UnitFrontmatterReader.echoLength(alternate),
+                            "the echo constant is not the alternate value"));
+        }
+
+        @Test
+        @DisplayName("a limit above the int range fails the load, naming the resource and the key")
+        void anOverflowingLimitNamesTheResourceAndKey() {
+            var overflow = "/de/planmarshall/workflow/dsl/overflow-limits.properties";
+
+            var refusal = assertThrows(IllegalStateException.class,
+                    () -> UnitFrontmatterReader.echoLength(overflow), "an overflow must fail the load");
+
+            assertAll("the overflow refusal",
+                    () -> assertTrue(refusal.getMessage().contains(overflow), "the refusal names the resource"),
+                    () -> assertTrue(refusal.getMessage().contains(UnitLimits.MAX_ECHO_LENGTH),
+                            "the refusal names the key"));
         }
 
         @Test
