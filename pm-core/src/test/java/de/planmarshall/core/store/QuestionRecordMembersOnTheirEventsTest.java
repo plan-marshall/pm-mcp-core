@@ -30,6 +30,7 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -46,6 +47,11 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 @EnableGeneratorController
 @DisplayName("Question record members on their events")
 class QuestionRecordMembersOnTheirEventsTest {
+
+    @BeforeEach
+    void reseedFixtures() {
+        QuestionRecordCodecTest.reseed();
+    }
 
     private static final Path FILE = QuestionRecordCodecTest.FILE;
 
