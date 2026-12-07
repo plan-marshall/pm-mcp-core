@@ -70,9 +70,12 @@ bless what a worker prepared.
 
 The advance is fail-closed on every form it cannot read: a `config.worktree` a legitimate `git worktree add` creates in a
 repository with `extensions.worktreeConfig` stays a difference, and the operator ends it with `rebaseline`. A worker's
-write in the advance window stays a difference for every part the job's own operation does not derive. The guard remains
-defence in depth beside the confinement of `pm-exec`: it enforces nothing on a host where that confinement is absent,
-and no document claims otherwise.
+write in the advance window stays a difference for every part the job's own operation does not derive. For a
+configuration file a `push` advances, the guarantee is at entry level: the advance is decided on the entries, so bytes
+that change no entry — a comment, a blank line — are accepted into the baseline with the file, while a reordering of
+repeated entries changes their occurrence ordinal and stays a difference. The guard remains defence in depth beside the
+confinement of `pm-exec`: it enforces nothing on a host where that confinement is absent, and no document claims
+otherwise.
 
 The retired `#stable` parts are not migrated (the standing constraint forbids a migration of the earlier stored form).
 A baseline persisted before this decision still names them, and a new digest has no counterpart, so the first comparison

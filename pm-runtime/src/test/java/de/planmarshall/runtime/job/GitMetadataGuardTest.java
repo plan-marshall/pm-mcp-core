@@ -29,7 +29,6 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 import java.util.Set;
 import java.util.SortedSet;
-import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
@@ -335,7 +334,7 @@ class GitMetadataGuardTest {
         var worktreeRecord = worktree(root);
 
         guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE, worktreeParts(root, worktreeRecord),
-                new TreeMap<>());
+                GitMetadataDigest.Configuration.NONE);
 
         assertEquals(new GitMetadataGuard.Unchanged(), guard.verify(root, store),
                 "the created worktree is the new baseline");
@@ -352,7 +351,7 @@ class GitMetadataGuardTest {
         guard.record(root, store);
         Files.writeString(worktreeRecord.link(), "gitdir: " + worktreeRecord.administration() + " \n");
 
-        guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE, parts, new TreeMap<>());
+        guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE, parts, GitMetadataDigest.Configuration.NONE);
 
         assertInstanceOf(GitMetadataGuard.Changed.class, guard.verify(root, store),
                 "a changed existing part is not re-blessed");
@@ -368,7 +367,7 @@ class GitMetadataGuardTest {
         guard.record(root, store);
         Files.delete(target.link());
 
-        guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE, new TreeSet<>(), new TreeMap<>());
+        guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE, new TreeSet<>(), GitMetadataDigest.Configuration.NONE);
 
         assertInstanceOf(GitMetadataGuard.Changed.class, guard.verify(root, store),
                 "a worktree the job does not name stays a difference");
@@ -381,7 +380,7 @@ class GitMetadataGuardTest {
         var store = store();
         var guard = new GitMetadataGuard();
         guard.record(root, store);
-        var snapshot = GitMetadataDigest.configurationEntries(root);
+        var snapshot = GitMetadataDigest.configuration(root);
         Files.writeString(root.resolve(".git/config"), BRANCH_SECTION);
 
         guard.advance(root, store, GitMetadataGuard.Advance.BRANCH_CONFIG, new TreeSet<>(), snapshot);
@@ -397,7 +396,7 @@ class GitMetadataGuardTest {
         var store = store();
         var guard = new GitMetadataGuard();
         guard.record(root, store);
-        var snapshot = GitMetadataDigest.configurationEntries(root);
+        var snapshot = GitMetadataDigest.configuration(root);
         Files.writeString(root.resolve(".git/config"),
                 BRANCH_SECTION + "[core]\n\tfsmonitor = attacker\n");
 
@@ -421,7 +420,7 @@ class GitMetadataGuardTest {
         var guard = new GitMetadataGuard();
         guard.record(root, store);
         var config = root.resolve(".git/config");
-        var snapshot = GitMetadataDigest.configurationEntries(root);
+        var snapshot = GitMetadataDigest.configuration(root);
         Files.writeString(config, Files.readString(config) + vector);
 
         guard.advance(root, store, GitMetadataGuard.Advance.BRANCH_CONFIG, new TreeSet<>(), snapshot);
@@ -439,14 +438,14 @@ class GitMetadataGuardTest {
         var guard = new GitMetadataGuard();
         guard.record(root, store);
         var config = root.resolve(".git/config");
-        var snapshot = GitMetadataDigest.configurationEntries(root);
+        var snapshot = GitMetadataDigest.configuration(root);
         Files.writeString(config, Files.readString(config) + "[branch \"main\"]\n\tpushRemote = attacker\n");
 
         guard.advance(root, store, GitMetadataGuard.Advance.BRANCH_CONFIG, new TreeSet<>(), snapshot);
         var pushRemote = guard.verify(root, store);
 
         guard.rebaseline(root, store);
-        var afterRebaseline = GitMetadataDigest.configurationEntries(root);
+        var afterRebaseline = GitMetadataDigest.configuration(root);
         Files.writeString(config, Files.readString(config) + "[branch \"main\"]\n\tremote = attacker\n");
         guard.advance(root, store, GitMetadataGuard.Advance.BRANCH_CONFIG, new TreeSet<>(), afterRebaseline);
         var unconfigured = guard.verify(root, store);
@@ -471,7 +470,7 @@ class GitMetadataGuardTest {
         var target = worktree(root);
         parts.addAll(worktreeParts(root, target));
 
-        guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE, parts, new TreeMap<>());
+        guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE, parts, GitMetadataDigest.Configuration.NONE);
 
         assertEquals(new GitMetadataGuard.Unchanged(), guard.verify(root, store),
                 "the move's source leaves and its target enters");
@@ -488,7 +487,7 @@ class GitMetadataGuardTest {
         guard.record(root, store);
         Files.delete(worktreeRecord.link());
 
-        guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE, parts, new TreeMap<>());
+        guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE, parts, GitMetadataDigest.Configuration.NONE);
 
         assertEquals(new GitMetadataGuard.Unchanged(), guard.verify(root, store),
                 "the removed worktree leaves the baseline");
@@ -504,7 +503,7 @@ class GitMetadataGuardTest {
         var configuration = worktreeRecord.administration().resolve("config.worktree");
         Files.writeString(configuration, "[core]\n\tworktreeConfig = true\n");
         guard.record(root, store);
-        var snapshot = GitMetadataDigest.configurationEntries(root);
+        var snapshot = GitMetadataDigest.configuration(root);
         Files.writeString(configuration, "[core]\n\tworktreeConfig = true\n\tfsmonitor = attacker\n");
 
         guard.advance(root, store, GitMetadataGuard.Advance.BRANCH_CONFIG, new TreeSet<>(), snapshot);
@@ -521,7 +520,7 @@ class GitMetadataGuardTest {
         var worktreeRecord = worktree(root);
 
         new GitMetadataGuard().advance(root, store, GitMetadataGuard.Advance.WORKTREE,
-                worktreeParts(root, worktreeRecord), new TreeMap<>());
+                worktreeParts(root, worktreeRecord), GitMetadataDigest.Configuration.NONE);
 
         assertAll("No baseline is invented by an advance",
                 () -> assertTrue(store.read().isEmpty(), "the store holds no baseline"),
@@ -562,7 +561,7 @@ class GitMetadataGuardTest {
         Files.delete(root.resolve(".git"));
         Files.createSymbolicLink(root.resolve(".git"), Files.createDirectories(base.resolve(name())));
 
-        guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE, new TreeSet<>(), new TreeMap<>());
+        guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE, new TreeSet<>(), GitMetadataDigest.Configuration.NONE);
 
         assertAll("An unreadable tree turns the baseline withheld",
                 () -> assertTrue(store.read().orElseThrow().withheld(), "the stored baseline is withheld"),
@@ -583,7 +582,7 @@ class GitMetadataGuardTest {
         var part = root.relativize(commondir).toString();
 
         guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE, new TreeSet<>(Set.of(part)),
-                new TreeMap<>());
+                GitMetadataDigest.Configuration.NONE);
 
         assertInstanceOf(GitMetadataGuard.Changed.class, guard.verify(root, store),
                 "an absolute commondir is not derived");
@@ -609,7 +608,7 @@ class GitMetadataGuardTest {
         parts.add(root.relativize(configuration).toString());
         parts.add(root.relativize(commondir).toString());
 
-        guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE, parts, new TreeMap<>());
+        guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE, parts, GitMetadataDigest.Configuration.NONE);
 
         var changed = assertInstanceOf(GitMetadataGuard.Changed.class, guard.verify(root, store),
                 "a worker-created part is not re-blessed");
@@ -650,13 +649,13 @@ class GitMetadataGuardTest {
             var one = executor.submit(() -> {
                 barrier.await();
                 new GitMetadataGuard().advance(root, store, GitMetadataGuard.Advance.WORKTREE, first,
-                        new TreeMap<>());
+                        GitMetadataDigest.Configuration.NONE);
                 return null;
             });
             var two = executor.submit(() -> {
                 barrier.await();
                 new GitMetadataGuard().advance(root, store, GitMetadataGuard.Advance.WORKTREE, second,
-                        new TreeMap<>());
+                        GitMetadataDigest.Configuration.NONE);
                 return null;
             });
             one.get(10, TimeUnit.SECONDS);
@@ -677,7 +676,7 @@ class GitMetadataGuardTest {
         guard.record(root, store);
         guard.rebaseline(root, store);
 
-        guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE, new TreeSet<>(), new TreeMap<>());
+        guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE, new TreeSet<>(), GitMetadataDigest.Configuration.NONE);
 
         assertEquals(new GitMetadataGuard.Unchanged(), guard.verify(root, store),
                 "the accepted unreadable baseline survives an advance");
@@ -699,7 +698,7 @@ class GitMetadataGuardTest {
             Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("rwx------"));
         }
 
-        guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE, parts, new TreeMap<>());
+        guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE, parts, GitMetadataDigest.Configuration.NONE);
 
         assertAll("A held project never advances",
                 () -> assertTrue(store.read().isEmpty(), "the store still holds no baseline"),

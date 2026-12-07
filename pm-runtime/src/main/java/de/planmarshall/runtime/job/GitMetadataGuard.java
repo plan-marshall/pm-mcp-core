@@ -17,6 +17,7 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.Map;
@@ -66,6 +67,7 @@ public final class GitMetadataGuard {
     private static final String GITDIR_PREFIX = "gitdir:";
     private static final String WORKTREES = "worktrees";
     private static final String GITDIR = "gitdir";
+    private static final String CONFIG_WORKTREE = "config.worktree";
 
     /** The number of monitors one JVM holds for the projects it guards: a bounded set. */
     private static final int MONITOR_COUNT = 64;
@@ -212,8 +214,8 @@ public final class GitMetadataGuard {
      * ended {@code succeeded}.
      * <p>
      * A worktree operation advances the parts of the one worktree its argv names, passed as {@code worktreeParts}: a
-     * part that exists on both sides is kept as the baseline holds it, so a worker's write stays a difference, and no
-     * other worktree's part is touched. A {@code push} advances a configuration part only when every entry that changed
+     * part that exists on both sides is kept as the baseline holds it, so a worker's entry outside the eligible set stays a
+     * difference, and no other worktree's part is touched. A {@code push} advances a configuration part only when every entry that changed
      * since the job's own snapshot, taken before it started, is a key a {@code push -u} writes — a
      * {@code branch.<name>} header, a {@code branch.<name>.remote} naming a configured remote and a
      * {@code branch.<name>.merge} — so a worker's entry in the window stays a difference and a form the reader cannot
@@ -230,7 +232,7 @@ public final class GitMetadataGuard {
      *                               operation
      */
     public void advance(Path projectRoot, GitMetadataBaselineStore store, Advance advance,
-            SortedSet<String> worktreeParts, SortedMap<String, String> configurationSnapshot) {
+            SortedSet<String> worktreeParts, GitMetadataDigest.Configuration configurationSnapshot) {
         var key = key(projectRoot);
         Objects.requireNonNull(store, STORE);
         Objects.requireNonNull(advance, "advance");
@@ -242,7 +244,7 @@ public final class GitMetadataGuard {
     }
 
     private void advanceLocked(Path key, GitMetadataBaselineStore store, Advance advance,
-            SortedSet<String> worktreeParts, SortedMap<String, String> configurationSnapshot) {
+            SortedSet<String> worktreeParts, GitMetadataDigest.Configuration configurationSnapshot) {
         if (advance == Advance.NONE || unwritten.contains(key)) {
             return;
         }
@@ -282,7 +284,7 @@ public final class GitMetadataGuard {
                 if (derived != null) {
                     advanced.put(name, derived);
                 }
-            } else if (baseline.containsKey(name) && !current.containsKey(name)) {
+            } else if (baseline.containsKey(name) && !current.containsKey(name) && removable(root, name)) {
                 advanced.remove(name);
             }
         }
@@ -319,6 +321,20 @@ public final class GitMetadataGuard {
         } catch (IOException _) {
             return null;
         }
+    }
+
+    /**
+     * @return whether the job's operation can have removed the part: a link file leaves with its worktree, and a record's
+     *         administration file leaves only with the record itself, so a part a worker deleted from a surviving record
+     *         stays a difference
+     */
+    private static boolean removable(Path root, String name) {
+        var registry = root.resolve(GitMetadataPaths.GIT).resolve(WORKTREES).toAbsolutePath().normalize();
+        var file = root.resolve(name).toAbsolutePath().normalize();
+        if (!file.startsWith(registry)) {
+            return true;
+        }
+        return !Files.exists(file.getParent(), LinkOption.NOFOLLOW_LINKS);
     }
 
     /** The kinds of part a {@code git worktree} operation derives. */
@@ -438,22 +454,32 @@ public final class GitMetadataGuard {
      * never persisted.
      */
     private static SortedMap<String, String> advancedConfigurationParts(Path root, Map<String, String> baseline,
-            Map<String, String> snapshot) {
+            GitMetadataDigest.Configuration snapshot) {
+        var advanced = new TreeMap<>(baseline);
         var configuration = GitMetadataDigest.configuration(root);
+        for (var part : configuration.parts().keySet()) {
+            if (!Objects.equals(snapshot.parts().get(part), baseline.get(part))) {
+                // the snapshot is not the baseline, so a write before it is not the job's: advance nothing
+                return advanced;
+            }
+        }
         var names = new TreeSet<String>();
-        names.addAll(snapshot.keySet());
+        names.addAll(snapshot.entries().keySet());
         names.addAll(configuration.entries().keySet());
         var changed = new TreeSet<String>();
         for (var name : names) {
-            if (!Objects.equals(snapshot.get(name), configuration.entries().get(name))) {
+            if (!Objects.equals(snapshot.entries().get(name), configuration.entries().get(name))) {
                 changed.add(name);
             }
         }
-        var advanced = new TreeMap<>(baseline);
         if (changed.isEmpty() || !configuration.advanceable().containsAll(changed)) {
             return advanced;
         }
-        advanced.putAll(configuration.parts());
+        configuration.parts().forEach((part, digest) -> {
+            if (!part.endsWith("/" + CONFIG_WORKTREE)) {
+                advanced.put(part, digest);
+            }
+        });
         return advanced;
     }
 

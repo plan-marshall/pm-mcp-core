@@ -95,7 +95,9 @@
  * read-modify-write through the advisory lock of
  * {@link de.planmarshall.core.store.GitMetadataBaselineStore}, and within one runtime a bounded set of monitors,
  * indexed by the canonical project path's hash, serialises the same project. A storage fault is logged as
- * {@code PM_RUNTIME-162}, so a full disk is never read as tampering.
+ * {@code PM_RUNTIME-162}, so the operator can tell a full disk from tampering; the project is held fail-closed either way,
+ * and the next {@code git} job still reports it as {@code git_metadata_changed}, because the guard cannot vouch for a
+ * baseline the store does not hold.
  * <p>
  * Specification: {@code doc/specification/job-runtime/01-pipeline-and-subprocesses.adoc} (Verify-Not-Resolve Execution
  * Pipeline; Subprocess Lifecycle & Process-Group Isolation; Process Termination & Cancellation Protocol; Outcome

@@ -37,7 +37,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.SortedSet;
-import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -594,9 +593,9 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                 var baselineStore = baselineStore(job.enrolment());
                 // the snapshot is taken before the pre-check, so a write between the two is a difference either way:
                 // before it, the pre-check refuses the job; after it, the entry is not advanceable
-                SortedMap<String, String> snapshot = advanceOf(request) == GitMetadataGuard.Advance.BRANCH_CONFIG
-                        ? GitMetadataDigest.configurationEntries(projectRoot)
-                        : new TreeMap<>();
+                var snapshot = advanceOf(request) == GitMetadataGuard.Advance.BRANCH_CONFIG
+                        ? GitMetadataDigest.configuration(projectRoot)
+                        : GitMetadataDigest.Configuration.NONE;
                 if (isGitTarget(request)
                         && gitMetadataGuard.verify(projectRoot, baselineStore) instanceof GitMetadataGuard.Changed(
                         var parts)) {
@@ -644,7 +643,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             }
             job = register(first, store, budget, Set.of(), projectRoot(request.enrolment()),
                     new GitBaseline(baselineStore(request.enrolment()), GitMetadataGuard.Advance.NONE,
-                            new TreeSet<>(), new TreeMap<>()));
+                            new TreeSet<>(), GitMetadataDigest.Configuration.NONE));
         } finally {
             admission.unlock();
         }
@@ -875,8 +874,11 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                     return null;
                 }
                 index += 2;
-            } else {
+            } else if (knownFlag(argument)) {
                 index++;
+            } else {
+                // an option this parser does not know may take a value, which would shift the positionals
+                return null;
             }
         }
         return positionals;
@@ -885,6 +887,16 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     /** @return whether the option consumes the next argument as its value */
     private static boolean takesValue(String option) {
         return "-b".equals(option) || "-B".equals(option) || "--reason".equals(option) || "--expire".equals(option);
+    }
+
+    /** @return whether the option is a known flag of a {@code git worktree} subcommand */
+    private static boolean knownFlag(String option) {
+        return switch (option) {
+            case "-f", "--force", "--detach", "--checkout", "--no-checkout", "--guess-remote", "--no-guess-remote",
+                "--track", "--no-track", "--lock", "--orphan", "-q", "--quiet", "-n", "--dry-run", "--porcelain",
+                "--relative-paths", "--no-relative-paths", "-v", "--verbose" -> true;
+            default -> false;
+        };
     }
 
     /** @return the part name of a path, relative to the project root when it lies inside it */
@@ -1052,7 +1064,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
      * the configuration entries as they were before the job started.
      */
     record GitBaseline(@Nullable GitMetadataBaselineStore store, GitMetadataGuard.Advance advance,
-    SortedSet<String> worktreeParts, SortedMap<String, String> configurationSnapshot) {
+    SortedSet<String> worktreeParts, GitMetadataDigest.Configuration configurationSnapshot) {
     }
 
     /**
@@ -1272,7 +1284,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
      * post-spawn record.
      */
     private JobRunner.StartResult launch(JobRunner.StartRequest<JobRequest> request, JobBudget budget,
-            JobRecordStore store, VerifiedJob verified, SortedMap<String, String> configurationSnapshot) {
+            JobRecordStore store, VerifiedJob verified, GitMetadataDigest.Configuration configurationSnapshot) {
         JobRecord first;
         Optional<RunningJob> job;
         admission.lock();

@@ -19,6 +19,7 @@ import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -342,6 +343,10 @@ public final class GitMetadataDigest {
      */
     public record Configuration(SortedMap<String, String> parts, SortedMap<String, String> entries,
     SortedSet<String> advanceable) {
+
+        /** The configuration of a project the digest read nothing for. */
+        public static final Configuration NONE = new Configuration(new TreeMap<>(), new TreeMap<>(),
+                new TreeSet<>());
     }
 
     /**
@@ -364,18 +369,53 @@ public final class GitMetadataDigest {
             parts.put(part, sha256(bytes));
             var fileEntries = entries(bytes);
             remotes.addAll(configuredRemotes(fileEntries));
+            remotes.addAll(includedRemotes(file));
             files.add(Map.entry(part, fileEntries));
         }
+        var occurrences = new TreeMap<String, Integer>();
         for (var file : files) {
             for (var entry : file.getValue()) {
                 var entryName = file.getKey() + ENTRY + entry.name();
-                entries.put(entryName, entry.digest());
+                var occurrence = occurrences.merge(entryName, 1, Integer::sum);
+                entries.put(entryName, entry.digest() + "#" + occurrence);
                 if (entry.section().startsWith(BRANCH + ".") && advanceable(entry, remotes)) {
                     advanceable.add(entryName);
                 }
             }
         }
         return new Configuration(parts, entries, advanceable);
+    }
+
+    /**
+     * @return the remote names the files a configuration file includes declare, followed to the digest's own bound
+     */
+    private static SortedSet<String> includedRemotes(Path file) {
+        var remotes = new TreeSet<String>();
+        var visited = new HashSet<Path>();
+        var budget = new TraversalBudget();
+        var pending = new ArrayDeque<Path>();
+        pending.add(file);
+        while (!pending.isEmpty() && budget.take()) {
+            var current = pending.poll();
+            if (!visited.add(current.toAbsolutePath().normalize())) {
+                continue;
+            }
+            var scan = includePaths(current);
+            if (scan.unreadable()) {
+                continue;
+            }
+            for (var target : scan.paths()) {
+                if (!Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
+                    continue;
+                }
+                var bytes = read(target);
+                if (bytes != null) {
+                    remotes.addAll(configuredRemotes(entries(bytes)));
+                }
+                pending.add(target);
+            }
+        }
+        return remotes;
     }
 
     /** @return whether a {@code push -u} writes the entry: a branch header, a merge, or a remote naming a configured remote */
