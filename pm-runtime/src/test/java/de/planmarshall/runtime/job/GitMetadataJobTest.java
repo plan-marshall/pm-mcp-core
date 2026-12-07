@@ -358,6 +358,34 @@ class GitMetadataJobTest {
                         "the git job settles after the control"));
     }
 
+    @Test
+    @DisplayName("the worktree target is the subcommand's positional, not the last argument")
+    void worktreeTargetIsTheSubcommandsPositional() throws Exception {
+        Files.writeString(fixture.root.resolve(".git/config"), "[core]\n\trepositoryformatversion = 0\n");
+        var administration = Files.createDirectories(fixture.root.resolve(".git/worktrees/stale"));
+        var staleLink = fixture.base.resolve("stale-worktree").resolve(".git");
+        Files.writeString(administration.resolve("gitdir"), staleLink + "\n");
+        Files.writeString(administration.resolve("commondir"), "../..\n");
+        fixture.enrol();
+        var worktree = fixture.base.resolve("target-worktree");
+        var link = worktree.resolve(".git").toString();
+
+        var add = SubprocessJobRunner.worktreeParts(fixture.root,
+                gitJob(List.of("worktree", "add", "-b", "topic", worktree.toString(), "HEAD")));
+        var detach = SubprocessJobRunner.worktreeParts(fixture.root,
+                gitJob(List.of("worktree", "add", "--detach", worktree.toString(), "HEAD")));
+        var move = SubprocessJobRunner.worktreeParts(fixture.root,
+                gitJob(List.of("worktree", "move", fixture.base.resolve("old").toString(), worktree.toString())));
+        var prune = SubprocessJobRunner.worktreeParts(fixture.root, gitJob(List.of("worktree", "prune")));
+
+        assertAll("The worktree target is the subcommand's positional",
+                () -> assertEquals(detach, add, "the branch option does not shift the target"),
+                () -> assertTrue(add.contains(link), "the add target is the worktree path"),
+                () -> assertTrue(move.contains(link), "the move target is the new path"),
+                () -> assertTrue(prune.contains(".git/worktrees/stale/commondir"),
+                        "prune names the record it removes"));
+    }
+
     /** Overwrites the fixture's git tool with an enrolled script that succeeds. */
     private void writeGitTool() throws IOException {
         Files.writeString(fixture.tools.get(HostToolName.GIT), "#!/bin/sh\nexit 0\n");

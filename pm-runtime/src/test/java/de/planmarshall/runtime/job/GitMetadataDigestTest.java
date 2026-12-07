@@ -177,6 +177,26 @@ class GitMetadataDigestTest {
     }
 
     @Test
+    @DisplayName("Should digest the administration files of a stale worktree record")
+    void shouldDigestAStaleRecordsAdministrationFiles() throws Exception {
+        var root = repository();
+        var admin = Files.createDirectories(root.resolve(".git/worktrees/lost"));
+        Files.writeString(admin.resolve("gitdir"), root.resolve("missing/.git") + "\n");
+        Files.writeString(admin.resolve("commondir"), "../..\n");
+        Files.writeString(admin.resolve("config.worktree"), "[core]\n\tfsmonitor = " + name() + "\n");
+
+        var parts = GitMetadataDigest.of(root);
+
+        assertAll("A stale record's administration files are digested",
+                () -> assertTrue(parts.containsKey(".git/worktrees/lost/commondir"),
+                        "the commondir is digested while the record is stale"),
+                () -> assertTrue(parts.containsKey(".git/worktrees/lost/config.worktree"),
+                        "the config.worktree is digested while the record is stale"),
+                () -> assertFalse(parts.containsKey(GitMetadataDigest.UNREADABLE),
+                        "a removed target is still the tolerated state"));
+    }
+
+    @Test
     @DisplayName("Should answer unreadable for a worktree record that does not name its administration back")
     void shouldFailClosedOnARecordThatNamesNothingBack() throws Exception {
         var root = repository();

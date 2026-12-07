@@ -9,7 +9,10 @@
  */
 package de.planmarshall.runtime.job;
 
+import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.Map;
@@ -211,7 +214,7 @@ public final class GitMetadataGuard {
                 return;
             }
             var advanced = switch (advance) {
-                case WORKTREE -> advancedWorktreeParts(baseline.parts(), current, worktreeParts);
+                case WORKTREE -> advancedWorktreeParts(key, baseline.parts(), current, worktreeParts);
                 case BRANCH_CONFIG -> advancedConfigurationParts(key, baseline.parts(), current,
                         configurationSnapshot);
                 case NONE -> baseline.parts();
@@ -222,18 +225,52 @@ public final class GitMetadataGuard {
         }
     }
 
-    /** Takes the target worktree's parts the job created and drops those it removed; a part on both sides stays as it is. */
-    private static SortedMap<String, String> advancedWorktreeParts(Map<String, String> baseline,
+    /**
+     * Takes the target worktree's parts the job created and drops those it removed; a part on both sides stays as it is,
+     * and a part the job's own operation does not derive — a {@code config.worktree}, or a {@code commondir} that leaves
+     * the git directory — is never taken, so what a worker wrote in the window stays a difference.
+     */
+    private static SortedMap<String, String> advancedWorktreeParts(Path root, Map<String, String> baseline,
             Map<String, String> current, SortedSet<String> worktreeParts) {
         var advanced = new TreeMap<>(baseline);
         for (var name : worktreeParts) {
             if (current.containsKey(name) && !baseline.containsKey(name)) {
-                advanced.put(name, current.get(name));
+                if (derivedWorktreePart(root, name)) {
+                    advanced.put(name, current.get(name));
+                }
             } else if (baseline.containsKey(name) && !current.containsKey(name)) {
                 advanced.remove(name);
             }
         }
         return advanced;
+    }
+
+    /**
+     * @return whether the job's own {@code git worktree} operation derives the part: its link file, its {@code gitdir},
+     *         and a {@code commondir} that names a relative path inside the git directory. A {@code config.worktree} is
+     *         never derived, and neither is a {@code commondir} whose value a worker chose to leave the git directory.
+     */
+    private static boolean derivedWorktreePart(Path root, String name) {
+        if (name.equals(GitMetadataPaths.GIT) || name.endsWith("/" + GitMetadataPaths.GIT)
+                || name.endsWith("/gitdir")) {
+            return true;
+        }
+        if (!name.endsWith("/commondir")) {
+            return false;
+        }
+        var file = root.resolve(name);
+        try {
+            var value = Files.readString(file).strip();
+            var target = Path.of(value);
+            if (target.isAbsolute()) {
+                return false;
+            }
+            var administration = file.getParent();
+            var resolved = administration.resolve(target).toAbsolutePath().normalize();
+            return resolved.startsWith(administration.getParent().getParent());
+        } catch (IOException | InvalidPathException _) {
+            return false;
+        }
     }
 
     /**

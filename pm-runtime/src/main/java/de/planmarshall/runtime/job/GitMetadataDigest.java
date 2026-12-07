@@ -274,6 +274,62 @@ public final class GitMetadataDigest {
 
     /**
      * @param projectRoot the canonical enrolled project root
+     * @return the part names of every worktree record below the registry, its link file included, whether the record is
+     *         live or stale; the parts a {@code git worktree prune} removes
+     */
+    public static SortedSet<String> worktreePartNames(Path projectRoot) {
+        var root = projectRoot.toAbsolutePath().normalize();
+        var names = new TreeSet<String>();
+        var gitDirectory = GitMetadataPaths.of(root).gitDirectory();
+        if (gitDirectory == null) {
+            return names;
+        }
+        var registry = gitDirectory.resolve(WORKTREES);
+        if (!Files.isDirectory(registry, LinkOption.NOFOLLOW_LINKS)) {
+            return names;
+        }
+        List<Path> records;
+        try (var children = Files.list(registry)) {
+            records = children.filter(child -> Files.isDirectory(child, LinkOption.NOFOLLOW_LINKS))
+                    .sorted(Comparator.comparing(Path::toString)).toList();
+        } catch (IOException _) {
+            return names;
+        }
+        for (var record : records) {
+            for (var file : ADMINISTRATION_FILES) {
+                var candidate = record.resolve(file);
+                if (Files.exists(candidate, LinkOption.NOFOLLOW_LINKS)) {
+                    names.add(name(root, candidate));
+                }
+            }
+            var link = linkTarget(record);
+            if (link != null) {
+                names.add(name(root, link));
+            }
+        }
+        return names;
+    }
+
+    /** @return the link file a worktree record names, or {@code null} when it names none */
+    private static @Nullable Path linkTarget(Path record) {
+        try {
+            var gitdir = record.resolve("gitdir");
+            if (!Files.isRegularFile(gitdir) || Files.size(gitdir) > MAX_INPUT_BYTES) {
+                return null;
+            }
+            var content = Files.readString(gitdir).strip();
+            if (content.isEmpty()) {
+                return null;
+            }
+            var path = Path.of(content);
+            return (path.isAbsolute() ? path : record.resolve(path)).toAbsolutePath().normalize();
+        } catch (IOException | InvalidPathException _) {
+            return null;
+        }
+    }
+
+    /**
+     * @param projectRoot the canonical enrolled project root
      * @return the part names of the git directory's configuration and of every worktree config, current; the parts a
      *         {@code push} of the server changes
      */

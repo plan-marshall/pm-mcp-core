@@ -762,28 +762,129 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     /**
      * @param root    the canonical project root
      * @param request a start request
-     * @return the part names of the worktree a {@code git worktree} operation names: its link file and the
-     *         administration files the pre-check sees; for a worktree the job is about to create, the link file name
-     *         alone, which the advance resolves once the job wrote it; empty for another operation
+     * @return the part names of the worktrees a {@code git worktree} operation names: the link file of each target and
+     *         the administration files the pre-check sees; every record's parts for {@code prune}, whose target set is
+     *         the records it removes; empty for another operation or a form this parser cannot place
      */
     static SortedSet<String> worktreeParts(Path root, JobRunner.StartRequest<JobRequest> request) {
         var names = new TreeSet<String>();
-        if (!"worktree".equals(operation(gitArguments(request).orElse(List.of())))) {
-            return names;
-        }
-        var path = lastPath(gitArguments(request).orElse(List.of()));
-        if (path.isEmpty()) {
+        var argv = gitArguments(request).orElse(List.of());
+        if (!"worktree".equals(operation(argv))) {
             return names;
         }
         var normalized = root.toAbsolutePath().normalize();
-        var target = path.get().isAbsolute() ? path.get() : normalized.resolve(path.get());
-        var link = target.normalize().resolve(GitMetadataPaths.GIT);
-        var name = link.startsWith(normalized)
-                ? normalized.relativize(link).toString()
-                : link.toAbsolutePath().normalize().toString();
-        names.add(name);
-        names.addAll(GitMetadataDigest.worktreePartNames(normalized, name));
+        var subcommand = subcommand(argv);
+        if (subcommand == null) {
+            return names;
+        }
+        if ("prune".equals(subcommand)) {
+            names.addAll(GitMetadataDigest.worktreePartNames(normalized));
+            return names;
+        }
+        var targets = worktreeTargets(subcommand, argv);
+        if (targets == null) {
+            return names;
+        }
+        for (var target : targets) {
+            var absolute = target.isAbsolute() ? target : normalized.resolve(target);
+            var link = absolute.normalize().resolve(GitMetadataPaths.GIT);
+            var name = partName(normalized, link);
+            names.add(name);
+            names.addAll(GitMetadataDigest.worktreePartNames(normalized, name));
+        }
         return names;
+    }
+
+    /** @return the git {@code worktree} subcommand, or {@code null} when the vector names none */
+    private static @Nullable String subcommand(List<String> argv) {
+        var index = operationIndex(argv);
+        return index < 0 || index + 1 >= argv.size() ? null : argv.get(index + 1);
+    }
+
+    /**
+     * @param subcommand the {@code git worktree} subcommand
+     * @param argv       a git argument vector
+     * @return the worktree paths the subcommand names, after its options; empty for a form that names no path, and
+     *         {@code null} for a form this parser cannot place, which advances nothing
+     */
+    private static @Nullable List<Path> worktreeTargets(String subcommand, List<String> argv) {
+        var index = operationIndex(argv);
+        if (index < 0) {
+            return List.of();
+        }
+        var positionals = positionals(argv.subList(index + 2, argv.size()));
+        if (positionals == null) {
+            return null;
+        }
+        var targets = new ArrayList<Path>();
+        try {
+            switch (subcommand) {
+                case "add", "remove", "lock", "unlock" -> {
+                    if (positionals.isEmpty()) {
+                        return List.of();
+                    }
+                    targets.add(Path.of(positionals.getFirst()));
+                }
+                case "move" -> {
+                    if (positionals.size() < 2) {
+                        return List.of();
+                    }
+                    targets.add(Path.of(positionals.get(1)));
+                }
+                case "repair" -> {
+                    for (var positional : positionals) {
+                        targets.add(Path.of(positional));
+                    }
+                }
+                default -> {
+                    return List.of();
+                }
+            }
+        } catch (InvalidPathException _) {
+            return null;
+        }
+        return targets;
+    }
+
+    /**
+     * @return the positional arguments after a subcommand's options, or {@code null} when an option that takes a value
+     *         has none
+     */
+    private static @Nullable List<String> positionals(List<String> arguments) {
+        var positionals = new ArrayList<String>();
+        var index = 0;
+        while (index < arguments.size()) {
+            var argument = arguments.get(index);
+            if ("--".equals(argument)) {
+                positionals.addAll(arguments.subList(index + 1, arguments.size()));
+                return positionals;
+            }
+            if (!argument.startsWith("-")) {
+                positionals.add(argument);
+                index++;
+                continue;
+            }
+            if (takesValue(argument)) {
+                if (index + 1 >= arguments.size()) {
+                    return null;
+                }
+                index += 2;
+            } else {
+                index++;
+            }
+        }
+        return positionals;
+    }
+
+    /** @return whether the option consumes the next argument as its value */
+    private static boolean takesValue(String option) {
+        return "-b".equals(option) || "-B".equals(option) || "--reason".equals(option) || "--expire".equals(option);
+    }
+
+    /** @return the part name of a path, relative to the project root when it lies inside it */
+    private static String partName(Path root, Path path) {
+        var absolute = path.toAbsolutePath().normalize();
+        return absolute.startsWith(root) ? root.relativize(absolute).toString() : absolute.toString();
     }
 
     /** @return the arguments of a git host-tool call, or empty for another target */
@@ -801,6 +902,12 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
      *         flag options); empty when the vector names none
      */
     static String operation(List<String> argv) {
+        var index = operationIndex(argv);
+        return index < 0 ? "" : argv.get(index);
+    }
+
+    /** @return the index of the git operation in the vector, or -1 when it names none */
+    private static int operationIndex(List<String> argv) {
         var index = 0;
         while (index < argv.size() && argv.get(index).startsWith("-")) {
             index += switch (argv.get(index)) {
@@ -808,21 +915,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                 default -> 1;
             };
         }
-        return index < argv.size() ? argv.get(index) : "";
-    }
-
-    /** @return the last argument of the vector that is no option, resolved as a path; empty when there is none */
-    private static Optional<Path> lastPath(List<String> argv) {
-        for (var index = argv.size() - 1; index >= 0; index--) {
-            if (!argv.get(index).startsWith("-")) {
-                try {
-                    return Optional.of(Path.of(argv.get(index)));
-                } catch (InvalidPathException _) {
-                    return Optional.empty();
-                }
-            }
-        }
-        return Optional.empty();
+        return index < argv.size() ? index : -1;
     }
 
     /**

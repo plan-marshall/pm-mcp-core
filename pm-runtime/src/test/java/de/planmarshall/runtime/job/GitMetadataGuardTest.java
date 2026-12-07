@@ -522,6 +522,36 @@ class GitMetadataGuardTest {
                 guard.verify(root, store), "a writable store does not clear the hold by a spawn");
     }
 
+    @Test
+    @DisplayName("Should not advance a worktree config or a commondir a worker created in the window")
+    void shouldNotAdvanceAWorkerCreatedWorktreePart() throws Exception {
+        var root = repository();
+        var store = store();
+        var guard = new GitMetadataGuard();
+        guard.record(root, store);
+        var worktreeRecord = worktree(root);
+        var parts = worktreeParts(root, worktreeRecord);
+        var configuration = worktreeRecord.administration().resolve("config.worktree");
+        Files.writeString(configuration, "[core]\n\tfsmonitor = attacker\n");
+        var escaping = Files.createDirectories(root.resolve(".git/worktrees").resolve(name()));
+        var escapingLink = Files.createDirectories(base.resolve(name())).resolve(".git");
+        Files.writeString(escapingLink, "gitdir: " + escaping + "\n");
+        Files.writeString(escaping.resolve("gitdir"), escapingLink + "\n");
+        var commondir = escaping.resolve("commondir");
+        Files.writeString(commondir, "../../../../attacker\n");
+        parts.add(root.relativize(commondir).toString());
+
+        guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE, parts, new TreeMap<>());
+
+        var changed = assertInstanceOf(GitMetadataGuard.Changed.class, guard.verify(root, store),
+                "a worker-created part is not re-blessed");
+        assertAll("Only the job's own parts advance",
+                () -> assertTrue(changed.parts().contains(root.relativize(configuration).toString()),
+                        "the config.worktree stays a difference"),
+                () -> assertTrue(changed.parts().contains(root.relativize(commondir).toString()),
+                        "the commondir that leaves the git directory stays a difference"));
+    }
+
     /** @return the part names of a worktree: its link file and its administration files, as the digest names them */
     private static SortedSet<String> worktreeParts(Path root, WorktreeRecord worktreeRecord) {
         var normalized = root.toAbsolutePath().normalize();
