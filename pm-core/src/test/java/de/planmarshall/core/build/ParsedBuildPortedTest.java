@@ -23,6 +23,8 @@ import org.junit.jupiter.params.provider.MethodSource;
  * The shape of a ported parser test (PM-TEST-2), shared by the Maven and Gradle parsers: one case per plain-file fixture of
  * the parser's directory, a fixture floor, and the roster closure in both directions.
  * <p>
+ * Contract: the build log is the golden file; the fixture is read as written and never generated.
+ * <p>
  * A subclass supplies its directory, the fixture floor, the roster size and its parser; the fixtures themselves come from
  * its own static {@code fixtures()} method source, which JUnit resolves in the concrete test class.
  *

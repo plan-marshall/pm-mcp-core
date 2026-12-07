@@ -284,6 +284,7 @@ class LockKeyTest {
         @Test
         @DisplayName("the same lock of two projects is ordered, and only an equal key compares as equal")
         void acrossProjects() {
+            // contract: the two names are chosen so that the first sorts before the second
             var first = LockKey.plan(BASE, "project-a", "shared-id");
             var second = LockKey.plan(BASE, "project-b", "shared-id");
 

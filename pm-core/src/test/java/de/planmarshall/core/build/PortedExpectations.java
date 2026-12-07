@@ -24,6 +24,8 @@ import lombok.experimental.UtilityClass;
 /**
  * Evaluates the fixture directives of the parsed-build parsers, the ESLint result and the OpenRewrite parser.
  * <p>
+ * Contract: the build log is the golden file; the fixture is read as written and never generated.
+ * <p>
  * The directives are the fixture's expectations, never values produced by the implementation: a fixture is derived from
  * the original's log and its pytest case by hand. Every expectation that is evaluated is recorded in the caller's
  * consumed set, so {@link BuildLogFixtures#assertConsumed} catches a directive no test looked at.

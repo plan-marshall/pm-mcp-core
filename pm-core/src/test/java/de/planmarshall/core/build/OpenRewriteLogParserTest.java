@@ -27,6 +27,8 @@ import de.planmarshall.core.queue.SecretRedactor;
  * The ported tests of {@link OpenRewriteLogParser} (PM-TEST-2): one case per plain-file fixture below
  * {@code ported/build/openrewrite}, derived by hand from the two originals and their pytest cases.
  * <p>
+ * Contract: the build log is the golden file; the fixture is read as written and never generated.
+ * <p>
  * The domain state is an input of the parse, so a fixture declares it with {@code domain active|inactive} and the test
  * passes it in; the fixture's {@code verdict} is the fail-closed verdict the original's cases expect.
  *

@@ -15,6 +15,8 @@ import org.junit.jupiter.api.DisplayName;
 /**
  * The ported tests of {@link GradleOutputParser} (PM-TEST-2): one case per plain-file fixture below
  * {@code ported/build/gradle}, derived by hand from the original's log and its pytest case.
+ * <p>
+ * Contract: the build log is the golden file; the fixture is read as written and never generated.
  *
  * @since 0.1
  */

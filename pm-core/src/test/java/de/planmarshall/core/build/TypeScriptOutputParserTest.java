@@ -13,7 +13,6 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -21,10 +20,11 @@ import org.junit.jupiter.api.Test;
 /**
  * The ported tests of {@link TypeScriptOutputParser} (PM-TEST-2): one case per plain-file fixture below
  * {@code ported/build/npm-typescript}, derived by hand from the original's log and its pytest case.
+ * <p>
+ * Contract: the build log is the golden file; the fixture is read as written and never generated.
  *
  * @since 0.1
  */
-@EnableGeneratorController
 @DisplayName("TypeScriptOutputParser")
 class TypeScriptOutputParserTest extends ParsedBuildPortedTest {
 
