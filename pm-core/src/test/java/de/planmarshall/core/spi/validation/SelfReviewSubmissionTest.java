@@ -20,6 +20,7 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.ArrayList;
 import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -37,6 +38,11 @@ import de.planmarshall.core.store.IntentRecord.VerifiedBy;
 @EnableGeneratorController
 @DisplayName("The self-review over the intent's constraints and non-goals")
 class SelfReviewSubmissionTest {
+
+    @BeforeEach
+    void reseedFixtures() {
+        ValidationFixtures.reseed();
+    }
 
     // static: arbitrary non-blank evidence, only checked for presence.
     private static final String EVIDENCE = Generators.letterStrings(5, 30).next();

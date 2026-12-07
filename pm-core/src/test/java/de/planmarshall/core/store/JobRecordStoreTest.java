@@ -103,6 +103,7 @@ class JobRecordStoreTest {
         entryScope = new Scope(Scope.Type.ENTRY, entry);
         store = JobRecordStore.ofProject(base, project);
         locks = new RecordingLockManager();
+        WorkerStateCodecTest.reseed();
     }
 
     /** Runs one write point in a transaction of its own. */

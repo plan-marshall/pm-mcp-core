@@ -58,24 +58,33 @@ final class UnitFixtures {
     /** The author of a default unit, which the frontmatter of every fixture file names. */
     static final String DEFAULT_AUTHOR = "plan-marshall";
 
+    // The drawn fixture values are assigned by reseed(), which ProjectUnitLoaderTest calls from its @BeforeEach,
+    // so they are drawn inside the seed of the running test and a replay reproduces them.
     /** The author of the fixture units written into a project, a person. */
-    // static: letters only can never be the hyphenated default author, and it is compared after the read back
-    static final String PROJECT_AUTHOR = Generators.letterStrings(4, 12).next();
+    static String PROJECT_AUTHOR;
 
     /** The author of the other person a fixture unit names; distinct from {@link #PROJECT_AUTHOR} by its suffix. */
-    // static: the "other" suffix keeps it distinct and it is compared after the loader reads it back
-    static final String OTHER_PERSON_AUTHOR = Generators.letterStrings(4, 12).next() + "-other";
+    static String OTHER_PERSON_AUTHOR;
 
     /** The author line of a fixture unit written into a project. */
-    static final String PROJECT_AUTHOR_LINE = "author: " + PROJECT_AUTHOR;
+    static String PROJECT_AUTHOR_LINE;
 
     /** The re-planning unit placed in the project names the author of a delivered unit. */
-    static final Mutation RESERVED_AUTHOR = new Mutation("a project unit names the author plan-marshall",
-            InvariantFixtures.REPLAN_FILE, PROJECT_AUTHOR_LINE, "author: " + DEFAULT_AUTHOR);
+    static Mutation RESERVED_AUTHOR;
 
     /** The re-planning unit placed in the project names another person as its author. */
-    static final Mutation OTHER_PERSON = new Mutation("a project unit names another person",
-            InvariantFixtures.REPLAN_FILE, PROJECT_AUTHOR_LINE, "author: " + OTHER_PERSON_AUTHOR);
+    static Mutation OTHER_PERSON;
+
+    /** Draws the author fixtures of one test, inside the seed the generator controller set for it. */
+    static void reseed() {
+        PROJECT_AUTHOR = Generators.letterStrings(4, 12).next();
+        OTHER_PERSON_AUTHOR = PROJECT_AUTHOR + "-other";
+        PROJECT_AUTHOR_LINE = "author: " + PROJECT_AUTHOR;
+        RESERVED_AUTHOR = new Mutation("a project unit names the author plan-marshall",
+                InvariantFixtures.REPLAN_FILE, PROJECT_AUTHOR_LINE, "author: " + DEFAULT_AUTHOR);
+        OTHER_PERSON = new Mutation("a project unit names another person",
+                InvariantFixtures.REPLAN_FILE, PROJECT_AUTHOR_LINE, "author: " + OTHER_PERSON_AUTHOR);
+    }
 
     /** The project step of the binding tests. */
     static final String PROJECT_STEP = "project:lint";

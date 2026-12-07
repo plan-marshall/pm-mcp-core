@@ -26,7 +26,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 
-import de.cuioss.test.generator.Generators;
 import de.planmarshall.core.role.EffectiveRole;
 import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.RoleForm;
@@ -67,8 +66,6 @@ final class GraderFixtures {
     static final String HARNESS = "acme-cli";
     static final String MODEL = "acme-standard";
     static final String JUDGE_MODEL = "acme-judge";
-    // static: no test reads the fixture version, so the drawn value reaches no assertion
-    static final String VERSION = "1." + Generators.integers(0, 99).next();
     static final String CORPUS_REVISION = "corpus-7";
     static final URI PROJECT_REPOSITORY = URI.create("https://example.org/plan-marshall/pm-mcp-core");
     static final URI DATASET = URI.create("https://example.org/datasets/reviews");

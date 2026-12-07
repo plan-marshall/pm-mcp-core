@@ -89,6 +89,7 @@ class PendingEntryCreationTest {
 
     @BeforeEach
     void createScopes() throws IOException {
+        QuestionRecordCodecTest.reseed();
         at = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 2_000_000_000L).next());
         clock = Clock.fixed(at, ZoneOffset.UTC);
         planId = "plan-" + CoreGenerators.lowerCaseWords(3, 12).next();

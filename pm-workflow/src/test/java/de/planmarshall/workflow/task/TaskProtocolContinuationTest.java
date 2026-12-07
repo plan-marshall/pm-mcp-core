@@ -19,6 +19,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -44,6 +45,11 @@ import de.planmarshall.workflow.hypermedia.Answers;
 @EnableGeneratorController
 @DisplayName("Task protocol continuation")
 class TaskProtocolContinuationTest {
+
+    @BeforeEach
+    void reseedFixtures() {
+        TaskFixtures.reseed();
+    }
 
     // The task and question ids are the wire format; the answer facts and the session id are generated.
     private static final String TASK = "qt-0000000000000001";

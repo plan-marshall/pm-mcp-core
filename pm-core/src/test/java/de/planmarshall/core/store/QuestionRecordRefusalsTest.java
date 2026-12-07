@@ -28,6 +28,7 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
 import java.util.OptionalInt;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -47,6 +48,11 @@ import de.planmarshall.core.store.StoreRefusal.Outcome;
 @EnableGeneratorController
 @DisplayName("Question record codec refusals")
 class QuestionRecordRefusalsTest {
+
+    @BeforeEach
+    void reseedFixtures() {
+        QuestionRecordCodecTest.reseed();
+    }
 
     private static final Path FILE = QuestionRecordCodecTest.FILE;
 

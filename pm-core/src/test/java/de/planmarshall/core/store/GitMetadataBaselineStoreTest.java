@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.Generators;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -26,7 +26,6 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 import org.junit.jupiter.api.DisplayName;
@@ -198,6 +197,6 @@ class GitMetadataBaselineStoreTest {
     }
 
     private static String name() {
-        return Generators.letterStrings(4, 32).next().toLowerCase(Locale.ROOT);
+        return CoreGenerators.lowerCaseWords(4, 32).next();
     }
 }

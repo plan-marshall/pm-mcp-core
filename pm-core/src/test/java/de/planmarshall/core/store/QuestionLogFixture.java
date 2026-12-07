@@ -57,6 +57,7 @@ abstract class QuestionLogFixture {
 
     @BeforeEach
     void createScope() throws IOException {
+        QuestionRecordCodecTest.reseed();
         scope = JournalScope.plan(base, PROJECT,
                 "plan-" + CoreGenerators.lowerCaseWords(3, 20).next());
         Files.createDirectories(scope.journalFile().getParent());

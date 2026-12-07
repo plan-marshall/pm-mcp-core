@@ -68,6 +68,7 @@ class EntryQuestionMoveTest {
 
     @BeforeEach
     void createScopes() throws IOException {
+        QuestionRecordCodecTest.reseed();
         project = CoreGenerators.lowerCaseWords(3, 20).next();
         workspace = JournalScope.workspace(base, project);
         plan = JournalScope.plan(base, project,

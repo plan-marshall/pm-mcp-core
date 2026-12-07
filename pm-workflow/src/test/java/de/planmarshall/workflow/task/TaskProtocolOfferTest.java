@@ -20,6 +20,7 @@ import java.util.HashSet;
 import java.util.List;
 
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -52,6 +53,11 @@ import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 @EnableGeneratorController
 @DisplayName("Task protocol offers")
 class TaskProtocolOfferTest {
+
+    @BeforeEach
+    void reseedFixtures() {
+        TaskFixtures.reseed();
+    }
 
     private static TaskProtocol protocol(QueueStore queue, TestLocks locks) {
         return TaskProtocol.builder(queue, locks).build();

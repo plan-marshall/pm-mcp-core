@@ -32,27 +32,31 @@ final class ConsultationFixtures {
 
     // The queue task and generation ids are the wire format; the role names, question and answer are generated.
     static final String ASKER = "qt-0000000000000001";
-    // static: the same role names the executing asker and the waiting generation
-    static final String ASKER_ROLE = "asker-" + CoreGenerators.lowerCaseWords(3, 10).next();
-    // static: only written into a consultation and read back from the same record
-    static final String REVIEWER = "reviewer-" + CoreGenerators.lowerCaseWords(3, 10).next();
-    // static: the fixed "second-reviewer-" prefix keeps it distinct; the suffix is only carried
-    static final String SECOND_REVIEWER = "second-reviewer-"
-            + CoreGenerators.lowerCaseWords(3, 10).next();
-    // static: the fixed "third-reviewer-" prefix keeps it distinct; the suffix is only carried
-    static final String THIRD_REVIEWER = "third-reviewer-"
-            + CoreGenerators.lowerCaseWords(3, 10).next();
+    // The drawn fixture values are assigned by reseed(), which ConsultationServiceTest calls from its @BeforeEach,
+    // so they are drawn inside the seed of the running test and a replay reproduces them.
+    static String ASKER_ROLE;
+    static String REVIEWER;
+    static String SECOND_REVIEWER;
+    static String THIRD_REVIEWER;
+    static String QUESTION;
+    static String ANSWER;
     static final String ASKING_GENERATION = "l-0000000000000001";
     static final String CONSULTED_GENERATION = "l-0000000000000002";
     static final String SUCCESSOR_GENERATION = "l-0000000000000004";
     static final String DIGEST = "a".repeat(64);
-    // static: used only as a valid 20..80-letter question, never compared, always within the 1..4000 bound
-    static final String QUESTION = Generators.letterStrings(20, 80).next();
-    // static: written into the answered fact and compared with the same value read back
-    static final String ANSWER = Generators.letterStrings(20, 80).next();
     static final Instant AT = Instant.parse("2026-10-24T10:00:00Z");
 
     private ConsultationFixtures() {
+    }
+
+    /** Draws the fixture values of one test, inside the seed the generator controller set for it. */
+    static void reseed() {
+        ASKER_ROLE = "asker-" + CoreGenerators.lowerCaseWords(3, 10).next();
+        REVIEWER = "reviewer-" + CoreGenerators.lowerCaseWords(3, 10).next();
+        SECOND_REVIEWER = "second-reviewer-" + CoreGenerators.lowerCaseWords(3, 10).next();
+        THIRD_REVIEWER = "third-reviewer-" + CoreGenerators.lowerCaseWords(3, 10).next();
+        QUESTION = Generators.letterStrings(20, 80).next();
+        ANSWER = Generators.letterStrings(20, 80).next();
     }
 
     static Scope planScope() {

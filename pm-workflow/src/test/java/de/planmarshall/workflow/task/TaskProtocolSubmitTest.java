@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.stream.Stream;
 
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -50,6 +51,11 @@ import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 // the refusal cases call one throwing method per case, by design
 @DisplayName("Task protocol submits")
 class TaskProtocolSubmitTest {
+
+    @BeforeEach
+    void reseedFixtures() {
+        TaskFixtures.reseed();
+    }
 
     // static: only a positive budget matters, and the assertions read the closed outcome not the budget
     private static final int RE_OFFER_BUDGET = Generators.integers(1, 10).next();

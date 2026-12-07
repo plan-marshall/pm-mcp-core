@@ -47,8 +47,6 @@ final class QueueFixtures {
     static final String OTHER_GENERATION = "l-" + "%016x".formatted(GENERATION_SEED + 1L);
     // static: a well-formed configuration digest only echoed by the records, never compared
     static final String DIGEST = "%064x".formatted(Generators.longs().next());
-    // static: never referenced, so no assertion can depend on the drawn digest
-    static final String OTHER_DIGEST = "%064x".formatted(Generators.longs().next());
     // static: a fixture instant inside the accepted range that every record only echoes
     static final Instant AT =
             Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());

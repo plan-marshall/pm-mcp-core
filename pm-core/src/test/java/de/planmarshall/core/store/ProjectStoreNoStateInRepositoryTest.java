@@ -69,6 +69,7 @@ class ProjectStoreNoStateInRepositoryTest {
 
     @BeforeEach
     void createFixtures() throws IOException {
+        QuestionRecordCodecTest.reseed();
         planId = name("plan-");
         clock = Clock.fixed(Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 1_800_000_000L).next()),
                 ZoneOffset.UTC);

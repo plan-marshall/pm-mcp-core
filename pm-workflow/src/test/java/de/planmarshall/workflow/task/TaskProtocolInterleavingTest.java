@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Random;
 
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -41,6 +42,11 @@ import de.planmarshall.core.queue.QueueTaskRecord.Outcome;
 // the seeded runs are one scenario per case, by design
 @DisplayName("Task protocol interleavings")
 class TaskProtocolInterleavingTest {
+
+    @BeforeEach
+    void reseedFixtures() {
+        TaskFixtures.reseed();
+    }
 
     private enum Step {
         WAIT, ACK, SUBMIT, WORKER_LOST, WAITED_AGAIN, FENCE

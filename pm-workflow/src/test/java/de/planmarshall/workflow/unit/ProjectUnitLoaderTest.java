@@ -79,6 +79,7 @@ class ProjectUnitLoaderTest {
 
     @BeforeEach
     void project() throws IOException {
+        UnitFixtures.reseed();
         project = Files.createDirectories(temp.toRealPath().resolve("project"));
         projectId = WorkflowGenerators.identifiers(4, 12).next();
     }

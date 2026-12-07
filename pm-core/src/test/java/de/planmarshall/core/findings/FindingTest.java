@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -46,37 +47,42 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 @DisplayName("Finding")
 class FindingTest {
 
-    // static: a well-formed 40-digit hash the builder only echoes, never compared
-    private static final String HEAD = "%040x".formatted(Generators.longs().next());
-    // static: the creation instant is echoed through the builder, no assertion compares it
-    private static final Instant CREATED = Instant.ofEpochSecond(
-            Generators.longs(1_600_000_000L, 1_900_000_000L).next());
-    // static: a well-formed finding id the builder only echoes, never compared
-    private static final String FINDING_ID = "F-" + Generators.integers(1, 99_999).next();
-    // static: a non-empty summary inside the bound, only echoed, never compared
-    private static final String SUMMARY = Generators.letterStrings(5, 40).next();
-    // static: a well-formed provider id, only echoed or set where the source refuses it
-    private static final String PROVIDER = "p" + CoreGenerators.lowerCaseWords(3, 10).next();
-    // static: an arbitrary in-tree file path that the builder only echoes, never compared
-    private static final String FILE_PATH = "src/" + Generators.letterStrings(3, 12).next() + ".java";
-    // static: a line inside the positive range, only echoed, never compared
-    private static final int LINE = Generators.integers(1, 500).next();
-    // static: a short issue key only set where the source refuses it, never compared
-    private static final String ISSUE_KEY = Generators.letterStrings(3, 20).next();
-    // static: a non-empty check name the builder only echoes, no assertion compares it
-    private static final String CHECK_NAME = Generators.letterStrings(3, 20).next();
-    // static: a well-formed author login the builder only echoes, never compared
-    private static final String AUTHOR = "a" + CoreGenerators.lowerCaseWords(3, 10).next();
-    // static: a well-formed bot login the builder only echoes, never compared
-    private static final String BOT_KIND = "b" + CoreGenerators.lowerCaseWords(3, 10).next();
-    // static: a well-formed thread id the builder only echoes, never compared
-    private static final String THREAD_ID = Generators.letterStrings(3, 20).next();
-    // static: a well-formed comment id the builder only echoes, never compared
-    private static final String COMMENT_ID = Generators.letterStrings(3, 20).next();
-    // static: a positive pull-request number the builder only echoes, never compared
-    private static final int PR_NUMBER = Generators.integers(1, 99_999).next();
-    // static: a short span reason the builder only echoes, no assertion compares it
-    private static final String SPAN_REASON = Generators.letterStrings(5, 20).next();
+    // The drawn fixture values are assigned by reseed() from @BeforeEach, so they are drawn inside the seed of the
+    // running test and a replay reproduces them.
+    private static String HEAD;
+    private static Instant CREATED;
+    private static String FINDING_ID;
+    private static String SUMMARY;
+    private static String PROVIDER;
+    private static String FILE_PATH;
+    private static int LINE;
+    private static String ISSUE_KEY;
+    private static String CHECK_NAME;
+    private static String AUTHOR;
+    private static String BOT_KIND;
+    private static String THREAD_ID;
+    private static String COMMENT_ID;
+    private static int PR_NUMBER;
+    private static String SPAN_REASON;
+
+    @BeforeEach
+    void reseedFixtures() {
+        HEAD = "%040x".formatted(Generators.longs().next());
+        CREATED = Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
+        FINDING_ID = "F-" + Generators.integers(1, 99_999).next();
+        SUMMARY = Generators.letterStrings(5, 40).next();
+        PROVIDER = "p" + CoreGenerators.lowerCaseWords(3, 10).next();
+        FILE_PATH = "src/" + Generators.letterStrings(3, 12).next() + ".java";
+        LINE = Generators.integers(1, 500).next();
+        ISSUE_KEY = Generators.letterStrings(3, 20).next();
+        CHECK_NAME = Generators.letterStrings(3, 20).next();
+        AUTHOR = "a" + CoreGenerators.lowerCaseWords(3, 10).next();
+        BOT_KIND = "b" + CoreGenerators.lowerCaseWords(3, 10).next();
+        THREAD_ID = Generators.letterStrings(3, 20).next();
+        COMMENT_ID = Generators.letterStrings(3, 20).next();
+        PR_NUMBER = Generators.integers(1, 99_999).next();
+        SPAN_REASON = Generators.letterStrings(5, 20).next();
+    }
 
     private static Finding.FindingBuilder base(FindingSourceKind source) {
         return Finding.builder()

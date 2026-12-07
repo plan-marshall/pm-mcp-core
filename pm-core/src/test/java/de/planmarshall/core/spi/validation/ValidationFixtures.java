@@ -34,34 +34,40 @@ import de.planmarshall.core.store.OutlineRecord.Verification;
 /** Records and outlines the validation tests share. */
 final class ValidationFixtures {
 
-    // static: arbitrary text within the record's bound, only carried through the record.
-    private static final String WHY = Generators.letterStrings(20, 60).next();
-    // static: arbitrary text within the record's bound, only carried through the record.
-    private static final String GOAL = Generators.letterStrings(10, 40).next();
-    // static: arbitrary text within the record's bound, only carried through the record.
-    private static final String NON_GOAL = Generators.letterStrings(5, 40).next();
-    // static: arbitrary text within the record's bound, only carried through the record.
-    private static final String CONSTRAINT = Generators.letterStrings(5, 40).next();
-    // static: arbitrary text within the record's bound, only carried through the record.
-    private static final String DECISION = Generators.letterStrings(5, 40).next();
-    // static: arbitrary option text, only carried through the decision; duplicates are allowed.
-    private static final String OPTION = Generators.letterStrings(5, 20).next();
-    // static: arbitrary option text, only carried through the decision; duplicates are allowed.
-    private static final String OTHER_OPTION = Generators.letterStrings(5, 20).next();
-    // static: arbitrary claim text, only carried through the source claim.
-    private static final String CLAIM = Generators.letterStrings(5, 40).next();
-    // static: arbitrary claim text, only carried through the source claim.
-    private static final String OTHER_CLAIM = Generators.letterStrings(5, 40).next();
-    // static: arbitrary outline title within the bound, only carried through the record.
-    private static final String OUTLINE_TITLE = Generators.letterStrings(20, 60).next();
-    // static: arbitrary deliverable name, only carried through the deliverable.
-    private static final String DELIVERABLE_NAME = Generators.letterStrings(5, 20).next();
-    // static: arbitrary deliverable description, only carried through the deliverable.
-    private static final String DELIVERABLE_DESCRIPTION = Generators.letterStrings(5, 20).next();
-    // static: arbitrary deliverable change text, only carried through the deliverable.
-    private static final String DELIVERABLE_CHANGE = Generators.letterStrings(10, 20).next();
+    // The drawn fixture values are assigned by reseed(), which the two consumer test classes call from @BeforeEach,
+    // so they are drawn inside the seed of the running test and a replay reproduces them.
+    private static String WHY;
+    private static String GOAL;
+    private static String NON_GOAL;
+    private static String CONSTRAINT;
+    private static String DECISION;
+    private static String OPTION;
+    private static String OTHER_OPTION;
+    private static String CLAIM;
+    private static String OTHER_CLAIM;
+    private static String OUTLINE_TITLE;
+    private static String DELIVERABLE_NAME;
+    private static String DELIVERABLE_DESCRIPTION;
+    private static String DELIVERABLE_CHANGE;
 
     private ValidationFixtures() {
+    }
+
+    /** Draws the fixture values of one test, inside the seed the generator controller set for it. */
+    static void reseed() {
+        WHY = Generators.letterStrings(20, 60).next();
+        GOAL = Generators.letterStrings(10, 40).next();
+        NON_GOAL = Generators.letterStrings(5, 40).next();
+        CONSTRAINT = Generators.letterStrings(5, 40).next();
+        DECISION = Generators.letterStrings(5, 40).next();
+        OPTION = Generators.letterStrings(5, 20).next();
+        OTHER_OPTION = Generators.letterStrings(5, 20).next();
+        CLAIM = Generators.letterStrings(5, 40).next();
+        OTHER_CLAIM = Generators.letterStrings(5, 40).next();
+        OUTLINE_TITLE = Generators.letterStrings(20, 60).next();
+        DELIVERABLE_NAME = Generators.letterStrings(5, 20).next();
+        DELIVERABLE_DESCRIPTION = Generators.letterStrings(5, 20).next();
+        DELIVERABLE_CHANGE = Generators.letterStrings(10, 20).next();
     }
 
     static IntentRecord intent(Criterion... criteria) {

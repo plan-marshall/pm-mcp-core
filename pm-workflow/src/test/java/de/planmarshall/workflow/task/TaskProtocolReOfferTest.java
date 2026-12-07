@@ -61,15 +61,17 @@ class TaskProtocolReOfferTest {
     private double measurement;
     private double threshold;
 
-    // static: only a positive budget matters, and the assertions count a spent re-offer of one
-    private static final int RE_OFFER_BUDGET = Generators.integers(1, 10).next();
-    // static: the executable is written into the event and read back from the same audit record
-    private static final String EXECUTABLE = "/usr/local/bin/" + Generators.letterStrings(4, 12).next();
+    // drawn with the signal, inside the seed of the running test, so a replay reproduces them
+    private int reOfferBudget;
+    private String executable;
 
     @BeforeEach
     void drawSignal() {
         threshold = Generators.integers(1, 9).next();
         measurement = threshold + 1;
+        reOfferBudget = Generators.integers(1, 10).next();
+        executable = "/usr/local/bin/" + Generators.letterStrings(4, 12).next();
+        TaskFixtures.reseed();
     }
 
     private record Harness(QueueStore queue, TaskProtocol protocol, Capture<SecurityAudit.Event> auditEvents) {
@@ -176,7 +178,7 @@ class TaskProtocolReOfferTest {
         var reported = assertInstanceOf(CallResult.Accepted.class,
                 harness.protocol().offTrack(call,
                         new OffTrackSignal(SignalName.REPEATING, SignalAction.RESTART, measurement, threshold),
-                        RE_OFFER_BUDGET, TaskFixtures.AT.plusSeconds(2)),
+                        reOfferBudget, TaskFixtures.AT.plusSeconds(2)),
                 "the off-track restart is accepted");
 
         var task = reported.task();
@@ -204,7 +206,7 @@ class TaskProtocolReOfferTest {
         var reported = assertInstanceOf(CallResult.Accepted.class,
                 harness.protocol().offTrack(call,
                         new OffTrackSignal(SignalName.NO_PROGRESS, SignalAction.SHOW, measurement, threshold),
-                        RE_OFFER_BUDGET, TaskFixtures.AT.plusSeconds(2)),
+                        reOfferBudget, TaskFixtures.AT.plusSeconds(2)),
                 "the show signal is accepted");
 
         assertAll(
@@ -223,12 +225,12 @@ class TaskProtocolReOfferTest {
         var call = acknowledged(harness);
         harness.protocol().offTrack(call,
                 new OffTrackSignal(SignalName.NO_PROGRESS, SignalAction.SHOW, measurement, threshold),
-                RE_OFFER_BUDGET, TaskFixtures.AT.plusSeconds(2));
+                reOfferBudget, TaskFixtures.AT.plusSeconds(2));
 
         var refused = assertInstanceOf(CallResult.Refused.class,
                 harness.protocol().offTrack(call,
                         new OffTrackSignal(SignalName.NO_PROGRESS, SignalAction.RESTART, measurement, threshold),
-                        RE_OFFER_BUDGET, TaskFixtures.AT.plusSeconds(3)),
+                        reOfferBudget, TaskFixtures.AT.plusSeconds(3)),
                 "the conflicting second call is refused");
 
         assertAll(
@@ -247,9 +249,9 @@ class TaskProtocolReOfferTest {
         var call = acknowledged(harness);
         var signal = new OffTrackSignal(SignalName.NO_PROGRESS, SignalAction.NUDGE, measurement, threshold);
 
-        harness.protocol().offTrack(call, signal, RE_OFFER_BUDGET, TaskFixtures.AT.plusSeconds(2));
+        harness.protocol().offTrack(call, signal, reOfferBudget, TaskFixtures.AT.plusSeconds(2));
         var second = assertInstanceOf(CallResult.Accepted.class,
-                harness.protocol().offTrack(call, signal, RE_OFFER_BUDGET, TaskFixtures.AT.plusSeconds(3)),
+                harness.protocol().offTrack(call, signal, reOfferBudget, TaskFixtures.AT.plusSeconds(3)),
                 "the repeated signal is still accepted");
 
         assertEquals(1, second.task().signals().size(),
@@ -261,11 +263,11 @@ class TaskProtocolReOfferTest {
     void agentStarted(@TempDir Path base) {
         var harness = harness(base);
         var call = acknowledged(harness);
-        var event = new SecurityAudit.Event(EXECUTABLE, TaskFixtures.GENERATION,
+        var event = new SecurityAudit.Event(executable, TaskFixtures.GENERATION,
                 call.queueTaskId(), 1, TaskFixtures.AT.plusSeconds(2));
 
         var reported = assertInstanceOf(CallResult.Accepted.class,
-                harness.protocol().agentStarted(call, event, RE_OFFER_BUDGET),
+                harness.protocol().agentStarted(call, event, reOfferBudget),
                 "the agent-started call is accepted");
 
         var task = reported.task();
@@ -286,7 +288,7 @@ class TaskProtocolReOfferTest {
                         "the agent-started attempt ends off track"),
                 () -> assertEquals(1, harness.auditEvents().getValues().size(),
                         "the detection writes one security audit event"),
-                () -> assertEquals(EXECUTABLE,
+                () -> assertEquals(executable,
                         harness.auditEvents().getValues().getFirst().executable(),
                         "the audit event names the started executable"));
     }
@@ -355,7 +357,7 @@ class TaskProtocolReOfferTest {
 
         protocol.offTrack(TaskFixtures.call(offered),
                 new OffTrackSignal(QueueTaskRecord.SignalName.NO_PROGRESS, SignalAction.SHOW, measurement, threshold),
-                RE_OFFER_BUDGET, TaskFixtures.AT.plusSeconds(2));
+                reOfferBudget, TaskFixtures.AT.plusSeconds(2));
 
         var journal = ActivityJournal.ofScope(base, "project-a",
                 TaskFixtures.planScope(), locks);
@@ -383,7 +385,7 @@ class TaskProtocolReOfferTest {
 
         var result = protocol.offTrack(TaskFixtures.call(offered),
                 new OffTrackSignal(QueueTaskRecord.SignalName.NO_PROGRESS, SignalAction.SHOW, measurement, threshold),
-                RE_OFFER_BUDGET, TaskFixtures.AT.plusSeconds(2));
+                reOfferBudget, TaskFixtures.AT.plusSeconds(2));
 
         assertAll(
                 () -> assertInstanceOf(CallResult.Accepted.class, result, "the accepted signal call completes"),
@@ -404,10 +406,10 @@ class TaskProtocolReOfferTest {
         var offered = TaskFixtures.task(protocol.wait(TaskFixtures.waitFor(TaskFixtures.GENERATION),
                 TaskFixtures.AT));
         protocol.acknowledge(TaskFixtures.call(offered), TaskFixtures.AT.plusSeconds(1));
-        var event = new SecurityAudit.Event(EXECUTABLE, TaskFixtures.GENERATION,
+        var event = new SecurityAudit.Event(executable, TaskFixtures.GENERATION,
                 offered.queueTaskId(), 1, TaskFixtures.AT.plusSeconds(2));
 
-        protocol.agentStarted(TaskFixtures.call(offered), event, RE_OFFER_BUDGET);
+        protocol.agentStarted(TaskFixtures.call(offered), event, reOfferBudget);
 
         var entries = ActivityJournal.ofScope(base, "project-a", TaskFixtures.planScope(), locks)
                 .entries("qt-0000000000000001");
