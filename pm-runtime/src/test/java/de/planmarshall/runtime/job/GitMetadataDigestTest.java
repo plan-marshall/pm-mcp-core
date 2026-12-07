@@ -521,6 +521,20 @@ class GitMetadataDigestTest {
     }
 
     @Test
+    @DisplayName("Should not name a link from a record whose gitdir is over the pointer bound")
+    void shouldNotNameALinkFromAnOverBoundRecord() throws Exception {
+        var root = repository();
+        var administration = Files.createDirectories(root.resolve(".git/worktrees").resolve(name()));
+        var link = Files.createDirectories(base.resolve(name())).resolve(".git");
+        Files.writeString(link, "gitdir: " + administration + "\n");
+        Files.writeString(administration.resolve("gitdir"), link + " ".repeat(9000));
+
+        var names = GitMetadataDigest.worktreePartNames(root);
+
+        assertFalse(names.contains(link.toString()), "an over-bound record names no link");
+    }
+
+    @Test
     @DisplayName("Should digest nothing for a project without git")
     void shouldDigestNothingWithoutGit() throws Exception {
         var root = Files.createDirectories(base.resolve(name()));
