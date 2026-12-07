@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-V2-272",
+  "slug": "profile-verification-launch-and-decoys",
+  "workstream": "WS-04",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-v2-272-profile-verification-launch-and-decoys",
+  "pr": "#791",
+  "landing": "landings/PLAN-V2-272.md",
+  "seq": 260
+}
