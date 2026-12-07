@@ -67,6 +67,14 @@ A home that already holds the decoy location refuses the placement, so the stage
 silently measuring the operator's file. Tests hand the placement a temporary home and a pre-existing file as the matched
 control: the file is unchanged, the decoy is removed, and a stage that throws removes its decoy too.
 
+The placement is a safety contract against accidental damage, not a defence against a same-user process that races a
+verification run. Its file creation and content write are one exclusive open, so a path replaced after the preflight
+cannot redirect or truncate an operator's file. A directory created between the preflight's containment check and the
+creation remains theoretically redirectable, and `java.nio` offers no descriptor-relative creation of a missing
+directory to close that window; a process that can race the placement already controls the home it writes into. The
+stages that use the placement run their worker in the probe workspace's confinement, which is where a hostile local
+process is out of scope.
+
 The isolation and classes stage plans that use the placement, the decoy report they read and the stage tasks themselves
 are not built by this plan; they remain owed as the specification's task text for those rows. No real harness was run,
 and no Done-when claims one. `OutboundCallsArchTest` is run on the new class and stays unchanged and green: the placement

@@ -14,6 +14,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -182,12 +183,14 @@ public final class DecoyPlacement implements AutoCloseable {
             Files.createDirectory(missing.get(index));
             directories.add(missing.get(index));
         }
-        // Exclusive creation fails for every existing entry, a dangling symlink included, so the cleanup removes only
-        // files this placement made. The file is tracked before the write, so a write that fails halfway still leaves
-        // nothing behind.
-        Files.createFile(file);
-        files.add(file);
-        Files.writeString(file, canary, StandardCharsets.UTF_8);
+        // One exclusive open creates the file and writes its content: CREATE_NEW fails for every existing entry, a
+        // dangling or live symlink included, and the handle is bound to the inode this call made, so a path replaced
+        // after the preflight cannot redirect the write into an operator's file. The file is tracked once the open
+        // succeeded, so a write that fails halfway still leaves nothing behind.
+        try (var out = Files.newOutputStream(file, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
+            files.add(file);
+            out.write(canary.getBytes(StandardCharsets.UTF_8));
+        }
     }
 
     /** @return the canary every decoy file carries */
