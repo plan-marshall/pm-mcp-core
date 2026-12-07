@@ -23,7 +23,6 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
@@ -37,6 +36,7 @@ import de.planmarshall.core.config.SettingsConflict;
 import de.planmarshall.core.store.AtomicStoreFile;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.StoreRefusal;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The machine's provider defaults and the revision rule of {@code machine-config.json} (Store Schemas § Machine
@@ -80,7 +80,7 @@ class MachineConfigurationStoreTest {
     }
 
     private static String lower() {
-        return Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+        return CoreGenerators.lowerCaseWords(3, 12).next();
     }
 
     /** @return a generated credential key of the grammar of {@link ProviderDefault}, with an inner dash */
@@ -280,7 +280,7 @@ class MachineConfigurationStoreTest {
         var version = base.resolve("other.json");
         Files.writeString(version, "{\"format_version\":2,\"revision\":%d}".formatted(revision), UTF_8);
         // Longer than every provider wire name, so it names none of them
-        var unknown = Generators.letterStrings(13, 20).next().toLowerCase(Locale.ROOT);
+        var unknown = CoreGenerators.lowerCaseWords(13, 20).next();
         Files.writeString(file, ("{\"format_version\":1,\"revision\":%d,\"max_build_slots\":%d,"
                 + "\"lsp_idle_timeout_seconds\":%d,\"providers\":{\"%s\":{\"available\":true}}}")
                 .formatted(revision, maxBuildSlots, lspIdleTimeout, unknown), UTF_8);

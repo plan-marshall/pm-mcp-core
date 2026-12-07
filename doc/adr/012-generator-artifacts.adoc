@@ -6,8 +6,10 @@
 Accepted, amended by ADR link:016-schemas-are-files-of-the-implementing-module.adoc[016] (`pm-core:tests` also carries `SchemaResource`),
 by the operator's decision of 2026-11-15 (`pm-core:tests` also carries the assertion-message scanner, PLAN-V2-103),
 by the operator's decision of 2026-11-28 (`pm-core:tests` also carries the shared routing helper of the HTTP tests,
-PLAN-V2-204), and by the operator's decision of 2026-12-01 (`pm-core:tests` also carries the allow-list ratchet of the
-scanner, PLAN-V2-217); corrected 2026-12-02 by PLAN-V2-206 (the artifact contents and the consumer's dependency stated
+PLAN-V2-204), by the operator's decision of 2026-12-01 (`pm-core:tests` also carries the allow-list ratchet of the
+scanner, PLAN-V2-217), and amended by PLAN-V2-203 of 2026-12-07 (the version generator of `pm-runtime`'s artifact, and
+the pull-request fixture, the forge name, the commit id and the repository name of the two provider artifacts with their
+two consumers); corrected 2026-12-02 by PLAN-V2-206 (the artifact contents and the consumer's dependency stated
 as they are)
 
 == Date
@@ -16,7 +18,9 @@ as they are)
 `pm-provider-git:tests`); amended 2026-11-15 by operator decision (PLAN-V2-103: the shared assertion-message scanner);
 amended 2026-11-29 by PLAN-V2-204 for the operator's decision of 2026-11-28 (the shared routing helper and the
 mockwebserver test dependency of `pm-core`); amended 2026-12-01 by PLAN-V2-217 for the operator's decision of the same
-day (the allow-list ratchet of the scanner); corrected 2026-12-02 by PLAN-V2-206 (the artifact contents stated as they
+day (the allow-list ratchet of the scanner); amended 2026-12-07 by PLAN-V2-203 (the `VersionGenerator` of the runtime
+artifact, the CI and git generators and the two consumers of the CI artifact); corrected 2026-12-02 by PLAN-V2-206 (the
+artifact contents stated as they
 are, the runtime factories named in `pm-runtime/README.adoc`, and the `cui-test-generator` dependency a consumer of
 `pm-runtime:tests` needs for `TestBases`).
 
@@ -77,6 +81,29 @@ and its text to 29 plus 15, and neither figure is the measured one.
 
 The rule for later work: **a test that needs a generator for a type of another module takes it from that module's
 artifact; a new generator for a type of this module goes into this module's artifact, not into a test class.**
+
+**Amended 2026-12-07 (PLAN-V2-203).** The artifacts of `pm-runtime`, `pm-provider-ci` and `pm-provider-git` gain the
+generators the repeated test helpers of those modules needed, and the two adapters of the CI contract consume the CI
+artifact:
+
+* `RuntimeGenerators.versions()` (`VersionGenerator`) — a version in the written form `major.minor.patch`, with the
+  major fixed at 1, the only major the range the harness-profile fixtures check (`>=1.0.0 <2.0.0`) admits.
+* `CiGenerators.pullRequests()` (`PullRequestFixture`, `PullRequestFixtureGenerator`) — the fields of one pull request or
+  merge request: two texts, both branches, the head commit id, three paths in descending order and the target project id
+  that GitLab's wire format alone carries. One fixture serves both adapters, because both wrote that record twice
+  before (ADR `provider-ci/012`).
+* `CiGenerators.forgeNames()` (`ForgeNameGenerator`) — a fork owner or group name from the letters the target owner
+  `cuioss` does not contain, so a generated name never reads as the target of the pull request.
+* `GitGenerators.commitIds()` (`CommitIdGenerator`) — a full commit id, 40 lower-case hexadecimal characters.
+* `GitGenerators.repositoryNames()` (`RepositoryNameGenerator`) — a repository name that is unique within one generator
+  instance and drawn from the letters outside the hexadecimal digits, so a name never reads as an abbreviated commit id.
+
+The word generators of the modules' test trees are the artifacts' own: `RuntimeGenerators.words()` and `shortWords()`,
+`CoreGenerators.lowerCaseWords(int, int)` for every other length range, so no test class keeps the
+`letterStrings`-and-lower-case expression of its own. `pm-provider-github` and `pm-provider-gitlab` declare
+`pm-provider-ci:tests` beside `pm-provider-http:tests` — the consumption matrix above already admits both. The git
+artifact still reaches no other provider: `pm-provider-gitlab`'s own commit-id site takes the head commit id of a
+`PullRequestFixture`, because the git and forge generators stay in the artifacts of their own modules.
 
 **Amended 2026-11-29 (PLAN-V2-204).** `pm-core:tests` also carries the one routing helper of the HTTP tests,
 `de.planmarshall.core.testing.routing.Routing`, beside the generator package, `SchemaResource` and the assertion-message

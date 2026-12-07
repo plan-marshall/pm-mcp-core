@@ -12,7 +12,6 @@ package de.planmarshall.provider.git;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
@@ -20,6 +19,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+
+import de.planmarshall.provider.git.testing.generators.GitGenerators;
 
 /**
  * The classification of a transport failure of {@code git.fetch-commit} (PM-WORK-6, PM-EXEC-5): the closed set of
@@ -34,7 +35,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 class UnservedWantTest {
 
     static Stream<String> refusals() {
-        var sha = Generators.strings("0123456789abcdef", 40, 40).next();
+        var sha = GitGenerators.commitIds().next();
         return Stream.of(
                 "upload-pack: not our ref " + sha,
                 "https://github.com/o/r: remote error: upload-pack: not our ref " + sha,

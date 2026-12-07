@@ -26,6 +26,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.profile.VerificationRecord;
+import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
 /**
  * The verifying-binary control (PM-CLIENT-5, Profile Verification): the installed binary is asked with a fixed argument
@@ -50,8 +51,7 @@ class VerifyingBinaryCheckTest {
     @BeforeEach
     void draw() {
         recorded = new VerificationRecord.Tool(
-                Generators.integers(0, 9).next() + "." + Generators.integers(0, 99).next() + "."
-                        + Generators.integers(0, 9_999).next(),
+                RuntimeGenerators.versions().next(),
                 Generators.strings("0123456789abcdef", 10, 10).next());
         otherCommit = Generators.strings("0123456789abcdef", 8, 8).next();
         noAnswer = Generators.letterStrings(3, 30).next();

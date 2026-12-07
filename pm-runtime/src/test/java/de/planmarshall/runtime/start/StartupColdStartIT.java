@@ -34,7 +34,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,6 +42,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
 import de.planmarshall.api.MachinePaths;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.test.TestBases;
 
 /**
@@ -109,7 +109,7 @@ class StartupColdStartIT {
     void draw() {
         seededModified = Instant.now().minus(Duration.ofMinutes(Generators.integers(60, 1_440).next()));
         seededAccessed = seededModified.minus(Duration.ofMinutes(Generators.integers(1, 1_440).next()));
-        workDirectory = Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+        workDirectory = CoreGenerators.lowerCaseWords(3, 12).next();
     }
 
     @AfterEach
@@ -139,7 +139,7 @@ class StartupColdStartIT {
         var seeded = new ArrayList<Path>();
         for (var i = 0; i < projects; i++) {
             // The index keeps the generated ids of one base distinct
-            var projectId = "%s-%03d".formatted(Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT), i);
+            var projectId = "%s-%03d".formatted(CoreGenerators.lowerCaseWords(3, 12).next(), i);
             // Contract literals: the file name, the keys of an enrolment and the per-project store layout of the base
             seeded.add(writeSettled(enrolments.resolve(projectId + ".json"),
                     "{\"project_id\":\"" + projectId + "\",\"root\":\"/" + workDirectory + "/" + projectId + "\"}"));
