@@ -128,6 +128,10 @@ The per-project machine store `<PM_MCP_BASE>/projects/<project_id>/` is the one 
 ├── daemons/                             # Build daemon store: the only job-writable place of the store (mode 0700)
 │   └── <write_set_digest>/              # mvnd/ and gradle/ daemon registries of the jobs with that write set; nothing the runtime reads
 │
+├── git-metadata/                        # Git-metadata baseline of the project (PM-WATCH-JOB-48, ADR runtime-job/026)
+│   ├── baseline.json                    # Part names with their digests, never their contents; replaced by one atomic rename
+│   └── baseline.lock                    # Advisory lock of a read-modify-write, so two runtimes serialise it
+│
 ├── build-timings.json                   # Learned job budgets keyed by canonical budget key
 │
 ├── locks/                               # Per-project transaction locks (order: Store Schemas § Transaction Locks)

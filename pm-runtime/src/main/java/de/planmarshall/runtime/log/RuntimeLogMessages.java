@@ -1392,6 +1392,20 @@ public final class RuntimeLogMessages {
                 .identifier(161)
                 .template("The file-change observation has no baseline for '%s'; the log is read and its file-change signals are off")
                 .build();
+
+        /**
+         * Logged when a project's git-metadata baseline cannot be read, written or locked: names the project, the step
+         * ({@code read}, {@code written} or {@code locked}) and the failure, never a part's contents. A storage fault is
+         * not tampering: the project is held fail-closed either way, and this record is what lets the operator tell a
+         * full disk or a torn document from a worker's write.
+         * <p>
+         * The component is {@code GitMetadataGuard} of the job package.
+         */
+        public static final LogRecord GIT_METADATA_STORAGE_FAULT = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(162)
+                .template("The git metadata baseline of project '%s' could not be %s: %s")
+                .build();
     }
 
     /** ERROR level messages. */

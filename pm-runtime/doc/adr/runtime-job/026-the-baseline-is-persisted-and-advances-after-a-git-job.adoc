@@ -3,7 +3,8 @@
 
 == Status
 
-Accepted.
+Accepted. Amended by link:027-the-advance-takes-only-what-the-job-derives.adoc[ADR 027], which replaces the advance
+rule below.
 
 == Date
 
@@ -37,15 +38,17 @@ of baselining the tree as it then stands. Hereby a project started in a runtime 
 runtime compare against the same baseline.
 
 After a `git` job that the pre-check read `Unchanged` for and that ended `succeeded`, `GitMetadataGuard.advance` moves
-the baseline over the parts that job's own operation can change, and over those only: a linked worktree's link file and
-administration files are taken into the baseline when the job created that worktree and out of it when the job removed
-it (the parts of no other worktree), and a part that exists on both sides is kept as the baseline holds it; for a `push`
-the branch-tracking configuration is taken, because the configuration part is advanced only while the file's part
-without its `[branch ...]` sections is unchanged. A part the operation cannot change — a hook, an include, an existing
-worktree's link file, a configuration entry outside the branch sections — is never advanced, so a worker's write between
-the pre-check and the advance stays a difference (link:019-git-metadata-digest-and-baseline.adoc[ADR 019]'s hazard,
-kept). An `Unchanged` pre-check is the only trigger: a refused `git` job, a job of another kind and a job whose pre-check
-read `Changed` advance nothing.
+the baseline over the parts that job's own operation can change, and over those only (ADR 027 replaces this rule): a
+linked worktree's link file, its `gitdir` and a `commondir` that names the git directory itself are
+taken into the baseline when the job created that worktree, and the parts of a removed worktree go out of it (the parts
+of no other worktree), and a part that exists on both sides is kept as the baseline holds it; for a `push` the
+configuration parts are taken only when every entry that changed since the job's own pre-job snapshot is a key a
+`push -u` writes. A part the operation does not derive — a hook, an include, an existing worktree's link file, a
+`config.worktree`, a `commondir` that leaves the git directory, a `pushRemote`, a `url`, an unconfigured remote or an
+entry the reader cannot place — is never advanced, so a worker's write outside the keys a `push -u` writes and outside
+the parts the job derives stays a difference (link:019-git-metadata-digest-and-baseline.adoc[ADR 019]'s hazard, kept).
+An `Unchanged` pre-check is the only trigger: a refused `git` job, a job of another kind and a job whose pre-check read
+`Changed` advance nothing.
 
 == Alternatives Considered
 

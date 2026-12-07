@@ -12,7 +12,6 @@ package de.planmarshall.runtime.job;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -178,6 +177,26 @@ class GitMetadataDigestTest {
     }
 
     @Test
+    @DisplayName("Should digest the administration files of a stale worktree record")
+    void shouldDigestAStaleRecordsAdministrationFiles() throws Exception {
+        var root = repository();
+        var admin = Files.createDirectories(root.resolve(".git/worktrees/lost"));
+        Files.writeString(admin.resolve("gitdir"), root.resolve("missing/.git") + "\n");
+        Files.writeString(admin.resolve("commondir"), "../..\n");
+        Files.writeString(admin.resolve("config.worktree"), "[core]\n\tfsmonitor = " + name() + "\n");
+
+        var parts = GitMetadataDigest.of(root);
+
+        assertAll("A stale record's administration files are digested",
+                () -> assertTrue(parts.containsKey(".git/worktrees/lost/commondir"),
+                        "the commondir is digested while the record is stale"),
+                () -> assertTrue(parts.containsKey(".git/worktrees/lost/config.worktree"),
+                        "the config.worktree is digested while the record is stale"),
+                () -> assertFalse(parts.containsKey(GitMetadataDigest.UNREADABLE),
+                        "a removed target is still the tolerated state"));
+    }
+
+    @Test
     @DisplayName("Should answer unreadable for a worktree record that does not name its administration back")
     void shouldFailClosedOnARecordThatNamesNothingBack() throws Exception {
         var root = repository();
@@ -194,26 +213,129 @@ class GitMetadataDigestTest {
     }
 
     @Test
-    @DisplayName("Should keep the branch sections out of the stable configuration part")
-    void shouldKeepBranchSectionsOutOfTheStablePart() throws Exception {
+    @DisplayName("Should read a configuration entry by its section and key and a same-line header as raw")
+    void shouldReadConfigurationEntriesByName() throws Exception {
         var root = repository();
-        var before = GitMetadataDigest.of(root);
-        var config = root.resolve(".git/config");
-        var branchSection = "[core]\n\trepositoryformatversion = 0\n[branch \"main\"]\n\tremote = origin\n";
-        Files.writeString(config, branchSection);
-        var branchOnly = GitMetadataDigest.of(root);
-        Files.writeString(config, branchSection + "[core]\n\tfsmonitor = attacker\n");
-        var withSetting = GitMetadataDigest.of(root);
+        Files.writeString(root.resolve(".git/config"),
+                "[core]\n\trepositoryformatversion = 0\n[branch \"main\"]\n\tremote = origin\n");
 
-        assertAll("The stable part sees only the entries outside the branch sections",
-                () -> assertNotEquals(before.get(".git/config"), branchOnly.get(".git/config"),
-                        "the whole configuration is the changed part"),
-                () -> assertEquals(before.get(".git/config" + GitMetadataDigest.STABLE),
-                        branchOnly.get(".git/config" + GitMetadataDigest.STABLE),
-                        "a branch section leaves the stable part unchanged"),
-                () -> assertNotEquals(before.get(".git/config" + GitMetadataDigest.STABLE),
-                        withSetting.get(".git/config" + GitMetadataDigest.STABLE),
-                        "another entry changes the stable part"));
+        var entries = GitMetadataDigest.configurationEntries(root);
+        Files.writeString(root.resolve(".git/config"),
+                "[core]\n\trepositoryformatversion = 0\n[branch \"main\"] [core]\n\tfsmonitor = attacker\n");
+        var sameLine = GitMetadataDigest.configurationEntries(root);
+
+        assertAll("The entries are named by section and key",
+                () -> assertTrue(entries.containsKey(".git/config#branch.main.remote"),
+                        "a branch key is named by its section and key"),
+                () -> assertTrue(entries.containsKey(".git/config#core.repositoryformatversion"),
+                        "a core key is named by its section and key"),
+                () -> assertFalse(sameLine.containsKey(".git/config#branch.main.remote"),
+                        "the same-line header replaces the branch section"),
+                () -> assertTrue(sameLine.keySet().stream()
+                                .anyMatch(name -> name.startsWith(".git/config##raw:")),
+                        "the text after a same-line header is a raw entry"));
+    }
+
+    @Test
+    @DisplayName("Should name only the push keys of a configured remote as advanceable")
+    void shouldNameOnlyThePushKeysAsAdvanceable() throws Exception {
+        var root = repository();
+        Files.writeString(root.resolve(".git/config"), """
+                [remote "origin"]
+                \turl = https://example.invalid/repo
+                [branch "main"]
+                \tremote = origin
+                \tmerge = refs/heads/main
+                \tpushRemote = attacker
+                """);
+
+        var advanceable = GitMetadataDigest.advanceableConfigurationEntries(root);
+
+        assertAll("Only the keys a push -u writes are advanceable",
+                () -> assertTrue(advanceable.contains(".git/config#branch.main.remote"),
+                        "a remote naming a configured remote is advanceable"),
+                () -> assertTrue(advanceable.contains(".git/config#branch.main.merge"),
+                        "a merge key is advanceable"),
+                () -> assertFalse(advanceable.contains(".git/config#branch.main.pushRemote"),
+                        "a pushRemote is never advanceable"),
+                () -> assertFalse(advanceable.contains(".git/config#remote.origin.url"),
+                        "a remote url is never advanceable"));
+    }
+
+    @Test
+    @DisplayName("Should compare a hook or include target whose name ends in the retired stable suffix")
+    void shouldCompareAPartNamedLikeTheStableSuffix() throws Exception {
+        var root = repository();
+        var hook = root.resolve(".git/hooks/pre-commit#stable");
+        Files.writeString(hook, "#!/bin/sh\nexit 0\n");
+        Files.setPosixFilePermissions(hook, PosixFilePermissions.fromString("rwx------"));
+        var include = root.resolve(".git/extra#stable");
+        Files.writeString(root.resolve(".git/config"),
+                "[core]\n\trepositoryformatversion = 0\n[include]\n\tpath = \"extra#stable\"\n");
+        Files.writeString(include, "[core]\n\tfsmonitor = " + name() + "\n");
+        var before = GitMetadataDigest.of(root);
+        Files.writeString(hook, "#!/bin/sh\nexit 1\n");
+        Files.writeString(include, "[core]\n\tfsmonitor = attacker\n");
+
+        var changed = GitMetadataDigest.differences(before, GitMetadataDigest.of(root));
+
+        assertAll("A part whose name ends in the retired suffix is compared",
+                () -> assertTrue(changed.contains(".git/hooks/pre-commit#stable"), "the hook is compared"),
+                () -> assertTrue(changed.contains(".git/extra#stable"), "the include target is compared"));
+    }
+
+    @Test
+    @DisplayName("Should read the configuration of every file it can and skip one that is no file")
+    void shouldReadEveryConfigurationFileItCan() throws Exception {
+        var root = repository();
+        Files.writeString(root.resolve(".git/config.worktree"), "[core]\n\tfsmonitor = x\n");
+        Files.delete(root.resolve(".git/config"));
+        Files.createDirectories(root.resolve(".git/config"));
+
+        var configuration = GitMetadataDigest.configuration(root);
+
+        assertAll("The configuration reads every file it can",
+                () -> assertFalse(configuration.parts().containsKey(".git/config"),
+                        "a directory is no configuration file"),
+                () -> assertTrue(configuration.parts().containsKey(".git/config.worktree"),
+                        "the worktree config is a part"),
+                () -> assertTrue(configuration.entries().containsKey(".git/config.worktree#core.fsmonitor"),
+                        "the worktree config's entries are read"));
+    }
+
+    @Test
+    @DisplayName("Should name a branch remote advanceable when an included file declares the remote")
+    void shouldFindARemoteInAnIncludedFile() throws Exception {
+        var root = repository();
+        Files.writeString(root.resolve(".git/config"), """
+                [core]
+                \trepositoryformatversion = 0
+                [include]
+                \tpath = "remote.cfg"
+                [branch "main"]
+                \tremote = origin
+                """);
+        Files.writeString(root.resolve(".git/remote.cfg"),
+                "[remote \"origin\"]\n\turl = https://example.invalid/repo\n");
+
+        var advanceable = GitMetadataDigest.advanceableConfigurationEntries(root);
+
+        assertTrue(advanceable.contains(".git/config#branch.main.remote"),
+                "a remote an included file declares is configured");
+    }
+
+    @Test
+    @DisplayName("Should read a key line before any section as a raw entry")
+    void shouldReadAKeyBeforeAnySection() throws Exception {
+        var root = repository();
+        Files.writeString(root.resolve(".git/config"),
+                "orphan = value\n[core]\n\trepositoryformatversion = 0\n");
+
+        var configuration = GitMetadataDigest.configuration(root);
+
+        assertTrue(configuration.entries().keySet().stream()
+                        .anyMatch(name -> name.startsWith(".git/config##raw:")),
+                "a key line before any section is a raw entry");
     }
 
     @Test

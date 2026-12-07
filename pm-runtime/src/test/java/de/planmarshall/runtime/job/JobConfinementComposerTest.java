@@ -752,7 +752,7 @@ class JobConfinementComposerTest {
             assertAll("A symlinked .git is refused and reported",
                     () -> assertTrue(confinement.readOnlyPaths().isEmpty(),
                             "a symlinked .git names no read-only path"),
-                    () -> LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
+                    () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
                             RuntimeLogMessages.WARN.GIT_METADATA_PATHS_INCOMPLETE.resolveIdentifierString()));
         }
 

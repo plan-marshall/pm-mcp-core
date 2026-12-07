@@ -80,6 +80,14 @@ public final class WorkerEgressProxy implements AutoCloseable {
             .connect(new InetSocketAddress(address, port), CONNECT_TIMEOUT_MILLIS);
 
     /**
+     * @return the released connector, so a test proves it connects to the checked address and never to a resolution of
+     *         that address's name
+     */
+    static TunnelConnector directConnector() {
+        return DIRECT_CONNECTOR;
+    }
+
+    /**
      * Resolves an admitted name before the proxy opens a tunnel, so that a test can hand in a recording resolver.
      */
     @FunctionalInterface
