@@ -11,6 +11,7 @@ package de.planmarshall.core.store;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -35,22 +36,34 @@ class GapRecordSchemaParityTest {
 
     private static final String SCHEMA = "de/planmarshall/core/store/gap-record.schema.json";
 
-    // The wire names are the contract: they are the values the specification names for these gaps.
+    // The wire name is the contract: it is the value the specification names for this gap.
     private static final String BASELINE_RED = "baseline_red";
+
+    // The wire names are the contract: they are the values the specification names for these gaps, in its order.
+    private static final List<String> CAUSES = List.of("exhausted", "stepped_out", "decided", "infeasible", "condition",
+            "provider_refused", "merge_by_operator", "operator_path", "local_only", "files_not_applicable",
+            "deliverable_removed", "baseline_red", "pr_closed", "pr_merged");
 
     // The fixture's phase, state and timestamp are the hand-back's own, so the document is a real gap record.
     private static final String RECORD = """
             {"cause": "%s", "phase": "finalize", "state_id": "finalize.hand-back", "recorded_at": "2026-11-29T00:00:00Z"}
             """;
 
+    // The same hand-back document without its cause, the negative control of the required list.
+    private static final String RECORD_WITHOUT_CAUSE = """
+            {"phase": "finalize", "state_id": "finalize.hand-back", "recorded_at": "2026-11-29T00:00:00Z"}
+            """;
+
+    @Test
+    @DisplayName("the gap causes are the specification's wire names, in its order")
+    void gapCausesAreTheSpecificationsList() {
+        assertEquals(CAUSES, causes(), "the gap causes should be the fixed specification list");
+    }
+
     @Test
     @DisplayName("a gap record of a baseline-red hand-back validates against the file")
     void baselineRedCauseValidates() {
-        assertAll(
-                () -> assertEquals(List.of(), violations(BASELINE_RED),
-                        "the baseline-red gap should validate"),
-                () -> assertTrue(causes().contains("files_not_applicable"),
-                        "the kept neighbour should stay declared"));
+        assertEquals(List.of(), violations(BASELINE_RED), "the baseline-red gap should validate");
     }
 
     @Test
@@ -60,39 +73,53 @@ class GapRecordSchemaParityTest {
                 () -> assertEquals(List.of(), violations("pr_closed"),
                         "the closed pull request gap should validate"),
                 () -> assertEquals(List.of(), violations("pr_merged"),
-                        "the unlanded merge gap should validate"),
-                () -> assertTrue(causes().contains("deliverable_removed"),
-                        "the kept neighbour should stay declared"));
+                        "the unlanded merge gap should validate"));
     }
 
     @Test
-    @DisplayName("the baseline-red cause names the barrier outcome, what the gap lists and the hand-back")
+    @DisplayName("the baseline-red cause names the barrier outcome, what the hand-back lists and the hand-back")
     void baselineRedCauseIsDescribed() {
         var description = descriptionOfCause();
 
         assertAll(
                 () -> assertTrue(description.contains("baseline_red_required"),
                         "the description should name the barrier outcome"),
-                () -> assertTrue(description.contains("the checks and the base commit"),
-                        "the description should name what the gap lists"),
+                () -> assertTrue(description.contains("the hand-back lists the checks and the base commit the read used"),
+                        "the description should name what the hand-back lists"),
                 () -> assertTrue(description.contains("hand-back"),
-                        "the description should name the hand-back"));
+                        "the description should name the hand-back"),
+                () -> assertFalse(description.contains("that shows them red"),
+                        "the description should not name a red commit"));
     }
 
     @Test
     @DisplayName("deliverable_removed is a gap cause, and it stays one beside the new causes")
     void deliverableRemovedIsAGapCause() {
         // the fallback half of the same rule is pinned in pm-workflow, PlanInstanceHeaderTest.deliverableRemovedIsNoFallbackCause
-        assertAll(
-                () -> assertTrue(causes().contains("deliverable_removed"),
-                        "the gap record should carry deliverable_removed"),
-                () -> assertTrue(causes().contains(BASELINE_RED),
-                        "the gap record should carry the new causes beside it"));
+        assertEquals(List.of(), violations("deliverable_removed"),
+                "the deliverable-removed gap should validate");
+    }
+
+    @Test
+    @DisplayName("a gap record whose cause is outside the enumeration is refused")
+    void causeOutsideTheEnumerationIsRefused() {
+        assertFalse(violations("not_a_gap_cause").isEmpty(),
+                "an unlisted cause should be refused");
+    }
+
+    @Test
+    @DisplayName("a gap record without a cause is refused")
+    void causeIsRequired() {
+        assertFalse(violationsOf(RECORD_WITHOUT_CAUSE).isEmpty(),
+                "a missing cause should be refused");
     }
 
     private static List<?> violations(String cause) {
-        return SchemaValidation.validate(SchemaValidation.compile(SchemaResource.text(SCHEMA)),
-                RECORD.formatted(cause));
+        return violationsOf(RECORD.formatted(cause));
+    }
+
+    private static List<?> violationsOf(String document) {
+        return SchemaValidation.validate(SchemaValidation.compile(SchemaResource.text(SCHEMA)), document);
     }
 
     private static List<String> causes() {
