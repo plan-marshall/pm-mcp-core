@@ -177,22 +177,27 @@ public final class GitMetadataGuard {
      * <p>
      * A worktree operation advances the parts of the one worktree its argv names, passed as {@code worktreeParts}: a
      * part that exists on both sides is kept as the baseline holds it, so a worker's write stays a difference, and no
-     * other worktree's part is touched. A {@code push} takes a configuration part only while that file's
-     * {@link GitMetadataDigest#STABLE} part is unchanged, so the branch configuration the push wrote is advanced and a
-     * worker's entry outside it stays a difference. Nothing is advanced for a project whose baseline is absent, withheld
-     * or refused, nor for an unreadable tree, which turns the baseline {@code withheld}.
+     * other worktree's part is touched. A {@code push} advances a configuration part only when every entry that changed
+     * since the job's own snapshot, taken before it started, is a key a {@code push -u} writes — a
+     * {@code branch.<name>} header, a {@code branch.<name>.remote} naming a configured remote and a
+     * {@code branch.<name>.merge} — so a worker's entry in the window stays a difference and a form the reader cannot
+     * place is fail-closed. Nothing is advanced for a project whose baseline is absent, withheld or refused, nor for an
+     * unreadable tree, which turns the baseline {@code withheld}.
      *
-     * @param projectRoot  the canonical enrolled project root
-     * @param store        the project's baseline store
-     * @param advance      what the job's operation can change
-     * @param worktreeParts the part names of the worktree the job names; empty for another operation
+     * @param projectRoot            the canonical enrolled project root
+     * @param store                  the project's baseline store
+     * @param advance                what the job's operation can change
+     * @param worktreeParts          the part names of the worktree the job names; empty for another operation
+     * @param configurationSnapshot  the configuration entries as they were before the job started; empty for another
+     *                               operation
      */
     public void advance(Path projectRoot, GitMetadataBaselineStore store, Advance advance,
-            SortedSet<String> worktreeParts) {
+            SortedSet<String> worktreeParts, SortedMap<String, String> configurationSnapshot) {
         var key = key(projectRoot);
         Objects.requireNonNull(store, STORE);
         Objects.requireNonNull(advance, "advance");
         Objects.requireNonNull(worktreeParts, "worktreeParts");
+        Objects.requireNonNull(configurationSnapshot, "configurationSnapshot");
         synchronized (monitor(key)) {
             if (advance == Advance.NONE || unwritten.contains(key)) {
                 return;
@@ -207,7 +212,8 @@ public final class GitMetadataGuard {
             }
             var advanced = switch (advance) {
                 case WORKTREE -> advancedWorktreeParts(baseline.parts(), current, worktreeParts);
-                case BRANCH_CONFIG -> advancedConfigurationParts(key, baseline.parts(), current);
+                case BRANCH_CONFIG -> advancedConfigurationParts(key, baseline.parts(), current,
+                        configurationSnapshot);
                 case NONE -> baseline.parts();
             };
             if (!advanced.equals(baseline.parts())) {
@@ -230,16 +236,29 @@ public final class GitMetadataGuard {
         return advanced;
     }
 
-    /** Takes a configuration part only while the file's branch-free part is unchanged, so another entry stays a difference. */
+    /**
+     * Takes a configuration part only when every entry that changed since the job's snapshot is one a {@code push -u}
+     * writes, so a worker's entry in the window stays a difference.
+     */
     private static SortedMap<String, String> advancedConfigurationParts(Path root, Map<String, String> baseline,
-            Map<String, String> current) {
+            Map<String, String> current, Map<String, String> snapshot) {
+        var after = GitMetadataDigest.configurationEntries(root);
+        var advanceable = GitMetadataDigest.advanceableConfigurationEntries(root);
+        var names = new TreeSet<String>();
+        names.addAll(snapshot.keySet());
+        names.addAll(after.keySet());
+        var changed = new TreeSet<String>();
+        for (var name : names) {
+            if (!Objects.equals(snapshot.get(name), after.get(name))) {
+                changed.add(name);
+            }
+        }
         var advanced = new TreeMap<>(baseline);
+        if (changed.isEmpty() || !advanceable.containsAll(changed)) {
+            return advanced;
+        }
         for (var name : GitMetadataDigest.configurationParts(root)) {
-            var stable = name + GitMetadataDigest.STABLE;
-            var baselineStable = baseline.get(stable);
-            var currentStable = current.get(stable);
-            // a missing stable part on either side leaves the configuration part a difference, never advanced blindly
-            if (baselineStable != null && baselineStable.equals(currentStable) && current.containsKey(name)) {
+            if (current.containsKey(name)) {
                 advanced.put(name, current.get(name));
             }
         }

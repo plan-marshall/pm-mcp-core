@@ -37,6 +37,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.SortedSet;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -638,7 +639,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             }
             job = register(first, store, budget, Set.of(), projectRoot(request.enrolment()),
                     new GitBaseline(baselineStore(request.enrolment()), GitMetadataGuard.Advance.NONE,
-                            new TreeSet<>()));
+                            new TreeSet<>(), new TreeMap<>()));
         } finally {
             admission.unlock();
         }
@@ -948,10 +949,11 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     }
 
     /**
-     * The git-metadata state of a job: the project's store, the advance its operation allows and the worktree's parts.
+     * The git-metadata state of a job: the project's store, the advance its operation allows, the worktree's parts and
+     * the configuration entries as they were before the job started.
      */
     record GitBaseline(@Nullable GitMetadataBaselineStore store, GitMetadataGuard.Advance advance,
-    SortedSet<String> worktreeParts) {
+    SortedSet<String> worktreeParts, SortedMap<String, String> configurationSnapshot) {
     }
 
     /**
@@ -1183,7 +1185,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             }
             var root = projectRoot(verified.enrolment());
             job = register(first, store, budget, Set.of(), root,
-                    new GitBaseline(baselineStore(verified.enrolment()), advanceOf(request), worktreeParts(root, request)));
+                    new GitBaseline(baselineStore(verified.enrolment()), advanceOf(request), worktreeParts(root, request),
+                            GitMetadataDigest.configurationEntries(root)));
         } finally {
             admission.unlock();
         }
@@ -1893,7 +1896,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         var parts = baseline.advance() == GitMetadataGuard.Advance.WORKTREE
                 ? refreshedWorktreeParts(job.projectRoot, baseline.worktreeParts())
                 : baseline.worktreeParts();
-        gitMetadataGuard.advance(job.projectRoot, baseline.store(), baseline.advance(), parts);
+        gitMetadataGuard.advance(job.projectRoot, baseline.store(), baseline.advance(), parts,
+                baseline.configurationSnapshot());
     }
 
     /** @return the target worktree's parts as they are now, or the pre-check's names when the worktree is gone */

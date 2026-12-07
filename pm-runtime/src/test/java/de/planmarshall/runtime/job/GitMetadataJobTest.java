@@ -411,8 +411,11 @@ class GitMetadataJobTest {
     @Test
     @DisplayName("a server push job advances the configuration so the next one runs")
     void pushJobAdvancesTheConfiguration() throws Exception {
-        Files.writeString(fixture.root.resolve(".git/config"), "[core]\n\trepositoryformatversion = 0\n");
-        writeGitTool("printf '[core]\\n\\trepositoryformatversion = 0\\n[branch \"main\"]\\n\\tremote = origin\\n' > "
+        Files.writeString(fixture.root.resolve(".git/config"),
+                "[core]\n\trepositoryformatversion = 0\n[remote \"origin\"]\n\turl = https://example.invalid/repo\n");
+        writeGitTool("printf '[core]\\n\\trepositoryformatversion = 0\\n"
+                + "[remote \"origin\"]\\n\\turl = https://example.invalid/repo\\n"
+                + "[branch \"main\"]\\n\\tremote = origin\\n\\tmerge = refs/heads/main\\n' > "
                 + fixture.root.resolve(".git/config"));
         fixture.enrol();
         settleWorker();

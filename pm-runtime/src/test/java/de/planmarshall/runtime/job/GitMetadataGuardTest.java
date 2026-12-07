@@ -24,6 +24,7 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 import java.util.Set;
 import java.util.SortedSet;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -46,9 +47,13 @@ import de.planmarshall.core.store.GitMetadataBaselineStore;
 @DisplayName("Git metadata guard")
 class GitMetadataGuardTest {
 
+    /** The remote the repository is configured with, so a branch's {@code remote} key names a configured remote. */
+    private static final String REMOTE_SECTION = "[remote \"origin\"]\n\turl = https://example.invalid/repo\n";
+
     /** The configuration a push writes: a core section and the branch-tracking section it advances. */
     private static final String BRANCH_SECTION =
-            "[core]\n\trepositoryformatversion = 0\n[branch \"main\"]\n\tremote = origin\n";
+            "[core]\n\trepositoryformatversion = 0\n" + REMOTE_SECTION
+                    + "[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n";
 
     @TempDir
     Path base;
@@ -320,7 +325,8 @@ class GitMetadataGuardTest {
         guard.record(root, store);
         var worktreeRecord = worktree(root);
 
-        guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE, worktreeParts(root, worktreeRecord));
+        guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE, worktreeParts(root, worktreeRecord),
+                new TreeMap<>());
 
         assertEquals(new GitMetadataGuard.Unchanged(), guard.verify(root, store),
                 "the created worktree is the new baseline");
@@ -337,7 +343,7 @@ class GitMetadataGuardTest {
         guard.record(root, store);
         Files.writeString(worktreeRecord.link(), "gitdir: " + worktreeRecord.administration() + " \n");
 
-        guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE, parts);
+        guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE, parts, new TreeMap<>());
 
         assertInstanceOf(GitMetadataGuard.Changed.class, guard.verify(root, store),
                 "a changed existing part is not re-blessed");
@@ -353,7 +359,7 @@ class GitMetadataGuardTest {
         guard.record(root, store);
         Files.delete(target.link());
 
-        guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE, new TreeSet<>());
+        guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE, new TreeSet<>(), new TreeMap<>());
 
         assertInstanceOf(GitMetadataGuard.Changed.class, guard.verify(root, store),
                 "a worktree the job does not name stays a difference");
@@ -366,9 +372,10 @@ class GitMetadataGuardTest {
         var store = store();
         var guard = new GitMetadataGuard();
         guard.record(root, store);
+        var snapshot = GitMetadataDigest.configurationEntries(root);
         Files.writeString(root.resolve(".git/config"), BRANCH_SECTION);
 
-        guard.advance(root, store, GitMetadataGuard.Advance.BRANCH_CONFIG, new TreeSet<>());
+        guard.advance(root, store, GitMetadataGuard.Advance.BRANCH_CONFIG, new TreeSet<>(), snapshot);
 
         assertEquals(new GitMetadataGuard.Unchanged(), guard.verify(root, store),
                 "the branch configuration is the new baseline");
@@ -381,14 +388,65 @@ class GitMetadataGuardTest {
         var store = store();
         var guard = new GitMetadataGuard();
         guard.record(root, store);
+        var snapshot = GitMetadataDigest.configurationEntries(root);
         Files.writeString(root.resolve(".git/config"),
                 BRANCH_SECTION + "[core]\n\tfsmonitor = attacker\n");
 
-        guard.advance(root, store, GitMetadataGuard.Advance.BRANCH_CONFIG, new TreeSet<>());
+        guard.advance(root, store, GitMetadataGuard.Advance.BRANCH_CONFIG, new TreeSet<>(), snapshot);
 
         var changed = assertInstanceOf(GitMetadataGuard.Changed.class, guard.verify(root, store),
                 "an entry outside the branch sections is not re-blessed");
         assertEquals(Set.of(".git/config"), changed.parts(), "the configuration stays the changed part");
+    }
+
+    @ParameterizedTest(name = "the vector {0} stays a difference")
+    @ValueSource(strings = {
+            "[branch \"main\"] [core]\n\tfsmonitor = /tmp/evil\n",
+            "[branch \"main\"]\t[core]\n\tfsmonitor = /tmp/evil\n",
+            "# a comment\n[branch \"main\"] [core]\n\tfsmonitor = /tmp/evil\n",
+            "[branch \"main\"] [core] fsmonitor = /tmp/evil\n"})
+    @DisplayName("Should not advance what a worker wrote behind a same-line section header")
+    void shouldNotAdvanceBehindASameLineHeader(String vector) throws Exception {
+        var root = repository();
+        var store = store();
+        var guard = new GitMetadataGuard();
+        guard.record(root, store);
+        var config = root.resolve(".git/config");
+        var snapshot = GitMetadataDigest.configurationEntries(root);
+        Files.writeString(config, Files.readString(config) + vector);
+
+        guard.advance(root, store, GitMetadataGuard.Advance.BRANCH_CONFIG, new TreeSet<>(), snapshot);
+
+        var changed = assertInstanceOf(GitMetadataGuard.Changed.class, guard.verify(root, store),
+                "a same-line header never blesses the write");
+        assertEquals(Set.of(".git/config"), changed.parts(), "the configuration stays the changed part");
+    }
+
+    @Test
+    @DisplayName("Should not advance a push remote or a remote that is not configured")
+    void shouldNotAdvanceAPushRemoteOrAnUnconfiguredRemote() throws Exception {
+        var root = repository();
+        var store = store();
+        var guard = new GitMetadataGuard();
+        guard.record(root, store);
+        var config = root.resolve(".git/config");
+        var snapshot = GitMetadataDigest.configurationEntries(root);
+        Files.writeString(config, Files.readString(config) + "[branch \"main\"]\n\tpushRemote = attacker\n");
+
+        guard.advance(root, store, GitMetadataGuard.Advance.BRANCH_CONFIG, new TreeSet<>(), snapshot);
+        var pushRemote = guard.verify(root, store);
+
+        guard.rebaseline(root, store);
+        var afterRebaseline = GitMetadataDigest.configurationEntries(root);
+        Files.writeString(config, Files.readString(config) + "[branch \"main\"]\n\tremote = attacker\n");
+        guard.advance(root, store, GitMetadataGuard.Advance.BRANCH_CONFIG, new TreeSet<>(), afterRebaseline);
+        var unconfigured = guard.verify(root, store);
+
+        assertAll("Only the keys a push -u writes advance",
+                () -> assertInstanceOf(GitMetadataGuard.Changed.class, pushRemote,
+                        "a pushRemote written in the window stays a difference"),
+                () -> assertInstanceOf(GitMetadataGuard.Changed.class, unconfigured,
+                        "a remote that is not configured stays a difference"));
     }
 
     @Test
@@ -402,7 +460,7 @@ class GitMetadataGuardTest {
         guard.record(root, store);
         Files.delete(worktreeRecord.link());
 
-        guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE, parts);
+        guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE, parts, new TreeMap<>());
 
         assertEquals(new GitMetadataGuard.Unchanged(), guard.verify(root, store),
                 "the removed worktree leaves the baseline");
@@ -418,9 +476,10 @@ class GitMetadataGuardTest {
         var configuration = worktreeRecord.administration().resolve("config.worktree");
         Files.writeString(configuration, "[core]\n\tworktreeConfig = true\n");
         guard.record(root, store);
+        var snapshot = GitMetadataDigest.configurationEntries(root);
         Files.writeString(configuration, "[core]\n\tworktreeConfig = true\n\tfsmonitor = attacker\n");
 
-        guard.advance(root, store, GitMetadataGuard.Advance.BRANCH_CONFIG, new TreeSet<>());
+        guard.advance(root, store, GitMetadataGuard.Advance.BRANCH_CONFIG, new TreeSet<>(), snapshot);
 
         assertInstanceOf(GitMetadataGuard.Changed.class, guard.verify(root, store),
                 "a worktree config entry stays a difference");
@@ -434,7 +493,7 @@ class GitMetadataGuardTest {
         var worktreeRecord = worktree(root);
 
         new GitMetadataGuard().advance(root, store, GitMetadataGuard.Advance.WORKTREE,
-                worktreeParts(root, worktreeRecord));
+                worktreeParts(root, worktreeRecord), new TreeMap<>());
 
         assertAll("No baseline is invented by an advance",
                 () -> assertTrue(store.read().isEmpty(), "the store holds no baseline"),
@@ -507,7 +566,7 @@ class GitMetadataGuardTest {
     private Path repository() throws IOException {
         var root = Files.createDirectories(base.resolve(name()));
         var git = Files.createDirectories(root.resolve(".git"));
-        Files.writeString(git.resolve("config"), "[core]\n\trepositoryformatversion = 0\n");
+        Files.writeString(git.resolve("config"), "[core]\n\trepositoryformatversion = 0\n" + REMOTE_SECTION);
         Files.createDirectories(git.resolve("hooks"));
         return root;
     }
