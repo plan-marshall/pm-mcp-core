@@ -474,7 +474,7 @@ class GitMetadataGuardTest {
         guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE, parts, new TreeMap<>());
 
         assertEquals(new GitMetadataGuard.Unchanged(), guard.verify(root, store),
-                "the move's source leaves the baseline and its target enters it");
+                "the move's source leaves and its target enters");
     }
 
     @Test
