@@ -15,7 +15,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import de.cuioss.test.generator.Generators;
 import de.planmarshall.core.role.EffectiveRole;
 import de.planmarshall.core.role.EffortValue;
 import de.planmarshall.core.role.HarnessProfile;
@@ -40,8 +39,9 @@ final class ModelFixtures {
 
     static final String HARNESS = "acme-cli";
     static final String MODEL = "acme-standard";
-    // static: the same artifact version is handed to every effective role and never compared
-    static final String VERSION = "1." + Generators.integers(0, 99).next();
+    // Contract: the harness artifact version every fixture role carries; the qualification tests compare a role's
+    // version, so it must be one value and is no generated data.
+    static final String VERSION = "1.42";
     static final String QUEUE_TASK = "qt-0123456789abcdef";
     static final String DIGEST = "a".repeat(64);
 

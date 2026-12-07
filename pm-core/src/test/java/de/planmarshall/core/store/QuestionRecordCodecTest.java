@@ -29,6 +29,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -62,10 +63,13 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 @DisplayName("Question record codec")
 class QuestionRecordCodecTest {
 
+    @BeforeEach
+    void reseedFixtures() {
+        reseed();
+    }
+
     // Fixture path: the file a refusal names.
     static final Path FILE = Path.of("/base/projects/pm-mcp-core/plans/a-plan/questions.jsonl");
-    // static: an arbitrary instant, only written and read back by the fixtures of this class.
-    static final Instant AT = Instant.ofEpochSecond(Generators.longs(0, 4_000_000_000L).next());
 
     /** A word in a member name that names a deadline or an expiry, found anywhere in the name. */
     private static final Pattern TIMED_NAME = Pattern.compile("deadline|expir|timeout|ttl|due");
@@ -73,37 +77,46 @@ class QuestionRecordCodecTest {
     /** The envelope of a part, kept as the exact text of one object; the space shows it is written back verbatim. */
     static final String ENVELOPE = "{\"part\": 1,\"options\":[\"keep\",\"drop\"]}";
 
+    // The drawn fixture values are assigned by reseed(), which this class and its three sibling test classes call
+    // from @BeforeEach, so they are drawn inside the seed of the running test and a replay reproduces them.
     /** The decision title, with punctuation, a quote and a backslash, so the round trip keeps its escapes. */
-    static final String TITLE = text(3);
-    static final String HEADER = text(5);
-    // static: an arbitrary evidence ref, only written and read back by the fixtures.
-    static final String EVIDENCE_REF = CoreGenerators.lowerCaseWords(3, 12).next() + "/"
-            + CoreGenerators.lowerCaseWords(3, 12).next() + ".xml";
-    // static: an arbitrary source entity id, only written and read back by the fixtures.
-    static final String SOURCE_ENTITY = id("TASK-%03d", Generators.integers(0, 999).next());
-    // static: an arbitrary plan task id, only written and read back by the fixtures.
-    static final String PLAN_TASK_ID = id("TASK-%04d", Generators.integers(0, 9999).next());
-    // static: an arbitrary asking role, only written and read back by the fixtures.
-    static final String ASKING_ROLE = CoreGenerators.lowerCaseWords(2, 32).next();
-    // static: an arbitrary phase, only written and read back by the fixtures.
-    static final String PHASE = Generators.integers(1, 6).next() + "-"
-            + CoreGenerators.lowerCaseWords(3, 12).next();
-    // static: an arbitrary adjudication id, only written and read back by the fixtures.
-    static final String ADJUDICATION_ID = id("D-%04d", Generators.integers(0, 9999).next());
-    // static: an arbitrary answer decision id, only written and read back by the fixtures.
-    static final String ANSWER_DECISION_ID = id("D-%05d", Generators.integers(0, 99_999).next());
-    // static: an arbitrary branch key, only written and read back by the fixtures.
-    static final String BRANCH_KEY = CoreGenerators.lowerCaseWords(2, 32).next();
-    // static: an arbitrary withdrawal reason, only written and read back by the fixtures.
-    static final String WITHDRAW_REASON = CoreGenerators.lowerCaseWords(3, 20).next();
-    // static: an arbitrary cancellation reason, only written and read back by the fixtures.
-    static final String CANCEL_REASON = CoreGenerators.lowerCaseWords(3, 20).next() + "_"
-            + CoreGenerators.lowerCaseWords(3, 20).next();
+    static String TITLE;
+    static String HEADER;
+    static Instant AT;
+    static String EVIDENCE_REF;
+    static String SOURCE_ENTITY;
+    static String PLAN_TASK_ID;
+    static String ASKING_ROLE;
+    static String PHASE;
+    static String ADJUDICATION_ID;
+    static String ANSWER_DECISION_ID;
+    static String BRANCH_KEY;
+    static String WITHDRAW_REASON;
+    static String CANCEL_REASON;
+    static String DECISION_JSON;
+    static String CHOSEN_JSON;
 
-    static final String DECISION_JSON = decisionJson(json(TITLE));
-
-    static final String CHOSEN_JSON = "{\"kind\":\"chosen\",\"branch_keys\":[" + json(BRANCH_KEY) + "],\"value\":null,"
-            + "\"own_words\":null,\"note\":null,\"interpretation\":null,\"after_chat\":false}";
+    /** Draws the fixture values of one test, inside the seed the generator controller set for it. */
+    static void reseed() {
+        AT = Instant.ofEpochSecond(Generators.longs(0, 4_000_000_000L).next());
+        TITLE = text(3);
+        HEADER = text(5);
+        EVIDENCE_REF = CoreGenerators.lowerCaseWords(3, 12).next() + "/"
+                + CoreGenerators.lowerCaseWords(3, 12).next() + ".xml";
+        SOURCE_ENTITY = id("TASK-%03d", Generators.integers(0, 999).next());
+        PLAN_TASK_ID = id("TASK-%04d", Generators.integers(0, 9999).next());
+        ASKING_ROLE = CoreGenerators.lowerCaseWords(2, 32).next();
+        PHASE = Generators.integers(1, 6).next() + "-" + CoreGenerators.lowerCaseWords(3, 12).next();
+        ADJUDICATION_ID = id("D-%04d", Generators.integers(0, 9999).next());
+        ANSWER_DECISION_ID = id("D-%05d", Generators.integers(0, 99_999).next());
+        BRANCH_KEY = CoreGenerators.lowerCaseWords(2, 32).next();
+        WITHDRAW_REASON = CoreGenerators.lowerCaseWords(3, 20).next();
+        CANCEL_REASON = CoreGenerators.lowerCaseWords(3, 20).next() + "_"
+                + CoreGenerators.lowerCaseWords(3, 20).next();
+        DECISION_JSON = decisionJson(json(TITLE));
+        CHOSEN_JSON = "{\"kind\":\"chosen\",\"branch_keys\":[" + json(BRANCH_KEY) + "],\"value\":null,"
+                + "\"own_words\":null,\"note\":null,\"interpretation\":null,\"after_chat\":false}";
+    }
 
     /** @return the number formatted into the identifier pattern with ASCII digits, whatever the host's locale */
     static String id(String pattern, int number) {
@@ -238,6 +251,8 @@ class QuestionRecordCodecTest {
     }
 
     static Stream<Arguments> everyEvent() {
+        // The provider runs before the consumer's @BeforeEach, so it draws the fixture values itself.
+        reseed();
         var interpreted = new Answer(AnswerKind.INTERPRETED, List.of(BRANCH_KEY), new AnswerValue.Numeric(
                         BigDecimal.valueOf(Generators.integers(0, 100_000).next(), 2)), text(4), text(2),
                 new Interpretation(InterpretationResult.OPTION_WITH_CONDITION, text(3),
