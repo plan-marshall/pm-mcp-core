@@ -557,6 +557,13 @@ failed, from the `[[pm-settings]]` block of `SettingsReport`: the effect and the
 the timeout is the runtime's measure — a stage without one fails with `timeout_not_measured`
 (link:../adr/runtime-worker/031-the-probe-task-text-is-a-compiled-list.adoc[ADR runtime-worker/031]).
 
+The `launch` row is the one stage the runtime holds, and `StandardStages.HELD_TASK` is the only holding mechanism: the
+task asks the worker to keep running until it is stopped, and the adapter ends it with the held-wait `SIGTERM`. A prompt
+cannot enforce a hold, and the same task also asks the answer to end with the report marker, so a headless model can end
+its answer at once; the held-wait cancel is then refused, the held-wait fact stays unmeasured and `launch` fails on the
+missing measure — a conservative failure, never a false pass. The live run on a real harness that would show whether a
+model holds is owed on an operator host and is not claimed here.
+
 The production probe adapter fills the exit code in the facts and answers the job's signal as the stage observation's
 own member, both from the settled record. The
 worker adapter `StageWorkerJobs` starts a composed worker through the supervisor, holds the `launch` row's worker and
