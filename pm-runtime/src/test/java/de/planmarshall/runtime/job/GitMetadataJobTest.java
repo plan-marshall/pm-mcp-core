@@ -460,6 +460,19 @@ class GitMetadataJobTest {
         return runner.awaitSettled(jobId, SETTLE_TIMEOUT).orElseThrow();
     }
 
+    @Test
+    @DisplayName("an option the worktree parser does not know names no target")
+    void unknownWorktreeOptionNamesNoTarget() throws Exception {
+        Files.writeString(fixture.root.resolve(".git/config"), "[core]\n\trepositoryformatversion = 0\n");
+        fixture.enrol();
+        var worktree = fixture.base.resolve("unknown-option");
+
+        var parts = SubprocessJobRunner.worktreeParts(fixture.root,
+                gitJob(List.of("worktree", "add", "--rea", "keep", worktree.toString())));
+
+        assertTrue(parts.isEmpty(), "an unknown option advances nothing");
+    }
+
     /** Overwrites the fixture's git tool with an enrolled script that succeeds. */
     private void writeGitTool() throws IOException {
         Files.writeString(fixture.tools.get(HostToolName.GIT), "#!/bin/sh\nexit 0\n");

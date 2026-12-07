@@ -22,6 +22,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
@@ -397,25 +398,29 @@ public final class GitMetadataDigest {
         pending.add(file);
         while (!pending.isEmpty() && budget.take()) {
             var current = pending.poll();
-            if (!visited.add(current.toAbsolutePath().normalize())) {
-                continue;
-            }
-            var scan = includePaths(current);
-            if (scan.unreadable()) {
-                continue;
-            }
-            for (var target : scan.paths()) {
-                if (!Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
-                    continue;
-                }
-                var bytes = read(target);
-                if (bytes != null) {
-                    remotes.addAll(configuredRemotes(entries(bytes)));
-                }
-                pending.add(target);
+            if (visited.add(current.toAbsolutePath().normalize())) {
+                collectRemotes(current, remotes, pending);
             }
         }
         return remotes;
+    }
+
+    /** Adds the remotes one included file declares and queues its own includes. */
+    private static void collectRemotes(Path file, SortedSet<String> remotes, Deque<Path> pending) {
+        var scan = includePaths(file);
+        if (scan.unreadable()) {
+            return;
+        }
+        for (var target : scan.paths()) {
+            if (!Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
+                continue;
+            }
+            var bytes = read(target);
+            if (bytes != null) {
+                remotes.addAll(configuredRemotes(entries(bytes)));
+            }
+            pending.add(target);
+        }
     }
 
     /** @return whether a {@code push -u} writes the entry: a branch header, a merge, or a remote naming a configured remote */

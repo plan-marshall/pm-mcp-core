@@ -29,6 +29,7 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 import java.util.Set;
 import java.util.SortedSet;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
@@ -738,6 +739,48 @@ class GitMetadataGuardTest {
 
         LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
                 WARN.GIT_METADATA_STORAGE_FAULT.resolveIdentifierString());
+    }
+
+    @Test
+    @DisplayName("Should not advance when the snapshot is not the stored baseline")
+    void shouldNotAdvanceWhenTheSnapshotIsNotTheBaseline() throws Exception {
+        var root = repository();
+        var store = store();
+        var guard = new GitMetadataGuard();
+        guard.record(root, store);
+        var configuration = GitMetadataDigest.configuration(root);
+        var wrongParts = new TreeMap<String, String>(configuration.parts());
+        wrongParts.put(".git/config", "0".repeat(64));
+        var snapshot = new GitMetadataDigest.Configuration(wrongParts, configuration.entries(),
+                configuration.advanceable());
+        var config = root.resolve(".git/config");
+        Files.writeString(config, Files.readString(config)
+                + "[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n");
+
+        guard.advance(root, store, GitMetadataGuard.Advance.BRANCH_CONFIG, new TreeSet<>(), snapshot);
+
+        assertInstanceOf(GitMetadataGuard.Changed.class, guard.verify(root, store),
+                "a snapshot that is not the baseline advances nothing");
+    }
+
+    @Test
+    @DisplayName("Should not drop a part a worker deleted from a surviving record")
+    void shouldNotDropAPartOfASurvivingRecord() throws Exception {
+        var root = repository();
+        var store = store();
+        var guard = new GitMetadataGuard();
+        var worktreeRecord = worktree(root);
+        var configuration = worktreeRecord.administration().resolve("config.worktree");
+        Files.writeString(configuration, "[core]\n\tworktreeConfig = true\n");
+        guard.record(root, store);
+        var part = root.relativize(configuration).toString();
+        Files.delete(configuration);
+
+        guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE, new TreeSet<>(Set.of(part)),
+                GitMetadataDigest.Configuration.NONE);
+
+        assertInstanceOf(GitMetadataGuard.Changed.class, guard.verify(root, store),
+                "a part of a surviving record stays a difference");
     }
 
     /** @return the part names of a worktree: its link file and its administration files, as the digest names them */

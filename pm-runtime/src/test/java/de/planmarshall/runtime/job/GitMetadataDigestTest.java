@@ -304,6 +304,22 @@ class GitMetadataDigestTest {
     }
 
     @Test
+    @DisplayName("Should name a branch remote advanceable when an included file declares the remote")
+    void shouldFindARemoteInAnIncludedFile() throws Exception {
+        var root = repository();
+        Files.writeString(root.resolve(".git/config"),
+                "[core]\n\trepositoryformatversion = 0\n[include]\n\tpath = \"remote.cfg\"\n"
+                        + "[branch \"main\"]\n\tremote = origin\n");
+        Files.writeString(root.resolve(".git/remote.cfg"),
+                "[remote \"origin\"]\n\turl = https://example.invalid/repo\n");
+
+        var advanceable = GitMetadataDigest.advanceableConfigurationEntries(root);
+
+        assertTrue(advanceable.contains(".git/config#branch.main.remote"),
+                "a remote an included file declares is configured");
+    }
+
+    @Test
     @DisplayName("Should read a key line before any section as a raw entry")
     void shouldReadAKeyBeforeAnySection() throws Exception {
         var root = repository();
