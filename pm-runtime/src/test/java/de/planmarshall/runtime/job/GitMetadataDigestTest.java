@@ -240,10 +240,14 @@ class GitMetadataDigestTest {
     @DisplayName("Should name only the push keys of a configured remote as advanceable")
     void shouldNameOnlyThePushKeysAsAdvanceable() throws Exception {
         var root = repository();
-        Files.writeString(root.resolve(".git/config"),
-                "[remote \"origin\"]\n\turl = https://example.invalid/repo\n"
-                        + "[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n"
-                        + "\tpushRemote = attacker\n");
+        Files.writeString(root.resolve(".git/config"), """
+                [remote "origin"]
+                \turl = https://example.invalid/repo
+                [branch "main"]
+                \tremote = origin
+                \tmerge = refs/heads/main
+                \tpushRemote = attacker
+                """);
 
         var advanceable = GitMetadataDigest.advanceableConfigurationEntries(root);
 
@@ -278,6 +282,39 @@ class GitMetadataDigestTest {
         assertAll("A part whose name ends in the retired suffix is compared",
                 () -> assertTrue(changed.contains(".git/hooks/pre-commit#stable"), "the hook is compared"),
                 () -> assertTrue(changed.contains(".git/extra#stable"), "the include target is compared"));
+    }
+
+    @Test
+    @DisplayName("Should read the configuration of every file it can and skip one that is no file")
+    void shouldReadEveryConfigurationFileItCan() throws Exception {
+        var root = repository();
+        Files.writeString(root.resolve(".git/config.worktree"), "[core]\n\tfsmonitor = x\n");
+        Files.delete(root.resolve(".git/config"));
+        Files.createDirectories(root.resolve(".git/config"));
+
+        var configuration = GitMetadataDigest.configuration(root);
+
+        assertAll("The configuration reads every file it can",
+                () -> assertFalse(configuration.parts().containsKey(".git/config"),
+                        "a directory is no configuration file"),
+                () -> assertTrue(configuration.parts().containsKey(".git/config.worktree"),
+                        "the worktree config is a part"),
+                () -> assertTrue(configuration.entries().containsKey(".git/config.worktree#core.fsmonitor"),
+                        "the worktree config's entries are read"));
+    }
+
+    @Test
+    @DisplayName("Should read a key line before any section as a raw entry")
+    void shouldReadAKeyBeforeAnySection() throws Exception {
+        var root = repository();
+        Files.writeString(root.resolve(".git/config"),
+                "orphan = value\n[core]\n\trepositoryformatversion = 0\n");
+
+        var configuration = GitMetadataDigest.configuration(root);
+
+        assertTrue(configuration.entries().keySet().stream()
+                        .anyMatch(name -> name.startsWith(".git/config##raw:")),
+                "a key line before any section is a raw entry");
     }
 
     @Test

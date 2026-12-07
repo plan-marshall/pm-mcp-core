@@ -571,6 +571,25 @@ class GitMetadataGuardTest {
     }
 
     @Test
+    @DisplayName("Should not derive a commondir that is absolute")
+    void shouldNotDeriveAnAbsoluteCommondir() throws Exception {
+        var root = repository();
+        var store = store();
+        var guard = new GitMetadataGuard();
+        guard.record(root, store);
+        var worktreeRecord = worktree(root);
+        var commondir = worktreeRecord.administration().resolve("commondir");
+        Files.writeString(commondir, root.resolve(".git").toAbsolutePath() + "\n");
+        var part = root.relativize(commondir).toString();
+
+        guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE, new TreeSet<>(Set.of(part)),
+                new TreeMap<>());
+
+        assertInstanceOf(GitMetadataGuard.Changed.class, guard.verify(root, store),
+                "an absolute commondir is not derived");
+    }
+
+    @Test
     @DisplayName("Should not advance a worktree config or a commondir a worker created in the window")
     void shouldNotAdvanceAWorkerCreatedWorktreePart() throws Exception {
         var root = repository();

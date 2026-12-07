@@ -371,13 +371,13 @@ public final class GitMetadataGuard {
 
     /** @return whether the {@code gitdir} record names a link file that names the record back */
     private static boolean namesLinkBack(Path gitdir, byte[] bytes) {
-        var record = gitdir.getParent();
+        var administration = gitdir.getParent();
         var target = pointer(new String(bytes, StandardCharsets.UTF_8), "");
         if (target == null) {
             return false;
         }
         try {
-            return namesBack(record.resolve(target), record);
+            return namesBack(administration.resolve(target), administration);
         } catch (InvalidPathException _) {
             return false;
         }

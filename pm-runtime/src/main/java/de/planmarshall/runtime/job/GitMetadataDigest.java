@@ -201,9 +201,9 @@ public final class GitMetadataDigest {
             failures.add(name(root, registry));
             return;
         }
-        for (var record : records) {
+        for (var administration : records) {
             for (var file : ADMINISTRATION_FILES) {
-                var candidate = record.resolve(file);
+                var candidate = administration.resolve(file);
                 if (Files.exists(candidate, LinkOption.NOFOLLOW_LINKS)) {
                     digestFile(root, candidate, parts, failures);
                     if (CONFIG_WORKTREE.equals(file)) {
@@ -295,14 +295,14 @@ public final class GitMetadataDigest {
         } catch (IOException _) {
             return names;
         }
-        for (var record : records) {
+        for (var administration : records) {
             for (var file : ADMINISTRATION_FILES) {
-                var candidate = record.resolve(file);
+                var candidate = administration.resolve(file);
                 if (Files.exists(candidate, LinkOption.NOFOLLOW_LINKS)) {
                     names.add(name(root, candidate));
                 }
             }
-            var link = linkTarget(record);
+            var link = linkTarget(administration);
             if (link != null) {
                 names.add(name(root, link));
             }
@@ -311,9 +311,9 @@ public final class GitMetadataDigest {
     }
 
     /** @return the link file a worktree record names, or {@code null} when it names none */
-    private static @Nullable Path linkTarget(Path record) {
+    private static @Nullable Path linkTarget(Path administration) {
         try {
-            var gitdir = record.resolve("gitdir");
+            var gitdir = administration.resolve("gitdir");
             if (!Files.isRegularFile(gitdir) || Files.size(gitdir) > MAX_INPUT_BYTES) {
                 return null;
             }
@@ -322,7 +322,7 @@ public final class GitMetadataDigest {
                 return null;
             }
             var path = Path.of(content);
-            return (path.isAbsolute() ? path : record.resolve(path)).toAbsolutePath().normalize();
+            return (path.isAbsolute() ? path : administration.resolve(path)).toAbsolutePath().normalize();
         } catch (IOException | InvalidPathException _) {
             return null;
         }
@@ -461,45 +461,49 @@ public final class GitMetadataDigest {
      * @return the entries of the bytes, in the order they appear
      */
     private static List<Entry> entries(byte[] bytes) {
-        var lines = logicalLines(new String(bytes, StandardCharsets.UTF_8).lines().toList());
         var entries = new ArrayList<Entry>();
         String section = null;
-        for (var line : lines) {
+        for (var line : logicalLines(new String(bytes, StandardCharsets.UTF_8).lines().toList())) {
             var stripped = line.strip();
             if (stripped.isEmpty() || stripped.startsWith("#") || stripped.startsWith(";")) {
                 continue;
             }
-            if (stripped.startsWith("[")) {
-                var header = HEADER.matcher(stripped);
-                if (!header.matches()) {
-                    entries.add(rawEntry(stripped));
-                    continue;
-                }
-                section = canonicalSection(header.group(1));
-                entries.add(new Entry(section, section, null, null,
-                        sha256(header.group(1).getBytes(StandardCharsets.UTF_8))));
-                var remainder = header.group(2).strip();
-                if (!remainder.isEmpty() && !remainder.startsWith("#") && !remainder.startsWith(";")) {
-                    entries.add(rawEntry(remainder));
-                }
-                continue;
-            }
-            if (section == null) {
-                entries.add(rawEntry(stripped));
-                continue;
-            }
-            var separator = stripped.indexOf('=');
-            var key = (separator < 0 ? stripped : stripped.substring(0, separator)).strip()
-                    .toLowerCase(Locale.ROOT);
-            if (key.isEmpty()) {
-                entries.add(rawEntry(stripped));
-                continue;
-            }
-            var value = separator < 0 ? "" : value(stripped.substring(separator + 1));
-            entries.add(new Entry(section + "." + key, section, key, value,
-                    sha256((key + '\0' + value).getBytes(StandardCharsets.UTF_8))));
+            section = stripped.startsWith("[")
+                    ? sectionHeader(stripped, entries)
+                    : keyLine(stripped, section, entries);
         }
         return entries;
+    }
+
+    /** @return the section the header leaves open, or {@code null} for a line the reader cannot place */
+    private static @Nullable String sectionHeader(String line, List<Entry> entries) {
+        var header = HEADER.matcher(line);
+        if (!header.matches()) {
+            entries.add(rawEntry(line));
+            return null;
+        }
+        var section = canonicalSection(header.group(1));
+        entries.add(new Entry(section, section, null, null,
+                sha256(header.group(1).getBytes(StandardCharsets.UTF_8))));
+        var remainder = header.group(2).strip();
+        if (!remainder.isEmpty() && !remainder.startsWith("#") && !remainder.startsWith(";")) {
+            entries.add(rawEntry(remainder));
+        }
+        return section;
+    }
+
+    /** @return the section the key line leaves open */
+    private static @Nullable String keyLine(String line, @Nullable String section, List<Entry> entries) {
+        var separator = line.indexOf('=');
+        var key = (separator < 0 ? line : line.substring(0, separator)).strip().toLowerCase(Locale.ROOT);
+        if (section == null || key.isEmpty()) {
+            entries.add(rawEntry(line));
+            return section;
+        }
+        var value = separator < 0 ? "" : value(line.substring(separator + 1));
+        entries.add(new Entry(section + "." + key, section, key, value,
+                sha256((key + '\0' + value).getBytes(StandardCharsets.UTF_8))));
+        return section;
     }
 
     /** @return an entry the advance never takes, for text the reader cannot place in a section */

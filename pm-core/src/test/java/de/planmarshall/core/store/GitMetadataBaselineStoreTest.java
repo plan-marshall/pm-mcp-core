@@ -56,8 +56,8 @@ class GitMetadataBaselineStoreTest {
         var store = new GitMetadataBaselineStore(base.resolve("git-metadata"));
         Files.createDirectories(store.lockFile().getParent());
 
-        try (var channel = FileChannel.open(store.lockFile(), StandardOpenOption.CREATE, StandardOpenOption.WRITE);
-             var lock = channel.lock()) {
+        try (var channel = FileChannel.open(store.lockFile(), StandardOpenOption.CREATE, StandardOpenOption.WRITE)) {
+            channel.lock();
             assertThrows(UncheckedIOException.class, () -> store.locked(() -> {
                 // the same JVM already holds the file lock, which the store reports as a fault
             }), "the overlapping lock is a storage fault");
