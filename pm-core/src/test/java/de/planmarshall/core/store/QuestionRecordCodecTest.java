@@ -251,6 +251,8 @@ class QuestionRecordCodecTest {
     }
 
     static Stream<Arguments> everyEvent() {
+        // The provider runs before the consumer's @BeforeEach, so it draws the fixture values itself.
+        reseed();
         var interpreted = new Answer(AnswerKind.INTERPRETED, List.of(BRANCH_KEY), new AnswerValue.Numeric(
                         BigDecimal.valueOf(Generators.integers(0, 100_000).next(), 2)), text(4), text(2),
                 new Interpretation(InterpretationResult.OPTION_WITH_CONDITION, text(3),
