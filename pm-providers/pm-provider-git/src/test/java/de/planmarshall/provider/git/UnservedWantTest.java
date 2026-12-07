@@ -12,8 +12,6 @@ package de.planmarshall.provider.git;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.Generators;
-import de.planmarshall.provider.git.testing.generators.GitGenerators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
@@ -21,6 +19,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+
+import de.planmarshall.provider.git.testing.generators.GitGenerators;
 
 /**
  * The classification of a transport failure of {@code git.fetch-commit} (PM-WORK-6, PM-EXEC-5): the closed set of
