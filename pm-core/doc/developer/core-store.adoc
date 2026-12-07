@@ -804,7 +804,6 @@ and `JobRecordSchemaParityTest`, which compares the codec with the schema of the
 the required members, the values of every enumeration, the confinement and `job_id` patterns, the format version and the
 range of `outcome_row`.
 
-[#_lesson_record_and_file_format]
 == The Git-Metadata Baseline Store
 
 `GitMetadataBaselineStore` keeps one document per project, `git-metadata/baseline.json` below the project's machine
@@ -841,6 +840,7 @@ full disk is never read as tampering.
 * Two runtimes on one store serialise through `baseline.lock`; within one runtime a bounded set of monitors, indexed by
   the canonical project path's hash, serialises the same project.
 
+[#_lesson_record_and_file_format]
 == Lesson Record and File Format
 _Requirements: link:{docs}/Requirements.adoc#PM-IMPL-2[PM-IMPL-2]_
 

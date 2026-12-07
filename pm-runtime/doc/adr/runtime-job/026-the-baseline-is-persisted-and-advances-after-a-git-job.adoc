@@ -45,9 +45,10 @@ of no other worktree), and a part that exists on both sides is kept as the basel
 configuration parts are taken only when every entry that changed since the job's own pre-job snapshot is a key a
 `push -u` writes. A part the operation does not derive — a hook, an include, an existing worktree's link file, a
 `config.worktree`, a `commondir` that leaves the git directory, a `pushRemote`, a `url`, an unconfigured remote or an
-entry the reader cannot place — is never advanced, so a worker's write in the window stays a difference
-(link:019-git-metadata-digest-and-baseline.adoc[ADR 019]'s hazard, kept). An `Unchanged` pre-check is the only trigger: a
-refused `git` job, a job of another kind and a job whose pre-check read `Changed` advance nothing.
+entry the reader cannot place — is never advanced, so a worker's write outside the keys a `push -u` writes and outside
+the parts the job derives stays a difference (link:019-git-metadata-digest-and-baseline.adoc[ADR 019]'s hazard, kept).
+An `Unchanged` pre-check is the only trigger: a refused `git` job, a job of another kind and a job whose pre-check read
+`Changed` advance nothing.
 
 == Alternatives Considered
 

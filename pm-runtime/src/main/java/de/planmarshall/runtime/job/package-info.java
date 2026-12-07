@@ -90,7 +90,8 @@
  * {@code Unchanged} and that ended {@code succeeded}: a {@code push} takes the configuration parts only when every entry
  * that changed since the job's own pre-job snapshot is a key a {@code push -u} writes, and a {@code worktree} operation
  * takes only the parts its own operation derives — the link file, the {@code gitdir} and a {@code commondir} that is
- * the git directory. A part a worker could have written is a difference. Two runtimes on one store serialise the
+ * the git directory. A part a worker could have written and the job's own operation does not derive is a difference.
+ * Two runtimes on one store serialise the
  * read-modify-write through the advisory lock of
  * {@link de.planmarshall.core.store.GitMetadataBaselineStore}, and within one runtime a bounded set of monitors,
  * indexed by the canonical project path's hash, serialises the same project. A storage fault is logged as
