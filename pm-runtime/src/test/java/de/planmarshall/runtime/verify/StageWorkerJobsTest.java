@@ -31,6 +31,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.config.ConsentKind;
 import de.planmarshall.core.profile.VerificationStages;
+import de.planmarshall.core.profile.stage.StageStatus;
 import de.planmarshall.core.service.JobRunner;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecord;
@@ -75,10 +76,13 @@ class StageWorkerJobsTest {
         var jobId = new JobId("b-0000000000000003");
         WorkerJobs jobs = EasyMock.createMock(WorkerJobs.class);
         EasyMock.expect(jobs.awaitSettled(jobId, StageWorkerJobs.POLL)).andReturn(Optional.empty()).anyTimes();
+        EasyMock.expect(jobs.awaitSettled(jobId, StageWorkerJobs.CANCEL_SETTLE))
+                .andReturn(Optional.empty()).anyTimes();
         EasyMock.expect(jobs.cancel(jobId, JobRunner.CancelCause.ENGINE_CANCEL)).andReturn(true).anyTimes();
         EasyMock.replay(jobs);
         var job = new StageWorkerJobs.WorkerJob(jobs, jobId, workerTask(), StageWorkerJobs.StreamFacts.unmeasured(),
-                StageWorkerJobs.Relays.unmeasured(), Duration.ZERO, Duration.ofMillis(1));
+                StageWorkerJobs.Relays.unmeasured(),
+                new StageWorkerJobs.JobLimits(Duration.ZERO, Duration.ofMillis(1), Duration.ofSeconds(60)));
 
         var outcome = job.await(StageCancellation.none());
 
@@ -92,11 +96,13 @@ class StageWorkerJobsTest {
     void anInterruptedWaitCancelsTheWorker() {
         var jobId = new JobId("b-0000000000000004");
         WorkerJobs jobs = EasyMock.createMock(WorkerJobs.class);
-        EasyMock.expect(jobs.awaitSettled(jobId, StageWorkerJobs.POLL)).andReturn(Optional.empty());
+        EasyMock.expect(jobs.awaitSettled(jobId, StageWorkerJobs.POLL)).andReturn(Optional.empty()).anyTimes();
+        EasyMock.expect(jobs.awaitSettled(jobId, StageWorkerJobs.CANCEL_SETTLE)).andReturn(Optional.empty()).anyTimes();
         EasyMock.expect(jobs.cancel(jobId, JobRunner.CancelCause.ENGINE_CANCEL)).andReturn(true);
         EasyMock.replay(jobs);
         var job = new StageWorkerJobs.WorkerJob(jobs, jobId, workerTask(), StageWorkerJobs.StreamFacts.unmeasured(),
-                StageWorkerJobs.Relays.unmeasured(), Duration.ZERO, Duration.ofSeconds(5));
+                StageWorkerJobs.Relays.unmeasured(),
+                new StageWorkerJobs.JobLimits(Duration.ZERO, Duration.ofSeconds(5), Duration.ofSeconds(60)));
         StageJobOutcome outcome;
         Thread.currentThread().interrupt();
         try {
@@ -118,7 +124,8 @@ class StageWorkerJobsTest {
         EasyMock.expect(jobs.logPath(jobId)).andReturn(workspace.resolve(words().next()));
         EasyMock.replay(jobs);
         var job = new StageWorkerJobs.WorkerJob(jobs, jobId, workerTask(), StageWorkerJobs.StreamFacts.unmeasured(),
-                StageWorkerJobs.Relays.unmeasured(), Duration.ZERO, Duration.ofSeconds(5));
+                StageWorkerJobs.Relays.unmeasured(),
+                new StageWorkerJobs.JobLimits(Duration.ZERO, Duration.ofSeconds(5), Duration.ofSeconds(60)));
 
         assertEquals("", job.output(), "A missing log is no output");
     }
@@ -145,7 +152,7 @@ class StageWorkerJobsTest {
                 .eventKinds(Set.of("text"))
                 .usageFigures(Map.of("input_tokens", "1"))
                 .pointerResolved(true)
-                .settingsTimeoutMillis(120L)
+                .settingsTimeoutsMillis(Map.of("compaction", 120L))
                 .build();
 
         var facts = StageWorkerJobs.measuredFacts(null, "SIGTERM", true, stream, false);
@@ -155,14 +162,16 @@ class StageWorkerJobsTest {
                 () -> assertNull(facts.exitCode(), "A signalled job has no exit code"),
                 () -> assertEquals(Boolean.TRUE, facts.sigtermExitedInHeldWait(), "The SIGTERM end is the measure"),
                 () -> assertEquals(0, exited.measuredExitCode(), "A clean exit keeps its exit code"),
-                () -> assertEquals(Boolean.FALSE, exited.sigtermExitedInHeldWait(),
-                        "A clean exit did not end on the SIGTERM"),
+                () -> assertEquals(Boolean.TRUE, exited.sigtermExitedInHeldWait(),
+                        "A clean exit within the grace ends the held wait"),
                 () -> assertEquals(Boolean.FALSE, facts.relayLeft(), "The relay observer's answer is kept"),
                 () -> assertEquals(Set.of("PM_TEST_SIGNAL"), facts.measuredEnvironmentNames(),
                         "The environment comparison is kept"),
                 () -> assertEquals(Set.of("text"), facts.measuredEventKinds(), "The stream's kinds are kept"),
                 () -> assertTrue(facts.usageMeasured(), "The stream's usage is kept"),
-                () -> assertTrue(facts.settingsTimeoutMeasured(), "The stream's timeout is kept"));
+                () -> assertTrue(facts.settingsTimeoutMeasured(), "The stream's timeout is kept"),
+                () -> assertEquals(120L, facts.settingsTimeoutMillis("compaction"),
+                        "The stream's per-key timeout is kept"));
     }
 
     @Test
@@ -175,7 +184,7 @@ class StageWorkerJobsTest {
                 () -> assertNull(facts.sigtermExitedInHeldWait(), "A job without a record measured no SIGTERM end"),
                 () -> assertNull(facts.relayLeft(), "No relay observer measured the relay"),
                 () -> assertNull(facts.environmentNames(), "No stream reader measured the environment"),
-                () -> assertNull(facts.settingsTimeoutMillis(), "No stream reader measured the timeout"));
+                () -> assertNull(facts.settingsTimeoutsMillis(), "No stream reader measured the timeout"));
     }
 
     @Test
@@ -189,14 +198,151 @@ class StageWorkerJobsTest {
         EasyMock.replay(jobs);
         // A negative hold wait means "send the SIGTERM on the first read that finds the job still running".
         var job = new StageWorkerJobs.WorkerJob(jobs, jobId, workerTask(), StageWorkerJobs.StreamFacts.unmeasured(),
-                StageWorkerJobs.Relays.unmeasured(), Duration.ofMillis(-1), Duration.ofSeconds(5));
+                StageWorkerJobs.Relays.unmeasured(),
+                new StageWorkerJobs.JobLimits(Duration.ofMillis(-1), Duration.ofSeconds(5), Duration.ofSeconds(60)));
 
         var outcome = job.await(StageCancellation.none());
 
         assertAll(
-                () -> assertEquals(StageJobOutcome.CANCELLED, outcome, "The held-wait end is the runtime's cancel"),
+                () -> assertEquals(StageJobOutcome.ENDED_AT_HELD_WAIT, outcome,
+                        "The held-wait end is the runtime's own end"),
                 () -> assertEquals(Boolean.TRUE, job.facts().sigtermExitedInHeldWait(),
                         "The runtime's SIGTERM ended the worker"),
+                () -> EasyMock.verify(jobs));
+    }
+
+    @Test
+    @DisplayName("a worker that handles the SIGTERM and exits cleanly counts as ended")
+    void aGracefulExitAfterTheSigtermCounts() {
+        var jobId = new JobId("b-0000000000000007");
+        WorkerJobs jobs = EasyMock.createMock(WorkerJobs.class);
+        EasyMock.expect(jobs.cancel(jobId, JobRunner.CancelCause.ENGINE_CANCEL)).andReturn(true);
+        EasyMock.expect(jobs.awaitSettled(jobId, StageWorkerJobs.POLL))
+                .andReturn(Optional.of(settledCancelledCleanly()));
+        EasyMock.expect(jobs.logPath(jobId)).andReturn(workspace.resolve(words().next())).anyTimes();
+        EasyMock.replay(jobs);
+        var job = new StageWorkerJobs.WorkerJob(jobs, jobId, workerTask(), StageWorkerJobs.StreamFacts.unmeasured(),
+                StageWorkerJobs.Relays.unmeasured(),
+                new StageWorkerJobs.JobLimits(Duration.ofMillis(-1), Duration.ofSeconds(5), Duration.ofSeconds(60)));
+
+        var outcome = job.await(StageCancellation.none());
+
+        assertAll(
+                () -> assertEquals(StageJobOutcome.ENDED_AT_HELD_WAIT, outcome,
+                        "A clean exit after the SIGTERM ends at the held wait"),
+                () -> assertEquals(Boolean.TRUE, job.facts().sigtermExitedInHeldWait(),
+                        "The graceful exit within the grace is the held-wait end"),
+                () -> EasyMock.verify(jobs));
+    }
+
+    @Test
+    @DisplayName("the launch evaluator passes on the adapter's held-wait end")
+    void launchEvaluatorPassesOnTheAdapterEnd() {
+        var jobId = new JobId("b-0000000000000008");
+        WorkerJobs jobs = EasyMock.createMock(WorkerJobs.class);
+        EasyMock.expect(jobs.cancel(jobId, JobRunner.CancelCause.ENGINE_CANCEL)).andReturn(true);
+        EasyMock.expect(jobs.awaitSettled(jobId, StageWorkerJobs.POLL)).andReturn(Optional.of(settled()));
+        EasyMock.expect(jobs.logPath(jobId)).andReturn(workspace.resolve(words().next())).anyTimes();
+        EasyMock.replay(jobs);
+        StageWorkerJobs.StreamFacts stream = EasyMock.createMock(StageWorkerJobs.StreamFacts.class);
+        EasyMock.expect(stream.read(EasyMock.anyObject(StageTask.class), EasyMock.anyObject(Path.class)))
+                .andReturn(StageFacts.builder().resultParsed(true).everyLineDeclaredFormat(true).build()).anyTimes();
+        EasyMock.replay(stream);
+        var job = new StageWorkerJobs.WorkerJob(jobs, jobId, workerTask(), stream,
+                ignored -> Optional.of(false),
+                new StageWorkerJobs.JobLimits(Duration.ofMillis(-1), Duration.ofSeconds(5), Duration.ofSeconds(60)));
+
+        var outcome = job.await(StageCancellation.none());
+        var observation = StageObservation.builder()
+                .stage(VerificationStages.LAUNCH)
+                .outcome(outcome)
+                .output(ProbeReport.MARKER + "\nexit=0\nsigterm=exited\nrelay=none\n")
+                .exitCode(job.exitCode())
+                .signal(job.signal())
+                .facts(job.facts())
+                .build();
+        var harness = StageHarness.builder()
+                .harnessId("claude")
+                .executable(workspace.resolve("claude"))
+                .versionArguments(List.of("--version"))
+                .headlessArguments(List.of("-p"))
+                .requiredVersion("2.1.0")
+                .declaredSignals(Set.of("PM_TEST_SIGNAL"))
+                .declaredEvents(Set.of("text"))
+                .usageFigures(Set.of("input_tokens"))
+                .build();
+        var evaluator = StandardStages.evaluators(StandardStages.plans(harness)).get(VerificationStages.LAUNCH);
+
+        var evaluation = evaluator.evaluate(observation);
+
+        assertAll(
+                () -> assertEquals(StageStatus.PASSED, evaluation.status(), "The launch row passes on the adapter's end"),
+                () -> assertEquals("output_parsed", evaluation.code(), "The code names the parsed result"),
+                () -> EasyMock.verify(jobs));
+    }
+
+    @Test
+    @DisplayName("a throwing stream reader fails its stage and never the run")
+    void aThrowingStreamReaderFailsTheStage() {
+        var jobId = new JobId("b-0000000000000009");
+        WorkerJobs jobs = EasyMock.createMock(WorkerJobs.class);
+        EasyMock.expect(jobs.cancel(jobId, JobRunner.CancelCause.ENGINE_CANCEL)).andReturn(true);
+        EasyMock.expect(jobs.awaitSettled(jobId, StageWorkerJobs.POLL)).andReturn(Optional.of(settled()));
+        EasyMock.expect(jobs.logPath(jobId)).andReturn(workspace.resolve(words().next())).anyTimes();
+        EasyMock.replay(jobs);
+        StageWorkerJobs.StreamFacts throwing = EasyMock.createMock(StageWorkerJobs.StreamFacts.class);
+        EasyMock.expect(throwing.read(EasyMock.anyObject(StageTask.class), EasyMock.anyObject(Path.class)))
+                .andThrow(new IllegalStateException("the seam cannot read the log")).anyTimes();
+        EasyMock.replay(throwing);
+        var job = new StageWorkerJobs.WorkerJob(jobs, jobId, workerTask(), throwing,
+                ignored -> Optional.of(false),
+                new StageWorkerJobs.JobLimits(Duration.ofMillis(-1), Duration.ofSeconds(5), Duration.ofSeconds(60)));
+
+        job.await(StageCancellation.none());
+        var facts = job.facts();
+
+        assertAll(
+                () -> assertFalse(facts.resultParsed(), "A throwing reader measures no result"),
+                () -> assertNull(facts.everyLineDeclaredFormat(),
+                        "A throwing reader measures no line format"),
+                () -> EasyMock.verify(jobs));
+    }
+
+    @Test
+    @DisplayName("the held wait ends before the job's budget")
+    void heldWaitEndsBeforeTheBudget() {
+        assertAll(
+                () -> assertEquals(Duration.ofSeconds(10).minus(StageWorkerJobs.HELD_WAIT_LEAD),
+                        StageWorkerJobs.heldWait(Duration.ofSeconds(60), Duration.ofSeconds(10)),
+                        "A hold past the budget ends the grace early"),
+                () -> assertEquals(Duration.ofSeconds(3),
+                        StageWorkerJobs.heldWait(Duration.ofSeconds(3), Duration.ofSeconds(10)),
+                        "A hold inside the budget is kept"),
+                () -> assertEquals(Duration.ZERO,
+                        StageWorkerJobs.heldWait(Duration.ZERO, Duration.ofSeconds(10)),
+                        "A zero hold sends no SIGTERM"),
+                () -> assertEquals(Duration.ofMillis(-1),
+                        StageWorkerJobs.heldWait(Duration.ofMillis(-1), Duration.ofSeconds(10)),
+                        "The first-read hook is kept"));
+    }
+
+    @Test
+    @DisplayName("a cancel waits for the settlement before the workspace can go")
+    void aCancelWaitsForTheSettlement() {
+        var jobId = new JobId("b-0000000000000010");
+        WorkerJobs jobs = EasyMock.createMock(WorkerJobs.class);
+        EasyMock.expect(jobs.cancel(jobId, JobRunner.CancelCause.ENGINE_CANCEL)).andReturn(true);
+        EasyMock.expect(jobs.awaitSettled(jobId, StageWorkerJobs.CANCEL_SETTLE)).andReturn(Optional.of(settled()));
+        EasyMock.replay(jobs);
+        var job = new StageWorkerJobs.WorkerJob(jobs, jobId, workerTask(), StageWorkerJobs.StreamFacts.unmeasured(),
+                StageWorkerJobs.Relays.unmeasured(),
+                new StageWorkerJobs.JobLimits(Duration.ZERO, Duration.ofSeconds(5), Duration.ofSeconds(60)));
+
+        var cancelled = job.cancel();
+
+        assertAll(
+                () -> assertTrue(cancelled, "The running job was cancelled"),
+                () -> assertEquals("SIGTERM", job.signal(), "The cancel's settlement is read before it returns"),
                 () -> EasyMock.verify(jobs));
     }
 
@@ -209,7 +355,8 @@ class StageWorkerJobsTest {
         EasyMock.expect(jobs.logPath(jobId)).andReturn(workspace.resolve(words().next())).anyTimes();
         EasyMock.replay(jobs);
         var job = new StageWorkerJobs.WorkerJob(jobs, jobId, workerTask(), StageWorkerJobs.StreamFacts.unmeasured(),
-                ignored -> Optional.empty(), Duration.ZERO, Duration.ofSeconds(5));
+                ignored -> Optional.empty(),
+                new StageWorkerJobs.JobLimits(Duration.ZERO, Duration.ofSeconds(5), Duration.ofSeconds(60)));
 
         job.await(StageCancellation.none());
 
@@ -226,7 +373,8 @@ class StageWorkerJobsTest {
         EasyMock.expect(jobs.logPath(jobId)).andReturn(workspace.resolve(words().next())).anyTimes();
         EasyMock.replay(jobs);
         var job = new StageWorkerJobs.WorkerJob(jobs, jobId, workerTask(), StageWorkerJobs.StreamFacts.unmeasured(),
-                StageWorkerJobs.Relays.unmeasured(), Duration.ofMillis(-1), Duration.ofSeconds(5));
+                StageWorkerJobs.Relays.unmeasured(),
+                new StageWorkerJobs.JobLimits(Duration.ofMillis(-1), Duration.ofSeconds(5), Duration.ofSeconds(60)));
 
         job.await(StageCancellation.none());
 
@@ -267,6 +415,26 @@ class StageWorkerJobsTest {
     private StageTask workerTask() {
         return new StageTask(VerificationStages.LAUNCH, ConsentKind.VERIFY_HARNESS_PROFILE, null,
                 List.of(words().next() + " worker"), workspace, null);
+    }
+
+    /** A settled record of a worker that handled the {@code SIGTERM} and exited cleanly: the cancel's fate. */
+    private static JobRecord settledCancelledCleanly() {
+        var createdAt = Instant.parse("2026-12-06T00:00:00Z");
+        return JobRecord.builder()
+                .jobId(new JobId("b-0000000000000007"))
+                .execution(JobRecord.Execution.PROCESS)
+                .scope(new JobRecord.Scope(JobRecord.Scope.Type.MACHINE, null))
+                .budgetKey("verify:launch")
+                .budgetSeconds(60)
+                .budgetDerivation(new JobRecord.BudgetDerivation(JobRecord.BudgetDerivation.Kind.FLOOR_DEFAULT, null))
+                .status(JobRecord.Status.ENDED)
+                .confinement(JobRecord.Confinement.UNAVAILABLE)
+                .createdAt(createdAt)
+                .clampedValues(List.of())
+                .fate(JobRecord.Fate.CANCELLED)
+                .outcomeRow(2)
+                .exitCode(0L)
+                .build();
     }
 
     /** A settled job record of a run the supervisor ended on its {@code SIGTERM}; the shape is the record's contract. */

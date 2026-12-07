@@ -71,8 +71,10 @@ class StandardStagesTest {
                 () -> assertNull(plans.get(1).task().probeKind(), "The launch stage runs a worker"),
                 () -> assertEquals(ConsentKind.VERIFY_HARNESS_PROFILE, plans.get(1).task().consent(),
                         "A worker run needs the verification consent"),
-                () -> assertEquals(StandardStages.BASE_TASK, plans.get(1).task().argv().getLast(),
-                        "The worker runs the compiled base task"),
+                () -> assertEquals(StandardStages.HELD_TASK, plans.get(1).task().argv().getLast(),
+                        "The launch worker runs the held task"),
+                () -> assertEquals(StandardStages.BASE_TASK, plans.get(2).task().argv().getLast(),
+                        "A non-launch worker runs the task that ends on its own"),
                 () -> assertTrue(StandardStages.BASE_TASK.contains(ProbeReport.MARKER),
                         "The base task asks for the report block"),
                 () -> assertEquals(StandardStages.tasks(plans).size(), StandardStages.evaluators(plans).size(),
@@ -80,19 +82,23 @@ class StandardStagesTest {
     }
 
     @Test
-    @DisplayName("the base task names the block marker and no value the runtime measures")
+    @DisplayName("the compiled tasks name the block marker and no value the runtime measures")
     void baseTaskNamesTheVocabulary() {
-        var task = StandardStages.BASE_TASK;
+        var base = StandardStages.BASE_TASK;
+        var held = StandardStages.HELD_TASK;
 
         assertAll(
-                () -> assertTrue(task.contains(ProbeReport.MARKER), "The task names the block marker"),
-                () -> assertFalse(task.contains("exit="), "The task asks for no exit code"),
-                () -> assertFalse(task.contains("sigterm="), "The task asks for no SIGTERM fact"),
-                () -> assertFalse(task.contains("relay="), "The task asks for no relay fact"),
-                () -> assertFalse(task.contains("pointer="), "The task asks for no pointer fact"),
-                () -> assertFalse(task.contains("event="), "The task asks for no activity kind"),
-                () -> assertFalse(task.contains("env="), "The task asks for no environment name"),
-                () -> assertFalse(task.contains("usage."), "The task asks for no usage figure"));
+                () -> assertTrue(base.contains(ProbeReport.MARKER), "The base task names the block marker"),
+                () -> assertTrue(held.contains(ProbeReport.MARKER), "The held task names the block marker"),
+                () -> assertFalse(base.contains("keep running"), "The base task ends after its answer"),
+                () -> assertTrue(held.contains("keep running"), "The held task waits for the stop"),
+                () -> assertFalse(base.contains("exit="), "The task asks for no exit code"),
+                () -> assertFalse(held.contains("sigterm="), "The task asks for no SIGTERM fact"),
+                () -> assertFalse(base.contains("relay="), "The task asks for no relay fact"),
+                () -> assertFalse(held.contains("pointer="), "The task asks for no pointer fact"),
+                () -> assertFalse(base.contains("event="), "The task asks for no activity kind"),
+                () -> assertFalse(held.contains("env="), "The task asks for no environment name"),
+                () -> assertFalse(base.contains("usage."), "The task asks for no usage figure"));
     }
 
     @Test
@@ -352,7 +358,8 @@ class StandardStagesTest {
     void refusesProfileOutsideTheVocabulary() {
         var unknownKind = Set.of("bogus");
         var text = Set.of("text");
-        var overLongRange = "a".repeat(65);
+        // A valid range of 65 characters, so the length bound is what refuses it and not the grammar.
+        var overLongRange = ">=1.0.0-" + "a".repeat(57);
 
         assertAll(
                 () -> assertThrows(ProfileRefusal.class,
