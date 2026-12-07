@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.time.Instant;
 import java.util.List;
@@ -45,20 +46,32 @@ import de.planmarshall.core.store.ChangeLedgerRecord.Outcome;
 class ChangeLedgerSchemaParityTest {
 
     private static final String RESOURCE = "de/planmarshall/core/store/change-ledger-record.schema.json";
-    private static final String DIGEST = "a".repeat(64);
-    private static final String COMMIT = "b".repeat(40);
+
+    /** Contract: a worktree hash is 64 lower-case hex digits; the value behind the shape is drawn. */
+    private static String digest() {
+        return "%064x".formatted(Generators.longs(0, Long.MAX_VALUE).next());
+    }
+
+    /** Contract: a commit id is 40 lower-case hex digits; the value behind the shape is drawn. */
+    private static String commit() {
+        return "%040x".formatted(Generators.longs(0, Long.MAX_VALUE).next());
+    }
+
+    private static Instant recordedAt() {
+        return Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
+    }
 
     private static byte[] written() {
-        return ChangeLedgerCodec.write(ChangeLedgerRecord.builder().kind(Kind.CHANGE).worktreeSha(DIGEST)
+        return ChangeLedgerCodec.write(ChangeLedgerRecord.builder().kind(Kind.CHANGE).worktreeSha(digest())
                 .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION).changedPaths(List.of("a.txt"))
-                .commitSha(COMMIT).changeOrigin(ChangeOrigin.PLAN_CHANGE)
-                .recordedAt(Instant.parse("2026-11-07T10:00:00Z")).build());
+                .commitSha(commit()).changeOrigin(ChangeOrigin.PLAN_CHANGE)
+                .recordedAt(recordedAt()).build());
     }
 
     private static byte[] writtenBuildRow() {
-        return ChangeLedgerCodec.write(ChangeLedgerRecord.builder().kind(Kind.BUILD).worktreeSha(DIGEST)
+        return ChangeLedgerCodec.write(ChangeLedgerRecord.builder().kind(Kind.BUILD).worktreeSha(digest())
                 .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION).gateKind("quality-gate")
-                .outcome(Outcome.SUCCEEDED).recordedAt(Instant.parse("2026-12-04T10:00:00Z")).build());
+                .outcome(Outcome.SUCCEEDED).recordedAt(recordedAt()).build());
     }
 
     @Test
@@ -74,10 +87,10 @@ class ChangeLedgerSchemaParityTest {
     @DisplayName("a commit row's members are exactly its file's members")
     void commitRowMembers() {
         var schema = SchemaParity.load(RESOURCE);
-        var written = ChangeLedgerCodec.write(ChangeLedgerRecord.builder().kind(Kind.COMMIT).worktreeSha(DIGEST)
-                .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION).commitSha(COMMIT)
+        var written = ChangeLedgerCodec.write(ChangeLedgerRecord.builder().kind(Kind.COMMIT).worktreeSha(digest())
+                .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION).commitSha(commit())
                 .changedPaths(List.of("a.txt")).changeOrigin(ChangeOrigin.PLAN_CHANGE)
-                .recordedAt(Instant.parse("2026-11-23T10:00:00Z")).build());
+                .recordedAt(recordedAt()).build());
 
         var diffs = new TreeSet<>(SchemaParity.memberDiffs(SchemaParity.members(written), schema));
 
@@ -124,9 +137,9 @@ class ChangeLedgerSchemaParityTest {
         assertAll(
                 () -> assertEquals(0, minimum, "the file's duration minimum stays 0"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> ChangeLedgerRecord.builder().kind(Kind.BUILD).worktreeSha(DIGEST)
+                        () -> ChangeLedgerRecord.builder().kind(Kind.BUILD).worktreeSha(digest())
                                 .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION).durationMs(-1L)
-                                .recordedAt(Instant.parse("2026-11-07T10:00:00Z")).build(),
+                                .recordedAt(recordedAt()).build(),
                         "the record should refuse a negative duration"));
     }
 

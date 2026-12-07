@@ -91,15 +91,33 @@ public final class UnitFrontmatterReader {
      * The most lines a frontmatter holds, its two {@code ---} delimiters included, read from the module's limits
      * resource when the class loads.
      */
-    public static final int MAX_FRONTMATTER_LINES = Math.toIntExact(
-            LimitProperties.read(UnitLimits.RESOURCE, UnitLimits.MAX_FRONTMATTER_LINES));
+    public static final int MAX_FRONTMATTER_LINES = frontmatterLines(UnitLimits.RESOURCE);
 
     /**
      * The most characters of the source a refusal echoes; a longer text is cut at this bound and marked with
      * {@code ...}, read from the module's limits resource when the class loads.
      */
-    public static final int MAX_ECHO_LENGTH = Math.toIntExact(
-            LimitProperties.read(UnitLimits.RESOURCE, UnitLimits.MAX_ECHO_LENGTH));
+    public static final int MAX_ECHO_LENGTH = echoLength(UnitLimits.RESOURCE);
+
+    /**
+     * Reads the frontmatter-line limit from a limits resource.
+     *
+     * @param resource the absolute classpath resource that holds the limit
+     * @return the limit, refused when it is above {@link Integer#MAX_VALUE}
+     */
+    static int frontmatterLines(String resource) {
+        return LimitProperties.readInt(resource, UnitLimits.MAX_FRONTMATTER_LINES);
+    }
+
+    /**
+     * Reads the echo-length limit from a limits resource.
+     *
+     * @param resource the absolute classpath resource that holds the limit
+     * @return the limit, refused when it is above {@link Integer#MAX_VALUE}
+     */
+    static int echoLength(String resource) {
+        return LimitProperties.readInt(resource, UnitLimits.MAX_ECHO_LENGTH);
+    }
 
     private static final String KEY_NAME = "name";
     private static final String KEY_DESCRIPTION = "description";
