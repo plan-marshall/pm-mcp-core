@@ -33,9 +33,9 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.workflow.finalize.FinalizeStepDescriptor.InputScope;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * The checks over a roster of finalize steps (PM-IMPL-5). The passing roster, written for the test, passes; each
@@ -88,13 +88,13 @@ class FinalizePipelineValidatorTest {
                         withStep(SONAR, step -> step.scope(InputScope.DECLARED))),
                 refusal("another scope with verdict inputs", PipelineRule.ANCHOR_AND_FACT_CONTRACT, PRE_PUSH,
                         withStep(PRE_PUSH, step -> step.scope(InputScope.PLAN_FOOTPRINT,
-                                Generators.letterStrings(3, 15).next()))),
+                                WorkflowGenerators.identifiers(3, 15).next()))),
                 refusal("an input scope on a step that is not head-dependent", PipelineRule.ANCHOR_AND_FACT_CONTRACT,
                         PUSH, withStep(PUSH, step -> step.scope(InputScope.REMOTE_STATE))));
     }
 
     private static String generatedStepName() {
-        return "default:test-" + Generators.letterStrings(3, 12).next();
+        return "default:test-" + WorkflowGenerators.identifiers(3, 12).next();
     }
 
     private static Arguments refusal(String name, PipelineRule rule, String stepName,
@@ -136,7 +136,7 @@ class FinalizePipelineValidatorTest {
         @Test
         @DisplayName("passes a step that reads and destroys the same artifact")
         void readsAndDestroysItself() {
-            var artifact = "artifact-" + Generators.letterStrings(3, 12).next();
+            var artifact = "artifact-" + WorkflowGenerators.identifiers(3, 12).next();
             var roster = withAdded(step(generatedStepName(), 50).reads(artifact).destroys(artifact).build());
 
             assertEquals(List.of(), FinalizePipelineValidator.validate(roster),

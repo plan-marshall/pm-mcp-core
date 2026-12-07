@@ -24,7 +24,6 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeSet;
@@ -41,6 +40,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.ast.CallValue;
 import de.planmarshall.workflow.ast.DecisionDeclaration;
 import de.planmarshall.workflow.ast.UnitOrigin;
@@ -48,6 +48,7 @@ import de.planmarshall.workflow.dsl.ParseResult;
 import de.planmarshall.workflow.dsl.RefusalRule;
 import de.planmarshall.workflow.dsl.WorkflowParser;
 import de.planmarshall.workflow.plan.PlanFacts;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 import de.planmarshall.workflow.verify.InvariantFixtures.Mutation;
 
 /**
@@ -227,7 +228,7 @@ class DeclarationBoundsTest {
         @Test
         @DisplayName("a kind outside the shared set is refused by the parser and by the decision-kind bound")
         void otherKindRefusedByBoth() {
-            var kind = "not_" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+            var kind = "not_" + CoreGenerators.lowerCaseWords(3, 10).next();
 
             var result = parseDecide(kind);
 
@@ -335,7 +336,7 @@ class DeclarationBoundsTest {
     }
 
     private static String invalidValue() {
-        return "not_" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+        return "not_" + CoreGenerators.lowerCaseWords(3, 10).next();
     }
 
     /**
@@ -561,9 +562,9 @@ class DeclarationBoundsTest {
         var location = InvariantFixtures.parse(REPLAN_FILE, InvariantFixtures.read(REPLAN_FILE), UnitOrigin.DEFAULT)
                 .location();
         var kind = new DeclarationBounds.DecisionKind();
-        var scope = new CallValue.EnumValue(Generators.letterStrings(1, 8).next());
-        var findingName = Generators.letterStrings(1, 8).next();
-        var findingMessage = Generators.letterStrings(1, 8).next();
+        var scope = new CallValue.EnumValue(WorkflowGenerators.identifiers(1, 8).next());
+        var findingName = WorkflowGenerators.identifiers(1, 8).next();
+        var findingMessage = WorkflowGenerators.identifiers(1, 8).next();
 
         assertAll(
                 () -> assertThrows(NullPointerException.class,

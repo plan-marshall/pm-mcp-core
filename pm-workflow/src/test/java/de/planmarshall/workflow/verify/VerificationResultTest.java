@@ -28,7 +28,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.workflow.ast.SourceLocation;
 import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
@@ -97,8 +96,8 @@ class VerificationResultTest {
     @Test
     @DisplayName("Should keep an immutable copy of the violations and pass only without one")
     void shouldCopyViolations() {
-        var stateId = Generators.letterStrings(1, 8).next();
-        var message = Generators.letterStrings(1, 8).next();
+        var stateId = WorkflowGenerators.identifiers(1, 8).next();
+        var message = WorkflowGenerators.identifiers(1, 8).next();
         var violation = new Violation(VerificationRule.REACHABILITY, stateId, location, message);
         var source = new ArrayList<>(List.of(violation));
 
@@ -141,8 +140,8 @@ class VerificationResultTest {
     @DisplayName("Should refuse a violation with a missing component")
     void shouldRefuseIncompleteViolation() {
         var rule = VerificationRule.EXIT_PATH;
-        var stateId = Generators.letterStrings(1, 8).next();
-        var message = Generators.letterStrings(1, 8).next();
+        var stateId = WorkflowGenerators.identifiers(1, 8).next();
+        var message = WorkflowGenerators.identifiers(1, 8).next();
         assertAll(
                 () -> assertThrows(NullPointerException.class, () -> new Violation(null, stateId, location, message),
                         "a violation with no rule is refused"),

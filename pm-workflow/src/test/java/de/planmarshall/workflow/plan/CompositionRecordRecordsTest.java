@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * Proves that the builder of {@link CompositionRecord} builds the value of its canonical constructor.
@@ -33,7 +34,7 @@ class CompositionRecordRecordsTest {
     @DisplayName("the builder builds the composition record the constructor builds")
     void compositionRecordBuilderEqualsConstructor() {
         var inputDigests = new TreeMap<String, String>();
-        inputDigests.put(Generators.letterStrings(1, 20).next(), Generators.letterStrings(1, 64).next());
+        inputDigests.put(WorkflowGenerators.identifiers(1, 20).next(), WorkflowGenerators.identifiers(1, 64).next());
         var recordedAt = Instant.ofEpochMilli(Generators.longs(0, 2_000_000_000L).next());
 
         var constructed = new CompositionRecord(CompositionEvent.START, CompositionRecord.Result.COMPOSED, 1,

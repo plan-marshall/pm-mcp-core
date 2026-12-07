@@ -17,7 +17,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.function.Consumer;
 
 
@@ -34,6 +33,7 @@ import de.planmarshall.core.queue.QueueTaskRecord.Outcome;
 import de.planmarshall.core.queue.QueueTaskRecord.SignalAction;
 import de.planmarshall.core.queue.QueueTaskRecord.Status;
 import de.planmarshall.core.role.RoleSkill;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The checks of a call the specification orders before the lease's own link: a job that ended, the skills a submit
@@ -45,10 +45,12 @@ import de.planmarshall.core.role.RoleSkill;
 @DisplayName("Task protocol refusals")
 class TaskProtocolRefusalTest {
 
+    // static: only written into a delivered RoleSkill and never compared with another URI
     private static final String FIRST_SKILL = "skill://pm/documents/"
-            + Generators.letterStrings(4, 10).next().toLowerCase(Locale.ROOT) + "/first/SKILL.md";
+            + CoreGenerators.lowerCaseWords(4, 10).next() + "/first/SKILL.md";
+    // static: the fixed "/second/" segment keeps it distinct, and only its own URI is compared
     private static final String SECOND_SKILL = "skill://pm/documents/"
-            + Generators.letterStrings(4, 10).next().toLowerCase(Locale.ROOT) + "/second/SKILL.md";
+            + CoreGenerators.lowerCaseWords(4, 10).next() + "/second/SKILL.md";
 
     private record Harness(QueueStore queue, TaskProtocol protocol) {
     }

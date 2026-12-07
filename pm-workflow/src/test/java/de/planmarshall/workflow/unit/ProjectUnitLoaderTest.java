@@ -39,7 +39,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.cuioss.test.juli.LogAsserts;
 import de.cuioss.test.juli.TestLogLevel;
@@ -54,6 +53,7 @@ import de.planmarshall.workflow.dsl.WorkflowParser;
 import de.planmarshall.workflow.finalize.PipelineRule;
 import de.planmarshall.workflow.log.WorkflowLogMessages.INFO;
 import de.planmarshall.workflow.log.WorkflowLogMessages.WARN;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 import de.planmarshall.workflow.verify.InvariantFixtures;
 import de.planmarshall.workflow.verify.InvariantId;
 
@@ -78,7 +78,7 @@ class ProjectUnitLoaderTest {
     @BeforeEach
     void project() throws IOException {
         project = Files.createDirectories(temp.toRealPath().resolve("project"));
-        projectId = Generators.letterStrings(4, 12).next();
+        projectId = WorkflowGenerators.identifiers(4, 12).next();
     }
 
     private UnitLoadResult load(UnitFixtures.Mutation... mutations) {

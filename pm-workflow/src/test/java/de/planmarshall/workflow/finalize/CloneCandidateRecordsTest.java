@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * Proves that the builder of {@link CloneCandidate} builds the value of its canonical constructor.
@@ -29,9 +30,9 @@ class CloneCandidateRecordsTest {
     @Test
     @DisplayName("the builder builds the clone candidate the constructor builds")
     void cloneCandidateBuilderEqualsConstructor() {
-        var addedPath = Generators.letterStrings(1, 20).next();
+        var addedPath = WorkflowGenerators.identifiers(1, 20).next();
         var addedRange = new LineRange(1, Generators.integers(2, 100).next());
-        var existingPath = Generators.letterStrings(1, 20).next();
+        var existingPath = WorkflowGenerators.identifiers(1, 20).next();
         var existingRange = new LineRange(1, Generators.integers(2, 100).next());
         var tokens = Generators.integers(CloneCandidate.MIN_TOKENS, 1_000).next();
         var constructed = new CloneCandidate(addedPath, addedRange, existingPath, existingRange, tokens);
@@ -51,7 +52,7 @@ class CloneCandidateRecordsTest {
     void cloneCandidateBuilderRefusesMissingAddedPath() {
         var builder = CloneCandidate.builder()
                 .addedRange(new LineRange(1, 10))
-                .existingPath(Generators.letterStrings(1, 20).next())
+                .existingPath(WorkflowGenerators.identifiers(1, 20).next())
                 .existingRange(new LineRange(2, 20))
                 .tokens(Generators.integers(CloneCandidate.MIN_TOKENS, 1_000).next());
         var exception = assertThrows(NullPointerException.class, builder::build,

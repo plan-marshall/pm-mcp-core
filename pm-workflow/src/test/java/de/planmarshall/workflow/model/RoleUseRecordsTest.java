@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.role.RoleClass;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * Proves that the builder of {@link RoleUse} builds the value of the canonical constructor.
@@ -32,7 +33,7 @@ class RoleUseRecordsTest {
     @Test
     @DisplayName("RoleUse builder builds the canonical constructor's value")
     void roleUseBuilderEqualsConstructor() {
-        var stateId = Generators.letterStrings(1, 8).next();
+        var stateId = WorkflowGenerators.identifiers(1, 8).next();
         var role = "role-" + Generators.strings("abcdefghijklmnopqrstuvwxyz0123456789", 2, 8).next();
         var acceptedClasses = Set.of(Generators.enumValues(RoleClass.class).next());
         var consultation = Generators.booleans().next();

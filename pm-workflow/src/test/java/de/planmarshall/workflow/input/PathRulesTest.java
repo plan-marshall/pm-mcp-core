@@ -26,8 +26,8 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * The syntactic path rules of Decision 3 (PM-WF-16): a path is relative, uses {@code /} only, has no empty segment, no
@@ -141,10 +141,10 @@ class PathRulesTest {
 
     static Stream<String> generatedPaths() {
         return Stream.of(
-                Generators.letterStrings(1, 8).next(),
-                Generators.letterStrings(1, 8).next() + "/" + Generators.letterStrings(1, 8).next(),
-                Generators.letterStrings(1, 8).next() + "/" + Generators.letterStrings(1, 8).next() + "/"
-                        + Generators.letterStrings(1, 8).next());
+                WorkflowGenerators.identifiers(1, 8).next(),
+                WorkflowGenerators.identifiers(1, 8).next() + "/" + WorkflowGenerators.identifiers(1, 8).next(),
+                WorkflowGenerators.identifiers(1, 8).next() + "/" + WorkflowGenerators.identifiers(1, 8).next() + "/"
+                        + WorkflowGenerators.identifiers(1, 8).next());
     }
 
     static Stream<Arguments> refusals() {

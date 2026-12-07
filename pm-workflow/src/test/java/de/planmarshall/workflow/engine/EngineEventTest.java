@@ -41,6 +41,7 @@ import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.workflow.engine.EngineFixtures.EnqueueOutcome;
 import de.planmarshall.workflow.engine.EngineFixtures.JobOutcome;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * Wait events (PM-WF-2, PM-ARCH-4): every kind of resting state (a job, a task state, a question state, a composite job
@@ -253,7 +254,7 @@ class EngineEventTest {
             fixtures.answerQuestion(new QuestionRead.Open());
             var open = assertThrows(IllegalArgumentException.class, () -> engine.advance(atQuestion, event),
                     "an open question is refused");
-            var declined = "not-" + Generators.letterStrings(1, 8).next();
+            var declined = "not-" + WorkflowGenerators.identifiers(1, 8).next();
             fixtures.answerQuestion(new QuestionRead.Resolved(declined));
             var other = assertThrows(IllegalArgumentException.class, () -> engine.advance(atQuestion, event),
                     "another resolution is refused");
@@ -267,7 +268,7 @@ class EngineEventTest {
         @DisplayName("Should raise precondition_unmet when the question record cannot be read, never take it for open")
         void shouldRaiseOnUnreadableRecord() {
             var atQuestion = atQuestion();
-            var reason = Generators.letterStrings(1, 20).next();
+            var reason = WorkflowGenerators.identifiers(1, 20).next();
             fixtures.answerQuestion(new QuestionRead.Unreadable(reason));
 
             var raised = engine.advance(atQuestion, new EngineEvent.QuestionResolved("Q-001", "answered"));

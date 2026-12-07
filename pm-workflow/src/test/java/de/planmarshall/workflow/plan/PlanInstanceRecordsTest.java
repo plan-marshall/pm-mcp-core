@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * Proves that the builder of {@link PlanInstance} builds the value of its canonical constructor.
@@ -34,13 +35,13 @@ class PlanInstanceRecordsTest {
     void planInstanceBuilderEqualsConstructor() {
         var unit = PlanFixtures.template();
         var version = unit.version();
-        var inputs = new CompositionInputs(Generators.letterStrings(1, 40).next(), List.of(), List.of(),
-                Generators.letterStrings(1, 20).next(), Generators.letterStrings(1, 64).next(),
-                Generators.letterStrings(1, 64).next(), null, null);
-        var header = new PlanInstanceHeader(Generators.letterStrings(1, 20).next(), version, CompositionEvent.START,
+        var inputs = new CompositionInputs(WorkflowGenerators.identifiers(1, 40).next(), List.of(), List.of(),
+                WorkflowGenerators.identifiers(1, 20).next(), WorkflowGenerators.identifiers(1, 64).next(),
+                WorkflowGenerators.identifiers(1, 64).next(), null, null);
+        var header = new PlanInstanceHeader(WorkflowGenerators.identifiers(1, 20).next(), version, CompositionEvent.START,
                 Instant.ofEpochMilli(Generators.longs(0, 2_000_000_000L).next()), inputs, null, null,
                 new PlanInstanceHeader.Steps(List.of(), List.of()), List.of(), List.of(), List.of());
-        var text = Generators.letterStrings(1, 40).next();
+        var text = WorkflowGenerators.identifiers(1, 40).next();
         var units = List.of(ComposedUnit.of(unit.id(), unit));
 
         var constructed = new PlanInstance(version, header, unit, text, units, null);
@@ -63,7 +64,7 @@ class PlanInstanceRecordsTest {
         var builder = PlanInstance.builder()
                 .version(unit.version())
                 .unit(unit)
-                .text(Generators.letterStrings(1, 20).next())
+                .text(WorkflowGenerators.identifiers(1, 20).next())
                 .units(List.of());
         var exception = assertThrows(NullPointerException.class, builder::build,
                 "the builder names the missing header");

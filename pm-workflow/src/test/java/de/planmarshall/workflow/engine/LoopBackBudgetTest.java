@@ -20,7 +20,6 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.util.Locale;
 import java.util.Map;
 
 
@@ -28,10 +27,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.WorkflowStatus;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.engine.LoopBackBudget.Charge;
 
 /**
@@ -172,7 +171,7 @@ class LoopBackBudgetTest {
         @DisplayName("Should refuse another scope than a plan, an unknown class and a negative budget")
         void shouldRefuseInvalidCharges() {
             var epic = plan.toBuilder().scopeType(JournalScopeType.EPIC)
-                    .scopeId("scope-" + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT))
+                    .scopeId("scope-" + CoreGenerators.lowerCaseWords(3, 12).next())
                     .phase("epic").build();
 
             assertAll(

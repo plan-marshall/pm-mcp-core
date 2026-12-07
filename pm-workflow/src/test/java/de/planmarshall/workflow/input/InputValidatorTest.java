@@ -27,9 +27,9 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.workflow.ast.InputType;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * {@link InputValidator} over the five call-time input types (PM-WF-16): the length in code points of {@code text} and
@@ -92,7 +92,7 @@ class InputValidatorTest {
         @Test
         @DisplayName("a text of exactly the upper bound is accepted")
         void upperBoundAccepted() {
-            var value = Generators.letterStrings(10, 10).next();
+            var value = WorkflowGenerators.identifiers(10, 10).next();
 
             assertTrue(InputValidator.validateText(new InputType.Text(10, 10), value).isEmpty(),
                     "the upper bound itself is accepted");
@@ -119,7 +119,7 @@ class InputValidatorTest {
         @Test
         @DisplayName("a text above the upper bound is refused as too long")
         void tooLong() {
-            var value = Generators.letterStrings(11, 11).next();
+            var value = WorkflowGenerators.identifiers(11, 11).next();
             var refusal = refusal(InputValidator.validateText(new InputType.Text(5, 10), value));
 
             assertEquals("input.too-long", refusal.ruleId(), "a long text is refused as too long");
@@ -372,7 +372,7 @@ class InputValidatorTest {
         return Stream.of(
                 Arguments.of(0, 5, ""),
                 Arguments.of(1, 5, "abcde"),
-                Arguments.of(1, 5, Generators.letterStrings(1, 5).next()),
+                Arguments.of(1, 5, WorkflowGenerators.identifiers(1, 5).next()),
                 Arguments.of(3, 3, "abc"),
                 Arguments.of(0, 0, ""));
     }

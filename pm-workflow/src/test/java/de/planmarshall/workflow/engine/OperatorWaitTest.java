@@ -18,7 +18,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 
 
@@ -31,6 +30,7 @@ import de.planmarshall.core.spi.AwaitedEvent;
 import de.planmarshall.core.spi.Primitive;
 import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.WorkflowStatus;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.verify.WorkflowCatalog;
 
 /**
@@ -42,9 +42,11 @@ import de.planmarshall.workflow.verify.WorkflowCatalog;
 @DisplayName("Operator wait")
 class OperatorWaitTest {
 
+    // static: only handed to the engine as the plan scope and never compared with another id
     private static final String WAITING_PLAN =
-            "scope-" + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+            "scope-" + CoreGenerators.lowerCaseWords(3, 12).next();
 
+    // static: only written into the operator act and compared with the same value the double sees
     private static final String NOTE = Generators.letterStrings(1, 40).next();
 
     private static final String STATES = """

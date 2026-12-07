@@ -110,6 +110,7 @@ class EngineResumeTest {
             """;
 
     /** The events that move the scope from one resting state to the next, in order. */
+    // static: the same event feeds the uninterrupted and the resumed run, so equality is draw-independent
     private static final List<EngineEvent> EVENTS = List.of(
             new EngineEvent.JobSettled("b-0000000000000001", "succeeded"),
             new EngineEvent.TasksSettled(Map.of("change", "submitted"), Map.of(), "approved"),

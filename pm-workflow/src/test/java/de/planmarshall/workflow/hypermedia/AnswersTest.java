@@ -24,6 +24,8 @@ import org.junit.jupiter.api.Test;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.testing.generators.CoreGenerators;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * {@code facts.answers} (Hypermedia Format § Answers to Earlier Questions): the items a continued task or the task of a
@@ -47,12 +49,12 @@ class AnswersTest {
     }
 
     private static String branchKey() {
-        return "option_" + Generators.letterStrings(1, 8).next().toLowerCase(Locale.ROOT);
+        return "option_" + CoreGenerators.lowerCaseWords(1, 8).next();
     }
 
     private static AnswerFact fact(String questionId, String planTaskId) {
-        return new AnswerFact(questionId, planTaskId, Generators.letterStrings(1, 40).next(),
-                branchKey(), Generators.letterStrings(1, 20).next(), Generators.letterStrings(1, 40).next(),
+        return new AnswerFact(questionId, planTaskId, WorkflowGenerators.identifiers(1, 40).next(),
+                branchKey(), WorkflowGenerators.identifiers(1, 20).next(), WorkflowGenerators.identifiers(1, 40).next(),
                 AnswerFact.Kind.CHOSEN);
     }
 
@@ -61,10 +63,10 @@ class AnswersTest {
     void columns() {
         var askedQuestionId = questionId();
         var askedTaskId = taskId();
-        var questionText = Generators.letterStrings(1, 40).next();
+        var questionText = WorkflowGenerators.identifiers(1, 40).next();
         var key = branchKey();
-        var label = Generators.letterStrings(1, 20).next();
-        var text = Generators.letterStrings(1, 40).next();
+        var label = WorkflowGenerators.identifiers(1, 20).next();
+        var text = WorkflowGenerators.identifiers(1, 40).next();
         var row = new AnswerFact(askedQuestionId, askedTaskId, questionText, key, label, text,
                 AnswerFact.Kind.CHOSEN).cells();
 
@@ -78,8 +80,8 @@ class AnswersTest {
     @Test
     @DisplayName("a question of another class than task carries no plan task, and no words render empty")
     void optionalColumns() {
-        var row = new AnswerFact(questionId(), null, Generators.letterStrings(1, 40).next(), branchKey(),
-                Generators.letterStrings(1, 20).next(), null, AnswerFact.Kind.INTERPRETED).cells();
+        var row = new AnswerFact(questionId(), null, WorkflowGenerators.identifiers(1, 40).next(), branchKey(),
+                WorkflowGenerators.identifiers(1, 20).next(), null, AnswerFact.Kind.INTERPRETED).cells();
 
         assertAll(
                 () -> assertEquals("", row.get(1), "A missing plan task renders empty"),
@@ -165,19 +167,19 @@ class AnswersTest {
         var several = firstKey + "+" + secondKey;
         assertAll(
                 () -> assertEquals(several,
-                        new AnswerFact(questionId(), null, Generators.letterStrings(1, 40).next(), several,
-                                Generators.letterStrings(1, 20).next(), null,
+                        new AnswerFact(questionId(), null, WorkflowGenerators.identifiers(1, 40).next(), several,
+                                WorkflowGenerators.identifiers(1, 20).next(), null,
                                 AnswerFact.Kind.CHOSEN).branchKey(),
                         "A several answer keeps its branch keys"),
                 // "value" and "own" are the two reserved branch keys of the specification
                 () -> assertEquals("value",
-                        new AnswerFact(questionId(), null, Generators.letterStrings(1, 40).next(), "value",
-                                Generators.letterStrings(1, 20).next(), null,
+                        new AnswerFact(questionId(), null, WorkflowGenerators.identifiers(1, 40).next(), "value",
+                                WorkflowGenerators.identifiers(1, 20).next(), null,
                                 AnswerFact.Kind.CHOSEN).branchKey(),
                         "The reserved value key is kept"),
                 () -> assertEquals("own",
-                        new AnswerFact(questionId(), null, Generators.letterStrings(1, 40).next(), "own",
-                                Generators.letterStrings(1, 20).next(), Generators.letterStrings(1, 40).next(),
+                        new AnswerFact(questionId(), null, WorkflowGenerators.identifiers(1, 40).next(), "own",
+                                WorkflowGenerators.identifiers(1, 20).next(), WorkflowGenerators.identifiers(1, 40).next(),
                                 AnswerFact.Kind.OWN_OPTION).branchKey(),
                         "The reserved own key is kept"));
     }

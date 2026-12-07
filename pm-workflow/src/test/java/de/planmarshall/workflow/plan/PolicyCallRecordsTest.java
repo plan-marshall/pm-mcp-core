@@ -18,9 +18,9 @@ import java.util.TreeMap;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.workflow.ast.CallValue;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * Proves that the builder of {@link PolicyCall} builds the value of its canonical constructor.
@@ -38,8 +38,8 @@ class PolicyCallRecordsTest {
     @Test
     @DisplayName("the builder builds the plan unit's policy call the constructor builds")
     void builderEqualsConstructor() {
-        var callSite = Generators.letterStrings(1, 20).next();
-        var unit = Generators.letterStrings(1, 20).next();
+        var callSite = WorkflowGenerators.identifiers(1, 20).next();
+        var unit = WorkflowGenerators.identifiers(1, 20).next();
         var args = args();
 
         var constructed = new PolicyCall(callSite, unit, args, null);
@@ -52,8 +52,8 @@ class PolicyCallRecordsTest {
     @DisplayName("the builder carries the composed unit of a nested policy call")
     void builderCarriesTheUnit() {
         var call = PolicyCall.builder()
-                .callSite(Generators.letterStrings(1, 20).next())
-                .unit(Generators.letterStrings(1, 20).next())
+                .callSite(WorkflowGenerators.identifiers(1, 20).next())
+                .unit(WorkflowGenerators.identifiers(1, 20).next())
                 .args(args())
                 .inUnit("phase-5-execute")
                 .build();

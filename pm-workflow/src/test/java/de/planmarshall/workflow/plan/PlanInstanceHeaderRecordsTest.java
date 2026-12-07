@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Test;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * Proves that the builder of {@link PlanInstanceHeader} builds the value of its canonical constructor.
@@ -33,25 +34,25 @@ class PlanInstanceHeaderRecordsTest {
     @Test
     @DisplayName("the builder builds the instance header the constructor builds")
     void planInstanceHeaderBuilderEqualsConstructor() {
-        var planId = Generators.letterStrings(1, 20).next();
+        var planId = WorkflowGenerators.identifiers(1, 20).next();
         var version = Generators.integers(1, 20).next();
         var composedAt = Instant.ofEpochMilli(Generators.longs(0, 2_000_000_000L).next());
-        var inputs = new CompositionInputs(Generators.letterStrings(1, 40).next(), List.of(), List.of(),
-                Generators.letterStrings(1, 20).next(), Generators.letterStrings(1, 64).next(),
-                Generators.letterStrings(1, 64).next(), null, null);
+        var inputs = new CompositionInputs(WorkflowGenerators.identifiers(1, 40).next(), List.of(), List.of(),
+                WorkflowGenerators.identifiers(1, 20).next(), WorkflowGenerators.identifiers(1, 64).next(),
+                WorkflowGenerators.identifiers(1, 64).next(), null, null);
         var steps = new PlanInstanceHeader.Steps(List.of(), List.of());
         var lane = Generators.enumValues(PlanInstanceHeader.Lane.class).next();
         var posture = Generators.enumValues(PlanInstanceHeader.Posture.class).next();
         var pruned = List.of(PrunedElement.builder()
                 .element(Generators.enumValues(PrunedElement.Kind.class).next())
-                .id(Generators.letterStrings(1, 8).next())
+                .id(WorkflowGenerators.identifiers(1, 8).next())
                 .reason(Generators.enumValues(PruneReason.class).next())
-                .sourceFact(Generators.letterStrings(1, 8).next())
+                .sourceFact(WorkflowGenerators.identifiers(1, 8).next())
                 .build());
-        var policyCalls = List.of(new PolicyCall(Generators.letterStrings(1, 8).next(),
-                Generators.letterStrings(1, 8).next(), new TreeMap<>(), null));
-        var waivedGates = List.of(new WaivedGate(Generators.letterStrings(1, 8).next(),
-                Generators.letterStrings(1, 8).next()));
+        var policyCalls = List.of(new PolicyCall(WorkflowGenerators.identifiers(1, 8).next(),
+                WorkflowGenerators.identifiers(1, 8).next(), new TreeMap<>(), null));
+        var waivedGates = List.of(new WaivedGate(WorkflowGenerators.identifiers(1, 8).next(),
+                WorkflowGenerators.identifiers(1, 8).next()));
 
         var constructed = new PlanInstanceHeader(planId, version, CompositionEvent.START, composedAt, inputs, lane,
                 posture, steps, pruned, policyCalls, waivedGates);
@@ -75,9 +76,9 @@ class PlanInstanceHeaderRecordsTest {
     @Test
     @DisplayName("the builder refuses a missing plan id")
     void planInstanceHeaderBuilderRefusesMissingPlanId() {
-        var inputs = new CompositionInputs(Generators.letterStrings(1, 40).next(), List.of(), List.of(),
-                Generators.letterStrings(1, 20).next(), Generators.letterStrings(1, 64).next(),
-                Generators.letterStrings(1, 64).next(), null, null);
+        var inputs = new CompositionInputs(WorkflowGenerators.identifiers(1, 40).next(), List.of(), List.of(),
+                WorkflowGenerators.identifiers(1, 20).next(), WorkflowGenerators.identifiers(1, 64).next(),
+                WorkflowGenerators.identifiers(1, 64).next(), null, null);
 
         var builder = PlanInstanceHeader.builder()
                 .version(1)

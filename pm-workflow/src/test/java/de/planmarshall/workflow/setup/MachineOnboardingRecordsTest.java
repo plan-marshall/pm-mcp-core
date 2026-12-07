@@ -19,8 +19,8 @@ import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * Proves that the builder of {@link MachineOnboarding} builds the value of its canonical constructor.
@@ -33,9 +33,9 @@ class MachineOnboardingRecordsTest {
     @DisplayName("the builder builds the onboarding the constructor builds")
     void machineOnboardingBuilderEqualsConstructor() {
         var firstRunCompleted = true;
-        var state = Generators.letterStrings(1, 20).next();
-        var pendingSteps = List.of(Generators.letterStrings(1, 20).next());
-        var completedSteps = Set.of(Generators.letterStrings(1, 20).next());
+        var state = WorkflowGenerators.identifiers(1, 20).next();
+        var pendingSteps = List.of(WorkflowGenerators.identifiers(1, 20).next());
+        var completedSteps = Set.of(WorkflowGenerators.identifiers(1, 20).next());
         var constructed = new MachineOnboarding(firstRunCompleted, state, pendingSteps, completedSteps);
         var built = MachineOnboarding.builder()
                 .firstRunCompleted(firstRunCompleted)

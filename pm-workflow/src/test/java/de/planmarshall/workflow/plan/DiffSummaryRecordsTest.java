@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.workflow.ast.CallValue;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * Proves that the builders of {@link DiffSummary} and its nested {@link DiffSummary.CeilingChange} build the values of
@@ -34,12 +35,12 @@ class DiffSummaryRecordsTest {
     @DisplayName("the builder builds the diff summary the constructor builds")
     void diffSummaryBuilderEqualsConstructor() {
         var prunedAdded = List.of(new PrunedElement(PrunedElement.Kind.STEP,
-                Generators.letterStrings(1, 20).next(), PruneReason.POSTURE, "posture"));
+                WorkflowGenerators.identifiers(1, 20).next(), PruneReason.POSTURE, "posture"));
         var previous = new CallValue.IntValue(Generators.integers(0, 50).next());
         var value = new CallValue.IntValue(previous.value() + 1);
-        var ceilingChange = new DiffSummary.CeilingChange(Generators.letterStrings(1, 20).next(),
-                Generators.letterStrings(1, 20).next(), previous, value, null);
-        var waived = new WaivedGate(Generators.letterStrings(1, 20).next(), Generators.letterStrings(1, 20).next());
+        var ceilingChange = new DiffSummary.CeilingChange(WorkflowGenerators.identifiers(1, 20).next(),
+                WorkflowGenerators.identifiers(1, 20).next(), previous, value, null);
+        var waived = new WaivedGate(WorkflowGenerators.identifiers(1, 20).next(), WorkflowGenerators.identifiers(1, 20).next());
         var ceilingsChanged = List.of(ceilingChange);
         var gatesWaived = List.of(waived);
 
@@ -58,8 +59,8 @@ class DiffSummaryRecordsTest {
     @Test
     @DisplayName("the builder builds the ceiling change the constructor builds")
     void ceilingChangeBuilderEqualsConstructor() {
-        var callSite = Generators.letterStrings(1, 20).next();
-        var argument = Generators.letterStrings(1, 20).next();
+        var callSite = WorkflowGenerators.identifiers(1, 20).next();
+        var argument = WorkflowGenerators.identifiers(1, 20).next();
         var previous = new CallValue.IntValue(Generators.integers(0, 50).next());
         var value = new CallValue.IntValue(previous.value() + 1);
 
@@ -81,7 +82,7 @@ class DiffSummaryRecordsTest {
         var value = new CallValue.IntValue(previous.value() + 1);
 
         var builder = DiffSummary.CeilingChange.builder()
-                .argument(Generators.letterStrings(1, 20).next())
+                .argument(WorkflowGenerators.identifiers(1, 20).next())
                 .previous(previous)
                 .value(value);
         var exception = assertThrows(NullPointerException.class, builder::build,

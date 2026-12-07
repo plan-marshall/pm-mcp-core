@@ -16,8 +16,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * Proves that the builder of {@link PlanProcessStates.NodeState} builds the value of its canonical constructor.
@@ -29,10 +29,10 @@ class PlanProcessStatesRecordsTest {
     @Test
     @DisplayName("the builder builds the node state the constructor builds")
     void nodeStateBuilderEqualsConstructor() {
-        var node = Generators.letterStrings(1, 20).next();
+        var node = WorkflowGenerators.identifiers(1, 20).next();
         var state = PlanProcessStates.State.DONE;
-        var outcome = Generators.letterStrings(1, 20).next();
-        var reason = Generators.letterStrings(1, 20).next();
+        var outcome = WorkflowGenerators.identifiers(1, 20).next();
+        var reason = WorkflowGenerators.identifiers(1, 20).next();
 
         var constructed = new PlanProcessStates.NodeState(node, state, outcome, reason);
         var built = PlanProcessStates.NodeState.builder()

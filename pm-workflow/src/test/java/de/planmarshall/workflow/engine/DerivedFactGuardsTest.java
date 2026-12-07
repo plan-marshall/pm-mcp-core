@@ -46,6 +46,7 @@ class DerivedFactGuardsTest {
     private static final Instant NOW = Instant.parse("2026-10-29T12:00:00Z");
 
     /** A schema-valid payload; the member value is generated. */
+    // static: the payload is only parsed into the fact and never read by an assertion
     private static final String PAYLOAD = "{\"name\":\"" + Generators.letterStrings(1, 20).next() + "\"}";
 
     private static DerivedFact fact(DerivedFactKind kind, DerivedFact.State state, String value, String reason) {

@@ -26,7 +26,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Stream;
 
@@ -39,16 +38,17 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.spi.PendingEntryReader.EntryRead;
 import de.planmarshall.core.store.EntryId;
 import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.WorkflowStatus;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
 import de.planmarshall.workflow.engine.AddressResolution.Reason;
 import de.planmarshall.workflow.engine.AddressResolution.Refused;
 import de.planmarshall.workflow.engine.AddressResolution.Resolved;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 import de.planmarshall.workflow.verify.EntityKindRegistry;
 
 /**
@@ -67,7 +67,8 @@ class EntityAddressingTest {
     private static final String WORKFLOW_ENRICHMENT = "enrich-pm-workflow";
     private static final String LESSON_TASK = "qt-00000000000000a1";
     private static final String PLAN_TASK = "qt-00000000000000b2";
-    private static final String EPIC_ID = "scope-" + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+    // static: the same epic id is written into the status and compared with the address built from it
+    private static final String EPIC_ID = "scope-" + CoreGenerators.lowerCaseWords(3, 12).next();
 
     private static final String EPIC_UNIT = """
             ---
@@ -319,7 +320,7 @@ class EntityAddressingTest {
         @Test
         @DisplayName("An unreadable entry is refused entry_unreadable and never resolved")
         void unreadable() {
-            var reason = "reader-" + Generators.letterStrings(8, 20).next();
+            var reason = "reader-" + WorkflowGenerators.identifiers(8, 20).next();
             fixtures.answerEntry(PLAN_ENTRY, new EntryRead.Unreadable(reason));
 
             var resolution = inWorkspace(PLAN_ENTRY, reviewing());
@@ -350,7 +351,7 @@ class EntityAddressingTest {
             var unregistered = new EntityAddressResolver(fixtures.entryReader, EntityKindRegistry.defaults());
             var lessonAddress = EntityAddress.workspace(LESSON_TASK);
             var otherPlanAddress = EntityAddress.plan(
-                    "scope-" + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT), PLAN_TASK);
+                    "scope-" + CoreGenerators.lowerCaseWords(3, 12).next(), PLAN_TASK);
             var coreAddress = EntityAddress.workspace(CORE_ENRICHMENT);
             var planStatus = planReviewing();
             var planDefinition = planUnit();

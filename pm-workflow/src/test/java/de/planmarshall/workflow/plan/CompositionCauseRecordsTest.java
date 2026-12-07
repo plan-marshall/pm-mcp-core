@@ -15,8 +15,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * Proves that the builder of {@link CompositionCause} builds the value of its canonical constructor.
@@ -28,13 +28,13 @@ class CompositionCauseRecordsTest {
     @Test
     @DisplayName("the builder builds the composition cause the constructor builds")
     void compositionCauseBuilderEqualsConstructor() {
-        var gate = Generators.letterStrings(1, 20).next();
+        var gate = WorkflowGenerators.identifiers(1, 20).next();
         var fallbackCause = CompositionCause.FallbackCause.EXHAUSTED;
-        var waiverId = Generators.letterStrings(1, 20).next();
-        var deliverableId = Generators.letterStrings(1, 20).next();
-        var replanId = Generators.letterStrings(1, 20).next();
-        var fromConfigHash = Generators.letterStrings(1, 64).next();
-        var toConfigHash = Generators.letterStrings(1, 64).next();
+        var waiverId = WorkflowGenerators.identifiers(1, 20).next();
+        var deliverableId = WorkflowGenerators.identifiers(1, 20).next();
+        var replanId = WorkflowGenerators.identifiers(1, 20).next();
+        var fromConfigHash = WorkflowGenerators.identifiers(1, 64).next();
+        var toConfigHash = WorkflowGenerators.identifiers(1, 64).next();
         var refusal = CompositionResult.Refusal.INVARIANT_FAILED;
 
         var constructed = new CompositionCause(gate, fallbackCause, waiverId, deliverableId, replanId, fromConfigHash,

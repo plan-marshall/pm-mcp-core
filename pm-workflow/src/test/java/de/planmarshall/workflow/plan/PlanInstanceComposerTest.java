@@ -37,7 +37,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -57,6 +56,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.ast.CallValue;
 import de.planmarshall.workflow.ast.OutcomeTransition;
 import de.planmarshall.workflow.ast.StateBehavior;
@@ -66,6 +66,7 @@ import de.planmarshall.workflow.ast.UnitType;
 import de.planmarshall.workflow.plan.CompositionResult.Refusal;
 import de.planmarshall.workflow.plan.PlanInstanceHeader.Lane;
 import de.planmarshall.workflow.plan.PrunedElement.Kind;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 import de.planmarshall.workflow.verify.DeclarationBounds;
 import de.planmarshall.workflow.verify.InvariantFixtures;
 
@@ -365,7 +366,7 @@ class PlanInstanceComposerTest {
         void eventAndPrevious() {
             var previous = version1();
             var facts = facts().build();
-            var otherPlan = "other-" + Generators.letterStrings(1, 8).next().toLowerCase(Locale.ROOT);
+            var otherPlan = "other-" + CoreGenerators.lowerCaseWords(1, 8).next();
 
             assertAll(
                     () -> assertThrows(IllegalArgumentException.class, () -> request(CompositionEvent.START, facts,
@@ -525,8 +526,8 @@ class PlanInstanceComposerTest {
         }
 
         private static List<String> documentation() {
-            return List.of("doc/" + Generators.letterStrings(1, 12).next() + ".adoc",
-                    Generators.letterStrings(1, 12).next() + ".adoc");
+            return List.of("doc/" + WorkflowGenerators.identifiers(1, 12).next() + ".adoc",
+                    WorkflowGenerators.identifiers(1, 12).next() + ".adoc");
         }
 
         /** @return the request of the fixture with the ADR proposal among its Phase 6 steps */
@@ -596,7 +597,7 @@ class PlanInstanceComposerTest {
         @DisplayName("a realized footprint with a code file keeps simplify and the ADR proposal")
         void realizedWithCodeKeeps() {
             var footprint = new ArrayList<>(documentation());
-            footprint.add("src/main/java/" + Generators.letterStrings(1, 12).next() + ".java");
+            footprint.add("src/main/java/" + WorkflowGenerators.identifiers(1, 12).next() + ".java");
 
             var instance = realized(footprint);
 
@@ -649,7 +650,7 @@ class PlanInstanceComposerTest {
         @DisplayName("a change_type of analysis prunes nothing: the change type is no fact")
         void changeTypeAnalysisPrunesNothing() {
             var footprint = new ArrayList<>(documentation());
-            footprint.add("src/main/java/" + Generators.letterStrings(1, 12).next() + ".java");
+            footprint.add("src/main/java/" + WorkflowGenerators.identifiers(1, 12).next() + ".java");
             // "change_type" and "analysis" are the removed fact and its exempting value, the contract of this control
             var facts = unpostured().configuration("change_type", "analysis").realizedFootprint(footprint).build();
 

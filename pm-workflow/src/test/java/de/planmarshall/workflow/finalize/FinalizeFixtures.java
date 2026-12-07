@@ -14,11 +14,11 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.UnaryOperator;
 
-import de.cuioss.test.generator.Generators;
 import de.planmarshall.workflow.finalize.FinalizeStepDescriptor.ConfigurableKey;
 import de.planmarshall.workflow.finalize.FinalizeStepDescriptor.InputScope;
 import de.planmarshall.workflow.finalize.FinalizeStepDescriptor.Lane;
 import de.planmarshall.workflow.finalize.FinalizeStepDescriptor.LaneClass;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -58,10 +58,10 @@ final class FinalizeFixtures {
                 step("default:push", 11).build(),
                 step("default:create-pr", 20).build(),
                 step("default:automatic-review", 30).mutatesSource().headDependent(InputScope.REMOTE_STATE)
-                        .filesFindings(Generators.letterStrings(3, 12).next()).build(),
+                        .filesFindings(WorkflowGenerators.identifiers(3, 12).next()).build(),
                 step("default:sonar-roundtrip", 40)
-                        .headDependent(InputScope.DECLARED, Generators.letterStrings(3, 15).next())
-                        .filesFindings(Generators.letterStrings(3, 12).next()).build(),
+                        .headDependent(InputScope.DECLARED, WorkflowGenerators.identifiers(3, 15).next())
+                        .filesFindings(WorkflowGenerators.identifiers(3, 12).next()).build(),
                 step("default:branch-cleanup", 70).reads("worktree").destroys("worktree").build(),
                 step("default:plan-retrospective", 995).postRunReview().reads("metrics")
                         .recordsFacts("measured_until").build(),
@@ -189,7 +189,7 @@ final class FinalizeFixtures {
         }
 
         FinalizeStepDescriptor build() {
-            return new FinalizeStepDescriptor(name, order, true, Set.of(), Generators.letterStrings(1, 40).next(),
+            return new FinalizeStepDescriptor(name, order, true, Set.of(), WorkflowGenerators.identifiers(1, 40).next(),
                     mutatesSource,
                     headDependent, inputScope, verdictInputs, false, postRunReview, reads, destroys, recordsFacts,
                     null, List.of(), List.of(), null, List.of(), null, filesFindings);
@@ -203,12 +203,12 @@ final class FinalizeFixtures {
      */
     static FinalizeStepDescriptor full() {
         return new FinalizeStepDescriptor("default:automatic-review", 30, true, Set.of("standard"),
-                Generators.letterStrings(1, 40).next(), true, true, InputScope.DECLARED,
-                List.of(Generators.letterStrings(3, 12).next()),
+                WorkflowGenerators.identifiers(1, 40).next(), true, true, InputScope.DECLARED,
+                List.of(WorkflowGenerators.identifiers(3, 12).next()),
                 false, false, List.of("worktree"), List.of(), List.of("work_performed"),
                 new Lane(LaneClass.ADVERSARIAL, "standard", null, "M"),
                 List.of("default:create-pr"), List.of(new ConfigurableKey("required_bots", "coderabbit", "the bots")),
-                Generators.letterStrings(3, 12).next(), List.of(Generators.letterStrings(3, 12).next()),
-                "untested paths", List.of(Generators.letterStrings(3, 12).next()));
+                WorkflowGenerators.identifiers(3, 12).next(), List.of(WorkflowGenerators.identifiers(3, 12).next()),
+                "untested paths", List.of(WorkflowGenerators.identifiers(3, 12).next()));
     }
 }

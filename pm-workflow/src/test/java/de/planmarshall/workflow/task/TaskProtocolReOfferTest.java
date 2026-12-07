@@ -30,6 +30,7 @@ import java.util.Optional;
 
 import org.easymock.Capture;
 import org.easymock.CaptureType;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -57,10 +58,19 @@ import de.planmarshall.core.queue.QueueTaskRecord.Status;
 @DisplayName("Task protocol re-offers")
 class TaskProtocolReOfferTest {
 
-    private static final double MEASUREMENT = Generators.integers(1, 10).next();
-    private static final double THRESHOLD = Generators.integers(1, 10).next();
+    private double measurement;
+    private double threshold;
+
+    // static: only a positive budget matters, and the assertions count a spent re-offer of one
     private static final int RE_OFFER_BUDGET = Generators.integers(1, 10).next();
+    // static: the executable is written into the event and read back from the same audit record
     private static final String EXECUTABLE = "/usr/local/bin/" + Generators.letterStrings(4, 12).next();
+
+    @BeforeEach
+    void drawSignal() {
+        threshold = Generators.integers(1, 9).next();
+        measurement = threshold + 1;
+    }
 
     private record Harness(QueueStore queue, TaskProtocol protocol, Capture<SecurityAudit.Event> auditEvents) {
     }
@@ -165,7 +175,7 @@ class TaskProtocolReOfferTest {
 
         var reported = assertInstanceOf(CallResult.Accepted.class,
                 harness.protocol().offTrack(call,
-                        new OffTrackSignal(SignalName.REPEATING, SignalAction.RESTART, MEASUREMENT, THRESHOLD),
+                        new OffTrackSignal(SignalName.REPEATING, SignalAction.RESTART, measurement, threshold),
                         RE_OFFER_BUDGET, TaskFixtures.AT.plusSeconds(2)),
                 "the off-track restart is accepted");
 
@@ -177,7 +187,7 @@ class TaskProtocolReOfferTest {
                         "the restart records one signal on the task"),
                 () -> assertEquals(SignalName.REPEATING, task.signals().getFirst().signal(),
                         "the recorded signal is the reported one"),
-                () -> assertEquals(MEASUREMENT, task.signals().getFirst().measurement(),
+                () -> assertEquals(measurement, task.signals().getFirst().measurement(),
                         "the signal keeps the reported measurement"),
                 () -> assertEquals(AttemptEnd.OFF_TRACK, task.currentAttempt().orElseThrow().end(),
                         "the attempt ends off track"),
@@ -193,7 +203,7 @@ class TaskProtocolReOfferTest {
 
         var reported = assertInstanceOf(CallResult.Accepted.class,
                 harness.protocol().offTrack(call,
-                        new OffTrackSignal(SignalName.NO_PROGRESS, SignalAction.SHOW, MEASUREMENT, THRESHOLD),
+                        new OffTrackSignal(SignalName.NO_PROGRESS, SignalAction.SHOW, measurement, threshold),
                         RE_OFFER_BUDGET, TaskFixtures.AT.plusSeconds(2)),
                 "the show signal is accepted");
 
@@ -212,12 +222,12 @@ class TaskProtocolReOfferTest {
         var harness = harness(base);
         var call = acknowledged(harness);
         harness.protocol().offTrack(call,
-                new OffTrackSignal(SignalName.NO_PROGRESS, SignalAction.SHOW, MEASUREMENT, THRESHOLD),
+                new OffTrackSignal(SignalName.NO_PROGRESS, SignalAction.SHOW, measurement, threshold),
                 RE_OFFER_BUDGET, TaskFixtures.AT.plusSeconds(2));
 
         var refused = assertInstanceOf(CallResult.Refused.class,
                 harness.protocol().offTrack(call,
-                        new OffTrackSignal(SignalName.NO_PROGRESS, SignalAction.RESTART, MEASUREMENT, THRESHOLD),
+                        new OffTrackSignal(SignalName.NO_PROGRESS, SignalAction.RESTART, measurement, threshold),
                         RE_OFFER_BUDGET, TaskFixtures.AT.plusSeconds(3)),
                 "the conflicting second call is refused");
 
@@ -235,7 +245,7 @@ class TaskProtocolReOfferTest {
     void signalOnce(@TempDir Path base) {
         var harness = harness(base);
         var call = acknowledged(harness);
-        var signal = new OffTrackSignal(SignalName.NO_PROGRESS, SignalAction.NUDGE, MEASUREMENT, THRESHOLD);
+        var signal = new OffTrackSignal(SignalName.NO_PROGRESS, SignalAction.NUDGE, measurement, threshold);
 
         harness.protocol().offTrack(call, signal, RE_OFFER_BUDGET, TaskFixtures.AT.plusSeconds(2));
         var second = assertInstanceOf(CallResult.Accepted.class,
@@ -344,7 +354,7 @@ class TaskProtocolReOfferTest {
         protocol.acknowledge(TaskFixtures.call(offered), TaskFixtures.AT.plusSeconds(1));
 
         protocol.offTrack(TaskFixtures.call(offered),
-                new OffTrackSignal(QueueTaskRecord.SignalName.NO_PROGRESS, SignalAction.SHOW, MEASUREMENT, THRESHOLD),
+                new OffTrackSignal(QueueTaskRecord.SignalName.NO_PROGRESS, SignalAction.SHOW, measurement, threshold),
                 RE_OFFER_BUDGET, TaskFixtures.AT.plusSeconds(2));
 
         var journal = ActivityJournal.ofScope(base, "project-a",
@@ -372,7 +382,7 @@ class TaskProtocolReOfferTest {
         protocol.acknowledge(TaskFixtures.call(offered), TaskFixtures.AT.plusSeconds(1));
 
         var result = protocol.offTrack(TaskFixtures.call(offered),
-                new OffTrackSignal(QueueTaskRecord.SignalName.NO_PROGRESS, SignalAction.SHOW, MEASUREMENT, THRESHOLD),
+                new OffTrackSignal(QueueTaskRecord.SignalName.NO_PROGRESS, SignalAction.SHOW, measurement, threshold),
                 RE_OFFER_BUDGET, TaskFixtures.AT.plusSeconds(2));
 
         assertAll(

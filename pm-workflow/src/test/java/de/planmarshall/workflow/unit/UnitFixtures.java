@@ -59,9 +59,11 @@ final class UnitFixtures {
     static final String DEFAULT_AUTHOR = "plan-marshall";
 
     /** The author of the fixture units written into a project, a person. */
+    // static: letters only can never be the hyphenated default author, and it is compared after the read back
     static final String PROJECT_AUTHOR = Generators.letterStrings(4, 12).next();
 
     /** The author of the other person a fixture unit names; distinct from {@link #PROJECT_AUTHOR} by its suffix. */
+    // static: the "other" suffix keeps it distinct and it is compared after the loader reads it back
     static final String OTHER_PERSON_AUTHOR = Generators.letterStrings(4, 12).next() + "-other";
 
     /** The author line of a fixture unit written into a project. */

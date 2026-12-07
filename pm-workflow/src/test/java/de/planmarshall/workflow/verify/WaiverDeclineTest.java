@@ -37,6 +37,7 @@ import de.planmarshall.workflow.ast.StateBehavior;
 import de.planmarshall.workflow.ast.UnitOrigin;
 import de.planmarshall.workflow.dsl.ParseResult;
 import de.planmarshall.workflow.dsl.WorkflowParser;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * A waiver request ends by the operator's act, and one of those acts is the decline (Workflow DSL, Waivers, Waiver
@@ -81,8 +82,8 @@ class WaiverDeclineTest {
     void declinedRequestRoundTrips() {
         var requested = Instant.parse("2026-10-26T10:00:00Z");
         var requestId = "WR-" + Generators.integers(1, 999_999).next();
-        var gate = "gate-" + Generators.letterStrings(1, 8).next();
-        var policy = "remediation-" + Generators.letterStrings(1, 8).next();
+        var gate = "gate-" + WorkflowGenerators.identifiers(1, 8).next();
+        var policy = "remediation-" + WorkflowGenerators.identifiers(1, 8).next();
         var rationale = CoreGenerators.punctuatedTexts(1, 80).next();
         var answerReason = CoreGenerators.punctuatedTexts(1, 80).next();
         var declined = new WaiverRequest(requestId, gate, policy, rationale, null, requested,

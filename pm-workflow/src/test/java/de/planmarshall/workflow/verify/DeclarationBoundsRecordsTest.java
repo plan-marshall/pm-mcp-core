@@ -16,7 +16,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
@@ -30,10 +29,10 @@ class DeclarationBoundsRecordsTest {
     @Test
     @DisplayName("Finding builder builds the canonical constructor's value")
     void findingBuilderEqualsConstructor() {
-        var name = Generators.letterStrings(1, 20).next();
+        var name = WorkflowGenerators.identifiers(1, 20).next();
         var location = WorkflowGenerators.sourceLocations().next();
-        var bound = Generators.letterStrings(1, 20).next();
-        var message = Generators.letterStrings(1, 60).next();
+        var bound = WorkflowGenerators.identifiers(1, 20).next();
+        var message = WorkflowGenerators.identifiers(1, 60).next();
         var constructed = new DeclarationBounds.Finding(name, location, bound, message);
         var built = DeclarationBounds.Finding.builder()
                 .name(name)
@@ -50,8 +49,8 @@ class DeclarationBoundsRecordsTest {
     void findingBuilderRefusesMissingName() {
         var builder = DeclarationBounds.Finding.builder()
                 .location(WorkflowGenerators.sourceLocations().next())
-                .bound(Generators.letterStrings(1, 20).next())
-                .message(Generators.letterStrings(1, 60).next());
+                .bound(WorkflowGenerators.identifiers(1, 20).next())
+                .message(WorkflowGenerators.identifiers(1, 60).next());
         var exception = assertThrows(NullPointerException.class, builder::build,
                 "the builder names the missing name");
 

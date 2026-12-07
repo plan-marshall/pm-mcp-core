@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Test;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 import de.cuioss.test.valueobjects.junit5.contracts.ShouldHandleObjectContracts;
 
 /**
@@ -39,7 +40,7 @@ class VerifiedContractTest implements ShouldHandleObjectContracts<Verified> {
 
     @Override
     public Verified getUnderTest() {
-        return Verified.of(Generators.integers(1, 9).next(), Generators.letterStrings(64, 64).next());
+        return Verified.of(Generators.integers(1, 9).next(), WorkflowGenerators.identifiers(64, 64).next());
     }
 
     @Override

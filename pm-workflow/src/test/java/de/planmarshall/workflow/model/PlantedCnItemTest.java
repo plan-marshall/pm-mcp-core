@@ -56,6 +56,7 @@ import de.planmarshall.core.store.QualificationSettings;
 @DisplayName("Planted constraint item")
 class PlantedCnItemTest {
 
+    // static: the same constraint is planted in the rubric and named by the answer, so any draw matches
     private static final String CONSTRAINT = "CN-" + Generators.integers(1, 9).next();
 
     /** The topic of the judge instrument check; its items are scored against their reference, not the plant. */

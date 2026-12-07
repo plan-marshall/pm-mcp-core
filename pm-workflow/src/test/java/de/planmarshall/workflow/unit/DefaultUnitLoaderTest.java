@@ -31,7 +31,6 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.cuioss.test.juli.LogAsserts;
 import de.cuioss.test.juli.TestLogLevel;
@@ -40,6 +39,7 @@ import de.planmarshall.workflow.ast.Phase;
 import de.planmarshall.workflow.ast.UnitOrigin;
 import de.planmarshall.workflow.dsl.RefusalRule;
 import de.planmarshall.workflow.log.WorkflowLogMessages.ERROR;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 import de.planmarshall.workflow.verify.InvariantFixtures;
 import de.planmarshall.workflow.verify.VerificationRule;
 
@@ -250,7 +250,7 @@ class DefaultUnitLoaderTest {
         @Test
         @DisplayName("refuses a default unit that drops a released state name (Rule 5)")
         void releasedStateDropped() {
-            var releasedState = "dropped." + Generators.letterStrings(4, 12).next();
+            var releasedState = "dropped." + WorkflowGenerators.identifiers(4, 12).next();
             var loader = new DefaultUnitLoader(DefaultUnitLoaderTest.class.getClassLoader(), InvariantFixtures.ROOT,
                     UnitFixtures.UNIT_FILES, UnitFixtures.context(), Map.of("replan", List.of(releasedState)));
 

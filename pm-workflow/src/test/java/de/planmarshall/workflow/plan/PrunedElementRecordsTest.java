@@ -16,8 +16,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * Proves that the builder of {@link PrunedElement} builds the value of its canonical constructor.
@@ -30,9 +30,9 @@ class PrunedElementRecordsTest {
     @DisplayName("the builder builds the pruned element the constructor builds")
     void prunedElementBuilderEqualsConstructor() {
         var element = PrunedElement.Kind.STATE;
-        var id = Generators.letterStrings(1, 20).next();
+        var id = WorkflowGenerators.identifiers(1, 20).next();
         var reason = PruneReason.OTHER_LANE;
-        var sourceFact = Generators.letterStrings(1, 20).next();
+        var sourceFact = WorkflowGenerators.identifiers(1, 20).next();
 
         var constructed = new PrunedElement(element, id, reason, sourceFact);
         var built = PrunedElement.builder()
@@ -49,7 +49,7 @@ class PrunedElementRecordsTest {
     @DisplayName("the builder refuses a missing element kind")
     void prunedElementBuilderRefusesMissingElement() {
         var builder = PrunedElement.builder()
-                .id(Generators.letterStrings(1, 20).next())
+                .id(WorkflowGenerators.identifiers(1, 20).next())
                 .reason(PruneReason.POSTURE)
                 .sourceFact("posture");
         var exception = assertThrows(NullPointerException.class, builder::build,

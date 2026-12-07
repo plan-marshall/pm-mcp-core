@@ -15,7 +15,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -24,7 +23,6 @@ import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.role.EffectiveRole;
 import de.planmarshall.core.role.RoleClass;
@@ -32,6 +30,8 @@ import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.role.RoleResolution;
 import de.planmarshall.core.role.RoleResolver;
 import de.planmarshall.core.role.RoleValidationReason;
+import de.planmarshall.core.testing.generators.CoreGenerators;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * The composition check of {@code model-work/01-roles-and-configuration.adoc#role-composition}: a named role that is
@@ -174,7 +174,7 @@ class RoleCompositionTest {
     @Test
     @DisplayName("an invalid role is role_undefined with its validation reason")
     void invalidRoleCarriesItsReason() {
-        var detail = Generators.letterStrings(10, 40).next();
+        var detail = WorkflowGenerators.identifiers(10, 40).next();
         RoleResolver resolver = name -> new RoleResolution.Undefined(name,
                 RoleValidationReason.MODEL_NOT_ALLOWED, detail);
         var composition = new RoleComposition(resolver);
@@ -192,8 +192,8 @@ class RoleCompositionTest {
     @Test
     @DisplayName("a role_undefined refusal without a validation reason names none in its message")
     void undefinedWithoutReasonNamesNone() {
-        var role = "role-" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
-        var detail = Generators.letterStrings(10, 40).next();
+        var role = "role-" + CoreGenerators.lowerCaseWords(3, 10).next();
+        var detail = WorkflowGenerators.identifiers(10, 40).next();
 
         var refusal = CompositionRefusal.roleUndefined(role, STATE, null, detail);
 
@@ -210,8 +210,8 @@ class RoleCompositionTest {
     @Test
     @DisplayName("a role_undefined refusal with a validation reason names it in its message")
     void undefinedWithReasonNamesIt() {
-        var role = "role-" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
-        var detail = Generators.letterStrings(10, 40).next();
+        var role = "role-" + CoreGenerators.lowerCaseWords(3, 10).next();
+        var detail = WorkflowGenerators.identifiers(10, 40).next();
         var reason = RoleValidationReason.MODEL_NOT_ALLOWED;
 
         var refusal = CompositionRefusal.roleUndefined(role, STATE, reason, detail);
@@ -260,12 +260,12 @@ class RoleCompositionTest {
     private static RoleComposition composition(Map<String, EffectiveRole> roles) {
         RoleResolver resolver = name -> roles.containsKey(name)
                 ? new RoleResolution.Defined(roles.get(name))
-                : new RoleResolution.Undefined(name, null, Generators.letterStrings(5, 30).next());
+                : new RoleResolution.Undefined(name, null, WorkflowGenerators.identifiers(5, 30).next());
         return new RoleComposition(resolver);
     }
 
     private static EffectiveRole role(RoleClass roleClass, RoleForm form) {
-        return ModelFixtures.role("role-" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT),
+        return ModelFixtures.role("role-" + CoreGenerators.lowerCaseWords(3, 10).next(),
                 roleClass, form);
     }
 }

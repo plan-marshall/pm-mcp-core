@@ -19,18 +19,18 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.WorkflowStatus;
+import de.planmarshall.core.testing.generators.CoreGenerators;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * The setup gate of the machine scope's onboarding (PM-WF-26; Workflow DSL, Machine Scope, item 6): while the first run
@@ -144,7 +144,7 @@ class SetupGateTest {
         var withList = MachineOnboarding.fromStatus(machineStatus("onboard.harnesses", "\"first_run\""));
         var withoutList = MachineOnboarding.fromStatus(machineStatusWithoutSteps("onboard.mode", "\"first_run\""));
 
-        var unknownStep = "unknown-" + Generators.letterStrings(1, 8).next();
+        var unknownStep = "unknown-" + WorkflowGenerators.identifiers(1, 8).next();
         assertAll(
                 () -> assertInstanceOf(SetupGate.Refused.class, SetupGate.decideStep(unknownStep, withList),
                         "An unknown step is refused"),
@@ -169,7 +169,7 @@ class SetupGateTest {
     void foreignScopeIsRefused() {
         var plan = machineStatus("onboard.completed", null).toBuilder()
                 .scopeType(JournalScopeType.PLAN)
-                .scopeId("scope-" + Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT))
+                .scopeId("scope-" + CoreGenerators.lowerCaseWords(3, 8).next())
                 .build();
 
         assertThrows(IllegalArgumentException.class, () -> MachineOnboarding.fromStatus(plan),

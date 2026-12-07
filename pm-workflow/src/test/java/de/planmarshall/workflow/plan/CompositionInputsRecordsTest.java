@@ -18,7 +18,6 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
@@ -32,14 +31,14 @@ class CompositionInputsRecordsTest {
     @Test
     @DisplayName("the builder builds the composition inputs the constructor builds")
     void compositionInputsBuilderEqualsConstructor() {
-        var configHash = Generators.letterStrings(1, 40).next();
+        var configHash = WorkflowGenerators.identifiers(1, 40).next();
         var templates = List.of(WorkflowGenerators.unitReferences().next());
         var subUnits = List.of(WorkflowGenerators.unitReferences().next());
-        var rulesRevision = Generators.letterStrings(1, 20).next();
-        var rulesDigest = Generators.letterStrings(1, 64).next();
-        var planFactsDigest = Generators.letterStrings(1, 64).next();
-        var realizedFootprintDigest = Generators.letterStrings(1, 64).next();
-        var providersDigest = Generators.letterStrings(1, 64).next();
+        var rulesRevision = WorkflowGenerators.identifiers(1, 20).next();
+        var rulesDigest = WorkflowGenerators.identifiers(1, 64).next();
+        var planFactsDigest = WorkflowGenerators.identifiers(1, 64).next();
+        var realizedFootprintDigest = WorkflowGenerators.identifiers(1, 64).next();
+        var providersDigest = WorkflowGenerators.identifiers(1, 64).next();
 
         var constructed = new CompositionInputs(configHash, templates, subUnits, rulesRevision, rulesDigest,
                 planFactsDigest, realizedFootprintDigest, providersDigest);
@@ -63,9 +62,9 @@ class CompositionInputsRecordsTest {
         var builder = CompositionInputs.builder()
                 .templates(List.of())
                 .subUnits(List.of())
-                .compositionRulesRevision(Generators.letterStrings(1, 20).next())
-                .compositionRulesDigest(Generators.letterStrings(1, 64).next())
-                .planFactsDigest(Generators.letterStrings(1, 64).next());
+                .compositionRulesRevision(WorkflowGenerators.identifiers(1, 20).next())
+                .compositionRulesDigest(WorkflowGenerators.identifiers(1, 64).next())
+                .planFactsDigest(WorkflowGenerators.identifiers(1, 64).next());
         var exception = assertThrows(NullPointerException.class, builder::build,
                 "the builder refuses a missing configHash");
 

@@ -25,6 +25,7 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.workflow.question.QuestionBound.Axis;
 import de.planmarshall.workflow.question.QuestionBound.Key;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * The question bound (Model Work § Question Bound): at most three questions per state entry and per plan task, re-entries
@@ -43,7 +44,7 @@ class QuestionBoundTest {
     }
 
     private static String entryId(int sequence) {
-        return Generators.letterStrings(1, 8).next() + "/" + Generators.letterStrings(1, 8).next() + "#" + sequence;
+        return WorkflowGenerators.identifiers(1, 8).next() + "/" + WorkflowGenerators.identifiers(1, 8).next() + "#" + sequence;
     }
 
     private static String taskId() {
@@ -91,7 +92,7 @@ class QuestionBoundTest {
     void newEntryNewCount() {
         var bound = new QuestionBound();
         // one prefix, so both entries belong to the same state and only the sequence differs
-        var prefix = Generators.letterStrings(1, 8).next() + "/" + Generators.letterStrings(1, 8).next();
+        var prefix = WorkflowGenerators.identifiers(1, 8).next() + "/" + WorkflowGenerators.identifiers(1, 8).next();
         var first = entry(prefix + "#1");
         bound.count(first);
         bound.count(first);
@@ -147,7 +148,7 @@ class QuestionBoundTest {
     @Test
     @DisplayName("a key names its entry or plan task")
     void keyNamesItsTarget() {
-        var taskId = Generators.letterStrings(1, 8).next();
+        var taskId = WorkflowGenerators.identifiers(1, 8).next();
 
         assertAll(
                 () -> assertThrows(IllegalArgumentException.class, () -> new Key(Axis.STATE_ENTRY, " "),

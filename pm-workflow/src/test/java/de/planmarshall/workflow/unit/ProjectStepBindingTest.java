@@ -33,11 +33,11 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.cuioss.test.juli.junit5.EnableTestLogger;
 import de.planmarshall.workflow.ast.Phase;
 import de.planmarshall.workflow.finalize.FinalizeStepDescriptor;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * The binding of the project steps (PM-IMPL-5): the project steps the plan unit completes, the declared project step
@@ -65,7 +65,7 @@ class ProjectStepBindingTest {
     @BeforeEach
     void project() throws IOException {
         project = Files.createDirectories(temp.toRealPath().resolve("project"));
-        projectId = Generators.letterStrings(4, 12).next();
+        projectId = WorkflowGenerators.identifiers(4, 12).next();
     }
 
     private static List<FinalizeStepDescriptor> declared() {

@@ -60,6 +60,7 @@ import de.planmarshall.core.role.qualification.QualificationRecordStore;
 import de.planmarshall.core.role.qualification.TokenTotal;
 import de.planmarshall.core.role.qualification.Topic;
 import de.planmarshall.workflow.log.WorkflowLogMessages;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * One grading run of a role's configuration (Model Work § Grading; § Judge Instrument Check; § Corpus Sources): a run
@@ -364,7 +365,7 @@ class RoleGraderTest {
         @DisplayName("a stored check for another corpus revision is run again")
         void judgeCheckStale() {
             var fixtures = new Fixtures();
-            fixtures.judgeChecks.holds(GraderFixtures.failingJudgeCheck(Generators.letterStrings(3, 10).next()));
+            fixtures.judgeChecks.holds(GraderFixtures.failingJudgeCheck(WorkflowGenerators.identifiers(3, 10).next()));
             var plan = plan(fixtures, GraderFixtures.complete());
 
             var graded = assertInstanceOf(GradingOutcome.Graded.class,
@@ -743,7 +744,7 @@ class RoleGraderTest {
         @DisplayName("a changed digest re-grades every item")
         void changedDigestRegrades() {
             var fixtures = new Fixtures();
-            var otherModel = Generators.letterStrings(5, 12).next();
+            var otherModel = WorkflowGenerators.identifiers(5, 12).next();
             var otherRole = ModelFixtures.roleIn(GraderFixtures.ROLE, RoleClass.READ_ONLY, RoleForm.FRESH,
                     GraderFixtures.HARNESS, otherModel);
             var previous = GraderFixtures.qualification(Map.of(Topic.OWN, BigDecimal.valueOf(100)));

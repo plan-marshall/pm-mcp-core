@@ -34,6 +34,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.workflow.envelope.TaskCostEstimator.TaskSignals;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * The cost sizing of a plan task: the score, its bands, the profile weights and the size-to-token table.
@@ -81,7 +82,7 @@ class TaskCostEstimatorTest {
     private static String unlistedProfile() {
         String profile;
         do {
-            profile = Generators.letterStrings(3, 16).next();
+            profile = WorkflowGenerators.identifiers(3, 16).next();
         } while (CONTRACT_PROFILE_WEIGHTS.containsKey(profile));
         return profile;
     }

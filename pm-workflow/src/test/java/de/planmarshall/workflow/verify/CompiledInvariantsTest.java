@@ -42,7 +42,6 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.workflow.ast.InputDecl;
 import de.planmarshall.workflow.ast.Phase;
@@ -54,6 +53,7 @@ import de.planmarshall.workflow.finalize.FinalizePipelineValidator;
 import de.planmarshall.workflow.finalize.FinalizeStepDescriptor;
 import de.planmarshall.workflow.finalize.FinalizeStepDescriptor.LaneClass;
 import de.planmarshall.workflow.finalize.PipelineViolation;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 import de.planmarshall.workflow.verify.InvariantFixtures.Mutation;
 import org.jspecify.annotations.Nullable;
 
@@ -294,7 +294,7 @@ class CompiledInvariantsTest {
         @DisplayName("cannot be changed by a caller")
         void unmodifiable() {
             var parameters = CompiledInvariants.remediationBudgetParameters();
-            var budget = Generators.letterStrings(1, 8).next();
+            var budget = WorkflowGenerators.identifiers(1, 8).next();
 
             assertThrows(UnsupportedOperationException.class, () -> parameters.add(budget),
                     "the budget parameters cannot be changed by a caller");

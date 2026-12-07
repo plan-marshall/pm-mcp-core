@@ -121,6 +121,7 @@ class WorkflowEngineTest {
 
     private final EngineFixtures fixtures = new EngineFixtures();
 
+    // static: the same project id is stubbed into the mock expectation and returned by the port
     private static final String PROJECT = "project-" + Generators.letterStrings(3, 12).next();
 
     @Test
@@ -238,7 +239,7 @@ class WorkflowEngineTest {
 
             var ended = assertInstanceOf(EngineStep.Ended.class,
                     engine.start(JournalScopeType.EPIC,
-                            "scope-" + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT)),
+                            "scope-" + CoreGenerators.lowerCaseWords(3, 12).next()),
                     "the epic ends in its abort terminal");
 
             assertAll(
@@ -886,7 +887,7 @@ class WorkflowEngineTest {
         private static CommandSettlement settlement() {
             return CommandSettlement.builder()
                     .command(CoreGenerators.commands().next())
-                    .outcome(Generators.letterStrings(1, 20).next().toLowerCase(Locale.ROOT))
+                    .outcome(CoreGenerators.lowerCaseWords(1, 20).next())
                     .outcomeClass(Generators.enumValues(OutcomeClass.class).next())
                     .facts(Map.of())
                     .settledAt(T0)
