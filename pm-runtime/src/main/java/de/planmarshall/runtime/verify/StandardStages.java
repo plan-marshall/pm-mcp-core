@@ -105,8 +105,8 @@ public final class StandardStages {
         var argv = new ArrayList<String>();
         argv.add(harness.executable().toString());
         argv.addAll(harness.versionArguments());
-        return new StageTask(stage, ConsentKind.VERIFY_HARNESS_PROFILE, Kind.VERSION, argv,
-                harness.workingDirectory(), null);
+        // A probe runs in the probe adapter's job-private directory; the task names none.
+        return new StageTask(stage, ConsentKind.VERIFY_HARNESS_PROFILE, Kind.VERSION, argv, null, null);
     }
 
     private static StageTask worker(StageHarness harness, String stage) {

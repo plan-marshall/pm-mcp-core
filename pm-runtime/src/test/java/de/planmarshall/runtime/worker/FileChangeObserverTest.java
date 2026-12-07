@@ -263,6 +263,8 @@ class FileChangeObserverTest {
         observer.beginAttempt();
         lines.set(Optional.of(List.of(" M " + path)));
         digests.put(path, Optional.of("one"));
+        // The pump re-takes the attempt's baseline while none exists; the good take becomes it.
+        observer.beginAttempt();
 
         var resuming = observer.afterToolResult();
         observer.committed();
@@ -607,7 +609,7 @@ class FileChangeObserverTest {
         observer.harnessReported(null);
         observer.forget();
 
-        assertTrue(observer.afterToolResult().isEmpty(), "a forgotten baseline observes nothing");
+        assertFalse(observer.hasBaseline(), "a forgotten baseline is dropped");
     }
 
     @Test
@@ -897,6 +899,8 @@ class FileChangeObserverTest {
 
         pump.begin(task, generation, 1, new JobLog(log));
         var withoutBaseline = pump.pump(task, generation, 1, new JobLog(log));
+        // A second failing take in the same attempt: the warning is once per attempt, not once per take.
+        pump.pump(task, generation, 1, new JobLog(log));
         var runtimeWithoutBaseline = journal.entries(task).stream()
                 .filter(entry -> entry.source() == ActivityEntry.Source.RUNTIME).count();
 

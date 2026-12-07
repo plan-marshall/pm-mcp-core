@@ -352,7 +352,8 @@ class StandardStagesTest {
     void refusesProfileOutsideTheVocabulary() {
         var unknownKind = Set.of("bogus");
         var text = Set.of("text");
-        var overLongRange = "a".repeat(65);
+        // A valid range of 65 characters, so the length bound is what refuses it and not the grammar.
+        var overLongRange = ">=1.0.0-" + "a".repeat(57);
 
         assertAll(
                 () -> assertThrows(ProfileRefusal.class,

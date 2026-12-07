@@ -117,15 +117,24 @@ class WorkerActivityPumpTest {
      */
     private static WorkerActivityPump pump(ActivityJournal journal, Map<String, String> usagePointers,
             ServedModelWatch watch, WorkerProtocol protocol) {
+        return pump(journal, usagePointers, watch, protocol, OffTrackDetectorTest.role(Map.of()), null);
+    }
+
+    /**
+     * @param protocol the protocol the recorder reports a signal to
+     * @param role     the served role, whose off-track thresholds the detector reads
+     * @param observer the runtime's file-change observation; {@code null} when the attempt is not observed
+     */
+    private static WorkerActivityPump pump(ActivityJournal journal, Map<String, String> usagePointers,
+            ServedModelWatch watch, WorkerProtocol protocol, RoleArtifact role, FileChangeObserver observer) {
         var mapping = ActivityEventMapping.of(
                 JsonDocument.parse(EVENTS.getBytes(StandardCharsets.UTF_8), "events")).orElseThrow();
         var mapper = new ActivityEventMapper(mapping, usagePointers);
-        var role = OffTrackDetectorTest.role(Map.of());
         WorkerTaskActivity tasks = queueTaskId -> Optional.of(
                 new WorkerTaskActivity.TaskActivity(1, role, Set.of(), List.of()));
         var recorder = new ActivityRecorder(journal, tasks, protocol, new OffTrackDetector(),
                 InstantSource.fixed(AT));
-        return new WorkerActivityPump(mapper, recorder, watch);
+        return new WorkerActivityPump(mapper, recorder, watch, observer);
     }
 
     /** Seeds the journal with the compiled edit-churn threshold of one path, without evaluating a signal. */
@@ -198,6 +207,41 @@ class WorkerActivityPumpTest {
                         "the end entry carries the attempt end kind"),
                 () -> assertEquals("off_track", end.end(), "the end marker is the off-track reason"),
                 () -> assertEquals(0, pump.unmappedLines(), "finishing clears the unmapped line counter"));
+    }
+
+    @Test
+    @DisplayName("the repeating signal is evaluated while the attempt has no baseline")
+    void repeatingSignalIsEvaluatedWithoutABaseline(@TempDir Path base) {
+        var journal = ActivityJournal.ofScope(base, project,
+                new QueueTaskRecord.Scope(QueueTaskRecord.ScopeType.PLAN, plan),
+                new FileLockManager(_ -> {
+                }));
+        var log = base.resolve("worker.log");
+        var call = "{\"type\":\"tool_use\",\"name\":\"read_file\",\"input\":{\"file_path\":\"" + file + "\"}}";
+        append(log, call);
+        append(log, call);
+        append(log, call);
+        var role = OffTrackDetectorTest.role(Map.of(RoleArtifact.OffTrackSignal.REPEATING,
+                new RoleArtifact.OffTrackSetting(3.0, RoleArtifact.OffTrackAction.NUDGE)));
+        var reports = new java.util.concurrent.atomic.AtomicReference<WorkerProtocol.OffTrackReport>();
+        WorkerProtocol protocol = createMock(WorkerProtocol.class);
+        protocol.offTrack(anyObject(WorkerProtocol.OffTrackReport.class));
+        expectLastCall().andAnswer(() -> {
+            reports.set((WorkerProtocol.OffTrackReport) org.easymock.EasyMock.getCurrentArguments()[0]);
+            return null;
+        }).anyTimes();
+        replay(protocol);
+        WorkTreeStatus status = createNiceMock(WorkTreeStatus.class);
+        expect(status.porcelainLines()).andStubReturn(Optional.empty());
+        replay(status);
+        var pump = pump(journal, Map.of(), ServedModelWatch.recordingNothing(), protocol, role,
+                new FileChangeObserver(status));
+
+        pump.pump(task, generation, 1, new JobLog(log));
+
+        assertAll(
+                () -> assertTrue(reports.get() != null, "The repeating signal survives a missing baseline"),
+                () -> assertEquals("repeating", reports.get().signal(), "The reported signal is repeating"));
     }
 
     @Test

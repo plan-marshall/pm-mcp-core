@@ -83,9 +83,4 @@ Set<String> declaredEvents, Set<String> usageFigures) {
         usageFigures = Set.copyOf(Objects.requireNonNull(usageFigures, "usageFigures"));
     }
 
-    /** @return the directory the harness's jobs run in, the executable's own directory */
-    public Path workingDirectory() {
-        var parent = executable.getParent();
-        return parent != null ? parent : executable;
-    }
 }

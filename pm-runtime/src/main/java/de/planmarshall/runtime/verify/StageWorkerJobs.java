@@ -61,6 +61,12 @@ public final class StageWorkerJobs implements StageWorkers {
     /** How long past the task's settle timeout the adapter waits, so the supervisor's own bound is the one read. */
     static final Duration SETTLE_MARGIN = Duration.ofSeconds(30);
 
+    /** The lead before the job's budget at which the held wait ends, so the runtime's SIGTERM precedes the budget. */
+    static final Duration HELD_WAIT_LEAD = Duration.ofSeconds(1);
+
+    /** How long a cancel is waited for, so the runner never removes a workspace a live worker still writes. */
+    static final Duration CANCEL_SETTLE = Duration.ofSeconds(5);
+
     private final WorkerJobs jobs;
 
     private final Launches launches;
@@ -113,9 +119,29 @@ public final class StageWorkerJobs implements StageWorkers {
         var settle = settleTimeout != null ? settleTimeout
                 : Duration.ofSeconds(request.budgetSeconds()).plus(SETTLE_MARGIN);
         // The held wait is the launch row's: every other stage reads its worker to the end.
-        var hold = VerificationStages.LAUNCH.equals(task.stage()) ? holdWait : Duration.ZERO;
-        return new WorkerJob(jobs, started.jobId(), task, streamFacts, relays, hold, settle,
-                Duration.ofSeconds(request.budgetSeconds()));
+        var budget = Duration.ofSeconds(request.budgetSeconds());
+        var hold = VerificationStages.LAUNCH.equals(task.stage()) ? heldWait(holdWait, budget) : Duration.ZERO;
+        return new WorkerJob(jobs, started.jobId(), task, streamFacts, relays, hold, settle, budget);
+    }
+
+    /**
+     * The boundary of the held wait. A wait past the job's budget would time the job out before the runtime's
+     * {@code SIGTERM}, so the fact the launch row measures could never be taken: the wait ends one second before the
+     * budget instead. A zero or negative wait is the caller's own hook and is kept.
+     *
+     * @param hold   the configured held wait
+     * @param budget the job's budget
+     * @return the held wait as the adapter sends the {@code SIGTERM}
+     */
+    static Duration heldWait(Duration hold, Duration budget) {
+        if (hold.isZero() || hold.isNegative()) {
+            return hold;
+        }
+        var latest = budget.minus(HELD_WAIT_LEAD);
+        if (latest.isZero() || latest.isNegative()) {
+            latest = Duration.ofMillis(1);
+        }
+        return hold.compareTo(latest) > 0 ? latest : hold;
     }
 
     /**
@@ -301,20 +327,26 @@ public final class StageWorkerJobs implements StageWorkers {
         }
 
         @Override
-        public Long exitCode() {
+        public @Nullable Long exitCode() {
             var entry = settled.get();
             return entry == null ? null : entry.exitCode();
         }
 
         @Override
-        public String signal() {
+        public @Nullable String signal() {
             var entry = settled.get();
             return entry == null ? null : entry.signal();
         }
 
         @Override
         public boolean cancel() {
-            return jobs.cancel(jobId, JobRunner.CancelCause.ENGINE_CANCEL);
+            var cancelled = jobs.cancel(jobId, JobRunner.CancelCause.ENGINE_CANCEL);
+            if (cancelled) {
+                // A cancel is asynchronous: the runner removes the probe workspace after this returns, and the worker's
+                // working directory is that workspace, so the end is waited for before the directory can go.
+                jobs.awaitSettled(jobId, CANCEL_SETTLE).ifPresent(settled::set);
+            }
+            return cancelled;
         }
 
         @Override
@@ -325,9 +357,34 @@ public final class StageWorkerJobs implements StageWorkers {
                 // reader is called and every fact stays unmeasured.
                 return StageFacts.unmeasured();
             }
-            return measuredFacts(entry.exitCode(), entry.signal(), sigtermSent,
-                    streamFacts.read(task, jobs.logPath(jobId)), relays.leftBehind(jobId).orElse(null),
+            return measuredFacts(entry.exitCode(), entry.signal(), sigtermSent, streamFacts(), relayLeft(),
                     budget.toMillis());
+        }
+
+        /**
+         * @return the caller's stream facts; the unmeasured facts when the untrusted log makes the reader throw, so a
+         *         failing seam fails its stage and never the run
+         */
+        @SuppressWarnings("java:S112") // the stream reader is the assembly's seam; a throwing read is a failed measure
+        private StageFacts streamFacts() {
+            try {
+                return streamFacts.read(task, jobs.logPath(jobId));
+            } catch (RuntimeException _) {
+                return StageFacts.unmeasured();
+            }
+        }
+
+        /**
+         * @return the caller's relay answer; {@code null} when the observation throws, so the launch row fails on the
+         *         missing measure instead of the run ending
+         */
+        @SuppressWarnings("java:S112") // the relay observer is the assembly's seam; a throwing observation is no measure
+        private @Nullable Boolean relayLeft() {
+            try {
+                return relays.leftBehind(jobId).orElse(null);
+            } catch (RuntimeException _) {
+                return null;
+            }
         }
     }
 }

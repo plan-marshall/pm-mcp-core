@@ -9,12 +9,14 @@
  */
 package de.planmarshall.runtime.verify;
 
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.profile.ProfileStages;
 import de.planmarshall.core.profile.VerificationStages;
 
 /**
@@ -67,6 +69,9 @@ public record StageFacts(@Nullable Long exitCode, @Nullable Boolean sigtermExite
     /** The longest environment name an evaluator keeps (the stage model's bound). */
     static final int MAX_NAME = 64;
 
+    /** The longest usage figure value an evaluator keeps (the block parser's bound). */
+    static final int MAX_FIGURE_VALUE = 64;
+
     /** The facts of a job the runtime measured nothing of, the matched control of every row. */
     private static final StageFacts UNMEASURED = builder().build();
 
@@ -76,14 +81,12 @@ public record StageFacts(@Nullable Long exitCode, @Nullable Boolean sigtermExite
     public StageFacts {
         environmentNames = validatedNames(environmentNames);
         eventKinds = validatedKinds(eventKinds);
+        usageFigures = validatedFigures(usageFigures);
         if (environmentNames != null) {
             environmentNames = Set.copyOf(environmentNames);
         }
         if (eventKinds != null) {
             eventKinds = Set.copyOf(eventKinds);
-        }
-        if (usageFigures != null) {
-            usageFigures = Map.copyOf(usageFigures);
         }
         if (settingsTimeoutsMillis != null) {
             settingsTimeoutsMillis = Map.copyOf(settingsTimeoutsMillis);
@@ -106,7 +109,9 @@ public record StageFacts(@Nullable Long exitCode, @Nullable Boolean sigtermExite
                 valid.add(name);
             }
         }
-        return valid;
+        // A comparison that produced no admissible name is not a measurement: otherwise a variable with a bad name
+        // reads as compared and the detection stage passes on an empty observation.
+        return valid.isEmpty() && !names.isEmpty() ? null : valid;
     }
 
     /**
@@ -125,6 +130,26 @@ public record StageFacts(@Nullable Long exitCode, @Nullable Boolean sigtermExite
             }
         }
         return valid;
+    }
+
+    /**
+     * @param figures the figures a producer measured, or {@code null}
+     * @return the figures of the closed report set with a bounded value, or {@code null} when none is admissible
+     */
+    @SuppressWarnings("java:S1168") // null is the "not measured" absence the record models; an empty map would claim a measurement
+    private static @Nullable Map<String, String> validatedFigures(@Nullable Map<String, String> figures) {
+        if (figures == null) {
+            return null;
+        }
+        var valid = new LinkedHashMap<String, String>();
+        for (var entry : Map.copyOf(figures).entrySet()) {
+            var value = entry.getValue();
+            if (ProfileStages.REPORT_FIGURES.contains(entry.getKey()) && value != null && !value.isBlank()
+                    && value.length() <= MAX_FIGURE_VALUE) {
+                valid.put(entry.getKey(), value);
+            }
+        }
+        return valid.isEmpty() && !figures.isEmpty() ? null : valid;
     }
 
     /** @return the facts of a job the runtime measured nothing of */

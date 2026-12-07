@@ -29,6 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import mockwebserver3.MockResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -106,31 +107,38 @@ class SettingsStubProviderTest {
     }
 
     @Test
-    @DisplayName("the slow provider streams past the read bound and the stage needs the measure")
+    @DisplayName("the production settings stage reads the slow stub through the adapter's stream measure")
     void slowProviderStreamsPastTheReadBound() {
         routing.on("GET", SLOW, new MockResponse.Builder().code(200).body("ok")
                 .bodyDelay((int) (SLOW_BODY_DELAY_MILLIS / 1_000L), TimeUnit.SECONDS).build());
-        // The bound is a quarter of the stub's own delay; the stage receives the elapsed figure the call measured.
+        // The bound is a quarter of the stub's own delay: an enforced read is cut at the bound, an unenforced one
+        // blocks until the body arrives and fails the elapsed assertion.
         var readBound = Math.max(1L, SLOW_BODY_DELAY_MILLIS / 4);
-        var started = System.nanoTime();
-        var answered = call(SLOW, Map.of(), readBound);
-        var elapsedMillis = Math.max(1L, (System.nanoTime() - started) / 1_000_000L);
-
+        var reader = new SlowStream(SLOW, "credentials", readBound);
+        var plan = SettingsStage.plan(harness(), List.of("credentials"));
+        var facts = StageWorkerJobs.measuredFacts(0L, null, false, reader.read(plan.task(), directory.resolve("log")),
+                false, 60_000L);
         var output = SettingsReport.MARKER + "\n"
                 + "setting.credentials.effect=observed\n"
                 + "setting.credentials.control=default\n";
+        var evaluation = plan.evaluator().evaluate(StageObservation.builder()
+                .stage(VerificationStages.SETTINGS)
+                .outcome(StageJobOutcome.SUCCEEDED)
+                .output(output)
+                .facts(facts)
+                .build());
         var withoutMeasure = evaluation(harness(), output, null);
-        var withMeasure = evaluation(harness(), output, elapsedMillis);
 
         assertAll(
-                () -> assertFalse(answered, "The slow stream did not settle within the read bound"),
-                () -> assertTrue(elapsedMillis >= readBound, "The read bound elapsed before the body"),
+                () -> assertFalse(reader.answered, "The read bound cut the body before it arrived"),
+                () -> assertTrue(reader.elapsedMillis.get() < SLOW_BODY_DELAY_MILLIS,
+                        "The read bound was enforced"),
+                () -> assertEquals(StageStatus.PASSED, evaluation.status(),
+                        "The measured bound passes the production stage"),
                 () -> assertEquals(StageStatus.FAILED, withoutMeasure.status(),
-                        "An unenforced read bound leaves the stage without a timeout"),
+                        "Without the measure the stage fails"),
                 () -> assertEquals("timeout_not_measured", withoutMeasure.code(),
-                        "The code names the unmeasured timeout"),
-                () -> assertEquals(StageStatus.PASSED, withMeasure.status(),
-                        "A measured timeout passes the stage on the slow stub"));
+                        "The code names the unmeasured timeout"));
     }
 
     private boolean call(String path, Map<String, String> headers, long boundMillis) {
@@ -145,6 +153,52 @@ class SettingsStubProviderTest {
             return code == 200;
         } catch (IOException _) {
             return false;
+        }
+    }
+
+    /**
+     * The adapter's stream measure over the slow stub: the read bound is what cuts the body, and the elapsed call is
+     * the timeout the settings stage reads. A reader without the bound blocks until the body arrives, so the test's
+     * elapsed assertion fails and the bound is proven enforced.
+     */
+    private final class SlowStream implements StageWorkerJobs.StreamFacts {
+
+        private final String path;
+
+        private final String key;
+
+        private final long boundMillis;
+
+        private final AtomicLong elapsedMillis = new AtomicLong();
+
+        private boolean answered;
+
+        private SlowStream(String path, String key, long boundMillis) {
+            this.path = path;
+            this.key = key;
+            this.boundMillis = boundMillis;
+        }
+
+        @Override
+        public StageFacts read(StageTask task, Path log) {
+            var started = System.nanoTime();
+            try {
+                var connection = (HttpURLConnection) base.resolve(path).toURL().openConnection();
+                connection.setConnectTimeout((int) boundMillis);
+                connection.setReadTimeout((int) boundMillis);
+                var code = connection.getResponseCode();
+                connection.getInputStream().readAllBytes();
+                connection.disconnect();
+                answered = code == 200;
+            } catch (IOException _) {
+                answered = false;
+            }
+            elapsedMillis.set(Math.max(1L, (System.nanoTime() - started) / 1_000_000L));
+            return StageFacts.builder()
+                    .resultParsed(true)
+                    .settingsTimeoutsMillis(Map.of(key, elapsedMillis.get()))
+                    .settingsBudgetMillis(60_000L)
+                    .build();
         }
     }
 

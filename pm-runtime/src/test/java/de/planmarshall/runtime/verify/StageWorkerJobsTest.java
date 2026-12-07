@@ -76,6 +76,8 @@ class StageWorkerJobsTest {
         var jobId = new JobId("b-0000000000000003");
         WorkerJobs jobs = EasyMock.createMock(WorkerJobs.class);
         EasyMock.expect(jobs.awaitSettled(jobId, StageWorkerJobs.POLL)).andReturn(Optional.empty()).anyTimes();
+        EasyMock.expect(jobs.awaitSettled(jobId, StageWorkerJobs.CANCEL_SETTLE))
+                .andReturn(Optional.empty()).anyTimes();
         EasyMock.expect(jobs.cancel(jobId, JobRunner.CancelCause.ENGINE_CANCEL)).andReturn(true).anyTimes();
         EasyMock.replay(jobs);
         var job = new StageWorkerJobs.WorkerJob(jobs, jobId, workerTask(), StageWorkerJobs.StreamFacts.unmeasured(),
@@ -93,7 +95,8 @@ class StageWorkerJobsTest {
     void anInterruptedWaitCancelsTheWorker() {
         var jobId = new JobId("b-0000000000000004");
         WorkerJobs jobs = EasyMock.createMock(WorkerJobs.class);
-        EasyMock.expect(jobs.awaitSettled(jobId, StageWorkerJobs.POLL)).andReturn(Optional.empty());
+        EasyMock.expect(jobs.awaitSettled(jobId, StageWorkerJobs.POLL)).andReturn(Optional.empty()).anyTimes();
+        EasyMock.expect(jobs.awaitSettled(jobId, StageWorkerJobs.CANCEL_SETTLE)).andReturn(Optional.empty()).anyTimes();
         EasyMock.expect(jobs.cancel(jobId, JobRunner.CancelCause.ENGINE_CANCEL)).andReturn(true);
         EasyMock.replay(jobs);
         var job = new StageWorkerJobs.WorkerJob(jobs, jobId, workerTask(), StageWorkerJobs.StreamFacts.unmeasured(),
@@ -265,6 +268,68 @@ class StageWorkerJobsTest {
         assertAll(
                 () -> assertEquals(StageStatus.PASSED, evaluation.status(), "The launch row passes on the adapter's end"),
                 () -> assertEquals("output_parsed", evaluation.code(), "The code names the parsed result"),
+                () -> EasyMock.verify(jobs));
+    }
+
+    @Test
+    @DisplayName("a throwing stream reader fails its stage and never the run")
+    void aThrowingStreamReaderFailsTheStage() {
+        var jobId = new JobId("b-0000000000000009");
+        WorkerJobs jobs = EasyMock.createMock(WorkerJobs.class);
+        EasyMock.expect(jobs.cancel(jobId, JobRunner.CancelCause.ENGINE_CANCEL)).andReturn(true);
+        EasyMock.expect(jobs.awaitSettled(jobId, StageWorkerJobs.POLL)).andReturn(Optional.of(settled()));
+        EasyMock.expect(jobs.logPath(jobId)).andReturn(workspace.resolve(words().next())).anyTimes();
+        EasyMock.replay(jobs);
+        StageWorkerJobs.StreamFacts throwing = (task, log) -> {
+            throw new IllegalStateException("the seam cannot read the log");
+        };
+        var job = new StageWorkerJobs.WorkerJob(jobs, jobId, workerTask(), throwing,
+                ignored -> Optional.of(false), Duration.ofMillis(-1), Duration.ofSeconds(5), Duration.ofSeconds(60));
+
+        job.await(StageCancellation.none());
+        var facts = job.facts();
+
+        assertAll(
+                () -> assertFalse(facts.resultParsed(), "A throwing reader measures no result"),
+                () -> assertFalse(facts.everyLineDeclaredFormat() == Boolean.TRUE,
+                        "A throwing reader measures no line format"),
+                () -> EasyMock.verify(jobs));
+    }
+
+    @Test
+    @DisplayName("the held wait ends before the job's budget")
+    void heldWaitEndsBeforeTheBudget() {
+        assertAll(
+                () -> assertEquals(Duration.ofSeconds(9),
+                        StageWorkerJobs.heldWait(Duration.ofSeconds(60), Duration.ofSeconds(10)),
+                        "A hold past the budget ends one second early"),
+                () -> assertEquals(Duration.ofSeconds(3),
+                        StageWorkerJobs.heldWait(Duration.ofSeconds(3), Duration.ofSeconds(10)),
+                        "A hold inside the budget is kept"),
+                () -> assertEquals(Duration.ZERO,
+                        StageWorkerJobs.heldWait(Duration.ZERO, Duration.ofSeconds(10)),
+                        "A zero hold sends no SIGTERM"),
+                () -> assertEquals(Duration.ofMillis(-1),
+                        StageWorkerJobs.heldWait(Duration.ofMillis(-1), Duration.ofSeconds(10)),
+                        "The first-read hook is kept"));
+    }
+
+    @Test
+    @DisplayName("a cancel waits for the settlement before the workspace can go")
+    void aCancelWaitsForTheSettlement() {
+        var jobId = new JobId("b-0000000000000010");
+        WorkerJobs jobs = EasyMock.createMock(WorkerJobs.class);
+        EasyMock.expect(jobs.cancel(jobId, JobRunner.CancelCause.ENGINE_CANCEL)).andReturn(true);
+        EasyMock.expect(jobs.awaitSettled(jobId, StageWorkerJobs.CANCEL_SETTLE)).andReturn(Optional.of(settled()));
+        EasyMock.replay(jobs);
+        var job = new StageWorkerJobs.WorkerJob(jobs, jobId, workerTask(), StageWorkerJobs.StreamFacts.unmeasured(),
+                StageWorkerJobs.Relays.unmeasured(), Duration.ZERO, Duration.ofSeconds(5), Duration.ofSeconds(60));
+
+        var cancelled = job.cancel();
+
+        assertAll(
+                () -> assertTrue(cancelled, "The running job was cancelled"),
+                () -> assertEquals("SIGTERM", job.signal(), "The cancel's settlement is read before it returns"),
                 () -> EasyMock.verify(jobs));
     }
 

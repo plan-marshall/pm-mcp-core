@@ -143,6 +143,7 @@ public final class StageRunner {
             throw new UncheckedIOException("The job of the stage " + stage + " could not be started", e);
         }
         var settled = false;
+        Throwable failed = null;
         try {
             var outcome = job.await(request.cancellation());
             if (request.cancellation().cancelled()) {
@@ -160,11 +161,24 @@ public final class StageRunner {
                     .build());
             settled = true;
             return observation;
+        } catch (RuntimeException | IOException e) {
+            failed = e;
+            throw e;
         } finally {
             // A job whose wait, output or observation throws, and a run cancelled while it waited, leaves no job
             // running behind the runner: the started job is cancelled before the failure or the cancel leaves observe.
             if (!settled) {
-                job.cancel();
+                // A cancel that throws is attached to the failure it would otherwise mask, so the caller reads the
+                // original exception instead of the cleanup's.
+                try {
+                    job.cancel();
+                } catch (RuntimeException cancelFailure) {
+                    if (failed != null) {
+                        failed.addSuppressed(cancelFailure);
+                    } else {
+                        throw cancelFailure;
+                    }
+                }
             }
         }
     }

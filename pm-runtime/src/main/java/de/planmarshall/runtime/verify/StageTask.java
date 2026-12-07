@@ -28,8 +28,9 @@ import de.planmarshall.runtime.job.ProbeCandidate.Kind;
  * start again.
  * <p>
  * The working directory and the input are the worker task's; a probe of the machine runs in its own job-private
- * directory and reads no input. A worker task's directory may be absent, because the runner binds every worker task to
- * the run's probe workspace; a probe names its own directory, which must be absolute.
+ * directory, which the probe adapter chooses, and reads no input. A worker task's directory may be absent, because the
+ * runner binds every worker task to the run's probe workspace; a probe names none, because the adapter's job-private
+ * directory is the probe's own.
  *
  * @param stage            the stage the job observes, one of {@link VerificationStages#ORDERED_STAGES}
  * @param consent          the consent kind the start needs; the runner asks the operator's gate before it starts
@@ -45,8 +46,8 @@ public record StageTask(String stage, ConsentKind consent, @Nullable Kind probeK
 
     /**
      * @throws NullPointerException     if a non-nullable component is {@code null}
-     * @throws IllegalArgumentException if the stage is not a stage of the verification, the command is empty, a named
-     *                                  working directory is not absolute, or a probe names no working directory
+     * @throws IllegalArgumentException if the stage is not a stage of the verification, the command is empty, or a
+     *                                  named working directory is not absolute
      */
     public StageTask {
         Objects.requireNonNull(stage, "stage");
@@ -60,9 +61,6 @@ public record StageTask(String stage, ConsentKind consent, @Nullable Kind probeK
         }
         if (workingDirectory != null && !workingDirectory.isAbsolute()) {
             throw new IllegalArgumentException("A stage task runs in an absolute working directory");
-        }
-        if (probeKind != null && workingDirectory == null) {
-            throw new IllegalArgumentException("A probe task names the directory it runs in");
         }
     }
 

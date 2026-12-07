@@ -112,6 +112,34 @@ class StageFactsTest {
     }
 
     @Test
+    @DisplayName("a comparison whose every name was dropped is no measurement")
+    void aComparisonWithoutAnAdmissibleNameIsNoMeasurement() {
+        var truncated = "a".repeat(StageFacts.MAX_NAME + 1);
+
+        var facts = StageFacts.builder()
+                .environmentNames(Set.of(truncated, "", " ", "signal\u0001name"))
+                .build();
+
+        assertAll(
+                () -> assertNull(facts.environmentNames(), "No admissible name leaves the comparison unmeasured"),
+                () -> assertFalse(facts.environmentMeasured(), "A dropped name is not a measurement"));
+    }
+
+    @Test
+    @DisplayName("a usage figure outside the closed set or over the bound is dropped")
+    void usageFiguresAreBounded() {
+        var overLong = "a".repeat(StageFacts.MAX_FIGURE_VALUE + 1);
+
+        var facts = StageFacts.builder()
+                .usageFigures(Map.of("bogus_figure", "1", "input_tokens", overLong))
+                .build();
+
+        assertAll(
+                () -> assertTrue(facts.measuredUsageFigures().isEmpty(), "No admissible figure survives"),
+                () -> assertFalse(facts.usageMeasured(), "A dropped figure map is no measurement"));
+    }
+
+    @Test
     @DisplayName("an activity kind outside the closed vocabulary is dropped at construction")
     void invalidEventKindsAreDropped() {
         var facts = StageFacts.builder()

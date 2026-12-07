@@ -433,7 +433,7 @@ class StageRunnerTest {
     }
 
     @Test
-    @DisplayName("rejects an invalid task, a relative directory and a probe without one")
+    @DisplayName("rejects an invalid task and a relative directory, and lets a probe name no directory")
     void rejectsAnInvalidTask() {
         var argv = List.of("probe");
         var relative = Path.of("relative");
@@ -450,10 +450,9 @@ class StageRunnerTest {
                         () -> new StageTask(VerificationStages.IDENTITY, ConsentKind.SCAN_HARNESSES, null, argv, relative,
                                 null),
                         "A relative working directory is refused"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> new StageTask(VerificationStages.IDENTITY, ConsentKind.SCAN_HARNESSES,
-                                ProbeCandidate.Kind.VERSION, argv, null, null),
-                        "A probe without a directory is refused"));
+                () -> assertTrue(new StageTask(VerificationStages.IDENTITY, ConsentKind.SCAN_HARNESSES,
+                                ProbeCandidate.Kind.VERSION, argv, null, null).probe(),
+                        "The probe adapter owns the probe's directory"));
     }
 
     @Test
@@ -526,6 +525,35 @@ class StageRunnerTest {
                         "A stage outside the run carries no evaluation"),
                 () -> assertThrows(IllegalArgumentException.class, () -> run.statusOf(VerificationStages.LAUNCH),
                         "A stage outside the run has no status"));
+    }
+
+    @Test
+    @DisplayName("a throwing cancel does not mask the failure that ended the wait")
+    void aThrowingCancelDoesNotMaskTheOriginalFailure() {
+        var failure = "the wait failed";
+        var cancelFailure = "the cancel failed";
+        StageJob job = EasyMock.createMock(StageJob.class);
+        EasyMock.expect(job.await(EasyMock.anyObject(StageCancellation.class)))
+                .andThrow(new IllegalStateException(failure));
+        job.cancel();
+        EasyMock.expectLastCall().andThrow(new IllegalStateException(cancelFailure));
+        EasyMock.replay(job);
+        StageWorkers workers = EasyMock.createMock(StageWorkers.class);
+        try {
+            EasyMock.expect(workers.start(EasyMock.anyObject(StageTask.class))).andReturn(job);
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+        EasyMock.replay(workers);
+
+        var thrown = assertThrows(IllegalStateException.class,
+                () -> StageRunner.run(request(List.of(VerificationStages.IDENTITY), StageConsent.all(), workers)));
+
+        assertAll(
+                () -> assertEquals(failure, thrown.getMessage(), "The wait's failure is the one reported"),
+                () -> assertEquals(1, thrown.getSuppressed().length, "The cancel failure is attached once"),
+                () -> assertEquals(cancelFailure, thrown.getSuppressed()[0].getMessage(),
+                        "The suppressed failure is the cancel's"));
     }
 
     private StageRunRequest request(List<String> stages, StageConsent consent, StageWorkers workers) {
