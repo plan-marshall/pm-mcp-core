@@ -1,11 +1,11 @@
 {
-  "id": "PLAN-V2-198",
-  "slug": "git-baseline-decision",
+  "id": "PLAN-V2-271",
+  "slug": "git-baseline-advance-window",
   "workstream": "WS-06",
-  "status": "running",
+  "status": "staged",
   "lane": "runbook",
   "plan_marshall_plan_id": "",
   "pr": "",
   "landing": "",
-  "seq": 186
+  "seq": 259
 }
