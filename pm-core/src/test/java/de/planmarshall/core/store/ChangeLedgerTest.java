@@ -51,13 +51,16 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 @DisplayName("Change ledger")
 class ChangeLedgerTest {
 
+    // contract: a worktree hash is 64 hex digits; the fixed value only has to be well formed
     private static final String DIGEST = "a".repeat(64);
+    // contract: a commit id is 40 hex digits; the fixed value only has to be well formed
     private static final String COMMIT = "b".repeat(40);
-    private static final String PROJECT = "pm-mcp-core";
 
     @TempDir
     Path base;
 
+    /** The store scope: a generated slug no assertion compares. */
+    private String project;
     private Instant recordedAt;
     private Clock clock;
     private String plan;
@@ -77,9 +80,10 @@ class ChangeLedgerTest {
                 ZoneOffset.UTC);
         plan = "plan-" + CoreGenerators.lowerCaseWords(3, 10).next();
         otherPlan = "other-" + CoreGenerators.lowerCaseWords(3, 10).next();
+        project = "project-" + CoreGenerators.lowerCaseWords(3, 10).next();
         taskId = "TASK-" + Generators.integers(1, 999).next();
         deliverableId = "D" + Generators.integers(1, 99).next();
-        scope = JournalScope.plan(base, PROJECT, plan);
+        scope = JournalScope.plan(base, project, plan);
         Files.createDirectories(scope.journalFile().getParent());
         file = scope.resolve(ChangeLedger.FILE_NAME);
         ledger = new ChangeLedger(scope);
@@ -259,7 +263,7 @@ class ChangeLedgerTest {
         @Test
         @DisplayName("a transaction of another scope is refused")
         void otherScope() throws Exception {
-            var other = JournalScope.plan(base, PROJECT, otherPlan);
+            var other = JournalScope.plan(base, project, otherPlan);
             Files.createDirectories(other.journalFile().getParent());
 
             assertThrows(IllegalArgumentException.class, () -> appendInTransactionOf(other),
@@ -431,7 +435,7 @@ class ChangeLedgerTest {
         @Test
         @DisplayName("the workspace ledger is the workspace's change-ledger.jsonl")
         void workspacePath() {
-            var workspace = JournalScope.workspace(base, PROJECT);
+            var workspace = JournalScope.workspace(base, project);
 
             assertAll("The workspace ledger sits in the workspace directory",
                     () -> assertEquals("workspace/change-ledger.jsonl", new ChangeLedger(workspace).storePath(),
@@ -444,7 +448,7 @@ class ChangeLedgerTest {
         @Test
         @DisplayName("the lesson store has no change ledger")
         void lessonStore() {
-            var lessons = JournalScope.lessons(base, PROJECT);
+            var lessons = JournalScope.lessons(base, project);
 
             assertThrows(IllegalArgumentException.class, () -> new ChangeLedger(lessons),
                     "A lesson store has no change ledger");

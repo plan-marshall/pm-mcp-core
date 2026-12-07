@@ -16,7 +16,6 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -24,10 +23,12 @@ import org.junit.jupiter.api.Test;
 /**
  * The ported tests of {@link JestOutputParser} (PM-TEST-2): one case per plain-file fixture below
  * {@code ported/build/npm-jest}, derived by hand from the original's log and its pytest case.
+ * <p>
+ * Contract: the fixture data is the golden data and is never generated; the {@code crlf}, {@code filter-out} and
+ * inline {@code log} directives assemble the parser input from it.
  *
  * @since 0.1
  */
-@EnableGeneratorController
 @DisplayName("JestOutputParser")
 class JestOutputParserTest extends ParsedBuildPortedTest {
 
