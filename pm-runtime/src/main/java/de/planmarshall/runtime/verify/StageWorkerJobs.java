@@ -257,8 +257,10 @@ public final class StageWorkerJobs implements StageWorkers {
                 return POLL;
             }
             var remaining = Duration.between(Instant.now(), held);
-            return remaining.compareTo(Duration.ofMillis(1)) < 0 ? Duration.ofMillis(1)
-                    : remaining.compareTo(POLL) < 0 ? remaining : POLL;
+            if (remaining.compareTo(Duration.ofMillis(1)) < 0) {
+                return Duration.ofMillis(1);
+            }
+            return remaining.compareTo(POLL) < 0 ? remaining : POLL;
         }
 
         @Override

@@ -120,7 +120,6 @@ public final class SubprocessProbes implements StageWorkers {
         }
     }
 
-    /** The job of a probe that never started: no process, no record and no output. */
     /** The job of a started probe: its record's fate and facts, its log as the output and the runner's cancel. */
     private static final class ProbeJob implements StageJob {
 

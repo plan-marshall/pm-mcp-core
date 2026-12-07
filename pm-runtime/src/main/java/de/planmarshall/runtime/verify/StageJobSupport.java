@@ -65,22 +65,11 @@ public final class StageJobSupport {
     }
 
     /** The handle of a job that never started: no process, no record and no output beyond the refusal. */
-    private static final class Refused implements StageJob {
-
-        private final String output;
-
-        private Refused(String output) {
-            this.output = output;
-        }
+    private record Refused(String output) implements StageJob {
 
         @Override
         public StageJobOutcome await(StageCancellation cancellation) {
             return StageJobOutcome.FAILED;
-        }
-
-        @Override
-        public String output() {
-            return output;
         }
 
         @Override
