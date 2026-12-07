@@ -57,6 +57,7 @@ import de.planmarshall.core.store.GitMetadataBaselineStore;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.JobRecord.BudgetDerivation;
+import de.planmarshall.core.store.JobRecord.Fate;
 import de.planmarshall.core.store.JobRecord.GitMetadata;
 import de.planmarshall.core.store.JobRecord.Scope;
 import de.planmarshall.core.store.JobRecord.Status;
@@ -386,6 +387,74 @@ class GitMetadataJobTest {
                         "prune names the record it removes"));
     }
 
+    @Test
+    @DisplayName("a failed, a timed-out and a cancelled git job leave the baseline untouched")
+    void unsuccessfulGitJobDoesNotAdvance() throws Exception {
+        var tool = fixture.tools.get(HostToolName.GIT);
+        var failedWorktree = worktreeScript(tool, "not-advanced-failed", false, 1);
+        fixture.enrol();
+        settleWorker();
+
+        var failed = settle(gitJob(List.of("worktree", "add", failedWorktree.toString()), 60));
+        var afterFailure = guard.verify(fixture.root, baselineStore());
+        guard.rebaseline(fixture.root, baselineStore());
+
+        worktreeScript(tool, "not-advanced-timed", true, 0);
+        fixture.enrol();
+        var timedOut = settle(gitJob(List.of("worktree", "add",
+                fixture.base.resolve("not-advanced-timed").toString()), 1));
+        var afterTimeout = guard.verify(fixture.root, baselineStore());
+        guard.rebaseline(fixture.root, baselineStore());
+
+        worktreeScript(tool, "not-advanced-cancelled", true, 0);
+        fixture.enrol();
+        var cancelled = startAndCancel(gitJob(List.of("worktree", "add",
+                fixture.base.resolve("not-advanced-cancelled").toString()), 60));
+        var afterCancel = guard.verify(fixture.root, baselineStore());
+
+        assertAll("Only a succeeded git job advances",
+                () -> assertTrue(Files.exists(failedWorktree.resolve(".git")),
+                        "the failed job created the worktree before it failed"),
+                () -> assertEquals(Fate.FAILED, failed.fate(), "the failing job failed"),
+                () -> assertEquals(Fate.TIMED_OUT, timedOut.fate(), "the timed job timed out"),
+                () -> assertEquals(Fate.CANCELLED, cancelled.fate(), "the cancelled job was cancelled"),
+                () -> assertInstanceOf(GitMetadataGuard.Changed.class, afterFailure,
+                        "a failed job leaves the baseline untouched"),
+                () -> assertInstanceOf(GitMetadataGuard.Changed.class, afterTimeout,
+                        "a timed-out job leaves the baseline untouched"),
+                () -> assertInstanceOf(GitMetadataGuard.Changed.class, afterCancel,
+                        "a cancelled job leaves the baseline untouched"));
+    }
+
+    /** Writes the git tool to create a worktree and then fail, sleep or succeed; returns the worktree path. */
+    private Path worktreeScript(Path tool, String slug, boolean sleep, int exit) throws IOException {
+        var administration = fixture.root.resolve(".git/worktrees").resolve(slug);
+        var worktree = fixture.base.resolve(slug);
+        Files.writeString(tool, "#!/bin/sh\nmkdir -p " + administration + "\nmkdir -p " + worktree
+                + "\necho 'gitdir: " + administration + "' > " + worktree.resolve(".git")
+                + "\necho '" + worktree.resolve(".git") + "' > " + administration.resolve("gitdir")
+                + "\necho '../..' > " + administration.resolve("commondir")
+                + (sleep ? "\nsleep 60\n" : "\n") + "exit " + exit + "\n");
+        Files.setPosixFilePermissions(tool, PosixFilePermissions.fromString("rwx------"));
+        return worktree;
+    }
+
+    /** Starts a git job and cancels it; returns the settled record. */
+    private JobRecord startAndCancel(JobRunner.StartRequest<JobRequest> request) {
+        var jobId = assertInstanceOf(JobRunner.StartResult.Started.class, runner.start(request),
+                "the cancelled job should start").jobId();
+        runner.cancel(jobId, CancelCause.ENGINE_CANCEL);
+        return runner.awaitSettled(jobId, SETTLE_TIMEOUT).orElseThrow();
+    }
+
+    /** Starts a git job and returns its settled record. */
+    private JobRecord settle(JobRunner.StartRequest<JobRequest> request) {
+        var result = runner.start(request);
+        var jobId = assertInstanceOf(JobRunner.StartResult.Started.class, result,
+                () -> "the git job should start: " + result).jobId();
+        return runner.awaitSettled(jobId, SETTLE_TIMEOUT).orElseThrow();
+    }
+
     /** Overwrites the fixture's git tool with an enrolled script that succeeds. */
     private void writeGitTool() throws IOException {
         Files.writeString(fixture.tools.get(HostToolName.GIT), "#!/bin/sh\nexit 0\n");
@@ -405,9 +474,15 @@ class GitMetadataJobTest {
 
     /** @return the start request of a git job that runs the given operation */
     private JobRunner.StartRequest<JobRequest> gitJob(List<String> arguments) {
+        return gitJob(arguments, 30);
+    }
+
+    /** @return the start request of a git job that runs the given operation over the given budget */
+    private JobRunner.StartRequest<JobRequest> gitJob(List<String> arguments, int budgetSeconds) {
         var request = fixture.request(fixture.root.toString(),
                 new JobRequest.HostToolCall(HostToolName.GIT, arguments));
-        return new JobRunner.StartRequest<>(JobId.Kind.GIT, WORKSPACE, BUDGET_KEY, 30, FLOOR, request, null);
+        return new JobRunner.StartRequest<>(JobId.Kind.GIT, WORKSPACE, BUDGET_KEY, budgetSeconds, FLOOR, request,
+                null);
     }
 
     @Test

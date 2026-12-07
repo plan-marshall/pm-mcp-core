@@ -27,6 +27,9 @@ import java.util.concurrent.ConcurrentHashMap;
 import de.planmarshall.core.store.GitMetadataBaseline;
 import de.planmarshall.core.store.GitMetadataBaselineStore;
 import de.planmarshall.core.store.StoreRefusal;
+import de.cuioss.tools.logging.CuiLogger;
+
+import static de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
 
 /**
  * The baseline of a project's git metadata and its comparison (PM-WATCH-JOB-48): {@code record} takes the digest at a
@@ -53,7 +56,26 @@ import de.planmarshall.core.store.StoreRefusal;
  */
 public final class GitMetadataGuard {
 
+    private static final CuiLogger LOGGER = new CuiLogger(GitMetadataGuard.class);
+
     private static final String STORE = "store";
+
+    /** The number of monitors one JVM holds for the projects it guards: a bounded set. */
+    private static final int MONITOR_COUNT = 64;
+
+    /**
+     * The monitors of this JVM, keyed by the canonical project path: a bounded set, so a long-lived runtime cannot grow
+     * it without bound. The file lock of the store carries the same exclusion across processes.
+     */
+    private static final Object[] MONITORS = monitors();
+
+    private static Object[] monitors() {
+        var created = new Object[MONITOR_COUNT];
+        for (var index = 0; index < MONITOR_COUNT; index++) {
+            created[index] = new Object();
+        }
+        return created;
+    }
 
     /**
      * The parts a legitimate server {@code git} job may advance the baseline over: the operations whose argv names
@@ -82,10 +104,8 @@ public final class GitMetadataGuard {
      * under it, so two of them cannot interleave — a stale advance would otherwise overwrite a baseline another call
      * wrote in between, and could publish a readable baseline over a withheld one.
      */
-    private final Map<Path, Object> monitors = new ConcurrentHashMap<>();
-
-    private Object monitor(Path key) {
-        return monitors.computeIfAbsent(key, _ -> new Object());
+    private static Object monitor(Path key) {
+        return MONITORS[Math.floorMod(key.hashCode(), MONITOR_COUNT)];
     }
 
     /**
@@ -107,30 +127,34 @@ public final class GitMetadataGuard {
         var key = key(projectRoot);
         Objects.requireNonNull(store, STORE);
         synchronized (monitor(key)) {
-            if (unwritten.contains(key)) {
-                return;
-            }
-            if (stored(store) instanceof Stored.Unreadable) {
-                return;
-            }
-            var digest = GitMetadataDigest.of(key);
-            if (digest.containsKey(GitMetadataDigest.UNREADABLE)) {
-                if (acceptedUnreadable(store)) {
-                    return;
-                }
-                write(key, store, GitMetadataBaseline.withholding());
-                return;
-            }
-            if (stored(store) instanceof Stored.Readable) {
-                return;
-            }
-            write(key, store, GitMetadataBaseline.of(digest));
+            locked(key, store, () -> recordLocked(key, store));
         }
     }
 
+    private void recordLocked(Path key, GitMetadataBaselineStore store) {
+        if (unwritten.contains(key)) {
+            return;
+        }
+        if (stored(key, store) instanceof Stored.Unreadable) {
+            return;
+        }
+        var digest = GitMetadataDigest.of(key);
+        if (digest.containsKey(GitMetadataDigest.UNREADABLE)) {
+            if (acceptedUnreadable(key, store)) {
+                return;
+            }
+            write(key, store, GitMetadataBaseline.withholding());
+            return;
+        }
+        if (stored(key, store) instanceof Stored.Readable) {
+            return;
+        }
+        write(key, store, GitMetadataBaseline.of(digest));
+    }
+
     /** @return whether the operator accepted an unreadable tree and the store holds that acceptance */
-    private static boolean acceptedUnreadable(GitMetadataBaselineStore store) {
-        return stored(store) instanceof Stored.Readable(var baseline) && !baseline.withheld()
+    private static boolean acceptedUnreadable(Path key, GitMetadataBaselineStore store) {
+        return stored(key, store) instanceof Stored.Readable(var baseline) && !baseline.withheld()
                 && baseline.parts().containsKey(GitMetadataDigest.UNREADABLE);
     }
 
@@ -149,7 +173,7 @@ public final class GitMetadataGuard {
         if (unwritten.contains(key)) {
             return unreadable();
         }
-        return switch (stored(store)) {
+        return switch (stored(key, store)) {
             case Stored.Unreadable() -> unreadable();
             case Stored.Absent() -> new Unchanged();
             case Stored.Readable(var baseline) -> baseline.withheld()
@@ -169,7 +193,7 @@ public final class GitMetadataGuard {
         var key = key(projectRoot);
         Objects.requireNonNull(store, STORE);
         synchronized (monitor(key)) {
-            write(key, store, GitMetadataBaseline.of(GitMetadataDigest.of(key)));
+            locked(key, store, () -> write(key, store, GitMetadataBaseline.of(GitMetadataDigest.of(key))));
         }
     }
 
@@ -202,26 +226,35 @@ public final class GitMetadataGuard {
         Objects.requireNonNull(worktreeParts, "worktreeParts");
         Objects.requireNonNull(configurationSnapshot, "configurationSnapshot");
         synchronized (monitor(key)) {
-            if (advance == Advance.NONE || unwritten.contains(key)) {
+            locked(key, store, () -> advanceLocked(key, store, advance, worktreeParts, configurationSnapshot));
+        }
+    }
+
+    private void advanceLocked(Path key, GitMetadataBaselineStore store, Advance advance,
+            SortedSet<String> worktreeParts, SortedMap<String, String> configurationSnapshot) {
+        if (advance == Advance.NONE || unwritten.contains(key)) {
+            return;
+        }
+        if (!(stored(key, store) instanceof Stored.Readable(var baseline)) || baseline.withheld()) {
+            return;
+        }
+        var current = GitMetadataDigest.of(key);
+        if (current.containsKey(GitMetadataDigest.UNREADABLE)) {
+            if (baseline.parts().containsKey(GitMetadataDigest.UNREADABLE)) {
+                // an operator-accepted unreadable baseline stays accepted; an advance does not re-withhold it
                 return;
             }
-            if (!(stored(store) instanceof Stored.Readable(var baseline)) || baseline.withheld()) {
-                return;
-            }
-            var current = GitMetadataDigest.of(key);
-            if (current.containsKey(GitMetadataDigest.UNREADABLE)) {
-                write(key, store, GitMetadataBaseline.withholding());
-                return;
-            }
-            var advanced = switch (advance) {
-                case WORKTREE -> advancedWorktreeParts(key, baseline.parts(), current, worktreeParts);
-                case BRANCH_CONFIG -> advancedConfigurationParts(key, baseline.parts(), current,
-                        configurationSnapshot);
-                case NONE -> baseline.parts();
-            };
-            if (!advanced.equals(baseline.parts())) {
-                write(key, store, GitMetadataBaseline.of(advanced));
-            }
+            write(key, store, GitMetadataBaseline.withholding());
+            return;
+        }
+        var advanced = switch (advance) {
+            case WORKTREE -> advancedWorktreeParts(key, baseline.parts(), current, worktreeParts);
+            case BRANCH_CONFIG -> advancedConfigurationParts(key, baseline.parts(), current,
+                    configurationSnapshot);
+            case NONE -> baseline.parts();
+        };
+        if (!advanced.equals(baseline.parts())) {
+            write(key, store, GitMetadataBaseline.of(advanced));
         }
     }
 
@@ -306,9 +339,23 @@ public final class GitMetadataGuard {
         try {
             store.write(baseline);
             unwritten.remove(key);
-        } catch (UncheckedIOException _) {
+        } catch (UncheckedIOException e) {
             // a write that failed before its rename left the store as it was; after it, only the durability failed. The
             // project is held either way, so it is never compared silently against a baseline the store may not hold
+            LOGGER.warn(e, WARN.GIT_METADATA_STORAGE_FAULT, key, "written", e.getMessage());
+            unwritten.add(key);
+        }
+    }
+
+    /**
+     * Runs a read-modify-write of the store under its advisory lock, so two runtimes on one project's store serialise
+     * it. A lock that cannot be taken is a storage fault: the project is held, never compared silently.
+     */
+    private void locked(Path key, GitMetadataBaselineStore store, Runnable action) {
+        try {
+            store.locked(action);
+        } catch (UncheckedIOException e) {
+            LOGGER.warn(e, WARN.GIT_METADATA_STORAGE_FAULT, key, "locked", e.getMessage());
             unwritten.add(key);
         }
     }
@@ -322,16 +369,22 @@ public final class GitMetadataGuard {
         return new Changed(new TreeSet<>(Set.of(GitMetadataDigest.UNREADABLE)));
     }
 
-    private static Stored stored(GitMetadataBaselineStore store) {
+    private static Stored stored(Path key, GitMetadataBaselineStore store) {
         try {
             return store.read().<Stored>map(Stored.Readable::new).orElseGet(Stored.Absent::new);
-        } catch (StoreRefusal | UncheckedIOException _) {
+        } catch (StoreRefusal | UncheckedIOException e) {
+            LOGGER.warn(e, WARN.GIT_METADATA_STORAGE_FAULT, key, "read", e.getMessage());
             return new Stored.Unreadable();
         }
     }
 
     private static Path key(Path projectRoot) {
-        return Objects.requireNonNull(projectRoot, "projectRoot").toAbsolutePath().normalize();
+        var normalized = Objects.requireNonNull(projectRoot, "projectRoot").toAbsolutePath().normalize();
+        try {
+            return normalized.toRealPath();
+        } catch (IOException _) {
+            return normalized;
+        }
     }
 
     /** What the store held at the moment of the read. */

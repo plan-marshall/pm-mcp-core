@@ -11,9 +11,11 @@ package de.planmarshall.core.store;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.FileAttribute;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
@@ -43,6 +45,9 @@ public final class GitMetadataBaselineStore {
 
     /** The name of the baseline below the project store's git-metadata directory. */
     public static final String FILE_NAME = "baseline.json";
+
+    /** The name of the lock file a cross-process read-modify-write of the baseline holds. */
+    public static final String LOCK_FILE_NAME = "baseline.lock";
 
     /** The prefix and suffix of the temporary file of a write; a name the one legal entry name never has. */
     private static final String TEMPORARY_PREFIX = "baseline-";
@@ -76,6 +81,31 @@ public final class GitMetadataBaselineStore {
     /** @return the baseline file, absolute and normalized */
     public Path file() {
         return directory.resolve(FILE_NAME);
+    }
+
+    /** @return the lock file a cross-process read-modify-write of the baseline holds, absolute and normalized */
+    public Path lockFile() {
+        return directory.resolve(LOCK_FILE_NAME);
+    }
+
+    /**
+     * Runs the action while holding the store's advisory lock, so two runtimes on one project's store serialise their
+     * read-modify-write. The lock is released when the action ends, by the runtime or by an exception.
+     *
+     * @param action the read-modify-write to run under the lock
+     * @throws UncheckedIOException if the lock file cannot be opened or locked
+     */
+    public void locked(Runnable action) {
+        Objects.requireNonNull(action, "action");
+        try {
+            Files.createDirectories(directory, OWNER_ONLY_DIRECTORY);
+            try (var channel = FileChannel.open(lockFile(), StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+                    var lock = channel.lock()) {
+                action.run();
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException("Git-metadata baseline cannot be locked: " + lockFile(), e);
+        }
     }
 
     /**

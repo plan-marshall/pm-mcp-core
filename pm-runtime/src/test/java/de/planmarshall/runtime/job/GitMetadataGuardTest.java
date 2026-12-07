@@ -13,10 +13,16 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import static de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.cuioss.test.juli.LogAsserts;
+import de.cuioss.test.juli.TestLogLevel;
+import de.cuioss.test.juli.junit5.EnableTestLogger;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -26,6 +32,9 @@ import java.util.Set;
 import java.util.SortedSet;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -44,6 +53,7 @@ import de.planmarshall.core.store.GitMetadataBaselineStore;
  * git operations and the document shapes a reader refuses. The trees, the config contents and the names are generated.
  */
 @EnableGeneratorController
+@EnableTestLogger
 @DisplayName("Git metadata guard")
 class GitMetadataGuardTest {
 
@@ -550,6 +560,127 @@ class GitMetadataGuardTest {
                         "the config.worktree stays a difference"),
                 () -> assertTrue(changed.parts().contains(root.relativize(commondir).toString()),
                         "the commondir that leaves the git directory stays a difference"));
+    }
+
+    @Test
+    @DisplayName("Should release the store lock when the locked action fails")
+    void shouldReleaseTheStoreLockOnFailure() throws Exception {
+        var store = store();
+        Files.createDirectories(store.lockFile().getParent());
+
+        assertThrows(IllegalStateException.class, () -> store.locked(() -> {
+            throw new IllegalStateException("the action failed");
+        }), "the action's failure is not swallowed");
+        store.locked(() -> {
+            // a second read-modify-write takes the lock the failed action released
+        });
+
+        assertTrue(Files.exists(store.lockFile()), "the lock file is created and released");
+    }
+
+    @Test
+    @DisplayName("Should serialise two guards over one store under two threads")
+    void shouldSerialiseTwoGuardsUnderTwoThreads() throws Exception {
+        var root = repository();
+        var store = store();
+        new GitMetadataGuard().record(root, store);
+        var first = worktreeParts(root, worktree(root));
+        var second = worktreeParts(root, worktree(root));
+        var barrier = new CyclicBarrier(2);
+
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var one = executor.submit(() -> {
+                barrier.await();
+                new GitMetadataGuard().advance(root, store, GitMetadataGuard.Advance.WORKTREE, first,
+                        new TreeMap<>());
+                return null;
+            });
+            var two = executor.submit(() -> {
+                barrier.await();
+                new GitMetadataGuard().advance(root, store, GitMetadataGuard.Advance.WORKTREE, second,
+                        new TreeMap<>());
+                return null;
+            });
+            one.get(10, TimeUnit.SECONDS);
+            two.get(10, TimeUnit.SECONDS);
+        }
+
+        assertEquals(new GitMetadataGuard.Unchanged(), new GitMetadataGuard().verify(root, store),
+                "both guards' advances are kept");
+    }
+
+    @Test
+    @DisplayName("Should keep an operator-accepted unreadable baseline accepted through an advance")
+    void shouldKeepAnAcceptedUnreadableBaselineThroughAnAdvance() throws Exception {
+        var root = Files.createDirectories(base.resolve(name()));
+        Files.createSymbolicLink(root.resolve(".git"), Files.createDirectories(base.resolve(name())));
+        var store = store();
+        var guard = new GitMetadataGuard();
+        guard.record(root, store);
+        guard.rebaseline(root, store);
+
+        guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE, new TreeSet<>(), new TreeMap<>());
+
+        assertEquals(new GitMetadataGuard.Unchanged(), guard.verify(root, store),
+                "the accepted unreadable baseline survives an advance");
+    }
+
+    @Test
+    @DisplayName("Should not advance a project whose store could not be written")
+    void shouldNotAdvanceWhileTheStoreIsUnwritable() throws Exception {
+        var root = repository();
+        var store = store();
+        var guard = new GitMetadataGuard();
+        var parts = worktreeParts(root, worktree(root));
+        Files.createDirectories(store.file().getParent());
+        var directory = store.file().getParent();
+        Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("r-x------"));
+        try {
+            guard.record(root, store);
+        } finally {
+            Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("rwx------"));
+        }
+
+        guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE, parts, new TreeMap<>());
+
+        assertAll("A held project never advances",
+                () -> assertTrue(store.read().isEmpty(), "the store still holds no baseline"),
+                () -> assertEquals(new GitMetadataGuard.Changed(new TreeSet<>(Set.of(GitMetadataDigest.UNREADABLE))),
+                        guard.verify(root, store), "the project stays held"));
+    }
+
+    @Test
+    @DisplayName("Should exit a refused document on the operator's rebaseline")
+    void shouldExitARefusedDocumentOnRebaseline() throws Exception {
+        var root = repository();
+        var store = store();
+        Files.createDirectories(store.file().getParent());
+        Files.writeString(store.file(), "{\"format_version\": 1, \"parts\": {");
+        var guard = new GitMetadataGuard();
+
+        guard.rebaseline(root, store);
+
+        assertEquals(new GitMetadataGuard.Unchanged(), guard.verify(root, store),
+                "the operator's act replaces the refused document");
+    }
+
+    @Test
+    @DisplayName("Should log a storage fault by its record when the store cannot be written")
+    void shouldLogAStorageFault() throws Exception {
+        var root = repository();
+        var store = store();
+        Files.createDirectories(store.file().getParent());
+        Files.writeString(store.lockFile(), "");
+        var directory = store.file().getParent();
+        Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("r-x------"));
+        try {
+            new GitMetadataGuard().record(root, store);
+        } finally {
+            Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("rwx------"));
+        }
+
+        LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
+                WARN.GIT_METADATA_STORAGE_FAULT.resolveIdentifierString());
     }
 
     /** @return the part names of a worktree: its link file and its administration files, as the digest names them */
