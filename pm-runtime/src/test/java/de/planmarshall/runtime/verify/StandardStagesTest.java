@@ -352,6 +352,7 @@ class StandardStagesTest {
     void refusesProfileOutsideTheVocabulary() {
         var unknownKind = Set.of("bogus");
         var text = Set.of("text");
+        var overLongRange = "a".repeat(65);
 
         assertAll(
                 () -> assertThrows(ProfileRefusal.class,
@@ -364,7 +365,7 @@ class StandardStagesTest {
                         () -> harnessWith(text, ">=2.0.0\t<3.0.0"),
                         "A tab between comparators is refused"),
                 () -> assertThrows(ProfileRefusal.class,
-                        () -> harnessWith(text, "a".repeat(65)),
+                        () -> harnessWith(text, overLongRange),
                         "A range over the profile's bound is refused"));
     }
 

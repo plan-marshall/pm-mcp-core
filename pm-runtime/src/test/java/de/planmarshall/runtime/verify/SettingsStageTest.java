@@ -239,14 +239,15 @@ class SettingsStageTest {
     @DisplayName("an out-of-bound settings key is refused before the stage starts")
     void outOfBoundKeyIsRefused() {
         var tooLong = "a".repeat(SettingsStage.MAX_KEY_LENGTH + 1);
+        var harness = harness();
 
         assertAll(
-                () -> assertThrows(IllegalArgumentException.class, () -> SettingsStage.plan(harness(), List.of(tooLong)),
+                () -> assertThrows(IllegalArgumentException.class, () -> SettingsStage.plan(harness, List.of(tooLong)),
                         "A key over the profile's bound is refused"),
-                () -> assertThrows(IllegalArgumentException.class, () -> SettingsStage.plan(harness(), List.of("   ")),
+                () -> assertThrows(IllegalArgumentException.class, () -> SettingsStage.plan(harness, List.of("   ")),
                         "A blank key is refused"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> SettingsStage.plan(harness(), List.of("bad\u0001key")),
+                        () -> SettingsStage.plan(harness, List.of("bad\u0001key")),
                         "A key with a control character is refused"));
     }
 

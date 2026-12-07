@@ -89,7 +89,8 @@ public record StageFacts(@Nullable Long exitCode, @Nullable Boolean sigtermExite
      * @param names the names a producer measured, or {@code null}
      * @return the names a name-token reader accepts, or {@code null}
      */
-    private static Set<String> validatedNames(@Nullable Set<String> names) {
+    @SuppressWarnings("java:S1168") // null is the "not measured" absence the record models; an empty set would claim a measurement
+    private static @Nullable Set<String> validatedNames(@Nullable Set<String> names) {
         if (names == null) {
             return null;
         }
@@ -107,7 +108,8 @@ public record StageFacts(@Nullable Long exitCode, @Nullable Boolean sigtermExite
      * @param kinds the kinds a producer measured, or {@code null}
      * @return the kinds of the stage model's closed vocabulary, or {@code null}
      */
-    private static Set<String> validatedKinds(@Nullable Set<String> kinds) {
+    @SuppressWarnings("java:S1168") // null is the "not measured" absence the record models; an empty set would claim a measurement
+    private static @Nullable Set<String> validatedKinds(@Nullable Set<String> kinds) {
         if (kinds == null) {
             return null;
         }
