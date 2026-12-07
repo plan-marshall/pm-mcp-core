@@ -53,7 +53,7 @@ final class GitConfigurationListing {
     /** Largest listing the reader accepts; a larger one is refused rather than read. */
     static final int MAX_LISTING_BYTES = 8 * 1024 * 1024;
 
-    /** The program the listing runs; it comes from the search path this call builds. */
+    /** The program the listing runs; it is resolved to an absolute path from the absolute entries of {@code PATH}. */
     private static final String PROGRAM = "git";
 
     /** The prefix and suffix of the private copy the listing runs on. */
@@ -100,7 +100,11 @@ final class GitConfigurationListing {
 
     /** @return the rows git lists for the copy, or empty when it cannot answer inside the bound */
     private static Optional<List<Row>> list(Path copy) throws IOException {
-        var builder = new ProcessBuilder(PROGRAM, "config", "--file", copy.toString(), "--list", "--null",
+        var program = resolveProgram();
+        if (program.isEmpty()) {
+            return Optional.empty();
+        }
+        var builder = new ProcessBuilder(program.get(), "config", "--file", copy.toString(), "--list", "--null",
                 "--no-includes")
                 .redirectError(ProcessBuilder.Redirect.DISCARD);
         sanitisedEnvironment(builder);
@@ -172,6 +176,40 @@ final class GitConfigurationListing {
             start = end + 1;
         }
         return List.copyOf(rows);
+    }
+
+    /**
+     * Resolves the host's git from the absolute entries of {@code PATH} only: a relative or empty entry is ignored, so
+     * the process's working directory cannot shadow the program. The runtime's job verification resolves a host tool by
+     * the enrolment's absolute path and digest; this listing has no enrolment at the guard's seam, so it takes the
+     * absolute path and runs git read-only (ADR {@code runtime-job/027} records the exception).
+     *
+     * @return the absolute program path, or empty when no absolute entry holds an executable git
+     */
+    private static Optional<String> resolveProgram() {
+        var path = System.getenv("PATH");
+        if (path == null) {
+            return Optional.empty();
+        }
+        for (var entry : path.split(java.io.File.pathSeparator)) {
+            if (entry.isEmpty()) {
+                continue;
+            }
+            Path directory;
+            try {
+                directory = Path.of(entry);
+            } catch (RuntimeException _) {
+                continue;
+            }
+            if (!directory.isAbsolute()) {
+                continue;
+            }
+            var candidate = directory.resolve(PROGRAM);
+            if (Files.isRegularFile(candidate) && Files.isExecutable(candidate)) {
+                return Optional.of(candidate.toString());
+            }
+        }
+        return Optional.empty();
     }
 
     /**

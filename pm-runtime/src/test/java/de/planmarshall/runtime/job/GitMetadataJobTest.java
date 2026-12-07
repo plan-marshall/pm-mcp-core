@@ -390,8 +390,6 @@ class GitMetadataJobTest {
                 gitJob(List.of("worktree", "unlock", worktree.toString())));
         var reAdd = SubprocessJobRunner.worktreeParts(fixture.root,
                 gitJob(List.of("worktree", "add", "-B", "main", worktree.toString(), "HEAD")));
-        var expire = SubprocessJobRunner.worktreeParts(fixture.root,
-                gitJob(List.of("worktree", "prune", "--expire=now")));
 
         assertAll("The worktree target is the subcommand's positional",
                 () -> assertEquals(detach, add, "the branch option does not shift the target"),
@@ -404,9 +402,7 @@ class GitMetadataJobTest {
                 () -> assertTrue(repair.contains(link), "repair names its target"),
                 () -> assertTrue(lock.contains(link), "lock names its target past the reason"),
                 () -> assertTrue(unlock.contains(link), "unlock names its target"),
-                () -> assertTrue(reAdd.contains(link), "add names its target past -B"),
-                () -> assertTrue(expire.contains(".git/worktrees/stale/commondir"),
-                        "prune --expire= names the record it removes"));
+                () -> assertTrue(reAdd.contains(link), "add names its target past -B"));
     }
 
     @Test

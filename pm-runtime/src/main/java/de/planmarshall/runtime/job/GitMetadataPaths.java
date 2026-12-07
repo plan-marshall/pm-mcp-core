@@ -10,6 +10,7 @@
 package de.planmarshall.runtime.job;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -193,10 +194,17 @@ public final class GitMetadataPaths {
     private static @Nullable String pointer(Path file, String prefix) {
         try {
             var attributes = Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-            if (!attributes.isRegularFile() || attributes.size() > POINTER_FILE_LIMIT) {
+            if (!attributes.isRegularFile()) {
                 return null;
             }
-            var content = Files.readString(file).strip();
+            String content;
+            try (var input = Files.newInputStream(file)) {
+                var bytes = input.readNBytes((int) POINTER_FILE_LIMIT + 1);
+                if (bytes.length > POINTER_FILE_LIMIT) {
+                    return null;
+                }
+                content = new String(bytes, StandardCharsets.UTF_8).strip();
+            }
             if (!content.startsWith(prefix)) {
                 return null;
             }

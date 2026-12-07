@@ -112,8 +112,8 @@ public final class GitMetadataBaselineStore {
     /**
      * Runs the action while holding the store's advisory lock, so two runtimes on one project's store serialise their
      * read-modify-write. The lock is released when the action ends, by the runtime or by an exception. A lock another
-     * process holds is waited for at most {@link #DEFAULT_LOCK_WAIT} and then fails, so a stalled foreign holder cannot
-     * block this runtime without bound.
+     * process holds is waited for at most the wait this store was built with and then fails, so a stalled foreign holder
+     * cannot block this runtime without bound.
      *
      * @param action the read-modify-write to run under the lock
      * @throws UncheckedIOException if the lock file cannot be opened, the lock is not taken inside the bound, or the

@@ -324,10 +324,17 @@ public final class GitMetadataDigest {
     private static @Nullable Path linkTarget(Path administration) {
         try {
             var gitdir = administration.resolve("gitdir");
-            if (!Files.isRegularFile(gitdir) || Files.size(gitdir) > MAX_INPUT_BYTES) {
+            if (!Files.readAttributes(gitdir, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS).isRegularFile()) {
                 return null;
             }
-            var content = Files.readString(gitdir).strip();
+            String content;
+            try (var input = Files.newInputStream(gitdir)) {
+                var bytes = input.readNBytes((int) GitMetadataPaths.POINTER_FILE_LIMIT + 1);
+                if (bytes.length > GitMetadataPaths.POINTER_FILE_LIMIT) {
+                    return null;
+                }
+                content = new String(bytes, StandardCharsets.UTF_8).strip();
+            }
             if (content.isEmpty()) {
                 return null;
             }
