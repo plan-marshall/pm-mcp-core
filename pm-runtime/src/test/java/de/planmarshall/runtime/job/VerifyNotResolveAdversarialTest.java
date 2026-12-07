@@ -42,6 +42,7 @@ import de.planmarshall.core.store.ProjectEnrolment.Argv;
 import de.planmarshall.core.store.ProjectEnrolment.HostToolName;
 import de.planmarshall.core.store.ProjectEnrolment.SchemaType;
 import de.planmarshall.core.store.ProjectEnrolment.WrapperName;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.job.JobRefusal.Reason;
 import de.planmarshall.runtime.job.JobRequest.Fields;
 import de.planmarshall.runtime.job.JobRequest.HostToolCall;
@@ -286,7 +287,7 @@ class VerifyNotResolveAdversarialTest {
         @Test
         @DisplayName("positive control: the same schema verifies arguments that leave the unbounded property out")
         void unboundedPatternPropertyAbsent() {
-            var goal = Generators.letterStrings(1, 32).next().toLowerCase(Locale.ROOT);
+            var goal = CoreGenerators.lowerCaseWords(1, 32).next();
 
             assertEquals(List.of(fixture.tools.get(HostToolName.PYTHON3).toString(),
                             fixture.root.resolve(SCRIPT_PATH).toString()),

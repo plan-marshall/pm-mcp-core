@@ -29,6 +29,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.store.StoreRefusal;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The machine configuration document (Store Schemas § Machine Configuration Store): one JSON object and nothing else,
@@ -53,7 +54,7 @@ class MachineConfigurationCodecTest {
     @BeforeEach
     void createFile() {
         revision = Generators.longs(1, 1_000_000).next();
-        harness = Generators.letterStrings(3, 12).next().toLowerCase();
+        harness = CoreGenerators.lowerCaseWords(3, 12).next();
         file = base.resolve(MachineConfigurationStore.FILE_NAME);
     }
 

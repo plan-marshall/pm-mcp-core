@@ -87,6 +87,7 @@ import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.TransactionId;
 import de.planmarshall.runtime.log.RuntimeLogMessages.ERROR;
 import de.planmarshall.runtime.test.AuditSinkDoubles;
+import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
 /**
  * The lock manager of the runtime (PM-IMPL-7): one in-process lock per key, one lock of the operating system per
@@ -134,8 +135,8 @@ class FileLockManagerTest {
 
     @BeforeEach
     void createManager() {
-        projectId = "project-" + shortWords().next();
-        planId = "plan-" + shortWords().next();
+        projectId = RuntimeGenerators.projectIds().next();
+        planId = RuntimeGenerators.planIds().next();
         auditEvents = newCapture(CaptureType.ALL);
         auditSink = AuditSinkDoubles.capturing(auditEvents);
         manager = new FileLockManager(auditSink);

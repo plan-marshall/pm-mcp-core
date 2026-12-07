@@ -17,7 +17,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.cuioss.test.juli.LogAsserts;
 import de.cuioss.test.juli.TestLogLevel;
@@ -35,7 +34,6 @@ import java.time.Duration;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -68,6 +66,7 @@ import de.planmarshall.core.service.InternalFaultException;
 import de.planmarshall.core.store.EnrolmentStore;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.ProjectEnrolment;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.audit.AuditHead;
 import de.planmarshall.runtime.credentials.CredentialAccount;
 import de.planmarshall.runtime.credentials.CredentialStoreChoice;
@@ -99,7 +98,7 @@ class EnrolmentKeyTest {
 
     @BeforeEach
     void draw() {
-        foreignUser = USER + "-" + Generators.letterStrings(3, 20).next().toLowerCase(Locale.ROOT);
+        foreignUser = USER + "-" + CoreGenerators.lowerCaseWords(3, 20).next();
     }
 
     @Nested

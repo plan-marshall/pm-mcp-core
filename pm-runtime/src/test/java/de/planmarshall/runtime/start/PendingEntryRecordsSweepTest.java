@@ -39,7 +39,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -69,9 +68,11 @@ import de.planmarshall.core.store.PendingEntryStore;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.SourceManifest;
 import de.planmarshall.core.store.StoreDigest;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.lock.FileLockManager;
 import de.planmarshall.runtime.start.RecoveryStep.Outcome;
 import de.planmarshall.runtime.test.AuditSinkDoubles;
+import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
 /**
  * The pending-entry step of the periodic sweep over the workspace scope of a project in a test base, on the lock
@@ -129,7 +130,7 @@ class PendingEntryRecordsSweepTest {
         releaseFault = Generators.letterStrings(10, 40).next();
         now = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 2_000_000_000L).next());
         clock = Clock.fixed(now, ZoneOffset.UTC);
-        projectId = "project-" + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+        projectId = RuntimeGenerators.projectIds().next();
         openEntry = entryId();
         residue = entryId();
         lockManager = new FileLockManager(auditSink);
@@ -153,7 +154,7 @@ class PendingEntryRecordsSweepTest {
     private static PendingEntryRecord entry(EntryId entryId, Instant createdAt) {
         // Contract literals: the start state of a bootstrap and the empty JSON objects of its facts and options
         return PendingEntryRecord.builder().entryId(entryId).kind(PendingEntryRecord.Kind.PLAN)
-                .fromEpic("epic-" + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT))
+                .fromEpic("epic-" + CoreGenerators.lowerCaseWords(3, 12).next())
                 .createdAt(createdAt).updatedAt(createdAt)
                 .bootstrap(PendingEntryRecord.Bootstrap.builder().state("start.choose").callStack(List.of())
                         .facts("{}").options("{}").build())
@@ -265,8 +266,7 @@ class PendingEntryRecordsSweepTest {
     @DisplayName("the directory of a creation cut after both its commits is removed by four absent stores")
     void creationCutAfterBothCommits() throws Exception {
         create(entry(residue, now));
-        var plan = JournalScope.plan(base, projectId, "plan-" + Generators.letterStrings(3, 12).next()
-                .toLowerCase(Locale.ROOT));
+        var plan = JournalScope.plan(base, projectId, RuntimeGenerators.planIds().next());
         Files.createDirectories(plan.journalFile().getParent());
         var creation = new PendingEntryCreation(workspace);
         try (var lock = lockManager.openTransaction()) {
@@ -297,12 +297,11 @@ class PendingEntryRecordsSweepTest {
     @Test
     @DisplayName("a populated creation cut after both commits keeps its sources and transcript, and is swept")
     void populatedCreationCutAfterBothCommits() throws Exception {
-        var plan = JournalScope.plan(base, projectId, "plan-" + Generators.letterStrings(3, 12).next()
-                .toLowerCase(Locale.ROOT));
+        var plan = JournalScope.plan(base, projectId, RuntimeGenerators.planIds().next());
         Files.createDirectories(plan.journalFile().getParent());
         var description = Generators.letterStrings(10, 40).next();
         var content = description.getBytes(StandardCharsets.UTF_8);
-        var sourceId = "source_" + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+        var sourceId = "source_" + CoreGenerators.lowerCaseWords(3, 12).next();
         var manifest = new SourceManifest(1, List.of(new SourceManifest.Source(sourceId,
                 SourceManifest.Kind.DESCRIPTION, "the operator", "operator", SourceManifest.Trust.TRUSTED,
                 List.of(new SourceManifest.SourceFile("description.md", content.length, StoreDigest.of(content).sha256())),
@@ -377,7 +376,7 @@ class PendingEntryRecordsSweepTest {
     @Test
     @DisplayName("a project without pending entries has nothing to remove")
     void noEntries() {
-        var otherProject = "other-" + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+        var otherProject = "other-" + CoreGenerators.lowerCaseWords(3, 12).next();
 
         var outcome = new PendingEntryRecordsSweep(base, lockManager, auditSink, clock).run(otherProject, now);
 

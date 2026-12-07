@@ -22,7 +22,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
-import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
@@ -94,8 +93,8 @@ class DerivedFactStoreLockTest {
     @BeforeEach
     void createStore() throws IOException {
         now = Instant.ofEpochSecond(Generators.integers(0, Integer.MAX_VALUE).next());
-        project = "project-" + Generators.letterStrings(2, 10).next().toLowerCase(Locale.ROOT);
-        planId = "plan-" + Generators.letterStrings(2, 10).next().toLowerCase(Locale.ROOT);
+        project = RuntimeGenerators.projectIds().next();
+        planId = RuntimeGenerators.planIds().next();
         digest = RuntimeGenerators.sha256Digests().next();
         first = Generators.letterStrings(1, 12).next();
         second = first + "-" + Generators.letterStrings(1, 12).next();
