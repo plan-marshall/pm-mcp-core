@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -26,8 +27,8 @@ import org.junit.jupiter.api.io.TempDir;
 
 /**
  * The decoy placement of the isolation and classes stages (PM-CLIENT-5, Harness Profiles § Profile Verification; ADR
- * runtime-worker/034): new canary files only, a pre-existing file untouched as the matched control, and every created
- * file and directory removed again — on a clean run and on a stage that threw.
+ * runtime-worker/034): new canary-named files only, a pre-existing file untouched as the matched control, and every
+ * created file and directory removed again — on a clean run and on a stage that threw.
  * <p>
  * Contract literals that stay: the decoy directory prefix and the layout path of the {@code claude} lookup. The canary
  * and the directory names are generated.
@@ -71,9 +72,10 @@ class DecoyPlacementTest {
         var target = home.resolve(DecoyPlacement.Layouts.claudeSkill(canary));
         Files.createDirectories(target.getParent());
         Files.writeString(target, CONTROL_CONTENT);
+        var layout = List.of(DecoyPlacement.Layouts.claudeSkill(canary));
 
         var refusal = assertThrows(IllegalStateException.class,
-                () -> DecoyPlacement.place(home, List.of(DecoyPlacement.Layouts.claudeSkill(canary)), canary),
+                () -> DecoyPlacement.place(home, layout, canary),
                 "An existing file is never overwritten");
 
         long written;
@@ -89,40 +91,101 @@ class DecoyPlacementTest {
     }
 
     @Test
-    @DisplayName("a stage that throws still removes its placement")
-    void aStageThatThrowsStillRemovesItsPlacement(@TempDir Path home) throws Exception {
+    @DisplayName("a location without a canary-named component is refused and writes nothing")
+    void refusesALocationThatIsNotCanaryNamed(@TempDir Path home) {
         var canary = words().next();
+        var layout = List.of(Path.of(".claude", "settings.json"));
 
-        assertThrows(IllegalStateException.class, () -> {
-            try (var placement = DecoyPlacement.place(home, List.of(DecoyPlacement.Layouts.claudeSkill(canary)),
-                         canary)) {
-                throw new IllegalStateException("the stage failed");
-            }
-        }, "The stage's failure is not swallowed");
+        var refusal = assertThrows(IllegalArgumentException.class,
+                () -> DecoyPlacement.place(home, layout, canary),
+                "An unused settings file is no canary decoy");
+
+        assertAll(
+                () -> assertTrue(refusal.getMessage().contains("canary-named"), "The refusal names the canary"),
+                () -> assertFalse(Files.exists(home.resolve(".claude")),
+                        "Nothing of the refused placement was written"));
+    }
+
+    @Test
+    @DisplayName("a dangling symlink at the target is refused and left in place")
+    void refusesADanglingSymlinkWithoutRemovingIt(@TempDir Path home) throws IOException {
+        var canary = words().next();
+        var target = home.resolve(DecoyPlacement.Layouts.claudeSkill(canary));
+        Files.createDirectories(target.getParent());
+        Files.createSymbolicLink(target, home.resolve(words().next()));
+        var layout = List.of(DecoyPlacement.Layouts.claudeSkill(canary));
+
+        var refusal = assertThrows(IllegalStateException.class,
+                () -> DecoyPlacement.place(home, layout, canary),
+                "A dangling symlink is an existing entry");
+
+        assertAll(
+                () -> assertTrue(refusal.getMessage().contains("overwrite"),
+                        "The refusal names the existing entry"),
+                () -> assertTrue(Files.isSymbolicLink(target),
+                        "The link the operator made survives the refusal"));
+    }
+
+    @Test
+    @DisplayName("a linked ancestor is refused before a directory is created outside the home")
+    void refusesALinkedAncestorBeforeCreatingAnything(@TempDir Path home, @TempDir Path outside) throws IOException {
+        var canary = words().next();
+        Files.createSymbolicLink(home.resolve("linked"), outside);
+        var layout = List.of(Path.of("linked", "new", DecoyPlacement.CANARY_PREFIX + canary, "decoy.txt"));
+
+        var refusal = assertThrows(IllegalStateException.class,
+                () -> DecoyPlacement.place(home, layout, canary),
+                "A linked ancestor leaves the home");
+
+        assertAll(
+                () -> assertTrue(refusal.getMessage().contains("leaves the home"),
+                        "The refusal names the escape"),
+                () -> assertFalse(Files.exists(outside.resolve("new")),
+                        "No directory was created outside the home"));
+    }
+
+    @Test
+    @DisplayName("a stage that throws still removes its placement")
+    void aStageThatThrowsStillRemovesItsPlacement(@TempDir Path home) {
+        var canary = words().next();
+        var layout = List.of(DecoyPlacement.Layouts.claudeSkill(canary));
+
+        assertThrows(IllegalStateException.class, () -> placeThenThrow(home, layout, canary),
+                "The stage's failure is not swallowed");
 
         assertFalse(Files.exists(home.resolve(".claude")), "The placement is removed in the finally");
+    }
+
+    /** Runs one placement as a stage would and throws, so the placement's own close is the only cleanup. */
+    private static void placeThenThrow(Path home, List<Path> layout, String canary) throws IOException {
+        try (var _ = DecoyPlacement.place(home, layout, canary)) {
+            throw new IllegalStateException("the stage failed");
+        }
     }
 
     @Test
     @DisplayName("a location outside the home is refused before anything is written")
     void refusesALocationOutsideTheHome(@TempDir Path home) {
         var canary = words().next();
+        var absolute = List.of(home.resolve("decoy.txt"));
+        var climbing = List.of(Path.of("..", "outside", "decoy.txt"));
+        var plain = List.of(Path.of("decoy.txt"));
 
-        var absolute = assertThrows(IllegalArgumentException.class,
-                () -> DecoyPlacement.place(home, List.of(home.resolve("decoy.txt")), canary),
+        var absoluteRefusal = assertThrows(IllegalArgumentException.class,
+                () -> DecoyPlacement.place(home, absolute, canary),
                 "An absolute location is refused");
-        var climbing = assertThrows(IllegalArgumentException.class,
-                () -> DecoyPlacement.place(home, List.of(Path.of("..", "outside", "decoy.txt")), canary),
+        var climbingRefusal = assertThrows(IllegalArgumentException.class,
+                () -> DecoyPlacement.place(home, climbing, canary),
                 "A location that climbs out of the home is refused");
-        var plain = assertThrows(IllegalArgumentException.class,
-                () -> DecoyPlacement.place(home, List.of(Path.of("decoy.txt")), canary),
+        var plainRefusal = assertThrows(IllegalArgumentException.class,
+                () -> DecoyPlacement.place(home, plain, canary),
                 "A plain file name is no user-level location");
 
         assertAll(
-                () -> assertTrue(absolute.getMessage().contains("relative"), "The absolute path is named"),
-                () -> assertTrue(climbing.getMessage().contains("below the home"),
+                () -> assertTrue(absoluteRefusal.getMessage().contains("relative"), "The absolute path is named"),
+                () -> assertTrue(climbingRefusal.getMessage().contains("below the home"),
                         "The escaping path is named as such"),
-                () -> assertTrue(plain.getMessage().contains("below the home"), "The plain name is named"));
+                () -> assertTrue(plainRefusal.getMessage().contains("below the home"), "The plain name is named"));
     }
 
     @Test

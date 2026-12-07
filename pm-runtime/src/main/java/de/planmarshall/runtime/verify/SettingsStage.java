@@ -49,16 +49,23 @@ public final class SettingsStage {
 
     /**
      * @param harness the harness the stage is built for
-     * @param keys    the {@code inline_settings} keys, at least one
+     * @param keys    the {@code inline_settings} keys, at least one and at most {@value StageFacts#MAX_SETTINGS_KEYS}
      * @return the plan of the settings stage
-     * @throws IllegalArgumentException if no key is given, or a key is blank, longer than {@value #MAX_KEY_LENGTH}
-     *                                  characters or carries a control character
+     * @throws IllegalArgumentException if no key is given, more keys are given than a measurement keeps, or a key is
+     *                                  blank, longer than {@value #MAX_KEY_LENGTH} characters or carries a control
+     *                                  character
      */
     public static StagePlan plan(StageHarness harness, List<String> keys) {
         Objects.requireNonNull(harness, "harness");
         keys = List.copyOf(Objects.requireNonNull(keys, "keys"));
         if (keys.isEmpty()) {
             throw new IllegalArgumentException("The settings stage tests at least one key");
+        }
+        // The runtime keeps one measured timeout per key up to this bound: a plan above it would hand the evaluator a
+        // key it can never settle, so the refusal belongs here, before the worker starts.
+        if (keys.size() > StageFacts.MAX_SETTINGS_KEYS) {
+            throw new IllegalArgumentException("The settings stage tests at most %d keys: %d"
+                    .formatted(StageFacts.MAX_SETTINGS_KEYS, keys.size()));
         }
         for (var key : keys) {
             token(key);

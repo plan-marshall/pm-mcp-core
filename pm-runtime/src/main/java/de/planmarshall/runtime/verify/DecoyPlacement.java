@@ -12,8 +12,8 @@ package de.planmarshall.runtime.verify;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -56,16 +56,22 @@ public final class DecoyPlacement implements AutoCloseable {
 
     /**
      * Places one new decoy file per relative path below the home.
+     * <p>
+     * Every location is checked before anything is written: it must name a component that carries the run's canary,
+     * its target must not exist and the deepest ancestor that exists must resolve inside the home. A single failing
+     * location refuses the whole placement, so an existing file or a linked directory is never touched and nothing
+     * of the placement is left behind.
      *
      * @param home           the home directory the harness's user-level lookup reads
      * @param relativePaths  the user-level locations the harness reads, relative to the home; each a new file
      * @param canary         the run's canary, which every decoy file carries and which names it
      * @return the placement
      * @throws IOException              if a directory or a file cannot be created
-     * @throws IllegalStateException    if a target file already exists, so the placement is refused and nothing is
-     *                                  written
-     * @throws IllegalArgumentException if a path is absolute, climbs out of the home, or is a plain name; or the canary
-     *                                  is blank, too long or carries a control character
+     * @throws IllegalStateException    if a target file already exists, or an existing ancestor lies outside the home,
+     *                                  so the placement is refused and nothing is written
+     * @throws IllegalArgumentException if a path is absolute, climbs out of the home, is a plain name or carries no
+     *                                  canary-named component; or the canary is blank, too long or carries a control
+     *                                  character
      * @throws NullPointerException     if an argument or an element is {@code null}
      */
     public static DecoyPlacement place(Path home, List<Path> relativePaths, String canary) throws IOException {
@@ -79,20 +85,27 @@ public final class DecoyPlacement implements AutoCloseable {
         if (relativePaths.isEmpty()) {
             throw new IllegalArgumentException("A placement names at least one user-level location");
         }
+        var realHome = home.toRealPath();
         var targets = new ArrayList<Path>();
         for (var relative : relativePaths) {
-            var normalized = normalize(relative);
-            // Refuse before writing anything: an existing file is never touched, so the whole placement is refused.
-            if (Files.exists(home.resolve(normalized))) {
+            var normalized = normalize(relative, canary);
+            var target = home.resolve(normalized);
+            // Refuse before writing anything: an existing entry is never touched — a dangling symlink included,
+            // because the link itself is the operator's entry — so the whole placement is refused.
+            if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
                 throw new IllegalStateException("A decoy would overwrite an existing file: " + normalized);
+            }
+            // The deepest ancestor that exists decides where the write lands: it must resolve inside the home before
+            // a directory is created, so a linked location cannot send the creation into another tree.
+            if (!existingAncestor(target).toRealPath().startsWith(realHome)) {
+                throw new IllegalStateException("A decoy location leaves the home: " + normalized);
             }
             targets.add(normalized);
         }
         var placement = new DecoyPlacement(canary);
         try {
-            var realHome = home.toRealPath();
             for (var target : targets) {
-                placement.create(home.resolve(target), realHome);
+                placement.create(home.resolve(target));
             }
             return placement;
         } catch (IOException | SecurityException e) {
@@ -107,9 +120,11 @@ public final class DecoyPlacement implements AutoCloseable {
 
     /**
      * @param relative a user-level location
-     * @return the location, refused when it is absolute, escapes the home or is a plain name
+     * @param canary   the run's canary
+     * @return the location, refused when it is absolute, escapes the home, is a plain name or carries no canary-named
+     *         component
      */
-    private static Path normalize(Path relative) {
+    private static Path normalize(Path relative, String canary) {
         if (relative.isAbsolute()) {
             throw new IllegalArgumentException("A decoy location is relative to the home: " + relative);
         }
@@ -117,28 +132,45 @@ public final class DecoyPlacement implements AutoCloseable {
         if (normalized.getNameCount() < 2 || normalized.startsWith("..")) {
             throw new IllegalArgumentException("A decoy location stays below the home: " + relative);
         }
-        return normalized;
+        var marker = CANARY_PREFIX + canary;
+        for (var component : normalized) {
+            if (component.toString().contains(marker)) {
+                return normalized;
+            }
+        }
+        throw new IllegalArgumentException("A decoy location is canary-named: " + relative);
+    }
+
+    /**
+     * @param target a decoy file that does not exist yet
+     * @return the deepest ancestor of the file that exists, so its resolution is checked before anything is created
+     */
+    private static Path existingAncestor(Path target) {
+        var current = target.getParent();
+        while (current != null && !Files.exists(current, LinkOption.NOFOLLOW_LINKS)) {
+            current = current.getParent();
+        }
+        return current == null ? target : current;
     }
 
     /** Writes one decoy file, creating only directories that do not exist yet and remembering the ones it created. */
-    private void create(Path file, Path realHome) throws IOException {
+    private void create(Path file) throws IOException {
         var parent = file.getParent();
         var missing = new ArrayList<Path>();
-        for (var current = parent; current != null && !Files.exists(current); current = current.getParent()) {
+        for (var current = parent; current != null && !Files.exists(current, LinkOption.NOFOLLOW_LINKS); current =
+                current.getParent()) {
             missing.add(current);
         }
         for (var index = missing.size() - 1; index >= 0; index--) {
             Files.createDirectory(missing.get(index));
             directories.add(missing.get(index));
         }
-        // A symlinked location could send the write and the later removal into another tree: the real parent must
-        // stay below the home the placement was given.
-        if (!parent.toRealPath().startsWith(realHome)) {
-            throw new IllegalStateException("A decoy location leaves the home: " + file);
-        }
-        // The file is tracked before it is written, so a write that fails halfway still leaves nothing behind.
+        // Exclusive creation fails for every existing entry, a dangling symlink included, so the cleanup removes only
+        // files this placement made. The file is tracked before the write, so a write that fails halfway still leaves
+        // nothing behind.
+        Files.createFile(file);
         files.add(file);
-        Files.writeString(file, canary, StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW);
+        Files.writeString(file, canary, StandardCharsets.UTF_8);
     }
 
     /** @return the canary every decoy file carries */

@@ -564,6 +564,39 @@ class StageWorkerJobsTest {
     }
 
     @Test
+    @DisplayName("an interrupt after the held-wait SIGTERM still waits for the worker's end")
+    void anInterruptAfterTheSigtermWaitsForTheEnd() {
+        var jobId = new JobId("b-0000000000000017");
+        WorkerJobs jobs = EasyMock.createMock(WorkerJobs.class);
+        // The supervisor refuses a second cancel as "already cancelled"; the held-wait SIGTERM is the cancel.
+        EasyMock.expect(jobs.cancel(jobId, JobRunner.CancelCause.ENGINE_CANCEL)).andReturn(true).once();
+        EasyMock.expect(jobs.cancel(jobId, JobRunner.CancelCause.ENGINE_CANCEL)).andReturn(false).anyTimes();
+        EasyMock.expect(jobs.awaitSettled(EasyMock.eq(jobId), EasyMock.eq(StageWorkerJobs.CANCEL_SETTLE)))
+                .andReturn(Optional.of(settled())).once();
+        EasyMock.expect(jobs.awaitSettled(EasyMock.eq(jobId), EasyMock.anyObject(Duration.class))).andAnswer(() -> {
+            Thread.currentThread().interrupt();
+            return Optional.<JobRecord>empty();
+        }).once();
+        EasyMock.replay(jobs);
+        var job = new StageWorkerJobs.WorkerJob(jobs, jobId, workerTask(), StageWorkerJobs.StreamFacts.unmeasured(),
+                StageWorkerJobs.Relays.unmeasured(),
+                new StageWorkerJobs.JobLimits(Duration.ofMillis(-1), Duration.ofSeconds(5), Duration.ofSeconds(60)));
+
+        StageJobOutcome outcome;
+        try {
+            outcome = job.await(StageCancellation.none());
+        } finally {
+            Thread.interrupted();
+        }
+
+        var observed = job.signal();
+        assertAll(
+                () -> assertEquals(StageJobOutcome.CANCELLED, outcome, "The held wait ends at the interrupt"),
+                () -> assertEquals("SIGTERM", observed, "The second cancel still waits for the end"),
+                () -> EasyMock.verify(jobs));
+    }
+
+    @Test
     @DisplayName("every settled fate maps to its stage outcome")
     void everyFateMapsToItsOutcome() {
         assertAll(

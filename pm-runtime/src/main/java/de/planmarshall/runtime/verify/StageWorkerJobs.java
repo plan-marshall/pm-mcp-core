@@ -378,7 +378,9 @@ public final class StageWorkerJobs implements StageWorkers {
 
         @Override
         public boolean cancel() {
-            var cancelled = jobs.cancel(jobId, JobRunner.CancelCause.ENGINE_CANCEL);
+            // A held-wait SIGTERM the runtime already sent is the cancel: the supervisor refuses a second one as
+            // "already cancelled", and that answer would return before the settle wait this method owes the caller.
+            var cancelled = sigtermSent || jobs.cancel(jobId, JobRunner.CancelCause.ENGINE_CANCEL);
             if (!cancelled) {
                 return false;
             }

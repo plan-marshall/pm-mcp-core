@@ -27,10 +27,18 @@ that cannot damage the home.
 
 `DecoyPlacement` (`pm-runtime` package `runtime.verify`) is the only mechanism that writes a decoy below a home:
 
-* It writes **only new files**, every one named after the run's canary, and refuses the whole placement — before it
-  writes anything — when a target exists. An existing file is never overwritten, truncated or replaced.
+* It writes **only new files**, every one named after the run's canary: a location must carry a component that names
+  the run (`.claude/skills/pm-probe-decoy-{canary}/SKILL.md`), so a placement can never leave a file that does not
+  identify itself as a decoy. It refuses the whole placement — before it writes anything — when a target exists, and a
+  target is every entry, a dangling symlink included. An existing file is never overwritten, truncated or replaced.
+* It validates each location (relative to the home, at least two components, no `..`, a canary-named component) **and
+  the deepest ancestor that exists** — that ancestor must resolve inside the home — before it creates any directory.
+  A linked location therefore cannot send the creation, the write or the later removal into another tree, and a refused
+  placement leaves nothing behind.
 * It creates only the directories that do not exist yet, remembers exactly those, and removes every file and every
   directory it created when it closes. A directory or file that existed before the placement is never removed.
+* It creates each file exclusively and tracks it only once that creation succeeded, so the cleanup can only remove a
+  file this placement made.
 * It is the stage's `finally` obligation, not this class's mechanism: the stage plans that use a placement close it in
   try-with-resources, so a stage that throws leaves no decoy behind.
 * It validates the canary (non-blank, at most 64 characters, no control character) and each location (relative to the
