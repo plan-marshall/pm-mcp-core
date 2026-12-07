@@ -19,8 +19,10 @@ import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
@@ -64,10 +66,10 @@ public final class GitMetadataDigest {
     public static final String UNREADABLE = "unreadable";
 
     /**
-     * The suffix of the part that digests a configuration file without its {@code [branch ...]} sections: a {@code push}
-     * advances the configuration part only while this part is unchanged, so a worker's other setting stays a difference.
+     * The separator between a configuration file's part name and the name of one of its entries: the advance reads the
+     * entries a {@code push} wrote from the file's own entry set, so a part a worker wrote stays a difference.
      */
-    public static final String STABLE = "#stable";
+    static final String ENTRY = "#";
 
     /** How deep an include chain is followed, the bound git itself applies to a running process. */
     static final int MAX_INCLUDE_DEPTH = 10;
@@ -76,7 +78,11 @@ public final class GitMetadataDigest {
     private static final String CONFIG = "config";
     private static final String CONFIG_WORKTREE = "config.worktree";
     private static final String HOOKS = "hooks";
+    private static final String WORKTREES = "worktrees";
     private static final String BRANCH = "branch";
+    private static final String REMOTE = "remote";
+    private static final String URL = "url";
+    private static final String MERGE = "merge";
     private static final String INCLUDE = "include";
     private static final String INCLUDE_IF = "includeif";
     private static final String PATH = "path";
@@ -86,13 +92,16 @@ public final class GitMetadataDigest {
     private static final List<String> ADMINISTRATION_FILES = List.of("gitdir", "commondir", CONFIG_WORKTREE);
 
     /** Largest metadata input the digest reads; a larger file is fail-closed rather than read. */
-    private static final long MAX_INPUT_BYTES = 8L * 1024 * 1024;
+    static final long MAX_INPUT_BYTES = 8L * 1024 * 1024;
 
     /** How many include files one digest may visit; a larger traversal is fail-closed. */
     private static final int MAX_INCLUDE_FILES = 1024;
 
     /** A section header of a git config file, with an optional key or comment after the bracket. */
     private static final Pattern SECTION = Pattern.compile("^\\s*\\[([^\\]]+)](.*)$");
+
+    /** A section header of a git config file and whatever follows its closing bracket, for the entry reader. */
+    private static final Pattern HEADER = Pattern.compile("^\\[([^\\]]*)](.*)$");
 
     /**
      * Digests the git metadata of a project.
@@ -131,6 +140,7 @@ public final class GitMetadataDigest {
         digestConfiguration(root, gitDirectory, parts, failures, budget);
         hooks(root, gitDirectory.resolve(HOOKS), parts, failures);
         digestLinkFiles(root, paths.linkFiles(), parts, failures, budget);
+        digestAdministrations(root, gitDirectory, parts, failures, budget);
         failClosed(parts, failures);
         return parts;
     }
@@ -147,51 +157,9 @@ public final class GitMetadataDigest {
         var config = gitDirectory.resolve(CONFIG);
         var worktreeConfig = gitDirectory.resolve(CONFIG_WORKTREE);
         digestFile(root, config, parts, failures);
-        stableConfig(root, config, parts, failures);
         includes(root, config, parts, failures, 0, new HashSet<>(), budget);
         digestFile(root, worktreeConfig, parts, failures);
-        stableConfig(root, worktreeConfig, parts, failures);
         includes(root, worktreeConfig, parts, failures, 0, new HashSet<>(), budget);
-    }
-
-    /**
-     * Digests a configuration file without its {@code [branch ...]} sections as the part {@code <name>}#stable, so a
-     * {@code push} can advance the configuration part only while no other entry changed.
-     */
-    private static void stableConfig(Path root, Path file, SortedMap<String, String> parts, Set<String> failures) {
-        if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
-            return;
-        }
-        try {
-            if (!Files.isRegularFile(file) || Files.size(file) > MAX_INPUT_BYTES) {
-                failures.add(name(root, file));
-                return;
-            }
-            parts.put(name(root, file) + STABLE,
-                    sha256(withoutBranchSections(Files.readAllBytes(file))));
-        } catch (IOException _) {
-            failures.add(name(root, file));
-        }
-    }
-
-    /**
-     * @param config the bytes of a configuration file
-     * @return the same bytes without the lines of every {@code [branch ...]} section, so a push's branch configuration
-     *         is not part of the stable digest
-     */
-    static byte[] withoutBranchSections(byte[] config) {
-        var kept = new StringBuilder();
-        var inBranch = false;
-        for (var line : new String(config, StandardCharsets.UTF_8).lines().toList()) {
-            var section = SECTION.matcher(line);
-            if (section.matches()) {
-                inBranch = section.group(1).trim().toLowerCase(Locale.ROOT).startsWith(BRANCH);
-            }
-            if (!inBranch) {
-                kept.append(line).append('\n');
-            }
-        }
-        return kept.toString().getBytes(StandardCharsets.UTF_8);
     }
 
     /** Digests every linked worktree's link file and its administration files, their worktree config included. */
@@ -209,7 +177,38 @@ public final class GitMetadataDigest {
                 if (Files.exists(candidate, LinkOption.NOFOLLOW_LINKS)) {
                     digestFile(root, candidate, parts, failures);
                     if (CONFIG_WORKTREE.equals(file)) {
-                        stableConfig(root, candidate, parts, failures);
+                        includes(root, candidate, parts, failures, 0, new HashSet<>(), budget);
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Digests the administration files of every record below the worktree registry, whatever its link file resolves to,
+     * so a stale record's {@code commondir} and {@code config.worktree} are digested while it is stale and a later
+     * {@code worktree repair}, {@code move} or {@code add} that makes it live cannot bless what a worker prepared.
+     */
+    private static void digestAdministrations(Path root, Path gitDirectory, SortedMap<String, String> parts,
+            Set<String> failures, TraversalBudget budget) {
+        var registry = gitDirectory.resolve(WORKTREES);
+        if (!Files.isDirectory(registry, LinkOption.NOFOLLOW_LINKS)) {
+            return;
+        }
+        List<Path> records;
+        try (var children = Files.list(registry)) {
+            records = children.filter(child -> Files.isDirectory(child, LinkOption.NOFOLLOW_LINKS))
+                    .sorted(Comparator.comparing(Path::toString)).toList();
+        } catch (IOException _) {
+            failures.add(name(root, registry));
+            return;
+        }
+        for (var administration : records) {
+            for (var file : ADMINISTRATION_FILES) {
+                var candidate = administration.resolve(file);
+                if (Files.exists(candidate, LinkOption.NOFOLLOW_LINKS)) {
+                    digestFile(root, candidate, parts, failures);
+                    if (CONFIG_WORKTREE.equals(file)) {
                         includes(root, candidate, parts, failures, 0, new HashSet<>(), budget);
                     }
                 }
@@ -237,10 +236,6 @@ public final class GitMetadataDigest {
         names.addAll(current.keySet());
         var changed = new TreeSet<String>();
         for (var name : names) {
-            if (name.endsWith(STABLE)) {
-                // the branch-free part is the advance's own guard, not a part a comparison reports
-                continue;
-            }
             if (!Objects.equals(baseline.get(name), current.get(name))) {
                 changed.add(name);
             }
@@ -281,26 +276,314 @@ public final class GitMetadataDigest {
 
     /**
      * @param projectRoot the canonical enrolled project root
-     * @return the part names of the git directory's configuration and of every worktree config, current; the parts a
-     *         {@code push} of the server changes
+     * @return the part names of every worktree record below the registry, its link file included, whether the record is
+     *         live or stale; the parts a {@code git worktree prune} removes
      */
-    public static SortedSet<String> configurationParts(Path projectRoot) {
+    public static SortedSet<String> worktreePartNames(Path projectRoot) {
         var root = projectRoot.toAbsolutePath().normalize();
         var names = new TreeSet<String>();
-        var paths = GitMetadataPaths.of(root);
-        var directory = paths.gitDirectory();
-        if (directory == null) {
+        var gitDirectory = GitMetadataPaths.of(root).gitDirectory();
+        if (gitDirectory == null) {
             return names;
         }
-        names.add(name(root, directory.resolve(CONFIG)));
-        names.add(name(root, directory.resolve(CONFIG_WORKTREE)));
-        for (var linkFile : paths.linkFiles()) {
-            var administration = administration(linkFile);
-            if (administration != null) {
-                names.add(name(root, administration.resolve(CONFIG_WORKTREE)));
+        var registry = gitDirectory.resolve(WORKTREES);
+        if (!Files.isDirectory(registry, LinkOption.NOFOLLOW_LINKS)) {
+            return names;
+        }
+        List<Path> records;
+        try (var children = Files.list(registry)) {
+            records = children.filter(child -> Files.isDirectory(child, LinkOption.NOFOLLOW_LINKS))
+                    .sorted(Comparator.comparing(Path::toString)).toList();
+        } catch (IOException _) {
+            return names;
+        }
+        for (var administration : records) {
+            for (var file : ADMINISTRATION_FILES) {
+                var candidate = administration.resolve(file);
+                if (Files.exists(candidate, LinkOption.NOFOLLOW_LINKS)) {
+                    names.add(name(root, candidate));
+                }
+            }
+            var link = linkTarget(administration);
+            if (link != null) {
+                names.add(name(root, link));
             }
         }
         return names;
+    }
+
+    /** @return the link file a worktree record names, or {@code null} when it names none */
+    private static @Nullable Path linkTarget(Path administration) {
+        try {
+            var gitdir = administration.resolve("gitdir");
+            if (!Files.isRegularFile(gitdir) || Files.size(gitdir) > MAX_INPUT_BYTES) {
+                return null;
+            }
+            var content = Files.readString(gitdir).strip();
+            if (content.isEmpty()) {
+                return null;
+            }
+            var path = Path.of(content);
+            return (path.isAbsolute() ? path : administration.resolve(path)).toAbsolutePath().normalize();
+        } catch (IOException | InvalidPathException _) {
+            return null;
+        }
+    }
+
+    /**
+     * The configuration of a project as one read: the part names of its files with the digest of their bytes, the
+     * entries of those same bytes, and the entries a {@code push -u} may write. One read per file, so the part an
+     * advance persists is the part its decision was made on. An entry name is stable across a rewrite: a section header
+     * contributes its canonical name, a key its {@code section.key}, and a header line that carries anything after its
+     * closing bracket, or a key line outside a section, a {@code #raw:} entry that is never advanceable.
+     *
+     * @param parts       the configuration files' part names with the digest of their bytes
+     * @param entries     the entry names with the digest of their text
+     * @param advanceable the entry names a {@code push -u} may write
+     * @since 0.1
+     */
+    public record Configuration(SortedMap<String, String> parts, SortedMap<String, String> entries,
+    SortedSet<String> advanceable) {
+
+        /** The configuration of a project the digest read nothing for. */
+        public static final Configuration NONE = new Configuration(new TreeMap<>(), new TreeMap<>(),
+                new TreeSet<>());
+    }
+
+    /**
+     * @param projectRoot the canonical enrolled project root
+     * @return the configuration of the project as one read; empty for a project without git
+     */
+    public static Configuration configuration(Path projectRoot) {
+        var root = projectRoot.toAbsolutePath().normalize();
+        var parts = new TreeMap<String, String>();
+        var entries = new TreeMap<String, String>();
+        var advanceable = new TreeSet<String>();
+        var files = new ArrayList<Map.Entry<String, List<Entry>>>();
+        var remotes = new TreeSet<String>();
+        for (var file : configurationFiles(root)) {
+            var bytes = read(file);
+            if (bytes == null) {
+                continue;
+            }
+            var part = name(root, file);
+            parts.put(part, sha256(bytes));
+            var fileEntries = entries(bytes);
+            remotes.addAll(configuredRemotes(fileEntries));
+            remotes.addAll(includedRemotes(file));
+            files.add(Map.entry(part, fileEntries));
+        }
+        var occurrences = new TreeMap<String, Integer>();
+        for (var file : files) {
+            for (var entry : file.getValue()) {
+                var entryName = file.getKey() + ENTRY + entry.name();
+                var occurrence = occurrences.merge(entryName, 1, Integer::sum);
+                entries.put(entryName, entry.digest() + "#" + occurrence);
+                if (entry.section().startsWith(BRANCH + ".") && advanceable(entry, remotes)) {
+                    advanceable.add(entryName);
+                }
+            }
+        }
+        return new Configuration(parts, entries, advanceable);
+    }
+
+    /**
+     * @return the remote names the files a configuration file includes declare, followed to the digest's own bound
+     */
+    private static SortedSet<String> includedRemotes(Path file) {
+        var remotes = new TreeSet<String>();
+        var visited = new HashSet<Path>();
+        var budget = new TraversalBudget();
+        var pending = new ArrayDeque<Path>();
+        pending.add(file);
+        while (!pending.isEmpty() && budget.take()) {
+            var current = pending.poll();
+            if (visited.add(current.toAbsolutePath().normalize())) {
+                collectRemotes(current, remotes, pending);
+            }
+        }
+        return remotes;
+    }
+
+    /** Adds the remotes one included file declares and queues its own includes. */
+    private static void collectRemotes(Path file, SortedSet<String> remotes, Deque<Path> pending) {
+        var scan = includePaths(file);
+        if (scan.unreadable()) {
+            return;
+        }
+        for (var target : scan.paths()) {
+            if (!Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
+                continue;
+            }
+            var bytes = read(target);
+            if (bytes != null) {
+                remotes.addAll(configuredRemotes(entries(bytes)));
+            }
+            pending.add(target);
+        }
+    }
+
+    /** @return whether a {@code push -u} writes the entry: a branch header, a merge, or a remote naming a configured remote */
+    private static boolean advanceable(Entry entry, SortedSet<String> remotes) {
+        if (entry.key() == null) {
+            return true;
+        }
+        if (MERGE.equals(entry.key())) {
+            return true;
+        }
+        return REMOTE.equals(entry.key()) && entry.value() != null && remotes.contains(entry.value());
+    }
+
+    /**
+     * @param projectRoot the canonical enrolled project root
+     * @return the entry names with the digest of their text, sorted; empty for a project without git
+     */
+    public static SortedMap<String, String> configurationEntries(Path projectRoot) {
+        return configuration(projectRoot).entries();
+    }
+
+    /**
+     * @param projectRoot the canonical enrolled project root
+     * @return the entry names a {@code push -u} may write, sorted; empty for a project without git
+     */
+    static SortedSet<String> advanceableConfigurationEntries(Path projectRoot) {
+        return configuration(projectRoot).advanceable();
+    }
+
+    /** @return the configuration files the digest covers: the git directory's and every worktree's */
+    private static List<Path> configurationFiles(Path root) {
+        var paths = GitMetadataPaths.of(root);
+        var directory = paths.gitDirectory();
+        if (directory == null) {
+            return List.of();
+        }
+        var files = new ArrayList<Path>();
+        files.add(directory.resolve(CONFIG));
+        files.add(directory.resolve(CONFIG_WORKTREE));
+        for (var linkFile : paths.linkFiles()) {
+            var administration = administration(linkFile);
+            if (administration != null) {
+                files.add(administration.resolve(CONFIG_WORKTREE));
+            }
+        }
+        return files;
+    }
+
+    /** @return the bytes of a configuration file, or {@code null} when it is absent, unreadable or too large */
+    private static byte @Nullable [] read(Path file) {
+        try {
+            if (!Files.isRegularFile(file) || Files.size(file) > MAX_INPUT_BYTES) {
+                return null;
+            }
+            return Files.readAllBytes(file);
+        } catch (IOException _) {
+            return null;
+        }
+    }
+
+    /** @return the SHA-256 of the bytes, for a caller that digests a part from the read it validated */
+    static String digestOf(byte[] bytes) {
+        return sha256(bytes);
+    }
+
+    /** @return the remote names the configuration declares by a {@code remote.<name>.url} entry */
+    private static SortedSet<String> configuredRemotes(List<Entry> entries) {
+        var remotes = new TreeSet<String>();
+        for (var entry : entries) {
+            if (URL.equals(entry.key()) && entry.section().startsWith(REMOTE + ".")) {
+                remotes.add(entry.section().substring(REMOTE.length() + 1));
+            }
+        }
+        return remotes;
+    }
+
+    /**
+     * Reads the entries of one configuration file the way git's parser reads its structure: a header starts a section,
+     * a key line sets a key of the section it follows, and a comment or a blank line contributes nothing. Anything the
+     * reader cannot place — text after a header's closing bracket, a key line before any header — becomes a
+     * {@code #raw:} entry that is never advanceable, so a form this reader does not follow is fail-closed.
+     *
+     * @return the entries of the bytes, in the order they appear
+     */
+    private static List<Entry> entries(byte[] bytes) {
+        var entries = new ArrayList<Entry>();
+        String section = null;
+        for (var line : logicalLines(new String(bytes, StandardCharsets.UTF_8).lines().toList())) {
+            var stripped = line.strip();
+            if (stripped.isEmpty() || stripped.startsWith("#") || stripped.startsWith(";")) {
+                continue;
+            }
+            if (stripped.startsWith("[")) {
+                section = sectionHeader(stripped, entries);
+            } else {
+                keyLine(stripped, section, entries);
+            }
+        }
+        return entries;
+    }
+
+    /** @return the section the header leaves open, or {@code null} for a line the reader cannot place */
+    private static @Nullable String sectionHeader(String line, List<Entry> entries) {
+        var header = HEADER.matcher(line);
+        if (!header.matches()) {
+            entries.add(rawEntry(line));
+            return null;
+        }
+        var section = canonicalSection(header.group(1));
+        entries.add(new Entry(section, section, null, null,
+                sha256(header.group(1).getBytes(StandardCharsets.UTF_8))));
+        var remainder = header.group(2).strip();
+        if (!remainder.isEmpty() && !remainder.startsWith("#") && !remainder.startsWith(";")) {
+            entries.add(rawEntry(remainder));
+        }
+        return section;
+    }
+
+    /** Appends the entry a key line sets, or a raw entry when the reader cannot place it */
+    private static void keyLine(String line, @Nullable String section, List<Entry> entries) {
+        var separator = line.indexOf('=');
+        var key = (separator < 0 ? line : line.substring(0, separator)).strip().toLowerCase(Locale.ROOT);
+        if (section == null || key.isEmpty()) {
+            entries.add(rawEntry(line));
+            return;
+        }
+        var value = separator < 0 ? "" : value(line.substring(separator + 1));
+        entries.add(new Entry(section + "." + key, section, key, value,
+                sha256((key + '\0' + value).getBytes(StandardCharsets.UTF_8))));
+    }
+
+    /** @return an entry the advance never takes, for text the reader cannot place in a section */
+    private static Entry rawEntry(String text) {
+        var digest = sha256(text.getBytes(StandardCharsets.UTF_8));
+        return new Entry(ENTRY + "raw:" + digest, "", null, null, digest);
+    }
+
+    /**
+     * @param header the text between a section header's brackets
+     * @return the section as git names it: the lower-cased section and its subsection, {@code branch.main}
+     */
+    private static String canonicalSection(String header) {
+        var trimmed = header.strip();
+        var separator = -1;
+        for (var index = 0; index < trimmed.length() && separator < 0; index++) {
+            var character = trimmed.charAt(index);
+            if (character == '.' || character == ' ' || character == '\t') {
+                separator = index;
+            }
+        }
+        if (separator < 0) {
+            return trimmed.toLowerCase(Locale.ROOT);
+        }
+        var section = trimmed.substring(0, separator).toLowerCase(Locale.ROOT);
+        var subsection = trimmed.substring(separator + 1).strip();
+        if (subsection.length() >= 2 && subsection.startsWith("\"") && subsection.endsWith("\"")) {
+            subsection = subsection.substring(1, subsection.length() - 1);
+        }
+        return section + "." + subsection;
+    }
+
+    /** One entry of a configuration file: its name, its section, its key and value when it sets one, and its digest. */
+    private record Entry(String name, String section, @Nullable String key, @Nullable String value, String digest) {
     }
 
 

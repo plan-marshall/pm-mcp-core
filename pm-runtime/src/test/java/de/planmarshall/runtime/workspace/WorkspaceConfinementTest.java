@@ -24,7 +24,6 @@ import de.cuioss.test.juli.junit5.EnableTestLogger;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Locale;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -38,6 +37,7 @@ import de.planmarshall.core.store.ConfinementOutcome;
 import de.planmarshall.core.store.ConfinementOutcome.Confined;
 import de.planmarshall.core.store.ConfinementOutcome.Rejected;
 import de.planmarshall.core.store.WorkspaceRoots;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The runtime entry of the path confinement (PM-SEC-2): the outcome of {@code pm-core} is passed on unchanged,
@@ -80,7 +80,7 @@ class WorkspaceConfinementTest {
 
     /** @return a generated name; the prefix keeps the names of one workspace distinct */
     private static String name(String prefix) {
-        return prefix + "-" + Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+        return prefix + "-" + CoreGenerators.lowerCaseWords(3, 12).next();
     }
 
     private static String content() {

@@ -41,6 +41,8 @@ The schema of the baseline is the file `git-metadata-baseline.schema.json` in `p
 include::../../../pm-core/src/main/resources/de/planmarshall/core/store/git-metadata-baseline.schema.json[]
 ----
 
+A read-modify-write of the document takes the advisory lock `git-metadata/baseline.lock` beside it, so two runtimes on one project's store serialise the advance; within one runtime a bounded set of monitors, indexed by the canonical project path's hash, serialises the same project. A write replaces the file by one atomic rename and forces its directory. A document that cannot be read, written or locked is a storage fault: the project is held fail-closed, and `PM_RUNTIME-162` names the step and the failure, so a full disk is never read as tampering.
+
 [#lesson-record]
 == Lesson Record (project lesson store)
 _See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-31[PM-WF-31: Lessons]_

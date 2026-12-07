@@ -41,7 +41,6 @@ import java.time.InstantSource;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.function.Function;
 import org.easymock.Capture;
 import org.easymock.CaptureType;
@@ -84,12 +83,14 @@ import de.planmarshall.core.store.ModelSlotStore.Revision;
 import de.planmarshall.core.store.ModelSlotStore.Waiting;
 import de.planmarshall.core.store.ModelSlotStore.WorkerClass;
 import de.planmarshall.core.store.ScopeType;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.job.ProcessGroupSignals;
 import de.planmarshall.runtime.job.TerminationProtocol;
 import de.planmarshall.runtime.launch.ModelSlotScheduler;
 import de.planmarshall.runtime.lock.FileLockManager;
 import de.planmarshall.runtime.start.RecoveryStep.Outcome;
 import de.planmarshall.runtime.test.AuditSinkDoubles;
+import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
 /**
  * The leases step of the per-project recovery (PM-ARCH-7, PM-IMPL-7) over a real model-slot store, a real build-slot
@@ -136,7 +137,7 @@ class LeaseRecoveryStepTest {
     void createStores() throws IOException {
         now = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 2_000_000_000L).next());
         clock = Clock.fixed(now, ZoneOffset.UTC);
-        plan = "plan-" + name();
+        plan = RuntimeGenerators.planIds().next();
         planScope = new Scope(Scope.Type.PLAN, plan);
         auditEvents = newCapture(CaptureType.ALL);
         audit = AuditSinkDoubles.capturing(auditEvents);
@@ -160,7 +161,7 @@ class LeaseRecoveryStepTest {
     }
 
     private static String name() {
-        return Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT);
+        return CoreGenerators.lowerCaseWords(3, 12).next();
     }
 
     private static String hex(int length) {

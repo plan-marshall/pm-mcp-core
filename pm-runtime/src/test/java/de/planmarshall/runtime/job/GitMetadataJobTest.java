@@ -16,6 +16,7 @@ import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -34,7 +35,6 @@ import java.time.Duration;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -57,12 +57,14 @@ import de.planmarshall.core.store.GitMetadataBaselineStore;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.JobRecord.BudgetDerivation;
+import de.planmarshall.core.store.JobRecord.Fate;
 import de.planmarshall.core.store.JobRecord.GitMetadata;
 import de.planmarshall.core.store.JobRecord.Scope;
 import de.planmarshall.core.store.JobRecord.Status;
 import de.planmarshall.core.store.JobRecordStore;
 import de.planmarshall.core.store.ProjectEnrolment.HostToolName;
 import de.planmarshall.core.store.ProjectStore;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.launch.JobTokenStore;
 import de.planmarshall.runtime.launch.LaunchPrompt;
 import de.planmarshall.runtime.launch.LaunchRefusal;
@@ -116,7 +118,7 @@ class GitMetadataJobTest {
         fixture = new JobEnrolmentFixture();
         generation = RuntimeGenerators.jobIds(JobId.Kind.LLM).next();
         token = Generators.letterStrings(16, 32).next();
-        role = Generators.letterStrings(4, 16).next().toLowerCase(Locale.ROOT);
+        role = CoreGenerators.lowerCaseWords(4, 16).next();
         budgetSeconds = Generators.integers(60, 3600).next();
         script = fixture.base.resolve("worker/run");
         Files.createDirectories(script.getParent());
@@ -358,6 +360,119 @@ class GitMetadataJobTest {
                         "the git job settles after the control"));
     }
 
+    @Test
+    @DisplayName("the worktree target is the subcommand's positional, not the last argument")
+    void worktreeTargetIsTheSubcommandsPositional() throws Exception {
+        Files.writeString(fixture.root.resolve(".git/config"), "[core]\n\trepositoryformatversion = 0\n");
+        var administration = Files.createDirectories(fixture.root.resolve(".git/worktrees/stale"));
+        var staleLink = fixture.base.resolve("stale-worktree").resolve(".git");
+        Files.writeString(administration.resolve("gitdir"), staleLink + "\n");
+        Files.writeString(administration.resolve("commondir"), "../..\n");
+        fixture.enrol();
+        var worktree = fixture.base.resolve("target-worktree");
+        var link = worktree.resolve(".git").toString();
+        var source = fixture.base.resolve("old").resolve(".git").toString();
+
+        var add = SubprocessJobRunner.worktreeParts(fixture.root,
+                gitJob(List.of("worktree", "add", "-b", "topic", worktree.toString(), "HEAD")));
+        var detach = SubprocessJobRunner.worktreeParts(fixture.root,
+                gitJob(List.of("worktree", "add", "--detach", worktree.toString(), "HEAD")));
+        var move = SubprocessJobRunner.worktreeParts(fixture.root,
+                gitJob(List.of("worktree", "move", fixture.base.resolve("old").toString(), worktree.toString())));
+        var prune = SubprocessJobRunner.worktreeParts(fixture.root, gitJob(List.of("worktree", "prune")));
+
+        assertAll("The worktree target is the subcommand's positional",
+                () -> assertEquals(detach, add, "the branch option does not shift the target"),
+                () -> assertTrue(add.contains(link), "the add target is the worktree path"),
+                () -> assertTrue(move.contains(link), "the move target is the new path"),
+                () -> assertTrue(move.contains(source), "the move source leaves the baseline"),
+                () -> assertTrue(prune.contains(".git/worktrees/stale/commondir"),
+                        "prune names the record it removes"));
+    }
+
+    @Test
+    @DisplayName("a failed, a timed-out and a cancelled git job leave the baseline untouched")
+    void unsuccessfulGitJobDoesNotAdvance() throws Exception {
+        var tool = fixture.tools.get(HostToolName.GIT);
+        var failedWorktree = worktreeScript(tool, "not-advanced-failed", false, 1);
+        fixture.enrol();
+        settleWorker();
+
+        var failed = settle(gitJob(List.of("worktree", "add", failedWorktree.toString()), 60));
+        var failedBaseline = baselineStore().read().orElseThrow();
+        guard.rebaseline(fixture.root, baselineStore());
+
+        worktreeScript(tool, "not-advanced-timed", true, 0);
+        fixture.enrol();
+        var timedOut = settle(gitJob(List.of("worktree", "add",
+                fixture.base.resolve("not-advanced-timed").toString()), 1));
+        var timedBaseline = baselineStore().read().orElseThrow();
+        guard.rebaseline(fixture.root, baselineStore());
+
+        worktreeScript(tool, "not-advanced-cancelled", true, 0);
+        fixture.enrol();
+        var cancelled = startAndCancel(gitJob(List.of("worktree", "add",
+                fixture.base.resolve("not-advanced-cancelled").toString()), 60));
+        var cancelledBaseline = baselineStore().read().orElseThrow();
+
+        assertAll("Only a succeeded git job advances",
+                () -> assertTrue(Files.exists(failedWorktree.resolve(".git")),
+                        "the failed job created the worktree before it failed"),
+                () -> assertEquals(Fate.FAILED, failed.fate(), "the failing job failed"),
+                () -> assertEquals(Fate.TIMED_OUT, timedOut.fate(), "the timed job timed out"),
+                () -> assertEquals(Fate.CANCELLED, cancelled.fate(), "the cancelled job was cancelled"),
+                () -> assertFalse(failedBaseline.parts().keySet().stream()
+                                .anyMatch(part -> part.contains("not-advanced-failed")),
+                        "the failed job's worktree is not the baseline"),
+                () -> assertFalse(timedBaseline.parts().keySet().stream()
+                                .anyMatch(part -> part.contains("not-advanced-timed")),
+                        "the timed job's worktree is not the baseline"),
+                () -> assertFalse(cancelledBaseline.parts().keySet().stream()
+                                .anyMatch(part -> part.contains("not-advanced-cancelled")),
+                        "the cancelled job's worktree is not the baseline"));
+    }
+
+    /** Writes the git tool to create a worktree and then fail, sleep or succeed; returns the worktree path. */
+    private Path worktreeScript(Path tool, String slug, boolean sleep, int exit) throws IOException {
+        var administration = fixture.root.resolve(".git/worktrees").resolve(slug);
+        var worktree = fixture.base.resolve(slug);
+        Files.writeString(tool, "#!/bin/sh\nmkdir -p " + administration + "\nmkdir -p " + worktree
+                + "\necho 'gitdir: " + administration + "' > " + worktree.resolve(".git")
+                + "\necho '" + worktree.resolve(".git") + "' > " + administration.resolve("gitdir")
+                + "\necho '../..' > " + administration.resolve("commondir")
+                + (sleep ? "\nsleep 60\n" : "\n") + "exit " + exit + "\n");
+        Files.setPosixFilePermissions(tool, PosixFilePermissions.fromString("rwx------"));
+        return worktree;
+    }
+
+    /** Starts a git job and cancels it; returns the settled record. */
+    private JobRecord startAndCancel(JobRunner.StartRequest<JobRequest> request) {
+        var jobId = assertInstanceOf(JobRunner.StartResult.Started.class, runner.start(request),
+                "the cancelled job should start").jobId();
+        runner.cancel(jobId, CancelCause.ENGINE_CANCEL);
+        return runner.awaitSettled(jobId, SETTLE_TIMEOUT).orElseThrow();
+    }
+
+    /** Starts a git job and returns its settled record. */
+    private JobRecord settle(JobRunner.StartRequest<JobRequest> request) {
+        var jobId = assertInstanceOf(JobRunner.StartResult.Started.class, runner.start(request),
+                "the git job should start").jobId();
+        return runner.awaitSettled(jobId, SETTLE_TIMEOUT).orElseThrow();
+    }
+
+    @Test
+    @DisplayName("an option the worktree parser does not know names no target")
+    void unknownWorktreeOptionNamesNoTarget() throws Exception {
+        Files.writeString(fixture.root.resolve(".git/config"), "[core]\n\trepositoryformatversion = 0\n");
+        fixture.enrol();
+        var worktree = fixture.base.resolve("unknown-option");
+
+        var parts = SubprocessJobRunner.worktreeParts(fixture.root,
+                gitJob(List.of("worktree", "add", "--rea", "keep", worktree.toString())));
+
+        assertTrue(parts.isEmpty(), "an unknown option advances nothing");
+    }
+
     /** Overwrites the fixture's git tool with an enrolled script that succeeds. */
     private void writeGitTool() throws IOException {
         Files.writeString(fixture.tools.get(HostToolName.GIT), "#!/bin/sh\nexit 0\n");
@@ -377,9 +492,15 @@ class GitMetadataJobTest {
 
     /** @return the start request of a git job that runs the given operation */
     private JobRunner.StartRequest<JobRequest> gitJob(List<String> arguments) {
+        return gitJob(arguments, 30);
+    }
+
+    /** @return the start request of a git job that runs the given operation over the given budget */
+    private JobRunner.StartRequest<JobRequest> gitJob(List<String> arguments, int budgetSeconds) {
         var request = fixture.request(fixture.root.toString(),
                 new JobRequest.HostToolCall(HostToolName.GIT, arguments));
-        return new JobRunner.StartRequest<>(JobId.Kind.GIT, WORKSPACE, BUDGET_KEY, 30, FLOOR, request, null);
+        return new JobRunner.StartRequest<>(JobId.Kind.GIT, WORKSPACE, BUDGET_KEY, budgetSeconds, FLOOR, request,
+                null);
     }
 
     @Test
@@ -411,8 +532,11 @@ class GitMetadataJobTest {
     @Test
     @DisplayName("a server push job advances the configuration so the next one runs")
     void pushJobAdvancesTheConfiguration() throws Exception {
-        Files.writeString(fixture.root.resolve(".git/config"), "[core]\n\trepositoryformatversion = 0\n");
-        writeGitTool("printf '[core]\\n\\trepositoryformatversion = 0\\n[branch \"main\"]\\n\\tremote = origin\\n' > "
+        Files.writeString(fixture.root.resolve(".git/config"),
+                "[core]\n\trepositoryformatversion = 0\n[remote \"origin\"]\n\turl = https://example.invalid/repo\n");
+        writeGitTool("printf '[core]\\n\\trepositoryformatversion = 0\\n"
+                + "[remote \"origin\"]\\n\\turl = https://example.invalid/repo\\n"
+                + "[branch \"main\"]\\n\\tremote = origin\\n\\tmerge = refs/heads/main\\n' > "
                 + fixture.root.resolve(".git/config"));
         fixture.enrol();
         settleWorker();
@@ -512,7 +636,7 @@ class GitMetadataJobTest {
                 JsonDocument.parse(workerBlock().getBytes(StandardCharsets.UTF_8), "worker"));
         return new WorkerStart(launch, fixture.enrolment(), PROJECT, "worker:" + role, budgetSeconds,
                 new BudgetDerivation(BudgetDerivation.Kind.FLOOR_DEFAULT, null), List.of(), null, RoleClass.WRITER,
-                fixture.root.resolve(Generators.letterStrings(4, 16).next().toLowerCase(Locale.ROOT)));
+                fixture.root.resolve(CoreGenerators.lowerCaseWords(4, 16).next()));
     }
 
     private String workerBlock() {
@@ -532,8 +656,7 @@ class GitMetadataJobTest {
 
     /** @return a generated version of the form major.minor.patch */
     private static String version() {
-        return Generators.integers(0, 99).next() + "." + Generators.integers(0, 99).next() + "."
-                + Generators.integers(0, 99).next();
+        return RuntimeGenerators.versions().next();
     }
 
     /** The environment of the test worker: the allowlist of the fixture, as an EasyMock double. */

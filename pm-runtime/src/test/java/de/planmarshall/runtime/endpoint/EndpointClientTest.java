@@ -27,7 +27,6 @@ import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.URI;
-import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import mockwebserver3.MockWebServer;
@@ -36,6 +35,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.core.testing.routing.Routing;
 
 /**
@@ -85,7 +85,7 @@ class EndpointClientTest {
 
     /** @return a generated lower-case word, safe in a URL path, a host label and a JSON string */
     private static String word() {
-        return Generators.letterStrings(4, 12).next().toLowerCase(Locale.ROOT);
+        return CoreGenerators.lowerCaseWords(4, 12).next();
     }
 
     private RecordedRequest nextRequest() throws InterruptedException {
