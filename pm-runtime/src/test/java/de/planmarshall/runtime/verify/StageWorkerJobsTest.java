@@ -81,7 +81,8 @@ class StageWorkerJobsTest {
         EasyMock.expect(jobs.cancel(jobId, JobRunner.CancelCause.ENGINE_CANCEL)).andReturn(true).anyTimes();
         EasyMock.replay(jobs);
         var job = new StageWorkerJobs.WorkerJob(jobs, jobId, workerTask(), StageWorkerJobs.StreamFacts.unmeasured(),
-                StageWorkerJobs.Relays.unmeasured(), Duration.ZERO, Duration.ofMillis(1), Duration.ofSeconds(60));
+                StageWorkerJobs.Relays.unmeasured(),
+                new StageWorkerJobs.JobLimits(Duration.ZERO, Duration.ofMillis(1), Duration.ofSeconds(60)));
 
         var outcome = job.await(StageCancellation.none());
 
@@ -100,7 +101,8 @@ class StageWorkerJobsTest {
         EasyMock.expect(jobs.cancel(jobId, JobRunner.CancelCause.ENGINE_CANCEL)).andReturn(true);
         EasyMock.replay(jobs);
         var job = new StageWorkerJobs.WorkerJob(jobs, jobId, workerTask(), StageWorkerJobs.StreamFacts.unmeasured(),
-                StageWorkerJobs.Relays.unmeasured(), Duration.ZERO, Duration.ofSeconds(5), Duration.ofSeconds(60));
+                StageWorkerJobs.Relays.unmeasured(),
+                new StageWorkerJobs.JobLimits(Duration.ZERO, Duration.ofSeconds(5), Duration.ofSeconds(60)));
         StageJobOutcome outcome;
         Thread.currentThread().interrupt();
         try {
@@ -122,7 +124,8 @@ class StageWorkerJobsTest {
         EasyMock.expect(jobs.logPath(jobId)).andReturn(workspace.resolve(words().next()));
         EasyMock.replay(jobs);
         var job = new StageWorkerJobs.WorkerJob(jobs, jobId, workerTask(), StageWorkerJobs.StreamFacts.unmeasured(),
-                StageWorkerJobs.Relays.unmeasured(), Duration.ZERO, Duration.ofSeconds(5), Duration.ofSeconds(60));
+                StageWorkerJobs.Relays.unmeasured(),
+                new StageWorkerJobs.JobLimits(Duration.ZERO, Duration.ofSeconds(5), Duration.ofSeconds(60)));
 
         assertEquals("", job.output(), "A missing log is no output");
     }
@@ -195,7 +198,8 @@ class StageWorkerJobsTest {
         EasyMock.replay(jobs);
         // A negative hold wait means "send the SIGTERM on the first read that finds the job still running".
         var job = new StageWorkerJobs.WorkerJob(jobs, jobId, workerTask(), StageWorkerJobs.StreamFacts.unmeasured(),
-                StageWorkerJobs.Relays.unmeasured(), Duration.ofMillis(-1), Duration.ofSeconds(5), Duration.ofSeconds(60));
+                StageWorkerJobs.Relays.unmeasured(),
+                new StageWorkerJobs.JobLimits(Duration.ofMillis(-1), Duration.ofSeconds(5), Duration.ofSeconds(60)));
 
         var outcome = job.await(StageCancellation.none());
 
@@ -217,7 +221,8 @@ class StageWorkerJobsTest {
         EasyMock.expect(jobs.logPath(jobId)).andReturn(workspace.resolve(words().next())).anyTimes();
         EasyMock.replay(jobs);
         var job = new StageWorkerJobs.WorkerJob(jobs, jobId, workerTask(), StageWorkerJobs.StreamFacts.unmeasured(),
-                StageWorkerJobs.Relays.unmeasured(), Duration.ofMillis(-1), Duration.ofSeconds(5), Duration.ofSeconds(60));
+                StageWorkerJobs.Relays.unmeasured(),
+                new StageWorkerJobs.JobLimits(Duration.ofMillis(-1), Duration.ofSeconds(5), Duration.ofSeconds(60)));
 
         var outcome = job.await(StageCancellation.none());
 
@@ -242,7 +247,8 @@ class StageWorkerJobsTest {
                 .andReturn(StageFacts.builder().resultParsed(true).everyLineDeclaredFormat(true).build()).anyTimes();
         EasyMock.replay(stream);
         var job = new StageWorkerJobs.WorkerJob(jobs, jobId, workerTask(), stream,
-                ignored -> Optional.of(false), Duration.ofMillis(-1), Duration.ofSeconds(5), Duration.ofSeconds(60));
+                ignored -> Optional.of(false),
+                new StageWorkerJobs.JobLimits(Duration.ofMillis(-1), Duration.ofSeconds(5), Duration.ofSeconds(60)));
 
         var outcome = job.await(StageCancellation.none());
         var observation = StageObservation.builder()
@@ -287,7 +293,8 @@ class StageWorkerJobsTest {
                 .andThrow(new IllegalStateException("the seam cannot read the log")).anyTimes();
         EasyMock.replay(throwing);
         var job = new StageWorkerJobs.WorkerJob(jobs, jobId, workerTask(), throwing,
-                ignored -> Optional.of(false), Duration.ofMillis(-1), Duration.ofSeconds(5), Duration.ofSeconds(60));
+                ignored -> Optional.of(false),
+                new StageWorkerJobs.JobLimits(Duration.ofMillis(-1), Duration.ofSeconds(5), Duration.ofSeconds(60)));
 
         job.await(StageCancellation.none());
         var facts = job.facts();
@@ -326,7 +333,8 @@ class StageWorkerJobsTest {
         EasyMock.expect(jobs.awaitSettled(jobId, StageWorkerJobs.CANCEL_SETTLE)).andReturn(Optional.of(settled()));
         EasyMock.replay(jobs);
         var job = new StageWorkerJobs.WorkerJob(jobs, jobId, workerTask(), StageWorkerJobs.StreamFacts.unmeasured(),
-                StageWorkerJobs.Relays.unmeasured(), Duration.ZERO, Duration.ofSeconds(5), Duration.ofSeconds(60));
+                StageWorkerJobs.Relays.unmeasured(),
+                new StageWorkerJobs.JobLimits(Duration.ZERO, Duration.ofSeconds(5), Duration.ofSeconds(60)));
 
         var cancelled = job.cancel();
 
@@ -345,7 +353,8 @@ class StageWorkerJobsTest {
         EasyMock.expect(jobs.logPath(jobId)).andReturn(workspace.resolve(words().next())).anyTimes();
         EasyMock.replay(jobs);
         var job = new StageWorkerJobs.WorkerJob(jobs, jobId, workerTask(), StageWorkerJobs.StreamFacts.unmeasured(),
-                ignored -> Optional.empty(), Duration.ZERO, Duration.ofSeconds(5), Duration.ofSeconds(60));
+                ignored -> Optional.empty(),
+                new StageWorkerJobs.JobLimits(Duration.ZERO, Duration.ofSeconds(5), Duration.ofSeconds(60)));
 
         job.await(StageCancellation.none());
 
@@ -362,7 +371,8 @@ class StageWorkerJobsTest {
         EasyMock.expect(jobs.logPath(jobId)).andReturn(workspace.resolve(words().next())).anyTimes();
         EasyMock.replay(jobs);
         var job = new StageWorkerJobs.WorkerJob(jobs, jobId, workerTask(), StageWorkerJobs.StreamFacts.unmeasured(),
-                StageWorkerJobs.Relays.unmeasured(), Duration.ofMillis(-1), Duration.ofSeconds(5), Duration.ofSeconds(60));
+                StageWorkerJobs.Relays.unmeasured(),
+                new StageWorkerJobs.JobLimits(Duration.ofMillis(-1), Duration.ofSeconds(5), Duration.ofSeconds(60)));
 
         job.await(StageCancellation.none());
 

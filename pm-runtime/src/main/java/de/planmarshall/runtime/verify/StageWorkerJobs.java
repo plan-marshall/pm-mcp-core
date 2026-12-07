@@ -125,7 +125,7 @@ public final class StageWorkerJobs implements StageWorkers {
         // The held wait is the launch row's: every other stage reads its worker to the end.
         var budget = Duration.ofSeconds(request.budgetSeconds());
         var hold = VerificationStages.LAUNCH.equals(task.stage()) ? heldWait(holdWait, budget) : Duration.ZERO;
-        return new WorkerJob(jobs, started.jobId(), task, streamFacts, relays, hold, settle, budget);
+        return new WorkerJob(jobs, started.jobId(), task, streamFacts, relays, new JobLimits(hold, settle, budget));
     }
 
     /**
@@ -242,6 +242,17 @@ public final class StageWorkerJobs implements StageWorkers {
         }
     }
 
+    /** The bounds of one worker job: the held wait, the settle timeout and the job's budget. */
+    record JobLimits(Duration holdWait, Duration settleTimeout, Duration budget) {
+
+        /** @throws NullPointerException if a bound is {@code null} */
+        JobLimits {
+            Objects.requireNonNull(holdWait, "holdWait");
+            Objects.requireNonNull(settleTimeout, "settleTimeout");
+            Objects.requireNonNull(budget, "budget");
+        }
+    }
+
     /** The job of a started worker: its record's facts, its log as the output, the held wait and the runner's cancel. */
     static final class WorkerJob implements StageJob {
 
@@ -255,11 +266,7 @@ public final class StageWorkerJobs implements StageWorkers {
 
         private final Relays relays;
 
-        private final Duration holdWait;
-
-        private final Duration settleTimeout;
-
-        private final Duration budget;
+        private final JobLimits limits;
 
         private final AtomicReference<JobRecord> settled = new AtomicReference<>();
 
@@ -268,23 +275,21 @@ public final class StageWorkerJobs implements StageWorkers {
         private boolean cancelRefused;
 
         WorkerJob(WorkerJobs jobs, JobId jobId, StageTask task, StreamFacts streamFacts, Relays relays,
-                Duration holdWait, Duration settleTimeout, Duration budget) {
+                JobLimits limits) {
             this.jobs = jobs;
             this.jobId = jobId;
             this.task = task;
             this.streamFacts = streamFacts;
             this.relays = relays;
-            this.holdWait = holdWait;
-            this.settleTimeout = settleTimeout;
-            this.budget = budget;
+            this.limits = limits;
         }
 
         @Override
         public StageJobOutcome await(StageCancellation cancellation) {
-            var deadline = Instant.now().plus(settleTimeout);
-            var held = Instant.now().plus(holdWait);
+            var deadline = Instant.now().plus(limits.settleTimeout());
+            var held = Instant.now().plus(limits.holdWait());
             while (!cancellation.cancelled()) {
-                if (!sigtermSent && !holdWait.isZero() && !Instant.now().isBefore(held)) {
+                if (!sigtermSent && !limits.holdWait().isZero() && !Instant.now().isBefore(held)) {
                     // The held wait: the runtime sends the SIGTERM itself and reads the end off the job's record. A
                     // refused cancel (another caller ended the job first) leaves the fact unmeasured, not credited.
                     sigtermSent = jobs.cancel(jobId, JobRunner.CancelCause.ENGINE_CANCEL);
@@ -315,7 +320,7 @@ public final class StageWorkerJobs implements StageWorkers {
 
         /** @return a poll bounded by the held-wait boundary, so a worker that settles before it is read as it ended */
         private Duration pollBefore(Instant held) {
-            if (sigtermSent || holdWait.isZero() || cancelRefused) {
+            if (sigtermSent || limits.holdWait().isZero() || cancelRefused) {
                 return POLL;
             }
             var remaining = Duration.between(Instant.now(), held);
@@ -362,7 +367,7 @@ public final class StageWorkerJobs implements StageWorkers {
                 return StageFacts.unmeasured();
             }
             return measuredFacts(entry.exitCode(), entry.signal(), sigtermSent,
-                    streamFacts().withSettingsBudget(budget.toMillis()), relayLeft());
+                    streamFacts().withSettingsBudget(limits.budget().toMillis()), relayLeft());
         }
 
         /**

@@ -143,7 +143,8 @@ public final class StageRunner {
         } catch (IOException e) {
             throw new UncheckedIOException("The job of the stage " + stage + " could not be started", e);
         }
-        Optional<StageObservation> observation = null;
+        Optional<StageObservation> observation = Optional.empty();
+        var settled = false;
         Throwable failed = null;
         try {
             var outcome = job.await(request.cancellation());
@@ -158,12 +159,13 @@ public final class StageRunner {
                         .workspace(workspace.observe(output))
                         .facts(job.facts())
                         .build());
+                settled = true;
             }
             // cui-rewrite:disable InvalidExceptionUsageRecipe
         } catch (RuntimeException | IOException e) {
             failed = e;
         }
-        if (observation != null) {
+        if (settled) {
             return observation;
         }
         // A job whose wait or observation failed, and a run cancelled while it waited, leaves no job running behind the
