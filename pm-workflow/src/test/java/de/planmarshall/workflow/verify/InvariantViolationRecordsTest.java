@@ -16,7 +16,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
@@ -31,9 +30,9 @@ class InvariantViolationRecordsTest {
     @DisplayName("InvariantViolation builder builds the canonical constructor's value")
     void invariantViolationBuilderEqualsConstructor() {
         var id = InvariantId.INV_GEN_1;
-        var stateId = Generators.letterStrings(1, 20).next();
+        var stateId = WorkflowGenerators.identifiers(1, 20).next();
         var location = WorkflowGenerators.sourceLocations().next();
-        var message = Generators.letterStrings(1, 60).next();
+        var message = WorkflowGenerators.identifiers(1, 60).next();
         var constructed = new InvariantViolation(id, stateId, location, message);
         var built = InvariantViolation.builder()
                 .id(id)
@@ -49,9 +48,9 @@ class InvariantViolationRecordsTest {
     @DisplayName("InvariantViolation builder refuses a missing id")
     void invariantViolationBuilderRefusesMissingId() {
         var builder = InvariantViolation.builder()
-                .stateId(Generators.letterStrings(1, 20).next())
+                .stateId(WorkflowGenerators.identifiers(1, 20).next())
                 .location(WorkflowGenerators.sourceLocations().next())
-                .message(Generators.letterStrings(1, 60).next());
+                .message(WorkflowGenerators.identifiers(1, 60).next());
         var exception = assertThrows(NullPointerException.class, builder::build,
                 "the builder names the missing id");
 

@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * Proves that the builders of {@link FinalizeStepDescriptor} and {@link FinalizeStepDescriptor.Lane} build the values
@@ -33,31 +34,31 @@ class FinalizeStepDescriptorRecordsTest {
     @Test
     @DisplayName("the builder builds the step descriptor the constructor builds")
     void finalizeStepDescriptorBuilderEqualsConstructor() {
-        var name = Generators.letterStrings(1, 20).next();
+        var name = WorkflowGenerators.identifiers(1, 20).next();
         var order = Generators.integers(1, 1_000).next();
         var defaultOn = Generators.booleans().next();
-        var presets = Set.of(Generators.letterStrings(1, 12).next());
-        var description = Generators.letterStrings(1, 40).next();
+        var presets = Set.of(WorkflowGenerators.identifiers(1, 12).next());
+        var description = WorkflowGenerators.identifiers(1, 40).next();
         var mutatesSource = Generators.booleans().next();
         var headDependent = Generators.booleans().next();
         var inputScope = Generators.enumValues(FinalizeStepDescriptor.InputScope.class).next();
-        var verdictInputs = List.of(Generators.letterStrings(1, 12).next());
+        var verdictInputs = List.of(WorkflowGenerators.identifiers(1, 12).next());
         var advancesMainViaRebase = Generators.booleans().next();
         var postRunReview = Generators.booleans().next();
-        var reads = List.of(Generators.letterStrings(1, 12).next());
-        var destroys = List.of(Generators.letterStrings(1, 12).next());
-        var recordsFacts = List.of(Generators.letterStrings(1, 12).next());
+        var reads = List.of(WorkflowGenerators.identifiers(1, 12).next());
+        var destroys = List.of(WorkflowGenerators.identifiers(1, 12).next());
+        var recordsFacts = List.of(WorkflowGenerators.identifiers(1, 12).next());
         var lane = new FinalizeStepDescriptor.Lane(
                 Generators.enumValues(FinalizeStepDescriptor.LaneClass.class).next(),
-                Generators.letterStrings(1, 12).next(), null, Generators.letterStrings(1, 4).next());
-        var requires = List.of(Generators.letterStrings(1, 12).next());
+                WorkflowGenerators.identifiers(1, 12).next(), null, WorkflowGenerators.identifiers(1, 4).next());
+        var requires = List.of(WorkflowGenerators.identifiers(1, 12).next());
         var configurable = List.of(new FinalizeStepDescriptor.ConfigurableKey(
-                Generators.letterStrings(1, 12).next(), Generators.letterStrings(1, 12).next(),
-                Generators.letterStrings(1, 20).next()));
-        var persona = Generators.letterStrings(1, 12).next();
-        var requiresPromptFields = List.of(Generators.letterStrings(1, 12).next());
-        var cannotReach = Generators.letterStrings(1, 12).next();
-        var filesFindings = List.of(Generators.letterStrings(1, 12).next());
+                WorkflowGenerators.identifiers(1, 12).next(), WorkflowGenerators.identifiers(1, 12).next(),
+                WorkflowGenerators.identifiers(1, 20).next()));
+        var persona = WorkflowGenerators.identifiers(1, 12).next();
+        var requiresPromptFields = List.of(WorkflowGenerators.identifiers(1, 12).next());
+        var cannotReach = WorkflowGenerators.identifiers(1, 12).next();
+        var filesFindings = List.of(WorkflowGenerators.identifiers(1, 12).next());
 
         var constructed = new FinalizeStepDescriptor(name, order, defaultOn, presets, description, mutatesSource,
                 headDependent, inputScope, verdictInputs, advancesMainViaRebase, postRunReview, reads, destroys,
@@ -93,9 +94,9 @@ class FinalizeStepDescriptorRecordsTest {
     @DisplayName("the builder builds the lane the constructor builds")
     void laneBuilderEqualsConstructor() {
         var laneClass = Generators.enumValues(FinalizeStepDescriptor.LaneClass.class).next();
-        var tier = Generators.letterStrings(1, 12).next();
-        var prunableWhen = Generators.letterStrings(1, 12).next();
-        var costSize = Generators.letterStrings(1, 4).next();
+        var tier = WorkflowGenerators.identifiers(1, 12).next();
+        var prunableWhen = WorkflowGenerators.identifiers(1, 12).next();
+        var costSize = WorkflowGenerators.identifiers(1, 4).next();
         var constructed = new FinalizeStepDescriptor.Lane(laneClass, tier, prunableWhen, costSize);
         var built = FinalizeStepDescriptor.Lane.builder()
                 .laneClass(laneClass)
@@ -111,7 +112,7 @@ class FinalizeStepDescriptorRecordsTest {
     @DisplayName("the builder refuses a missing name like the constructor")
     void finalizeStepDescriptorBuilderRefusesMissingName() {
         var builder = FinalizeStepDescriptor.builder()
-                .description(Generators.letterStrings(1, 40).next());
+                .description(WorkflowGenerators.identifiers(1, 40).next());
         var exception = assertThrows(NullPointerException.class, builder::build,
                 "the builder names the missing name");
 
@@ -122,7 +123,7 @@ class FinalizeStepDescriptorRecordsTest {
     @DisplayName("the builder refuses a missing lane class like the constructor")
     void laneBuilderRefusesMissingLaneClass() {
         var builder = FinalizeStepDescriptor.Lane.builder()
-                .costSize(Generators.letterStrings(1, 4).next());
+                .costSize(WorkflowGenerators.identifiers(1, 4).next());
         var exception = assertThrows(NullPointerException.class, builder::build,
                 "the builder names the missing lane class");
 

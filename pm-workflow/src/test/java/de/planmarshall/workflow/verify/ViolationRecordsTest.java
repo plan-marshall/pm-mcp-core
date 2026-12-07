@@ -16,7 +16,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
@@ -31,9 +30,9 @@ class ViolationRecordsTest {
     @DisplayName("Violation builder builds the canonical constructor's value")
     void violationBuilderEqualsConstructor() {
         var rule = VerificationRule.PRIMITIVE_BINDING;
-        var stateId = Generators.letterStrings(1, 20).next();
+        var stateId = WorkflowGenerators.identifiers(1, 20).next();
         var location = WorkflowGenerators.sourceLocations().next();
-        var message = Generators.letterStrings(1, 60).next();
+        var message = WorkflowGenerators.identifiers(1, 60).next();
         var constructed = new Violation(rule, stateId, location, message);
         var built = Violation.builder()
                 .rule(rule)
@@ -49,9 +48,9 @@ class ViolationRecordsTest {
     @DisplayName("Violation builder refuses a missing rule")
     void violationBuilderRefusesMissingRule() {
         var builder = Violation.builder()
-                .stateId(Generators.letterStrings(1, 20).next())
+                .stateId(WorkflowGenerators.identifiers(1, 20).next())
                 .location(WorkflowGenerators.sourceLocations().next())
-                .message(Generators.letterStrings(1, 60).next());
+                .message(WorkflowGenerators.identifiers(1, 60).next());
         var exception = assertThrows(NullPointerException.class, builder::build,
                 "the builder names the missing rule");
 

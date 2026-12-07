@@ -19,6 +19,7 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.role.RoleValidationReason;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * Proves that the builders of the records of {@link ModelCallResult} build the value of the canonical constructor.
@@ -53,7 +54,7 @@ class ModelCallResultRecordsTest {
         var role = "role-" + Generators.strings("abcdefghijklmnopqrstuvwxyz0123456789", 2, 8).next();
         var reason = ModelCallResult.ROLE_UNAVAILABLE;
         var validationReason = Generators.enumValues(RoleValidationReason.class).next();
-        var detail = Generators.letterStrings(5, 20).next();
+        var detail = WorkflowGenerators.identifiers(5, 20).next();
         var constructed = new ModelCallResult.Closed(role, reason, validationReason, detail);
         var built = ModelCallResult.Closed.builder()
                 .role(role)

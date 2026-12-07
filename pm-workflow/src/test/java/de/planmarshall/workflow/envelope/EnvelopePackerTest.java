@@ -29,8 +29,10 @@ import org.junit.jupiter.api.Test;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.envelope.EnvelopePacker.PackedEnvelope;
 import de.planmarshall.workflow.envelope.EnvelopePacker.PlannedTaskSummary;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * The deterministic packing of the ordered plan tasks into envelopes: Next-Fit under the budget, the closing criteria,
@@ -53,28 +55,19 @@ class EnvelopePackerTest {
     void setUp() {
         taskCounter = 0;
         budget = Generators.longs(100_000, 1_000_000).next();
-        module = name();
-        role = roleName();
-    }
-
-    private static String name() {
-        return Generators.letterStrings(3, 12).next();
-    }
-
-    /** @return a role name: three to twelve lower-case letters, inside the grammar of {@code RoleName} */
-    private static String roleName() {
-        return name().toLowerCase(Locale.ROOT);
+        module = WorkflowGenerators.identifiers(3, 12).next();
+        role = CoreGenerators.lowerCaseWords(3, 12).next();
     }
 
     /** @return a role that is no role name: it opens with an upper-case letter */
     private static String noRoleName() {
-        return name().toUpperCase(Locale.ROOT);
+        return WorkflowGenerators.identifiers(3, 12).next().toUpperCase(Locale.ROOT);
     }
 
     private static String otherThan(String value) {
         String other;
         do {
-            other = name();
+            other = WorkflowGenerators.identifiers(3, 12).next();
         } while (other.equals(value));
         return other;
     }
@@ -82,7 +75,7 @@ class EnvelopePackerTest {
     private static String otherRoleThan(String value) {
         String other;
         do {
-            other = roleName();
+            other = CoreGenerators.lowerCaseWords(3, 12).next();
         } while (other.equals(value));
         return other;
     }
@@ -111,7 +104,7 @@ class EnvelopePackerTest {
     }
 
     private PlannedTaskSummary task(String moduleId, String roleName, long cost) {
-        return task(moduleId, roleName, cost, Set.of(name()), List.of());
+        return task(moduleId, roleName, cost, Set.of(WorkflowGenerators.identifiers(3, 12).next()), List.of());
     }
 
     private PlannedTaskSummary task(long cost) {
@@ -259,8 +252,8 @@ class EnvelopePackerTest {
         @Test
         @DisplayName("shares an envelope between tasks that differ in all but module and role")
         void doesNotUseTheProfileAsASharingCriterion() {
-            var first = task(module, role, regularCost(), Set.of(name()), List.of());
-            var second = task(module, role, regularCost(), Set.of(name()), List.of(first.taskId()));
+            var first = task(module, role, regularCost(), Set.of(WorkflowGenerators.identifiers(3, 12).next()), List.of());
+            var second = task(module, role, regularCost(), Set.of(WorkflowGenerators.identifiers(3, 12).next()), List.of(first.taskId()));
 
             var envelopes = pack(first, second);
 
@@ -444,7 +437,7 @@ class EnvelopePackerTest {
         @Test
         @DisplayName("carry the distinct skills of their tasks, sorted")
         void carryTheDistinctSortedSkills() {
-            var shared = name();
+            var shared = WorkflowGenerators.identifiers(3, 12).next();
             var first = task(module, role, regularCost(), Set.of(shared, otherThan(shared)), List.of());
             var second = task(module, role, regularCost(), Set.of(shared, otherThan(shared)), List.of());
             var expected = new TreeSet<String>();

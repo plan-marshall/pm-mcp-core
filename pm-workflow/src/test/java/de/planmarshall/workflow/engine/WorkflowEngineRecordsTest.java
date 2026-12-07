@@ -29,6 +29,7 @@ import de.planmarshall.core.spi.JobStarter;
 import de.planmarshall.core.spi.QuestionRecordReader;
 import de.planmarshall.core.spi.QueueTaskCreator;
 import de.planmarshall.core.store.PlanHistoryLine;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * Proves that the builders of the records of {@link WorkflowEngine} build the value of the canonical constructor.
@@ -80,11 +81,11 @@ class WorkflowEngineRecordsTest {
     void pendingBuilderEqualsConstructor() throws Exception {
         var pendingClass = Class.forName("de.planmarshall.workflow.engine.WorkflowEngine$Run$Pending");
         var event = Generators.enumValues(PlanHistoryLine.Event.class).next();
-        var node = Generators.letterStrings(1, 8).next();
-        var callPath = List.of(Generators.letterStrings(1, 8).next());
-        var phase = Generators.letterStrings(1, 8).next();
-        var outcome = Generators.letterStrings(1, 8).next();
-        var reason = Generators.letterStrings(1, 8).next();
+        var node = WorkflowGenerators.identifiers(1, 8).next();
+        var callPath = List.of(WorkflowGenerators.identifiers(1, 8).next());
+        var phase = WorkflowGenerators.identifiers(1, 8).next();
+        var outcome = WorkflowGenerators.identifiers(1, 8).next();
+        var reason = WorkflowGenerators.identifiers(1, 8).next();
         var instanceVersion = Generators.integers(1, 9).next();
         var constructor = pendingClass.getDeclaredConstructor(PlanHistoryLine.Event.class, String.class, List.class,
                 String.class, String.class, String.class, int.class);

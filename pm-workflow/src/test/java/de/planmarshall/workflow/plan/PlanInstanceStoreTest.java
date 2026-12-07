@@ -44,7 +44,6 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.cuioss.test.juli.LogAsserts;
 import de.cuioss.test.juli.TestLogLevel;
@@ -57,6 +56,7 @@ import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.workflow.ast.UnitOrigin;
 import de.planmarshall.workflow.dsl.WorkflowPrinter;
 import de.planmarshall.workflow.log.WorkflowLogMessages;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 import de.planmarshall.workflow.verify.DeclarationBounds;
 import de.planmarshall.workflow.verify.InvariantFixtures;
 import org.jspecify.annotations.Nullable;
@@ -282,7 +282,7 @@ class PlanInstanceStoreTest {
         void interleavedTransactions() {
             var first = version1();
             var otherFacts = facts().configuration("derived.push_remote",
-                    "remote-" + Generators.letterStrings(1, 8).next()).build();
+                    "remote-" + WorkflowGenerators.identifiers(1, 8).next()).build();
             var otherResult = composer().compose(PlanFixtures.start(otherFacts));
             var second = assertInstanceOf(CompositionResult.Composed.class, otherResult,
                     "the other composition yields an instance").instance();
@@ -825,7 +825,7 @@ class PlanInstanceStoreTest {
             var first = version1();
             recordComposed(first, texts());
             var changedText = InvariantFixtures.read(InvariantFixtures.GIT_FILE) + "# "
-                    + Generators.letterStrings(1, 12).next() + "\n";
+                    + WorkflowGenerators.identifiers(1, 12).next() + "\n";
             var git = PlanFixtures.subUnits().getFirst();
             var changedReference = new UnitReference(git.reference().unit(), git.reference().file(),
                     PlanFacts.sha256(changedText), UnitOrigin.DEFAULT);
