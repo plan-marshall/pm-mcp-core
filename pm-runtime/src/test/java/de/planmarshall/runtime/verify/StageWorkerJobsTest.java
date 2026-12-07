@@ -295,7 +295,7 @@ class StageWorkerJobsTest {
 
         assertAll(
                 () -> assertFalse(facts.resultParsed(), "A throwing reader measures no result"),
-                () -> assertNotSame(facts.everyLineDeclaredFormat(), Boolean.TRUE,
+                () -> assertNotSame(Boolean.TRUE, facts.everyLineDeclaredFormat(),
                         "A throwing reader measures no line format"),
                 () -> EasyMock.verify(jobs));
     }
