@@ -13,6 +13,7 @@ import static de.planmarshall.runtime.testing.generators.RuntimeGenerators.words
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -237,8 +238,10 @@ class StageWorkerJobsTest {
         EasyMock.expect(jobs.awaitSettled(jobId, StageWorkerJobs.POLL)).andReturn(Optional.of(settled()));
         EasyMock.expect(jobs.logPath(jobId)).andReturn(workspace.resolve(words().next())).anyTimes();
         EasyMock.replay(jobs);
-        StageWorkerJobs.StreamFacts stream = (task, log) -> StageFacts.builder()
-                .resultParsed(true).everyLineDeclaredFormat(true).build();
+        StageWorkerJobs.StreamFacts stream = EasyMock.createMock(StageWorkerJobs.StreamFacts.class);
+        EasyMock.expect(stream.read(EasyMock.anyObject(StageTask.class), EasyMock.anyObject(Path.class)))
+                .andReturn(StageFacts.builder().resultParsed(true).everyLineDeclaredFormat(true).build()).anyTimes();
+        EasyMock.replay(stream);
         var job = new StageWorkerJobs.WorkerJob(jobs, jobId, workerTask(), stream,
                 ignored -> Optional.of(false), Duration.ofMillis(-1), Duration.ofSeconds(5), Duration.ofSeconds(60));
 
@@ -280,9 +283,10 @@ class StageWorkerJobsTest {
         EasyMock.expect(jobs.awaitSettled(jobId, StageWorkerJobs.POLL)).andReturn(Optional.of(settled()));
         EasyMock.expect(jobs.logPath(jobId)).andReturn(workspace.resolve(words().next())).anyTimes();
         EasyMock.replay(jobs);
-        StageWorkerJobs.StreamFacts throwing = (task, log) -> {
-            throw new IllegalStateException("the seam cannot read the log");
-        };
+        StageWorkerJobs.StreamFacts throwing = EasyMock.createMock(StageWorkerJobs.StreamFacts.class);
+        EasyMock.expect(throwing.read(EasyMock.anyObject(StageTask.class), EasyMock.anyObject(Path.class)))
+                .andThrow(new IllegalStateException("the seam cannot read the log")).anyTimes();
+        EasyMock.replay(throwing);
         var job = new StageWorkerJobs.WorkerJob(jobs, jobId, workerTask(), throwing,
                 ignored -> Optional.of(false), Duration.ofMillis(-1), Duration.ofSeconds(5), Duration.ofSeconds(60));
 
@@ -291,7 +295,7 @@ class StageWorkerJobsTest {
 
         assertAll(
                 () -> assertFalse(facts.resultParsed(), "A throwing reader measures no result"),
-                () -> assertFalse(facts.everyLineDeclaredFormat() == Boolean.TRUE,
+                () -> assertNotSame(facts.everyLineDeclaredFormat(), Boolean.TRUE,
                         "A throwing reader measures no line format"),
                 () -> EasyMock.verify(jobs));
     }

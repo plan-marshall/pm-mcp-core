@@ -451,7 +451,7 @@ class StageRunnerTest {
                                 null),
                         "A relative working directory is refused"),
                 () -> assertTrue(new StageTask(VerificationStages.IDENTITY, ConsentKind.SCAN_HARNESSES,
-                                ProbeCandidate.Kind.VERSION, argv, null, null).probe(),
+                        ProbeCandidate.Kind.VERSION, argv, null, null).probe(),
                         "The probe adapter owns the probe's directory"));
     }
 
@@ -547,7 +547,8 @@ class StageRunnerTest {
         EasyMock.replay(workers);
 
         var thrown = assertThrows(IllegalStateException.class,
-                () -> StageRunner.run(request(List.of(VerificationStages.IDENTITY), StageConsent.all(), workers)));
+                () -> StageRunner.run(request(List.of(VerificationStages.IDENTITY), StageConsent.all(), workers)),
+                "The wait's failure leaves the run");
 
         assertAll(
                 () -> assertEquals(failure, thrown.getMessage(), "The wait's failure is the one reported"),

@@ -369,6 +369,7 @@ public final class StageWorkerJobs implements StageWorkers {
         private StageFacts streamFacts() {
             try {
                 return streamFacts.read(task, jobs.logPath(jobId));
+                // cui-rewrite:disable InvalidExceptionUsageRecipe
             } catch (RuntimeException _) {
                 return StageFacts.unmeasured();
             }
@@ -382,6 +383,7 @@ public final class StageWorkerJobs implements StageWorkers {
         private @Nullable Boolean relayLeft() {
             try {
                 return relays.leftBehind(jobId).orElse(null);
+                // cui-rewrite:disable InvalidExceptionUsageRecipe
             } catch (RuntimeException _) {
                 return null;
             }

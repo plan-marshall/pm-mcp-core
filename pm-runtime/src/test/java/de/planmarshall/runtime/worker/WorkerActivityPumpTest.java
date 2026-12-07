@@ -36,6 +36,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import org.easymock.EasyMock;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -223,11 +225,11 @@ class WorkerActivityPumpTest {
         append(log, call);
         var role = OffTrackDetectorTest.role(Map.of(RoleArtifact.OffTrackSignal.REPEATING,
                 new RoleArtifact.OffTrackSetting(3.0, RoleArtifact.OffTrackAction.NUDGE)));
-        var reports = new java.util.concurrent.atomic.AtomicReference<WorkerProtocol.OffTrackReport>();
+        var reports = new AtomicReference<WorkerProtocol.OffTrackReport>();
         WorkerProtocol protocol = createMock(WorkerProtocol.class);
         protocol.offTrack(anyObject(WorkerProtocol.OffTrackReport.class));
         expectLastCall().andAnswer(() -> {
-            reports.set((WorkerProtocol.OffTrackReport) org.easymock.EasyMock.getCurrentArguments()[0]);
+            reports.set((WorkerProtocol.OffTrackReport) EasyMock.getCurrentArguments()[0]);
             return null;
         }).anyTimes();
         replay(protocol);

@@ -29,7 +29,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+import org.easymock.EasyMock;
 import mockwebserver3.MockResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -114,7 +116,12 @@ class SettingsStubProviderTest {
         // The bound is a quarter of the stub's own delay: an enforced read is cut at the bound, an unenforced one
         // blocks until the body arrives and fails the elapsed assertion.
         var readBound = Math.max(1L, SLOW_BODY_DELAY_MILLIS / 4);
-        var reader = new SlowStream(SLOW, "credentials", readBound);
+        var answered = new AtomicBoolean();
+        var elapsedMillis = new AtomicLong();
+        StageWorkerJobs.StreamFacts reader = EasyMock.createMock(StageWorkerJobs.StreamFacts.class);
+        EasyMock.expect(reader.read(EasyMock.anyObject(StageTask.class), EasyMock.anyObject(Path.class)))
+                .andAnswer(() -> slowRead(SLOW, "credentials", readBound, answered, elapsedMillis)).once();
+        EasyMock.replay(reader);
         var plan = SettingsStage.plan(harness(), List.of("credentials"));
         var facts = StageWorkerJobs.measuredFacts(0L, null, false, reader.read(plan.task(), directory.resolve("log")),
                 false, 60_000L);
@@ -130,8 +137,8 @@ class SettingsStubProviderTest {
         var withoutMeasure = evaluation(harness(), output, null);
 
         assertAll(
-                () -> assertFalse(reader.answered, "The read bound cut the body before it arrived"),
-                () -> assertTrue(reader.elapsedMillis.get() < SLOW_BODY_DELAY_MILLIS,
+                () -> assertFalse(answered.get(), "The read bound cut the body before it arrived"),
+                () -> assertTrue(elapsedMillis.get() < SLOW_BODY_DELAY_MILLIS,
                         "The read bound was enforced"),
                 () -> assertEquals(StageStatus.PASSED, evaluation.status(),
                         "The measured bound passes the production stage"),
@@ -161,45 +168,26 @@ class SettingsStubProviderTest {
      * the timeout the settings stage reads. A reader without the bound blocks until the body arrives, so the test's
      * elapsed assertion fails and the bound is proven enforced.
      */
-    private final class SlowStream implements StageWorkerJobs.StreamFacts {
-
-        private final String path;
-
-        private final String key;
-
-        private final long boundMillis;
-
-        private final AtomicLong elapsedMillis = new AtomicLong();
-
-        private boolean answered;
-
-        private SlowStream(String path, String key, long boundMillis) {
-            this.path = path;
-            this.key = key;
-            this.boundMillis = boundMillis;
+    private StageFacts slowRead(String path, String key, long boundMillis, AtomicBoolean answered,
+            AtomicLong elapsedMillis) {
+        var started = System.nanoTime();
+        try {
+            var connection = (HttpURLConnection) base.resolve(path).toURL().openConnection();
+            connection.setConnectTimeout((int) boundMillis);
+            connection.setReadTimeout((int) boundMillis);
+            var code = connection.getResponseCode();
+            connection.getInputStream().readAllBytes();
+            connection.disconnect();
+            answered.set(code == 200);
+        } catch (IOException _) {
+            answered.set(false);
         }
-
-        @Override
-        public StageFacts read(StageTask task, Path log) {
-            var started = System.nanoTime();
-            try {
-                var connection = (HttpURLConnection) base.resolve(path).toURL().openConnection();
-                connection.setConnectTimeout((int) boundMillis);
-                connection.setReadTimeout((int) boundMillis);
-                var code = connection.getResponseCode();
-                connection.getInputStream().readAllBytes();
-                connection.disconnect();
-                answered = code == 200;
-            } catch (IOException _) {
-                answered = false;
-            }
-            elapsedMillis.set(Math.max(1L, (System.nanoTime() - started) / 1_000_000L));
-            return StageFacts.builder()
-                    .resultParsed(true)
-                    .settingsTimeoutsMillis(Map.of(key, elapsedMillis.get()))
-                    .settingsBudgetMillis(60_000L)
-                    .build();
-        }
+        elapsedMillis.set(Math.max(1L, (System.nanoTime() - started) / 1_000_000L));
+        return StageFacts.builder()
+                .resultParsed(true)
+                .settingsTimeoutsMillis(Map.of(key, elapsedMillis.get()))
+                .settingsBudgetMillis(60_000L)
+                .build();
     }
 
     private StageEvaluation evaluation(StageHarness harness, String output) {

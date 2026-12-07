@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -361,7 +362,7 @@ class SettingsStageTest {
      * key the test does not name carries no measure, which is the second half of the per-key contract.
      */
     private StageEvaluation evaluate(StagePlan plan, String output, String... measuredKeys) {
-        var timeouts = new java.util.LinkedHashMap<String, Long>();
+        var timeouts = new LinkedHashMap<String, Long>();
         for (var key : measuredKeys) {
             timeouts.put(key, 120L);
         }

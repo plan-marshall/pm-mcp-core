@@ -440,7 +440,8 @@ class FileChangeObserverTest {
         assertTrue(observer.afterToolResult().isEmpty(), "the ./ prefixed path dedups the write");
     }
 
-    @SuppressWarnings("java:S2925") // the take's wall-clock cap is the subject of this test
+    @SuppressWarnings("java:S2925")
+    // the take's wall-clock cap is the subject of this test
     @Test
     @DisplayName("a take stops digesting past its time cap")
     void takeStopsAtItsTimeCap() {

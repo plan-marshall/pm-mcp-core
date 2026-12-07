@@ -161,6 +161,7 @@ public final class StageRunner {
                     .build());
             settled = true;
             return observation;
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
         } catch (RuntimeException | IOException e) {
             failed = e;
             throw e;
@@ -172,6 +173,7 @@ public final class StageRunner {
                 // original exception instead of the cleanup's.
                 try {
                     job.cancel();
+                    // cui-rewrite:disable InvalidExceptionUsageRecipe
                 } catch (RuntimeException cancelFailure) {
                     if (failed != null) {
                         failed.addSuppressed(cancelFailure);
