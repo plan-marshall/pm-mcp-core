@@ -17,6 +17,7 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -33,6 +34,11 @@ import de.planmarshall.core.store.SchemaParity;
  */
 @DisplayName("Qualification record schema parity")
 class QualificationRecordSchemaParityTest {
+
+    @BeforeEach
+    void reseedFixtures() {
+        QualificationFixtures.reseed();
+    }
 
     private static final String SCHEMA = "de/planmarshall/core/role/qualification/qualification-record.schema.json";
 

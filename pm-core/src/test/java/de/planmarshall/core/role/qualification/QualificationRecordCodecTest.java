@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.OptionalLong;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
@@ -46,6 +47,11 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 @EnableGeneratorController
 @DisplayName("Qualification record codec")
 class QualificationRecordCodecTest {
+
+    @BeforeEach
+    void reseedFixtures() {
+        QualificationFixtures.reseed();
+    }
 
     // static: only written into and read back from the same record, never compared across draws
     private static final String DIGEST = "%064x".formatted(Generators.longs().next());
@@ -158,6 +164,8 @@ class QualificationRecordCodecTest {
 
     /** @return each invalid document by the case it plants; the documents are the wire contract, so they are literals */
     static Stream<Arguments> unreadableDocuments() {
+        // The provider runs before the test's own setup, so it draws the fixture values itself.
+        QualificationFixtures.reseed();
         return Stream.of(
                 Arguments.of("no members", "{\"format_version\":1}"),
                 Arguments.of("another version", "{\"format_version\":2}"),
@@ -196,6 +204,8 @@ class QualificationRecordCodecTest {
      *         literals
      */
     static Stream<Arguments> undeclaredMembers() {
+        // The provider runs before the test's own setup, so it draws the fixture values itself.
+        QualificationFixtures.reseed();
         return Stream.of(
                 Arguments.of("a record member", "role_", text().replace("\"role\"", "\"role_\"")),
                 Arguments.of("tokens_in on a form", "tokens_in",

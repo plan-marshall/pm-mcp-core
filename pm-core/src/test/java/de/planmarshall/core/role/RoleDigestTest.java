@@ -42,6 +42,7 @@ class RoleDigestTest {
     @Test
     @DisplayName("the valid role has two hex digests")
     void digestsAreHex() {
+        RoleFixtures.reseed();
         var role = base();
 
         assertEquals(64, role.configurationDigest().length(), "configuration digest is 64 hex chars");
@@ -49,6 +50,8 @@ class RoleDigestTest {
     }
 
     static Stream<Arguments> edits() {
+        // The provider runs before the test's own setup, so it draws the fixture values itself.
+        RoleFixtures.reseed();
         var count = Generators.integers(3, 16).next();
         var budgetFloor = Generators.integers(301, 86_400).next();
         var contextBudget = Generators.integers(10_000, 500_000).next();
@@ -94,6 +97,8 @@ class RoleDigestTest {
     }
 
     static Stream<Arguments> effectiveEdits() {
+        // The provider runs before the test's own setup, so it draws the fixture values itself.
+        RoleFixtures.reseed();
         var harness = "h" + Generators.letterStrings(3, 12).next();
         var model = "n" + Generators.letterStrings(3, 12).next();
         var weightsIdentity = Generators.letterStrings(5, 20).next();
@@ -128,6 +133,7 @@ class RoleDigestTest {
     @Test
     @DisplayName("a changed skill digest changes both digests")
     void skillDigestChangesBoth() {
+        RoleFixtures.reseed();
         var base = base();
         var edited = role(RoleFixtures.valid().artifact(), RoleFixtures.HARNESS, RoleFixtures.MODEL,
                 new EffortValue(null), List.of(new RoleSkill("skill://pm/role/implement/SKILL.md",
@@ -144,6 +150,7 @@ class RoleDigestTest {
     @Test
     @DisplayName("a recycling edit alone changes only the configuration digest")
     void recyclingChangesConfigurationOnly() {
+        RoleFixtures.reseed();
         var idleWakeups = Generators.integers(1, 99).next();
         var tokenBudget = Generators.integers(10_000, 50_000).next();
         var tasksPerGeneration = Generators.integers(1, 20).next();

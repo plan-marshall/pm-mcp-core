@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.math.BigDecimal;
 import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -27,6 +28,11 @@ import de.planmarshall.core.role.RoleForm;
  */
 @DisplayName("Qualification record builders")
 class QualificationRecordBuilderContractTest {
+
+    @BeforeEach
+    void reseedFixtures() {
+        QualificationFixtures.reseed();
+    }
 
     @Test
     @DisplayName("the record builder builds the constructor's value and refuses an absent role alike")

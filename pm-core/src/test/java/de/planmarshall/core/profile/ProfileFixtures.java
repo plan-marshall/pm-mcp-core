@@ -26,12 +26,6 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
  */
 final class ProfileFixtures {
 
-    // static: the literal 'install.' prefix keeps the base document valid; no test asserts the value
-    private static final String INSTALL_HINT =
-            "install." + CoreGenerators.lowerCaseWords(3, 10).next();
-    // static: drawn inside the validator's 45 to 7200 range, so the base document is valid for every seed
-    private static final int IDLE_TIMEOUT_SECONDS = Generators.integers(241, 7_200).next();
-
     private ProfileFixtures() {
     }
 
@@ -88,7 +82,7 @@ final class ProfileFixtures {
         var headless = new LinkedHashMap<String, Object>();
         headless.put("executable", "acme");
         headless.put("install_locations", new ArrayList<>(List.of("~/.acme/bin")));
-        headless.put("install_hint", INSTALL_HINT);
+        headless.put("install_hint", "install." + CoreGenerators.lowerCaseWords(3, 10).next());
         headless.put("auth_probe", authProbe());
         headless.put("models_probe", null);
         headless.put("weights_probe", null);
@@ -193,7 +187,7 @@ final class ProfileFixtures {
     private static Map<String, Object> connection() {
         var connection = new LinkedHashMap<String, Object>();
         connection.put("transport", "stdio");
-        connection.put("idle_timeout_seconds", IDLE_TIMEOUT_SECONDS);
+        connection.put("idle_timeout_seconds", Generators.integers(241, 7_200).next());
         connection.put("bounded_wait_seconds", 240);
         connection.put("progress_resets_timeout", true);
         return connection;
