@@ -46,9 +46,8 @@ calls on its own, leaving the composition free to bind a variant no check had se
   `fallback`), so the variant a plan keeps is the one its last binding event admitted.
 * *Amendment of 2026-12-03 (corrected and extended 2026-12-04):* `outline` and `realized` join the skipped events, and
   the pin they introduced covers all seven. Every event of the skipped set pins the landing axis to the variant the
-  previous version binds: `PlanInstanceComposer` reads the variant the version in force binds
-  (`previousLandingVariant`: a call in the plan unit or a composed file first, else a variant merged into the finalize
-  phase without a call) and rebinds the axis to it before
+  previous version binds: `PlanInstanceComposer` reads the variant the version in force calls
+  (`previousLandingVariant`, the plan unit's call first, else a composed file's) and rebinds the axis to it before
   anything is composed, so a caller whose facts carry a changed project- or machine-level variant cannot rebind it. A
   version that binds no landing variant has none to keep, and the composition uses the facts' variant unchanged. The
   check is skipped for them because the kept variant is the one the plan was admitted with, and a base branch that became
