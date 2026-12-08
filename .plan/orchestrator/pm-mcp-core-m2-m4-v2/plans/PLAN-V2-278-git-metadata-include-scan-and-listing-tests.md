@@ -66,11 +66,17 @@ Five deliverables, one commit each, in this order. The rationale for five: one p
 All lines read at `origin/main` `d2f8eef1` through the landing analysis of 2026-12-08 unless a claim says otherwise; the outline re-reads each before it acts.
 
 - OBSERVED: `logicalLines` (`GitMetadataDigest.java:718-741`) treats a physical line as a comment only when its stripped text starts with `#` or `;` (`isComment`, `:745-747`); `includePaths` (`:691-710`) scans the joined lines. (re-read by the orchestrator)
+  - verdict: corroborated | checked_at: 15ff3718ab20c06c44cd11908a8dbef423b874fa | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: GitMetadataDigest.java:718-741 logicalLines, isComment :745-747, includePaths :691-710
 - OBSERVED: the opens are `Files.newInputStream(path)` without `NOFOLLOW_LINKS` at `GitMetadataDigest:334`, `:529`, `:883`, `:904`, `GitMetadataGuard:357`, `GitMetadataPaths:219`. (the leaf's reading, not re-read)
+  - verdict: corroborated | checked_at: 15ff3718ab20c06c44cd11908a8dbef423b874fa | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Files.newInputStream without NOFOLLOW_LINKS at GitMetadataDigest:334,529,883,904, GitMetadataGuard:357, GitMetadataPaths:219
 - OBSERVED: a lock-bound timeout is logged and then `unwritten.add(key)` (`GitMetadataGuard:542-548`); the row bound is checked at `GitMetadataDigest:397` after the listing is materialised. (the leaf's reading, not re-read)
+  - verdict: corroborated | checked_at: 15ff3718ab20c06c44cd11908a8dbef423b874fa | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: GitMetadataGuard:541-548 warns then unwritten.add(key); GitMetadataDigest:397 bound after the listing is materialised
 - OBSERVED: `GitConfigurationListing` has no test of the environment allowlist, the timeout, the output bound, the temp-file mode or the missing git. (the leaf's reading, not re-read)
+  - verdict: corroborated | checked_at: 15ff3718ab20c06c44cd11908a8dbef423b874fa | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: GitConfigurationListingTest has four tests (rows, refused text, malformed value, empty text); timeout, allowlist, output bound, temp mode untested
 - HYPOTHESIS: git ends a comment at its newline, so a backslash inside a comment joins nothing (the spec of PLAN-V2-273 measured it; the leaf did not run git); the real-git test of Deliverable 1 is what settles it.
+  - verdict: unverifiable | checked_at: 15ff3718ab20c06c44cd11908a8dbef423b874fa | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: needs a git run
 - Verify-first clause: the outline reads `GitMetadataDigest`, `GitConfigurationListing` and `GitMetadataGuard` at the head of `main` before it chooses the shape of Deliverables 1 and 4.
+  - verdict: unverifiable | checked_at: 15ff3718ab20c06c44cd11908a8dbef423b874fa | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: procedural clause
 
 ## Expected Surface
 
