@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.profile.VerificationStages;
 import de.planmarshall.core.profile.stage.StageEvaluation;
@@ -163,10 +164,12 @@ public final class StageRunner {
             throw new UncheckedIOException("The job of the stage " + stage + " could not be started", e);
         }
         // The resource reads the cancel answer on every exit that did not settle the job; a worker the supervisor did not
-        // confirm ended keeps the workspace, and the stage is reported not_run with the reason the resource records. A
-        // cancel that throws is suppressed onto the primary failure, so the caller reads the original exception instead
-        // of the cleanup's.
-        try (var pending = new PendingJob(job, stage, state, workspace)) {
+        // confirm ended keeps the workspace, and the stage is reported not_run with the reason the resource records. On a
+        // failure it attaches the retained workspace path to the primary failure, so the caller reads the original
+        // exception and can still own the retained workspace.
+        var pending = new PendingJob(job, stage, state, workspace);
+        RuntimeException failure = null;
+        try {
             var outcome = job.await(request.cancellation());
             if (request.cancellation().cancelled()) {
                 return Optional.empty();
@@ -174,7 +177,7 @@ public final class StageRunner {
             if (!job.endObserved()) {
                 // The worker's end was not observed: it may still write, so no observation is built from its output and
                 // the stage is recorded not_run with the reason. Whether the workspace is kept is the resource's
-                // decision, from the cancel answer it reads on close.
+                // decision, from the cancel answer it reads on finish.
                 state.noteUnsettled(stage);
                 return Optional.empty();
             }
@@ -190,11 +193,16 @@ public final class StageRunner {
                     .build());
             pending.settled();
             return observation;
+        } catch (RuntimeException e) {
+            failure = e;
+            throw e;
+        } finally {
+            pending.finish(failure);
         }
     }
 
-    /** The started job, cancelled by its close unless the observation settled; an unsettled worker keeps the workspace. */
-    private static final class PendingJob implements AutoCloseable {
+    /** The started job, cancelled by its finish unless the observation settled; an unsettled worker keeps the workspace. */
+    private static final class PendingJob {
 
         private final StageJob job;
 
@@ -217,8 +225,14 @@ public final class StageRunner {
             settled = true;
         }
 
-        @Override
-        public void close() {
+        /**
+         * Reads the cancel answer unless the observation settled the job; an unsettled worker keeps the workspace.
+         *
+         * @param primary the failure the body is leaving with; {@code null} on a clean exit. A cancel that throws is
+         *                suppressed onto it, and a retained workspace is named on it, so the caller reads the original
+         *                failure and can still find the workspace.
+         */
+        private void finish(@Nullable RuntimeException primary) {
             if (settled) {
                 return;
             }
@@ -227,19 +241,32 @@ public final class StageRunner {
                 endRead = job.cancel();
                 // cui-rewrite:disable InvalidExceptionUsageRecipe
             } catch (RuntimeException e) {
-                // A cancel that throws leaves the worker's end unconfirmed: keep the workspace when its end was not
-                // observed, and name the retained workspace on the failure so the caller can own its removal.
                 if (!job.endObserved()) {
                     state.retain(stage);
-                    e.addSuppressed(new IllegalStateException("The probe workspace was retained: " + workspace.root()));
+                    if (primary != null) {
+                        primary.addSuppressed(retainedNote());
+                    } else {
+                        e.addSuppressed(retainedNote());
+                    }
                 }
-                throw e;
+                if (primary == null) {
+                    throw e;
+                }
+                primary.addSuppressed(e);
+                return;
             }
             if (!endRead && !job.endObserved()) {
                 // The worker is not confirmed ended: it may still write the workspace, so the run keeps the workspace
                 // and records the stage not_run with a reason naming the unsettled worker.
                 state.retain(stage);
+                if (primary != null) {
+                    primary.addSuppressed(retainedNote());
+                }
             }
+        }
+
+        private IllegalStateException retainedNote() {
+            return new IllegalStateException("The probe workspace was retained: " + workspace.root());
         }
     }
 

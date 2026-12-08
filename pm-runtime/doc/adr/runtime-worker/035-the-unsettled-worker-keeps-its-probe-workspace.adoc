@@ -31,8 +31,10 @@ confirmed ended:
   confirmed answers `false`. The worker adapter answers it from the settled record it stored, the probe adapter likewise.
 * The interrupt, deadline and cancelled-run branches of `StageWorkerJobs.WorkerJob.await` call `cancel()`, which reads
   the settlement; the runner asks `endObserved()` and does not build an observation for a job whose end it did not
-  observe. `PendingJob.close()` reads `cancel()`'s answer as well: a worker that settles within `CANCEL_SETTLE` is gone,
-  and one that does not is kept.
+  observe. The pending-job resource reads `cancel()`'s answer as well: a worker that settles within `CANCEL_SETTLE` is
+  gone, and one that does not is kept. A cleanup after an already expired settlement wait polls for a newly available
+  record instead of repeating the full bound. A failure that leaves the worker unsettled names the retained workspace on
+  the exception, so a caller that receives no `StageRun` can still find the directory.
 * `cancel()` tells **refused because the job already settled** from **unsettled after the bound**: after a refusal the
   adapter still reads the settled record, so the refusal is a settled job whose `facts()` is measured, while an unsettled
   worker stores no record. The boolean answer names the difference: `true` (record stored) versus `false` (no record).

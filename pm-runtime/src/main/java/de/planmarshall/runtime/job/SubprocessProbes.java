@@ -136,6 +136,9 @@ public final class SubprocessProbes implements StageWorkers {
 
         private final AtomicReference<JobRecord> settled = new AtomicReference<>();
 
+        /** Whether a cancel has already spent its full settlement wait, so a cleanup check polls instead of waiting again. */
+        private boolean settlementAttempted;
+
         private ProbeJob(SubprocessJobRunner runner, JobRecordStore store, JobId jobId, Duration settleTimeout) {
             this.runner = runner;
             this.store = store;
@@ -186,14 +189,16 @@ public final class SubprocessProbes implements StageWorkers {
         @Override
         public boolean cancel() {
             // The supervisor refuses the cancel of an already settled probe, but the record is still awaited either way,
-            // so facts() is measured and the caller learns the end was observed.
+            // so facts() is measured and the caller learns the end was observed. The first cancel spends the full bound; a
+            // cleanup check after that bound expired polls for a newly available record instead of waiting a second full
+            // bound. The interrupt is cleared for that wait and restored afterwards, so a wait on an interrupted thread
+            // still observes the settlement — the worker adapter's contract.
+            var bound = settlementAttempted ? POLL : settleTimeout;
+            settlementAttempted = true;
             runner.cancel(jobId, JobRunner.CancelCause.ENGINE_CANCEL);
-            // A cancel is asynchronous: the probe's job-private directory is removed after this returns, so the end is
-            // awaited before the answer claims one. The flag is cleared for that wait and restored afterwards, so a
-            // wait on an interrupted thread still observes the settlement — the worker adapter's contract.
             var wasInterrupted = Thread.interrupted();
             try {
-                var entry = runner.awaitSettled(jobId, settleTimeout);
+                var entry = runner.awaitSettled(jobId, bound);
                 entry.ifPresent(settled::set);
                 return entry.isPresent();
             } finally {

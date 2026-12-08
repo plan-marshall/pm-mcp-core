@@ -23,6 +23,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -248,6 +249,31 @@ class StageRunnerTest {
                                     .filter(reason -> reason.contains(VerificationStages.IDENTITY)).isPresent(),
                             "The not-run reason names the unobserved worker"),
                     () -> assertEquals(0, entries.count(), "A settled cancel removes the workspace"));
+        }
+    }
+
+    @Test
+    @DisplayName("a throwing wait whose cancel leaves the worker unsettled names the retained workspace")
+    void aThrowingWaitWithAnUnsettledCancelNamesTheRetainedWorkspace() throws Exception {
+        StageJob job = EasyMock.createNiceMock(StageJob.class);
+        EasyMock.expect(job.await(EasyMock.anyObject(StageCancellation.class)))
+                .andThrow(new IllegalStateException("the wait failed"));
+        EasyMock.expect(job.cancel()).andReturn(false);
+        EasyMock.expect(job.endObserved()).andReturn(false).anyTimes();
+        EasyMock.replay(job);
+
+        var request = request(List.of(VerificationStages.IDENTITY), StageConsent.all(), workers(task -> job));
+        var thrown = assertThrows(IllegalStateException.class, () -> StageRunner.run(request),
+                "The wait's failure leaves the run");
+
+        try (var entries = Files.list(workspaceParent)) {
+            assertAll(
+                    () -> assertEquals("the wait failed", thrown.getMessage(), "The wait's failure is reported"),
+                    () -> assertTrue(Arrays.stream(thrown.getSuppressed())
+                                    .anyMatch(suppressed -> suppressed.getMessage() != null
+                                            && suppressed.getMessage().contains("retained")),
+                            "The retained workspace is named on the failure"),
+                    () -> assertEquals(2, entries.count(), "The unsettled worker keeps its workspace"));
         }
     }
 

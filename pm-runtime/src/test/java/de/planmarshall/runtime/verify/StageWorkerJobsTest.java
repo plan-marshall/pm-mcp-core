@@ -549,6 +549,28 @@ class StageWorkerJobsTest {
     }
 
     @Test
+    @DisplayName("a second cancel checks for the record without a full wait")
+    void aSecondCancelPollsForTheRecord() {
+        var jobId = new JobId("b-0000000000000020");
+        WorkerJobs jobs = EasyMock.createMock(WorkerJobs.class);
+        EasyMock.expect(jobs.cancel(jobId, JobRunner.CancelCause.ENGINE_CANCEL)).andReturn(true).anyTimes();
+        EasyMock.expect(jobs.awaitSettled(jobId, StageWorkerJobs.CANCEL_SETTLE)).andReturn(Optional.empty()).once();
+        EasyMock.expect(jobs.awaitSettled(jobId, StageWorkerJobs.POLL)).andReturn(Optional.of(settled())).once();
+        EasyMock.replay(jobs);
+        var job = new StageWorkerJobs.WorkerJob(jobs, jobId, workerTask(), StageWorkerJobs.StreamFacts.unmeasured(),
+                StageWorkerJobs.Relays.unmeasured(),
+                new StageWorkerJobs.JobLimits(Duration.ZERO, Duration.ofSeconds(5), Duration.ofSeconds(60)));
+
+        var first = job.cancel();
+        var second = job.cancel();
+
+        assertAll(
+                () -> assertFalse(first, "The first cancel spends the full bound and times out"),
+                () -> assertTrue(second, "The second cancel polls and finds the record"),
+                () -> EasyMock.verify(jobs));
+    }
+
+    @Test
     @DisplayName("a cancel that times out reports the worker as unsettled")
     void aCancelThatTimesOutReportsUnsettled() {
         var jobId = new JobId("b-0000000000000015");

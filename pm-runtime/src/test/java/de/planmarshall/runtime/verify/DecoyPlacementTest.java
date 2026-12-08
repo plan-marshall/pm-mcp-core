@@ -290,6 +290,35 @@ class DecoyPlacementTest {
     }
 
     @Test
+    @DisplayName("an empty canary file a killed creation left is recovered")
+    void recoversAnInterruptedCreation(@TempDir Path home) throws Exception {
+        var manifest = manifest(home);
+        var canary = words().next();
+        var crashed = DecoyPlacement.place(home, List.of(DecoyPlacement.Layouts.claudeSkill(canary)), canary,
+                manifest);
+        var decoy = crashed.files().getFirst();
+        Files.writeString(decoy, "");
+
+        DecoyPlacement.sweep(manifest, home);
+
+        assertFalse(Files.exists(decoy), "An empty canary file is recovered");
+    }
+
+    @Test
+    @DisplayName("a manifest that is a symbolic link is refused")
+    void refusesALinkedManifest(@TempDir Path home, @TempDir Path outside) throws Exception {
+        var canary = words().next();
+        var realManifest = Files.writeString(outside.resolve("manifest"), "dir\t" + home.resolve("x") + "\n");
+        var linked = home.resolveSibling(home.getFileName() + "-linked-manifest");
+        Files.createSymbolicLink(linked, realManifest);
+        var layout = List.of(DecoyPlacement.Layouts.claudeSkill(canary));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> DecoyPlacement.place(home, layout, canary, linked),
+                "A linked manifest is refused");
+    }
+
+    @Test
     @DisplayName("an explicit sweep removes the manifest's canary files")
     void anExplicitSweepRemovesTheManifestFiles(@TempDir Path home) throws Exception {
         var manifest = manifest(home);

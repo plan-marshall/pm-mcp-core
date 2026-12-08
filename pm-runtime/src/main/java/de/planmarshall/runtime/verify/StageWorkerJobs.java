@@ -292,6 +292,9 @@ public final class StageWorkerJobs implements StageWorkers {
 
         private boolean cancelRefused;
 
+        /** Whether a cancel has already spent its full settlement wait, so a cleanup check polls instead of waiting again. */
+        private boolean cancelAttempted;
+
         WorkerJob(WorkerJobs jobs, JobId jobId, StageTask task, StreamFacts streamFacts, Relays relays,
                 JobLimits limits) {
             this.jobs = jobs;
@@ -387,13 +390,16 @@ public final class StageWorkerJobs implements StageWorkers {
                 jobs.cancel(jobId, JobRunner.CancelCause.ENGINE_CANCEL);
             }
             // A cancel is asynchronous: the runner removes the probe workspace after this returns, and the worker's
-            // working directory is that workspace, so the end is waited for before the directory can go. The interrupt is
-            // cleared for that wait and restored afterwards, so a wait on an interrupted thread still observes the end —
-            // the probe adapter's contract. A wait that times out leaves the worker unsettled, and the answer says so
-            // instead of claiming an end nobody observed.
+            // working directory is that workspace, so the end is waited for before the directory can go. The first cancel
+            // spends the full bound; a cleanup check after that bound already expired polls for a newly available record
+            // instead of waiting a second full bound. The interrupt is cleared for that wait and restored afterwards, so a
+            // wait on an interrupted thread still observes the end — the probe adapter's contract. A wait that times out
+            // leaves the worker unsettled, and the answer says so instead of claiming an end nobody observed.
+            var bound = cancelAttempted ? POLL : CANCEL_SETTLE;
+            cancelAttempted = true;
             var wasInterrupted = Thread.interrupted();
             try {
-                var entry = jobs.awaitSettled(jobId, CANCEL_SETTLE);
+                var entry = jobs.awaitSettled(jobId, bound);
                 entry.ifPresent(settled::set);
                 return entry.isPresent();
             } finally {

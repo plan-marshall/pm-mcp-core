@@ -341,10 +341,24 @@ public final class DecoyPlacement implements AutoCloseable {
         }
     }
 
-    /** @return whether the file still carries the canary the placement wrote, unchanged and as a regular file */
+    /**
+     * @return whether the file still carries the canary the placement wrote, unchanged and as a regular file, or is a
+     *         zero-length file a creation did not finish writing — both are the placement's to remove; a non-empty file
+     *         that changed is preserved
+     */
     private static boolean removableFile(Path path, String canary) {
         return Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) && nameCarries(path, canary)
-                && contentIs(path, canary);
+                && (contentIs(path, canary) || isIncomplete(path));
+    }
+
+    /** @return whether the file is empty, the mark of a creation the process did not finish writing */
+    private static boolean isIncomplete(Path path) {
+        try {
+            return Files.size(path) == 0;
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
+        } catch (IOException _) {
+            return false;
+        }
     }
 
     /** @return whether the path is gone after the call; a path that cannot be removed answers {@code false} */
@@ -364,6 +378,11 @@ public final class DecoyPlacement implements AutoCloseable {
      * @throws IllegalArgumentException if the manifest lies inside the home
      */
     private static void refuseManifestInsideHome(Path manifest, Path realHome) {
+        if (Files.isSymbolicLink(manifest)) {
+            // A linked manifest would make the read follow a path the ancestor check did not see; refuse it so a `dir`
+            // record can never be read from a manifest that lives inside the home.
+            throw new IllegalArgumentException("The decoy manifest must not be a symbolic link: " + manifest);
+        }
         var ancestor = existingAncestor(manifest);
         Path resolved;
         try {
