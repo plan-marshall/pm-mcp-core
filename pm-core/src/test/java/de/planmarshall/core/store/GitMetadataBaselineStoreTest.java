@@ -15,7 +15,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -26,7 +25,6 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 import org.junit.jupiter.api.DisplayName;
@@ -34,6 +32,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The persisted git-metadata baseline (Store Schemas § Git Metadata Baseline, ADR {@code runtime-job/026}): the codec
@@ -199,7 +199,7 @@ class GitMetadataBaselineStoreTest {
     }
 
     private static String name() {
-        return Generators.letterStrings(4, 32).next().toLowerCase(Locale.ROOT);
+        return CoreGenerators.lowerCaseWords(4, 32).next();
     }
 
     /** @return a digest the schema's pattern admits: 64 lower-case hexadecimal characters */

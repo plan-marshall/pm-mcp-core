@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.math.BigDecimal;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -40,6 +41,11 @@ import de.planmarshall.core.store.QuestionRecord.AnswerValue;
 @EnableGeneratorController
 @DisplayName("Question record round trip")
 class QuestionRecordRoundTripTest {
+
+    @BeforeEach
+    void reseedFixtures() {
+        QuestionRecordCodecTest.reseed();
+    }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("de.planmarshall.core.store.QuestionRecordCodecTest#everyEvent")

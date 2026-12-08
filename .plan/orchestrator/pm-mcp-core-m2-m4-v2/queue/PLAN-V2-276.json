@@ -1,11 +1,11 @@
 {
-  "id": "PLAN-V2-274",
-  "slug": "verification-statements-hazards-and-stages",
+  "id": "PLAN-V2-276",
+  "slug": "profile-verification-stages-remaining",
   "workstream": "WS-04",
   "status": "staged",
   "lane": "runbook",
   "plan_marshall_plan_id": "",
   "pr": "",
   "landing": "",
-  "seq": 262
+  "seq": 264
 }

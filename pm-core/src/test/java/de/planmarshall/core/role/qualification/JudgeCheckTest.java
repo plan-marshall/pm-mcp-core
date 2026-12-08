@@ -30,6 +30,7 @@ import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -53,6 +54,11 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 @EnableGeneratorController
 @DisplayName("Judge instrument check")
 class JudgeCheckTest {
+
+    @BeforeEach
+    void reseedFixtures() {
+        QualificationFixtures.reseed();
+    }
 
     // static: fixed as the clock and echoed into the record, never compared with another time
     private static final Instant NOW =
@@ -164,6 +170,8 @@ class JudgeCheckTest {
     }
 
     static Stream<Arguments> recordsOfEveryReason() {
+        // The provider runs before the test's own setup, so it draws the fixture values itself.
+        QualificationFixtures.reseed();
         var passing = new Runner(JudgeCheckTest::followsReference).run();
         var digest = passing.qualificationDigest();
         var otherDigest = otherDigest(digest);

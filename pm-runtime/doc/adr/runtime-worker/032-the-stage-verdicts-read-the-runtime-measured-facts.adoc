@@ -45,13 +45,15 @@ the opposite: it is the runtime's measure, per key, and the stage passes only wh
 The production adapters fill `StageFacts`. `SubprocessProbes` answers the exit code in the facts and the job's signal
 as the stage observation's own member, both from the settled probe record; `StageWorkerJobs` starts a composed worker
 through the supervisor, sends the held-wait `SIGTERM`, and fills the exit code, the held-wait end, the relay through the
-assembly's observer and every stream fact through its reader. An end the runtime asked for is its own
-`StageJobOutcome.ENDED_AT_HELD_WAIT`, never a plain cancel unless an explicit cancel arrives before the settled record
-is read; that cancel answers `CANCELLED`. Otherwise the launch row reads the report of a worker the runtime held and
-ended. A worker that handles the `SIGTERM` and exits cleanly within the settle grace keeps the settled fate
-`SUCCEEDED` — the adapter credits the held-wait end in the fact (`sigtermExitedInHeldWait`), not in a second outcome. The worker adapter is an injected port without a production caller in this repository —
-the assembly composes the launch and wires it (ADR runtime-worker/033) — so a worker task on the probe adapter starts
-nothing and its stages fail on the missing measure rather than reading the block.
+assembly's observer and every stream fact through its reader. The settled record of an end the runtime asked for keeps
+the fate `CANCELLED` (the engine cancel, outcome row 2); the adapter maps it to
+`StageJobOutcome.ENDED_AT_HELD_WAIT`, so the launch row reads the worker's report instead of failing it as a user
+cancel. The fate is never rewritten to a second outcome such as `SUCCEEDED`: the held-wait end travels in the fact
+`sigtermExitedInHeldWait`, and a record whose fate is `SUCCEEDED` was not ended at the held wait. An explicit cancel
+that arrives before the settled record is read answers `CANCELLED`. The worker adapter is an injected port without a
+production caller in this repository — the assembly composes the launch and wires it (ADR runtime-worker/033) — so a
+worker task on the probe adapter starts nothing and its stages fail on the missing measure rather than reading the
+block.
 
 == Alternatives Considered
 

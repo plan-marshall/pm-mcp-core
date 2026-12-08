@@ -104,7 +104,7 @@ class EndpointProfileSchemaParityTest {
     void topLevelRequired() {
         var schema = SchemaResource.load(SCHEMA);
         var required = names(SchemaResource.array(schema.get("required")));
-        var document = SchemaResource.object(SchemaResource.parse(EndpointProfileFixtures.VALID));
+        var document = SchemaResource.object(SchemaResource.parse(EndpointProfileFixtures.validDocument()));
 
         assertEquals(Set.copyOf(required), Set.copyOf(names(document.keySet())),
                 "The file requires exactly the reader's members");
@@ -164,7 +164,7 @@ class EndpointProfileSchemaParityTest {
         var projected = components(EndpointProfile.class);
         var expected = new ArrayList<>(projected);
         expected.remove(ID_MEMBER);
-        var canonical = EndpointProfileFixtures.VALID;
+        var canonical = EndpointProfileFixtures.validDocument();
         var legacy = legacy(canonical);
         var profile = EndpointProfileFixtures.valid();
 
@@ -174,7 +174,7 @@ class EndpointProfileSchemaParityTest {
                         "The file does not name the former member"),
                 () -> assertTrue(properties.containsAll(expected), "The projection's members are the file's"),
                 () -> assertTrue(schemaValid(canonical), "The file accepts the harness-named document"),
-                // 'local-runner' is a contract fixture: the harness id EndpointProfileFixtures.VALID names
+                // 'local-runner' is a contract fixture: the harness id the valid document names
                 () -> assertEquals("local-runner", EndpointProfile.of(profile).harnessId(),
                         "The reader accepts the harness-named document"),
                 () -> assertFalse(schemaValid(legacy), "The file refuses the former member"),
@@ -185,7 +185,7 @@ class EndpointProfileSchemaParityTest {
     @Test
     @DisplayName("a document that carries both id members is refused by the file and the reader")
     void bothIdMembersRefused() {
-        var both = both(EndpointProfileFixtures.VALID);
+        var both = both(EndpointProfileFixtures.validDocument());
 
         assertAll(
                 () -> assertFalse(schemaValid(both), "The file refuses both id members"),
@@ -196,7 +196,7 @@ class EndpointProfileSchemaParityTest {
     @Test
     @DisplayName("an undeclared member is refused by the file and the reader")
     void unknownMember() {
-        var harnessDocument = undeclared(EndpointProfileFixtures.VALID);
+        var harnessDocument = undeclared(EndpointProfileFixtures.validDocument());
         var readerDocument = harnessDocument;
         var fileRefusesHarness = !schemaValid(harnessDocument);
 
@@ -257,7 +257,7 @@ class EndpointProfileSchemaParityTest {
     }
 
     private static String both(String document) {
-        // 'local-runner' is a contract fixture: the harness id of EndpointProfileFixtures.VALID, as the former member
+        // 'local-runner' is a contract fixture: the harness id of the valid document, as the former member
         return document.replaceFirst("\\{", "{\"" + LEGACY_ID_MEMBER + "\": \"local-runner\",");
     }
 
