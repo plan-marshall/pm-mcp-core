@@ -367,7 +367,8 @@ class ChangeSizeTest {
             Files.writeString(repository.resolve("gone.txt"), text(2), UTF_8);
             Files.writeString(repository.resolve("renamed.txt"), text(2), UTF_8);
             git("add", "-A");
-            git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.org", "commit", "-q", "-m", "base");
+            git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.org", "-c", "commit.gpgSign=false",
+                    "commit", "-q", "-m", "base");
             return gitOutput("rev-parse", "HEAD").trim();
         }
 
@@ -378,7 +379,8 @@ class ChangeSizeTest {
             Files.writeString(repository.resolve("added.txt"), text(2), UTF_8);
             Files.write(repository.resolve("picture.png"), new byte[]{0, 1, 2, 3, 4, 5, (byte) 0x80, (byte) 0xff});
             git("add", "-A");
-            git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.org", "commit", "-q", "-m", "change");
+            git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.org", "-c", "commit.gpgSign=false",
+                    "commit", "-q", "-m", "change");
         }
 
         private String gitOutput(String... arguments) {
@@ -387,6 +389,9 @@ class ChangeSizeTest {
             command.addAll(List.of(arguments));
             var builder = new ProcessBuilder(command).directory(repository.toFile());
             builder.redirectErrorStream(true);
+            // The fixture is isolated from the developer's configuration: a signing key or a system policy is no input.
+            builder.environment().put("GIT_CONFIG_NOSYSTEM", "1");
+            builder.environment().put("GIT_CONFIG_GLOBAL", repository.resolve("gitconfig-none").toString());
             try {
                 var process = builder.start();
                 var output = new String(process.getInputStream().readAllBytes(), UTF_8);
