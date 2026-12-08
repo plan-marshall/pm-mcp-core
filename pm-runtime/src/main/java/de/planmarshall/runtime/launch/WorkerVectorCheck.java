@@ -424,7 +424,7 @@ class WorkerVectorCheck {
         var needle = segments.get(index + 1).text() + knownValue;
         var spans = new ArrayList<Span>();
         for (var occurrence = rendered.lastIndexOf(needle); occurrence >= cursor;
-                occurrence = rendered.lastIndexOf(needle, occurrence - 1)) {
+             occurrence = rendered.lastIndexOf(needle, occurrence - 1)) {
             spans.add(new Span(cursor, occurrence));
         }
         return spans;
