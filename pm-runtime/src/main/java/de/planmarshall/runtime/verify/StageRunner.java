@@ -192,9 +192,8 @@ public final class StageRunner {
                         .build());
                 pending.settled();
                 return observation;
-            }
-            /*TODO: Catch specific not RuntimeException. Suppress: // cui-rewrite:disable InvalidExceptionUsageRecipe*/
-            catch (RuntimeException e) {
+                // cui-rewrite:disable InvalidExceptionUsageRecipe
+            } catch (RuntimeException e) {
                 pending.fail(e);
                 throw e;
             }
