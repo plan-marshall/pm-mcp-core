@@ -49,12 +49,12 @@ import de.planmarshall.core.profile.ProfileRefusal;
  * wrongly accept a split of a launch that is not conforming, and it can falsely refuse a conforming launch when the
  * literal occurs inside the first value; the profile validation refuses that shape (two slots of unknown value
  * separated by a literal), so a validated profile never reaches it. When the next slot is a value the check holds,
- * {@code {{model}}} or {@code {{cwd}}}, the unknown slot is anchored from the right end instead: the element must end
- * with the literal, that value and the literals after it, so a value that contains the literal no longer refuses a
- * conforming launch. The composer gives a path-typed slot the job-private directory with a fixed file name, so a
- * composed launch parses back to its own values unless the shape reaches the check unvalidated. The profile validator
- * refuses two slots that touch, so every slot of a validated profile has a literal or an end of the element to bound
- * it.
+ * {@code {{model}}} or {@code {{cwd}}}, the unknown slot is anchored from the right end instead: the literal and that
+ * value are found from the right end of the element, the unknown slot is what lies between the cursor and that
+ * occurrence, and what follows the value is read by the ordinary rules — so an element of three slots is anchored as
+ * well. The composer gives a path-typed slot the job-private directory with a fixed file name, so a composed launch
+ * parses back to its own values unless the shape reaches the check unvalidated. The profile validator refuses two slots
+ * that touch, so every slot of a validated profile has a literal or an end of the element to bound it.
  * <p>
  * The rules; the correspondence pass decides (b) and (e) together, so the answer reports (a), then (b) and (e), then
  * (c), then (d):
@@ -324,7 +324,8 @@ class WorkerVectorCheck {
     /**
      * A slot of an element of two or more slots: a slot directly followed by another has no bound and is refused; a known
      * value is matched at the cursor; the last slot carries the rest; an unknown slot followed by a literal and a known
-     * value is anchored from the right end; any other unknown slot ends at the earliest occurrence of the literal after
+     * value is anchored from the right end (the literal and the known value are found from the right, and what follows
+     * them is read by the ordinary rules); any other unknown slot ends at the earliest occurrence of the literal after
      * it — the residual, the one search of the check: a value containing that literal is cut short, and it is refused
      * only when a slot grammar or the template then fails, so a different split can pass. The profile validation refuses
      * the shape the residual reads (two slots of unknown value separated by a literal).
@@ -348,11 +349,9 @@ class WorkerVectorCheck {
             var end = cursor + known.get().length();
             return rendered.startsWith(known.get(), cursor) ? Optional.of(new Span(cursor, end)) : Optional.empty();
         }
-        var anchored = knownTail(segments, index, input);
+        var anchored = anchored(segments, index, rendered, cursor, input);
         if (anchored.isPresent()) {
-            var end = rendered.length() - anchored.get().length();
-            return end >= cursor && rendered.endsWith(anchored.get()) ? Optional.of(new Span(cursor, end))
-                    : Optional.empty();
+            return anchored;
         }
         if (last) {
             return Optional.of(new Span(cursor, rendered.length()));
@@ -362,16 +361,20 @@ class WorkerVectorCheck {
     }
 
     /**
-     * The text that must end the element when the slot is followed by a literal and a slot whose value the check
-     * holds: that literal, the known value and the literals after it. The known value removes the ambiguity the
-     * earliest-occurrence reading has, so the unknown slot before it is anchored from the right end.
+     * The span of an unknown slot that a literal follows and that a slot whose value the check holds follows. The
+     * literal and that value are found from the RIGHT end of the element, so the unknown slot is what lies between the
+     * cursor and the last occurrence of that pair; the known value's text fixes the boundary, so a value that contains
+     * the literal no longer refuses a conforming launch. What follows the known value is read by the ordinary loop, so
+     * an element of three slots is anchored too.
      *
      * @param segments the template element of the slot
      * @param index    the position of the unknown slot
+     * @param rendered the vector element
+     * @param cursor   the position the previous fragment ended at
      * @param input    the check's input, which holds the known values
-     * @return the text that must end the element, or empty when the next slot is no known value or another slot follows
+     * @return the span of the unknown slot, or empty when the next slot is no known value or that pair does not occur
      */
-    private static Optional<String> knownTail(List<Segment> segments, int index, Input input) {
+    private static Optional<Span> anchored(List<Segment> segments, int index, String rendered, int cursor, Input input) {
         if (index + 2 >= segments.size() || !segments.get(index + 2).isSlot()) {
             return Optional.empty();
         }
@@ -379,14 +382,8 @@ class WorkerVectorCheck {
         if (known.isEmpty()) {
             return Optional.empty();
         }
-        var tail = new StringBuilder(segments.get(index + 1).text()).append(known.get());
-        for (var position = index + 3; position < segments.size(); position++) {
-            if (segments.get(position).isSlot()) {
-                return Optional.empty();
-            }
-            tail.append(segments.get(position).text());
-        }
-        return Optional.of(tail.toString());
+        var occurrence = rendered.lastIndexOf(segments.get(index + 1).text() + known.get());
+        return occurrence < cursor ? Optional.empty() : Optional.of(new Span(cursor, occurrence));
     }
 
     /** @return the value the check already holds for a slot, {@code {{model}}} and {@code {{cwd}}}, or empty */
