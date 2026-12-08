@@ -225,6 +225,7 @@ class ChangeSizeTest {
                             "the capture instant is left as captured"),
                     () -> assertEquals(ChangeSize.MEASURED, updated.get(ChangeSize.STATE),
                             "the state is left as captured"),
+                    () -> assertTrue(updated.containsKey("cause"), "the cause member survives the update"),
                     () -> assertEquals(size.head(), updated.get(ChangeSize.HEAD),
                             "the head is the measured commit"),
                     () -> assertEquals(4, updated.get(ChangeSize.FILES_TOTAL),
@@ -236,8 +237,8 @@ class ChangeSizeTest {
         }
 
         @Test
-        @DisplayName("writes the size members last, in the order the schema declares them")
-        void writesTheMembersInSchemaOrder() {
+        @DisplayName("appends the four members in the schema's order")
+        void appendsTheMembersInSchemaOrder() {
             var size = new ChangeSize(aCommit(), 2, 5, 1);
 
             var updated = size.applyTo(capturedState(ChangeSize.MEASURED));
@@ -307,14 +308,18 @@ class ChangeSizeTest {
         @Test
         @DisplayName("hands out the update as an unmodifiable copy")
         void handsOutAnUnmodifiableCopy() {
+            var stale = aCommit();
             var captured = capturedState(ChangeSize.MEASURED);
+            captured.put(ChangeSize.HEAD, stale);
             var size = new ChangeSize(aCommit(), 2, 4, 1);
 
             var updated = size.applyTo(captured);
 
             assertAll(
-                    () -> assertFalse(captured.containsKey(ChangeSize.HEAD),
-                            "the captured object is not modified"),
+                    () -> assertEquals(stale, captured.get(ChangeSize.HEAD),
+                            "the captured object keeps its head"),
+                    () -> assertEquals(size.head(), updated.get(ChangeSize.HEAD),
+                            "the update carries the new head"),
                     () -> assertThrows(UnsupportedOperationException.class,
                             () -> updated.put("extra", "value"), "the update refuses a change"));
         }

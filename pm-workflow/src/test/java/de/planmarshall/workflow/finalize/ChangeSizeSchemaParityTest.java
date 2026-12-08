@@ -15,18 +15,16 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Pattern;
-import java.util.stream.Stream;
 
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.MethodSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -60,8 +58,8 @@ class ChangeSizeSchemaParityTest {
 
     private static final Map<?, ?> PROPERTIES = SchemaResource.object(REALIZED_STATE.get("properties"));
 
-    static Stream<String> unmeasuredStates() {
-        return states().stream().filter(state -> !ChangeSize.MEASURED.equals(state));
+    static List<String> unmeasuredStates() {
+        return states().stream().filter(state -> !ChangeSize.MEASURED.equals(state)).toList();
     }
 
     @Test
@@ -106,17 +104,18 @@ class ChangeSizeSchemaParityTest {
                 () -> satisfied(ChangeSize.DELETIONS_TOTAL, updated.get(ChangeSize.DELETIONS_TOTAL)));
     }
 
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("unmeasuredStates")
+    @Test
     @DisplayName("an unmeasured state writes null to every size member")
-    void anUnmeasuredStateCarriesNoSize(String state) {
-        var updated = ChangeSize.unmeasured().applyTo(capturedState(state));
+    void anUnmeasuredStateCarriesNoSize() {
+        var carrying = new ArrayList<String>();
+        for (var state : unmeasuredStates()) {
+            var updated = ChangeSize.unmeasured().applyTo(capturedState(state));
+            if (ChangeSize.SIZE_MEMBERS.stream().anyMatch(member -> updated.get(member) != null)) {
+                carrying.add(state);
+            }
+        }
 
-        assertAll(
-                () -> assertNull(updated.get(ChangeSize.HEAD), "the unmeasured head is null"),
-                () -> assertNull(updated.get(ChangeSize.FILES_TOTAL), "the unmeasured file count is null"),
-                () -> assertNull(updated.get(ChangeSize.INSERTIONS_TOTAL), "the unmeasured insertions are null"),
-                () -> assertNull(updated.get(ChangeSize.DELETIONS_TOTAL), "the unmeasured deletions are null"));
+        assertEquals(List.of(), carrying, "no unmeasured state carries a size");
     }
 
     @Test
@@ -136,7 +135,10 @@ class ChangeSizeSchemaParityTest {
     @DisplayName("the writer writes only members the schema declares")
     void theWriterWritesOnlyDeclaredMembers() {
         var declared = PROPERTIES.keySet();
-        var updated = new ChangeSize(aCommit(), 1, 2, 0).applyTo(capturedState(ChangeSize.MEASURED));
+        var capture = capturedState(ChangeSize.MEASURED);
+        ChangeSize.SIZE_MEMBERS.forEach(capture::remove);
+
+        var updated = new ChangeSize(aCommit(), 1, 2, 0).applyTo(capture);
 
         assertEquals(declared, updated.keySet(), "the written members are the declared ones");
     }

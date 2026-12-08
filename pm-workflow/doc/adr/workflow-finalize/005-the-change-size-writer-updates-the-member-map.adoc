@@ -78,9 +78,11 @@ in production code would also make the engine depend on a host tool the specific
   refuses a measured size there rather than dropping it silently.
 * `ChangeSizeTest` runs git in a scratch directory to compare the writer with the numbers git prints. The production
   class reads no git; only the test does.
+* It narrows ADR 001: `workflow.finalize` holds the descriptor, the validator and this writer, and still no table of the
+  default steps.
 
 == Source
 
-* Store Schemas Specification, link:../../../doc/specification/store-schemas/13-leases-integrity-testing.adoc#change-size[§ The Size of a Plan's Change]
-* link:../../../../plan-marshall-documentation/doc/requirements/14-implementation.adoc#PM-IMPL-7[PM-IMPL-7]
+* Store Schemas Specification, link:../../../../doc/specification/store-schemas/13-leases-integrity-testing.adoc#change-size[§ The Size of a Plan's Change]
+* link:../../../../../plan-marshall-documentation/doc/requirements/14-implementation.adoc#PM-IMPL-7[PM-IMPL-7]
 * `.plan/orchestrator/pm-mcp-core-m2-m4-v2/plans/PLAN-V2-281-change-size-capture-writer.md`
