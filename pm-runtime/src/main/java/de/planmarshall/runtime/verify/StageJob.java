@@ -56,9 +56,12 @@ public interface StageJob {
     }
 
     /**
-     * Asks the runtime to end the job; a job that already settled is not affected. Answers whether a cancel was issued.
+     * Asks the runtime to end the job; a job that already settled is not affected. One adapter waits for the
+     * settlement, so its answer reports whether the layout may be removed: the job is only known to be gone once a
+     * settled record was observed.
      *
-     * @return whether the job was still running and is now cancelled
+     * @return whether the job is known to be settled after the cancel; {@code false} when the cancel was refused or the
+     *         settlement was not observed within the adapter's bound
      */
     boolean cancel();
 }

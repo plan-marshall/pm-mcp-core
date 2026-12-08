@@ -30,6 +30,14 @@ consent, and the base task asks the harness to end its answer with the report bl
 compiled line this plan owns; a later outline that specifies the tool-call, multi-turn and decoy tasks appends to the
 same list and changes no evaluator.
 
+The `launch` row runs `HELD_TASK` instead, the only holding mechanism of the stage table: it asks the worker to keep
+running until the runtime stops it, and the runtime ends it with the held-wait `SIGTERM`. A prompt cannot enforce a hold,
+and the same text also asks the answer to end with the marker, so a headless model that ends its answer at once is a
+possible outcome: the adapter's held-wait cancel is then refused (the job is already gone), the held-wait fact stays
+unmeasured, and `launch` fails on the missing measure. That is a conservative failure and never a false pass. The hold
+rests on the model's cooperation, not on a control of the runtime; the live run on a real harness that shows whether a
+model holds is owed on an operator host and is not claimed here.
+
 The observable is `ProbeReport`: a task ends its answer with a block that begins `[[pm-probe]]`. The parser still
 understands one `key=value` line per observable — `version`, `event`, `env`, `exit`, `sigterm`, `relay`, `pointer` and
 `usage.<figure>` — because that is the wire vocabulary tests pin; since PLAN-V2-269 no verdict reads those values, and

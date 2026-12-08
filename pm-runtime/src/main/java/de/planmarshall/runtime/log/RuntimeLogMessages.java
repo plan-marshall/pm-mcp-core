@@ -1406,6 +1406,19 @@ public final class RuntimeLogMessages {
                 .identifier(162)
                 .template("The git metadata baseline of project '%s' could not be %s: %s")
                 .build();
+
+        /**
+         * Logged when a seam the assembly implements throws while the worker adapter reads a stage's measured facts: the
+         * stream reader or the relay observer. The cause is logged so an operator sees why the stage failed; the stage
+         * itself then fails on the missing measure and the run continues. Names the stage the seam was read for.
+         * <p>
+         * The component is {@code StageWorkerJobs}.
+         */
+        public static final LogRecord STAGE_MEASURE_FAILED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(163)
+                .template("The measured facts of stage '%s' could not be read")
+                .build();
     }
 
     /** ERROR level messages. */

@@ -42,6 +42,7 @@ import org.junit.jupiter.api.io.TempDir;
 import de.planmarshall.core.profile.VerificationStages;
 import de.planmarshall.core.profile.stage.StageEvaluation;
 import de.planmarshall.core.profile.stage.StageStatus;
+import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.testing.routing.Routing;
 
 /**
@@ -50,6 +51,10 @@ import de.planmarshall.core.testing.routing.Routing;
  * answers the provider's default without it, and one that streams its body past the read bound. The fixture harness
  * calls both, measures the call, and writes the {@link SettingsReport} block the stage's evaluator reads, so the stage's
  * pass and its timeout rest on the stub providers' behaviour and on the measured call.
+ * <p>
+ * The slow stub's read bound is the fixture's own contract and not a rule the repository ships: this repository has no
+ * read bound of its own (ADR runtime-worker/033), so the test says the fixture enforces the bound it is written with,
+ * and the settings stage's own timeout rule is pinned in {@code SettingsStageTest} and {@code StageFactsTest}.
  * <p>
  * Contract literals that stay: the two paths, the status codes and the closed values of the settings block. The token the
  * setting carries is generated.
@@ -110,8 +115,8 @@ class SettingsStubProviderTest {
     }
 
     @Test
-    @DisplayName("the production settings stage reads the slow stub through the adapter's stream measure")
-    void slowProviderStreamsPastTheReadBound() {
+    @DisplayName("the slow stub's read bound is the fixture's own contract")
+    void theStubReadBoundIsTheFixturesOwnContract() {
         routing.on("GET", SLOW, new MockResponse.Builder().code(200).body("ok")
                 .bodyDelay((int) (SLOW_BODY_DELAY_MILLIS / 1_000L), TimeUnit.SECONDS).build());
         // The bound is a quarter of the stub's own delay: an enforced read is cut at the bound, an unenforced one
@@ -125,7 +130,7 @@ class SettingsStubProviderTest {
                 .andAnswer(() -> slowRead(SLOW, "credentials", readBound, answered, timedOut, elapsedMillis)).once();
         EasyMock.replay(reader);
         var plan = SettingsStage.plan(harness(), List.of("credentials"));
-        var facts = StageWorkerJobs.measuredFacts(0L, null, false,
+        var facts = StageWorkerJobs.measuredFacts(JobRecord.Fate.SUCCEEDED, 0L, null, false,
                 reader.read(plan.task(), directory.resolve("log")).withSettingsBudget(60_000L), false);
         var output = SettingsReport.MARKER + "\n"
                 + "setting.credentials.effect=observed\n"
@@ -136,7 +141,6 @@ class SettingsStubProviderTest {
                 .output(output)
                 .facts(facts)
                 .build());
-        var withoutMeasure = evaluation(harness(), output, null);
 
         assertAll(
                 () -> assertFalse(answered.get(), "The read bound cut the body before it arrived"),
@@ -146,11 +150,7 @@ class SettingsStubProviderTest {
                 () -> assertTrue(elapsedMillis.get() < SLOW_BODY_DELAY_MILLIS,
                         "The read bound was enforced"),
                 () -> assertEquals(StageStatus.PASSED, evaluation.status(),
-                        "The measured bound passes the production stage"),
-                () -> assertEquals(StageStatus.FAILED, withoutMeasure.status(),
-                        "Without the measure the stage fails"),
-                () -> assertEquals("timeout_not_measured", withoutMeasure.code(),
-                        "The code names the unmeasured timeout"));
+                        "The fixture's own bound is the only contract here"));
     }
 
     private boolean call(String path, Map<String, String> headers, long boundMillis) {

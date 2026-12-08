@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -312,6 +313,20 @@ class SettingsStageTest {
         var keys = List.<String>of();
         assertThrows(IllegalArgumentException.class, () -> SettingsStage.plan(harness, keys),
                 "The settings stage tests at least one key");
+    }
+
+    @Test
+    @DisplayName("more keys than the measurement keeps are refused before the stage starts")
+    void moreKeysThanTheMeasurementKeepsAreRefused() {
+        var harness = harness();
+        var keys = new ArrayList<String>();
+        for (var index = 0; index <= StageFacts.MAX_SETTINGS_KEYS; index++) {
+            keys.add(words().next() + index);
+        }
+        var tooMany = List.copyOf(keys);
+
+        assertThrows(IllegalArgumentException.class, () -> SettingsStage.plan(harness, tooMany),
+                "A plan above the measured key bound is refused");
     }
 
     @Test

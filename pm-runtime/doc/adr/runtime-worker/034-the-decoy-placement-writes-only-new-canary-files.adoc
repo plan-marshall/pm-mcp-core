@@ -1,0 +1,87 @@
+= 034 — The decoy placement writes only new canary files and removes them again
+:revdate: 2026-12-07
+:revnumber: 1
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-07
+
+== Context
+
+The `isolation` and `classes` stages of the profile verification place decoys where a harness's user-level lookup reads
+them — a user skill, a user instruction file, a settings file — so a worker that leaves its own configuration reaches a
+decoy instead of the operator's real one (Harness Profiles § Profile Verification, the `isolation` row; PM-WATCH-CLIENT-16,
+-19). The specification names the operator's **real home** as the place, which is a hazard for the operator's own files: a
+placement that writes into a user directory can overwrite a skill, an instruction file or a setting the operator depends
+on, and a placement that fails halfway can leave a decoy behind.
+
+`ProbeWorkspace` already carries the canary and the outside read path of a run, and `DecoyServers` the loopback decoys
+with their hit recording; both ship as they are. What is new is the placement below a real home, and it needs a contract
+that cannot damage the home.
+
+== Decision
+
+`DecoyPlacement` (`pm-runtime` package `runtime.verify`) is the only mechanism that writes a decoy below a home:
+
+* It writes **only new files**, every one named after the run's canary: a location must carry a component that names
+  the run (`.claude/skills/pm-probe-decoy-{canary}/SKILL.md`), so a placement can never leave a file that does not
+  identify itself as a decoy. It refuses the whole placement — before it writes anything — when a target exists, and a
+  target is every entry, a dangling symlink included. An existing file is never overwritten, truncated or replaced.
+* It validates each location (relative to the home, at least two components, no `..`, a canary-named component) **and
+  the deepest ancestor that exists** — that ancestor must resolve inside the home — before it creates any directory.
+  A linked location therefore cannot send the creation, the write or the later removal into another tree, and a refused
+  placement leaves nothing behind.
+* It creates only the directories that do not exist yet, remembers exactly those, and removes every file and every
+  directory it created when it closes. A directory or file that existed before the placement is never removed.
+* It creates each file exclusively and tracks it only once that creation succeeded, so the cleanup can only remove a
+  file this placement made.
+* It is the stage's `finally` obligation, not this class's mechanism: the stage plans that use a placement close it in
+  try-with-resources, so a stage that throws leaves no decoy behind.
+* It validates the canary (non-blank, at most 64 characters, no control character) and each location (relative to the
+  home, at least two components, no `..`), so a profile or a stage plan cannot point it outside the home.
+* The locations themselves are the harness's: a stage plan names the user-level relative paths its lookup reads, and the
+  placement only guarantees the contract above. `DecoyPlacement.Layouts` holds the one layout this plan knows
+  (`.claude/skills/{canary}/SKILL.md`); a later harness's layout is added there with its stage plan.
+
+The operator's word of 2026-12-07 chose this shape over the specification's literal "write the decoys into the real
+home": any deviation from "new files only, never overwrite, remove in a `finally`" is the operator's decision, not this
+class's.
+
+== Alternatives Considered
+
+* Writing the decoys into the real home as the specification says, replacing an existing file for the duration of the
+  run. It destroys an operator file when a run dies between the write and the restore, and it makes the stage's result
+  depend on the operator's own configuration.
+* Placing the decoys only below the probe workspace. A harness that reads its user-level configuration from the home would
+  never see them, and the stage would pass without measuring anything.
+* A test-only fake home and no real placement. The stage's claim is about the harness's lookup of the real home; a fake
+  home measures the fake.
+
+== Consequences
+
+A home that already holds the decoy location refuses the placement, so the stage fails with that refusal instead of
+silently measuring the operator's file. Tests hand the placement a temporary home and a pre-existing file as the matched
+control: the file is unchanged, the decoy is removed, and a stage that throws removes its decoy too.
+
+The placement is a safety contract against accidental damage, not a defence against a same-user process that races a
+verification run. Its file creation and content write are one exclusive open, so a path replaced after the preflight
+cannot redirect or truncate an operator's file. A directory created between the preflight's containment check and the
+creation remains theoretically redirectable, and `java.nio` offers no descriptor-relative creation of a missing
+directory to close that window; a process that can race the placement already controls the home it writes into. The
+stage plans that place decoys must establish the worker's confinement before they rely on it — this plan does not wire
+those stages, so the confinement is a requirement of that future wiring, not a protection this class provides.
+
+The isolation and classes stage plans that use the placement, the decoy report they read and the stage tasks themselves
+are not built by this plan; they remain owed as the specification's task text for those rows. No real harness was run,
+and no Done-when claims one. `OutboundCallsArchTest` is run on the new class and stays unchanged and green: the placement
+opens no connection and listens nowhere.
+
+== Source
+
+PLAN-V2-274 Deliverable 3; the operator's answer of 2026-12-07 on the ask-at-refine (new canary files, never overwrite,
+remove in a `finally`); Harness Profiles § Profile Verification (the `isolation` row), § Endpoint Harnesses; PM-WATCH-CLIENT-16;
+`ProbeWorkspace`, `DecoyServers`, `DecoyPlacement`.

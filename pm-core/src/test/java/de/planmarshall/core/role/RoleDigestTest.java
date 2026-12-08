@@ -64,7 +64,7 @@ class RoleDigestTest {
                 Arguments.of("budget_floor_seconds", (UnaryOperator<RoleFixtures.RoleFixture>) fixture ->
                         fixture.set("/budget_floor_seconds", Generators.integers(301, 86_400).next()), true, false),
                 Arguments.of("context_budget_tokens", (UnaryOperator<RoleFixtures.RoleFixture>) fixture ->
-                        fixture.set("/context_budget_tokens", Generators.integers(10_000, 500_000).next()),
+                                fixture.set("/context_budget_tokens", Generators.integers(10_000, 500_000).next()),
                         true, false),
                 Arguments.of("recycling and form", (UnaryOperator<RoleFixtures.RoleFixture>) fixture ->
                         fixture.set("/form", "warm").set("/recycling", map(
@@ -105,7 +105,7 @@ class RoleDigestTest {
     }
 
     private record EffectiveEdit(String harness, String model, EffortValue effort, String version,
-            Optional<String> weights, boolean configuration, boolean qualification) {
+    Optional<String> weights, boolean configuration, boolean qualification) {
     }
 
     static Stream<Arguments> effectiveEdits() {
