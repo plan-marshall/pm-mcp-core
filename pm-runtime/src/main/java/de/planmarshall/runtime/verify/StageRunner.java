@@ -222,7 +222,7 @@ public final class StageRunner {
     }
 
     /** @return the reason the run records for a stage whose worker its supervisor did not confirm ended */
-    static String unsettledReason(String stage) {
+    private static String unsettledReason(String stage) {
         return "the worker of stage '" + stage + "' was not confirmed ended after the cancel";
     }
 
