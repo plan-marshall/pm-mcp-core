@@ -1937,6 +1937,28 @@ class PlanInstanceComposerTest {
 
             assertEquals(Optional.of("landing.main"), variant, "the composed file's landing call is read");
         }
+
+        @Test
+        @DisplayName("an immune event pins a landing variant the previous version merged without a call")
+        void landingImmunePinsAVariantMergedWithoutACall() {
+            var admitted = composed(PlanFixtures.mergedLandingComposer().compose(PlanFixtures.mergedLandingRequest(
+                    CompositionEvent.START,
+                    facts().axis(PlanFacts.Axis.LANDING, PlanFacts.Level.PLAN, "landing.main").build(),
+                    null, AT_START)));
+            var previous = PlanFixtures.mergedLandingVersion(admitted);
+            var laterFacts = PlanFixtures.facts(CompositionEvent.WAIVER)
+                    .axis(PlanFacts.Axis.LANDING, PlanFacts.Level.PLAN, "landing.pull-request").build();
+
+            var next = composed(PlanFixtures.mergedLandingComposer().compose(
+                    PlanFixtures.mergedLandingRequest(CompositionEvent.WAIVER, laterFacts, previous, AT_START)));
+
+            var pinned = laterFacts.withBoundVariant(PlanFacts.Axis.LANDING, "landing.main");
+            assertAll(
+                    () -> assertEquals(pinned.digest(), next.header().inputs().planFactsDigest(),
+                            "the header digests the merged landing variant"),
+                    () -> assertNotEquals(laterFacts.digest(), next.header().inputs().planFactsDigest(),
+                            "the header does not digest the changed variant"));
+        }
     }
 
     /**

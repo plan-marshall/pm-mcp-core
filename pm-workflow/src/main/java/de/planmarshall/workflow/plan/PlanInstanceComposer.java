@@ -484,7 +484,7 @@ public final class PlanInstanceComposer {
         if (previous == null) {
             return facts;
         }
-        return previousLandingVariant(previous)
+        return previousLandingVariant(previous, request.subUnits())
                 .map(variant -> facts.withBoundVariant(PlanFacts.Axis.LANDING, variant))
                 .orElse(facts);
     }
@@ -495,6 +495,17 @@ public final class PlanInstanceComposer {
      *         variant
      */
     static Optional<String> previousLandingVariant(PlanInstance previous) {
+        return previousLandingVariant(previous, List.of());
+    }
+
+    /**
+     * @param previous the version in force
+     * @param subUnits every sub-unit the composition may reach, among them the landing variants
+     * @return the landing variant its plan unit calls, a composed file calls, or the finalize phase merged without a
+     *         call, or empty when the version binds none
+     */
+    static Optional<String> previousLandingVariant(PlanInstance previous,
+            List<CompositionRequest.SubUnit> subUnits) {
         var inThePlan = landingVariantIn(previous.unit());
         if (inThePlan.isPresent()) {
             return inThePlan;
@@ -503,6 +514,34 @@ public final class PlanInstanceComposer {
             var inTheFile = landingVariantIn(composed.definition());
             if (inTheFile.isPresent()) {
                 return inTheFile;
+            }
+            var merged = mergedLandingVariant(composed, subUnits);
+            if (merged.isPresent()) {
+                return merged;
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * The merge of {@link LandingStepComposition} carries the bound variant's step states into the finalize phase
+     * without a call, so the variant is read from the steps the phase declares: a landing variant whose every step
+     * state the composed phase carries is the bound one, and the merge refuses two variants that declare one state.
+     */
+    private static Optional<String> mergedLandingVariant(ComposedUnit composed,
+            List<CompositionRequest.SubUnit> subUnits) {
+        if (!LandingStepComposition.holdsLandingSteps(composed.definition())) {
+            return Optional.empty();
+        }
+        var present = composed.definition().states().keySet();
+        for (var subUnit : subUnits) {
+            var definition = subUnit.definition();
+            if (PlanFacts.Axis.ofVariant(definition.id()).orElse(null) != PlanFacts.Axis.LANDING) {
+                continue;
+            }
+            var steps = LandingStepComposition.stepStates(definition);
+            if (!steps.isEmpty() && present.containsAll(steps)) {
+                return Optional.of(definition.id());
             }
         }
         return Optional.empty();

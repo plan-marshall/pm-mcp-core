@@ -668,6 +668,118 @@ final class PlanFixtures {
     }
 
     /**
+     * @param event    the composition event
+     * @param facts    the facts of the plan
+     * @param previous the version in force, whose landing variant is merged into the finalize phase, {@code null} for
+     *                 the start event
+     * @return the request over the plain template, with the three landing variants as merged step-state trees
+     */
+    static CompositionRequest mergedLandingRequest(CompositionEvent event, PlanFacts facts,
+            @Nullable PlanInstance previous, InstancePosition position) {
+        var text = read(TEMPLATE_FILE);
+        var template = parse(TEMPLATE_FILE, text, UnitOrigin.PROJECT);
+        var subUnits = new ArrayList<CompositionRequest.SubUnit>();
+        subUnits().stream()
+                .filter(subUnit -> PlanFacts.Axis.ofVariant(subUnit.definition().id()).orElse(null)
+                        != PlanFacts.Axis.LANDING)
+                .forEach(subUnits::add);
+        PlanFacts.Axis.LANDING.variants().forEach(variant -> subUnits
+                .add(subUnit(variant.replace('.', '-') + ".pmwf", mergedLandingVariant(variant))));
+        return new CompositionRequest(PLAN_ID, event, template,
+                List.of(new UnitReference("plan", TEMPLATE_FILE, PlanFacts.sha256(text), UnitOrigin.PROJECT)),
+                subUnits, facts, PlanFacts.sha256("effective configuration"), null, List.of(), position, previous,
+                VERIFICATION_STEPS, FINALIZE_STEPS);
+    }
+
+    /**
+     * @return a composer over the plain template and the merged landing variants
+     */
+    static PlanInstanceComposer mergedLandingComposer() {
+        var defaults = new ArrayList<WorkflowDefinition>();
+        defaults.add(parse(TEMPLATE_FILE, read(TEMPLATE_FILE), UnitOrigin.DEFAULT));
+        subUnits().stream()
+                .filter(subUnit -> PlanFacts.Axis.ofVariant(subUnit.definition().id()).orElse(null)
+                        != PlanFacts.Axis.LANDING)
+                .forEach(subUnit -> defaults.add(subUnit.definition()));
+        PlanFacts.Axis.LANDING.variants().forEach(variant -> defaults
+                .add(parse(variant.replace('.', '-') + ".pmwf", mergedLandingVariant(variant), UnitOrigin.DEFAULT)));
+        return new PlanInstanceComposer(context(), defaults, InvariantFixtures.defaultRoster(),
+                ((CompositionRules.Loaded) CompositionRules.shipped()).rules(), CompositionChecks.NONE,
+                Clock.fixed(COMPOSED_AT, ZoneOffset.UTC));
+    }
+
+    /**
+     * @param admitted a version whose landed variant is {@code landing.main}
+     * @return the version with the finalize phase's merged {@code finalize.land-main} state, as the assembly's merge
+     *         writes it
+     */
+    static PlanInstance mergedLandingVersion(PlanInstance admitted) {
+        var phase = parse("phase-6-finalize.pmwf", mergedFinalize(), UnitOrigin.DEFAULT);
+        return new PlanInstance(admitted.version(), admitted.header(), admitted.unit(), admitted.text(),
+                List.of(ComposedUnit.of(phase.id(), phase)), null);
+    }
+
+    private static String mergedFinalize() {
+        return """
+                ---
+                name: phase-6-finalize
+                description: The finalize phase with the merged landing step of the fixture.
+                type: subworkflow
+                icon: workflow.default
+                entry: start
+                exit: done
+                modification_date: 2026-01-15
+                version: 0.1.0
+                author: plan-marshall
+                ---
+                workflow phase-6-finalize version 1 format 1
+                scope subworkflow
+                entry start -> finalize.land-main
+
+                state finalize.land-main
+                    auto test.proceed
+                        done -> finalize.done
+
+                state finalize.done terminal done success
+                """;
+    }
+
+    /**
+     * A landing variant written as the assembly's merge composes it: its one step state keeps the {@code finalize.}
+     * prefix of the finalize phase instead of being called.
+     */
+    private static String mergedLandingVariant(String id) {
+        var prefix = id.replace('.', '-');
+        var step = switch (id) {
+            case "landing.pull-request" -> "push-barrier";
+            case "landing.files" -> "land-files";
+            default -> "land-main";
+        };
+        return """
+                ---
+                name: %1$s
+                description: A landing variant merged into the finalize phase by the fixture.
+                type: subworkflow
+                icon: workflow.default
+                entry: main
+                exit: done
+                modification_date: 2026-01-15
+                version: 0.1.0
+                author: plan-marshall
+                ---
+                workflow %1$s version 1 format 1
+                scope subworkflow
+                entry main -> finalize.%3$s
+
+                state finalize.%3$s
+                    auto test.proceed
+                        done -> %2$s.done
+
+                state %2$s.done terminal done success
+                """.formatted(id, prefix, step);
+    }
+
+    /**
      * A landing variant written for the composer tests: one pass state and its {@code done} exit.
      *
      * @param id the identifier of the variant

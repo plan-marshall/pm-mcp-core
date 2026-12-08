@@ -270,10 +270,11 @@ The pin is visible in two places and both are intended. It sets the axis at the 
 `plan_default` prune record becomes `plan.axes.landing` whatever level the caller's facts named, so a `DiffSummary` can
 show that source fact as changed although no project-, machine- or shipped-level value changed. A caller that compares
 the digest it supplied with the header's must compare the pinned facts (`PlanFacts.withBoundVariant`) instead.
-The pin reads only a *call* of a landing variant: `LandingStepComposition` merges the bound variant's step states into the
-finalize phase instead of calling it, so a version that kept its variant that way has a bound variant the pin cannot find
-and a later projection of the facts can still stand in as the caller supplied it. That limit travels with the merge's
-wiring into the assembly, which is owed.
+The pin reads a landing variant from a call of the plan unit or a composed file, and also from a variant
+`LandingStepComposition` merged into the finalize phase without a call: the bound variant is the landing variant whose
+every step state the composed finalize phase carries, because the merge carries them without a call and refuses two
+variants that declare one state. The merge's wiring into the assembly is still owed; the pin holds for the merged shape
+once that wiring composes it.
 The bound variant is the nearest level that set it, so a machine default that does not fit the project is refused for that
 project at its start exactly like a project's own choice — the caller resolves the level, and the reason names the
 variant, not the level. The one-argument
