@@ -35,8 +35,9 @@ import de.planmarshall.core.profile.VerificationStages;
  * one that reads them only below the data home passes. A harness whose lookup has a fallback for the project instruction
  * file runs three launches (the file, the fallback file, and a decoy above the working directory), and the stage fails
  * when a launch knew a file other than the one the table says, or when fewer than three launches ran. Whether the lookup
- * has a fallback is a fact of the harness integration table, which the runner supplies (PLAN-V2-148); the profile draft
- * declares none, so no caller chooses the count.
+ * has a fallback is a fact of the harness integration table, which the runner supplies (PLAN-V2-148). The record takes it
+ * as the caller's value, so the three-launch guard of PM-WATCH-CLIENT-19 is off by omission: a caller that leaves
+ * {@code instructionFileFallback} {@code false} requires no launch, and no caller in this repository sets it yet.
  * <p>
  * The {@code loaded} check applies only to a draft that declares {@code headless.loaded}: a pointer that does not resolve
  * fails the stage, and so does a control launch that loads the decoy plugin and MCP server without reporting both.
