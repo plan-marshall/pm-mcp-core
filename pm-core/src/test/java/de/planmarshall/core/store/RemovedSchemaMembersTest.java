@@ -261,7 +261,7 @@ class RemovedSchemaMembersTest {
         }
 
         @Test
-        @DisplayName("the status description names the merged-with-another-head observation in its abandoned clause")
+        @DisplayName("prose pin: the status description names the merged-with-another-head observation in its abandoned clause")
         void abandonedClauseNamesTheMergedWithAnotherHeadObservation() {
             var row = schema(STORE + "queue-row.schema.json");
             var description = String.valueOf(object(properties(row).get("status")).get("description"));

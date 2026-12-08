@@ -79,17 +79,17 @@ class GapRecordSchemaParityTest {
     @Test
     @DisplayName("the baseline-red cause names the barrier outcome, what the hand-back lists and the hand-back")
     void baselineRedCauseIsDescribed() {
-        var description = descriptionOfCause();
+        var clause = baselineRedClause();
 
         assertAll(
-                () -> assertTrue(description.contains("baseline_red_required"),
-                        "the description should name the barrier outcome"),
-                () -> assertTrue(description.contains("the hand-back lists the checks and the base commit the read used"),
-                        "the description should name what the hand-back lists"),
-                () -> assertTrue(description.contains("hand-back"),
-                        "the description should name the hand-back"),
-                () -> assertFalse(description.contains("that shows them red"),
-                        "the description should not name a red commit"));
+                () -> assertTrue(clause.contains("baseline_red_required"),
+                        "the clause should name the barrier outcome"),
+                () -> assertTrue(clause.contains("the hand-back lists the checks and the base commit the read used"),
+                        "the clause should name what the hand-back lists"),
+                () -> assertTrue(clause.contains("hand-back"),
+                        "the clause should name the hand-back"),
+                () -> assertFalse(clause.contains("that shows them red"),
+                        "the clause should not name a red commit"));
     }
 
     @Test
@@ -129,6 +129,15 @@ class GapRecordSchemaParityTest {
 
     private static String descriptionOfCause() {
         return String.valueOf(SchemaResource.object(properties().get("cause")).get("description"));
+    }
+
+    /** @return the baseline_red clause of the cause description, up to the next cause's clause */
+    private static String baselineRedClause() {
+        var description = descriptionOfCause();
+        var start = description.indexOf(BASELINE_RED + ":");
+        assertTrue(start >= 0, "the description should carry the baseline-red clause");
+        var end = description.indexOf("; pr_closed:", start);
+        return end < 0 ? description.substring(start) : description.substring(start, end);
     }
 
     private static Map<?, ?> properties() {
