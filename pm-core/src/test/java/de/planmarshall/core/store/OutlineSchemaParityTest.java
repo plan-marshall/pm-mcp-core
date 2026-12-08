@@ -156,7 +156,8 @@ class OutlineSchemaParityTest {
      *
      * @return the record members whose absence {@link OutlineCodec#read} refuses
      */
-    private static Set<String> recordRequiredByCodec() {        var document = recordDocument();
+    private static Set<String> recordRequiredByCodec() {
+        var document = recordDocument();
         var required = new TreeSet<String>();
         for (var member : SchemaParity.members(document)) {
             var without = asMap(document);

@@ -800,7 +800,7 @@ class PlanInstanceHeaderTest {
         @DisplayName("the fallback causes are the gap causes without deliverable_removed, in order")
         void fallbackCausesAreTheGapCauses() {
             var expected = fileGapCauses().stream()
-                    .filter(cause -> !cause.equals("deliverable_removed")).toList();
+                    .filter(cause -> !"deliverable_removed".equals(cause)).toList();
 
             assertEquals(expected, fileFallbackCauses(), "the fallback causes should be the gap causes");
         }
