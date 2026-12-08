@@ -112,7 +112,7 @@ class SetupRunDerivationTest {
     static Stream<Arguments> recordedAspectBesideTheEntryOrTheMissingDirectory() {
         return Stream.of(
                 Arguments.of(SetupRun.INTEGRATIONS, true, SetupRun.FIRST_RUN,
-                        "The integrations entry is not replaced by the recorded aspect"),
+                        "An integrations entry is not replaced by the aspect"),
                 Arguments.of(SetupRun.RECONCILE, false, SetupRun.FIRST_RUN,
                         "A missing config directory makes the named entry a first run"));
     }

@@ -53,8 +53,8 @@ import lombok.experimental.UtilityClass;
  * swapped in during that window is not prevented from blocking the open. The second read looks at the name through the
  * parent handle, not at the opened channel, so a regular file swapped for another regular file after that read is not
  * seen by it; a script deleted between the path check and the open is refused as no regular file
- * ({@link NoSuchFileException}), the refusal an absent entry gets. The recorded path is spelled with {@code /} on every
- * platform.
+ * (`NoSuchFileException` mapped to that refusal), the refusal an absent entry gets. The recorded path is spelled with
+ * {@code /} on every platform.
  *
  * @since 0.1
  */
