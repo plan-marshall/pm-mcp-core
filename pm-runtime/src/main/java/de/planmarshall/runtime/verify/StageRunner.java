@@ -62,6 +62,7 @@ public final class StageRunner {
      *                                  cannot be started
      * @throws IllegalArgumentException if the requested stages are not a valid selection
      */
+    @SuppressWarnings("java:S1481") // the try-with-resources resource is used by its close(); the variable is required
     public static StageRun run(StageRunRequest request) {
         var stages = VerificationStages.select(request.stages());
         var state = new RunState();
@@ -256,11 +257,6 @@ public final class StageRunner {
         }
     }
 
-    /** @return the reason the run records for a stage whose worker it could not confirm ended when its wait bounded */
-    private static String unsettledReason(String stage) {
-        return "the worker of stage '" + stage + "' had not ended when its wait bounded";
-    }
-
     /**
      * A worker task runs in the run's probe workspace, which is the worker's project root: the runner binds it there
      * before the port starts it, so the adapter never composes a working directory of its own. A probe runs in its own
@@ -320,6 +316,11 @@ public final class StageRunner {
         private void retain(String stage) {
             workspaceRetained = true;
             notRunReasons.put(stage, unsettledReason(stage));
+        }
+
+        /** @return the reason the run records for a stage whose worker it could not confirm ended when its wait bounded */
+        private static String unsettledReason(String stage) {
+            return "the worker of stage '" + stage + "' had not ended when its wait bounded";
         }
 
         private boolean workspaceRetained() {

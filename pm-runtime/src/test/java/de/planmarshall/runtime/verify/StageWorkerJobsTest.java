@@ -709,7 +709,7 @@ class StageWorkerJobsTest {
         try (var fixture = new JobEnrolmentFixture()) {
             var runner = realRunner(fixture);
             var probes = probes(runner, fixture);
-            var workspace = Files.createTempDirectory("pm-real-probe-workspace-");
+            var probeWorkspace = Files.createTempDirectory("pm-real-probe-workspace-");
             var started = probes.start(probeTask(fixture));
             var jobId = runner.runningJobs().iterator().next();
             try {
@@ -730,7 +730,7 @@ class StageWorkerJobsTest {
                         () -> assertFalse(settledChildAlive(runner, jobId),
                                 "The child is dead before the test removes the workspace"));
                 // The test removes the workspace only after the end above was observed, as the runner does.
-                deleteTree(workspace);
+                deleteTree(probeWorkspace);
             } finally {
                 killLeftovers(runner, started);
             }

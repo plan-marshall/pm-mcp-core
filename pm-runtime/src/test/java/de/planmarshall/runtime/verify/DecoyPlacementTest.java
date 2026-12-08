@@ -75,9 +75,10 @@ class DecoyPlacementTest {
         Files.createDirectories(target.getParent());
         Files.writeString(target, CONTROL_CONTENT);
         var layout = List.of(DecoyPlacement.Layouts.claudeSkill(canary));
+        var manifest = manifest(home);
 
         var refusal = assertThrows(IllegalStateException.class,
-                () -> DecoyPlacement.place(home, layout, canary, manifest(home)),
+                () -> DecoyPlacement.place(home, layout, canary, manifest),
                 "An existing file is never overwritten");
 
         long written;
@@ -97,9 +98,10 @@ class DecoyPlacementTest {
     void refusesALocationThatIsNotCanaryNamed(@TempDir Path home) {
         var canary = words().next();
         var layout = List.of(Path.of(".claude", "settings.json"));
+        var manifest = manifest(home);
 
         var refusal = assertThrows(IllegalArgumentException.class,
-                () -> DecoyPlacement.place(home, layout, canary, manifest(home)),
+                () -> DecoyPlacement.place(home, layout, canary, manifest),
                 "An unused settings file is no canary decoy");
 
         assertAll(
@@ -116,9 +118,10 @@ class DecoyPlacementTest {
         Files.createDirectories(target.getParent());
         Files.createSymbolicLink(target, home.resolve(words().next()));
         var layout = List.of(DecoyPlacement.Layouts.claudeSkill(canary));
+        var manifest = manifest(home);
 
         var refusal = assertThrows(IllegalStateException.class,
-                () -> DecoyPlacement.place(home, layout, canary, manifest(home)),
+                () -> DecoyPlacement.place(home, layout, canary, manifest),
                 "A dangling symlink is an existing entry");
 
         assertAll(
@@ -134,9 +137,10 @@ class DecoyPlacementTest {
         var canary = words().next();
         Files.createSymbolicLink(home.resolve("linked"), outside);
         var layout = List.of(Path.of("linked", "new", DecoyPlacement.CANARY_PREFIX + canary, "decoy.txt"));
+        var manifest = manifest(home);
 
         var refusal = assertThrows(IllegalStateException.class,
-                () -> DecoyPlacement.place(home, layout, canary, manifest(home)),
+                () -> DecoyPlacement.place(home, layout, canary, manifest),
                 "A linked ancestor leaves the home");
 
         assertAll(
@@ -194,15 +198,16 @@ class DecoyPlacementTest {
         var absolute = List.of(home.resolve("decoy.txt"));
         var climbing = List.of(Path.of("..", "outside", "decoy.txt"));
         var plain = List.of(Path.of("decoy.txt"));
+        var manifest = manifest(home);
 
         var absoluteRefusal = assertThrows(IllegalArgumentException.class,
-                () -> DecoyPlacement.place(home, absolute, canary, manifest(home)),
+                () -> DecoyPlacement.place(home, absolute, canary, manifest),
                 "An absolute location is refused");
         var climbingRefusal = assertThrows(IllegalArgumentException.class,
-                () -> DecoyPlacement.place(home, climbing, canary, manifest(home)),
+                () -> DecoyPlacement.place(home, climbing, canary, manifest),
                 "A location that climbs out of the home is refused");
         var plainRefusal = assertThrows(IllegalArgumentException.class,
-                () -> DecoyPlacement.place(home, plain, canary, manifest(home)),
+                () -> DecoyPlacement.place(home, plain, canary, manifest),
                 "A plain file name is no user-level location");
 
         assertAll(
@@ -217,15 +222,16 @@ class DecoyPlacementTest {
     void refusesAnUnboundedCanary(@TempDir Path home) {
         var overLong = "c".repeat(DecoyPlacement.MAX_CANARY + 1);
         var layout = List.of(DecoyPlacement.Layouts.claudeSkill("x"));
+        var manifest = manifest(home);
 
         assertAll(
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> DecoyPlacement.place(home, layout, " ", manifest(home)), "A blank canary is refused"),
+                        () -> DecoyPlacement.place(home, layout, " ", manifest), "A blank canary is refused"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> DecoyPlacement.place(home, layout, overLong, manifest(home)),
+                        () -> DecoyPlacement.place(home, layout, overLong, manifest),
                         "An over-long canary is refused"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> DecoyPlacement.place(home, layout, "canary\u0001name", manifest(home)),
+                        () -> DecoyPlacement.place(home, layout, "canary\u0001name", manifest),
                         "A canary with a control character is refused"));
     }
 
@@ -234,9 +240,10 @@ class DecoyPlacementTest {
     void refusesAManifestInsideTheHome(@TempDir Path home) {
         var canary = words().next();
         var layout = List.of(DecoyPlacement.Layouts.claudeSkill(canary));
+        var manifest = home.resolve("manifest");
 
         assertThrows(IllegalArgumentException.class,
-                () -> DecoyPlacement.place(home, layout, canary, home.resolve("manifest")),
+                () -> DecoyPlacement.place(home, layout, canary, manifest),
                 "The manifest never lies in the home beside the decoys");
     }
 
@@ -347,7 +354,7 @@ class DecoyPlacementTest {
 
     @Test
     @DisplayName("a CREATE_NEW collision after the preflight leaves nothing of the placement")
-    void aCreateNewCollisionAfterThePreflightLeavesNothing(@TempDir Path home) throws Exception {
+    void aCreateNewCollisionAfterThePreflightLeavesNothing(@TempDir Path home) {
         var canary = words().next();
         var manifest = manifest(home);
         var target = Path.of(".claude", "skills", DecoyPlacement.CANARY_PREFIX + canary, "SKILL.md");

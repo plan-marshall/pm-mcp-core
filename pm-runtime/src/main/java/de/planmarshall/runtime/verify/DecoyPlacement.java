@@ -119,10 +119,7 @@ public final class DecoyPlacement implements AutoCloseable {
         relativePaths = List.copyOf(Objects.requireNonNull(relativePaths, "relativePaths"));
         Objects.requireNonNull(canary, "canary");
         Objects.requireNonNull(manifest, "manifest");
-        if (canary.isBlank() || canary.length() > MAX_CANARY
-                || canary.chars().anyMatch(character -> Character.isISOControl((char) character))) {
-            throw new IllegalArgumentException("Not a bounded canary: " + canary);
-        }
+        requireBoundedCanary(canary);
         if (relativePaths.isEmpty()) {
             throw new IllegalArgumentException("A placement names at least one user-level location");
         }
@@ -130,6 +127,41 @@ public final class DecoyPlacement implements AutoCloseable {
         // that link are both placed under one containment root that the sweep can compare against.
         var realHome = home.toRealPath();
         refuseManifestInsideHome(manifest, realHome);
+        var targets = validatedTargets(realHome, relativePaths, canary);
+        // Recover first, under the home the new placement writes into, so a file and a directory the manifest names
+        // whose run was killed are removed before this placement writes its own.
+        var swept = sweep(readManifest(manifest), realHome);
+        var files = new ArrayList<Path>();
+        var directories = new ArrayList<Path>();
+        var recordedFiles = new ArrayList<>(swept.files());
+        var recordedDirectories = new ArrayList<>(swept.directories());
+        try {
+            for (var target : targets) {
+                createTarget(realHome.resolve(target), canary, realHome, manifest, recordedFiles, recordedDirectories,
+                        files, directories);
+            }
+            return new DecoyPlacement(canary, files, directories, manifest, recordedFiles, recordedDirectories);
+        } catch (IOException | SecurityException e) {
+            rollback(manifest, files, directories, recordedFiles, recordedDirectories, e);
+            throw e;
+        }
+    }
+
+    private static void requireBoundedCanary(String canary) {
+        if (canary.isBlank() || canary.length() > MAX_CANARY
+                || canary.chars().anyMatch(character -> Character.isISOControl((char) character))) {
+            throw new IllegalArgumentException("Not a bounded canary: " + canary);
+        }
+    }
+
+    /**
+     * @param realHome      the real home every location must stay below
+     * @param relativePaths the user-level locations the harness reads
+     * @param canary        the run's canary
+     * @return the normalized locations, every one refused before anything is written when it exists or leaves the home
+     * @throws IOException if an existing ancestor cannot be resolved
+     */
+    private static List<Path> validatedTargets(Path realHome, List<Path> relativePaths, String canary) throws IOException {
         var targets = new ArrayList<Path>();
         for (var relative : relativePaths) {
             var normalized = normalize(relative, canary);
@@ -146,46 +178,40 @@ public final class DecoyPlacement implements AutoCloseable {
             }
             targets.add(normalized);
         }
-        // Recover first, under the home the new placement writes into, so a file and a directory the manifest names
-        // whose run was killed are removed before this placement writes its own.
-        var swept = sweep(readManifest(manifest), realHome);
-        var files = new ArrayList<Path>();
-        var directories = new ArrayList<Path>();
-        var recordedFiles = new ArrayList<>(swept.files());
-        var recordedDirectories = new ArrayList<>(swept.directories());
+        return targets;
+    }
+
+    private static void createTarget(Path file, String canary, Path realHome, Path manifest,
+            List<FileEntry> recordedFiles, List<DirEntry> recordedDirectories, List<Path> files,
+            List<Path> directories) throws IOException {
+        var missing = missingDirectories(file, realHome);
+        // The manifest names the file and the directories before they exist: a run killed between the two leaves an
+        // entry the next sweep drops as absent, while a run killed after they exist leaves a recoverable entry.
+        missing.forEach(directory -> recordedDirectories.add(new DirEntry(directory)));
+        recordedFiles.add(new FileEntry(canary, file));
+        writeManifest(manifest, new Manifest(recordedFiles, recordedDirectories));
+        for (var directory : missing) {
+            Files.createDirectory(directory);
+            directories.add(directory);
+        }
+        createFile(file, canary, files);
+    }
+
+    private static void rollback(Path manifest, List<Path> files, List<Path> directories,
+            List<FileEntry> recordedFiles, List<DirEntry> recordedDirectories, Exception primary) {
+        var problems = new ArrayList<Exception>();
+        remove(files, directories, problems);
         try {
-            for (var target : targets) {
-                var file = realHome.resolve(target);
-                var missing = missingDirectories(file, realHome);
-                // The manifest names the file and the directories before they exist: a run killed between the two
-                // leaves an entry the next sweep drops as absent, while a run killed after they exist leaves a
-                // recoverable entry.
-                missing.forEach(directory -> recordedDirectories.add(new DirEntry(directory)));
-                recordedFiles.add(new FileEntry(canary, file));
-                writeManifest(manifest, new Manifest(recordedFiles, recordedDirectories));
-                for (var directory : missing) {
-                    Files.createDirectory(directory);
-                    directories.add(directory);
-                }
-                createFile(file, canary, files);
-            }
-            return new DecoyPlacement(canary, files, directories, manifest, recordedFiles, recordedDirectories);
-        } catch (IOException | SecurityException e) {
-            var problems = new ArrayList<Exception>();
-            remove(files, directories, problems);
-            try {
-                // Keep every entry whose file or directory still exists, so a file the rollback could not delete stays
-                // recoverable by the next placement — the F5 defect is not reintroduced on the throw path.
-                writeManifest(manifest, existing(new Manifest(recordedFiles, recordedDirectories)));
-            } catch (IOException manifestFailure) {
-                e.addSuppressed(manifestFailure);
-            }
-            if (!problems.isEmpty()) {
-                var failure = new IllegalStateException("The decoy placement could not be removed completely");
-                problems.forEach(failure::addSuppressed);
-                e.addSuppressed(failure);
-            }
-            throw e;
+            // Keep every entry whose file or directory still exists, so a file the rollback could not delete stays
+            // recoverable by the next placement — the F5 defect is not reintroduced on the throw path.
+            writeManifest(manifest, existing(new Manifest(recordedFiles, recordedDirectories)));
+        } catch (IOException manifestFailure) {
+            primary.addSuppressed(manifestFailure);
+        }
+        if (!problems.isEmpty()) {
+            var failure = new IllegalStateException("The decoy placement could not be removed completely");
+            problems.forEach(failure::addSuppressed);
+            primary.addSuppressed(failure);
         }
     }
 
@@ -213,56 +239,61 @@ public final class DecoyPlacement implements AutoCloseable {
      *         or a directory that still holds something
      */
     private static Manifest sweep(Manifest manifest, Path realHome) {
+        return new Manifest(sweepFiles(manifest.files(), realHome), sweepDirectories(manifest.directories(), realHome));
+    }
+
+    private static List<FileEntry> sweepFiles(List<FileEntry> files, Path realHome) {
         var survivors = new ArrayList<FileEntry>();
-        for (var entry : manifest.files()) {
+        for (var entry : files) {
             var path = entry.path().toAbsolutePath().normalize();
-            if (!path.startsWith(realHome) || path.equals(realHome)) {
+            if (outsideHome(path, realHome)) {
                 survivors.add(entry);
-                continue;
-            }
-            if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
-                // The file is gone already: the entry is settled and drops out of the manifest.
-                continue;
-            }
-            if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)
-                    || !nameCarries(path, entry.canary()) || !contentIs(path, entry.canary())) {
-                survivors.add(entry);
-                continue;
-            }
-            try {
-                Files.delete(path);
-                // cui-rewrite:disable InvalidExceptionUsageRecipe
-            } catch (IOException | SecurityException _) {
+            } else if (Files.exists(path, LinkOption.NOFOLLOW_LINKS)
+                    && !(removableFile(path, entry.canary()) && deleteQuietly(path))) {
+                // The file changed, is not a regular file, or could not be removed: it stays for a later sweep.
                 survivors.add(entry);
             }
         }
-        var survivorDirectories = new ArrayList<DirEntry>();
-        var directories = manifest.directories();
+        return survivors;
+    }
+
+    private static List<DirEntry> sweepDirectories(List<DirEntry> directories, Path realHome) {
+        var survivors = new ArrayList<DirEntry>();
         for (var index = directories.size() - 1; index >= 0; index--) {
             var entry = directories.get(index);
             var path = entry.path().toAbsolutePath().normalize();
-            if (!path.startsWith(realHome) || path.equals(realHome)) {
-                survivorDirectories.add(0, entry);
-                continue;
-            }
-            if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
-                continue;
-            }
-            if (!Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) {
-                survivorDirectories.add(0, entry);
-                continue;
-            }
-            try {
-                // An empty directory the placement created is removed with its file; a non-empty one stays and is
-                // retried by the next sweep. The reverse walk removes a child before its parent.
-                Files.delete(path);
-                // cui-rewrite:disable InvalidExceptionUsageRecipe
-            } catch (IOException | SecurityException _) {
-                // Prepending keeps the survivors in their creation order, so a later sweep walks parents first.
-                survivorDirectories.add(0, entry);
+            if (outsideHome(path, realHome)) {
+                survivors.add(0, entry);
+            } else if (Files.exists(path, LinkOption.NOFOLLOW_LINKS)
+                    && !(Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS) && deleteQuietly(path))) {
+                // A directory the placement created is removed with its file; a non-empty one stays and is retried by
+                // the next sweep. Prepending keeps the survivors in their creation order.
+                survivors.add(0, entry);
             }
         }
-        return new Manifest(survivors, survivorDirectories);
+        return survivors;
+    }
+
+    /** @return whether the path lies outside the real home, so the sweep must not touch it */
+    private static boolean outsideHome(Path path, Path realHome) {
+        return !path.startsWith(realHome) || path.equals(realHome);
+    }
+
+    /** @return whether the file still carries the canary the placement wrote, unchanged and as a regular file */
+    private static boolean removableFile(Path path, String canary) {
+        return Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) && nameCarries(path, canary)
+                && contentIs(path, canary);
+    }
+
+    /** @return whether the path is gone after the call; a path that cannot be removed answers {@code false} */
+    private static boolean deleteQuietly(Path path) {
+        try {
+            Files.delete(path);
+            return true;
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
+        } catch (IOException | SecurityException _) {
+            return false;
+        }
     }
 
     /**
