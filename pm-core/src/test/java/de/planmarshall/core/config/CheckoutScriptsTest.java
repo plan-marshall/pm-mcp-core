@@ -260,7 +260,7 @@ class CheckoutScriptsTest {
             } finally {
                 process.destroy();
             }
-        } catch (IOException e) {
+        } catch (IOException _) {
             return false;
         }
     }
