@@ -48,7 +48,7 @@ class DecoyPlacementTest {
         var canary = words().next();
 
         try (var placement = DecoyPlacement.place(home, List.of(DecoyPlacement.Layouts.claudeSkill(canary)), canary,
-                manifest(home))) {
+                     manifest(home))) {
             var decoy = placement.files().getFirst();
             assertAll(
                     () -> assertTrue(Files.exists(decoy), "The decoy file exists while the stage runs"),
@@ -259,7 +259,7 @@ class DecoyPlacementTest {
 
         var nextCanary = words().next();
         try (var _ = DecoyPlacement.place(home, List.of(DecoyPlacement.Layouts.claudeSkill(nextCanary)), nextCanary,
-                manifest)) {
+                     manifest)) {
             assertAll(
                     () -> assertFalse(Files.exists(decoy), "The killed placement's canary file is removed"),
                     () -> assertFalse(Files.exists(decoy.getParent()),
@@ -381,7 +381,7 @@ class DecoyPlacementTest {
 
         var nextCanary = words().next();
         try (var _ = DecoyPlacement.place(home, List.of(DecoyPlacement.Layouts.claudeSkill(nextCanary)), nextCanary,
-                manifest)) {
+                     manifest)) {
             assertAll(
                     () -> assertFalse(Files.exists(decoy), "The killed file under the real home is removed"),
                     () -> assertFalse(Files.exists(decoy.getParent()), "The killed directory is removed"));

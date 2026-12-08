@@ -229,7 +229,7 @@ public final class DecoyPlacement implements AutoCloseable {
             var missing = new ArrayList<Path>();
             for (var current = file.getParent(); current != null && !current.equals(realHome)
                     && current.startsWith(realHome) && !Files.exists(current, LinkOption.NOFOLLOW_LINKS);
-                    current = current.getParent()) {
+                 current = current.getParent()) {
                 missing.add(0, current);
             }
             return missing;
@@ -389,7 +389,8 @@ public final class DecoyPlacement implements AutoCloseable {
     }
 
     /** @return whether a path's name still carries the given canary */
-    private static boolean nameCarries(Path path, String canary) {        var marker = CANARY_PREFIX + canary;
+    private static boolean nameCarries(Path path, String canary) {
+        var marker = CANARY_PREFIX + canary;
         for (var component : path) {
             if (component.toString().contains(marker)) {
                 return true;
