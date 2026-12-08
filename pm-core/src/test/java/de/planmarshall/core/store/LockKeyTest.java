@@ -73,7 +73,8 @@ class LockKeyTest {
         return text.toString();
     }
 
-    static Stream<Arguments> projectKeys() {        return Stream.of(
+    static Stream<Arguments> projectKeys() {
+        return Stream.of(
                 Arguments.of(LockLevel.WORKSPACE),
                 Arguments.of(LockLevel.PLAN),
                 Arguments.of(LockLevel.EPIC),
@@ -473,7 +474,8 @@ class LockKeyTest {
 
         @Test
         @DisplayName("a key is refused for a relative or unnormalized lock file and for a missing component")
-        void invalidComponents() {            var lockFile = MACHINE_LOCKS.resolve("merge.lock");
+        void invalidComponents() {
+            var lockFile = MACHINE_LOCKS.resolve("merge.lock");
             var relative = Path.of("locks/merge.lock");
             var unnormalized = BASE.resolve("state/../locks/merge.lock");
 

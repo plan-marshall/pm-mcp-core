@@ -268,7 +268,7 @@ class RemovedSchemaMembersTest {
             var abandoned = description.substring(description.indexOf("abandoned ("));
 
             assertTrue(abandoned.contains("merged with another head"),
-                    "the abandoned clause should name a merged-with-another-head pull request");
+                    "the abandoned clause should name a merged-with-another-head");
         }
     }
 
