@@ -307,43 +307,55 @@ class WorkerVectorCheck {
     private static Optional<Match> matchFrom(List<Segment> segments, int index, String rendered, int cursor,
             Input input, List<SlotValue> parsed, Set<Long> failed) {
         if (index == segments.size()) {
-            if (cursor != rendered.length()) {
-                return Optional.empty();
-            }
-            var conforming = parsed.stream().allMatch(value -> conforms(value, input));
-            return Optional.of(new Match(List.copyOf(parsed), conforming));
+            return end(rendered, cursor, parsed, input);
         }
         var state = (long) index * (rendered.length() + 1) + cursor;
         if (failed.contains(state)) {
             return Optional.empty();
         }
-        var segment = segments.get(index);
-        if (!segment.isSlot()) {
-            if (!rendered.startsWith(segment.text(), cursor)) {
-                failed.add(state);
-                return Optional.empty();
-            }
-            return matchFrom(segments, index + 1, rendered, cursor + segment.text().length(), input, parsed, failed);
+        var matched = segments.get(index).isSlot()
+                ? matchSlot(segments, index, rendered, cursor, input, parsed, failed)
+                : matchLiteral(segments, index, rendered, cursor, input, parsed, failed);
+        if (matched.isEmpty()) {
+            failed.add(state);
         }
+        return matched;
+    }
+
+    /** @return the parse of an element that ended at {@code cursor}, and whether every slot value matches its grammar */
+    private static Optional<Match> end(String rendered, int cursor, List<SlotValue> parsed, Input input) {
+        if (cursor != rendered.length()) {
+            return Optional.empty();
+        }
+        return Optional.of(new Match(List.copyOf(parsed), parsed.stream().allMatch(value -> conforms(value, input))));
+    }
+
+    /** @return the parse when the literal at {@code index} is at the cursor, or empty when it is not */
+    private static Optional<Match> matchLiteral(List<Segment> segments, int index, String rendered, int cursor,
+            Input input, List<SlotValue> parsed, Set<Long> failed) {
+        var text = segments.get(index).text();
+        return rendered.startsWith(text, cursor)
+                ? matchFrom(segments, index + 1, rendered, cursor + text.length(), input, parsed, failed)
+                : Optional.empty();
+    }
+
+    /** @return the first grammar-clean parse of the slot at {@code index}, or the first structural parse when none is */
+    private static Optional<Match> matchSlot(List<Segment> segments, int index, String rendered, int cursor,
+            Input input, List<SlotValue> parsed, Set<Long> failed) {
         Match fallback = null;
         for (var span : spans(segments, index, rendered, cursor, input)) {
-            parsed.add(new SlotValue(segment.slot(), rendered.substring(span.start(), span.end()), span));
+            parsed.add(new SlotValue(Objects.requireNonNull(segments.get(index).slot()),
+                    rendered.substring(span.start(), span.end()), span));
             var matched = matchFrom(segments, index + 1, rendered, span.end(), input, parsed, failed);
             parsed.removeLast();
             if (matched.isPresent()) {
                 if (matched.get().conforming()) {
                     return matched;
                 }
-                if (fallback == null) {
-                    fallback = matched.get();
-                }
+                fallback = fallback == null ? matched.get() : fallback;
             }
         }
-        if (fallback != null) {
-            return Optional.of(fallback);
-        }
-        failed.add(state);
-        return Optional.empty();
+        return Optional.ofNullable(fallback);
     }
 
     /** One structurally matching parse of an element, and whether every slot value of it matches its grammar. */
