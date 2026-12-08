@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-V2-275",
+  "slug": "cancel-hazards-and-decoy-recovery",
+  "workstream": "WS-04",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-v2-275-cancel-hazards-and-decoy-recovery",
+  "pr": "#806",
+  "landing": "landings/PLAN-V2-275.md",
+  "seq": 263
+}
