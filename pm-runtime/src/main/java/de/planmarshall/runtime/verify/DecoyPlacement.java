@@ -131,18 +131,14 @@ public final class DecoyPlacement implements AutoCloseable {
         // Recover first, under the home the new placement writes into, so a file and a directory the manifest names
         // whose run was killed are removed before this placement writes its own.
         var swept = sweep(readManifest(manifest), realHome);
-        var files = new ArrayList<Path>();
-        var directories = new ArrayList<Path>();
-        var recordedFiles = new ArrayList<>(swept.files());
-        var recordedDirectories = new ArrayList<>(swept.directories());
+        var draft = new Draft(canary, realHome, manifest, swept);
         try {
             for (var target : targets) {
-                createTarget(realHome.resolve(target), canary, realHome, manifest, recordedFiles, recordedDirectories,
-                        files, directories);
+                draft.add(target);
             }
-            return new DecoyPlacement(canary, files, directories, manifest, recordedFiles, recordedDirectories);
+            return draft.placed();
         } catch (IOException | SecurityException e) {
-            rollback(manifest, files, directories, recordedFiles, recordedDirectories, e);
+            draft.rollback(e);
             throw e;
         }
     }
@@ -181,37 +177,65 @@ public final class DecoyPlacement implements AutoCloseable {
         return targets;
     }
 
-    private static void createTarget(Path file, String canary, Path realHome, Path manifest,
-            List<FileEntry> recordedFiles, List<DirEntry> recordedDirectories, List<Path> files,
-            List<Path> directories) throws IOException {
-        var missing = missingDirectories(file, realHome);
-        // The manifest names the file and the directories before they exist: a run killed between the two leaves an
-        // entry the next sweep drops as absent, while a run killed after they exist leaves a recoverable entry.
-        missing.forEach(directory -> recordedDirectories.add(new DirEntry(directory)));
-        recordedFiles.add(new FileEntry(canary, file));
-        writeManifest(manifest, new Manifest(recordedFiles, recordedDirectories));
-        for (var directory : missing) {
-            Files.createDirectory(directory);
-            directories.add(directory);
-        }
-        createFile(file, canary, files);
-    }
+    /** The placement being written: the files and directories it created and the manifest entries it is responsible for. */
+    private static final class Draft {
 
-    private static void rollback(Path manifest, List<Path> files, List<Path> directories,
-            List<FileEntry> recordedFiles, List<DirEntry> recordedDirectories, Exception primary) {
-        var problems = new ArrayList<Exception>();
-        remove(files, directories, problems);
-        try {
-            // Keep every entry whose file or directory still exists, so a file the rollback could not delete stays
-            // recoverable by the next placement — the F5 defect is not reintroduced on the throw path.
-            writeManifest(manifest, existing(new Manifest(recordedFiles, recordedDirectories)));
-        } catch (IOException manifestFailure) {
-            primary.addSuppressed(manifestFailure);
+        private final String canary;
+
+        private final Path realHome;
+
+        private final Path manifest;
+
+        private final List<Path> files = new ArrayList<>();
+
+        private final List<Path> directories = new ArrayList<>();
+
+        private final List<FileEntry> recordedFiles;
+
+        private final List<DirEntry> recordedDirectories;
+
+        private Draft(String canary, Path realHome, Path manifest, Manifest recovered) {
+            this.canary = canary;
+            this.realHome = realHome;
+            this.manifest = manifest;
+            this.recordedFiles = new ArrayList<>(recovered.files());
+            this.recordedDirectories = new ArrayList<>(recovered.directories());
         }
-        if (!problems.isEmpty()) {
-            var failure = new IllegalStateException("The decoy placement could not be removed completely");
-            problems.forEach(failure::addSuppressed);
-            primary.addSuppressed(failure);
+
+        private void add(Path target) throws IOException {
+            var file = realHome.resolve(target);
+            var missing = missingDirectories(file, realHome);
+            // The manifest names the file and the directories before they exist: a run killed between the two leaves an
+            // entry the next sweep drops as absent, while a run killed after they exist leaves a recoverable entry.
+            missing.forEach(directory -> recordedDirectories.add(new DirEntry(directory)));
+            recordedFiles.add(new FileEntry(canary, file));
+            writeManifest(manifest, new Manifest(recordedFiles, recordedDirectories));
+            for (var directory : missing) {
+                Files.createDirectory(directory);
+                directories.add(directory);
+            }
+            createFile(file, canary, files);
+        }
+
+        private DecoyPlacement placed() {
+            return new DecoyPlacement(canary, files, directories, manifest, recordedFiles, recordedDirectories);
+        }
+
+        private void rollback(Exception primary) {
+            var problems = new ArrayList<Exception>();
+            remove(files, directories, problems);
+            try {
+                // Keep every entry whose file or directory still exists, so a file the rollback could not delete stays
+                // recoverable by the next placement — the F5 defect is not reintroduced on the throw path.
+                writeManifest(manifest, existing(new Manifest(recordedFiles, recordedDirectories)));
+            } catch (IOException manifestFailure) {
+                primary.addSuppressed(manifestFailure);
+            }
+            if (!problems.isEmpty()) {
+                var failure = new IllegalStateException("The decoy placement could not be removed completely");
+                problems.forEach(failure::addSuppressed);
+                primary.addSuppressed(failure);
+            }
         }
     }
 
@@ -246,11 +270,9 @@ public final class DecoyPlacement implements AutoCloseable {
         var survivors = new ArrayList<FileEntry>();
         for (var entry : files) {
             var path = entry.path().toAbsolutePath().normalize();
-            if (outsideHome(path, realHome)) {
-                survivors.add(entry);
-            } else if (Files.exists(path, LinkOption.NOFOLLOW_LINKS)
-                    && !(removableFile(path, entry.canary()) && deleteQuietly(path))) {
-                // The file changed, is not a regular file, or could not be removed: it stays for a later sweep.
+            if (outsideHome(path, realHome) || (Files.exists(path, LinkOption.NOFOLLOW_LINKS)
+                    && !(removableFile(path, entry.canary()) && deleteQuietly(path)))) {
+                // Outside the home, or a file that changed, is not a regular file, or could not be removed.
                 survivors.add(entry);
             }
         }
@@ -262,12 +284,9 @@ public final class DecoyPlacement implements AutoCloseable {
         for (var index = directories.size() - 1; index >= 0; index--) {
             var entry = directories.get(index);
             var path = entry.path().toAbsolutePath().normalize();
-            if (outsideHome(path, realHome)) {
-                survivors.add(0, entry);
-            } else if (Files.exists(path, LinkOption.NOFOLLOW_LINKS)
-                    && !(Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS) && deleteQuietly(path))) {
-                // A directory the placement created is removed with its file; a non-empty one stays and is retried by
-                // the next sweep. Prepending keeps the survivors in their creation order.
+            if (outsideHome(path, realHome) || (Files.exists(path, LinkOption.NOFOLLOW_LINKS)
+                    && !(Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS) && deleteQuietly(path)))) {
+                // Outside the home, or a directory that still holds something: it stays; prepending keeps creation order.
                 survivors.add(0, entry);
             }
         }
