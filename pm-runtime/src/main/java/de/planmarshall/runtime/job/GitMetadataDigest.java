@@ -94,7 +94,10 @@ public final class GitMetadataDigest {
     private static final String EQUALS = "=";
 
     /** The administration files of a linked worktree that are digested when they exist. */
-    private static final List<String> ADMINISTRATION_FILES = List.of("gitdir", "commondir", CONFIG_WORKTREE);
+    static final List<String> ADMINISTRATION_FILES = List.of("gitdir", "commondir", CONFIG_WORKTREE);
+
+    /** The entry that digests the order of the rows a {@code push} does not write, one per configuration file. */
+    private static final String ORDER = "order";
 
     /** Largest metadata input the digest reads; a larger file is fail-closed rather than read. */
     static final long MAX_INPUT_BYTES = 8L * 1024 * 1024;
@@ -384,6 +387,9 @@ public final class GitMetadataDigest {
         for (var file : configurationFiles(root)) {
             var bytes = read(file);
             if (bytes.isEmpty()) {
+                // an absent optional file contributes nothing; a present file this read refused is unreadable, so an
+                // advance is never decided on a text the digest could not list
+                unreadable |= Files.exists(file, LinkOption.NOFOLLOW_LINKS);
                 continue;
             }
             var part = name(root, file);
@@ -399,6 +405,7 @@ public final class GitMetadataDigest {
         }
         var occurrences = new TreeMap<String, Integer>();
         for (var file : files) {
+            var order = new StringBuilder();
             for (var row : file.getValue()) {
                 var entryName = file.getKey() + ENTRY + row.key();
                 var occurrence = occurrences.merge(entryName, 1, Integer::sum);
@@ -406,8 +413,13 @@ public final class GitMetadataDigest {
                 entries.put(name, sha256((row.key() + '\0' + row.value()).getBytes(StandardCharsets.UTF_8)));
                 if (advanceable(row, remotes)) {
                     advanceable.add(name);
+                } else {
+                    // the rows a push does not write keep their order, so moving one across another — which changes
+                    // what git applies last, an include at its position included — is a difference
+                    order.append(row.key()).append('\0').append(row.value()).append('\0');
                 }
             }
+            entries.put(file.getKey() + ENTRY + ORDER, sha256(order.toString().getBytes(StandardCharsets.UTF_8)));
         }
         return new Configuration(parts, entries, advanceable, unreadable);
     }
@@ -501,7 +513,7 @@ public final class GitMetadataDigest {
     /** @return the bytes of a configuration file; empty when it is absent, unreadable or over its bound */
     private static Optional<byte[]> read(Path file) {
         try {
-            if (!Files.isRegularFile(file)) {
+            if (!Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS).isRegularFile()) {
                 return Optional.empty();
             }
             try (var input = Files.newInputStream(file)) {
@@ -708,19 +720,27 @@ public final class GitMetadataDigest {
 
     /**
      * @return the physical lines joined as git reads them: a trailing backslash joins the next line, so a value may
-     *         continue on the following physical line; a comment ends at its newline, so a backslash inside one joins
-     *         nothing and the line after it is read on its own
+     *         continue on the following physical line; a comment begins only at the start of a logical line and ends at
+     *         its newline, so a backslash inside one joins nothing — while a physical line that continues a value is
+     *         read literally, a {@code #} at its start included
      */
     private static List<String> logicalLines(List<String> lines) {
         var logical = new ArrayList<String>();
         var current = new StringBuilder();
+        var continued = false;
         for (var line : lines) {
-            if (line.endsWith("\\") && !isComment(line)) {
+            if (!continued && isComment(line)) {
+                logical.add(line);
+                continue;
+            }
+            if (line.endsWith("\\")) {
                 current.append(line, 0, line.length() - 1);
+                continued = true;
             } else {
                 current.append(line);
                 logical.add(current.toString());
                 current.setLength(0);
+                continued = false;
             }
         }
         if (!current.isEmpty()) {
@@ -865,7 +885,8 @@ public final class GitMetadataDigest {
 
     private static @Nullable String digest(Path file) {
         try {
-            if (!Files.isRegularFile(file) || Files.size(file) > MAX_INPUT_BYTES) {
+            if (!Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS).isRegularFile()
+                    || Files.size(file) > MAX_INPUT_BYTES) {
                 return null;
             }
             try (var input = Files.newInputStream(file)) {

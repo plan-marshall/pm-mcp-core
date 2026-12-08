@@ -10,6 +10,9 @@
 package de.planmarshall.runtime.job;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -203,7 +206,12 @@ public final class GitMetadataPaths {
                 if (bytes.length > POINTER_FILE_LIMIT) {
                     return null;
                 }
-                content = new String(bytes, StandardCharsets.UTF_8).strip();
+                content = StandardCharsets.UTF_8.newDecoder()
+                        .onMalformedInput(CodingErrorAction.REPORT)
+                        .onUnmappableCharacter(CodingErrorAction.REPORT)
+                        .decode(ByteBuffer.wrap(bytes)).toString().strip();
+            } catch (CharacterCodingException _) {
+                return null;
             }
             if (!content.startsWith(prefix)) {
                 return null;

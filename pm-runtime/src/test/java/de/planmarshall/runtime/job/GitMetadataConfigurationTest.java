@@ -170,6 +170,41 @@ class GitMetadataConfigurationTest {
     }
 
     @Test
+    @DisplayName("Should follow an include whose quoted path continues on a comment line")
+    @SuppressWarnings("java:S6126") // the backslashes are the measured vector, not prose to fold into a text block
+    void shouldFollowAQuotedIncludeThatContinuesOnACommentLine() throws Exception {
+        var root = repository();
+        Files.writeString(root.resolve(".git/config"),
+                "[core]\n\trepositoryformatversion = 0\n[include]\n\tpath = \"re\\\n#mo\\\nre.cfg\"\n"
+                        + "[branch \"main\"]\n\tremote = origin\n");
+        Files.writeString(root.resolve(".git/re#more.cfg"),
+                "[remote \"origin\"]\n\turl = https://example.invalid/repo\n");
+
+        var advanceable = GitMetadataDigest.advanceableConfigurationEntries(root);
+
+        assertTrue(advanceable.contains(".git/config#branch.main.remote#1"),
+                "the joined quoted include path is followed");
+    }
+
+    @Test
+    @DisplayName("Should not follow a configuration file that is a symbolic link")
+    void shouldNotFollowASymbolicLinkConfiguration() throws Exception {
+        var root = repository();
+        var target = Files.writeString(root.resolve("elsewhere.cfg"),
+                "[core]\n\trepositoryformatversion = 0\n");
+        Files.delete(root.resolve(".git/config"));
+        Files.createSymbolicLink(root.resolve(".git/config"), target);
+
+        var configuration = GitMetadataDigest.configuration(root);
+
+        assertAll("A symlinked configuration is no read input",
+                () -> assertFalse(configuration.parts().containsKey(".git/config"),
+                        "a symbolic link is not a configuration part"),
+                () -> assertTrue(configuration.unreadable(),
+                        "the present but unread file is marked unreadable"));
+    }
+
+    @Test
     @DisplayName("Should read a key line before any section as git does")
     void shouldReadAKeyBeforeAnySection() throws Exception {
         var root = repository();
@@ -193,8 +228,11 @@ class GitMetadataConfigurationTest {
 
         var configuration = GitMetadataDigest.configuration(root);
 
-        assertFalse(configuration.parts().containsKey(".git/config"),
-                "an over-bound configuration file is not a part");
+        assertAll("An over-bound configuration is no read input",
+                () -> assertFalse(configuration.parts().containsKey(".git/config"),
+                        "an over-bound configuration file is not a part"),
+                () -> assertTrue(configuration.unreadable(),
+                        "the present but over-bound file is marked unreadable"));
     }
 
     private Path repository() throws IOException {

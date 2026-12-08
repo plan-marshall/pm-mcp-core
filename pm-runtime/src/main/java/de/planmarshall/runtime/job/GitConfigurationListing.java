@@ -94,7 +94,17 @@ final class GitConfigurationListing {
      */
     private static Path copy(byte[] text) throws IOException {
         var copy = Files.createTempFile(TEMPORARY_PREFIX, TEMPORARY_SUFFIX, OWNER_ONLY_FILE);
-        Files.write(copy, text, StandardOpenOption.TRUNCATE_EXISTING);
+        var written = false;
+        try {
+            Files.write(copy, text, StandardOpenOption.TRUNCATE_EXISTING);
+            written = true;
+        } finally {
+            if (!written) {
+                // a write that fails must not leave configuration text behind; the fault still reaches the caller,
+                // which answers empty either way
+                delete(copy);
+            }
+        }
         return copy;
     }
 
