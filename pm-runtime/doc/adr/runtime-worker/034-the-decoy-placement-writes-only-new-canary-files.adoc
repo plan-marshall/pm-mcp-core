@@ -39,6 +39,14 @@ that cannot damage the home.
   directory it created when it closes. A directory or file that existed before the placement is never removed.
 * It creates each file exclusively and tracks it only once that creation succeeded, so the cleanup can only remove a
   file this placement made.
+* It records the files it created in a **manifest outside the operator's home** — the run's probe workspace parent (or the
+  data path), never the home beside the decoys — one `canary<TAB>absolute-path` line per file, rewritten atomically
+  before the file is created. A run killed before its `close()` leaves the manifest behind; the next placement over the
+  same manifest, or an explicit `sweep`, removes only the files it names whose name still carries the canary it wrote and
+  whose content is still that canary. A file it does not name, a file of another canary and a changed file are never
+  removed.
+* `close()` keeps what it could not remove, so a second `close()` retries a directory a harness filled
+  (`DirectoryNotEmptyException`); no list is cleared before its removal succeeded.
 * It is the stage's `finally` obligation, not this class's mechanism: the stage plans that use a placement close it in
   try-with-resources, so a stage that throws leaves no decoy behind.
 * It validates the canary (non-blank, at most 64 characters, no control character) and each location (relative to the
@@ -76,7 +84,8 @@ stage plans that place decoys must establish the worker's confinement before the
 those stages, so the confinement is a requirement of that future wiring, not a protection this class provides.
 
 The isolation and classes stage plans that use the placement, the decoy report they read and the stage tasks themselves
-are not built by this plan; they remain owed as the specification's task text for those rows. No real harness was run,
+are not built by this plan; they remain owed as the specification's task text for those rows. The placement therefore
+has no caller in this repository until PLAN-V2-276 wires it; `DecoyPlacement` ships with its tests alone. No real harness was run,
 and no Done-when claims one. `OutboundCallsArchTest` is run on the new class and stays unchanged and green: the placement
 opens no connection and listens nowhere.
 

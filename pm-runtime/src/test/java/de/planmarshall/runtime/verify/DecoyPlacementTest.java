@@ -28,7 +28,8 @@ import org.junit.jupiter.api.io.TempDir;
 /**
  * The decoy placement of the isolation and classes stages (PM-CLIENT-5, Harness Profiles § Profile Verification; ADR
  * runtime-worker/034): new canary-named files only, a pre-existing file untouched as the matched control, and every
- * created file and directory removed again — on a clean run and on a stage that threw.
+ * created file and directory removed again — on a clean run and on a stage that threw. A killed placement leaves a
+ * manifest the next placement sweeps, removing only the canary files it names and nothing that changed.
  * <p>
  * Contract literals that stay: the decoy directory prefix and the layout path of the {@code claude} lookup. The canary
  * and the directory names are generated.
@@ -46,7 +47,8 @@ class DecoyPlacementTest {
         var existing = Files.writeString(control.resolve("CLAUDE.md"), CONTROL_CONTENT);
         var canary = words().next();
 
-        try (var placement = DecoyPlacement.place(home, List.of(DecoyPlacement.Layouts.claudeSkill(canary)), canary)) {
+        try (var placement = DecoyPlacement.place(home, List.of(DecoyPlacement.Layouts.claudeSkill(canary)), canary,
+                manifest(home))) {
             var decoy = placement.files().getFirst();
             assertAll(
                     () -> assertTrue(Files.exists(decoy), "The decoy file exists while the stage runs"),
@@ -75,7 +77,7 @@ class DecoyPlacementTest {
         var layout = List.of(DecoyPlacement.Layouts.claudeSkill(canary));
 
         var refusal = assertThrows(IllegalStateException.class,
-                () -> DecoyPlacement.place(home, layout, canary),
+                () -> DecoyPlacement.place(home, layout, canary, manifest(home)),
                 "An existing file is never overwritten");
 
         long written;
@@ -97,7 +99,7 @@ class DecoyPlacementTest {
         var layout = List.of(Path.of(".claude", "settings.json"));
 
         var refusal = assertThrows(IllegalArgumentException.class,
-                () -> DecoyPlacement.place(home, layout, canary),
+                () -> DecoyPlacement.place(home, layout, canary, manifest(home)),
                 "An unused settings file is no canary decoy");
 
         assertAll(
@@ -116,7 +118,7 @@ class DecoyPlacementTest {
         var layout = List.of(DecoyPlacement.Layouts.claudeSkill(canary));
 
         var refusal = assertThrows(IllegalStateException.class,
-                () -> DecoyPlacement.place(home, layout, canary),
+                () -> DecoyPlacement.place(home, layout, canary, manifest(home)),
                 "A dangling symlink is an existing entry");
 
         assertAll(
@@ -134,7 +136,7 @@ class DecoyPlacementTest {
         var layout = List.of(Path.of("linked", "new", DecoyPlacement.CANARY_PREFIX + canary, "decoy.txt"));
 
         var refusal = assertThrows(IllegalStateException.class,
-                () -> DecoyPlacement.place(home, layout, canary),
+                () -> DecoyPlacement.place(home, layout, canary, manifest(home)),
                 "A linked ancestor leaves the home");
 
         assertAll(
@@ -155,7 +157,7 @@ class DecoyPlacementTest {
         var layout = List.of(Path.of("a", "b", "c", "d", "e", "f", "new", marker, "first.txt"),
                 Path.of("alias", "new", "child", marker, "second.txt"));
 
-        try (var placement = DecoyPlacement.place(home, layout, canary)) {
+        try (var placement = DecoyPlacement.place(home, layout, canary, manifest(home))) {
             assertEquals(2, placement.files().size(), "Both decoys were placed");
         }
 
@@ -180,7 +182,7 @@ class DecoyPlacementTest {
 
     /** Runs one placement as a stage would and throws, so the placement's own close is the only cleanup. */
     private static void placeThenThrow(Path home, List<Path> layout, String canary) throws IOException {
-        try (var _ = DecoyPlacement.place(home, layout, canary)) {
+        try (var _ = DecoyPlacement.place(home, layout, canary, manifest(home))) {
             throw new IllegalStateException("the stage failed");
         }
     }
@@ -194,13 +196,13 @@ class DecoyPlacementTest {
         var plain = List.of(Path.of("decoy.txt"));
 
         var absoluteRefusal = assertThrows(IllegalArgumentException.class,
-                () -> DecoyPlacement.place(home, absolute, canary),
+                () -> DecoyPlacement.place(home, absolute, canary, manifest(home)),
                 "An absolute location is refused");
         var climbingRefusal = assertThrows(IllegalArgumentException.class,
-                () -> DecoyPlacement.place(home, climbing, canary),
+                () -> DecoyPlacement.place(home, climbing, canary, manifest(home)),
                 "A location that climbs out of the home is refused");
         var plainRefusal = assertThrows(IllegalArgumentException.class,
-                () -> DecoyPlacement.place(home, plain, canary),
+                () -> DecoyPlacement.place(home, plain, canary, manifest(home)),
                 "A plain file name is no user-level location");
 
         assertAll(
@@ -218,11 +220,148 @@ class DecoyPlacementTest {
 
         assertAll(
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> DecoyPlacement.place(home, layout, " "), "A blank canary is refused"),
+                        () -> DecoyPlacement.place(home, layout, " ", manifest(home)), "A blank canary is refused"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> DecoyPlacement.place(home, layout, overLong), "An over-long canary is refused"),
+                        () -> DecoyPlacement.place(home, layout, overLong, manifest(home)),
+                        "An over-long canary is refused"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> DecoyPlacement.place(home, layout, "canary\u0001name"),
+                        () -> DecoyPlacement.place(home, layout, "canary\u0001name", manifest(home)),
                         "A canary with a control character is refused"));
+    }
+
+    @Test
+    @DisplayName("a manifest inside the home is refused")
+    void refusesAManifestInsideTheHome(@TempDir Path home) {
+        var canary = words().next();
+        var layout = List.of(DecoyPlacement.Layouts.claudeSkill(canary));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> DecoyPlacement.place(home, layout, canary, home.resolve("manifest")),
+                "The manifest never lies in the home beside the decoys");
+    }
+
+    @Test
+    @DisplayName("the next placement removes only the killed manifest's canary file")
+    void recoversAKilledPlacementAndLeavesTheControlsUntouched(@TempDir Path home) throws Exception {
+        var manifest = manifest(home);
+        var canary = words().next();
+        var crashed = DecoyPlacement.place(home, List.of(DecoyPlacement.Layouts.claudeSkill(canary)), canary, manifest);
+        var decoy = crashed.files().getFirst();
+        var existing = Files.writeString(home.resolve(".claude").resolve("CLAUDE.md"), CONTROL_CONTENT);
+        var unnamed = Files.writeString(home.resolve("unnamed.txt"), CONTROL_CONTENT);
+
+        var nextCanary = words().next();
+        try (var _ = DecoyPlacement.place(home, List.of(DecoyPlacement.Layouts.claudeSkill(nextCanary)), nextCanary,
+                manifest)) {
+            assertAll(
+                    () -> assertFalse(Files.exists(decoy), "The killed placement's canary file is removed"),
+                    () -> assertEquals(CONTROL_CONTENT, Files.readString(existing),
+                            "The pre-existing file is untouched"),
+                    () -> assertEquals(CONTROL_CONTENT, Files.readString(unnamed),
+                            "A file the manifest does not name is untouched"));
+        }
+    }
+
+    @Test
+    @DisplayName("a changed canary file is never removed")
+    void aChangedCanaryFileIsNeverRemoved(@TempDir Path home) throws Exception {
+        var manifest = manifest(home);
+        var canary = words().next();
+        var placement = DecoyPlacement.place(home, List.of(DecoyPlacement.Layouts.claudeSkill(canary)), canary,
+                manifest);
+        var decoy = placement.files().getFirst();
+        var changed = words().next();
+        Files.writeString(decoy, changed);
+
+        DecoyPlacement.sweep(manifest, home);
+
+        assertAll(
+                () -> assertTrue(Files.exists(decoy), "A changed file is never removed"),
+                () -> assertEquals(changed, Files.readString(decoy), "The changed content is left as it is"));
+    }
+
+    @Test
+    @DisplayName("an explicit sweep removes the manifest's canary files")
+    void anExplicitSweepRemovesTheManifestFiles(@TempDir Path home) throws Exception {
+        var manifest = manifest(home);
+        var canary = words().next();
+        var placement = DecoyPlacement.place(home, List.of(DecoyPlacement.Layouts.claudeSkill(canary)), canary,
+                manifest);
+        var decoy = placement.files().getFirst();
+
+        DecoyPlacement.sweep(manifest, home);
+
+        assertAll(
+                () -> assertFalse(Files.exists(decoy), "The sweep removes the manifest's canary file"),
+                () -> assertFalse(Files.exists(manifest), "The manifest is empty after the sweep"));
+    }
+
+    @Test
+    @DisplayName("a second close retries a directory the harness filled")
+    void aSecondCloseRetriesADirectoryTheHarnessFilled(@TempDir Path home) throws Exception {
+        var canary = words().next();
+        var placement = DecoyPlacement.place(home, List.of(DecoyPlacement.Layouts.claudeSkill(canary)), canary,
+                manifest(home));
+        var skills = home.resolve(".claude").resolve("skills");
+        var filled = Files.writeString(skills.resolve("harness.txt"), CONTROL_CONTENT);
+
+        assertThrows(IllegalStateException.class, placement::close, "A filled directory is not removed");
+
+        assertAll(
+                () -> assertTrue(Files.exists(filled), "The harness's file is not removed"),
+                () -> assertTrue(Files.isDirectory(skills), "The directory stays after the failed close"));
+
+        Files.delete(filled);
+        placement.close();
+
+        assertAll(
+                () -> assertFalse(Files.exists(skills), "The second close retries the directory it kept"),
+                () -> assertFalse(Files.exists(home.resolve(".claude")), "The created parent is removed too"));
+    }
+
+    @Test
+    @DisplayName("a rollback after the first of two targets leaves nothing of the placement")
+    void aRollbackAfterTheFirstOfTwoTargetsLeavesNothing(@TempDir Path home) throws Exception {
+        var canary = words().next();
+        var manifest = manifest(home);
+        var first = Path.of(".claude", "skills", DecoyPlacement.CANARY_PREFIX + canary, "first.txt");
+        var blocker = Files.writeString(home.resolve("blocker"), CONTROL_CONTENT);
+        var second = Path.of("blocker", "skills", DecoyPlacement.CANARY_PREFIX + canary, "second.txt");
+
+        assertThrows(IOException.class,
+                () -> DecoyPlacement.place(home, List.of(first, second), canary, manifest),
+                "The second target fails after the first was written");
+
+        long written;
+        try (var paths = Files.walk(home)) {
+            written = paths.filter(path -> "first.txt".equals(path.getFileName().toString())).count();
+        }
+        var filesLeft = written;
+        assertAll(
+                () -> assertEquals(0, filesLeft, "The first target is rolled back"),
+                () -> assertEquals(CONTROL_CONTENT, Files.readString(blocker), "The blocking file is untouched"),
+                () -> assertFalse(Files.exists(manifest), "The manifest is empty after the rollback"));
+    }
+
+    @Test
+    @DisplayName("a CREATE_NEW collision after the preflight leaves nothing of the placement")
+    void aCreateNewCollisionAfterThePreflightLeavesNothing(@TempDir Path home) throws Exception {
+        var canary = words().next();
+        var manifest = manifest(home);
+        var target = Path.of(".claude", "skills", DecoyPlacement.CANARY_PREFIX + canary, "SKILL.md");
+
+        assertThrows(IOException.class,
+                () -> DecoyPlacement.place(home, List.of(target, target), canary, manifest),
+                "The second exclusive open collides after the preflight");
+
+        assertAll(
+                () -> assertFalse(Files.exists(home.resolve(target)), "No file of the placement is left behind"),
+                () -> assertFalse(Files.exists(home.resolve(".claude")), "The created directories are rolled back"),
+                () -> assertFalse(Files.exists(manifest), "The manifest is empty after the rollback"));
+    }
+
+    /** @return a manifest path beside the home, never inside it, unique to that home */
+    private static Path manifest(Path home) {
+        return home.resolveSibling(home.getFileName().toString() + "-decoy-manifest");
     }
 }
