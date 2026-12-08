@@ -116,13 +116,13 @@ public final class BuildOutputParser implements SubprocessJobRunner.OutputParser
      * {@link TestCounts#from}, which reports a negative count, a count outside the {@code int} range, a total outside it
      * or a negative per-runner executed count as {@link TestCounts.Unmeasured}. Maven's cut arm returns
      * {@link TestCounts.Unmeasured} before that call, because a cut log's tail is no count of the whole run. Each parser
-     * adds rules of its own before that call: Gradle a summary block whose numbers include a negative one, a skipped
+     * adds rules of its own before that call: Gradle a count figure outside the {@code long} range (read as {@code -1}), a skipped
      * count above its block total or a running sum past {@code Integer.MAX_VALUE} ({@link GradleOutputParser},
-     * {@code extractTestCounts}); Jest a summary block whose numbers include a negative one, exact addition, a block
+     * {@code extractTestCounts}); Jest a count figure outside the {@code long} range (read as {@code -1}), exact addition, a block
      * whose parts do not add up to its total or a {@code Tests:} summary it cannot read ({@link JestOutputParser},
      * {@code extractTestCounts}); Maven a count outside the {@code int} range, a skipped count above its total, an
      * ambiguous count line or per-class counts with no summary ({@link MavenOutputParser}, {@code CountScan}); pyproject a
-     * summary block whose numbers include a negative one or a running sum past {@code Integer.MAX_VALUE}
+     * count figure outside the {@code long} range (read as {@code -1}) or a running sum past {@code Integer.MAX_VALUE}
      * ({@link PyprojectOutputParser}, {@code pytestTestCounts}); and TAP a {@code long} overflow or a total that is not
      * the sum of its parts ({@link TapOutputParser}, {@code SummarySum}).
      * The carried population is deliberate: no production code branches on the result's {@code testCounts()} yet, and

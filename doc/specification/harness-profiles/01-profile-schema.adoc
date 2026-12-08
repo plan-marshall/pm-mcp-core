@@ -89,7 +89,7 @@ launch arguments (`headless.argv`, the `args` of a class and of `zero_tool`,
 `headless.resumability.resume.argv`, the version, auth and models probe `argv` and the auth `login_command`, and
 `weights_probe.argv`) in which one placeholder ends where the next begins (`{{model}}{{effort}}`). It also refuses an
 item in which two slots of unknown value are separated by a literal (`{{prompt_file}}-{{result_schema}}`), because the
-check can bound that split neither from the left nor from the right. Both refusals point at the item, the adjacency one
+check cannot anchor that split unambiguously. Both refusals point at the item, the adjacency one
 giving the reason that two slots are adjacent in one argument. The composed vector of a launch is read back
 slot by slot before the spawn (link:../model-work/04-worker-launch.adoc#launch-contract[Model Work Specification, Launch
 Contract]), and two slots that touch leave no literal to bound the first

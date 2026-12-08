@@ -116,8 +116,8 @@ received, a profile offered for a later release. Validation then accepts exactly
   `zero_tool`; `headless.resumability.resume.argv`; the version, auth and models probe `argv` and the auth
   `login_command`; and `weights_probe.argv`) carries two slots that touch, one placeholder ending where the next begins
   (`{{model}}{{effort}}`): the refusal points at the item and says that two slots are adjacent in one argument. It also
-  refuses two slots of unknown value separated by a literal (`{{prompt_file}}-{{result_schema}}`), because the check can
-  bound that split neither from the left nor from the right. Both refusals point at the item, the adjacency one naming
+  refuses two slots of unknown value separated by a literal (`{{prompt_file}}-{{result_schema}}`), because the check
+  cannot anchor that split unambiguously. Both refusals point at the item, the adjacency one naming
   the adjacency. The composed vector check of `pm-runtime` reads each slot value back
   between the literals around it, and two adjacent slots leave no literal to bound the first
   (link:../../../pm-runtime/doc/adr/runtime-launch/014-the-vector-check-bounds-a-slot-by-known-values-and-both-ends.adoc[ADR

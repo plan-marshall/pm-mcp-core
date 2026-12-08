@@ -122,8 +122,8 @@ wherever the element allows one; the residual below is the one place the check s
   it, which must end the element; the value is what lies between, whatever it contains;
 * a slot whose value the check **already holds**, `{{model}}` and `{{cwd}}`, is matched with that value at the cursor;
 * an unknown slot followed by a literal and a slot whose value the check **already holds** is **anchored from the right
-  end**: the element must end with that literal, that value and the literals after it, so the unknown slot is read up to
-  that boundary;
+  end**: that literal and that value are found from the right end of the element, the unknown slot is read up to that
+  occurrence, and what follows the value is read by the ordinary rules — so an element of three slots is anchored too;
 * the **last slot** of an element carries the rest of it.
 
 Two slots that touch in one element (`{{model}}{{effort}}`) leave no literal to bound the first: the profile validator

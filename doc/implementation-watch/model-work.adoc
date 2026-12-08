@@ -579,9 +579,10 @@ occurrence of the literal after it: a split of two unknown slots can WRONGLY ACC
 conforming one; two slots touching in one element have no bound, a metacharacter in a literal around a JSON slot passes,
 and a tool named twice in `{{tools}}` is accepted.
 Guard:: `WorkerVectorCheck` bounds every slot by known values and both ends and anchors an unknown slot before a known
-value (`{{model}}`, `{{cwd}}`) from the right end, and `ProfileValidator` refuses two adjacent slots in one launch
-argument and two slots of unknown value separated by a literal (`WorkerVectorCheckTest`, `ProfileValidatorTest`,
-`ShippedProfilesTest`; ADR
+value (`{{model}}`, `{{cwd}}`) from the right end, the metacharacter rule exempts only the JSON slot's span and checks the
+literals around it, and rule (c) refuses a duplicate or an empty `{{tools}}` member; `ProfileValidator` refuses two
+adjacent slots in one launch argument and two slots of unknown value separated by a literal (`WorkerVectorCheckTest`,
+`ProfileValidatorTest`, `ShippedProfilesTest`; ADR
 link:../../pm-runtime/doc/adr/runtime-launch/014-the-vector-check-bounds-a-slot-by-known-values-and-both-ends.adoc[runtime-launch/014]);
 a template that reaches the check unvalidated still has the residual's two directions; the `argument_rejected` guard and
 the matched control are stated at the ADR and link:../specification/model-work/04-worker-launch.adoc#launch-contract[§

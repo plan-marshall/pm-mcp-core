@@ -1,0 +1,57 @@
+= ADR 026: The Spacing Turn of a Spawned Worker Stays With It When Its Registration Fails
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-08
+
+== Context
+
+`WorkerSupervisor.startOne` claims the model slot, verifies and composes, waits for the harness's spacing turn, spawns
+the worker and registers the generation (link:../runtime-worker/024-the-start-spacing-has-an-owner-and-waits-outside-the-monitor.adoc[ADR
+`runtime-worker/024`]). The registration must not throw in a working environment, because it reads the clock for the
+start instant and the values the start already holds; a clock failure is the only runtime failure it can raise.
+
+That failure happens after the spawn: the worker is live, but no generation is registered for it. The settling `finally`
+released the spacing turn whenever no generation had been registered, so a live worker's turn was released and the next
+start of the harness proceeded unspaced — beside a worker the registry cannot name. The same path leaves the model slot
+unreleased; that leak is older and is not this decision's.
+
+== Decision
+
+**A registration failure after the spawn keeps the spacing turn with the live worker.** The `finally` releases the turn
+only when no worker was spawned: a refused spawn, a drain that began during the spacing wait, and a runner that threw
+before a start was reported all still release it at once, because they left no worker behind. A start whose worker was
+spawned but whose registration threw keeps the turn; the worker's first call releases it, and, the generation being
+unregistered, the next start's bound (30 s) otherwise hands it on. The worker is not stopped: the evidence of the live
+worker is the job record the runner already wrote, and a stop would be a second act on a worker the registry cannot name.
+
+The model-slot leak of the same path is not closed here; it is the older defect that PLAN-V2-208 owns.
+
+== Alternatives Considered
+
+* **Keep releasing the turn, because the worker is unregistered.** Rejected: the spacing exists to keep the harness's
+  shared startup apart, and the live worker still performs it. Releasing the turn starts the next worker unspaced beside
+  it, which is the collision the spacing prevents.
+* **Stop the worker when the registration fails.** Rejected: the supervisor cannot name the worker it would stop — the
+  registration is what would give it the generation — and the stop would itself be an unsupervisable act.
+* **Release the turn only on the worker's end.** Not available: nothing observes the end of a generation the registry
+  never held, so the turn would leak for the whole runtime. The bound is the release that remains.
+
+== Consequences
+
+* A registration failure no longer lets the next start of the harness proceed unspaced beside a live worker; the next
+  start waits its bound at most.
+* The refused-spawn, drained and runner-threw paths release the turn exactly as before, so no failure that left no worker
+  behind delays the next start.
+* The spacing's turn can outlive the live worker by at most the bound.
+
+== Source
+
+PLAN-V2-282 deliverable 11(a), carrying layer-3 point L3-6 of PLAN-V2-201; the model slot leak of the same path remains
+with PLAN-V2-208. link:../runtime-worker/024-the-start-spacing-has-an-owner-and-waits-outside-the-monitor.adoc[ADR
+`runtime-worker/024`]; Model Work § Starts of One Harness.

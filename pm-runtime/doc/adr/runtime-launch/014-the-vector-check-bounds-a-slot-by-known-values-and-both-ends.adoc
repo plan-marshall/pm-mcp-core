@@ -37,10 +37,11 @@ literal after it.** The one case left over is the residual named under Consequen
 - *A slot whose value the check already holds is matched with that value at the cursor.* `{{model}}` is the model the
   composer resolved and `{{cwd}}` the working directory it fixed; the check requires that exact text where the slot
   begins, so a literal inside the value is never taken for the one after it.
-- *An unknown slot followed by a literal and a known value is anchored from the right end.* The element must end with
-  that literal, the known value and the literals after it; the unknown slot is what lies between the cursor and that
-  boundary. The known value fixes the boundary, so a value that contains the literal no longer refuses a conforming
-  launch, and the anchor decides by what was composed.
+- *An unknown slot followed by a literal and a known value is anchored from the right end.* That literal and that value
+  are found from the right end of the element; the unknown slot is what lies between the cursor and that occurrence, and
+  what follows the value is read by the ordinary rules, so an element of three slots is anchored as well. The known value
+  fixes the boundary, so a value that contains the literal no longer refuses a conforming launch, and the anchor decides
+  by what was composed.
 - *The last slot of an element carries the rest of it.*
 
 **The profile validator refuses two adjacent slots, and two unknown slots separated by a literal.** `ProfileValidator`
@@ -48,8 +49,8 @@ refuses an item of an argument list it checks as launch arguments (`headless.arg
 `zero_tool`; `resume.argv`; the version, auth and models probe `argv` and the auth `login_command`; `weights_probe.argv`)
 in which one placeholder ends where the next begins, at the item's pointer and with the reason that two slots are
 adjacent in one argument. It also refuses an item in which two slots of unknown value are separated by a literal
-(`{{prompt_file}}-{{result_schema}}`), because the check can anchor that split neither from the left nor from the right:
-the shape is refused rather than read ambiguously. Every slot of a validated profile therefore has a literal or an end
+(`{{prompt_file}}-{{result_schema}}`), because the check cannot anchor that split unambiguously: the shape is refused
+rather than read ambiguously. Every slot of a validated profile therefore has a literal or an end
 of its element to bound it. The check
 still refuses such an element itself, so a template that reaches it unvalidated fails closed.
 
