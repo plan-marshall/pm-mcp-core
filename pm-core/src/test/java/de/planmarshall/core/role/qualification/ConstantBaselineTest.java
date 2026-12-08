@@ -16,6 +16,7 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -32,6 +33,11 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 @EnableGeneratorController
 @DisplayName("Constant baseline")
 class ConstantBaselineTest {
+
+    @BeforeEach
+    void reseedFixtures() {
+        QualificationFixtures.reseed();
+    }
 
     @Test
     @DisplayName("eight of ten references the same key are a baseline of 80")

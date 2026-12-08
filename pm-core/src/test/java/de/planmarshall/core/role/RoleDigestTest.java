@@ -19,7 +19,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -39,9 +42,15 @@ import org.junit.jupiter.params.provider.MethodSource;
 @DisplayName("Role digests")
 class RoleDigestTest {
 
+    @BeforeEach
+    void reseedFixtures() {
+        RoleFixtures.reseed();
+    }
+
     @Test
     @DisplayName("the valid role has two hex digests")
     void digestsAreHex() {
+        RoleFixtures.reseed();
         var role = base();
 
         assertEquals(64, role.configurationDigest().length(), "configuration digest is 64 hex chars");
@@ -49,39 +58,41 @@ class RoleDigestTest {
     }
 
     static Stream<Arguments> edits() {
-        var count = Generators.integers(3, 16).next();
-        var budgetFloor = Generators.integers(301, 86_400).next();
-        var contextBudget = Generators.integers(10_000, 500_000).next();
-        var idleWakeups = Generators.integers(1, 100).next();
-        var tokenBudget = Generators.integers(10_000, 100_000).next();
-        var tasksPerGeneration = Generators.integers(1, 20).next();
-        var hold = Generators.integers(0, 3_600).next();
-        var resume = Generators.integers(0, 604_800).next();
-        var threshold = Generators.integers(1, 5).next();
-        var description = Generators.letterStrings(10, 60).next();
         return Stream.of(
-                Arguments.of("count", RoleFixtures.valid().set("/count", count), true, false),
-                Arguments.of("budget_floor_seconds", RoleFixtures.valid().set("/budget_floor_seconds", budgetFloor),
+                Arguments.of("count", (UnaryOperator<RoleFixtures.RoleFixture>) fixture ->
+                        fixture.set("/count", Generators.integers(3, 16).next()), true, false),
+                Arguments.of("budget_floor_seconds", (UnaryOperator<RoleFixtures.RoleFixture>) fixture ->
+                        fixture.set("/budget_floor_seconds", Generators.integers(301, 86_400).next()), true, false),
+                Arguments.of("context_budget_tokens", (UnaryOperator<RoleFixtures.RoleFixture>) fixture ->
+                        fixture.set("/context_budget_tokens", Generators.integers(10_000, 500_000).next()),
                         true, false),
-                Arguments.of("context_budget_tokens", RoleFixtures.valid().set("/context_budget_tokens", contextBudget),
-                        true, false),
-                Arguments.of("recycling and form", RoleFixtures.valid().set("/form", "warm").set("/recycling",
-                        map("idle_wakeups", idleWakeups, "token_budget", tokenBudget,
-                                "tasks_per_generation", tasksPerGeneration)), true, false),
-                Arguments.of("questions", RoleFixtures.valid().set("/questions",
-                        map("hold_seconds", hold, "resume_within_seconds", resume)), true, false),
-                Arguments.of("off_track", RoleFixtures.valid().set("/off_track", map("repeating",
-                        map("threshold", threshold, "action", "nudge"))), true, false),
-                Arguments.of("description", RoleFixtures.valid().set("/description", description), false, false),
-                Arguments.of("tools", RoleFixtures.valid().set("/tools",
-                        List.of("pm_wait", "pm_state", "pm_do", "pm_skill", "pm_skill_file", "pm_lsp")), true, true),
-                Arguments.of("class", RoleFixtures.valid().set("/class", "writer"), true, true));
+                Arguments.of("recycling and form", (UnaryOperator<RoleFixtures.RoleFixture>) fixture ->
+                        fixture.set("/form", "warm").set("/recycling", map(
+                                "idle_wakeups", Generators.integers(1, 100).next(),
+                                "token_budget", Generators.integers(10_000, 100_000).next(),
+                                "tasks_per_generation", Generators.integers(1, 20).next())), true, false),
+                Arguments.of("questions", (UnaryOperator<RoleFixtures.RoleFixture>) fixture ->
+                        fixture.set("/questions", map(
+                                "hold_seconds", Generators.integers(0, 3_600).next(),
+                                "resume_within_seconds", Generators.integers(0, 604_800).next())), true, false),
+                Arguments.of("off_track", (UnaryOperator<RoleFixtures.RoleFixture>) fixture ->
+                        fixture.set("/off_track", map("repeating", map(
+                                "threshold", Generators.integers(1, 5).next(), "action", "nudge"))), true, false),
+                Arguments.of("description", (UnaryOperator<RoleFixtures.RoleFixture>) fixture ->
+                        fixture.set("/description", Generators.letterStrings(10, 60).next()), false, false),
+                Arguments.of("tools", (UnaryOperator<RoleFixtures.RoleFixture>) fixture ->
+                        fixture.set("/tools", List.of("pm_wait", "pm_state", "pm_do", "pm_skill", "pm_skill_file",
+                                "pm_lsp")), true, true),
+                Arguments.of("class", (UnaryOperator<RoleFixtures.RoleFixture>) fixture ->
+                        fixture.set("/class", "writer"), true, true));
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("edits")
     @DisplayName("an edit changes exactly the digests of its members")
-    void editChanges(String member, RoleFixtures.RoleFixture fixture, boolean configuration, boolean qualification) {
+    void editChanges(String member, UnaryOperator<RoleFixtures.RoleFixture> edit, boolean configuration,
+            boolean qualification) {
+        var fixture = edit.apply(RoleFixtures.valid());
         var base = base();
         var edited = role(fixture.artifact(), RoleFixtures.HARNESS, RoleFixtures.MODEL, new EffortValue(null),
                 skills(), "1.4", Optional.empty());
@@ -93,41 +104,49 @@ class RoleDigestTest {
                         qualification));
     }
 
+    private record EffectiveEdit(String harness, String model, EffortValue effort, String version,
+            Optional<String> weights, boolean configuration, boolean qualification) {
+    }
+
     static Stream<Arguments> effectiveEdits() {
-        var harness = "h" + Generators.letterStrings(3, 12).next();
-        var model = "n" + Generators.letterStrings(3, 12).next();
-        var weightsIdentity = Generators.letterStrings(5, 20).next();
         return Stream.of(
-                Arguments.of("harness", harness, RoleFixtures.MODEL, new EffortValue(null), "1.4", Optional.empty(),
-                        true, true),
-                Arguments.of("model", RoleFixtures.HARNESS, model, new EffortValue(null), "1.4", Optional.empty(),
-                        true, true),
-                Arguments.of("effort", RoleFixtures.HARNESS, RoleFixtures.MODEL, new EffortValue("medium"), "1.4",
-                        Optional.empty(), true, true),
-                Arguments.of("harness major.minor", RoleFixtures.HARNESS, RoleFixtures.MODEL, new EffortValue(null),
-                        "2.0", Optional.empty(), true, true),
-                Arguments.of("weights identity", RoleFixtures.HARNESS, RoleFixtures.MODEL, new EffortValue(null), "1.4",
-                        Optional.of(weightsIdentity), false, true));
+                Arguments.of("harness", (Supplier<EffectiveEdit>) () -> new EffectiveEdit(
+                        "h" + Generators.letterStrings(3, 12).next(), RoleFixtures.MODEL, new EffortValue(null),
+                        "1.4", Optional.empty(), true, true)),
+                Arguments.of("model", (Supplier<EffectiveEdit>) () -> new EffectiveEdit(
+                        RoleFixtures.HARNESS, "n" + Generators.letterStrings(3, 12).next(), new EffortValue(null),
+                        "1.4", Optional.empty(), true, true)),
+                Arguments.of("effort", (Supplier<EffectiveEdit>) () -> new EffectiveEdit(
+                        RoleFixtures.HARNESS, RoleFixtures.MODEL, new EffortValue("medium"), "1.4",
+                        Optional.empty(), true, true)),
+                Arguments.of("harness major.minor", (Supplier<EffectiveEdit>) () -> new EffectiveEdit(
+                        RoleFixtures.HARNESS, RoleFixtures.MODEL, new EffortValue(null), "2.0",
+                        Optional.empty(), true, true)),
+                Arguments.of("weights identity", (Supplier<EffectiveEdit>) () -> new EffectiveEdit(
+                        RoleFixtures.HARNESS, RoleFixtures.MODEL, new EffortValue(null), "1.4",
+                        Optional.of(Generators.letterStrings(5, 20).next()), false, true)));
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("effectiveEdits")
     @DisplayName("an edit of the effective values or the weights identity changes its digests")
-    void effectiveEditChanges(String member, String harness, String model, EffortValue effort, String version,
-            Optional<String> weights, boolean configuration, boolean qualification) {
+    void effectiveEditChanges(String member, Supplier<EffectiveEdit> supplier) {
+        var values = supplier.get();
         var base = base();
-        var edited = role(RoleFixtures.valid().artifact(), harness, model, effort, skills(), version, weights);
+        var edited = role(RoleFixtures.valid().artifact(), values.harness, values.model, values.effort, skills(),
+                values.version, values.weights);
 
         assertAll(
                 () -> assertConfigurationDigest(base.configurationDigest(), edited.configurationDigest(),
-                        configuration),
+                        values.configuration),
                 () -> assertQualificationDigest(base.qualificationDigest(), edited.qualificationDigest(),
-                        qualification));
+                        values.qualification));
     }
 
     @Test
     @DisplayName("a changed skill digest changes both digests")
     void skillDigestChangesBoth() {
+        RoleFixtures.reseed();
         var base = base();
         var edited = role(RoleFixtures.valid().artifact(), RoleFixtures.HARNESS, RoleFixtures.MODEL,
                 new EffortValue(null), List.of(new RoleSkill("skill://pm/role/implement/SKILL.md",
@@ -144,6 +163,7 @@ class RoleDigestTest {
     @Test
     @DisplayName("a recycling edit alone changes only the configuration digest")
     void recyclingChangesConfigurationOnly() {
+        RoleFixtures.reseed();
         var idleWakeups = Generators.integers(1, 99).next();
         var tokenBudget = Generators.integers(10_000, 50_000).next();
         var tasksPerGeneration = Generators.integers(1, 20).next();
