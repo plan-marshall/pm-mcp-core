@@ -59,7 +59,7 @@ class GitMetadataWorktreeAdvanceTest {
 
         git(root, "worktree", "move", source.toString(), target.toString());
         guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE, movedParts(root, source, target),
-                GitMetadataDigest.Configuration.NONE);
+                GitMetadataDigest.Configuration.NONE, "move");
 
         assertEquals(new GitMetadataGuard.Unchanged(), guard.verify(root, store),
                 "a real move's rewritten record is the new baseline");
@@ -81,10 +81,34 @@ class GitMetadataWorktreeAdvanceTest {
         var targetParts = GitMetadataDigest.worktreePartNames(root, after.resolve(".git").toString());
         var parts = new TreeSet<>(targetParts);
         parts.add(partName(root, before.resolve(".git")));
-        guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE, parts, GitMetadataDigest.Configuration.NONE);
+        guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE, parts, GitMetadataDigest.Configuration.NONE,
+                "repair");
 
         assertEquals(new GitMetadataGuard.Unchanged(), guard.verify(root, store),
                 "the record a repair rewrote is the new baseline");
+    }
+
+    @Test
+    @DisplayName("Should not advance a record gitdir a worker rewrote during a worktree lock")
+    void shouldNotAdvanceAWorkerRewrittenGitdirDuringALock() throws Exception {
+        var root = gitRepository();
+        var store = store();
+        var guard = new GitMetadataGuard();
+        var worktree = base.resolve("wt-lock-locked");
+        git(root, "worktree", "add", worktree.toString(), "-b", "lock-branch");
+        guard.record(root, store);
+        var link = worktree.resolve(".git");
+        var gitdir = GitMetadataDigest.worktreePartNames(root, link.toString()).stream()
+                .filter(name -> name.endsWith("/gitdir")).findFirst().orElseThrow();
+        Files.writeString(root.resolve(gitdir), Files.readString(root.resolve(gitdir)) + " ");
+
+        git(root, "worktree", "lock", worktree.toString());
+        guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE,
+                GitMetadataDigest.worktreePartNames(root, link.toString()), GitMetadataDigest.Configuration.NONE,
+                "lock");
+
+        assertInstanceOf(GitMetadataGuard.Changed.class, guard.verify(root, store),
+                "a lock derives no rewritten record gitdir");
     }
 
     @Test
@@ -315,7 +339,7 @@ class GitMetadataWorktreeAdvanceTest {
         var normalized = root.toAbsolutePath().normalize();
         var parts = new TreeSet<String>();
         parts.add(partName(normalized, worktreeRecord.link()));
-        for (var file : List.of("gitdir", "commondir", "config.worktree")) {
+        for (var file : GitMetadataDigest.ADMINISTRATION_FILES) {
             parts.add(partName(normalized, worktreeRecord.administration().resolve(file)));
         }
         return parts;
@@ -336,7 +360,7 @@ class GitMetadataWorktreeAdvanceTest {
         git(root, "config", "user.name", "Lane");
         Files.writeString(root.resolve("README.md"), name());
         git(root, "add", "README.md");
-        git(root, "commit", "-m", "init");
+        git(root, "-c", "commit.gpgsign=false", "commit", "-m", "init");
         return root;
     }
 
@@ -344,8 +368,12 @@ class GitMetadataWorktreeAdvanceTest {
         var command = new ArrayList<String>();
         command.add("git");
         command.addAll(List.of(arguments));
-        var process = new ProcessBuilder(command).directory(directory.toFile())
-                .redirectErrorStream(true).start();
+        var builder = new ProcessBuilder(command).directory(directory.toFile()).redirectErrorStream(true);
+        for (var variable : List.of("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR",
+                "GIT_OBJECT_DIRECTORY")) {
+            builder.environment().remove(variable);
+        }
+        var process = builder.start();
         process.getInputStream().readAllBytes();
         assertEquals(0, process.waitFor(), "the scratch git command succeeds");
     }

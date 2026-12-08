@@ -643,7 +643,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             }
             job = register(first, store, budget, Set.of(), projectRoot(request.enrolment()),
                     new GitBaseline(baselineStore(request.enrolment()), GitMetadataGuard.Advance.NONE,
-                            new TreeSet<>(), GitMetadataDigest.Configuration.NONE));
+                            new TreeSet<>(), GitMetadataDigest.Configuration.NONE, null));
         } finally {
             admission.unlock();
         }
@@ -803,6 +803,12 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     private static Optional<String> subcommand(List<String> argv) {
         var index = operationIndex(argv);
         return index < 0 || index + 1 >= argv.size() ? Optional.empty() : Optional.of(argv.get(index + 1));
+    }
+
+    /** @return the {@code git worktree} subcommand of the job, or {@code null} when it is no worktree operation */
+    private static @Nullable String worktreeSubcommand(JobRunner.StartRequest<JobRequest> request) {
+        var argv = gitArguments(request).orElse(List.of());
+        return "worktree".equals(operation(argv)) ? subcommand(argv).orElse(null) : null;
     }
 
     /**
@@ -1065,7 +1071,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
      */
     @Builder
     record GitBaseline(@Nullable GitMetadataBaselineStore store, GitMetadataGuard.Advance advance,
-    SortedSet<String> worktreeParts, GitMetadataDigest.Configuration configurationSnapshot) {
+    SortedSet<String> worktreeParts, GitMetadataDigest.Configuration configurationSnapshot,
+    @Nullable String worktreeSubcommand) {
     }
 
     /**
@@ -1301,7 +1308,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             }
             job = register(first, store, budget, Set.of(), root,
                     new GitBaseline(baselineStore(verified.enrolment()), advanceOf(request), parts,
-                            configurationSnapshot));
+                            configurationSnapshot, worktreeSubcommand(request)));
         } finally {
             admission.unlock();
         }
@@ -2012,7 +2019,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                 ? refreshedWorktreeParts(job.projectRoot, baseline.worktreeParts())
                 : baseline.worktreeParts();
         gitMetadataGuard.advance(job.projectRoot, baseline.store(), baseline.advance(), parts,
-                baseline.configurationSnapshot());
+                baseline.configurationSnapshot(), baseline.worktreeSubcommand());
     }
 
     /** @return the target worktree's parts as they are now, or the pre-check's names when the worktree is gone */

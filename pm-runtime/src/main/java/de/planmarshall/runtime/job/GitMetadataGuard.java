@@ -33,6 +33,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import de.planmarshall.core.store.GitMetadataBaseline;
 import de.planmarshall.core.store.GitMetadataBaselineStore;
 import de.planmarshall.core.store.StoreRefusal;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The baseline of a project's git metadata and its comparison (PM-WATCH-JOB-48): {@code record} takes the digest at a
@@ -233,18 +234,36 @@ public final class GitMetadataGuard {
      */
     public void advance(Path projectRoot, GitMetadataBaselineStore store, Advance advance,
             SortedSet<String> worktreeParts, GitMetadataDigest.Configuration configurationSnapshot) {
+        advance(projectRoot, store, advance, worktreeParts, configurationSnapshot, null);
+    }
+
+    /**
+     * @param projectRoot            the canonical enrolled project root
+     * @param store                  the project's baseline store
+     * @param advance                what the job's operation can change
+     * @param worktreeParts          the part names of the worktree the job names; empty for another operation
+     * @param configurationSnapshot  the configuration entries as they were before the job started; empty for another
+     *                               operation
+     * @param worktreeSubcommand     the {@code git worktree} subcommand that ran, or {@code null} when the caller names
+     *                               none; only {@code move} and {@code repair} derive a rewritten record {@code gitdir}
+     */
+    public void advance(Path projectRoot, GitMetadataBaselineStore store, Advance advance,
+            SortedSet<String> worktreeParts, GitMetadataDigest.Configuration configurationSnapshot,
+            @Nullable String worktreeSubcommand) {
         var key = key(projectRoot);
         Objects.requireNonNull(store, STORE);
         Objects.requireNonNull(advance, "advance");
         Objects.requireNonNull(worktreeParts, "worktreeParts");
         Objects.requireNonNull(configurationSnapshot, "configurationSnapshot");
         synchronized (monitor(key)) {
-            locked(key, store, () -> advanceLocked(key, store, advance, worktreeParts, configurationSnapshot));
+            locked(key, store,
+                    () -> advanceLocked(key, store, advance, worktreeParts, configurationSnapshot, worktreeSubcommand));
         }
     }
 
     private void advanceLocked(Path key, GitMetadataBaselineStore store, Advance advance,
-            SortedSet<String> worktreeParts, GitMetadataDigest.Configuration configurationSnapshot) {
+            SortedSet<String> worktreeParts, GitMetadataDigest.Configuration configurationSnapshot,
+            @Nullable String worktreeSubcommand) {
         if (advance == Advance.NONE || unwritten.contains(key)) {
             return;
         }
@@ -261,7 +280,7 @@ public final class GitMetadataGuard {
             return;
         }
         var advanced = switch (advance) {
-            case WORKTREE -> advancedWorktreeParts(key, baseline.parts(), current, worktreeParts);
+            case WORKTREE -> advancedWorktreeParts(key, baseline.parts(), current, worktreeParts, worktreeSubcommand);
             case BRANCH_CONFIG -> advancedConfigurationParts(key, baseline.parts(), configurationSnapshot);
             case NONE -> baseline.parts();
         };
@@ -277,19 +296,26 @@ public final class GitMetadataGuard {
      * {@code config.worktree} a worker wrote in the window stays a difference.
      */
     private static SortedMap<String, String> advancedWorktreeParts(Path root, Map<String, String> baseline,
-            Map<String, String> current, SortedSet<String> worktreeParts) {
+            Map<String, String> current, SortedSet<String> worktreeParts, @Nullable String worktreeSubcommand) {
         var advanced = new TreeMap<>(baseline);
         for (var name : worktreeParts) {
             if (current.containsKey(name) && (!baseline.containsKey(name)
-                    || (!Objects.equals(baseline.get(name), current.get(name)) && kind(name) == PartKind.GITDIR))) {
-                // only a record's gitdir is rewritten by a move or a repair; every other part both sides hold
-                // stays as the baseline holds it, so a worker's rewrite of it stays a difference
+                    || (rewritesGitdir(worktreeSubcommand) && kind(name) == PartKind.GITDIR
+                    && !Objects.equals(baseline.get(name), current.get(name))))) {
+                // only a move or a repair rewrites a record's gitdir; every other part both sides hold stays as the
+                // baseline holds it, so a worker's rewrite of it — a lock window's appended byte included — stays a
+                // difference
                 takeDerived(root, current, name, advanced);
             } else if (!current.containsKey(name) && baseline.containsKey(name) && removable(root, name)) {
                 advanced.remove(name);
             }
         }
         return advanced;
+    }
+
+    /** @return whether the {@code git worktree} subcommand itself rewrites the record's {@code gitdir} */
+    private static boolean rewritesGitdir(@Nullable String worktreeSubcommand) {
+        return "move".equals(worktreeSubcommand) || "repair".equals(worktreeSubcommand);
     }
 
     /** Takes a part's current digest when the job's operation derives it, and the read agrees with the digest it names. */
