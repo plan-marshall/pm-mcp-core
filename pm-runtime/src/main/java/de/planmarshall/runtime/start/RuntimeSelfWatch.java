@@ -35,9 +35,9 @@ import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
  * loop through {@link #heartbeat(HeartbeatName)} and the sweep stamps its own on every tick. A watchdog thread of its
  * own — one daemon thread, never the sweep's executor, so a hung sweep cannot silence it — checks every tick, half the
  * heartbeat threshold: a heartbeat older than the threshold whose episode has no dump yet is dumped once, naming the
- * heartbeat, the age since its last stamp, its last sweep touch or its registration, the thread that stamped last, the
- * gap percentiles and the stacks of every
- * platform thread (a virtual thread is not in {@code Thread.getAllStackTraces()}; ADR <code>runtime-start/022</code>).
+ * heartbeat, the age since its last stamp, its last sweep touch or its registration, the thread of the last stamp, the
+ * gap percentiles and the stacks of every platform thread (a virtual thread is not in
+ * {@code Thread.getAllStackTraces()}; ADR <code>runtime-start/022</code>).
  * Nothing is stopped or restarted, and nothing is written into the model-facing representation.
  * <p>
  * {@link #late()} is the read of the late heartbeats and the age since each one's last stamp or touch, which the status

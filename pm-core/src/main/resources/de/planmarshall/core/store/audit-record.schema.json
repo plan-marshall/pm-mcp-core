@@ -20,6 +20,6 @@
     "scope_id": { "type": ["string", "null"] },
     "actor": { "type": "string", "description": "The operator's OS principal for an operator act, the role of a worker for a record its call caused, or the runtime for its own act." },
     "outcome": { "type": "string", "enum": ["allowed", "refused", "succeeded", "failed", "warning"] },
-    "details": { "type": "object", "description": "Event-specific fields. A record of an operator act carries channel (cli or web) and, for web, device_id, and os_principal; a record caused by a worker's call carries job_id, role, harness, and generation_id; a machine-level record carries the details its event defines (for instance an audit_chain_broken record its os_principal and reason, the sweep's record its entry_id, store, removed_at, and transaction_id); a checkpoint record carries the checkpoint fields." }
+    "details": { "type": "object", "description": "Event-specific fields. A record of an operator act carries channel (cli or web) and, for web, device_id, and os_principal; a record caused by a worker's call carries job_id, role, harness, and generation_id; a machine-level record carries the details its event defines (for instance an audit_chain_broken record its os_principal and reason, the sweep's record its entry_id, store, removed_at, and transaction_id); any other record carries the ids its event defines (a stall or overdue record the hold's own ids); a checkpoint record carries the checkpoint fields." }
   }
 }

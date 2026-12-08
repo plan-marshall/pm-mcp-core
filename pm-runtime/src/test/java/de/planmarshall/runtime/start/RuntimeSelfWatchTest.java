@@ -130,7 +130,7 @@ class RuntimeSelfWatchTest {
                     () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
                             "The heartbeat 'DRIVE_LOOP' is late: its last stamp, a sweep touch or its registration"),
                     () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
-                            "ms ago, the last stamp by thread '" + threadName + "'"),
+                            "the thread of the last stamp, if any: " + threadName),
                     () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN, "holdUntil("));
         } finally {
             held.countDown();

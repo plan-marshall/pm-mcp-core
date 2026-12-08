@@ -1375,7 +1375,7 @@ class StalledScopeDetectorTest {
     }
 
     @Test
-    @DisplayName("the two- and three-argument constructors detect through the sink and the observer they are given")
+    @DisplayName("the two constructors detect through their sink, and the three-argument one through its observer too")
     void shouldConstructWithThePublicConvenienceConstructors() {
         var fromTheTwoArgument = new ArrayList<AuditEvent>();
         var fromTheControlledObserver = new ArrayList<AuditEvent>();

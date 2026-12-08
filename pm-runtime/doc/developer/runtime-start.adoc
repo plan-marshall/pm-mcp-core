@@ -649,15 +649,15 @@ and `late()` itself is a plain read of whatever is still registered, taken by th
 * *The episode rule.* An episode is bounded by two consecutive episode ends — a stamp, or a touch of the periodic
 sweep's run: the episode counter rises with every stamp and every touch, and a heartbeat
 is dumped when its age passes the threshold and its current episode has no dump yet. A further check in the same
-episode writes nothing, and the next stamp ends the episode, so a second late interval writes a second dump. The episode
-is acknowledged only after the record was written: a report that throws one of the three runtime exceptions the check
-names (`IllegalStateException`, `IllegalArgumentException`, `UncheckedIOException`) is logged as `PM_RUNTIME-157` and
+episode writes nothing, and the next stamp or touch ends the episode, so a second late interval writes a second dump. The
+episode is acknowledged only after the record was written: a report that throws one of the three runtime exceptions the
+check names (`IllegalStateException`, `IllegalArgumentException`, `UncheckedIOException`) is logged as `PM_RUNTIME-157` and
 the next tick reports the same episode again. Any other unchecked exception, and any `Error`, ends the watchdog thread
 instead: nothing in this repository calls `start()` again, so from then on the heartbeat is reported by `late()` only
 (the answer to question 1, reading A, 2026-12-06;
 link:../adr/runtime-start/021-the-watchdog-runs-on-a-thread-of-its-own.adoc[ADR 021]).
 * *The dump.* The WARN record `PM_RUNTIME-156` (`SELF_WATCH_HEARTBEAT_LATE`) carries the heartbeat, the age since its last
-stamp or the last touch of a running sweep, the thread that stamped last, the gap percentiles and the stacks of every
+stamp or the last touch of a running sweep, the thread of the last stamp, the gap percentiles and the stacks of every
 platform thread
 (link:../adr/runtime-start/022-the-thread-dump-comes-from-getallstacktraces.adoc[ADR 022]), so the dump names the blocked
 thread. A virtual thread is not in `Thread.getAllStackTraces()` and the JDK offers no enumeration of them; ADR 022

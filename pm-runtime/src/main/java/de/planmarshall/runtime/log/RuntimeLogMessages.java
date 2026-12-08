@@ -1311,7 +1311,7 @@ public final class RuntimeLogMessages {
         /**
          * Logged when a heartbeat of the runtime's self-watch is older than the heartbeat threshold and its episode has
          * not been dumped yet: one thread dump of the runtime per late episode, naming the heartbeat, the age since its
-         * last stamp, its last sweep touch or its registration, the thread that stamped last, the gap percentiles and
+         * last stamp, its last sweep touch or its registration, the thread of the last stamp, the gap percentiles and
          * the stack of every platform thread. Nothing is stopped or restarted.
          * <p>
          * The component is {@code RuntimeSelfWatch} of the runtime start package.
@@ -1319,16 +1319,15 @@ public final class RuntimeLogMessages {
         public static final LogRecord SELF_WATCH_HEARTBEAT_LATE = LogRecordModel.builder()
                 .prefix(PREFIX)
                 .identifier(156)
-                .template("The heartbeat '%s' is late: its last stamp, a sweep touch or its registration is %s ms ago, "
-                        + "the last stamp by thread '%s'; gaps p50 %s ms, p95 %s ms, p99 %s ms over %s gap(s); "
-                        + "thread dump:%s")
+                .template("The heartbeat '%s' is late: its last stamp, a sweep touch or its registration is %s ms ago; "
+                        + "the thread of the last stamp, if any: %s; gaps p50 %s ms, p95 %s ms, p99 %s ms over %s "
+                        + "gap(s); thread dump:%s")
                 .build();
 
         /**
-         * Logged when one check of the self-watch fails outside the heartbeat state (reading a heartbeat, rendering the
-         * thread dump, handing the record to the log) with one of the three runtime exceptions the check names; the
-         * failure is named and the watchdog checks again at the next tick, so such a failed check does not end the
-         * watchdog.
+         * Logged when one check of the self-watch fails while reading a heartbeat, rendering the thread dump or
+         * handing the record to the log, with one of the three runtime exceptions the check names; the failure is
+         * named and the watchdog checks again at the next tick, so such a failed check does not end the watchdog.
          * <p>
          * The component is {@code RuntimeSelfWatch} of the runtime start package.
          */

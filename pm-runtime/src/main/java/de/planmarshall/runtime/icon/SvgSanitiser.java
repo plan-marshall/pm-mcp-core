@@ -33,7 +33,8 @@ import lombok.experimental.UtilityClass;
  * ever reached for the encodings that scan decodes; a document in an encoding the scan cannot decode is refused before
  * the reader as well. A document that opens with ASCII bytes and names another encoding in its XML declaration passes
  * both checks and reaches the reader, which refuses it as a document that does not parse
- * ({@code icon_svg_malformed}) when it carries a DOCTYPE, because the reader has no DTD support. The rendered result
+ * ({@code icon_svg_malformed}) when it carries a DOCTYPE, because the reader has no DTD support; the render keeps its
+ * own DOCTYPE guard for a reader that would yield the event. The rendered result
  * keeps only the elements and attributes of the allow-list: an element outside it, or
  * one in a namespace other than the SVG one, is refused, an attribute outside it is dropped, an {@code on*} attribute
  * and a reference outside the document are refused, and a {@code style} that reaches a URL, imports a sheet or escapes a

@@ -681,7 +681,8 @@ class ProjectRecoveryTest {
             var scope = new JobRecord.Scope(JobRecord.Scope.Type.WORKSPACE, null);
             try (var transaction = fixture.locks.openTransaction()) {
                 var job = JobRecord.builder().jobId(store.allocate(transaction, JobId.Kind.BUILD, scope))
-                        .execution(JobRecord.Execution.PROCESS).scope(scope).budgetKey("maven:" + CoreGenerators.lowerCaseWords(3, 12).next())
+                        .execution(JobRecord.Execution.PROCESS).scope(scope)
+                        .budgetKey("maven:" + CoreGenerators.lowerCaseWords(3, 12).next())
                         .budgetSeconds(Generators.integers(300, 3_600).next())
                         .budgetDerivation(new JobRecord.BudgetDerivation(
                                 JobRecord.BudgetDerivation.Kind.FLOOR_DEFAULT, null))

@@ -369,7 +369,9 @@ class PeriodicSweepTest {
 
     @Nested
     @DisplayName("schedule")
-    class Schedule {        @Test
+    class Schedule {
+
+        @Test
         @DisplayName("a scheduled run whose enrolled projects throw is logged, and the next scheduled run still sweeps")
         void shouldKeepScheduleAfterThrowingProjectIds() {
             var first = new AtomicBoolean(true);
