@@ -79,12 +79,13 @@ WorkflowStatus ──write──► WorkflowStatusCodec ──bytes──► Sco
       └──read── WorkflowStatusCodec ◄──bytes── StoreSnapshot ◄─┘
 ----
 
-The gaps a fallback records (`gaps[]`, Store Schemas § Gap Record) carry the closed `cause` of the schema file
-`gap-record.schema.json` beside the status document, and this plan's three values of it: `baseline_red` is the hand-back
-of a plan whose pre-merge barrier ended `baseline_red_required` with every red required check of `HEAD` covered by a
-`baseline_red` row of the change ledger, and the gap lists the checks and the base commit that shows them red;
-`pr_closed` and `pr_merged` are the hand-back of a plan whose pull request was observed closed, or merged without the
-plan's `HEAD`.
+The gaps a fallback records (`gaps[]`, Store Schemas § Gap Record) carry a `cause` of the closed list the schema file
+`gap-record.schema.json` beside the status document declares. Three of its values are the hand-back of a plan the merge
+path could not land: `baseline_red` is the hand-back of a plan whose pre-merge barrier ended `baseline_red_required` with
+every red required check of `HEAD` covered by a `baseline_red` row of the change ledger — the base still shows the same
+red there, or the provider holds no result for a check at that commit or cannot read it, which the plan cannot remedy
+and the provider does not merge over, and the hand-back lists the checks and the base commit the read used; `pr_closed`
+and `pr_merged` are the hand-back of a plan whose pull request was observed closed, or merged without the plan's `HEAD`.
 
 === Invariants
 
@@ -1841,10 +1842,12 @@ worktree, lesson store, local configuration, derived facts, build timings, queue
 within its level. There is one factory per lock (`LockKey.plan(base, projectId, planId)`, `LockKey.mergeQueue(base)`,
 …), and the factories are the one list of the lock paths. A project, plan or epic id is checked against the identifier
 pattern before it becomes part of a path; a plan, epic or mailbox id is also refused when it is the entry form, which is
-reserved for a pending entry (link:../adr/core-store/092-the-entry-form-is-reserved-for-a-pending-entry.adoc[ADR 092]),
-so no plan, epic or mailbox shadows the entry in the question reader. The lock files of a project lie below `projects/<project_id>/locks/`, those of
-the machine stores below `locks/` (those of the machine scope below `machine/locks/`, the lock of an onboarding entry
-below `onboardings/locks/`), outside the directories they protect. Only the leaf keys name the guarded file itself
+reserved for a pending entry (link:../adr/core-store/092-the-entry-form-is-reserved-for-a-pending-entry.adoc[ADR 092]).
+The refusal holds where a lock key is built for an id: a record decoded from a store may still carry the form until then,
+a read of the entry's own address is unaffected because the reader resolves the entry first, and a stored plan whose id
+has the form stays shadowed by the entry of the same id until the assembly's derivation refuses it. The lock files of a
+project lie below `projects/<project_id>/locks/`, those of the machine stores below `locks/` (those of the machine scope
+below `machine/locks/`, the lock of an onboarding entry below `onboardings/locks/`), outside the directories they protect. Only the leaf keys name the guarded file itself
 (the audit log `logs/audit.jsonl`, a plan's `mcp/mailbox.jsonl`, a task's activity journal); the OS lock of a leaf
 key is taken on the sidecar
 `<key.lockFile()>.lock`, so that no write of the store releases it — for the two factory leaf keys that is

@@ -61,7 +61,8 @@ class CoverageParseResultTest {
     @Test
     @DisplayName("names the format and the reason of a refusal")
     void namesTheFormatAndReason() {
-        String reason = Generators.nonEmptyStrings().next();
+        // the test pins that the format and the reason are kept as given
+        String reason = Generators.nonBlankStrings().next();
 
         CoverageParseResult.Refused refused =
                 new CoverageParseResult.Refused(CoverageFormat.ISTANBUL, reason);

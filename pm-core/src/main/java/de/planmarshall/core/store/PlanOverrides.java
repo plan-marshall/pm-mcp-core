@@ -27,10 +27,9 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * The operator writes the document, in either client. The specification words the server's own writes as the
  * exception: the start of an {@code adopt} plan and {@code finalize.adopt-pr} write the pull request's base, and the
- * merge path's gate entry writes a retargeted base, their channel {@code server}; no code writes them yet. A write names
- * the {@code revision} it changes; the first
- * change wins and a later one against an older revision is refused with {@code conflict} and the current value
- * ({@link de.planmarshall.core.config.SettingsConflict}).
+ * merge path's gate entry writes a retargeted base, their channel {@code server}; no code writes them yet. A write
+ * names the {@code revision} it changes; the first change wins and a later one against an older revision is refused
+ * with {@code conflict} and the current value ({@link de.planmarshall.core.config.SettingsConflict}).
  *
  * @param revision     the {@code revision} of the document, raised by one with every write; {@value #NO_DOCUMENT}
  *                     for the value a missing document reads as
@@ -338,8 +337,8 @@ public record PlanOverrides(long revision, Map<String, Role> roles, Map<Axis, St
     /**
      * Who last wrote the document.
      *
-     * @param channel  the client the write came through
-     * @param deviceId the paired device; {@code null} for the terminal client or the loopback listener
+     * @param channel  the client, or the server itself, that wrote the document
+     * @param deviceId the paired device; {@code null} for a write through none
      * @since 0.1
      */
     public record UpdatedBy(Channel channel, @Nullable String deviceId) {

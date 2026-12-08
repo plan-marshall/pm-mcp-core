@@ -196,6 +196,18 @@ class WorkflowStatusSchemaParityTest {
         assertEquals(expected, actual, "the scope types should equal the schema enum");
     }
 
+    @Test
+    @DisplayName("prose pin: the main_sha description names finalize.adopt-pr and the gate entry")
+    void mainShaDescriptionNamesItsRestampers() {
+        var description = String.valueOf(SchemaResource.object(properties.get("main_sha")).get("description"));
+
+        assertAll(
+                () -> assertTrue(description.contains("finalize.adopt-pr"),
+                        "the description should name the adopt step"),
+                () -> assertTrue(description.contains("gate entry"),
+                        "the description should name the gate entry"));
+    }
+
     @Nested
     @DisplayName("the waiver request")
     class WaiverRequestParity {
