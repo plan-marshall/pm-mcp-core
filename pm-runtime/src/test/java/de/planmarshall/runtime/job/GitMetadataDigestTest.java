@@ -487,18 +487,18 @@ class GitMetadataDigestTest {
     @DisplayName("Should refuse a configuration with more rows than its bound")
     void shouldRefuseAConfigurationOverItsRowBound() throws Exception {
         var root = repository();
-        var text = new StringBuilder("[core]\n");
-        for (var row = 0; row <= GitMetadataDigest.MAX_ENTRIES; row++) {
-            text.append("\tkey").append(row).append(" = value\n");
-        }
-        Files.writeString(root.resolve(".git/config"), text.toString());
+        Files.writeString(root.resolve(".git/config"), configurationRows(GitMetadataDigest.MAX_ENTRIES + 1));
+        var over = GitMetadataDigest.configuration(root);
+        Files.writeString(root.resolve(".git/config"), configurationRows(GitMetadataDigest.MAX_ENTRIES));
+        var under = GitMetadataDigest.configuration(root);
 
-        var configuration = GitMetadataDigest.configuration(root);
-
-        assertAll("A configuration over its row bound",
-                () -> assertTrue(configuration.unreadable(), "the over-row configuration is unreadable"),
-                () -> assertFalse(configuration.entries().containsKey(".git/config#order"),
-                        "no entry set is taken from the refused text"));
+        assertAll("The row bound is the configuration's own",
+                () -> assertTrue(over.unreadable(), "the over-row configuration is unreadable"),
+                () -> assertFalse(over.entries().containsKey(".git/config#order"),
+                        "no entry set is taken from the refused text"),
+                () -> assertFalse(under.unreadable(), "a text at the bound is readable"),
+                () -> assertTrue(under.entries().containsKey(".git/config#core.key0#1"),
+                        "the text at the bound contributes its rows"));
     }
 
     @Test
@@ -507,16 +507,36 @@ class GitMetadataDigestTest {
         var root = repository();
         Files.writeString(root.resolve(".git/config"),
                 "[include]\n\tpath = big.cfg\n[branch \"main\"]\n\tremote = origin\n");
-        var text = new StringBuilder("[remote \"origin\"]\n\turl = https://example.invalid/repo\n");
-        for (var row = 0; row <= GitMetadataDigest.MAX_ENTRIES; row++) {
+        Files.writeString(root.resolve(".git/big.cfg"),
+                includedConfigurationRows(GitMetadataDigest.MAX_ENTRIES));
+        var over = GitMetadataDigest.advanceableConfigurationEntries(root);
+        Files.writeString(root.resolve(".git/big.cfg"),
+                includedConfigurationRows(GitMetadataDigest.MAX_ENTRIES - 1));
+        var under = GitMetadataDigest.advanceableConfigurationEntries(root);
+
+        assertAll("The include scan's row bound",
+                () -> assertFalse(over.contains(".git/config#branch.main.remote#1"),
+                        "an over-row include names no remote"),
+                () -> assertTrue(under.contains(".git/config#branch.main.remote#1"),
+                        "an include at the bound names its remote"));
+    }
+
+    /** @return a configuration text with the given number of key lines, in one section */
+    private static String configurationRows(int rows) {
+        var text = new StringBuilder("[core]\n");
+        for (var row = 0; row < rows; row++) {
             text.append("\tkey").append(row).append(" = value\n");
         }
-        Files.writeString(root.resolve(".git/big.cfg"), text.toString());
+        return text.toString();
+    }
 
-        var advanceable = GitMetadataDigest.advanceableConfigurationEntries(root);
-
-        assertFalse(advanceable.contains(".git/config#branch.main.remote#1"),
-                "an over-row include names no remote");
+    /** @return an included configuration text that declares a remote in its first key line and holds the given rows */
+    private static String includedConfigurationRows(int rows) {
+        var text = new StringBuilder("[remote \"origin\"]\n\turl = https://example.invalid/repo\n");
+        for (var row = 1; row < rows; row++) {
+            text.append("\tkey").append(row).append(" = value\n");
+        }
+        return text.toString();
     }
 
     @Test
@@ -526,7 +546,8 @@ class GitMetadataDigestTest {
         var root = repository();
         var worktree = Files.createDirectories(root.resolve("wt"));
         var link = worktree.resolve(".git");
-        new ProcessBuilder("mkfifo", link.toString()).start().waitFor();
+        assertEquals(0, new ProcessBuilder("mkfifo", link.toString()).start().waitFor(),
+                "the FIFO at the link path is created");
         var executor = Executors.newSingleThreadExecutor();
         try {
             var names = executor.submit(() -> GitMetadataDigest.worktreePartNames(root, "wt/.git"));

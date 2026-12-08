@@ -809,7 +809,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     }
 
     /** @return the {@code git worktree} subcommand of the job; empty when it is no worktree operation */
-    private static Optional<String> worktreeSubcommand(JobRunner.StartRequest<JobRequest> request) {
+    static Optional<String> worktreeSubcommand(JobRunner.StartRequest<JobRequest> request) {
         var argv = gitArguments(request).orElse(List.of());
         if (!WORKTREE.equals(operation(argv))) {
             return Optional.empty();

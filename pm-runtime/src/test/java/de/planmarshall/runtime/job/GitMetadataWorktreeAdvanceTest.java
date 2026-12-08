@@ -124,10 +124,12 @@ class GitMetadataWorktreeAdvanceTest {
                 base.resolve("absent").resolve(".git") + "\n");
 
         guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE, parts,
-                GitMetadataDigest.Configuration.NONE);
+                GitMetadataDigest.Configuration.NONE, "repair");
 
-        assertInstanceOf(GitMetadataGuard.Changed.class, guard.verify(root, store),
+        var changed = assertInstanceOf(GitMetadataGuard.Changed.class, guard.verify(root, store),
                 "a record whose link names it not back stays a difference");
+        assertTrue(changed.parts().contains(partName(root, worktree.administration().resolve("gitdir"))),
+                "the rewritten gitdir itself stays a difference");
     }
 
     @Test

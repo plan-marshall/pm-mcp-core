@@ -10,6 +10,9 @@
 package de.planmarshall.runtime.job;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -64,8 +67,13 @@ final class GitConfigurationListing {
     private static final FileAttribute<Set<PosixFilePermission>> OWNER_ONLY_FILE =
             PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------"));
 
-    /** One row of a configuration text, in the order git lists it. */
-    record Row(String key, String value) {
+    /**
+     * One row of a configuration text, in the order git lists it.
+     *
+     * @param valuePresent whether git listed a value at all: a bare boolean and an explicit empty value read differently,
+     *                     so the digest must keep them apart
+     */
+    record Row(String key, String value, boolean valuePresent) {
     }
 
     /**
@@ -162,13 +170,19 @@ final class GitConfigurationListing {
     /**
      * Splits git's {@code --list --null} output into its rows: each record ends with a NUL, and git puts a newline
      * between a key and its value. A value may carry a newline of its own, so the FIRST newline of a record separates
-     * the key from the value; a record without one is a key with no value.
+     * the key from the value; a record without one is a key with no value, which git reads differently from an empty one.
+     * The bytes are decoded strictly, so two values that differ only in a malformed byte are never merged.
      *
      * @param output the bytes git wrote
      * @return the rows, in the order git listed them
+     * @throws CharacterCodingException when the listing is not valid UTF-8, so the caller refuses it rather than
+     *                                  accepting two distinct values as one
      */
-    private static List<Row> rows(byte[] output) {
-        var text = new String(output, StandardCharsets.UTF_8);
+    private static List<Row> rows(byte[] output) throws CharacterCodingException {
+        var text = StandardCharsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+                .decode(ByteBuffer.wrap(output)).toString();
         var rows = new ArrayList<Row>();
         var start = 0;
         while (start < text.length()) {
@@ -181,7 +195,7 @@ final class GitConfigurationListing {
             var key = separator < 0 ? row : row.substring(0, separator);
             var value = separator < 0 ? "" : row.substring(separator + 1);
             if (!key.isEmpty()) {
-                rows.add(new Row(key, value));
+                rows.add(new Row(key, value, separator >= 0));
             }
             start = end + 1;
         }

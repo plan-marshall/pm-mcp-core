@@ -35,9 +35,9 @@ class GitConfigurationListingTest {
         assertAll("The rows are git's reading",
                 () -> assertTrue(listed.isPresent(), "a valid text is listed"),
                 () -> assertEquals(2, listed.orElseThrow().size(), "two rows are listed in file order"),
-                () -> assertEquals(new GitConfigurationListing.Row("core.bare", ""),
+                () -> assertEquals(new GitConfigurationListing.Row("core.bare", "", false),
                         listed.orElseThrow().getFirst(), "a valueless key is a row with no value"),
-                () -> assertEquals(new GitConfigurationListing.Row("core.key", "value"),
+                () -> assertEquals(new GitConfigurationListing.Row("core.key", "value", true),
                         listed.orElseThrow().get(1), "a key and its value are one row"));
     }
 
@@ -47,6 +47,16 @@ class GitConfigurationListingTest {
         var listed = GitConfigurationListing.of("[unclosed\n".getBytes(StandardCharsets.UTF_8));
 
         assertEquals(Optional.empty(), listed, "a malformed text is refused, never read as no rows");
+    }
+
+    @Test
+    @DisplayName("Should refuse a listing whose value carries a malformed byte")
+    void shouldRefuseAMalformedValue() {
+        var text = new byte[] {'[', 'c', 'o', 'r', 'e', ']', '\n', 'k', 'e', 'y', ' ', '=', ' ', (byte) 0x80, '\n'};
+
+        var listed = GitConfigurationListing.of(text);
+
+        assertEquals(Optional.empty(), listed, "a malformed value is refused, never merged");
     }
 
     @Test

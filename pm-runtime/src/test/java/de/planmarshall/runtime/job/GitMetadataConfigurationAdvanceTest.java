@@ -186,6 +186,24 @@ class GitMetadataConfigurationAdvanceTest {
     }
 
     @Test
+    @DisplayName("Should not advance a bare boolean changed to an empty value")
+    void shouldNotAdvanceABareBooleanTurnedIntoAnEmptyValue() throws Exception {
+        var root = repository();
+        var store = store();
+        var guard = new GitMetadataGuard();
+        var config = root.resolve(".git/config");
+        Files.writeString(config, "[http]\n\tsslVerify\n[branch \"main\"]\n\tmerge = refs/heads/old\n");
+        guard.record(root, store);
+        var snapshot = GitMetadataDigest.configuration(root);
+        Files.writeString(config, "[http]\n\tsslVerify =\n[branch \"main\"]\n\tmerge = refs/heads/new\n");
+
+        guard.advance(root, store, GitMetadataGuard.Advance.BRANCH_CONFIG, new TreeSet<>(), snapshot);
+
+        assertInstanceOf(GitMetadataGuard.Changed.class, guard.verify(root, store),
+                "a bare boolean is not the empty value git reads");
+    }
+
+    @Test
     @DisplayName("Should not advance a hidden include a worker wrote in the window")
     void shouldNotAdvanceAHiddenInclude() throws Exception {
         var root = repository();

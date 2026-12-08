@@ -411,13 +411,15 @@ public final class GitMetadataDigest {
                 var entryName = file.getKey() + ENTRY + row.key();
                 var occurrence = occurrences.merge(entryName, 1, Integer::sum);
                 var name = entryName + ENTRY + occurrence;
-                entries.put(name, sha256((row.key() + '\0' + row.value()).getBytes(StandardCharsets.UTF_8)));
+                entries.put(name, sha256(((row.valuePresent() ? 'v' : 'n') + row.key() + '\0' + row.value())
+                        .getBytes(StandardCharsets.UTF_8)));
                 if (advanceable(row, remotes)) {
                     advanceable.add(name);
                 } else {
-                    // the rows a push does not write keep their order, so moving one across another — which changes
-                    // what git applies last, an include at its position included — is a difference
-                    order.append(row.key()).append('\0').append(row.value()).append('\0');
+                    // the rows a push does not write keep their order, so moving one of them across another of them —
+                    // which changes what git applies last, an include at its position included — is a difference
+                    order.append(row.valuePresent() ? 'v' : 'n').append(row.key()).append('\0').append(row.value())
+                            .append('\0');
                 }
             }
             entries.put(file.getKey() + ENTRY + ORDER, sha256(order.toString().getBytes(StandardCharsets.UTF_8)));
@@ -554,18 +556,19 @@ public final class GitMetadataDigest {
     }
 
     /**
-     * Reads the entries of one configuration file the way git's parser reads its structure: a header starts a section,
-     * a key line sets a key of the section it follows, and a comment or a blank line contributes nothing. Anything the
-     * reader cannot place — text after a header's closing bracket, a key line before any header — becomes a
-     * {@code #raw:} entry that is never advanceable, so a form this reader does not follow is fail-closed.
+     * Reads the key lines of one configuration file the way git's parser reads its structure, for the include scan's
+     * remote set: a header starts a section and a key line sets a key of the section it follows. A line the scan cannot
+     * place contributes nothing — the set only ever adds a remote name, so an unplaceable form is fail-closed by
+     * omission — and a text over the row bound declares no remote this scan trusts.
      *
-     * @return the entries of the bytes, in the order they appear
+     * @return the key lines of the bytes, in the order they appear
      */
     private static List<Entry> entries(byte[] bytes) {
         var entries = new ArrayList<Entry>();
         String section = null;
+        var rows = 0;
         for (var line : logicalLines(new String(bytes, StandardCharsets.UTF_8).lines().toList())) {
-            if (entries.size() >= MAX_ENTRIES) {
+            if (++rows > MAX_ENTRIES) {
                 // an oversized text is no evidence of a configured remote: it declares none this scan trusts
                 return List.of();
             }
@@ -574,7 +577,7 @@ public final class GitMetadataDigest {
                 continue;
             }
             if (stripped.startsWith("[")) {
-                section = sectionHeader(stripped, entries).orElse(null);
+                section = sectionHeader(stripped).orElse(null);
             } else {
                 keyLine(stripped, section, entries);
             }
@@ -583,39 +586,20 @@ public final class GitMetadataDigest {
     }
 
     /** @return the section the header leaves open; empty for a line the reader cannot place */
-    private static Optional<String> sectionHeader(String line, List<Entry> entries) {
+    private static Optional<String> sectionHeader(String line) {
         var header = HEADER.matcher(line);
-        if (!header.matches()) {
-            entries.add(rawEntry(line));
-            return Optional.empty();
-        }
-        var section = canonicalSection(header.group(1));
-        entries.add(new Entry(section, section, null, null,
-                sha256(header.group(1).getBytes(StandardCharsets.UTF_8))));
-        var remainder = header.group(2).strip();
-        if (!remainder.isEmpty() && !remainder.startsWith("#") && !remainder.startsWith(";")) {
-            entries.add(rawEntry(remainder));
-        }
-        return Optional.of(section);
+        return header.matches() ? Optional.of(canonicalSection(header.group(1))) : Optional.empty();
     }
 
-    /** Appends the entry a key line sets, or a raw entry when the reader cannot place it */
+    /** Appends the key line's entry when the reader can place it in a section */
     private static void keyLine(String line, @Nullable String section, List<Entry> entries) {
         var separator = line.indexOf('=');
         var key = (separator < 0 ? line : line.substring(0, separator)).strip().toLowerCase(Locale.ROOT);
         if (section == null || key.isEmpty()) {
-            entries.add(rawEntry(line));
             return;
         }
         var value = separator < 0 ? "" : value(line.substring(separator + 1));
-        entries.add(new Entry(section + "." + key, section, key, value,
-                sha256((key + '\0' + value).getBytes(StandardCharsets.UTF_8))));
-    }
-
-    /** @return an entry the advance never takes, for text the reader cannot place in a section */
-    private static Entry rawEntry(String text) {
-        var digest = sha256(text.getBytes(StandardCharsets.UTF_8));
-        return new Entry(ENTRY + "raw:" + digest, "", null, null, digest);
+        entries.add(new Entry(section, key, value));
     }
 
     /**
@@ -642,9 +626,8 @@ public final class GitMetadataDigest {
         return section + "." + subsection;
     }
 
-    /** One entry of a configuration file: its name, its section, its key and value when it sets one, and its digest. */
-    @Builder
-    private record Entry(String name, String section, @Nullable String key, @Nullable String value, String digest) {
+    /** One key line of a configuration file, for the include scan's remote set. */
+    private record Entry(String section, @Nullable String key, @Nullable String value) {
     }
 
 

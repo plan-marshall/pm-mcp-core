@@ -418,7 +418,8 @@ class GitMetadataJobTest {
         fixture.enrol();
         var target = fixture.base.resolve("fifo-worktree");
         Files.createDirectories(target);
-        new ProcessBuilder("mkfifo", target.resolve(".git").toString()).start().waitFor();
+        assertEquals(0, new ProcessBuilder("mkfifo", target.resolve(".git").toString()).start().waitFor(),
+                "the FIFO at the link path is created");
         var request = fixture.request(fixture.root.toString(),
                 new JobRequest.HostToolCall(HostToolName.GIT,
                         List.of("worktree", "add", target.toString(), "HEAD")));
@@ -429,6 +430,22 @@ class GitMetadataJobTest {
                 "the FIFO link does not stall the launch");
 
         assertInstanceOf(JobRunner.StartResult.Started.class, result, "the git job starts past the FIFO link");
+    }
+
+    @Test
+    @DisplayName("the worktree subcommand that derives a gitdir rewrite is carried, and no other is")
+    void worktreeSubcommandIsCarriedForMoveAndRepair() {
+        fixture.enrol();
+        var move = SubprocessJobRunner.worktreeSubcommand(gitJob(List.of("worktree", "move", "a", "b")));
+        var repair = SubprocessJobRunner.worktreeSubcommand(gitJob(List.of("worktree", "repair", "a")));
+        var lock = SubprocessJobRunner.worktreeSubcommand(gitJob(List.of("worktree", "lock", "a")));
+        var push = SubprocessJobRunner.worktreeSubcommand(gitJob(List.of("push", "-u", "origin")));
+
+        assertAll("Only a worktree operation carries its subcommand",
+                () -> assertEquals(Optional.of("move"), move, "a move carries its subcommand"),
+                () -> assertEquals(Optional.of("repair"), repair, "a repair carries its subcommand"),
+                () -> assertEquals(Optional.of("lock"), lock, "a lock's subcommand is carried"),
+                () -> assertTrue(push.isEmpty(), "a push carries no subcommand"));
     }
 
     @Test
