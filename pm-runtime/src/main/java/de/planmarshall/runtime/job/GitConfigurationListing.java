@@ -225,9 +225,8 @@ final class GitConfigurationListing {
             Path directory;
             try {
                 directory = Path.of(entry);
-            }
-            /*TODO: Catch specific not RuntimeException. Suppress: // cui-rewrite:disable InvalidExceptionUsageRecipe*/
-            catch (RuntimeException _) {
+                // cui-rewrite:disable InvalidExceptionUsageRecipe
+            } catch (RuntimeException _) {
                 continue;
             }
             if (!directory.isAbsolute()) {
