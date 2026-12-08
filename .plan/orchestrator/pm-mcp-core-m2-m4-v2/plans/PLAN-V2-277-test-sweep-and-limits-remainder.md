@@ -68,12 +68,19 @@ Five deliverables, one pull request each (CodeRabbit refuses a pull request over
 All lines read at `origin/main` `d2f8eef1` through the landing analysis of 2026-12-08 unless a claim says otherwise; the outline re-reads each before it acts.
 
 - OBSERVED: `LimitProperties.decodedKey` (`:158-172`) calls `Integer.parseInt(raw.substring(index + 2, index + 6), 16)` unguarded. (re-read by the orchestrator twice)
+  - verdict: corroborated | checked_at: 15ff3718ab20c06c44cd11908a8dbef423b874fa | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: LimitProperties.java:~169 Integer.parseInt(raw.substring(index + 2, index + 6), 16) in decodedKey :158-176, no guard
 - OBSERVED: `FindingTest` has `@BeforeEach reseedFixtures` (`:68`) and the providers `sourceFamilies()` (`:133`) and `headRequiringSources()` (`:141`) with no reseed; `WorkerStateCodecTest` has `@BeforeEach` (`:60`) and the provider `variants()` (`:162`) with no reseed. (re-read by the orchestrator)
+  - verdict: corroborated | checked_at: 15ff3718ab20c06c44cd11908a8dbef423b874fa | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: FindingTest.java:68-69 reseed, providers :133 and :141 without; WorkerStateCodecTest.java:60-62 reseed, variants() :162 without
 - OBSERVED: `UnitFixtures.PROJECT_AUTHOR` is a non-final static assigned in `reseed()` (`:64`, `:80`); `DefaultUnitLoaderTest` and `ProjectStepBindingTest` hold no `reseed()` call. (re-read by the orchestrator)
+  - verdict: corroborated | checked_at: 15ff3718ab20c06c44cd11908a8dbef423b874fa | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: UnitFixtures.java:64 non-final static PROJECT_AUTHOR assigned in reseed() :79-80; no reseed in DefaultUnitLoaderTest or ProjectStepBindingTest
 - OBSERVED: `UnitLimits` is in the tree since #321 (`7d1720c8`), not a type of PLAN-V2-268: no new public type, no R07 breach. (re-read by the orchestrator)
+  - verdict: corroborated | checked_at: 15ff3718ab20c06c44cd11908a8dbef423b874fa | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: git log --diff-filter=A UnitLimits.java gives 7d1720c8 (#321)
 - OBSERVED: `UnitFrontmatterReaderTest:1026-1054` and `ProjectUnitLoaderTest:106-119` compare `MAX_*` with the seam output; 95 files say "every datum"; 18 classes carry a controller with no draw; the counting command misses about 34 continuation lines. (the leaf's reading and counts, not re-run)
+  - verdict: contradicted | checked_at: 15ff3718ab20c06c44cd11908a8dbef423b874fa | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: seam-comparison lines hold, but "every datum" appears in 118 test files not 95; controllers without a draw: heuristic gives 30 not 18, unconfirmed; the outline re-counts
 - HYPOTHESIS: a child-first `URLClassLoader` that defines `LimitProperties` itself reaches the constant without a production seam.
+  - verdict: unverifiable | checked_at: 15ff3718ab20c06c44cd11908a8dbef423b874fa | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: class-loading hypothesis
 - Verify-first clause: the outline reads `LimitProperties`, the hubs named and `ShippedRolesTest:75` at the head of `main` before it chooses the shape of Deliverables 2 and 3.
+  - verdict: unverifiable | checked_at: 15ff3718ab20c06c44cd11908a8dbef423b874fa | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: procedural clause
 
 ## Expected Surface
 
@@ -90,6 +97,10 @@ Not surface (R19): `doc/plans/README.adoc`, `doc/adr/README.adoc`. No `pom.xml`,
 - Dependency notes: **PLAN-V2-268** (shipped, ten pull requests, last #802: the sweep whose gaps this plan closes).
 - Overlaps at class level, decided by the gate at emit: PLAN-V2-141 (staged: the test-design rework touches about 6 of the same classes and waits for this plan), PLAN-V2-259 (running: the store parity tests), PLAN-V2-203's shipped generators.
 - Not here: the pm-runtime and provider test classes (PLAN-V2-126 family), the assertion messages (PLAN-V2-101, 102, 103).
+
+## Re-ground record (cleanup 2026-12-08, HEAD `15ff3718`, BINDING over any contradicting older text of this spec)
+
+Written by `pm-mcp-core-m2-m4-v2/cleanup` from the verdicts of a read-only leaf (its statements are not re-read here; the outline re-reads each). One claim was contradicted: the phrase "every datum" appears in 118 test files at the head, not 95, and the count of classes that carry a controller and draw nothing is 30 by the leaf's crude heuristic, not 18 (unconfirmed). Deliverable 4 re-counts both at the head before it acts and uses its own figures.
 
 ## Hand-Off Command
 

@@ -67,10 +67,15 @@ Five deliverables, one commit each, in this order. The rationale for five: one p
 All lines read at `origin/main` `1c84c7715` through the landing analysis of 2026-12-08 unless a claim says otherwise; the outline re-reads each before it acts.
 
 - OBSERVED: the diffs of #791 and #798 hold no `isolation`, `egress`, `paths`, `classes`, `limits`, `faults` or `resumability` stage; `DecoyPlacement` exists with no production caller (ADR 034 says so). (the leaf's reading of both diffs)
+  - verdict: corroborated | checked_at: 15ff3718ab20c06c44cd11908a8dbef423b874fa | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: StandardStages.plans() builds identity, launch, detection, events, usage only; DecoyPlacement.java:39 has no src/main caller; the pm-core *Evaluation classes exist (#680) but no runtime stage job
 - OBSERVED: `ClassesEvaluation.java:97` and `ResumabilityEvaluation.java:63` are the two residue lines of PLAN-V2-261. (the 272 and 274 landings, not re-read at the head)
+  - verdict: corroborated | checked_at: 15ff3718ab20c06c44cd11908a8dbef423b874fa | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: ClassesEvaluation.java:97 guard returns NOT_RUN at :98; ResumabilityEvaluation.java:63 passes an unmeasured resume
 - OBSERVED: the 274 lane stopped D3/D4 because the stage model runs one job per stage. (the lane's message, not re-read)
+  - verdict: corroborated | checked_at: 15ff3718ab20c06c44cd11908a8dbef423b874fa | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: StageRunner.java:139-160 starts one StageJob per stage; StageJob javadoc: the runner never starts a job twice
 - HYPOTHESIS: the runner can run a list of jobs by extending `StageJob` without changing the one-job stages; a real harness ends a headless answer at once.
+  - verdict: unverifiable | checked_at: 15ff3718ab20c06c44cd11908a8dbef423b874fa | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: design hypothesis
 - Verify-first clause: the outline reads `StageRunner`, `StageJob`, `StageHarness` and `01-profile-schema.adoc` (the isolation row) at the head of `main` before it decides the model of Deliverable 1.
+  - verdict: unverifiable | checked_at: 15ff3718ab20c06c44cd11908a8dbef423b874fa | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: procedural; StageRunner, StageJob, StageHarness exist under pm-runtime verify
 
 ## Expected Surface
 
@@ -90,6 +95,10 @@ Not surface (R19): `doc/plans/README.adoc`, `doc/adr/README.adoc`. No `pom.xml`.
 - Dependency notes: **PLAN-V2-275** (staged: the cancel hazards and the decoy recovery the stages rest on), **PLAN-V2-274** (shipped, #798), **PLAN-V2-149** (shipped, #765: the resolver seam of `WorkerEgressProxy` the decoys use).
 - Overlaps at class level, decided by the gate at emit: PLAN-V2-275 (the same package; it runs first), PLAN-V2-273 and PLAN-V2-259 (running).
 - Not here: the production caller of the adapter and the `StreamFacts` and `Relays` seams (the assembly `plan-marshall-mcp`), the kernel confinement, the live runs on a real harness.
+
+## Re-ground record (cleanup 2026-12-08, HEAD `15ff3718`, BINDING over any contradicting older text of this spec)
+
+Written by `pm-mcp-core-m2-m4-v2/cleanup` from the verdicts of a read-only leaf. Every claim held. One nuance the outline must not misread: the pure verdict classes `IsolationEvaluation`, `EgressEvaluation`, `PathsEvaluation`, `ClassesEvaluation`, `LimitsEvaluation`, `FaultsEvaluation` and `ResumabilityEvaluation` exist in `pm-core` (`profile/stage/`, since #680); what is missing is the runtime stage job that feeds them (`StandardStages.plans()` builds identity, launch, detection, events and usage only).
 
 ## Hand-Off Command
 
