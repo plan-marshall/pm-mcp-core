@@ -47,13 +47,13 @@ that cannot damage the home.
   removed.
 * `close()` keeps what it could not remove, so a second `close()` retries a directory a harness filled
   (`DirectoryNotEmptyException`); no list is cleared before its removal succeeded.
-* It is the stage's `finally` obligation, not this class's mechanism: the stage plans that use a placement close it in
-  try-with-resources, so a stage that throws leaves no decoy behind.
-* It validates the canary (non-blank, at most 64 characters, no control character) and each location (relative to the
-  home, at least two components, no `..`), so a profile or a stage plan cannot point it outside the home.
+* It is the stage's `finally` obligation, not this class's mechanism: the stage plans that will use a placement — in
+  PLAN-V2-276 — close it in a `finally`, so a stage that throws leaves no decoy behind.
+* It validates the canary (non-blank, at most 64 characters, no control character), so a profile or a stage plan cannot
+  hand it a value the stage model would refuse.
 * The locations themselves are the harness's: a stage plan names the user-level relative paths its lookup reads, and the
   placement only guarantees the contract above. `DecoyPlacement.Layouts` holds the one layout this plan knows
-  (`.claude/skills/{canary}/SKILL.md`); a later harness's layout is added there with its stage plan.
+  (`.claude/skills/pm-probe-decoy-{canary}/SKILL.md`); a later harness's layout is added there with its stage plan.
 
 The operator's word of 2026-12-07 chose this shape over the specification's literal "write the decoys into the real
 home": any deviation from "new files only, never overwrite, remove in a `finally`" is the operator's decision, not this

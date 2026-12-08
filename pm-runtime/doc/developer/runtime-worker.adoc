@@ -576,11 +576,11 @@ worker adapter `StageWorkerJobs` starts a composed worker through the supervisor
 ends it with the supervisor's `SIGTERM`, and fills the facts from the settled record, the assembly's stream reader and
 its relay observer (link:../adr/runtime-worker/033-the-worker-adapter-is-an-injected-port-without-a-caller-here.adoc[ADR
 runtime-worker/033]). The record of an end the runtime asked for keeps the fate `CANCELLED` (the engine cancel, outcome
-row 2), and the adapter maps it to `StageJobOutcome.ENDED_AT_HELD_WAIT` when it sent the held-wait `SIGTERM`; an
-explicit cancel that arrives before the settled record is read answers `CANCELLED`. Otherwise the `launch` row reads
-the worker's report. The fate is never rewritten to a second outcome: a worker that exits within the settle grace after
-the `SIGTERM` is credited in the fact `sigtermExitedInHeldWait`, not as `SUCCEEDED`; a budget-timeout termination that
-also ran through the `SIGTERM` keeps the fate `TIMED_OUT` and is not a held-wait end, whatever signal ended it. It has no production caller in this
+row 2), and the adapter maps `CANCELLED` to `StageJobOutcome.ENDED_AT_HELD_WAIT` when it sent the held-wait `SIGTERM`.
+The fate is never rewritten to a second outcome: a worker that exits within the settle grace after the `SIGTERM` is
+credited in the fact `sigtermExitedInHeldWait`, not as `SUCCEEDED`; a budget-timeout termination that also ran through the
+`SIGTERM` keeps the fate `TIMED_OUT` and is not a held-wait end, whatever signal ended it. An explicit cancel that arrives
+before the settled record is read answers `CANCELLED`; otherwise the `launch` row reads the worker's report. It has no production caller in this
 repository: the assembly composes the launch and wires it, so a worker task on the probe adapter starts nothing and its
 stages fail on the missing measure. The decoy placement of the `isolation` and `classes` stages is
 `DecoyPlacement` (link:../adr/runtime-worker/034-the-decoy-placement-writes-only-new-canary-files.adoc[ADR
