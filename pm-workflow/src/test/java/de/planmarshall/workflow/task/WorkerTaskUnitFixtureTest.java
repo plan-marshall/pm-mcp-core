@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Objects;
 
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -46,6 +47,11 @@ import de.planmarshall.workflow.dsl.WorkflowParser;
 // the fixture test calls one failing parse per case, by design
 @DisplayName("Worker-task fixture unit")
 class WorkerTaskUnitFixtureTest {
+
+    @BeforeEach
+    void reseedFixtures() {
+        TaskFixtures.reseed();
+    }
 
     private static final String RESOURCE = "task/worker-task-fixture.pmwf";
 

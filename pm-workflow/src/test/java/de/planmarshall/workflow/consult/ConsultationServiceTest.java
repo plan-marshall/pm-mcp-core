@@ -74,6 +74,7 @@ class ConsultationServiceTest {
 
     @BeforeEach
     void setUp() {
+        ConsultationFixtures.reseed();
         var locks = new ConsultTestLocks();
         queue = QueueStore.ofProject(base, "project-a", locks);
         service = new ConsultationService(queue);
