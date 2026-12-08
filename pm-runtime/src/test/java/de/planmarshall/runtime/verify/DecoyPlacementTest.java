@@ -146,7 +146,7 @@ class DecoyPlacementTest {
 
     @Test
     @DisplayName("the cleanup removes a directory behind an in-home link in creation order")
-    void removesDirectoriesBehindAnInHomeLink(@TempDir Path home) throws IOException {
+    void removesDirectoriesBehindAnInHomeLink(@TempDir Path home) throws Exception {
         var canary = words().next();
         var marker = DecoyPlacement.CANARY_PREFIX + canary;
         var deep = home.resolve(Path.of("a", "b", "c", "d", "e", "f"));
@@ -161,7 +161,7 @@ class DecoyPlacementTest {
 
         assertAll(
                 () -> assertFalse(Files.exists(deep.resolve("new")),
-                        "The first tree is removed although its depth is the shallower one"),
+                        "The first tree is removed despite its shallower depth"),
                 () -> assertTrue(Files.isSymbolicLink(home.resolve("alias")),
                         "The operator's link is not touched"));
     }
