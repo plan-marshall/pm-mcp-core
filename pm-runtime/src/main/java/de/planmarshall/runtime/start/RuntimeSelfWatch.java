@@ -116,9 +116,9 @@ public final class RuntimeSelfWatch {
         return multiple;
     }
 
-    private final Ticker ticker;
+    private final Ticker awakeClock;
     private final Consumer<Heartbeat.Late> dumper;
-    private final Duration tick;
+    private final Duration watchTick;
     private final Map<HeartbeatName, Heartbeat> heartbeats = new ConcurrentHashMap<>();
     private final AtomicBoolean running = new AtomicBoolean();
     private final AtomicReference<@Nullable Thread> watchdog = new AtomicReference<>();
@@ -154,9 +154,9 @@ public final class RuntimeSelfWatch {
      *               without waiting for the production tick
      */
     RuntimeSelfWatch(Ticker ticker, @Nullable Consumer<Heartbeat.Late> dumper, Duration tick) {
-        this.ticker = Objects.requireNonNull(ticker, "ticker");
+        this.awakeClock = Objects.requireNonNull(ticker, "ticker");
         this.dumper = dumper == null ? this::dump : dumper;
-        this.tick = Objects.requireNonNull(tick, "tick");
+        this.watchTick = Objects.requireNonNull(tick, "tick");
     }
 
     /**
@@ -168,7 +168,7 @@ public final class RuntimeSelfWatch {
      */
     public Heartbeat heartbeat(HeartbeatName name) {
         Objects.requireNonNull(name, "name");
-        return heartbeats.computeIfAbsent(name, other -> new Heartbeat(other, ticker, THRESHOLD));
+        return heartbeats.computeIfAbsent(name, other -> new Heartbeat(other, awakeClock, THRESHOLD));
     }
 
     /**
@@ -266,7 +266,7 @@ public final class RuntimeSelfWatch {
      * @return the awake clock the age of every heartbeat is read through
      */
     Ticker ticker() {
-        return ticker;
+        return awakeClock;
     }
 
     /**
@@ -300,7 +300,7 @@ public final class RuntimeSelfWatch {
     private void watch() {
         while (running.get()) {
             try {
-                Thread.sleep(tick.toMillis());
+                Thread.sleep(watchTick.toMillis());
             } catch (InterruptedException _) {
                 Thread.currentThread().interrupt();
                 break;
