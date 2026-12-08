@@ -38,23 +38,25 @@ import de.planmarshall.core.profile.ProfileRefusal;
  * The check <em>parses the rendered vector back</em> against the template it was rendered from and against the closed
  * grammar of each typed slot. It does not render again: re-running the composer's own replacement would repeat the code
  * under test and prove nothing, so the vector is matched element against template element, the literal parts of a
- * template element are required exactly, and the text a slot carries is read back, wherever its element allows it, by
- * one of three bounds, none of them a search: the only slot of its element is bounded by the literal before it and the
- * literal after it, from both ends of the element; a slot whose value the check already holds ({@code {{model}}},
- * {@code {{cwd}}}) is matched with that value at the cursor; the last slot of an element carries the rest of it. The
- * decision is recorded in ADR {@code runtime-launch/010}, the bounds in ADR {@code runtime-launch/014}.
+ * template element are required exactly, and the text a slot carries is read back, wherever its element allows it, by a
+ * bound, not a search: the only slot of its element is bounded by the literal before it and the literal after it, from
+ * both ends of the element; a slot whose value the check already holds ({@code {{model}}}, {@code {{cwd}}}) is matched
+ * with that value at the cursor; the last slot of an element carries the rest of it up to the literals that follow it;
+ * and an unknown slot before a value the check holds is anchored from the right end. The decision is recorded in ADR
+ * {@code runtime-launch/010}, the bounds in ADR {@code runtime-launch/014}.
  * <p>
- * The residual, the one place the check searches: in an element of two or more slots, a slot of unknown value followed
- * by a literal ends at the earliest occurrence of that literal when the next slot is also of unknown value. It can then
+ * The residual, the one place the check searches: in an element of two or more slots, an unknown slot followed by a
+ * literal whose next slot is also of unknown value ends at the earliest occurrence of that literal. It can then
  * wrongly accept a split of a launch that is not conforming, and it can falsely refuse a conforming launch when the
  * literal occurs inside the first value; the profile validation refuses that shape (two slots of unknown value
- * separated by a literal), so a validated profile never reaches it. When the next slot is a value the check holds,
- * {@code {{model}}} or {@code {{cwd}}}, the unknown slot is anchored from the right end instead: the literal and that
- * value are found from the right end of the element, the unknown slot is what lies between the cursor and that
- * occurrence, and what follows the value is read by the ordinary rules — so an element of three slots is anchored as
- * well. The composer gives a path-typed slot the job-private directory with a fixed file name, so a composed launch
- * parses back to its own values unless the shape reaches the check unvalidated. The profile validator refuses two slots
- * that touch, so every slot of a validated profile has a literal or an end of the element to bound it.
+ * separated by a literal), so a validated profile never reaches it. An unknown slot before a value the check holds is
+ * anchored from the right end instead: the occurrences of the literal and that value are tried from the right and the
+ * first whose remaining segments match is kept, so a value that contains the pair does not by itself refuse a conforming
+ * launch, and an element of three slots is anchored as well. A later value that itself contains the literal and the known
+ * text can still make the split ambiguous: the anchor decides by position, the documented limit. The composer gives a
+ * path-typed slot the job-private directory with a fixed file name, so a composed launch parses back to its own values
+ * unless the shape reaches the check unvalidated. The profile validator refuses two slots that touch, so every slot of a
+ * validated profile has a literal or an end of the element to bound it.
  * <p>
  * The rules; the correspondence pass decides (b) and (e) together, so the answer reports (a), then (b) and (e), then
  * (c), then (d):
@@ -282,27 +284,98 @@ class WorkerVectorCheck {
      * @return the slot values the element carries, or empty when the element does not correspond to the template
      */
     private static Optional<List<SlotValue>> match(List<Segment> segments, String rendered, Input input) {
-        var parsed = new ArrayList<SlotValue>();
-        var onlySlot = segments.stream().filter(Segment::isSlot).count() == 1;
-        var cursor = 0;
-        for (var index = 0; index < segments.size(); index++) {
-            var segment = segments.get(index);
-            var name = segment.slot();
-            if (name != null) {
-                var span = onlySlot ? bounded(segments, index, rendered, cursor)
-                        : carried(segments, index, name, rendered, cursor, input);
-                if (span.isEmpty()) {
-                    return Optional.empty();
-                }
-                parsed.add(new SlotValue(name, rendered.substring(span.get().start(), span.get().end()), span.get()));
-                cursor = span.get().end();
-            } else if (!rendered.startsWith(segment.text(), cursor)) {
+        return matchFrom(segments, 0, rendered, 0, input, new ArrayList<>());
+    }
+
+    /**
+     * Matches the segments from {@code index} on, at {@code cursor}, accumulating the slot values. A slot with more
+     * than one possible span tries them in the order {@link #spans} answers and keeps the first whose remaining segments
+     * match.
+     *
+     * @param segments the template element
+     * @param index    the segment to match
+     * @param rendered the vector element
+     * @param cursor   the position the previous fragment ended at
+     * @param input    the check's input, which holds the known values
+     * @param parsed   the slot values the segments before {@code index} carried
+     * @return the slot values the element carries, or empty when the rest does not correspond
+     */
+    private static Optional<List<SlotValue>> matchFrom(List<Segment> segments, int index, String rendered, int cursor,
+            Input input, List<SlotValue> parsed) {
+        if (index == segments.size()) {
+            return cursor == rendered.length() ? Optional.of(List.copyOf(parsed)) : Optional.empty();
+        }
+        var segment = segments.get(index);
+        if (!segment.isSlot()) {
+            if (!rendered.startsWith(segment.text(), cursor)) {
                 return Optional.empty();
-            } else {
-                cursor += segment.text().length();
+            }
+            return matchFrom(segments, index + 1, rendered, cursor + segment.text().length(), input, parsed);
+        }
+        for (var span : spans(segments, index, rendered, cursor, input)) {
+            parsed.add(new SlotValue(segment.slot(), rendered.substring(span.start(), span.end()), span));
+            var matched = matchFrom(segments, index + 1, rendered, span.end(), input, parsed);
+            parsed.removeLast();
+            if (matched.isPresent()) {
+                return matched;
             }
         }
-        return cursor == rendered.length() ? Optional.of(parsed) : Optional.empty();
+        return Optional.empty();
+    }
+
+    /**
+     * The spans a slot can occupy at the cursor, in the order they are tried: the only slot of its element between the
+     * literals at both ends, a known value at the cursor, the last slot of an element up to the literals after it, an
+     * unknown slot before a known value at each occurrence of the pair from the right, and the residual's earliest
+     * occurrence of the literal after an unknown slot while the next slot is unknown too. Two slots that touch have no
+     * bound and yield no span.
+     *
+     * @param segments the template element of the slot
+     * @param index    the position of the slot marker in it
+     * @param rendered the vector element
+     * @param cursor   the position the previous fragment ended at
+     * @param input    the check's input, which holds the known values
+     * @return the spans to try, possibly empty
+     */
+    private static List<Span> spans(List<Segment> segments, int index, String rendered, int cursor, Input input) {
+        var slot = segments.get(index).slot();
+        if (segments.stream().filter(Segment::isSlot).count() == 1) {
+            return bounded(segments, index, rendered, cursor).map(List::of).orElse(List.of());
+        }
+        if (index + 1 < segments.size() && segments.get(index + 1).isSlot()) {
+            return List.of();
+        }
+        var known = knownValue(Objects.requireNonNull(slot), input);
+        if (known.isPresent()) {
+            var end = cursor + known.get().length();
+            return rendered.startsWith(known.get(), cursor) ? List.of(new Span(cursor, end)) : List.of();
+        }
+        if (index == lastSlot(segments)) {
+            return lastSlotSpan(segments, index, rendered, cursor).map(List::of).orElse(List.of());
+        }
+        var nextKnown = nextKnown(segments, index, input);
+        if (nextKnown.isPresent()) {
+            return anchoredSpans(segments, index, rendered, cursor, nextKnown.get());
+        }
+        var boundary = rendered.indexOf(segments.get(index + 1).text(), cursor);
+        return boundary < 0 ? List.of() : List.of(new Span(cursor, boundary));
+    }
+
+    /** @return the position of the last slot marker in the element */
+    private static int lastSlot(List<Segment> segments) {
+        for (var index = segments.size() - 1; index >= 0; index--) {
+            if (segments.get(index).isSlot()) {
+                return index;
+            }
+        }
+        return -1;
+    }
+
+    /** @return the known value of the slot two segments on, when the slot at {@code index} is followed by a literal */
+    private static Optional<String> nextKnown(List<Segment> segments, int index, Input input) {
+        return index + 2 < segments.size() && segments.get(index + 2).isSlot()
+                ? knownValue(Objects.requireNonNull(segments.get(index + 2).slot()), input)
+                : Optional.empty();
     }
 
     /**
@@ -321,69 +394,40 @@ class WorkerVectorCheck {
         return end >= cursor && rendered.endsWith(suffix) ? Optional.of(new Span(cursor, end)) : Optional.empty();
     }
 
-    /**
-     * A slot of an element of two or more slots: a slot directly followed by another has no bound and is refused; a known
-     * value is matched at the cursor; the last slot carries the rest; an unknown slot followed by a literal and a known
-     * value is anchored from the right end (the literal and the known value are found from the right, and what follows
-     * them is read by the ordinary rules); any other unknown slot ends at the earliest occurrence of the literal after
-     * it — the residual, the one search of the check: a value containing that literal is cut short, and it is refused
-     * only when a slot grammar or the template then fails, so a different split can pass. The profile validation refuses
-     * the shape the residual reads (two slots of unknown value separated by a literal).
-     *
-     * @param segments the template element of the slot
-     * @param index    the position of the slot marker in it
-     * @param name     the name of the slot
-     * @param rendered the vector element
-     * @param cursor   the position the previous fragment ended at
-     * @param input    the check's input, which holds the known values
-     * @return the span of the value, or empty when the element does not carry it
-     */
-    private static Optional<Span> carried(List<Segment> segments, int index, String name, String rendered, int cursor,
-            Input input) {
-        var last = index == segments.size() - 1;
-        if (!last && segments.get(index + 1).isSlot()) {
-            return Optional.empty();
+    /** @return the span of the last slot of an element, up to the literals that follow it */
+    private static Optional<Span> lastSlotSpan(List<Segment> segments, int index, String rendered, int cursor) {
+        var suffix = new StringBuilder();
+        for (var position = index + 1; position < segments.size(); position++) {
+            suffix.append(segments.get(position).text());
         }
-        var known = knownValue(name, input);
-        if (known.isPresent()) {
-            var end = cursor + known.get().length();
-            return rendered.startsWith(known.get(), cursor) ? Optional.of(new Span(cursor, end)) : Optional.empty();
-        }
-        var anchored = anchored(segments, index, rendered, cursor, input);
-        if (anchored.isPresent()) {
-            return anchored;
-        }
-        if (last) {
-            return Optional.of(new Span(cursor, rendered.length()));
-        }
-        var boundary = rendered.indexOf(segments.get(index + 1).text(), cursor);
-        return boundary < 0 ? Optional.empty() : Optional.of(new Span(cursor, boundary));
+        var end = rendered.length() - suffix.length();
+        return end >= cursor && rendered.endsWith(suffix.toString()) ? Optional.of(new Span(cursor, end))
+                : Optional.empty();
     }
 
     /**
-     * The span of an unknown slot that a literal follows and that a slot whose value the check holds follows. The
-     * literal and that value are found from the RIGHT end of the element, so the unknown slot is what lies between the
-     * cursor and the last occurrence of that pair; the known value's text fixes the boundary, so a value that contains
-     * the literal no longer refuses a conforming launch. What follows the known value is read by the ordinary loop, so
-     * an element of three slots is anchored too.
+     * The spans of an unknown slot that a literal follows and that a slot whose value the check holds follows. The pair
+     * is looked for from the RIGHT end of the element, so the unknown slot is what lies between the cursor and that
+     * occurrence; the caller tries the occurrences from the right and keeps the first whose remaining segments match, so
+     * a value that contains the pair does not by itself refuse a conforming launch. What follows the pair is read by the
+     * ordinary rules, so an element of three slots is anchored too.
      *
-     * @param segments the template element of the slot
-     * @param index    the position of the unknown slot
-     * @param rendered the vector element
-     * @param cursor   the position the previous fragment ended at
-     * @param input    the check's input, which holds the known values
-     * @return the span of the unknown slot, or empty when the next slot is no known value or that pair does not occur
+     * @param segments   the template element of the slot
+     * @param index      the position of the unknown slot
+     * @param rendered   the vector element
+     * @param cursor     the position the previous fragment ended at
+     * @param knownValue the value of the next slot, which the check holds
+     * @return the spans to try, rightmost first
      */
-    private static Optional<Span> anchored(List<Segment> segments, int index, String rendered, int cursor, Input input) {
-        if (index + 2 >= segments.size() || !segments.get(index + 2).isSlot()) {
-            return Optional.empty();
+    private static List<Span> anchoredSpans(List<Segment> segments, int index, String rendered, int cursor,
+            String knownValue) {
+        var needle = segments.get(index + 1).text() + knownValue;
+        var spans = new ArrayList<Span>();
+        for (var occurrence = rendered.lastIndexOf(needle); occurrence >= cursor;
+                occurrence = rendered.lastIndexOf(needle, occurrence - 1)) {
+            spans.add(new Span(cursor, occurrence));
         }
-        var known = knownValue(Objects.requireNonNull(segments.get(index + 2).slot()), input);
-        if (known.isEmpty()) {
-            return Optional.empty();
-        }
-        var occurrence = rendered.lastIndexOf(segments.get(index + 1).text() + known.get());
-        return occurrence < cursor ? Optional.empty() : Optional.of(new Span(cursor, occurrence));
+        return spans;
     }
 
     /** @return the value the check already holds for a slot, {@code {{model}}} and {@code {{cwd}}}, or empty */
