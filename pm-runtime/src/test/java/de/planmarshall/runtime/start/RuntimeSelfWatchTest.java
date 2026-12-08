@@ -442,7 +442,7 @@ class RuntimeSelfWatchTest {
 
     @Test
     @DisplayName("the watchdog thread's loop checks the heartbeats after each of its waits")
-    void checksFromTheWatchLoopAfterTheWait() throws InterruptedException {
+    void checksFromTheWatchLoopAfterTheWait() throws Exception {
         var dumped = new CountDownLatch(1);
         var watched = new RuntimeSelfWatch(ticker(), _ -> dumped.countDown(), Duration.ofMillis(1));
         try {
