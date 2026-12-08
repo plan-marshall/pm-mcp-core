@@ -50,8 +50,11 @@ import lombok.experimental.UtilityClass;
  * type is read through the same parent handle before the open and again through that handle after it, so a directory, an
  * absent entry, a FIFO or a device that stands at the name is refused before it is read. Java offers no non-blocking open
  * for a file channel, so the second read narrows the window between the check and the open instead of removing it: a FIFO
- * swapped in during that window is not prevented from blocking the open. The recorded path is spelled with {@code /} on
- * every platform.
+ * swapped in during that window is not prevented from blocking the open. The second read looks at the name through the
+ * parent handle, not at the opened channel, so a regular file swapped for another regular file after that read is not
+ * seen by it; a script deleted between the path check and the open is refused as no regular file
+ * ({@link NoSuchFileException}), the refusal an absent entry gets. The recorded path is spelled with {@code /} on every
+ * platform.
  *
  * @since 0.1
  */
@@ -127,7 +130,7 @@ public final class CheckoutScripts {
      * handle the directory keeps, so a FIFO or a device that stands where the script was checked is refused before it is
      * opened instead of read. An absent entry is refused the same way, with the same refusal a directory gets.
      */
-    private static void requireRegularFile(SecureDirectoryStream<Path> directory, Path name, Path relative)
+    static void requireRegularFile(SecureDirectoryStream<Path> directory, Path name, Path relative)
             throws IOException {
         var view = directory.getFileAttributeView(name, BasicFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
         if (view == null) {
@@ -169,25 +172,31 @@ public final class CheckoutScripts {
                 opened.add(current);
             }
             var last = components.getLast();
-            // the type is read through the secure directory before the open and again after it: a FIFO or a device
-            // swapped in for the script hangs the open or reads without bound, and an opened channel cannot be asked
-            // for its type, so the directory handle sees the entry the open will use; the window between the check and
-            // the open is narrowed, not removed
-            requireRegularFile(current, last, relative);
-            try (var channel = current.newByteChannel(last,
-                         Set.of(StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS));
-                 var digest = new DigestInputStream(Channels.newInputStream(channel),
-                         MessageDigest.getInstance("SHA-256"))) {
-                requireRegularFile(current, last, relative);
-                digest.transferTo(OutputStream.nullOutputStream());
-                return HexFormat.of().formatHex(digest.getMessageDigest().digest());
-            } catch (NoSuchAlgorithmException e) {
-                throw new IllegalStateException("The JVM carries SHA-256", e);
-            }
+            return digest(current, last, relative);
         } finally {
             for (var index = opened.size() - 1; index >= 0; index--) {
                 opened.get(index).close();
             }
+        }
+    }
+
+    /**
+     * Digests the script through the directory handle it was checked on: the type is read before the open and again
+     * after it, and the bytes come from the opened channel. The second read is of the name through the parent handle,
+     * not of the opened channel, so it narrows the window between the check and the open rather than removing it; a
+     * FIFO swapped in during that window is not prevented from blocking the open.
+     */
+    static String digest(SecureDirectoryStream<Path> directory, Path name, Path relative) throws IOException {
+        requireRegularFile(directory, name, relative);
+        try (var channel = directory.newByteChannel(name,
+                     Set.of(StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS));
+             var digest = new DigestInputStream(Channels.newInputStream(channel),
+                     MessageDigest.getInstance("SHA-256"))) {
+            requireRegularFile(directory, name, relative);
+            digest.transferTo(OutputStream.nullOutputStream());
+            return HexFormat.of().formatHex(digest.getMessageDigest().digest());
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("The JVM carries SHA-256", e);
         }
     }
 }

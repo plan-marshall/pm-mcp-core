@@ -20,9 +20,13 @@ targets and the plan-phase states as its candidates.
 `requireDominatorsOf` does not test the paths of the unit against the clause directly: it first derives the
 dominators of the *reference* unit, taking only the candidates that lie on every path of the reference from its
 starting states (`reference.startingStates()`, `:926`) into its targets, and then requires each of them to lie on
-every path of the unit. That derivation is inert for this invariant. The specification's own plan unit declares
-the land lane as `phases.init`'s fourth exit — `land -> phases.execute.land` (`plan.pmwf:29`,
-`doc/specification/phase-workflows/…`, the lane split at `init.ready`) — so an execute target is reachable from the
+every path of the unit. That derivation is inert for this invariant. The specification declares the land lane: the plan unit calls `init` and
+then `execute` at its entry `land`, whose call state `execute.land` calls the sub-workflow `land`
+(`doc/specification/state-catalogue/18-plan-unit-axes-short-landings.adoc`,
+`doc/specification/state-catalogue/03-plan-phases-4-5-land.adoc`, and
+`doc/specification/phase-workflows/02-planning-lanes-phases-3-4.adoc#land-lane`). The fixture
+`pm-workflow/src/test/resources/unit-fixtures/defaults/plan.pmwf:29` mirrors that: its `phases.init` fourth exit is
+`land -> phases.execute.land`, the lane split at `init.ready`. An execute target is therefore reachable from the
 reference's start state with no plan-phase state on the path. No plan-phase state is therefore a dominator of the
 execute targets in the reference, the candidate list is empty, and the clause checks nothing on any project copy.
 The only refusing row is the remediation one (`CompiledInvariantsTest`, the `INV_PLAN_1` case).
@@ -42,10 +46,12 @@ selection this record answers; the guard is not built.
 The reason is the one the reading gives, and it is a property of the specification and not of the compiled helper:
 the land lane is the specification's own route from `init` into `execute.land`, deliberately skipping the refine,
 outline and plan phases, and `INV-PLAN-1`'s clause as written ("every path into Phase 5") is not true of it. A
-dominance over a "plan-reachable sub-graph" would have to define that sub-graph by the lane a version runs — a fact
-the compiled invariant does not read and Rule 1 does not bind into a state — so the guard would encode a lane split
-into a per-unit invariant. That is a different rule from the one `INV-PLAN-1` states, and no lane of this plan has
-the specification authority to add it.
+dominance over a "plan-reachable sub-graph" would have to define that sub-graph by the lane a version runs. The
+verifier does read lanes statically — `LaneEntryIds` names the deep and light entries (`refine.analyze`,
+`outline.light`) and `InitInvariants` checks the light gate — but it carries no land-lane entry and no
+plan-reachability helper, so the guard would add a fourth lane id and a lane-specific sub-graph to a unit-wide
+invariant. That is a different rule from the one `INV-PLAN-1` states, and no lane of this plan has the specification
+authority to add it.
 
 `INV-PLAN-1` keeps the parts it can check, and `PlanInvariants` keeps them: `plan.qgate` is present
 (`requirePresent`), a `blocking` verdict calls `remediation.qgate-findings`
@@ -56,8 +62,9 @@ they are enforced.
 
 == Alternatives Considered
 
-1. *Build the dominance over a plan-reachable sub-graph.* Not taken: the sub-graph is the lane's, and the compiled
-   invariant reads no lane; building it would state a lane-specific rule under a unit-wide invariant id.
+1. *Build the dominance over a plan-reachable sub-graph.* Not taken: the sub-graph is the land lane's, and the
+   verifier's lane ids (`LaneEntryIds`) name the deep and light entries but no land lane, so building it would state a
+   lane-specific rule under a unit-wide invariant id.
 2. *Leave the clause inert and say nothing.* Not taken: an inert clause reads as a guard and is none, which is the
    defect this record removes.
 

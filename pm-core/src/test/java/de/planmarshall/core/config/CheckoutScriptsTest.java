@@ -10,19 +10,37 @@
 package de.planmarshall.core.config;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.easymock.EasyMock.anyObject;
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.expectLastCall;
+import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.channels.SeekableByteChannel;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.SecureDirectoryStream;
+import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.BasicFileAttributeView;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -149,6 +167,101 @@ class CheckoutScriptsTest {
                         List.of(first)), "The remembered list passes the scripts it covers"),
                 () -> assertFalse(snapshot.isRemembered(ConsentKind.RUN_CHECKOUT_SCRIPTS, "my-project",
                         List.of(first, added)), "An added script asks again"));
+    }
+
+    @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    @DisplayName("Should refuse a FIFO before it is opened")
+    void refusesAFifo() throws Exception {
+        Files.createDirectories(checkout.resolve("scripts"));
+        var fifo = checkout.resolve("scripts/fifo.sh");
+        assumeTrue(createFifo(fifo), "the platform must offer mkfifo for the fixture");
+
+        var refusal = assertTimeoutPreemptively(Duration.ofSeconds(5),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> CheckoutScripts.digest(checkout, List.of("scripts/fifo.sh")),
+                        "A FIFO is refused as a consent script"),
+                "The FIFO must be refused without opening it");
+
+        assertTrue(refusal.getMessage().contains("scripts/fifo.sh"), "The refusal names the FIFO");
+    }
+
+    @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    @DisplayName("Should refuse a device before it is opened")
+    void refusesADevice() {
+        var device = Path.of("/dev/null");
+        assumeTrue(Files.exists(device, LinkOption.NOFOLLOW_LINKS), "the platform must carry /dev/null");
+
+        var refusal = assertThrows(IllegalArgumentException.class,
+                () -> CheckoutScripts.digest(device.getParent(), List.of(device.getFileName().toString())),
+                "A device is refused as a consent script");
+
+        assertTrue(refusal.getMessage().contains("is a regular file"), "The refusal says no regular file");
+    }
+
+    @Test
+    @DisplayName("Should refuse a name the handle offers no attribute view for")
+    void refusesANameWithoutAnAttributeView() throws Exception {
+        var name = Path.of("run.sh");
+        var directory = directoryHandle();
+        expect(directory.getFileAttributeView(name, BasicFileAttributeView.class, LinkOption.NOFOLLOW_LINKS))
+                .andReturn(null);
+        replay(directory);
+
+        var refusal = assertThrows(IllegalArgumentException.class,
+                () -> CheckoutScripts.requireRegularFile(directory, name, name),
+                "A name without an attribute view is refused");
+
+        assertAll(
+                () -> assertTrue(refusal.getMessage().contains("is a regular file"),
+                        "The refusal says no regular file"),
+                () -> verify(directory));
+    }
+
+    @Test
+    @DisplayName("Should refuse a name whose type changed after the open")
+    void refusesATypeChangeAfterTheOpen() throws Exception {
+        var name = Path.of("run.sh");
+        BasicFileAttributes attributes = createMock(BasicFileAttributes.class);
+        BasicFileAttributeView view = createMock(BasicFileAttributeView.class);
+        SeekableByteChannel channel = createMock(SeekableByteChannel.class);
+        var directory = directoryHandle();
+        expect(attributes.isRegularFile()).andReturn(true).anyTimes();
+        expect(view.readAttributes()).andReturn(attributes).anyTimes();
+        expect(directory.getFileAttributeView(name, BasicFileAttributeView.class, LinkOption.NOFOLLOW_LINKS))
+                .andReturn(view).andReturn(null);
+        expect(directory.newByteChannel(name, Set.of(StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)))
+                .andReturn(channel);
+        expect(channel.read(anyObject(ByteBuffer.class))).andReturn(-1).anyTimes();
+        channel.close();
+        expectLastCall().anyTimes();
+        replay(attributes, view, channel, directory);
+
+        var refusal = assertThrows(IllegalArgumentException.class,
+                () -> CheckoutScripts.digest(directory, name, name),
+                "A name whose type changed after the open is refused");
+
+        assertAll(
+                () -> assertTrue(refusal.getMessage().contains("is a regular file"),
+                        "The refusal says no regular file"),
+                () -> verify(attributes, view, channel, directory));
+    }
+
+    /** Makes a FIFO with the platform's {@code mkfifo}; plain Java has no API that creates one. */
+    private static boolean createFifo(Path fifo) throws InterruptedException {
+        try {
+            var process = new ProcessBuilder("mkfifo", fifo.toString()).redirectErrorStream(true).start();
+            return process.waitFor() == 0 && Files.exists(fifo, LinkOption.NOFOLLOW_LINKS);
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    // EasyMock needs the raw interface; the handle is used as a SecureDirectoryStream<Path> and never escapes.
+    @SuppressWarnings("unchecked")
+    private static SecureDirectoryStream<Path> directoryHandle() {
+        return createMock(SecureDirectoryStream.class);
     }
 
     private void assertRefused(List<String> paths, String message) {

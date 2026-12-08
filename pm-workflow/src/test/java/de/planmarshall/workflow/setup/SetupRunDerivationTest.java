@@ -108,4 +108,20 @@ class SetupRunDerivationTest {
                 () -> SetupRunDerivation.derive(SetupRun.FIRST_RUN, true, SetupRun.INTEGRATIONS),
                 "The integrations entry is never a recorded setup_run");
     }
+
+    static Stream<Arguments> recordedAspectBesideTheEntryOrTheMissingDirectory() {
+        return Stream.of(
+                Arguments.of(SetupRun.INTEGRATIONS, true, SetupRun.FIRST_RUN,
+                        "The integrations entry is not replaced by the recorded aspect"),
+                Arguments.of(SetupRun.RECONCILE, false, SetupRun.FIRST_RUN,
+                        "A missing config directory makes the named entry a first run"));
+    }
+
+    @ParameterizedTest(name = "{3}")
+    @MethodSource("recordedAspectBesideTheEntryOrTheMissingDirectory")
+    @DisplayName("Should not let a recorded aspect run outlive the entry or the missing directory")
+    void recordedAspectYieldsToTheEntryAndTheMissingDirectory(SetupRun entry, boolean configDirectoryPresent,
+            SetupRun expected, String message) {
+        assertEquals(expected, SetupRunDerivation.derive(entry, configDirectoryPresent, SetupRun.ASPECT), message);
+    }
 }
