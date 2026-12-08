@@ -130,8 +130,9 @@ of unknown value that a literal follows ends at the earliest occurrence of that 
 literal is cut short there. The vector is refused only when the cut-short value or the rest of the element then fails
 its slot grammar (rule (c)) or the element no longer matches its template (rule (b)). A path-typed slot
 (`{{prompt_file}}`, `{{result_schema}}`) and the session id accept any value of their grammar, so a different split can
-pass and be accepted with a wrong value: the template `{{tools}}_{{session_id}}` with the rendered element
-`read_bad_abc` reads as `read` and `bad_abc`. The composer gives a path-typed slot the job-private directory with a
+pass and be accepted with a wrong value: the template `{{prompt_file}}-{{result_schema}}` with the rendered element
+`/tmp/job/prompt-/tmp/job/schema-/tmp/job/result` reads as `/tmp/job/prompt` and `/tmp/job/schema-/tmp/job/result`. The
+composer gives a path-typed slot the job-private directory with a
 fixed file name (`prompt.md`, `result-schema.json`), so a composed launch parses back to its own values unless that
 directory or the file name contains the literal. No template of the fixture profiles or of the profiles `pm-api` ships
 has that shape; a profile that adds it must be corrected.
@@ -148,7 +149,10 @@ vector in it. The correspondence pass decides (b) and (e) together, so the answe
 |(a) |element 0 is the enrolled executable path |another executable, or an empty vector
 |(b) |every element corresponds to one template element; the literal parts are reproduced exactly |an altered literal, a dropped or inserted element, an unreproducible gap
 |(c) |every typed slot value matches the closed grammar of its slot |see the grammar table below
-|(d) |no element carries a shell metacharacter outside the value of a JSON slot |`\|`, `;`, `&`, `$`, `` ` ``, `>`, `<` anywhere but in the value of `{{mcp_config}}` or `{{agent}}`, the literals of their element included
+|(d) |no element other than element 0, the enrolled executable, carries a shell metacharacter outside the value of a JSON
+slot; element 0 is not checked (the rule is the argument schema validation's, which applies to caller-supplied
+arguments) |`\|`, `;`, `&`, `$`, `` ` ``, `>`, `<` anywhere but in the value of `{{mcp_config}}` or `{{agent}}`, the
+literals of their element included
 |(e) |no element that is neither a template element nor a slot value |an element a profile edit or a composer defect added
 |===
 
@@ -244,7 +248,8 @@ document round trip, the refused duplicates and a writer without a plan).
   changed after the role was read fails the composition (`prompt_composition_failed`).
 * A launch never runs a vector the composition cannot account for: every element corresponds to a template element, each
   typed slot value matches the grammar of its slot, and no character outside the value of a JSON slot is a shell
-  metacharacter (`argument_rejected`).
+  metacharacter (`argument_rejected`); element 0, the enrolled executable, is not checked, because the rule applies to
+  caller-supplied arguments.
 * The shared prefix contains nothing per launch: the job token, an identifier, a time and a fact of a task follow it.
 * A `zero_tool` worker has no tool, no MCP configuration, no `job_token_sha256`, and runs in the empty `cwd/` of its
   job-private directory.

@@ -3,7 +3,9 @@
 
 == Status
 
-Accepted.
+Accepted. Amended 2026-12-08 (PLAN-V2-282): the launch contract's rule (d) is stated with element 0, the enrolled
+executable, exempt — it was always exempt in the check; and the empty `{{tools}}` member was refused by the check of the
+parent already, so only the duplicate is new (see Context and Consequences).
 
 == Date
 
@@ -21,7 +23,9 @@ declared such an element.
 
 Two further limits sat in the rules. Rule (d) exempted a JSON-slot *element* as a whole, so a metacharacter in a literal
 written around `{{mcp_config}}` or `{{agent}}` passed unchecked. Rule (c) required every member of `{{tools}}` to be a
-tool of the role, but accepted the same tool twice and an empty member.
+tool of the role, but accepted the same tool twice and an empty member. *(Amended 2026-12-08, PLAN-V2-282: the check of
+the parent already refused an empty member — `tool.isEmpty()` in the closed grammar it shipped with #641 — so only the
+duplicate is new to this decision.)*
 
 == Decision
 
@@ -36,9 +40,9 @@ literal after it.** The one case left over is the residual named under Consequen
 - *The last slot of an element carries the rest of it.*
 
 **The profile validator refuses two adjacent slots.** `ProfileValidator` refuses an item of an argument list it checks
-as launch arguments (`argv`, a class's `args`, the resume `argv`, the probe and login argument lists) in which one
-placeholder ends where the next begins, at the item's pointer and with the reason that two slots are adjacent in one
-argument. Every slot of a validated profile therefore has a literal or an end of its element to bound it. The check
+as launch arguments (`headless.argv`; the `args` of a class and of `zero_tool`; `resume.argv`; the version, auth and
+models probe `argv` and the auth `login_command`; `weights_probe.argv`) in which one placeholder ends where the next
+begins, at the item's pointer and with the reason that two slots are adjacent in one argument. Every slot of a validated profile therefore has a literal or an end of its element to bound it. The check
 still refuses such an element itself, so a template that reaches it unvalidated fails closed.
 
 **The presence of a slot stays a copy of the composer's rule.** `keptIndices` decides which template elements the
@@ -79,8 +83,9 @@ decided from the same inputs. The check takes the absent slots as its input and 
 == Consequences
 
 A model name, a working directory, or the value of the only slot of an element that contains the literal after its
-slot no longer refuses a conforming launch. A metacharacter written into a literal around a JSON slot, a duplicate tool
-and an empty tool member now refuse the launch as `argument_rejected`.
+slot no longer refuses a conforming launch. A metacharacter written into a literal around a JSON slot and a duplicate
+tool now refuse the launch as `argument_rejected`; an empty tool member was refused by the check before this decision
+too *(amendment of 2026-12-08, PLAN-V2-282)*.
 
 The residual is a named limit and the one place the check searches: in an element of two or more slots, a slot of
 unknown value that a literal follows ends at the earliest occurrence of that literal after the cursor. A value that

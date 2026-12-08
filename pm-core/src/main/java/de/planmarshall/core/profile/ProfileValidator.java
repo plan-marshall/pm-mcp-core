@@ -1455,8 +1455,8 @@ public class ProfileValidator {
          * An argument list of a launch: every item is a launch argument ({@link #launchItem}), and no item holds two
          * slots that touch — the check of the composed vector reads a slot value back up to the literal after it, so a
          * slot that ends where the next begins has no bound (PM-CLIENT-5, PM-EXEC-5). The adjacency refusal lives here,
-         * not in {@code launchItem}, because only an argument list enters the composed vector; an environment value
-         * never does.
+         * not in {@code launchItem}, because an environment value never enters an argument vector; every argument list
+         * of the profile is checked, whether or not the launch composes it.
          *
          * @param arguments the argument list
          * @param pointer   the JSON Pointer of the list
