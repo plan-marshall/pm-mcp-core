@@ -10,6 +10,7 @@
 package de.planmarshall.core.store;
 
 import java.io.IOException;
+import java.io.InterruptedIOException;
 import java.io.UncheckedIOException;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
@@ -125,12 +126,13 @@ public final class GitMetadataBaselineStore {
             Files.createDirectories(directory, OWNER_ONLY_DIRECTORY);
             try (var channel = FileChannel.open(lockFile(), StandardOpenOption.CREATE, StandardOpenOption.WRITE)) {
                 var lock = awaitLock(channel);
-                if (lock == null) {
+                if (lock.isEmpty()) {
                     throw new UncheckedIOException(
                             "Git-metadata baseline is locked by another process: " + lockFile(),
                             new IOException("the advisory lock was not taken within " + lockWait.toMillis() + "ms"));
                 }
-                try (lock) {
+                var held = lock.get();
+                try (held) {
                     action.run();
                 }
             }
@@ -144,23 +146,25 @@ public final class GitMetadataBaselineStore {
 
     /**
      * @param channel the channel of the lock file
-     * @return the lock, or {@code null} when another process held it for the whole bound
+     * @return the lock; empty when another process held it for the whole bound
+     * @throws InterruptedIOException when the wait was interrupted, so the caller reports a fault of its own rather
+     *                                than reading the interruption as a foreign holder
      */
-    private @Nullable FileLock awaitLock(FileChannel channel) throws IOException {
+    private Optional<FileLock> awaitLock(FileChannel channel) throws IOException {
         var deadline = System.nanoTime() + lockWait.toNanos();
         while (true) {
             var lock = channel.tryLock();
             if (lock != null) {
-                return lock;
+                return Optional.of(lock);
             }
             if (System.nanoTime() >= deadline) {
-                return null;
+                return Optional.empty();
             }
             try {
                 Thread.sleep(LOCK_POLL_MILLIS);
             } catch (InterruptedException _) {
                 Thread.currentThread().interrupt();
-                return null;
+                throw new InterruptedIOException("the wait for " + lockFile() + " was interrupted");
             }
         }
     }
