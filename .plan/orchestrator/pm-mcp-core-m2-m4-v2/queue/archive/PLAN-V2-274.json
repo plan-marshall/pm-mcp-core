@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-V2-274",
+  "slug": "verification-statements-hazards-and-stages",
+  "workstream": "WS-04",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-v2-274-verification-statements-hazards-and-stages",
+  "pr": "#798",
+  "landing": ".plan/orchestrator/pm-mcp-core-m2-m4-v2/landings/PLAN-V2-274.md",
+  "seq": 262
+}
