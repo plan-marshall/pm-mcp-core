@@ -747,7 +747,7 @@ class PendingEntryRecordsSweepTest {
      */
     @Test
     @EnabledOnOs({OS.LINUX, OS.MAC})
-    @DisplayName("the report names a message-less release fault 'IllegalStateException with no message', never null")
+    @DisplayName("the report names a message-less release fault by its type, the contract 'IllegalStateException with no message'")
     void aReleaseFaultWithoutAMessageIsNamedByItsType() throws Exception {
         create(entry(residue, now));
         cutOffRemoval(residue);
@@ -789,7 +789,7 @@ class PendingEntryRecordsSweepTest {
      * no reach text, and the delegate is closed in a {@code finally} like the sibling release-fault test.
      */
     @Test
-    @DisplayName("the report names a message-less first fault 'IllegalStateException with no message', never null")
+    @DisplayName("the report names a message-less first fault by its type, the contract 'IllegalStateException with no message'")
     void aFirstFaultWithoutAMessageIsNamedByItsType() {
         create(entry(residue, now));
         cutOffRemoval(residue);
