@@ -3316,6 +3316,14 @@ link:../pm-core/doc/adr/core-store/076-the-end-of-a-claim-clears-the-claim-and-k
 link:../pm-core/doc/adr/core-store/065-the-vocabulary-of-the-unavailable-states.adoc[ADR core-store/065],
 link:../pm-core/doc/adr/core-store/066-the-lesson-store-reads-in-two-flavours-and-decides-under-the-lock.adoc[ADR core-store/066]
 
+Implementation (the size of a plan's change in `realized_state`, from the `--numstat -M` output a caller hands over: the files, the inserted and deleted lines, the commit measured, and the update that replaces those four members and leaves `state`, `cause`, `base_ref`, `base_commits_behind` and `captured_at` as the capture set them; an unmeasured state carries no size, and the job that runs git is the caller's, outside this repository): link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/ChangeSize.java[ChangeSize]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/ChangeSizeTest.java[ChangeSizeTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/ChangeSizeSchemaParityTest.java[ChangeSizeSchemaParityTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_change_size_writer[Finalize Pipeline Developer Guide § The Change-Size Writer],
+link:../pm-workflow/doc/adr/workflow-finalize/005-the-change-size-writer-updates-the-member-map.adoc[ADR workflow-finalize/005]
+
 Implementation (the derived-facts lock key and its level in the total order, after the local configuration lock and before the build-timings lock; the derived-facts store takes it for the re-read and the write of one entry, after every scope lock a caller may hold): link:../pm-core/src/main/java/de/planmarshall/core/store/LockKey.java[LockKey],
 link:../pm-core/src/main/java/de/planmarshall/core/store/LockLevel.java[LockLevel],
 link:../pm-core/src/main/java/de/planmarshall/core/store/DerivedFactStore.java[DerivedFactStore]
