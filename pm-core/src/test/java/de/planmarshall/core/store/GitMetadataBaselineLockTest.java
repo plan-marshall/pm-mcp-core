@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.store;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -59,11 +60,16 @@ class GitMetadataBaselineLockTest {
             assertEquals("locked", handshake, "the holder process took the lock");
             var store = new GitMetadataBaselineStore(directory, WAIT);
 
+            var started = System.nanoTime();
             var failure = assertThrows(UncheckedIOException.class, () -> store.locked(() -> {
             }), "a foreign holder is a named failure");
+            var elapsed = Duration.ofNanos(System.nanoTime() - started);
 
-            assertTrue(failure.getMessage().contains("baseline.lock"),
-                    "the failure names the lock file it could not take");
+            assertAll("The bound is the configured wait",
+                    () -> assertTrue(failure.getMessage().contains("baseline.lock"),
+                            "the failure names the lock file it could not take"),
+                    () -> assertTrue(elapsed.compareTo(Duration.ofSeconds(5)) < 0,
+                            "the wait honours the configured bound"));
         } finally {
             holder.destroyForcibly();
             holder.waitFor();
