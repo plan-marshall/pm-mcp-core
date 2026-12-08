@@ -179,12 +179,12 @@ public final class GitMetadataDigest {
         for (var linkFile : linkFiles) {
             digestFile(root, linkFile, parts, failures);
             var administration = administration(linkFile);
-            if (administration == null) {
+            if (administration.isEmpty()) {
                 failures.add(name(root, linkFile));
                 continue;
             }
             for (var file : ADMINISTRATION_FILES) {
-                var candidate = administration.resolve(file);
+                var candidate = administration.get().resolve(file);
                 if (Files.exists(candidate, LinkOption.NOFOLLOW_LINKS)) {
                     digestFile(root, candidate, parts, failures);
                     if (CONFIG_WORKTREE.equals(file)) {
@@ -272,12 +272,12 @@ public final class GitMetadataDigest {
             return names;
         }
         var administration = administration(absolute);
-        if (administration == null) {
+        if (administration.isEmpty()) {
             return names;
         }
         names.add(linkName);
         for (var file : ADMINISTRATION_FILES) {
-            var candidate = administration.resolve(file);
+            var candidate = administration.get().resolve(file);
             if (Files.exists(candidate, LinkOption.NOFOLLOW_LINKS)) {
                 names.add(name(root, candidate));
             }
@@ -503,10 +503,8 @@ public final class GitMetadataDigest {
         files.add(directory.resolve(CONFIG));
         files.add(directory.resolve(CONFIG_WORKTREE));
         for (var linkFile : paths.linkFiles()) {
-            var administration = administration(linkFile);
-            if (administration != null) {
-                files.add(administration.resolve(CONFIG_WORKTREE));
-            }
+            administration(linkFile)
+                    .ifPresent(administrationDirectory -> files.add(administrationDirectory.resolve(CONFIG_WORKTREE)));
         }
         return files;
     }
@@ -900,34 +898,34 @@ public final class GitMetadataDigest {
     }
 
     /**
-     * @return the administration directory a link file names, or {@code null} when the file is no regular file, is over
-     *         the pointer bound, lacks the {@code gitdir:} prefix or names nothing; a symbolic link, a FIFO and a device
-     *         are none, so a worker's file is never followed and never blocks the read
+     * @return the administration directory a link file names; empty when the file is no regular file, is over the
+     *         pointer bound, lacks the {@code gitdir:} prefix or names nothing; a symbolic link, a FIFO and a device are
+     *         none, so a worker's file is never followed and never blocks the read
      */
-    private static @Nullable Path administration(Path linkFile) {
+    private static Optional<Path> administration(Path linkFile) {
         try {
             var attributes = Files.readAttributes(linkFile, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
             if (!attributes.isRegularFile()) {
-                return null;
+                return Optional.empty();
             }
             String content;
             try (var input = Files.newInputStream(linkFile)) {
                 var bytes = input.readNBytes((int) GitMetadataPaths.POINTER_FILE_LIMIT + 1);
                 if (bytes.length > GitMetadataPaths.POINTER_FILE_LIMIT) {
-                    return null;
+                    return Optional.empty();
                 }
                 content = new String(bytes, StandardCharsets.UTF_8).strip();
             }
             if (!content.startsWith(GITDIR_PREFIX)) {
-                return null;
+                return Optional.empty();
             }
             var target = content.substring(GITDIR_PREFIX.length()).strip();
             if (target.isEmpty()) {
-                return null;
+                return Optional.empty();
             }
-            return linkFile.getParent().resolve(target).toAbsolutePath().normalize();
+            return Optional.of(linkFile.getParent().resolve(target).toAbsolutePath().normalize());
         } catch (IOException _) {
-            return null;
+            return Optional.empty();
         }
     }
 

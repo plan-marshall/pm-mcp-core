@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -406,6 +407,28 @@ class GitMetadataJobTest {
                 () -> assertTrue(unlock.contains(link), "unlock names its target"),
                 () -> assertTrue(expire.contains(link), "lock names its target past --expire="),
                 () -> assertTrue(reAdd.contains(link), "add names its target past -B"));
+    }
+
+    @Test
+    @EnabledOnOs(OS.LINUX)
+    @DisplayName("a FIFO at a worktree link path does not stall a git job's launch")
+    void fifoAtAWorktreeLinkDoesNotStallLaunch() throws Exception {
+        Files.writeString(fixture.root.resolve(".git/config"), "[core]\n\trepositoryformatversion = 0\n");
+        writeGitTool();
+        fixture.enrol();
+        var target = fixture.base.resolve("fifo-worktree");
+        Files.createDirectories(target);
+        new ProcessBuilder("mkfifo", target.resolve(".git").toString()).start().waitFor();
+        var request = fixture.request(fixture.root.toString(),
+                new JobRequest.HostToolCall(HostToolName.GIT,
+                        List.of("worktree", "add", target.toString(), "HEAD")));
+
+        var result = assertTimeoutPreemptively(Duration.ofSeconds(10),
+                () -> runner.start(new JobRunner.StartRequest<>(JobId.Kind.GIT, WORKSPACE, BUDGET_KEY, 30, FLOOR,
+                        request, null)),
+                "the FIFO link does not stall the launch");
+
+        assertInstanceOf(JobRunner.StartResult.Started.class, result, "the git job starts past the FIFO link");
     }
 
     @Test
