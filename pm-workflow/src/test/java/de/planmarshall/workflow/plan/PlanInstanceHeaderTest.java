@@ -69,6 +69,7 @@ class PlanInstanceHeaderTest {
 
     private static final String HEADER_SCHEMA = "de/planmarshall/workflow/plan/plan-instance-header.schema.json";
     private static final String COMPOSITION_SCHEMA = "de/planmarshall/workflow/plan/composition-record.schema.json";
+    private static final String GAP_SCHEMA = "de/planmarshall/core/store/gap-record.schema.json";
 
     /** The {@code composition_event} enum of the header schema file, in its order. */
     private static List<String> fileCompositionEvents() {
@@ -87,6 +88,12 @@ class PlanInstanceHeaderTest {
         var cause = SchemaResource.object(SchemaResource.object(SchemaResource.object(
                 SchemaResource.load(COMPOSITION_SCHEMA).get("properties")).get("cause")).get("properties"));
         return strings(SchemaResource.object(cause.get("fallback_cause")).get("enum"));
+    }
+
+    /** The {@code cause} enum of the gap record schema file of {@code pm-core}, in its order. */
+    private static List<String> fileGapCauses() {
+        return strings(SchemaResource.object(SchemaResource.object(
+                SchemaResource.load(GAP_SCHEMA).get("properties")).get("cause")).get("enum"));
     }
 
     /** The {@code trigger} enum of the composition record schema file, in its order. */
@@ -749,8 +756,8 @@ class PlanInstanceHeaderTest {
         }
 
         @Test
-        @DisplayName("the type and the file accept the fallback causes of the merge path")
-        void newMergePathFallbackCausesValidate() {
+        @DisplayName("the type and the file list the merge path's fallback causes and the line writes them")
+        void newMergePathFallbackCausesAreListedAndWritten() {
             var wireNames = List.of("baseline_red", "pr_closed", "pr_merged");
 
             assertAll(
@@ -775,6 +782,27 @@ class PlanInstanceHeaderTest {
         void removedFallbackCauses(String wireName) {
             assertEquals(Optional.empty(), CompositionCause.FallbackCause.fromWireName(wireName),
                     "an unlisted cause should have no value");
+        }
+
+        @Test
+        @DisplayName("deliverable_removed is no fallback cause, in the file and in the type")
+        void deliverableRemovedIsNoFallbackCause() {
+            // the gap half of the same rule is pinned in pm-core, GapRecordSchemaParityTest.deliverableRemovedIsAGapCause
+            assertAll(
+                    () -> assertFalse(fileFallbackCauses().contains("deliverable_removed"),
+                            "the file should carry no deliverable_removed fallback"),
+                    () -> assertEquals(Optional.empty(),
+                            CompositionCause.FallbackCause.fromWireName("deliverable_removed"),
+                            "the type should accept no deliverable_removed fallback"));
+        }
+
+        @Test
+        @DisplayName("the fallback causes are the gap causes without deliverable_removed, in order")
+        void fallbackCausesAreTheGapCauses() {
+            var expected = fileGapCauses().stream()
+                    .filter(cause -> !"deliverable_removed".equals(cause)).toList();
+
+            assertEquals(expected, fileFallbackCauses(), "the fallback causes should be the gap causes");
         }
 
         /**

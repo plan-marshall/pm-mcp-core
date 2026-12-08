@@ -166,6 +166,21 @@ class PlanOverridesSchemaParityTest {
         assertAll(checks.stream());
     }
 
+    @Test
+    @DisplayName("prose pin: the base_branch description names the adopt start, finalize.adopt-pr and the gate entry")
+    void baseBranchDescriptionNamesItsWriters() {
+        var description = String.valueOf(SchemaResource.object(SchemaResource.object(
+                SchemaResource.load(SCHEMA).get("properties")).get("base_branch")).get("description"));
+
+        assertAll(
+                () -> assertTrue(description.contains("the start of a plan of the adopt lane"),
+                        "the description should name the adopt start"),
+                () -> assertTrue(description.contains("finalize.adopt-pr"),
+                        "the description should name the adopt step"),
+                () -> assertTrue(description.contains("gate entry"),
+                        "the description should name the gate entry"));
+    }
+
     private Map<?, ?> written() {
         var roles = new LinkedHashMap<String, Role>();
         roles.put("implementer", new Role("claude", "model", "high"));

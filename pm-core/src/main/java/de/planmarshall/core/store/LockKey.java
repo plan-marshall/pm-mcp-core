@@ -412,7 +412,7 @@ public record LockKey(LockLevel level, Path lockFile, String id) implements Comp
         var checked = identifier(value, name);
         if (EntryId.parse(checked).isPresent()) {
             throw new IllegalArgumentException(
-                    "The entry form is reserved for a pending entry, not a " + name + ": " + value);
+                    "The entry form is reserved for a pending entry, so it is no " + name + ": " + value);
         }
         return checked;
     }

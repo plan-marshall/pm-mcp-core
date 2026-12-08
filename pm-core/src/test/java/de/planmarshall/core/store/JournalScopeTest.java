@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -191,6 +192,18 @@ class JournalScopeTest {
         void invalidPlanId() {
             assertThrows(IllegalArgumentException.class, () -> JournalScope.plan(base, project, "../other"),
                     "an id outside the identifier grammar is refused");
+        }
+
+        @Test
+        @DisplayName("a plan and an epic refuse the entry form, whose id a pending entry owns")
+        void entryFormRefused() {
+            var id = "ent-" + "%08x".formatted(Generators.integers(0, Integer.MAX_VALUE - 1).next());
+
+            assertAll("the entry form is refused for a plan and an epic",
+                    () -> assertThrows(IllegalArgumentException.class, () -> JournalScope.plan(base, project, id),
+                            "a plan scope of the entry form is refused"),
+                    () -> assertThrows(IllegalArgumentException.class, () -> JournalScope.epic(base, project, id),
+                            "an epic scope of the entry form is refused"));
         }
 
         @Test

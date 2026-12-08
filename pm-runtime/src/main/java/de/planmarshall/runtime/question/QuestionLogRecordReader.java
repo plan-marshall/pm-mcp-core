@@ -92,7 +92,8 @@ public final class QuestionLogRecordReader implements QuestionRecordReader {
     /**
      * The project id is validated here, before a read, so a misconfigured project fails at construction and not as an
      * {@code Unreadable} that looks like a missing store. {@link LockKey#workspace(Path, String)} is the one owner of
-     * the identifier rule of a project, plan and epic.
+     * the identifier rule of a project; a plan and an epic carry the entry-form refusal beside it, in
+     * {@link LockKey#plan(Path, String, String)} and {@link LockKey#epic(Path, String, String)} (ADR {@code core-store/092}).
      */
     private static void requireProjectId(Path base, String projectId) {
         LockKey.workspace(base, projectId);

@@ -49,8 +49,9 @@ The operator decided the key list as corrected in the specification and implemen
 
 == Consequences
 
-* `RetryCounters.RetryRule` and the schema's `propertyNames` enum list the same nine keys; `WorkflowStatusCodecTest`
-  refuses a key outside them.
+* `RetryCounters.RetryRule` and the schema's `propertyNames` enum list the same keys; `WorkflowStatusCodecTest`
+  refuses a key outside them (amended 2026-12-07 by PLAN-V2-259: the count is dropped — a list is a claim about its
+  members, not about how many of them there are).
 * A rule a later package needs is a schema addition without a format change, like every other member.
 * Budgets the catalogue counts per wait-region firing in another member (for example the watch restart budget,
   `watch_restarts`) need no key here.

@@ -64,6 +64,15 @@ class LockKeyTest {
         projectLocks = projectStore.resolve("locks");
     }
 
+    /** A drawn lower-case hex string of the given length; the length is the contract of the entry form. */
+    private static String hexDigits(int count) {
+        var text = new StringBuilder(count);
+        for (var index = 0; index < count; index++) {
+            text.append(Integer.toHexString(Generators.integers(0, 15).next()));
+        }
+        return text.toString();
+    }
+
     static Stream<Arguments> projectKeys() {
         return Stream.of(
                 Arguments.of(LockLevel.WORKSPACE),
@@ -421,6 +430,46 @@ class LockKeyTest {
                             "a mailbox with the entry form is refused"),
                     () -> assertDoesNotThrow(() -> LockKey.onboardingEntry(BASE, entry),
                             "an entry lock still accepts the entry form"));
+        }
+
+        @ParameterizedTest(name = "{0} hex digits")
+        @ValueSource(ints = {7, 8, 32, 33})
+        @DisplayName("the entry form is exactly 8 to 32 hex digits: the boundary counts, the ids drawn")
+        void entryFormBoundaryCounts(int digits) {
+            // the digit counts are the contract: EntryId.FORM admits 8 to 32 lower-case hex digits
+            var id = "ent-" + hexDigits(digits);
+
+            if (digits >= 8 && digits <= 32) {
+                var refusal = assertThrows(IllegalArgumentException.class, () -> LockKey.plan(BASE, project, id),
+                        "a plan of the entry form is refused");
+                assertAll("the entry form of " + digits + " digits is refused",
+                        // the refusal text is the contract: it is grammatical for the plan, epic and mailbox names
+                        () -> assertEquals("The entry form is reserved for a pending entry, so it is no planId: " + id,
+                                refusal.getMessage(), "the refusal names the plan and the form"),
+                        () -> assertThrows(IllegalArgumentException.class, () -> LockKey.epic(BASE, project, id),
+                                "an epic of the entry form is refused"),
+                        () -> assertThrows(IllegalArgumentException.class, () -> LockKey.mailbox(BASE, project, id),
+                                "a mailbox of the entry form is refused"));
+                return;
+            }
+            assertAll("the id of " + digits + " digits is no entry form and stays a plan id",
+                    () -> assertDoesNotThrow(() -> LockKey.plan(BASE, project, id),
+                            "a plan id of " + digits + " digits is accepted"),
+                    () -> assertDoesNotThrow(() -> LockKey.epic(BASE, project, id),
+                            "an epic id of " + digits + " digits is accepted"));
+        }
+
+        @Test
+        @DisplayName("an entry-shaped id with a letter beyond f is a plan id, the letter being the contract")
+        void entryFormWithANonHexTailIsAPlanId() {
+            // the non-hex tail is the contract: EntryId.FORM admits lower-case hex digits only
+            var id = "ent-" + "%08x".formatted(Generators.integers(0, Integer.MAX_VALUE - 1).next()) + "g";
+
+            assertAll("a non-hex tail is no entry form",
+                    () -> assertDoesNotThrow(() -> LockKey.plan(BASE, project, id),
+                            "such an id stays a plan id"),
+                    () -> assertDoesNotThrow(() -> LockKey.mailbox(BASE, project, id),
+                            "such an id stays a mailbox id"));
         }
 
         @Test

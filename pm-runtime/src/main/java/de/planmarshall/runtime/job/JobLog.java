@@ -247,13 +247,14 @@ public record JobLog(Path path) {
     }
 
     /**
-     * The whole read over an open channel. Three comparisons guard the answer: the length the channel reported first
-     * against the observed length, the bytes the reads returned against that length, and a second {@code size()} after
-     * the reads against the first. A shrink is therefore {@link LogState#TRUNCATED} only when a read returned fewer
-     * bytes than it asked for or the second size was below the first; a log that shrank and then grew back to at least
-     * the first length before the read passes every guard and is answered with the first length, because the whole read
-     * compares sizes and never the identity of the file (the named limit). A log that only grows loses nothing and is
-     * answered with the length read before.
+     * The whole read over an open channel. Three comparisons guard the answer: the first {@code size()} against the
+     * observed length, so a log already shorter than what the runtime read is truncated before its content is read; the
+     * bytes the reads returned against the length they were asked for — the first size of an uncapped read, and the head
+     * bound, the tail and the probe byte of a capped one; and a second {@code size()} after the reads against the first,
+     * which is asked before the completeness of the content, so a shrink that fails both is answered with the two sizes.
+     * A log that shrank and then grew back to at least the first length before the read passes the last two guards and is
+     * answered with the first length, because the whole read compares sizes and never the identity of the file (the named
+     * limit). A log that only grows loses nothing and is answered with the length read before.
      *
      * @param channel        the open job log
      * @param observedLength the number of bytes the runtime already read from the log while the job ran

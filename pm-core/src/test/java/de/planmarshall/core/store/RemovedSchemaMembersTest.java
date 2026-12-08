@@ -37,7 +37,7 @@ import de.planmarshall.core.SchemaValidation;
  * the reader lost the file. The deleted schema file has no such sibling; it is checked against the resource tree with a
  * surviving sibling resource as witness.
  * <p>
- * Eight cases assert the corrected descriptions instead of a member: the {@code change_type} description of the status,
+ * Cases assert the corrected descriptions instead of a member: the {@code change_type} description of the status,
  * the {@code decision_point} example, the outline's {@code change_type} description, the {@code scope_class} text, the
  * quality report's {@code footprint} description, the {@code claim_refuted} text, the two descriptions of the message
  * event, and the {@code required_check} sentence of the finding record. Each carries the
@@ -258,6 +258,17 @@ class RemovedSchemaMembersTest {
                             "the queue row should stay closed"),
                     () -> assertTrue(required.contains("done_when"),
                             "the completion criterion should stay required"));
+        }
+
+        @Test
+        @DisplayName("prose pin: the status description names the merged-with-another-head observation in its abandoned clause")
+        void abandonedClauseNamesTheMergedWithAnotherHeadObservation() {
+            var row = schema(STORE + "queue-row.schema.json");
+            var description = String.valueOf(object(properties(row).get("status")).get("description"));
+            var abandoned = description.substring(description.indexOf("abandoned ("));
+
+            assertTrue(abandoned.contains("merged with another head"),
+                    "the abandoned clause should name a merged-with-another-head");
         }
     }
 

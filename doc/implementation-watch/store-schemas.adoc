@@ -102,7 +102,9 @@ queue row and the lesson claim (<<PM-WATCH-STORE-44>>; a missing capture ref is 
 crash before the plan scope leaves only the pending record; a crash between the plan's commit and the entry's deletion
 leaves the entry, which the operator ends by abandoning it — the recovery of that window is owed to the assembly's
 `start.create-scope`, which must make the new scope carry the entry id (the new scope does not carry it today, so no
-store-level recovery derives it; ADR `core-store/086`); a record whose digest mismatches pauses only its own entry; an
+store-level recovery derives it; ADR `core-store/086`); the plan-id derivation of the assembly owes the entry-form
+refusal as it owes the `baseline-` one (owner-register E31; this repository refuses the form where a lock key is built,
+ADR `core-store/092`); a record whose digest mismatches pauses only its own entry; an
 entry is never removed by time (an aged entry fixture is still offered in both clients after any number of runtime
 restarts and periodic sweeps). Present in `pm-mcp-core`: two concurrent entries never share a directory
 (`PendingEntryStoreTest`); the directory form, the record deleted last, the per-entry digest verification, the creation
