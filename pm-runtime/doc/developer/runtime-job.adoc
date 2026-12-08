@@ -464,7 +464,8 @@ repeated row in the order the file declares it, and an include is one `include.p
 advance takes the configuration parts only when every row that changed since the job's own snapshot, taken in `start`
 before the pre-check, is one a `push -u` writes — a `branch.<name>.merge`, or a `branch.<name>.remote` naming a
 configured remote — so a `pushRemote`, a `url`, an unconfigured remote, an edit of a non-last occurrence of a repeated
-key and a text git refuses stay differences. The worktree target is the subcommand's positional after its options; a form
+key, a reordering of the rows a `push` does not write (one entry per file digests their order) and a text git refuses
+stay differences. The worktree target is the subcommand's positional after its options; a form
 the parser cannot place advances nothing. Nothing is advanced for a refused job, a job of another kind or a job whose
 pre-check read `Changed`.
 

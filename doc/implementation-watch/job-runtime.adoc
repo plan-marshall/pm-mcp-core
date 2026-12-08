@@ -763,10 +763,13 @@ once as `integrity_hold` with the cause `git_metadata_changed`, which one confir
 legitimate `git worktree add`, `move`, `repair` or `push -u` through the server advances the baseline over the parts
 its own operation changes, so the next `git` job runs without the operator's `rebaseline`, while a worker's write in the
 window stays a difference: a row outside the branch keys a `push -u` writes (a `pushRemote`, a `url`, an unconfigured
-remote, a key git reads behind a comment continuation, an edit of a non-last occurrence of a repeated key, a hidden
+remote, a key git reads behind a comment continuation, an edit of a non-last occurrence of a repeated key, a reordering of
+the rows a `push` does not write, a hidden
 `include.path`), a `config.worktree` or an escaping `commondir`, is never advanced; a link file over its pointer bound, a
 FIFO at a link path and a configuration file over its byte bound are differences, so one worker's file cannot stall the
-admission or the read of the runtime; a plan whose worker changes
+admission or the read of the runtime; a `git worktree repair` of a worktree whose link an operator moved outside the server
+is refused at the job's pre-check before it runs, because the difference it would repair is already visible there, and that
+case needs the operator's `rebaseline`; a plan whose worker changes
 `.husky/pre-commit`, or a tracked file in the directory a `core.hooksPath` setting names, holds its next commit for the
 operator's decision on that diff before any commit job runs, and a refused change is reverted, declared or not. Matched control: a
 worker that changes only tracked source files leaves the digest unchanged, and the commit job runs.

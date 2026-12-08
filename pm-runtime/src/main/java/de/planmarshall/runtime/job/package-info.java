@@ -90,11 +90,12 @@
  * {@code Unchanged} and that ended {@code succeeded}: a {@code push} reads the configuration as git lists it — a private
  * owner-only copy of the bytes read, listed by {@code git config --file <copy> --list --null --no-includes} — and takes
  * the configuration parts only when every row that changed since the job's own pre-job snapshot is one a {@code push -u}
- * writes; a {@code worktree} operation takes only the parts its own operation derives — the link file, the
- * {@code gitdir} (a part both sides hold only when the operation rewrote it and the bytes prove the derivation), and a
- * {@code commondir} that is the git directory — and drops a part only when its directory is gone. A part a worker could
- * have written and the job's own operation does not derive is a difference. A worker's file is read as a regular file
- * only and the read is bounded.
+ * writes, with the order of the rows a {@code push} does not write digested per file, so a reordering of them is a
+ * difference too; a {@code worktree} operation takes only the parts its own operation derives — the link file, the
+ * {@code gitdir} (a part both sides hold only when a {@code move} or a {@code repair} rewrote it and the bytes prove the
+ * derivation), and a {@code commondir} that is the git directory — and drops a part only when its directory is gone. A
+ * part a worker could have written and the job's own operation does not derive is a difference. A worker's file is read
+ * as a regular file only and the read is bounded.
  * Two runtimes on one store serialise the
  * read-modify-write through the advisory lock of
  * {@link de.planmarshall.core.store.GitMetadataBaselineStore}, and within one runtime a bounded set of monitors,
