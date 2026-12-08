@@ -123,8 +123,8 @@ public final class BuildOutputParser implements SubprocessJobRunner.OutputParser
      * {@code extractTestCounts}); Maven a count outside the {@code int} range, a skipped count above its total, an
      * ambiguous count line or per-class counts with no summary ({@link MavenOutputParser}, {@code CountScan}); pyproject a
      * count figure outside the {@code long} range (read as {@code -1}) or a running sum past {@code Integer.MAX_VALUE}
-     * ({@link PyprojectOutputParser}, {@code pytestTestCounts}); and TAP a {@code long} overflow or a total that is not
-     * the sum of its parts ({@link TapOutputParser}, {@code SummarySum}).
+     * ({@link PyprojectOutputParser}, {@code pytestTestCounts}); and TAP a total present in the log that overflows the
+     * {@code long} range, or a total that is not the sum of its parts ({@link TapOutputParser}, {@code SummarySum}).
      * The carried population is deliberate: no production code branches on the result's {@code testCounts()} yet, and
      * ADR {@code core-build/011} rejected a tail-only figure no consumer branches on, so the fact is stated rather than
      * added as a field (ADR {@code runtime-job/015}).

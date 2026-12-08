@@ -123,8 +123,8 @@ wherever the element allows one; the residual below is the only search no known 
 * a slot whose value the check **already holds**, `{{model}}` and `{{cwd}}`, is matched with that value at the cursor;
 * an unknown slot followed by a literal and a slot whose value the check **already holds** is **anchored from the right
   end**: the occurrences of that literal and that value are tried from the right and the first whose remaining segments
-  match is kept, so a value that contains the pair does not by itself refuse a conforming launch, and an element of three
-  slots is anchored too;
+  and slot grammars match is kept, so a value that contains the pair does not by itself refuse a conforming launch, and
+  an element of three slots is anchored too;
 * the **last slot** of an element carries the rest of it, up to the literals that follow it (they must end the element).
 
 Two slots that touch in one element (`{{model}}{{effort}}`) leave no literal to bound the first: the profile validator
@@ -141,8 +141,9 @@ directory `/opt/pm/run/jobs/gen-1` the element above renders with an earliest `-
 slots of unknown value separated by a literal, so a validated profile cannot reach that residual; an unvalidated template
 still can. The anchor has a limit of its own: a later value that contains the literal and the known text can still make
 the split ambiguous, because the anchor decides by position. The composer gives a path-typed slot the job-private
-directory with a fixed file name (`prompt.md`, `result-schema.json`), so a composed launch parses back to its own values.
-No template of the fixture profiles or of the profiles `pm-api` ships has that shape; a profile that adds it must be
+directory with a fixed file name (`prompt.md`, `result-schema.json`), so a composed launch parses back to its own values
+unless a later value contains the literal and the known text (the positional limit above). No template of the fixture
+profiles or of the profiles `pm-api` ships has that shape; a profile that adds it must be
 corrected. The operator decided on 2026-11-28 to FIX the residual (PLAN-V2-282).
 
 The check never renders again: re-running `fill` would compare the composition with itself. The answer is the first

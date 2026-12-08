@@ -38,10 +38,11 @@ literal after it.** The one case whose split no known value fixes is the residua
   composer resolved and `{{cwd}}` the working directory it fixed; the check requires that exact text where the slot
   begins, so a literal inside the value is never taken for the one after it.
 - *An unknown slot followed by a literal and a known value is anchored from the right end.* The occurrences of that
-  literal and that value are tried from the right end of the element and the first whose remaining segments match is
-  kept; what follows the value is read by the ordinary rules, so an element of three slots is anchored as well. The known
-  value fixes the boundary, so a value that contains the pair no longer refuses a conforming launch. The anchor still
-  decides by position: a later value that contains the literal and the known text can make the split ambiguous.
+  literal and that value are tried from the right end of the element and the first whose remaining segments and slot
+  grammars match is kept; what follows the value is read by the ordinary rules, so an element of three slots is anchored
+  as well. The known value fixes the boundary, so a value that contains the pair no longer refuses a conforming launch.
+  The anchor still decides by position: a later value that contains the literal and the known text can make the split
+  ambiguous.
 - *The last slot of an element carries the rest of it, up to the literals that follow it (they must end the element).*
 
 **The profile validator refuses two adjacent slots, and two unknown slots separated by a literal.** `ProfileValidator`
@@ -51,8 +52,8 @@ in which one placeholder ends where the next begins, at the item's pointer and w
 adjacent in one argument. It also refuses an item in which two slots of unknown value are separated by a literal
 (`{{prompt_file}}-{{result_schema}}`), because the check cannot anchor that split unambiguously: the shape is refused
 rather than read ambiguously. Every slot of a validated profile therefore has a literal or an end
-of its element to bound it. The check
-still refuses such an element itself, so a template that reaches it unvalidated fails closed.
+of its element to bound it. The check still refuses a touching pair itself, so a template that reaches it unvalidated
+fails closed; the unknown-unknown split it reads as the residual under Consequences.
 
 **The presence of a slot stays a copy of the composer's rule.** `keptIndices` decides which template elements the
 vector must carry — an element that names a slot with no value is skipped together with the flag element before it.
@@ -114,14 +115,14 @@ first value becomes `/opt/pm/run/jobs/gen` and rule (c) refuses the launch.
 The profile validation refuses the shape this residual reads, two slots of unknown value separated by a literal, so a
 validated profile cannot reach that residual; an unvalidated template still can. When the next slot is a value the
 check holds, the unknown slot is anchored from the right end instead: the occurrences of the pair are tried from the
-right and the first whose remaining segments match is kept, so a value that contains the pair no longer refuses a
-conforming launch. The anchor has a limit of its own: a later value that contains the literal and the known text can
-still make the split ambiguous, because the anchor decides by position.
+right and the first whose remaining segments and slot grammars match is kept, so a value that contains the pair no longer
+refuses a conforming launch. The anchor has a limit of its own: a later value that contains the literal and the known
+text can still make the split ambiguous, because the anchor decides by position.
 
 The composer gives a path-typed slot the job-private directory with a fixed file name (`prompt.md`,
-`result-schema.json`), so a composed launch parses back to its own values unless an unvalidated template of that shape
-is used. No template of the fixture profiles or of the profiles `pm-api` ships has it; a profile that adds it must be
-corrected.
+`result-schema.json`), so a composed launch parses back to its own values unless a later value contains the literal and
+the known text (the positional limit above) or an unvalidated template of that shape is used. No template of the fixture
+profiles or of the profiles `pm-api` ships has it; a profile that adds it must be corrected.
 
 The presence rule lives in two places, `LaunchComposer.fill` and `WorkerVectorCheck.keptIndices`. A change to one that
 the other does not follow refuses every launch of that shape; the presence tests are the binding.
