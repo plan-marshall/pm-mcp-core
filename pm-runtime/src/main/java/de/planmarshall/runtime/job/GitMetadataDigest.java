@@ -380,8 +380,6 @@ public final class GitMetadataDigest {
     public static Configuration configuration(Path projectRoot) {
         var root = projectRoot.toAbsolutePath().normalize();
         var parts = new TreeMap<String, String>();
-        var entries = new TreeMap<String, String>();
-        var advanceable = new TreeSet<String>();
         var files = new ArrayList<Map.Entry<String, List<GitConfigurationListing.Row>>>();
         var remotes = new TreeSet<String>();
         var unreadable = false;
@@ -404,6 +402,18 @@ public final class GitMetadataDigest {
             remotes.addAll(includedRemotes(file));
             files.add(Map.entry(part, listed.get()));
         }
+        var entries = new TreeMap<String, String>();
+        var advanceable = new TreeSet<String>();
+        rows(files, remotes, entries, advanceable);
+        return new Configuration(parts, entries, advanceable, unreadable);
+    }
+
+    /**
+     * Names every row of the listed files by its part, key and occurrence, and digests the order of the rows a
+     * {@code push} does not write.
+     */
+    private static void rows(List<Map.Entry<String, List<GitConfigurationListing.Row>>> files, SortedSet<String> remotes,
+            Map<String, String> entries, SortedSet<String> advanceable) {
         var occurrences = new TreeMap<String, Integer>();
         for (var file : files) {
             var order = new StringBuilder();
@@ -424,7 +434,6 @@ public final class GitMetadataDigest {
             }
             entries.put(file.getKey() + ENTRY + ORDER, sha256(order.toString().getBytes(StandardCharsets.UTF_8)));
         }
-        return new Configuration(parts, entries, advanceable, unreadable);
     }
 
     /**
