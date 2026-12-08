@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -380,6 +381,18 @@ class GitMetadataJobTest {
         var move = SubprocessJobRunner.worktreeParts(fixture.root,
                 gitJob(List.of("worktree", "move", fixture.base.resolve("old").toString(), worktree.toString())));
         var prune = SubprocessJobRunner.worktreeParts(fixture.root, gitJob(List.of("worktree", "prune")));
+        var remove = SubprocessJobRunner.worktreeParts(fixture.root,
+                gitJob(List.of("worktree", "remove", worktree.toString())));
+        var repair = SubprocessJobRunner.worktreeParts(fixture.root,
+                gitJob(List.of("worktree", "repair", worktree.toString())));
+        var lock = SubprocessJobRunner.worktreeParts(fixture.root,
+                gitJob(List.of("worktree", "lock", "--reason", "hold", worktree.toString())));
+        var unlock = SubprocessJobRunner.worktreeParts(fixture.root,
+                gitJob(List.of("worktree", "unlock", worktree.toString())));
+        var expire = SubprocessJobRunner.worktreeParts(fixture.root,
+                gitJob(List.of("worktree", "lock", "--expire=now", worktree.toString())));
+        var reAdd = SubprocessJobRunner.worktreeParts(fixture.root,
+                gitJob(List.of("worktree", "add", "-B", "main", worktree.toString(), "HEAD")));
 
         assertAll("The worktree target is the subcommand's positional",
                 () -> assertEquals(detach, add, "the branch option does not shift the target"),
@@ -387,7 +400,52 @@ class GitMetadataJobTest {
                 () -> assertTrue(move.contains(link), "the move target is the new path"),
                 () -> assertTrue(move.contains(source), "the move source leaves the baseline"),
                 () -> assertTrue(prune.contains(".git/worktrees/stale/commondir"),
-                        "prune names the record it removes"));
+                        "prune names the record it removes"),
+                () -> assertTrue(remove.contains(link), "remove names its target"),
+                () -> assertTrue(repair.contains(link), "repair names its target"),
+                () -> assertTrue(lock.contains(link), "lock names its target past the reason"),
+                () -> assertTrue(unlock.contains(link), "unlock names its target"),
+                () -> assertTrue(expire.contains(link), "lock names its target past --expire="),
+                () -> assertTrue(reAdd.contains(link), "add names its target past -B"));
+    }
+
+    @Test
+    @EnabledOnOs(OS.LINUX)
+    @DisplayName("a FIFO at a worktree link path does not stall a git job's launch")
+    void fifoAtAWorktreeLinkDoesNotStallLaunch() throws Exception {
+        Files.writeString(fixture.root.resolve(".git/config"), "[core]\n\trepositoryformatversion = 0\n");
+        writeGitTool();
+        fixture.enrol();
+        var target = fixture.base.resolve("fifo-worktree");
+        Files.createDirectories(target);
+        assertEquals(0, new ProcessBuilder("mkfifo", target.resolve(".git").toString()).start().waitFor(),
+                "the FIFO at the link path is created");
+        var request = fixture.request(fixture.root.toString(),
+                new JobRequest.HostToolCall(HostToolName.GIT,
+                        List.of("worktree", "add", target.toString(), "HEAD")));
+
+        var result = assertTimeoutPreemptively(Duration.ofSeconds(10),
+                () -> runner.start(new JobRunner.StartRequest<>(JobId.Kind.GIT, WORKSPACE, BUDGET_KEY, 30, FLOOR,
+                        request, null)),
+                "the FIFO link does not stall the launch");
+
+        assertInstanceOf(JobRunner.StartResult.Started.class, result, "the git job starts past the FIFO link");
+    }
+
+    @Test
+    @DisplayName("the worktree subcommand that derives a gitdir rewrite is carried, and no other is")
+    void worktreeSubcommandIsCarriedForMoveAndRepair() {
+        fixture.enrol();
+        var move = SubprocessJobRunner.worktreeSubcommand(gitJob(List.of("worktree", "move", "a", "b")));
+        var repair = SubprocessJobRunner.worktreeSubcommand(gitJob(List.of("worktree", "repair", "a")));
+        var lock = SubprocessJobRunner.worktreeSubcommand(gitJob(List.of("worktree", "lock", "a")));
+        var push = SubprocessJobRunner.worktreeSubcommand(gitJob(List.of("push", "-u", "origin")));
+
+        assertAll("Only a worktree operation carries its subcommand",
+                () -> assertEquals(Optional.of("move"), move, "a move carries its subcommand"),
+                () -> assertEquals(Optional.of("repair"), repair, "a repair carries its subcommand"),
+                () -> assertEquals(Optional.of("lock"), lock, "a lock's subcommand is carried"),
+                () -> assertTrue(push.isEmpty(), "a push carries no subcommand"));
     }
 
     @Test

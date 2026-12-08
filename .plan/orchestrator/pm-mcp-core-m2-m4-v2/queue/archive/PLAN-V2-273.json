@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-V2-273",
+  "slug": "git-config-advance-parse-and-bounded-reads",
+  "workstream": "WS-06",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-v2-273-git-config-advance-parse-and-bounded-reads",
+  "pr": "#800",
+  "landing": ".plan/orchestrator/pm-mcp-core-m2-m4-v2/landings/PLAN-V2-273.md",
+  "seq": 261
+}

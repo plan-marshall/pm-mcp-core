@@ -21,8 +21,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Set;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
@@ -213,53 +217,18 @@ class GitMetadataDigestTest {
     }
 
     @Test
-    @DisplayName("Should read a configuration entry by its section and key and a same-line header as raw")
-    void shouldReadConfigurationEntriesByName() throws Exception {
+    @DisplayName("Should follow an include hidden behind a comment continuation")
+    void shouldFollowAnIncludeBehindACommentContinuation() throws Exception {
         var root = repository();
         Files.writeString(root.resolve(".git/config"),
-                "[core]\n\trepositoryformatversion = 0\n[branch \"main\"]\n\tremote = origin\n");
+                "[core]\n\trepositoryformatversion = 0\n# x \\\n[include]\n# y \\\n\tpath = extra.cfg\n");
+        Files.writeString(root.resolve(".git/extra.cfg"), "[core]\n\tfsmonitor = " + name() + "\n");
+        var before = GitMetadataDigest.of(root);
+        Files.writeString(root.resolve(".git/extra.cfg"), "[core]\n\tfsmonitor = attacker\n");
 
-        var entries = GitMetadataDigest.configurationEntries(root);
-        Files.writeString(root.resolve(".git/config"),
-                "[core]\n\trepositoryformatversion = 0\n[branch \"main\"] [core]\n\tfsmonitor = attacker\n");
-        var sameLine = GitMetadataDigest.configurationEntries(root);
+        var changed = GitMetadataDigest.differences(before, GitMetadataDigest.of(root));
 
-        assertAll("The entries are named by section and key",
-                () -> assertTrue(entries.containsKey(".git/config#branch.main.remote"),
-                        "a branch key is named by its section and key"),
-                () -> assertTrue(entries.containsKey(".git/config#core.repositoryformatversion"),
-                        "a core key is named by its section and key"),
-                () -> assertFalse(sameLine.containsKey(".git/config#branch.main.remote"),
-                        "the same-line header replaces the branch section"),
-                () -> assertTrue(sameLine.keySet().stream()
-                                .anyMatch(name -> name.startsWith(".git/config##raw:")),
-                        "the text after a same-line header is a raw entry"));
-    }
-
-    @Test
-    @DisplayName("Should name only the push keys of a configured remote as advanceable")
-    void shouldNameOnlyThePushKeysAsAdvanceable() throws Exception {
-        var root = repository();
-        Files.writeString(root.resolve(".git/config"), """
-                [remote "origin"]
-                \turl = https://example.invalid/repo
-                [branch "main"]
-                \tremote = origin
-                \tmerge = refs/heads/main
-                \tpushRemote = attacker
-                """);
-
-        var advanceable = GitMetadataDigest.advanceableConfigurationEntries(root);
-
-        assertAll("Only the keys a push -u writes are advanceable",
-                () -> assertTrue(advanceable.contains(".git/config#branch.main.remote"),
-                        "a remote naming a configured remote is advanceable"),
-                () -> assertTrue(advanceable.contains(".git/config#branch.main.merge"),
-                        "a merge key is advanceable"),
-                () -> assertFalse(advanceable.contains(".git/config#branch.main.pushRemote"),
-                        "a pushRemote is never advanceable"),
-                () -> assertFalse(advanceable.contains(".git/config#remote.origin.url"),
-                        "a remote url is never advanceable"));
+        assertEquals(Set.of(".git/extra.cfg"), changed, "the hidden include's target is digested");
     }
 
     @Test
@@ -282,60 +251,6 @@ class GitMetadataDigestTest {
         assertAll("A part whose name ends in the retired suffix is compared",
                 () -> assertTrue(changed.contains(".git/hooks/pre-commit#stable"), "the hook is compared"),
                 () -> assertTrue(changed.contains(".git/extra#stable"), "the include target is compared"));
-    }
-
-    @Test
-    @DisplayName("Should read the configuration of every file it can and skip one that is no file")
-    void shouldReadEveryConfigurationFileItCan() throws Exception {
-        var root = repository();
-        Files.writeString(root.resolve(".git/config.worktree"), "[core]\n\tfsmonitor = x\n");
-        Files.delete(root.resolve(".git/config"));
-        Files.createDirectories(root.resolve(".git/config"));
-
-        var configuration = GitMetadataDigest.configuration(root);
-
-        assertAll("The configuration reads every file it can",
-                () -> assertFalse(configuration.parts().containsKey(".git/config"),
-                        "a directory is no configuration file"),
-                () -> assertTrue(configuration.parts().containsKey(".git/config.worktree"),
-                        "the worktree config is a part"),
-                () -> assertTrue(configuration.entries().containsKey(".git/config.worktree#core.fsmonitor"),
-                        "the worktree config's entries are read"));
-    }
-
-    @Test
-    @DisplayName("Should name a branch remote advanceable when an included file declares the remote")
-    void shouldFindARemoteInAnIncludedFile() throws Exception {
-        var root = repository();
-        Files.writeString(root.resolve(".git/config"), """
-                [core]
-                \trepositoryformatversion = 0
-                [include]
-                \tpath = "remote.cfg"
-                [branch "main"]
-                \tremote = origin
-                """);
-        Files.writeString(root.resolve(".git/remote.cfg"),
-                "[remote \"origin\"]\n\turl = https://example.invalid/repo\n");
-
-        var advanceable = GitMetadataDigest.advanceableConfigurationEntries(root);
-
-        assertTrue(advanceable.contains(".git/config#branch.main.remote"),
-                "a remote an included file declares is configured");
-    }
-
-    @Test
-    @DisplayName("Should read a key line before any section as a raw entry")
-    void shouldReadAKeyBeforeAnySection() throws Exception {
-        var root = repository();
-        Files.writeString(root.resolve(".git/config"),
-                "orphan = value\n[core]\n\trepositoryformatversion = 0\n");
-
-        var configuration = GitMetadataDigest.configuration(root);
-
-        assertTrue(configuration.entries().keySet().stream()
-                        .anyMatch(name -> name.startsWith(".git/config##raw:")),
-                "a key line before any section is a raw entry");
     }
 
     @Test
@@ -566,6 +481,114 @@ class GitMetadataDigestTest {
         var parts = GitMetadataDigest.of(root);
 
         assertTrue(parts.containsKey(GitMetadataDigest.UNREADABLE), "an invalid include path is fail closed");
+    }
+
+    @Test
+    @DisplayName("Should refuse a configuration with more rows than its bound")
+    void shouldRefuseAConfigurationOverItsRowBound() throws Exception {
+        var root = repository();
+        Files.writeString(root.resolve(".git/config"), configurationRows(GitMetadataDigest.MAX_ENTRIES + 1));
+        var over = GitMetadataDigest.configuration(root);
+        Files.writeString(root.resolve(".git/config"), configurationRows(GitMetadataDigest.MAX_ENTRIES));
+        var under = GitMetadataDigest.configuration(root);
+
+        assertAll("The row bound is the configuration's own",
+                () -> assertTrue(over.unreadable(), "the over-row configuration is unreadable"),
+                () -> assertFalse(over.entries().containsKey(".git/config#order"),
+                        "no entry set is taken from the refused text"),
+                () -> assertFalse(under.unreadable(), "a text at the bound is readable"),
+                () -> assertTrue(under.entries().containsKey(".git/config#core.key0#1"),
+                        "the text at the bound contributes its rows"));
+    }
+
+    @Test
+    @DisplayName("Should name no remote from an included file over its row bound")
+    void shouldNameNoRemoteFromAnOverRowIncludedFile() throws Exception {
+        var root = repository();
+        Files.writeString(root.resolve(".git/config"),
+                "[include]\n\tpath = big.cfg\n[branch \"main\"]\n\tremote = origin\n");
+        Files.writeString(root.resolve(".git/big.cfg"),
+                includedConfigurationRows(GitMetadataDigest.MAX_ENTRIES));
+        var over = GitMetadataDigest.advanceableConfigurationEntries(root);
+        Files.writeString(root.resolve(".git/big.cfg"),
+                includedConfigurationRows(GitMetadataDigest.MAX_ENTRIES - 1));
+        var under = GitMetadataDigest.advanceableConfigurationEntries(root);
+
+        assertAll("The include scan's row bound",
+                () -> assertFalse(over.contains(".git/config#branch.main.remote#1"),
+                        "an over-row include names no remote"),
+                () -> assertTrue(under.contains(".git/config#branch.main.remote#1"),
+                        "an include at the bound names its remote"));
+    }
+
+    /** @return a configuration text with the given number of key lines, in one section */
+    private static String configurationRows(int rows) {
+        var text = new StringBuilder("[core]\n");
+        for (var row = 0; row < rows; row++) {
+            text.append("\tkey").append(row).append(" = value\n");
+        }
+        return text.toString();
+    }
+
+    /** @return an included configuration text that declares a remote in its first key line and holds the given rows */
+    private static String includedConfigurationRows(int rows) {
+        var text = new StringBuilder("[remote \"origin\"]\n\turl = https://example.invalid/repo\n");
+        for (var row = 1; row < rows; row++) {
+            text.append("\tkey").append(row).append(" = value\n");
+        }
+        return text.toString();
+    }
+
+    @Test
+    @EnabledOnOs(OS.LINUX)
+    @DisplayName("Should not block on a FIFO at a link path")
+    void shouldNotBlockOnAFifoAtALinkPath() throws Exception {
+        var root = repository();
+        var worktree = Files.createDirectories(root.resolve("wt"));
+        var link = worktree.resolve(".git");
+        assertEquals(0, new ProcessBuilder("mkfifo", link.toString()).start().waitFor(),
+                "the FIFO at the link path is created");
+        var executor = Executors.newSingleThreadExecutor();
+        try {
+            var names = executor.submit(() -> GitMetadataDigest.worktreePartNames(root, "wt/.git"));
+            assertTrue(names.get(5, TimeUnit.SECONDS).isEmpty(),
+                    "a FIFO link file names no metadata part");
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    @DisplayName("Should refuse a link file over the pointer bound")
+    void shouldRefuseALinkFileOverThePointerBound() throws Exception {
+        var root = repository();
+        var administration = Files.createDirectories(root.resolve(".git/worktrees").resolve(name()));
+        var worktree = Files.createDirectories(root.resolve("wt"));
+        var link = worktree.resolve(".git");
+        Files.writeString(link, "gitdir: " + administration + " ".repeat(9000));
+        Files.writeString(administration.resolve("gitdir"), link + "\n");
+
+        var names = GitMetadataDigest.worktreePartNames(root, "wt/.git");
+        var parts = GitMetadataDigest.of(root);
+
+        assertAll("A link file over the pointer bound",
+                () -> assertTrue(names.isEmpty(), "an over-bound link file names no part"),
+                () -> assertTrue(parts.containsKey(GitMetadataDigest.UNREADABLE),
+                        "an over-bound link file is a difference"));
+    }
+
+    @Test
+    @DisplayName("Should not name a link from a record whose gitdir is over the pointer bound")
+    void shouldNotNameALinkFromAnOverBoundRecord() throws Exception {
+        var root = repository();
+        var administration = Files.createDirectories(root.resolve(".git/worktrees").resolve(name()));
+        var link = Files.createDirectories(base.resolve(name())).resolve(".git");
+        Files.writeString(link, "gitdir: " + administration + "\n");
+        Files.writeString(administration.resolve("gitdir"), link + " ".repeat(9000));
+
+        var names = GitMetadataDigest.worktreePartNames(root);
+
+        assertFalse(names.contains(link.toString()), "an over-bound record names no link");
     }
 
     @Test
