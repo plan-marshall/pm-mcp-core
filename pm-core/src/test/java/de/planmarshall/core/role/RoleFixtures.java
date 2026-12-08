@@ -39,32 +39,38 @@ final class RoleFixtures {
     /** The role name of the base artifact. */
     static final String ROLE = "implement";
 
-    /** The harness of the base artifact. */
-    // static: the one id used as artifact harness, profile harness, enrollment and catalogue key
-    static final String HARNESS = "c" + CoreGenerators.lowerCaseWords(3, 12).next();
-
-    /** The model of the base artifact. */
-    // static: the one model used as artifact model, efforts key, standard tier and catalogue entry
-    static final String MODEL = "m" + CoreGenerators.lowerCaseWords(3, 12).next();
-
+    // The drawn fixture values are assigned by reseed(), which every test class that reads them (and every
+    // @MethodSource provider that builds a fixture) calls, so they are drawn inside the seed of the running test and a
+    // replay reproduces them.
+    /** The harness of the base artifact: artifact harness, profile harness, enrollment and catalogue key. */
+    static String HARNESS;
+    /** The model of the base artifact: artifact model, efforts key, standard tier and catalogue entry. */
+    static String MODEL;
     /** The digest of a resolved skill the fixture environment reports unless a test changes it. */
-    // static: only echoed back as the resolved digest; the digest-edit test derives its other value
-    static final String SKILL_DIGEST = "%064x".formatted(Generators.longs().next());
-
-    // static: the "f" prefix keeps it apart from MODEL, so the profile maps never collide
-    static final String FRONTIER_MODEL = "f" + CoreGenerators.lowerCaseWords(3, 12).next();
-    // static: the "s" prefix keeps it apart from MODEL, so the profile maps never collide
-    static final String FAST_MODEL = "s" + CoreGenerators.lowerCaseWords(3, 12).next();
-    // static: only carried in the fixture profile, never asserted against another draw
-    private static final int CONTEXT_BUDGET = Generators.integers(200_000, 900_000).next();
-    // static: only carried in the fixture profile, never asserted against another draw
-    private static final int IDLE_WAKEUPS = Generators.integers(1, 10).next();
-    // static: only carried in the fixture profile, never asserted against another draw
-    private static final int MAX_HOLD_SECONDS = Generators.integers(301, 3_600).next();
-    // static: only carried in the fixture profile, never asserted against another draw
-    private static final int MAX_RESUME_SECONDS = Generators.integers(601, 604_800).next();
+    static String SKILL_DIGEST;
+    /** The frontier tier: the "f" prefix keeps it apart from MODEL, so the profile maps never collide. */
+    static String FRONTIER_MODEL;
+    /** The fast tier: the "s" prefix keeps it apart from MODEL, so the profile maps never collide. */
+    static String FAST_MODEL;
+    private static int CONTEXT_BUDGET;
+    private static int IDLE_WAKEUPS;
+    private static int MAX_HOLD_SECONDS;
+    private static int MAX_RESUME_SECONDS;
 
     private RoleFixtures() {
+    }
+
+    /** Draws the fixture values of one test, inside the seed the generator controller set for it. */
+    static void reseed() {
+        HARNESS = "c" + CoreGenerators.lowerCaseWords(3, 12).next();
+        MODEL = "m" + CoreGenerators.lowerCaseWords(3, 12).next();
+        SKILL_DIGEST = "%064x".formatted(Generators.longs().next());
+        FRONTIER_MODEL = "f" + CoreGenerators.lowerCaseWords(3, 12).next();
+        FAST_MODEL = "s" + CoreGenerators.lowerCaseWords(3, 12).next();
+        CONTEXT_BUDGET = Generators.integers(200_000, 900_000).next();
+        IDLE_WAKEUPS = Generators.integers(1, 10).next();
+        MAX_HOLD_SECONDS = Generators.integers(301, 3_600).next();
+        MAX_RESUME_SECONDS = Generators.integers(601, 604_800).next();
     }
 
     /** @return an artifact that passes validation and every validation row */

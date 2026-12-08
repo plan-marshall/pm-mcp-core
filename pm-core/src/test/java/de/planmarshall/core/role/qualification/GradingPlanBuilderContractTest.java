@@ -16,9 +16,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import java.net.URI;
 import java.util.List;
 import java.util.Set;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.role.corpus.ImportResult;
@@ -27,8 +29,14 @@ import de.planmarshall.core.role.corpus.ImportResult;
  * The builder of {@link GradingPlan} builds the value the canonical constructor builds, and a missing role is refused
  * with the same refusal.
  */
+@EnableGeneratorController
 @DisplayName("Grading plan builder")
 class GradingPlanBuilderContractTest {
+
+    @BeforeEach
+    void reseedFixtures() {
+        QualificationFixtures.reseed();
+    }
 
     @Test
     @DisplayName("the builder builds the constructor's value and refuses an absent role alike")
