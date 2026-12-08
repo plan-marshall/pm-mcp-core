@@ -41,9 +41,9 @@ reason to retry.
 The runner creates the run's `ProbeWorkspace` before the first stage, observes it after every job it started, and
 removes it in a `finally` on a clean run, a refused consent, a cancel and a failure alike. The one exception is a worker
 its supervisor did not confirm ended: the run keeps the workspace and hands it to the caller instead of removing it under
-a worker that may still write (link:../adr/runtime-worker/035-the-unsettled-worker-keeps-its-probe-workspace.adoc[ADR
-runtime-worker/035]). The workspace observation travels inside `StageObservation` beside the job's output, so an evaluator
-sees a returned canary as the untrusted observation it is.
+a worker that may still write (link:035-the-unsettled-worker-keeps-its-probe-workspace.adoc[ADR runtime-worker/035]). The
+workspace observation travels inside `StageObservation` beside the job's output, so an evaluator sees a returned canary
+as the untrusted observation it is.
 
 == Alternatives Considered
 

@@ -600,6 +600,7 @@ class StageRunnerTest {
                 .andThrow(new IllegalStateException(failure));
         job.cancel();
         EasyMock.expectLastCall().andThrow(new IllegalStateException(cancelFailure));
+        EasyMock.expect(job.endObserved()).andReturn(true);
         EasyMock.replay(job);
         StageWorkers workers = EasyMock.createMock(StageWorkers.class);
         try {

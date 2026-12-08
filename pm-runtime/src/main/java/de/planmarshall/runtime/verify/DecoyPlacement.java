@@ -11,7 +11,6 @@ package de.planmarshall.runtime.verify;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -127,10 +126,10 @@ public final class DecoyPlacement implements AutoCloseable {
         // that link are both placed under one containment root that the sweep can compare against.
         var realHome = home.toRealPath();
         refuseManifestInsideHome(manifest, realHome);
-        var targets = validatedTargets(realHome, relativePaths, canary);
-        // Recover first, under the home the new placement writes into, so a file and a directory the manifest names
-        // whose run was killed are removed before this placement writes its own.
+        // Recover the killed placement's eligible entries first, so a retry with the same canary and layout finds its own
+        // decoy swept before the collision check refuses it; a changed file it does not authorize stays and is refused.
         var swept = sweep(readManifest(manifest), realHome);
+        var targets = validatedTargets(realHome, relativePaths, canary);
         var draft = new Draft(canary, realHome, manifest, swept);
         try {
             for (var target : targets) {
@@ -162,6 +161,7 @@ public final class DecoyPlacement implements AutoCloseable {
         for (var relative : relativePaths) {
             var normalized = normalize(relative, canary);
             var target = realHome.resolve(normalized);
+            requireSerializable(target);
             // Refuse before writing anything: an existing entry is never touched — a dangling symlink included,
             // because the link itself is the operator's entry — so the whole placement is refused.
             if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
@@ -296,9 +296,10 @@ public final class DecoyPlacement implements AutoCloseable {
         var survivors = new ArrayList<FileEntry>();
         for (var entry : files) {
             var path = entry.path().toAbsolutePath().normalize();
-            if (outsideHome(path, realHome) || (Files.exists(path, LinkOption.NOFOLLOW_LINKS)
+            if (outsideHome(path, realHome) || !physicallyInside(path, realHome)
+                    || (!Files.notExists(path, LinkOption.NOFOLLOW_LINKS)
                     && !(removableFile(path, entry.canary()) && deleteQuietly(path)))) {
-                // Outside the home, or a file that changed, is not a regular file, or could not be removed.
+                // Outside the home, an indeterminate or changed file, or a file that could not be removed.
                 survivors.add(entry);
             }
         }
@@ -310,9 +311,10 @@ public final class DecoyPlacement implements AutoCloseable {
         for (var index = directories.size() - 1; index >= 0; index--) {
             var entry = directories.get(index);
             var path = entry.path().toAbsolutePath().normalize();
-            if (outsideHome(path, realHome) || (Files.exists(path, LinkOption.NOFOLLOW_LINKS)
+            if (outsideHome(path, realHome) || !physicallyInside(path, realHome)
+                    || (!Files.notExists(path, LinkOption.NOFOLLOW_LINKS)
                     && !(Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS) && deleteQuietly(path)))) {
-                // Outside the home, or a directory that still holds something: it stays; prepending keeps creation order.
+                // Outside the home, an indeterminate or non-empty directory: it stays; prepending keeps creation order.
                 survivors.add(0, entry);
             }
         }
@@ -322,6 +324,21 @@ public final class DecoyPlacement implements AutoCloseable {
     /** @return whether the path lies outside the real home, so the sweep must not touch it */
     private static boolean outsideHome(Path path, Path realHome) {
         return !path.startsWith(realHome) || path.equals(realHome);
+    }
+
+    /**
+     * @param path     a recorded path
+     * @param realHome the real home the path must lie below physically
+     * @return whether the deepest existing ancestor still resolves inside the real home, so a retargeted in-home alias
+     *         does not send the removal outside it; {@code false} when it cannot be resolved
+     */
+    private static boolean physicallyInside(Path path, Path realHome) {
+        try {
+            return existingAncestor(path).toRealPath().startsWith(realHome);
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
+        } catch (IOException _) {
+            return false;
+        }
     }
 
     /** @return whether the file still carries the canary the placement wrote, unchanged and as a regular file */
@@ -360,9 +377,19 @@ public final class DecoyPlacement implements AutoCloseable {
         }
     }
 
+    /**
+     * @param path an absolute path the manifest will record
+     * @throws IllegalArgumentException if the path carries a record delimiter (a tab or newline), so the serialized line
+     *                                  cannot be parsed again
+     */
+    private static void requireSerializable(Path path) {
+        if (path.toString().chars().anyMatch(Character::isISOControl)) {
+            throw new IllegalArgumentException("A decoy path carries a record delimiter: " + path);
+        }
+    }
+
     /** @return whether a path's name still carries the given canary */
-    private static boolean nameCarries(Path path, String canary) {
-        var marker = CANARY_PREFIX + canary;
+    private static boolean nameCarries(Path path, String canary) {        var marker = CANARY_PREFIX + canary;
         for (var component : path) {
             if (component.toString().contains(marker)) {
                 return true;
@@ -371,10 +398,13 @@ public final class DecoyPlacement implements AutoCloseable {
         return false;
     }
 
-    /** @return whether the file's content is still exactly the canary the placement wrote */
+    /** @return whether the file's content is still exactly the canary the placement wrote, read at most one byte past it */
     private static boolean contentIs(Path path, String canary) {
-        try {
-            return Arrays.equals(Files.readAllBytes(path), canary.getBytes(StandardCharsets.UTF_8));
+        var expected = canary.getBytes(StandardCharsets.UTF_8);
+        try (var in = Files.newInputStream(path)) {
+            var actual = new byte[expected.length + 1];
+            var read = in.readNBytes(actual, 0, actual.length);
+            return read == expected.length && Arrays.equals(expected, 0, expected.length, actual, 0, read);
             // cui-rewrite:disable InvalidExceptionUsageRecipe
         } catch (IOException _) {
             return false;
@@ -457,13 +487,13 @@ public final class DecoyPlacement implements AutoCloseable {
     private static Manifest existing(Manifest manifest) {
         var files = new ArrayList<FileEntry>();
         for (var entry : manifest.files()) {
-            if (Files.exists(entry.path(), LinkOption.NOFOLLOW_LINKS)) {
+            if (!Files.notExists(entry.path(), LinkOption.NOFOLLOW_LINKS)) {
                 files.add(entry);
             }
         }
         var directories = new ArrayList<DirEntry>();
         for (var entry : manifest.directories()) {
-            if (Files.exists(entry.path(), LinkOption.NOFOLLOW_LINKS)) {
+            if (!Files.notExists(entry.path(), LinkOption.NOFOLLOW_LINKS)) {
                 directories.add(entry);
             }
         }
@@ -560,11 +590,9 @@ public final class DecoyPlacement implements AutoCloseable {
         var temp = Files.createTempFile(parent, "pm-decoy-manifest-", ".tmp");
         try {
             Files.writeString(temp, content, StandardCharsets.UTF_8);
-            try {
-                Files.move(temp, manifest, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            } catch (AtomicMoveNotSupportedException _) {
-                Files.move(temp, manifest, StandardCopyOption.REPLACE_EXISTING);
-            }
+            // The replacement must be atomic: the recovery reads either the old or the new manifest. A filesystem that
+            // cannot move atomically fails the placement (fail closed) instead of leaving a torn manifest.
+            Files.move(temp, manifest, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } finally {
             Files.deleteIfExists(temp);
         }

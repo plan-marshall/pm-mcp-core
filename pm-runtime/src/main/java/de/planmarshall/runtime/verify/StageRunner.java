@@ -166,7 +166,7 @@ public final class StageRunner {
         // confirm ended keeps the workspace, and the stage is reported not_run with the reason the resource records. A
         // cancel that throws is suppressed onto the primary failure, so the caller reads the original exception instead
         // of the cleanup's.
-        try (var pending = new PendingJob(job, stage, state)) {
+        try (var pending = new PendingJob(job, stage, state, workspace)) {
             var outcome = job.await(request.cancellation());
             if (request.cancellation().cancelled()) {
                 return Optional.empty();
@@ -202,12 +202,15 @@ public final class StageRunner {
 
         private final RunState state;
 
+        private final ProbeWorkspace workspace;
+
         private boolean settled;
 
-        private PendingJob(StageJob job, String stage, RunState state) {
+        private PendingJob(StageJob job, String stage, RunState state, ProbeWorkspace workspace) {
             this.job = job;
             this.stage = stage;
             this.state = state;
+            this.workspace = workspace;
         }
 
         private void settled() {
@@ -219,17 +222,20 @@ public final class StageRunner {
             if (settled) {
                 return;
             }
-            boolean stillRunning;
+            boolean endRead;
             try {
-                stillRunning = !job.cancel();
+                endRead = job.cancel();
                 // cui-rewrite:disable InvalidExceptionUsageRecipe
             } catch (RuntimeException e) {
-                // A cancel that throws leaves the worker unconfirmed: keep the workspace and let the failure travel (a
-                // try-with-resources caller suppresses it onto the primary failure).
-                state.retain(stage);
+                // A cancel that throws leaves the worker's end unconfirmed: keep the workspace when its end was not
+                // observed, and name the retained workspace on the failure so the caller can own its removal.
+                if (!job.endObserved()) {
+                    state.retain(stage);
+                    e.addSuppressed(new IllegalStateException("The probe workspace was retained: " + workspace.root()));
+                }
                 throw e;
             }
-            if (stillRunning) {
+            if (!endRead && !job.endObserved()) {
                 // The worker is not confirmed ended: it may still write the workspace, so the run keeps the workspace
                 // and records the stage not_run with a reason naming the unsettled worker.
                 state.retain(stage);

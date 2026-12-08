@@ -754,6 +754,8 @@ class StageWorkerJobsTest {
                 assertAll(
                         () -> assertEquals(StageJobOutcome.ENDED_AT_HELD_WAIT, outcome,
                                 "An uninterrupted held wait ends at the runtime's SIGTERM"),
+                        () -> assertTrue(worker.facts().sigtermExitedInHeldWait(),
+                                "The control ends on the SIGTERM, not a group kill"),
                         () -> assertTrue(worker.endObserved(), "The settlement is observed"),
                         () -> assertTrue(runner.runningJobs().isEmpty(), "No real worker is left running"),
                         () -> assertFalse(settledChildAlive(runner, jobId),
@@ -811,7 +813,7 @@ class StageWorkerJobsTest {
         var sleep = FakePmExec.tool("sleep").toString();
         Files.writeString(script, """
                 #!/bin/sh
-                trap 'echo x > @MARKER@; @SLEEP@ 8; exit 0' TERM
+                trap 'echo x > @MARKER@; @SLEEP@ 3; exit 0' TERM
                 @SLEEP@ 120 & wait
                 """.replace("@SLEEP@", sleep)
                 .replace("@MARKER@", fixture.base.resolve("sigterm.marker").toString()));

@@ -67,11 +67,13 @@ public interface StageJob {
     boolean cancel();
 
     /**
-     * @return whether the job's end has been observed, so nothing it started may still write the probe workspace. A job
-     *         that settled at its own end answers {@code true}; an adapter whose end the runtime has not confirmed
-     *         answers {@code false}, and the runner then keeps the workspace instead of removing it under a worker that
-     *         may still write. The default is {@code false}, so a new adapter errs toward keeping the workspace; a job
-     *         that never started answers {@code true}.
+     * @return whether the job's own end has been observed, so the worker the adapter started may no longer write the
+     *         probe workspace. A job that settled at its own end answers {@code true}; an adapter whose end the runtime
+     *         has not confirmed answers {@code false}, and the runner then keeps the workspace instead of removing it
+     *         under a worker that may still write. A descendant that outlived the runner's bounded process-tree sweep is
+     *         not part of this answer: it is audited by the runner, not measured from the worker's record. The default is
+     *         {@code false}, so a new adapter errs toward keeping the workspace; a job that never started answers
+     *         {@code true}.
      */
     default boolean endObserved() {
         return false;
