@@ -280,6 +280,26 @@ class WorkerVectorCheckTest {
 
             assertTrue(WorkerVectorCheck.check(input).isEmpty(), "the trailing literal bounds the last slot");
         }
+
+        @Test
+        @DisplayName("an earlier occurrence is tried when the rightmost candidate fails a slot grammar")
+        void anEarlierOccurrenceIsTriedWhenTheCandidateFailsItsGrammar() {
+            // The rightmost "-m-1" leaves an empty session; the earlier one splits at the composed boundary.
+            var input = WorkerVectorCheck.Input.builder()
+                    .template(List.of("-p", "--prompt-file", "{{prompt_file}}-{{model}}-{{session_id}}"))
+                    .vector(List.of(EXECUTABLE.toString(), "-p", "--prompt-file", PROMPT
+                            + LaunchFixtures.SLOT_SEPARATOR + "m-1" + LaunchFixtures.SLOT_SEPARATOR + "x-m-1-"))
+                    .executablePath(EXECUTABLE)
+                    .model("m-1")
+                    .acceptedEfforts(EFFORTS)
+                    .jobPrivateDirectory(JOB_PRIVATE)
+                    .workingDirectory(CWD)
+                    .tools(TOOLS)
+                    .absentSlots(Set.of())
+                    .build();
+
+            assertTrue(WorkerVectorCheck.check(input).isEmpty(), "the split whose slot grammars hold is accepted");
+        }
     }
 
     @Nested
@@ -325,6 +345,27 @@ class WorkerVectorCheckTest {
 
             var filled = LaunchComposer.fill(template, slots);
             var kept = WorkerVectorCheck.keptIndices(template, Set.of(SLOT_RESULT_SCHEMA));
+
+            assertEquals(kept.size(), filled.size(), "both select the same number of elements");
+            for (var index = 0; index < kept.size(); index++) {
+                assertEquals(List.of(filled.get(index)), LaunchComposer.fill(List.of(template.get(kept.get(index))),
+                        slots), "both select the same template element");
+            }
+        }
+
+        @Test
+        @DisplayName("a skipped flag-shaped element does not make the argument it precedes a flag")
+        void skippedFlagShapedElementKeepsTheEarlierArgument() {
+            // The shape is the contract: "--{{effort}}" is skipped, so it is no flag before "{{result_schema}}".
+            var template = List.of("-p", "--{{effort}}", "{{result_schema}}", "--model", "{{model}}");
+            var slots = new LinkedHashMap<String, String>();
+            slots.put("effort", null);
+            slots.put("result_schema", null);
+            slots.put("model", MODEL);
+            var absent = Set.of("effort", SLOT_RESULT_SCHEMA);
+
+            var filled = LaunchComposer.fill(template, slots);
+            var kept = WorkerVectorCheck.keptIndices(template, absent);
 
             assertEquals(kept.size(), filled.size(), "both select the same number of elements");
             for (var index = 0; index < kept.size(); index++) {
