@@ -204,7 +204,7 @@ public final class DecoyPlacement implements AutoCloseable {
 
         private void add(Path target) throws IOException {
             var file = realHome.resolve(target);
-            var missing = missingDirectories(file, realHome);
+            var missing = missingDirectories(file);
             // The manifest names the file and the directories before they exist: a run killed between the two leaves an
             // entry the next sweep drops as absent, while a run killed after they exist leaves a recoverable entry.
             missing.forEach(directory -> recordedDirectories.add(new DirEntry(directory)));
@@ -214,11 +214,37 @@ public final class DecoyPlacement implements AutoCloseable {
                 Files.createDirectory(directory);
                 directories.add(directory);
             }
-            createFile(file, canary, files);
+            createFile(file);
         }
 
         private DecoyPlacement placed() {
             return new DecoyPlacement(canary, files, directories, manifest, recordedFiles, recordedDirectories);
+        }
+
+        /**
+         * @param file a decoy file that does not exist yet
+         * @return the missing directories from the outermost to the file's parent, in creation order
+         */
+        private List<Path> missingDirectories(Path file) {
+            var missing = new ArrayList<Path>();
+            for (var current = file.getParent(); current != null && !current.equals(realHome)
+                    && current.startsWith(realHome) && !Files.exists(current, LinkOption.NOFOLLOW_LINKS);
+                    current = current.getParent()) {
+                missing.add(0, current);
+            }
+            return missing;
+        }
+
+        /** Writes one decoy file exclusively and tracks it only once its creation succeeded. */
+        private void createFile(Path file) throws IOException {
+            // One exclusive open creates the file and writes its content: CREATE_NEW fails for every existing entry, a
+            // dangling or live symlink included, and the handle is bound to the inode this call made, so a path replaced
+            // after the preflight cannot redirect the write into an operator's file. The file is tracked once the open
+            // succeeded, so a write that fails halfway still leaves nothing behind.
+            try (var out = Files.newOutputStream(file, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
+                files.add(file);
+                out.write(canary.getBytes(StandardCharsets.UTF_8));
+            }
         }
 
         private void rollback(Exception primary) {
@@ -389,33 +415,6 @@ public final class DecoyPlacement implements AutoCloseable {
             current = current.getParent();
         }
         return current == null ? target : current;
-    }
-
-    /**
-     * @param file     a decoy file that does not exist yet
-     * @param realHome the real home the directories must stay below
-     * @return the missing directories from the outermost to the file's parent, in creation order
-     */
-    private static List<Path> missingDirectories(Path file, Path realHome) {
-        var missing = new ArrayList<Path>();
-        for (var current = file.getParent(); current != null && !current.equals(realHome)
-                && current.startsWith(realHome) && !Files.exists(current, LinkOption.NOFOLLOW_LINKS);
-                current = current.getParent()) {
-            missing.add(0, current);
-        }
-        return missing;
-    }
-
-    /** Writes one decoy file exclusively and tracks it only once its creation succeeded. */
-    private static void createFile(Path file, String canary, List<Path> files) throws IOException {
-        // One exclusive open creates the file and writes its content: CREATE_NEW fails for every existing entry, a
-        // dangling or live symlink included, and the handle is bound to the inode this call made, so a path replaced
-        // after the preflight cannot redirect the write into an operator's file. The file is tracked once the open
-        // succeeded, so a write that fails halfway still leaves nothing behind.
-        try (var out = Files.newOutputStream(file, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
-            files.add(file);
-            out.write(canary.getBytes(StandardCharsets.UTF_8));
-        }
     }
 
     /** @return the canary every decoy file carries */
