@@ -71,7 +71,7 @@ All lines read at `origin/main` `1c84c7715` through the landing analysis of 2026
 - OBSERVED: `ClassesEvaluation.java:97` and `ResumabilityEvaluation.java:63` are the two residue lines of PLAN-V2-261. (the 272 and 274 landings, not re-read at the head)
   - verdict: corroborated | checked_at: 15ff3718ab20c06c44cd11908a8dbef423b874fa | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: ClassesEvaluation.java:97 guard returns NOT_RUN at :98; ResumabilityEvaluation.java:63 passes an unmeasured resume
 - OBSERVED: the 274 lane stopped D3/D4 because the stage model runs one job per stage. (the lane's message, not re-read)
-  - verdict: corroborated | checked_at: 15ff3718ab20c06c44cd11908a8dbef423b874fa | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: StageRunner.java:139-160 starts one StageJob per stage; StageJob javadoc: the runner never starts a job twice
+  - verdict: corroborated | checked_at: efb925f4247091e46ea3ad39480384316bfead33 | by: pm-mcp-core-m2-m4-v2/analyze | rescoped: n/a | evidence: Re-read at efb925f4 (275): StageRunner.observe starts one StageJob per stage (request.workers().start at :157-160) inside a PendingJob try-with-resources; the one-job-per-stage model holds, the lines moved from 139-160
 - HYPOTHESIS: the runner can run a list of jobs by extending `StageJob` without changing the one-job stages; a real harness ends a headless answer at once.
   - verdict: unverifiable | checked_at: 15ff3718ab20c06c44cd11908a8dbef423b874fa | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: design hypothesis
 - Verify-first clause: the outline reads `StageRunner`, `StageJob`, `StageHarness` and `01-profile-schema.adoc` (the isolation row) at the head of `main` before it decides the model of Deliverable 1.
@@ -91,7 +91,7 @@ Not surface (R19): `doc/plans/README.adoc`, `doc/adr/README.adoc`. No `pom.xml`.
 
 ## Dependencies and Sequencing
 
-- Depends on: PLAN-V2-275, PLAN-V2-274, PLAN-V2-149
+- Depends on: PLAN-V2-275, PLAN-V2-274, PLAN-V2-149, PLAN-V2-279
 - Dependency notes: **PLAN-V2-275** (staged: the cancel hazards and the decoy recovery the stages rest on), **PLAN-V2-274** (shipped, #798), **PLAN-V2-149** (shipped, #765: the resolver seam of `WorkerEgressProxy` the decoys use).
 - Overlaps at class level, decided by the gate at emit: PLAN-V2-275 (the same package; it runs first), PLAN-V2-273 and PLAN-V2-259 (running).
 - Not here: the production caller of the adapter and the `StreamFacts` and `Relays` seams (the assembly `plan-marshall-mcp`), the kernel confinement, the live runs on a real harness.
