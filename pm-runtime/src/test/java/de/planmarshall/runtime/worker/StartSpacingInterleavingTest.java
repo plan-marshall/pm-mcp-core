@@ -296,6 +296,33 @@ class StartSpacingInterleavingTest {
                         "the throwing runner releases the turn"));
     }
 
+    @Test
+    @DisplayName("a throwing registration keeps the live worker's turn, so the next start is spaced")
+    void aThrowingRegistrationKeepsTheTurnOfTheLiveWorker() throws Exception {
+        var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 3);
+        fixture.startHook = _ -> fixture.clockFailure = new IllegalStateException(failure);
+        var supervisor = supervisor();
+
+        var thrown = assertThrows(IllegalStateException.class,
+                () -> supervisor.start(List.of(fixture.freshRequest(role))),
+                "the registration's failure propagates");
+        fixture.clockFailure = null;
+        fixture.startHook = null;
+        awaitingEntry = new CountDownLatch(1);
+        var next = startInThread(supervisor, role);
+        assertTrue(awaitingEntry.await(RELEASE_WAIT_MILLIS, TimeUnit.MILLISECONDS),
+                "the next start reached the spacing");
+        var held = !next.finishedWithin(HELD_WAIT_MILLIS);
+        advance(LONG_BOUND.plusSeconds(1));
+        var finishedAtTheBound = next.finishedWithin(RELEASE_WAIT_MILLIS);
+
+        assertAll(
+                () -> assertEquals(failure, thrown.getMessage(), "the registration's own failure propagates"),
+                () -> assertTrue(held, "the live worker's turn holds the next start"),
+                () -> assertTrue(finishedAtTheBound, "past the bound the next start takes the turn"),
+                () -> assertEquals(2, fixture.starts.size(), "the second start spawns its worker"));
+    }
+
     /** @return a supervisor over the fixture environment with the test's injected clock and the spacing bound */
     private WorkerSupervisor supervisor() {
         fixture.spacing = new HarnessStartSpacing(LONG_BOUND, this::nanoTime);
