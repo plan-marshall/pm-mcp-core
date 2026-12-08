@@ -3,7 +3,10 @@
 
 == Status
 
-Accepted. Amends link:026-the-baseline-is-persisted-and-advances-after-a-git-job.adoc[ADR 026].
+Accepted. Amends link:026-the-baseline-is-persisted-and-advances-after-a-git-job.adoc[ADR 026]. Amended 2026-12-07 by
+PLAN-V2-273: the configuration is read as git lists it, the row order the listing keeps is digested, a worker's file is
+read bounded and typed, and the statements about the second grammar, the snapshot's site and a `repair` the pre-check
+refuses are corrected.
 
 == Date
 
@@ -36,35 +39,63 @@ snapshot of the entries the job can change — and only the keys a `push -u` wri
 
 == Decision
 
-`GitMetadataDigest` keeps no `#stable` part. The advance of a `push` compares the configuration entries as they were
-before the job started (`SubprocessJobRunner` takes the snapshot in `launch`, in `GitBaseline.configurationSnapshot`)
-with the entries the file holds after it, and takes the configuration parts only when every changed entry is one a
-`push -u` writes: a `branch.<name>` header, a `branch.<name>.merge`, or a `branch.<name>.remote` whose value names a
-remote the configuration declares by a `remote.<name>.url`. The entry reader names a section by its canonical name and
-a key by `section.key`; text after a section header's closing bracket, and a key line before any header, become a
-`#raw:` entry that is never advanceable, so a form the reader does not follow is fail-closed rather than blessed.
-`differences` compares every part, so a hook or an include target named `*#stable` is a difference like any other.
+The configuration of a project is read as git itself reads it. `GitMetadataDigest.configuration` writes the bytes it read
+to a private copy the runtime owns (owner-only where the file system has POSIX permissions) and runs
+`git config --file <copy> --list --null --no-includes` on that copy, with an environment the runtime builds from an
+allowlist: git thus lists the rows, a comment ends at its newline, a repeated key is a repeated row in the order the file
+declares it, and an include is one `include.path` row that the listing does not follow. The advance of a `push` compares
+the ordered rows of the pre-job snapshot (`SubprocessJobRunner` takes it in `start`, before the pre-check, in
+`GitBaseline.configurationSnapshot`) with the rows the file holds after it, and takes the configuration parts only when
+every row that changed is one a `push -u` writes: a `branch.<name>.merge`, or a `branch.<name>.remote` whose value names
+a remote the configuration declares by a `remote.<name>.url`. Every occurrence of a repeated key keeps its own row, so an
+edit of a non-last occurrence is a difference. The rows a `push` does not write also keep their order: one entry per file
+digests the ordered sequence of those rows, so moving one across another — which changes what git applies last, an
+include at its position included — is a difference even when every row's text is unchanged. A text git refuses is never
+advanced, and the part and the rows come from the same read, so the digest the advance persists is the one its decision
+was made on. `differences` compares every part,
+so a hook or an include target named `*#stable` is a difference like any other.
+
+A worker's file is untrusted input. The link file, a record's `gitdir`/`commondir` and a configuration file are checked
+to be a regular file without following a link before they are opened, so a pre-existing symbolic link, a FIFO or a device
+is refused, and the read itself is bounded (`readNBytes(limit + 1)` rather than a size check followed by an unbounded
+read). A worker that replaces the checked path in the window between the check and the open is not closed by this read:
+the open is by pathname, the Java API exposes no descriptor-typed open, and that window is the confinement's, which is the
+enforcement this guard is defence in depth beside. The configuration-advancement listing refuses more than
+`MAX_ENTRIES` rows; the whole digest does not list rows and therefore carries no row bound. The worktree parts are read
+before the admission lock, so a worker's link file cannot stall the admission of every job of the runtime.
 
 The advance of a `worktree` operation takes a new part only when the job's own operation derives it: the link file, the
-`gitdir`, and a `commondir` that names the git directory itself. A `config.worktree` is never taken, and
-neither is a `commondir` whose value leaves the git directory. The target path is the subcommand's positional after its
-options for `add`, `move`, `remove`, `repair`, `lock` and `unlock`; `prune` names every record's parts, so the parts it
-removes go out of the baseline; a form the parser cannot place advances nothing. `GitMetadataDigest` also digests the
-administration files of every record below the worktree registry, so a stale record's `commondir` and `config.worktree`
-are digested while it is stale and a later `repair`, `move` or `add` cannot bless what a worker prepared.
+`gitdir`, and a `commondir` that names the git directory itself. A part both sides hold is taken only when the job's
+operation rewrote it and the bytes prove the derivation — the record's `gitdir` after a `git worktree move` or a
+`git worktree repair`, whose named link file names the record back — and every other part both sides hold stays as the
+baseline holds it. A part is dropped only when its own directory is gone, so a worker's deletion of a link file from a
+surviving worktree stays a difference. A `config.worktree` is never taken, and neither is a `commondir` whose value
+leaves the git directory. The target path is the subcommand's positional after its options for `add`, `move`, `remove`,
+`repair`, `lock` and `unlock`; `prune` names every record's parts, so the parts it removes go out of the baseline; a form
+the parser cannot place advances nothing. `GitMetadataDigest` also digests the administration files of every record below
+the worktree registry, so a stale record's `commondir` and `config.worktree` are digested while it is stale and a later
+`repair`, `move` or `add` cannot bless what a worker prepared.
+
+The guard is defence in depth beside the confinement of `pm-exec`: it enforces nothing on a host where that confinement
+is absent, and no document, Done-when or commit message claims otherwise. The kernel confinement and the enforcement of
+the write set remain owed outside this repository.
 
 == Alternatives Considered
 
-Option (i) of the plan, a scanner that follows git's configuration grammar completely, was rejected: it needs a second
-parser of a grammar git owns, and the reader that decides advanceability must then agree with git on quoted subsections,
-comments, continuations and includes. Option (ii), the pre-job snapshot, was taken: it needs no second grammar, because
-an entry the reader cannot place is simply never advanceable.
+A hand-written reader of git's configuration grammar was rejected: the landing of PLAN-V2-271 is the evidence that a
+second parser of a grammar git owns drifts, and the reader that decides advanceability must then agree with git on
+quoted subsections, comments, continuations and includes. Letting git list the text costs one subprocess per `push` start
+and per advance, on a private copy the runtime wrote and with includes not followed, and it removes the second grammar
+from the advanceability decision. The one bounded, fail-closed reader that remains is the include scan, which no listing
+follows: it finds the remote names an included file declares and digests the included files, and it reads a quoted include
+path that continues onto a `#` line as git reads it.
 
 Blessing branch sections wholesale was rejected: a `pushRemote` or a `url` written in a push window can redirect a later
 argument-less push. Taking every new worktree part was rejected: the advance would bless a worker's `config.worktree`.
 Keeping the last non-dash argument as the worktree path was rejected: it names the wrong path for the common create
 form. Leaving a stale record's administration files undigested was rejected: a later `repair`, `move` or `add` would
-bless what a worker prepared.
+bless what a worker prepared. Taking a rewritten `gitdir` unconditionally was rejected: a rewritten record is taken only
+when the link file it names names the record back.
 
 == Consequences
 
@@ -73,12 +104,23 @@ repository with `extensions.worktreeConfig` stays a difference, and the operator
 write in the advance window stays a difference for every part the job's own operation does not derive. For a
 configuration file a `push` advances, the guarantee is at entry level: the advance is decided on the entries, so bytes
 that change no entry — a comment, a blank line — are accepted into the baseline with the file, while a reordering of
-repeated entries changes their occurrence ordinal and stays a difference. The guard remains defence in depth beside the
-confinement of `pm-exec`: it enforces nothing on a host where that confinement is absent, and no document claims
-otherwise.
+repeated entries changes their occurrence ordinal and stays a difference, and a reordering of the rows a `push` does not
+write, across one another, changes the file's order entry and stays a difference too. A move of an advanceable branch
+row across another row is not covered by that order entry; it changes no protected row's text and no occurrence ordinal,
+and the advance takes it only together with the branch edit a `push` made. A `git worktree repair` of a worktree whose link an operator
+moved outside the server is refused at the job's pre-check in `start`, before it runs, because the difference it would
+repair is already visible there; the advance rule covers a repair that reaches the advance, and the operator's
+`rebaseline` is the way out otherwise. The guard remains defence in depth beside the confinement of `pm-exec`: it enforces
+nothing on a host where that confinement is absent, and no document claims otherwise.
 
-The retired `#stable` parts are not migrated (the standing constraint forbids a migration of the earlier stored form).
-A baseline persisted before this decision still names them, and a new digest has no counterpart, so the first comparison
+The listing runs the host's `git` resolved from the absolute entries of `PATH` only — a relative or empty entry is
+ignored, so the process's working directory cannot shadow the program — rather than the enrolment's verified tool path:
+the guard's advance re-reads the configuration from a seam that carries no enrolment, and the listing is read-only, runs
+with no hook, no pager and an environment built from an allowlist without an inherited `GIT_*` variable. The runtime's job
+verification still resolves the enrolled `git` by its absolute path and digest for the jobs themselves.
+
+The retired `#stable` parts are not migrated (the standing constraint forbids a migration of the earlier stored form). A
+baseline persisted before this decision still names them, and a new digest has no counterpart, so the first comparison
 of such a project after the upgrade is a difference and holds it until one `rebaseline` per project accepts the tree.
 That hold is the fail-closed direction and is announced in the pull request; the alternative, skipping the retired names
 for one comparison, would let a worker's write through exactly where the decision is meant to close it.

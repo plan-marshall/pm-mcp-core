@@ -235,6 +235,9 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     /** The working directory of a probe below its job-private directory. */
     static final String JOB_PRIVATE_CWD = "cwd";
 
+    /** The git operation whose advance is the worktree parts, and the {@code git worktree} subcommand prefix. */
+    private static final String WORKTREE = "worktree";
+
     /** The mode of a job-private directory, {@code 0700} like everything the runtime creates below its base. */
     private static final FileAttribute<Set<PosixFilePermission>> OWNER_ONLY_DIRECTORY =
             PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------"));
@@ -643,7 +646,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             }
             job = register(first, store, budget, Set.of(), projectRoot(request.enrolment()),
                     new GitBaseline(baselineStore(request.enrolment()), GitMetadataGuard.Advance.NONE,
-                            new TreeSet<>(), GitMetadataDigest.Configuration.NONE));
+                            new TreeSet<>(), GitMetadataDigest.Configuration.NONE, null));
         } finally {
             admission.unlock();
         }
@@ -757,7 +760,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         }
         var operation = operation(argv.get());
         return switch (operation) {
-            case "worktree" -> GitMetadataGuard.Advance.WORKTREE;
+            case WORKTREE -> GitMetadataGuard.Advance.WORKTREE;
             case "push" -> GitMetadataGuard.Advance.BRANCH_CONFIG;
             default -> GitMetadataGuard.Advance.NONE;
         };
@@ -773,23 +776,23 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     static SortedSet<String> worktreeParts(Path root, JobRunner.StartRequest<JobRequest> request) {
         var names = new TreeSet<String>();
         var argv = gitArguments(request).orElse(List.of());
-        if (!"worktree".equals(operation(argv))) {
+        if (!WORKTREE.equals(operation(argv))) {
             return names;
         }
         var normalized = root.toAbsolutePath().normalize();
         var subcommand = subcommand(argv);
-        if (subcommand == null) {
+        if (subcommand.isEmpty()) {
             return names;
         }
-        if ("prune".equals(subcommand)) {
+        if ("prune".equals(subcommand.get())) {
             names.addAll(GitMetadataDigest.worktreePartNames(normalized));
             return names;
         }
-        var targets = worktreeTargets(subcommand, argv);
-        if (targets == null) {
+        var targets = worktreeTargets(subcommand.get(), argv);
+        if (targets.isEmpty()) {
             return names;
         }
-        for (var target : targets) {
+        for (var target : targets.get()) {
             var absolute = target.isAbsolute() ? target : normalized.resolve(target);
             var link = absolute.normalize().resolve(GitMetadataPaths.GIT);
             var name = partName(normalized, link);
@@ -799,70 +802,79 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         return names;
     }
 
-    /** @return the git {@code worktree} subcommand, or {@code null} when the vector names none */
-    private static @Nullable String subcommand(List<String> argv) {
+    /** @return the git {@code worktree} subcommand; empty when the vector names none */
+    private static Optional<String> subcommand(List<String> argv) {
         var index = operationIndex(argv);
-        return index < 0 || index + 1 >= argv.size() ? null : argv.get(index + 1);
+        return index < 0 || index + 1 >= argv.size() ? Optional.empty() : Optional.of(argv.get(index + 1));
+    }
+
+    /** @return the {@code git worktree} subcommand of the job; empty when it is no worktree operation */
+    static Optional<String> worktreeSubcommand(JobRunner.StartRequest<JobRequest> request) {
+        var argv = gitArguments(request).orElse(List.of());
+        if (!WORKTREE.equals(operation(argv))) {
+            return Optional.empty();
+        }
+        return subcommand(argv);
     }
 
     /**
      * @param subcommand the {@code git worktree} subcommand
      * @param argv       a git argument vector
      * @return the worktree paths the subcommand names, after its options; empty for a form that names no path, and
-     *         {@code null} for a form this parser cannot place, which advances nothing
+     *         {@link Optional#empty()} for a form this parser cannot place, which advances nothing
      */
-    private static @Nullable List<Path> worktreeTargets(String subcommand, List<String> argv) {
+    private static Optional<List<Path>> worktreeTargets(String subcommand, List<String> argv) {
         var index = operationIndex(argv);
         if (index < 0) {
-            return List.of();
+            return Optional.of(List.of());
         }
         var positionals = positionals(argv.subList(index + 2, argv.size()));
-        if (positionals == null) {
-            return null;
+        if (positionals.isEmpty()) {
+            return Optional.empty();
         }
+        var values = positionals.get();
         var targets = new ArrayList<Path>();
         try {
             switch (subcommand) {
                 case "add", "remove", "lock", "unlock" -> {
-                    if (positionals.isEmpty()) {
-                        return List.of();
+                    if (values.isEmpty()) {
+                        return Optional.of(List.of());
                     }
-                    targets.add(Path.of(positionals.getFirst()));
+                    targets.add(Path.of(values.getFirst()));
                 }
                 case "move" -> {
-                    if (positionals.size() < 2) {
-                        return List.of();
+                    if (values.size() < 2) {
+                        return Optional.of(List.of());
                     }
-                    targets.add(Path.of(positionals.get(0)));
-                    targets.add(Path.of(positionals.get(1)));
+                    targets.add(Path.of(values.get(0)));
+                    targets.add(Path.of(values.get(1)));
                 }
                 case "repair" -> {
-                    for (var positional : positionals) {
+                    for (var positional : values) {
                         targets.add(Path.of(positional));
                     }
                 }
                 default -> {
-                    return List.of();
+                    return Optional.of(List.of());
                 }
             }
         } catch (InvalidPathException _) {
-            return null;
+            return Optional.empty();
         }
-        return targets;
+        return Optional.of(targets);
     }
 
     /**
-     * @return the positional arguments after a subcommand's options, or {@code null} when an option that takes a value
-     *         has none
+     * @return the positional arguments after a subcommand's options; empty when an option that takes a value has none
      */
-    private static @Nullable List<String> positionals(List<String> arguments) {
+    private static Optional<List<String>> positionals(List<String> arguments) {
         var positionals = new ArrayList<String>();
         var index = 0;
         while (index < arguments.size()) {
             var argument = arguments.get(index);
             if ("--".equals(argument)) {
                 positionals.addAll(arguments.subList(index + 1, arguments.size()));
-                return positionals;
+                return Optional.of(positionals);
             }
             if (!argument.startsWith("-")) {
                 positionals.add(argument);
@@ -871,17 +883,17 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             }
             if (takesValue(argument)) {
                 if (index + 1 >= arguments.size()) {
-                    return null;
+                    return Optional.empty();
                 }
                 index += 2;
             } else if (knownFlag(argument)) {
                 index++;
             } else {
                 // an option this parser does not know may take a value, which would shift the positionals
-                return null;
+                return Optional.empty();
             }
         }
-        return positionals;
+        return Optional.of(positionals);
     }
 
     /** @return whether the option consumes the next argument as its value */
@@ -891,6 +903,10 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
 
     /** @return whether the option is a known flag of a {@code git worktree} subcommand */
     private static boolean knownFlag(String option) {
+        if (option.startsWith("--expire=")) {
+            // the equals form carries its value in the same argument, so it shifts no positional
+            return true;
+        }
         return switch (option) {
             case "-f", "--force", "--detach", "--checkout", "--no-checkout", "--guess-remote", "--no-guess-remote",
                 "--track", "--no-track", "--lock", "--orphan", "-q", "--quiet", "-n", "--dry-run", "--porcelain",
@@ -1060,11 +1076,14 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     }
 
     /**
-     * The git-metadata state of a job: the project's store, the advance its operation allows, the worktree's parts and
-     * the configuration entries as they were before the job started.
+     * The git-metadata state of a job: the project's store, the advance its operation allows, the worktree's parts, the
+     * configuration entries as they were before the job started, and the {@code git worktree} subcommand that ran (a
+     * {@code move} or a {@code repair} is the only one that derives a rewritten record {@code gitdir}).
      */
+    @Builder
     record GitBaseline(@Nullable GitMetadataBaselineStore store, GitMetadataGuard.Advance advance,
-    SortedSet<String> worktreeParts, GitMetadataDigest.Configuration configurationSnapshot) {
+    SortedSet<String> worktreeParts, GitMetadataDigest.Configuration configurationSnapshot,
+    @Nullable String worktreeSubcommand) {
     }
 
     /**
@@ -1287,6 +1306,10 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             JobRecordStore store, VerifiedJob verified, GitMetadataDigest.Configuration configurationSnapshot) {
         JobRecord first;
         Optional<RunningJob> job;
+        var root = projectRoot(verified.enrolment());
+        // the parts are read before the admission lock: a worker's link file is untrusted input, and one that never
+        // answers must not stall the admission of every job of the runtime
+        var parts = worktreeParts(root, request);
         admission.lock();
         try {
             try (var transaction = lockManager.openTransaction()) {
@@ -1294,10 +1317,9 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                 first = admit(transaction, store, newRecord(jobId, request.scope(), budget,
                         argvDigest(verified.argv()), clock.instant()));
             }
-            var root = projectRoot(verified.enrolment());
             job = register(first, store, budget, Set.of(), root,
-                    new GitBaseline(baselineStore(verified.enrolment()), advanceOf(request), worktreeParts(root, request),
-                            configurationSnapshot));
+                    new GitBaseline(baselineStore(verified.enrolment()), advanceOf(request), parts,
+                            configurationSnapshot, worktreeSubcommand(request).orElse(null)));
         } finally {
             admission.unlock();
         }
@@ -2008,7 +2030,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                 ? refreshedWorktreeParts(job.projectRoot, baseline.worktreeParts())
                 : baseline.worktreeParts();
         gitMetadataGuard.advance(job.projectRoot, baseline.store(), baseline.advance(), parts,
-                baseline.configurationSnapshot());
+                baseline.configurationSnapshot(), baseline.worktreeSubcommand());
     }
 
     /** @return the target worktree's parts as they are now, or the pre-check's names when the worktree is gone */
