@@ -167,43 +167,40 @@ public final class StageRunner {
         // confirm ended keeps the workspace, and the stage is reported not_run with the reason the resource records. On a
         // failure it attaches the retained workspace path to the primary failure, so the caller reads the original
         // exception and can still own the retained workspace.
-        var pending = new PendingJob(job, stage, state, workspace);
-        RuntimeException failure = null;
-        try {
-            var outcome = job.await(request.cancellation());
-            if (request.cancellation().cancelled()) {
-                return Optional.empty();
+        try (var pending = new PendingJob(job, stage, state, workspace)) {
+            try {
+                var outcome = job.await(request.cancellation());
+                if (request.cancellation().cancelled()) {
+                    return Optional.empty();
+                }
+                if (!job.endObserved()) {
+                    // The worker's end was not observed: it may still write, so no observation is built from its output
+                    // and the stage is recorded not_run with the reason. Whether the workspace is kept is the resource's
+                    // decision, from the cancel answer it reads on close.
+                    state.noteUnsettled(stage);
+                    return Optional.empty();
+                }
+                var output = job.output();
+                var observation = Optional.of(StageObservation.builder()
+                        .stage(stage)
+                        .outcome(outcome)
+                        .output(output)
+                        .exitCode(job.exitCode())
+                        .signal(job.signal())
+                        .workspace(workspace.observe(output))
+                        .facts(job.facts())
+                        .build());
+                pending.settled();
+                return observation;
+            } catch (RuntimeException e) {
+                pending.fail(e);
+                throw e;
             }
-            if (!job.endObserved()) {
-                // The worker's end was not observed: it may still write, so no observation is built from its output and
-                // the stage is recorded not_run with the reason. Whether the workspace is kept is the resource's
-                // decision, from the cancel answer it reads on finish.
-                state.noteUnsettled(stage);
-                return Optional.empty();
-            }
-            var output = job.output();
-            var observation = Optional.of(StageObservation.builder()
-                    .stage(stage)
-                    .outcome(outcome)
-                    .output(output)
-                    .exitCode(job.exitCode())
-                    .signal(job.signal())
-                    .workspace(workspace.observe(output))
-                    .facts(job.facts())
-                    .build());
-            pending.settled();
-            return observation;
-            // cui-rewrite:disable InvalidExceptionUsageRecipe
-        } catch (RuntimeException e) {
-            failure = e;
-            throw e;
-        } finally {
-            pending.finish(failure);
         }
     }
 
     /** The started job, cancelled by its finish unless the observation settled; an unsettled worker keeps the workspace. */
-    private static final class PendingJob {
+    private static final class PendingJob implements AutoCloseable {
 
         private final StageJob job;
 
@@ -213,7 +210,7 @@ public final class StageRunner {
 
         private final ProbeWorkspace workspace;
 
-        private boolean settled;
+        private boolean done;
 
         private PendingJob(StageJob job, String stage, RunState state, ProbeWorkspace workspace) {
             this.job = job;
@@ -223,20 +220,40 @@ public final class StageRunner {
         }
 
         private void settled() {
-            settled = true;
+            done = true;
         }
 
         /**
-         * Reads the cancel answer unless the observation settled the job; an unsettled worker keeps the workspace.
+         * Finishes on a failure the body is leaving with, attaching a retained workspace and a throwing cancel to it. A
+         * try-with-resources close never sees this failure, so this is where it is named.
          *
-         * @param primary the failure the body is leaving with; {@code null} on a clean exit. A cancel that throws is
-         *                suppressed onto it, and a retained workspace is named on it, so the caller reads the original
-         *                failure and can still find the workspace.
+         * @param primary the failure the body throws
          */
-        private void finish(@Nullable RuntimeException primary) {
-            if (settled) {
+        private void fail(RuntimeException primary) {
+            if (done) {
                 return;
             }
+            done = true;
+            finish(primary);
+        }
+
+        @Override
+        public void close() {
+            if (done) {
+                return;
+            }
+            done = true;
+            finish(null);
+        }
+
+        /**
+         * Reads the cancel answer unless the job settled; an unsettled worker keeps the workspace. A cancel that throws is
+         * suppressed onto {@code primary}, and a retained workspace is named on it, so a caller that leaves with a failure
+         * still reads it and can find the workspace.
+         *
+         * @param primary the failure the body is leaving with; {@code null} on a clean exit or a checked-only failure
+         */
+        private void finish(@Nullable RuntimeException primary) {
             boolean endRead;
             try {
                 endRead = job.cancel();

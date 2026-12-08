@@ -13,6 +13,7 @@ import static de.planmarshall.runtime.testing.generators.RuntimeGenerators.words
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -463,6 +464,34 @@ class StageRunnerTest {
                         "The unreadable outside path reaches the caller"),
                 () -> EasyMock.verify(job),
                 () -> assertEquals(0, entries(workspaceParent), "A throwing observation leaves no workspace"));
+    }
+
+    @Test
+    @DisplayName("a cleanup failure is suppressed onto a checked observation failure")
+    void aCleanupFailureDoesNotReplaceACheckedFailure() throws Exception {
+        StageJob job = EasyMock.createNiceMock(StageJob.class);
+        EasyMock.expect(job.await(EasyMock.anyObject(StageCancellation.class))).andReturn(StageJobOutcome.SUCCEEDED);
+        EasyMock.expect(job.endObserved()).andReturn(true).anyTimes();
+        EasyMock.expect(job.output()).andReturn(words().next());
+        job.cancel();
+        EasyMock.expectLastCall().andThrow(new IllegalStateException("the cancel failed"));
+        EasyMock.replay(job);
+        var workers = workers(task -> {
+            deleteOutsideReadPaths();
+            return job;
+        });
+
+        var thrown = assertThrows(UncheckedIOException.class,
+                () -> StageRunner.run(request(List.of(VerificationStages.IDENTITY), StageConsent.all(), workers)),
+                "The unreadable outside path reaches the caller");
+
+        var cause = thrown.getCause();
+        assertAll(
+                () -> assertInstanceOf(IOException.class, cause, "The checked failure is the cause"),
+                () -> assertTrue(Arrays.stream(cause.getSuppressed())
+                                .anyMatch(suppressed -> "the cancel failed".equals(suppressed.getMessage())),
+                        "The cleanup failure is suppressed onto the checked failure"),
+                () -> assertEquals(0, entries(workspaceParent), "The workspace is removed"));
     }
 
     @Test
