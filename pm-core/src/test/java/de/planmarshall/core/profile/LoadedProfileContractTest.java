@@ -19,6 +19,8 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.cuioss.test.valueobjects.junit5.contracts.ShouldHandleObjectContracts;
 import java.io.Serializable;
+import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -66,6 +68,44 @@ class LoadedProfileContractTest implements ShouldHandleObjectContracts<LoadedPro
                 () -> assertEquals(first.hashCode(), second.hashCode(), "equal profiles should hash alike"),
                 () -> assertNotEquals(first, different, "different bytes should not be equal"),
                 () -> assertNotEquals(first, differentDocument, "different document should not be equal"));
+    }
+
+    /**
+     * The record identifies the value by all six of its components: a difference in the harness id, the set, the state
+     * or the verification record is a different profile even where the document bytes agree.
+     */
+    @Test
+    @DisplayName("a difference in any component it names makes a different profile")
+    void shouldDistinguishOneComponent() {
+        var harnessId = "c" + Generators.letterStrings(3, 12).next();
+        var document = JsonNode.object(Map.of(Generators.letterStrings(1, 8).next(),
+                JsonNode.string(Generators.letterStrings(1, 20).next())));
+        var bytes = Generators.letterStrings(1, 40).next().getBytes(UTF_8);
+        var verification = new VerificationRecord(VerificationRecord.FORMAT_VERSION, harnessId,
+                "%064x".formatted(Generators.longs().next()),
+                Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next()),
+                new VerificationRecord.Tool("1.0.0", "%07x".formatted(Generators.integers(0, 0x0FFFFFF).next())),
+                new VerificationRecord.HarnessBuild("acme-cli", "1.4.0",
+                        "sha256:" + "%064x".formatted(Generators.longs().next()), List.of()),
+                new VerificationRecord.Platform("linux", "x86_64", "none"),
+                Map.of());
+        var base = new LoadedProfile(harnessId, ProfileSetKind.MACHINE, document, bytes.clone(),
+                LoadedProfile.State.VERIFIED, verification);
+        // Each variant changes exactly the one component its name gives, so equality has to read that component.
+        var otherHarness = new LoadedProfile(harnessId + "x", ProfileSetKind.MACHINE, document, bytes.clone(),
+                LoadedProfile.State.VERIFIED, verification);
+        var otherKind = new LoadedProfile(harnessId, ProfileSetKind.PROJECT, document, bytes.clone(),
+                LoadedProfile.State.VERIFIED, verification);
+        var otherState = new LoadedProfile(harnessId, ProfileSetKind.MACHINE, document, bytes.clone(),
+                LoadedProfile.State.VERIFIED_ON_OTHER_BUILD, verification);
+        var withoutRecord = new LoadedProfile(harnessId, ProfileSetKind.MACHINE, document, bytes.clone(),
+                LoadedProfile.State.VERIFIED, null);
+
+        assertAll(
+                () -> assertNotEquals(base, otherHarness, "a different harness id is a different profile"),
+                () -> assertNotEquals(base, otherKind, "a different set is a different profile"),
+                () -> assertNotEquals(base, otherState, "a different state is a different profile"),
+                () -> assertNotEquals(base, withoutRecord, "a different record is a different profile"));
     }
 
     /**

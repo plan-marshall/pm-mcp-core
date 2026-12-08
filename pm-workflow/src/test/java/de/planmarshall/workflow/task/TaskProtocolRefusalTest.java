@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.function.Consumer;
 
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -44,6 +45,11 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 // the refusal cases call one throwing method per case, by design
 @DisplayName("Task protocol refusals")
 class TaskProtocolRefusalTest {
+
+    @BeforeEach
+    void reseedFixtures() {
+        TaskFixtures.reseed();
+    }
 
     // static: only written into a delivered RoleSkill and never compared with another URI
     private static final String FIRST_SKILL = "skill://pm/documents/"

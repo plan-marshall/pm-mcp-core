@@ -47,52 +47,56 @@ final class QualificationFixtures {
 
     static final String ROLE = "review-code";
     static final String GENERIC_ROLE = "worker";
-    // static: the one harness id of the fixture role, its configuration and its profile
-    static final String HARNESS = "c" + CoreGenerators.lowerCaseWords(3, 12).next();
-    // static: the "m" model id, kept apart from JUDGE_MODEL, FRONTIER_MODEL and FAST_MODEL by prefix
-    static final String MODEL = "m" + Generators.letterStrings(3, 12).next();
-    // static: the "j" prefix keeps it apart from MODEL, so the effort map never collides
-    static final String JUDGE_MODEL = "j" + Generators.letterStrings(3, 12).next();
-    static final String VERSION = "1.4";
-    // static: the fixture digest, matched against itself; the stale case derives its other digest
-    static final String DIGEST = "%064x".formatted(Generators.longs().next());
-    // static: the fixture revision, matched against itself; the stale case appends "-stale" to it
-    static final String CORPUS_REVISION = "corpus-" + Generators.integers(1, 99).next();
-    // static: only carried as the plan's repository, never compared with another draw
-    static final URI REPOSITORY = URI.create("https://example.org/"
-            + CoreGenerators.lowerCaseWords(3, 10).next());
-    // static: only the default origin repository of the fixture items
-    static final URI DATASET = URI.create("https://example.org/datasets/"
-            + CoreGenerators.lowerCaseWords(3, 10).next());
-    // static: the one grading instant written into and read back from the record
-    static final Instant GRADED_AT = Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
-
-    // static: the "x" prefix keeps it apart from MODEL in the tier map
-    private static final String FRONTIER_MODEL = "x" + Generators.letterStrings(3, 12).next();
-    // static: the "y" prefix keeps it apart from MODEL in the tier map
-    private static final String FAST_MODEL = "y" + Generators.letterStrings(3, 12).next();
-    // static: only carried in the fixture profile, never asserted against another draw
-    private static final int CONTEXT_BUDGET = Generators.integers(200_000, 900_000).next();
-    // static: only carried in the fixture profile, never asserted against another draw
-    private static final int IDLE_WAKEUPS = Generators.integers(1, 10).next();
-    // static: only carried in the fixture profile, never asserted against another draw
-    private static final int MAX_HOLD_SECONDS = Generators.integers(301, 3_600).next();
-    // static: only carried in the fixture profile, never asserted against another draw
-    private static final int MAX_RESUME_SECONDS = Generators.integers(601, 604_800).next();
-    // static: only the item count of the fixture forms, compared with itself
-    private static final int ITEM_COUNT = Generators.integers(1, 50).next();
-    // static: only the measured token total of the fixture forms
-    private static final int TOTAL_TOKENS = Generators.integers(1_000, 10_000).next();
-    // static: only the duration of the fixture forms
-    private static final int DURATION_MILLIS = Generators.integers(1, 1_000).next();
-    // static: the "t" prefix keeps the own topic apart from GENERIC_TOPIC by construction
-    private static final String OWN_TOPIC = "t" + CoreGenerators.lowerCaseWords(3, 10).next();
-    // static: the "u" prefix keeps it apart from OWN_TOPIC by construction
-    private static final String GENERIC_TOPIC = "u" + CoreGenerators.lowerCaseWords(3, 10).next();
-    // static: only the reference answer of both fixture items
-    private static final String CORPUS_ANSWER = "a" + CoreGenerators.lowerCaseWords(3, 10).next();
+    // The drawn fixture values are assigned by reseed(), which every test class that reads them (and every
+    // @MethodSource provider that builds a fixture) calls, so they are drawn inside the seed of the running test and a
+    // replay reproduces them.
+    static String HARNESS;
+    static String MODEL;
+    static String JUDGE_MODEL;
+    static String VERSION = "1.4";
+    static String DIGEST;
+    static String CORPUS_REVISION;
+    static URI REPOSITORY;
+    static URI DATASET;
+    static Instant GRADED_AT;
+    private static String FRONTIER_MODEL;
+    private static String FAST_MODEL;
+    private static int CONTEXT_BUDGET;
+    private static int IDLE_WAKEUPS;
+    private static int MAX_HOLD_SECONDS;
+    private static int MAX_RESUME_SECONDS;
+    private static int ITEM_COUNT;
+    private static int TOTAL_TOKENS;
+    private static int DURATION_MILLIS;
+    private static String OWN_TOPIC;
+    private static String GENERIC_TOPIC;
+    private static String CORPUS_ANSWER;
 
     private QualificationFixtures() {
+    }
+
+    /** Draws the fixture values of one test, inside the seed the generator controller set for it. */
+    static void reseed() {
+        HARNESS = "c" + CoreGenerators.lowerCaseWords(3, 12).next();
+        MODEL = "m" + Generators.letterStrings(3, 12).next();
+        JUDGE_MODEL = "j" + Generators.letterStrings(3, 12).next();
+        DIGEST = "%064x".formatted(Generators.longs().next());
+        CORPUS_REVISION = "corpus-" + Generators.integers(1, 99).next();
+        REPOSITORY = URI.create("https://example.org/" + CoreGenerators.lowerCaseWords(3, 10).next());
+        DATASET = URI.create("https://example.org/datasets/" + CoreGenerators.lowerCaseWords(3, 10).next());
+        GRADED_AT = Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
+        FRONTIER_MODEL = "x" + Generators.letterStrings(3, 12).next();
+        FAST_MODEL = "y" + Generators.letterStrings(3, 12).next();
+        CONTEXT_BUDGET = Generators.integers(200_000, 900_000).next();
+        IDLE_WAKEUPS = Generators.integers(1, 10).next();
+        MAX_HOLD_SECONDS = Generators.integers(301, 3_600).next();
+        MAX_RESUME_SECONDS = Generators.integers(601, 604_800).next();
+        ITEM_COUNT = Generators.integers(1, 50).next();
+        TOTAL_TOKENS = Generators.integers(1_000, 10_000).next();
+        DURATION_MILLIS = Generators.integers(1, 1_000).next();
+        OWN_TOPIC = "t" + CoreGenerators.lowerCaseWords(3, 10).next();
+        GENERIC_TOPIC = "u" + CoreGenerators.lowerCaseWords(3, 10).next();
+        CORPUS_ANSWER = "a" + CoreGenerators.lowerCaseWords(3, 10).next();
     }
 
     /** @return a lock manager that records nothing and takes no lock */

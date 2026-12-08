@@ -42,17 +42,23 @@ final class TaskFixtures {
     static final String THIRD = "l-0000000000000003";
     static final String DIGEST = "a".repeat(64);
     static final String OTHER_DIGEST = "b".repeat(64);
-    // static: the same role names the queued task and the waiting generation, compared only with itself
-    static final String ROLE = "writer-" + CoreGenerators.lowerCaseWords(3, 10).next();
-    // static: only written into a task or consultation and read back from the same record
-    static final String REVIEWER = "reviewer-" + CoreGenerators.lowerCaseWords(3, 10).next();
-    // static: only written into the continuation and read back from the same record
-    static final String SESSION = "session-" + Generators.letterStrings(3, 10).next();
-    // static: only written into the queued task's entity field, never compared with another entity
-    static final String ENTITY = "envelope-" + Generators.integers(1, 999).next();
-    // static: only written into the queued task's state id, never compared with another state
-    static final String STATE = "state." + CoreGenerators.lowerCaseWords(3, 10).next();
+    // The drawn fixture values are assigned by reseed(), which every test class that reads them calls from its
+    // @BeforeEach, so they are drawn inside the seed of the running test and a replay reproduces them.
+    static String ROLE;
+    static String REVIEWER;
+    static String SESSION;
+    static String ENTITY;
+    static String STATE;
     static final String PLAN = "plan-a";
+
+    /** Draws the fixture values of one test, inside the seed the generator controller set for it. */
+    static void reseed() {
+        ROLE = "writer-" + CoreGenerators.lowerCaseWords(3, 10).next();
+        REVIEWER = "reviewer-" + CoreGenerators.lowerCaseWords(3, 10).next();
+        SESSION = "session-" + Generators.letterStrings(3, 10).next();
+        ENTITY = "envelope-" + Generators.integers(1, 999).next();
+        STATE = "state." + CoreGenerators.lowerCaseWords(3, 10).next();
+    }
     static final Instant AT = Instant.parse("2026-10-23T10:00:00Z");
 
     private TaskFixtures() {

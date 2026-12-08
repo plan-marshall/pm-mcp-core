@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.SortedMap;
 import java.util.TreeMap;
+import java.util.regex.Pattern;
 
 /**
  * The persisted baseline of a project's git metadata (PM-WATCH-JOB-48, Store Schemas § Git Metadata Baseline): the part
@@ -43,9 +44,17 @@ public record GitMetadataBaseline(boolean withheld, SortedMap<String, String> pa
     public static final int MAX_DIGEST = 255;
 
     /**
+     * The digest a part carries: the lower-case SHA-256 of its bytes, and for a hook file its POSIX mode after a colon
+     * (or {@code unknown} where the file system names no mode, {@code unreadable} where it could not be read).
+     */
+    public static final String DIGEST_PATTERN = "^[0-9a-f]{64}(:([rwx-]{9}|unknown|unreadable))?$";
+
+    private static final Pattern DIGEST = Pattern.compile(DIGEST_PATTERN);
+
+    /**
      * @throws NullPointerException     if the parts are {@code null}
-     * @throws IllegalArgumentException if a part name or digest is empty or over its bound, or a withheld baseline
-     *                                  names a part
+     * @throws IllegalArgumentException if a part name or digest is empty or over its bound, a digest is no SHA-256 with
+     *                                  an optional mode, or a withheld baseline names a part
      */
     public GitMetadataBaseline {
         Objects.requireNonNull(parts, "parts");
@@ -60,6 +69,9 @@ public record GitMetadataBaseline(boolean withheld, SortedMap<String, String> pa
             if (digest.isEmpty() || digest.codePointCount(0, digest.length()) > MAX_DIGEST) {
                 throw new IllegalArgumentException("The digest of '%s' is empty or over %d characters: %d"
                         .formatted(name, MAX_DIGEST, digest.codePointCount(0, digest.length())));
+            }
+            if (!DIGEST.matcher(digest).matches()) {
+                throw new IllegalArgumentException("The digest of '%s' is no SHA-256: %s".formatted(name, digest));
             }
             sorted.put(name, digest);
         }

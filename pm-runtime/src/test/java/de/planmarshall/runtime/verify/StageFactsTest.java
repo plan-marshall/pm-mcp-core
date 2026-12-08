@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
@@ -47,7 +48,7 @@ class StageFactsTest {
                 () -> assertEquals(Map.of(), facts.measuredUsageFigures(), "No figure was measured"),
                 () -> assertFalse(facts.environmentMeasured(), "The environment was not compared"),
                 () -> assertFalse(facts.usageMeasured(), "No usage figure was measured"),
-                () -> assertFalse(facts.settingsTimeoutMeasured(), "No timeout was measured"));
+                () -> assertNull(facts.settingsTimeoutsMillis(), "No timeout was measured"));
     }
 
     @Test
@@ -74,9 +75,30 @@ class StageFactsTest {
                 () -> assertEquals(Map.of("input_tokens", "12"), facts.measuredUsageFigures(), "The figures are read"),
                 () -> assertTrue(facts.environmentMeasured(), "The environment was compared"),
                 () -> assertTrue(facts.usageMeasured(), "The measured usage is read"),
-                () -> assertTrue(facts.settingsTimeoutMeasured(), "The timeout was measured"),
                 () -> assertEquals(120L, facts.settingsTimeoutMillis("compaction"),
                         "The measured timeout of the key is read"));
+    }
+
+    @Test
+    @DisplayName("the settings map keeps only bounded keys and at most its bound")
+    void settingsTimeoutsAreBounded() {
+        var overLong = "k".repeat(StageFacts.MAX_NAME + 1);
+        var settings = new LinkedHashMap<String, Long>();
+        settings.put(" ", 120L);
+        settings.put("key\u0001name", 120L);
+        settings.put(overLong, 120L);
+        for (var index = 0; index < StageFacts.MAX_SETTINGS_KEYS + 1; index++) {
+            settings.put("key-" + index, 120L);
+        }
+
+        var facts = StageFacts.builder().settingsTimeoutsMillis(settings).settingsBudgetMillis(60_000L).build();
+
+        assertAll(
+                () -> assertEquals(StageFacts.MAX_SETTINGS_KEYS, facts.settingsTimeoutsMillis().size(),
+                        "Only the map's bound of keys survives"),
+                () -> assertNull(facts.settingsTimeoutMillis(overLong), "An over-long key is dropped"),
+                () -> assertNull(facts.settingsTimeoutMillis(" "), "A blank key is dropped"),
+                () -> assertEquals(120L, facts.settingsTimeoutMillis("key-0"), "A bounded key is kept"));
     }
 
     @Test

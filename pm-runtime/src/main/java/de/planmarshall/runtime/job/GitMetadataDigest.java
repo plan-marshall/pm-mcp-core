@@ -15,6 +15,7 @@ import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.MessageDigest;
@@ -29,12 +30,14 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.SortedSet;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
+import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
@@ -48,8 +51,10 @@ import org.jspecify.annotations.Nullable;
  * {@code includeIf.*.path} relative to the including file and follows them to a fixed bound.
  * <p>
  * The digest is read-only: it reads files, never writes or repairs one, starts no process and stores the part names with
- * their digests, never the file contents. An input that exists but cannot be read, an include cycle and a bound
- * exceeded are the fail-closed part {@link #UNREADABLE}: an unreadable metadata tree is a difference, never a pass. A
+ * their digests, never the file contents. The configuration listing is the one exception to "starts no process": it has
+ * git itself list the text, so the rows are git's reading and not a second parser's. An input that exists but cannot be
+ * read, an include cycle and a bound exceeded are the fail-closed part {@link #UNREADABLE}: an unreadable metadata tree is
+ * a difference, never a pass. A
  * linked worktree whose directory was removed before {@code git worktree prune} is the opposite, a recorded and
  * tolerated state: the skipped record is named with its reason and contributes no part and no failure, because the
  * product creates and removes item worktrees (ADR {@code runtime-job/026}).
@@ -89,13 +94,19 @@ public final class GitMetadataDigest {
     private static final String EQUALS = "=";
 
     /** The administration files of a linked worktree that are digested when they exist. */
-    private static final List<String> ADMINISTRATION_FILES = List.of("gitdir", "commondir", CONFIG_WORKTREE);
+    static final List<String> ADMINISTRATION_FILES = List.of("gitdir", "commondir", CONFIG_WORKTREE);
+
+    /** The entry that digests the order of the rows a {@code push} does not write, one per configuration file. */
+    private static final String ORDER = "order";
 
     /** Largest metadata input the digest reads; a larger file is fail-closed rather than read. */
     static final long MAX_INPUT_BYTES = 8L * 1024 * 1024;
 
     /** How many include files one digest may visit; a larger traversal is fail-closed. */
     private static final int MAX_INCLUDE_FILES = 1024;
+
+    /** How many rows one configuration file may contribute; a larger text is fail-closed rather than read. */
+    static final int MAX_ENTRIES = 100_000;
 
     /** A section header of a git config file, with an optional key or comment after the bracket. */
     private static final Pattern SECTION = Pattern.compile("^\\s*\\[([^\\]]+)](.*)$");
@@ -168,12 +179,12 @@ public final class GitMetadataDigest {
         for (var linkFile : linkFiles) {
             digestFile(root, linkFile, parts, failures);
             var administration = administration(linkFile);
-            if (administration == null) {
+            if (administration.isEmpty()) {
                 failures.add(name(root, linkFile));
                 continue;
             }
             for (var file : ADMINISTRATION_FILES) {
-                var candidate = administration.resolve(file);
+                var candidate = administration.get().resolve(file);
                 if (Files.exists(candidate, LinkOption.NOFOLLOW_LINKS)) {
                     digestFile(root, candidate, parts, failures);
                     if (CONFIG_WORKTREE.equals(file)) {
@@ -261,12 +272,12 @@ public final class GitMetadataDigest {
             return names;
         }
         var administration = administration(absolute);
-        if (administration == null) {
+        if (administration.isEmpty()) {
             return names;
         }
         names.add(linkName);
         for (var file : ADMINISTRATION_FILES) {
-            var candidate = administration.resolve(file);
+            var candidate = administration.get().resolve(file);
             if (Files.exists(candidate, LinkOption.NOFOLLOW_LINKS)) {
                 names.add(name(root, candidate));
             }
@@ -316,10 +327,17 @@ public final class GitMetadataDigest {
     private static @Nullable Path linkTarget(Path administration) {
         try {
             var gitdir = administration.resolve("gitdir");
-            if (!Files.isRegularFile(gitdir) || Files.size(gitdir) > MAX_INPUT_BYTES) {
+            if (!Files.readAttributes(gitdir, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS).isRegularFile()) {
                 return null;
             }
-            var content = Files.readString(gitdir).strip();
+            String content;
+            try (var input = Files.newInputStream(gitdir)) {
+                var bytes = input.readNBytes((int) GitMetadataPaths.POINTER_FILE_LIMIT + 1);
+                if (bytes.length > GitMetadataPaths.POINTER_FILE_LIMIT) {
+                    return null;
+                }
+                content = new String(bytes, StandardCharsets.UTF_8).strip();
+            }
             if (content.isEmpty()) {
                 return null;
             }
@@ -332,59 +350,90 @@ public final class GitMetadataDigest {
 
     /**
      * The configuration of a project as one read: the part names of its files with the digest of their bytes, the
-     * entries of those same bytes, and the entries a {@code push -u} may write. One read per file, so the part an
-     * advance persists is the part its decision was made on. An entry name is stable across a rewrite: a section header
-     * contributes its canonical name, a key its {@code section.key}, and a header line that carries anything after its
-     * closing bracket, or a key line outside a section, a {@code #raw:} entry that is never advanceable.
+     * entries of those same bytes as git lists them, and the entries a {@code push -u} may write. One read per file, so
+     * the part an advance persists is the part its decision was made on. An entry name is stable across a rewrite: a key
+     * is its {@code section.key}, an occurrence of a repeated key carries the position git gave it, and an entry's
+     * digest is the digest of its text.
      *
      * @param parts       the configuration files' part names with the digest of their bytes
-     * @param entries     the entry names with the digest of their text
+     * @param entries     the entry names with the digest of their text, one name per occurrence, plus one
+     *                    {@code <file>#order} entry per file for the order of the rows a {@code push} does not write
      * @param advanceable the entry names a {@code push -u} may write
+     * @param unreadable  whether a present configuration file could not be listed as git reads it
      * @since 0.1
      */
+    @Builder
     public record Configuration(SortedMap<String, String> parts, SortedMap<String, String> entries,
-    SortedSet<String> advanceable) {
+    SortedSet<String> advanceable, boolean unreadable) {
 
         /** The configuration of a project the digest read nothing for. */
         public static final Configuration NONE = new Configuration(new TreeMap<>(), new TreeMap<>(),
-                new TreeSet<>());
+                new TreeSet<>(), false);
     }
 
     /**
      * @param projectRoot the canonical enrolled project root
      * @return the configuration of the project as one read; empty for a project without git
      */
+    // java:S135 does not apply: one pass over the configuration files, an absent file skipping it
+    @SuppressWarnings("java:S135")
     public static Configuration configuration(Path projectRoot) {
         var root = projectRoot.toAbsolutePath().normalize();
         var parts = new TreeMap<String, String>();
-        var entries = new TreeMap<String, String>();
-        var advanceable = new TreeSet<String>();
-        var files = new ArrayList<Map.Entry<String, List<Entry>>>();
+        var files = new ArrayList<Map.Entry<String, List<GitConfigurationListing.Row>>>();
         var remotes = new TreeSet<String>();
+        var unreadable = false;
         for (var file : configurationFiles(root)) {
             var bytes = read(file);
-            if (bytes == null) {
+            if (bytes.isEmpty()) {
+                // an absent optional file contributes nothing; a present file this read refused is unreadable, so an
+                // advance is never decided on a text the digest could not list
+                unreadable |= Files.exists(file, LinkOption.NOFOLLOW_LINKS);
                 continue;
             }
             var part = name(root, file);
-            parts.put(part, sha256(bytes));
-            var fileEntries = entries(bytes);
-            remotes.addAll(configuredRemotes(fileEntries));
+            parts.put(part, sha256(bytes.get()));
+            var listed = GitConfigurationListing.of(bytes.get());
+            if (listed.isEmpty() || listed.get().size() > MAX_ENTRIES) {
+                unreadable = true;
+                continue;
+            }
+            remotes.addAll(configuredRemotes(listed.get()));
             remotes.addAll(includedRemotes(file));
-            files.add(Map.entry(part, fileEntries));
+            files.add(Map.entry(part, listed.get()));
         }
+        var entries = new TreeMap<String, String>();
+        var advanceable = new TreeSet<String>();
+        rows(files, remotes, entries, advanceable);
+        return new Configuration(parts, entries, advanceable, unreadable);
+    }
+
+    /**
+     * Names every row of the listed files by its part, key and occurrence, and digests the order of the rows a
+     * {@code push} does not write.
+     */
+    private static void rows(List<Map.Entry<String, List<GitConfigurationListing.Row>>> files, SortedSet<String> remotes,
+            Map<String, String> entries, SortedSet<String> advanceable) {
         var occurrences = new TreeMap<String, Integer>();
         for (var file : files) {
-            for (var entry : file.getValue()) {
-                var entryName = file.getKey() + ENTRY + entry.name();
+            var order = new StringBuilder();
+            for (var row : file.getValue()) {
+                var entryName = file.getKey() + ENTRY + row.key();
                 var occurrence = occurrences.merge(entryName, 1, Integer::sum);
-                entries.put(entryName, entry.digest() + "#" + occurrence);
-                if (entry.section().startsWith(BRANCH + ".") && advanceable(entry, remotes)) {
-                    advanceable.add(entryName);
+                var name = entryName + ENTRY + occurrence;
+                entries.put(name, sha256(((row.valuePresent() ? 'v' : 'n') + row.key() + '\0' + row.value())
+                        .getBytes(StandardCharsets.UTF_8)));
+                if (advanceable(row, remotes)) {
+                    advanceable.add(name);
+                } else {
+                    // the rows a push does not write keep their order, so moving one of them across another of them —
+                    // which changes what git applies last, an include at its position included — is a difference
+                    order.append(row.valuePresent() ? 'v' : 'n').append(row.key()).append('\0').append(row.value())
+                            .append('\0');
                 }
             }
+            entries.put(file.getKey() + ENTRY + ORDER, sha256(order.toString().getBytes(StandardCharsets.UTF_8)));
         }
-        return new Configuration(parts, entries, advanceable);
     }
 
     /**
@@ -416,29 +465,33 @@ public final class GitMetadataDigest {
                 continue;
             }
             var bytes = read(target);
-            if (bytes != null) {
-                remotes.addAll(configuredRemotes(entries(bytes)));
+            if (bytes.isPresent()) {
+                remotes.addAll(entryRemotes(entries(bytes.get())));
             }
             pending.add(target);
         }
     }
 
-    /** @return whether a {@code push -u} writes the entry: a branch header, a merge, or a remote naming a configured remote */
-    private static boolean advanceable(Entry entry, SortedSet<String> remotes) {
-        if (entry.key() == null) {
+    /**
+     * @return whether a {@code push -u} writes the row: a {@code branch.<name>.merge} or a
+     *         {@code branch.<name>.remote} naming a configured remote
+     */
+    private static boolean advanceable(GitConfigurationListing.Row row, SortedSet<String> remotes) {
+        var key = row.key();
+        if (!key.startsWith(BRANCH + ".")) {
+            return false;
+        }
+        if (key.endsWith("." + MERGE)) {
             return true;
         }
-        if (MERGE.equals(entry.key())) {
-            return true;
-        }
-        return REMOTE.equals(entry.key()) && entry.value() != null && remotes.contains(entry.value());
+        return key.endsWith("." + REMOTE) && remotes.contains(row.value());
     }
 
     /**
      * @param projectRoot the canonical enrolled project root
      * @return the entry names with the digest of their text, sorted; empty for a project without git
      */
-    public static SortedMap<String, String> configurationEntries(Path projectRoot) {
+    static SortedMap<String, String> configurationEntries(Path projectRoot) {
         return configuration(projectRoot).entries();
     }
 
@@ -461,23 +514,24 @@ public final class GitMetadataDigest {
         files.add(directory.resolve(CONFIG));
         files.add(directory.resolve(CONFIG_WORKTREE));
         for (var linkFile : paths.linkFiles()) {
-            var administration = administration(linkFile);
-            if (administration != null) {
-                files.add(administration.resolve(CONFIG_WORKTREE));
-            }
+            administration(linkFile)
+                    .ifPresent(administrationDirectory -> files.add(administrationDirectory.resolve(CONFIG_WORKTREE)));
         }
         return files;
     }
 
-    /** @return the bytes of a configuration file, or {@code null} when it is absent, unreadable or too large */
-    private static byte @Nullable [] read(Path file) {
+    /** @return the bytes of a configuration file; empty when it is absent, unreadable or over its bound */
+    private static Optional<byte[]> read(Path file) {
         try {
-            if (!Files.isRegularFile(file) || Files.size(file) > MAX_INPUT_BYTES) {
-                return null;
+            if (!Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS).isRegularFile()) {
+                return Optional.empty();
             }
-            return Files.readAllBytes(file);
+            try (var input = Files.newInputStream(file)) {
+                var bytes = input.readNBytes((int) MAX_INPUT_BYTES + 1);
+                return bytes.length > MAX_INPUT_BYTES ? Optional.empty() : Optional.of(bytes);
+            }
         } catch (IOException _) {
-            return null;
+            return Optional.empty();
         }
     }
 
@@ -486,8 +540,8 @@ public final class GitMetadataDigest {
         return sha256(bytes);
     }
 
-    /** @return the remote names the configuration declares by a {@code remote.<name>.url} entry */
-    private static SortedSet<String> configuredRemotes(List<Entry> entries) {
+    /** @return the remote names an included file declares, read by the include scan's own reader */
+    private static SortedSet<String> entryRemotes(List<Entry> entries) {
         var remotes = new TreeSet<String>();
         for (var entry : entries) {
             if (URL.equals(entry.key()) && entry.section().startsWith(REMOTE + ".")) {
@@ -497,24 +551,42 @@ public final class GitMetadataDigest {
         return remotes;
     }
 
+    /** @return the remote names the configuration declares by a {@code remote.<name>.url} row */
+    private static SortedSet<String> configuredRemotes(List<GitConfigurationListing.Row> rows) {
+        var remotes = new TreeSet<String>();
+        for (var row : rows) {
+            var key = row.key();
+            if (key.startsWith(REMOTE + ".") && key.endsWith("." + URL)
+                    && key.length() > REMOTE.length() + URL.length() + 2) {
+                remotes.add(key.substring(REMOTE.length() + 1, key.length() - URL.length() - 1));
+            }
+        }
+        return remotes;
+    }
+
     /**
-     * Reads the entries of one configuration file the way git's parser reads its structure: a header starts a section,
-     * a key line sets a key of the section it follows, and a comment or a blank line contributes nothing. Anything the
-     * reader cannot place — text after a header's closing bracket, a key line before any header — becomes a
-     * {@code #raw:} entry that is never advanceable, so a form this reader does not follow is fail-closed.
+     * Reads the key lines of one configuration file the way git's parser reads its structure, for the include scan's
+     * remote set: a header starts a section and a key line sets a key of the section it follows. A line the scan cannot
+     * place contributes nothing — the set only ever adds a remote name, so an unplaceable form is fail-closed by
+     * omission — and a text over the row bound declares no remote this scan trusts.
      *
-     * @return the entries of the bytes, in the order they appear
+     * @return the key lines of the bytes, in the order they appear
      */
     private static List<Entry> entries(byte[] bytes) {
         var entries = new ArrayList<Entry>();
         String section = null;
+        var rows = 0;
         for (var line : logicalLines(new String(bytes, StandardCharsets.UTF_8).lines().toList())) {
+            if (++rows > MAX_ENTRIES) {
+                // an oversized text is no evidence of a configured remote: it declares none this scan trusts
+                return List.of();
+            }
             var stripped = line.strip();
             if (stripped.isEmpty() || stripped.startsWith("#") || stripped.startsWith(";")) {
                 continue;
             }
             if (stripped.startsWith("[")) {
-                section = sectionHeader(stripped, entries);
+                section = sectionHeader(stripped).orElse(null);
             } else {
                 keyLine(stripped, section, entries);
             }
@@ -522,40 +594,21 @@ public final class GitMetadataDigest {
         return entries;
     }
 
-    /** @return the section the header leaves open, or {@code null} for a line the reader cannot place */
-    private static @Nullable String sectionHeader(String line, List<Entry> entries) {
+    /** @return the section the header leaves open; empty for a line the reader cannot place */
+    private static Optional<String> sectionHeader(String line) {
         var header = HEADER.matcher(line);
-        if (!header.matches()) {
-            entries.add(rawEntry(line));
-            return null;
-        }
-        var section = canonicalSection(header.group(1));
-        entries.add(new Entry(section, section, null, null,
-                sha256(header.group(1).getBytes(StandardCharsets.UTF_8))));
-        var remainder = header.group(2).strip();
-        if (!remainder.isEmpty() && !remainder.startsWith("#") && !remainder.startsWith(";")) {
-            entries.add(rawEntry(remainder));
-        }
-        return section;
+        return header.matches() ? Optional.of(canonicalSection(header.group(1))) : Optional.empty();
     }
 
-    /** Appends the entry a key line sets, or a raw entry when the reader cannot place it */
+    /** Appends the key line's entry when the reader can place it in a section */
     private static void keyLine(String line, @Nullable String section, List<Entry> entries) {
         var separator = line.indexOf('=');
         var key = (separator < 0 ? line : line.substring(0, separator)).strip().toLowerCase(Locale.ROOT);
         if (section == null || key.isEmpty()) {
-            entries.add(rawEntry(line));
             return;
         }
         var value = separator < 0 ? "" : value(line.substring(separator + 1));
-        entries.add(new Entry(section + "." + key, section, key, value,
-                sha256((key + '\0' + value).getBytes(StandardCharsets.UTF_8))));
-    }
-
-    /** @return an entry the advance never takes, for text the reader cannot place in a section */
-    private static Entry rawEntry(String text) {
-        var digest = sha256(text.getBytes(StandardCharsets.UTF_8));
-        return new Entry(ENTRY + "raw:" + digest, "", null, null, digest);
+        entries.add(new Entry(section, key, value));
     }
 
     /**
@@ -582,8 +635,8 @@ public final class GitMetadataDigest {
         return section + "." + subsection;
     }
 
-    /** One entry of a configuration file: its name, its section, its key and value when it sets one, and its digest. */
-    private record Entry(String name, String section, @Nullable String key, @Nullable String value, String digest) {
+    /** One key line of a configuration file, for the include scan's remote set. */
+    private record Entry(String section, @Nullable String key, @Nullable String value) {
     }
 
 
@@ -636,15 +689,11 @@ public final class GitMetadataDigest {
 
     /** @return the paths a git config file includes, resolved against its directory */
     private static IncludeScan includePaths(Path file) {
-        List<String> lines;
-        try {
-            if (!Files.isRegularFile(file) || Files.size(file) > MAX_INPUT_BYTES) {
-                return new IncludeScan(List.of(), true);
-            }
-            lines = logicalLines(Files.readAllLines(file, StandardCharsets.UTF_8));
-        } catch (IOException _) {
+        var bytes = read(file);
+        if (bytes.isEmpty()) {
             return new IncludeScan(List.of(), true);
         }
+        var lines = logicalLines(new String(bytes.get(), StandardCharsets.UTF_8).lines().toList());
         var includes = new ArrayList<Path>();
         var inIncludeSection = false;
         for (var line : lines) {
@@ -662,24 +711,39 @@ public final class GitMetadataDigest {
 
     /**
      * @return the physical lines joined as git reads them: a trailing backslash joins the next line, so a value may
-     *         continue on the following physical line
+     *         continue on the following physical line; a comment begins only at the start of a logical line and ends at
+     *         its newline, so a backslash inside one joins nothing — while a physical line that continues a value is
+     *         read literally, a {@code #} at its start included
      */
     private static List<String> logicalLines(List<String> lines) {
         var logical = new ArrayList<String>();
         var current = new StringBuilder();
+        var continued = false;
         for (var line : lines) {
+            if (!continued && isComment(line)) {
+                logical.add(line);
+                continue;
+            }
             if (line.endsWith("\\")) {
                 current.append(line, 0, line.length() - 1);
+                continued = true;
             } else {
                 current.append(line);
                 logical.add(current.toString());
                 current.setLength(0);
+                continued = false;
             }
         }
         if (!current.isEmpty()) {
             logical.add(current.toString());
         }
         return logical;
+    }
+
+    /** @return whether git reads the physical line as a comment, which its newline ends */
+    private static boolean isComment(String line) {
+        var stripped = line.strip();
+        return stripped.startsWith("#") || stripped.startsWith(";");
     }
 
     /**
@@ -812,7 +876,8 @@ public final class GitMetadataDigest {
 
     private static @Nullable String digest(Path file) {
         try {
-            if (!Files.isRegularFile(file) || Files.size(file) > MAX_INPUT_BYTES) {
+            if (!Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS).isRegularFile()
+                    || Files.size(file) > MAX_INPUT_BYTES) {
                 return null;
             }
             try (var input = Files.newInputStream(file)) {
@@ -824,19 +889,35 @@ public final class GitMetadataDigest {
         }
     }
 
-    private static @Nullable Path administration(Path linkFile) {
+    /**
+     * @return the administration directory a link file names; empty when the file is no regular file, is over the
+     *         pointer bound, lacks the {@code gitdir:} prefix or names nothing; a symbolic link, a FIFO and a device are
+     *         none, so a worker's file is never followed and never blocks the read
+     */
+    private static Optional<Path> administration(Path linkFile) {
         try {
-            var content = Files.readString(linkFile).strip();
+            var attributes = Files.readAttributes(linkFile, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            if (!attributes.isRegularFile()) {
+                return Optional.empty();
+            }
+            String content;
+            try (var input = Files.newInputStream(linkFile)) {
+                var bytes = input.readNBytes((int) GitMetadataPaths.POINTER_FILE_LIMIT + 1);
+                if (bytes.length > GitMetadataPaths.POINTER_FILE_LIMIT) {
+                    return Optional.empty();
+                }
+                content = new String(bytes, StandardCharsets.UTF_8).strip();
+            }
             if (!content.startsWith(GITDIR_PREFIX)) {
-                return null;
+                return Optional.empty();
             }
             var target = content.substring(GITDIR_PREFIX.length()).strip();
             if (target.isEmpty()) {
-                return null;
+                return Optional.empty();
             }
-            return linkFile.getParent().resolve(target).toAbsolutePath().normalize();
+            return Optional.of(linkFile.getParent().resolve(target).toAbsolutePath().normalize());
         } catch (IOException _) {
-            return null;
+            return Optional.empty();
         }
     }
 

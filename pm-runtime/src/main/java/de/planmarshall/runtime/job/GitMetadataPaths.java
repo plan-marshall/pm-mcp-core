@@ -10,6 +10,10 @@
 package de.planmarshall.runtime.job;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CodingErrorAction;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -76,7 +80,7 @@ public final class GitMetadataPaths {
     private static final String WORKTREES = "worktrees";
 
     /** A pointer file holds one path; a larger file is none. */
-    private static final long POINTER_FILE_LIMIT = 8192;
+    static final long POINTER_FILE_LIMIT = 8192;
 
     /**
      * Finds the metadata paths of a project.
@@ -193,16 +197,35 @@ public final class GitMetadataPaths {
     private static @Nullable String pointer(Path file, String prefix) {
         try {
             var attributes = Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-            if (!attributes.isRegularFile() || attributes.size() > POINTER_FILE_LIMIT) {
+            if (!attributes.isRegularFile()) {
                 return null;
             }
-            var content = Files.readString(file).strip();
-            if (!content.startsWith(prefix)) {
+            var content = pointerContent(file);
+            if (content == null || !content.startsWith(prefix)) {
                 return null;
             }
             var target = content.substring(prefix.length()).strip();
             return target.isEmpty() ? null : target;
         } catch (IOException _) {
+            return null;
+        }
+    }
+
+    /**
+     * @return the pointer file's text, decoded strictly so a malformed byte is refused rather than replaced; {@code null}
+     *         for a file over the bound or with malformed input
+     */
+    private static @Nullable String pointerContent(Path file) throws IOException {
+        try (var input = Files.newInputStream(file)) {
+            var bytes = input.readNBytes((int) POINTER_FILE_LIMIT + 1);
+            if (bytes.length > POINTER_FILE_LIMIT) {
+                return null;
+            }
+            return StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .decode(ByteBuffer.wrap(bytes)).toString().strip();
+        } catch (CharacterCodingException _) {
             return null;
         }
     }

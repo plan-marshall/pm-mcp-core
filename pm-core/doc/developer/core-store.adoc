@@ -821,9 +821,11 @@ that cannot be made is an `UncheckedIOException` — before the rename the file 
 the new content and only its durability failed.
 
 `locked(Runnable)` takes the advisory lock `git-metadata/baseline.lock` around a read-modify-write, so two runtimes on
-one project's store serialise the advance. `GitMetadataGuard` holds the lock for `record`, `rebaseline` and `advance`,
-and a lock that cannot be taken is a storage fault: the project is held fail-closed and `PM_RUNTIME-162` names it, so a
-full disk is never read as tampering.
+one project's store serialise the advance. `GitMetadataGuard` holds the lock for `record`, `rebaseline` and `advance`.
+The wait for a foreign holder is bounded: the store polls `tryLock` up to its configured wait and then fails with the
+named storage fault, so a stalled process cannot block the runtime without bound. An interrupted wait is a fault of its
+own, never read as a foreign holder. A lock that cannot be taken is a storage fault: the project is held fail-closed and
+`PM_RUNTIME-162` names it, so a full disk is never read as tampering.
 
 === Invariants
 
@@ -838,6 +840,8 @@ full disk is never read as tampering.
 
 * A full disk or a torn document is a storage fault, logged as `PM_RUNTIME-162` and held fail-closed; the operator's
   `rebaseline` ends it.
+* A foreign holder of `baseline.lock` that keeps it beyond the configured wait is the same storage fault, so a stalled
+  process cannot block the runtime without bound.
 * Two runtimes on one store serialise through `baseline.lock`; within one runtime a bounded set of monitors, indexed by
   the canonical project path's hash, serialises the same project.
 

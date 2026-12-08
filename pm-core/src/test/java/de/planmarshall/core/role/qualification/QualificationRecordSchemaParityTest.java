@@ -13,10 +13,12 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -31,8 +33,14 @@ import de.planmarshall.core.store.SchemaParity;
  * the record carries a result and absent otherwise; the {@code thin} mark of a topic result is derived from the count
  * and written with it. The codec writes no token split, as the file declares only {@code total_tokens}.
  */
+@EnableGeneratorController
 @DisplayName("Qualification record schema parity")
 class QualificationRecordSchemaParityTest {
+
+    @BeforeEach
+    void reseedFixtures() {
+        QualificationFixtures.reseed();
+    }
 
     private static final String SCHEMA = "de/planmarshall/core/role/qualification/qualification-record.schema.json";
 
