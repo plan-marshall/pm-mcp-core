@@ -15,6 +15,7 @@ import static de.planmarshall.runtime.testing.generators.RuntimeGenerators.words
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -64,6 +65,7 @@ class SubprocessProbesTest {
             #!/bin/sh
             case "$1" in
               version) echo "probe 1.0"; exit 0 ;;
+              hang) @SLEEP@ 120 ;;
               detach) @SETSID@ @SLEEP@ 120 & echo $! > @PIDFILE@; @SLEEP@ 1.5; exit 0 ;;
             esac
             exit 2
@@ -130,7 +132,7 @@ class SubprocessProbesTest {
         assertAll(
                 () -> assertEquals(0, facts.measuredExitCode(), "The probe's exit code is measured"),
                 () -> assertTrue(facts.measuredEnvironmentNames().isEmpty(), "No environment was measured"),
-                () -> assertFalse(facts.settingsTimeoutMeasured(), "No settings timeout was measured"));
+                () -> assertNull(facts.settingsTimeoutsMillis(), "No settings timeout was measured"));
     }
 
     @Test
@@ -165,6 +167,19 @@ class SubprocessProbesTest {
         assertAll(
                 () -> assertEquals(StageJobOutcome.TIMED_OUT, outcome, "The probe over budget timed out"),
                 () -> assertFalse(alive(descendant), "The descendant is ended with the probe"),
+                () -> assertTrue(runner.runningJobs().isEmpty(), "No job is left running"));
+    }
+
+    @Test
+    @DisplayName("a cancel observes the probe's settlement before it answers")
+    void aCancelObservesTheProbeSettlement() {
+        var job = probes.start(task("hang"));
+
+        var cancelled = job.cancel();
+
+        assertAll(
+                () -> assertTrue(cancelled, "The running probe was cancelled and its end observed"),
+                () -> assertEquals("SIGTERM", job.signal(), "The settlement is read before the answer returns"),
                 () -> assertTrue(runner.runningJobs().isEmpty(), "No job is left running"));
     }
 
