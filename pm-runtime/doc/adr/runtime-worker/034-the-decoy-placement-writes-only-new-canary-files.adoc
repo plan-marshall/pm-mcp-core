@@ -72,8 +72,8 @@ verification run. Its file creation and content write are one exclusive open, so
 cannot redirect or truncate an operator's file. A directory created between the preflight's containment check and the
 creation remains theoretically redirectable, and `java.nio` offers no descriptor-relative creation of a missing
 directory to close that window; a process that can race the placement already controls the home it writes into. The
-stages that use the placement run their worker in the probe workspace's confinement, which is where a hostile local
-process is out of scope.
+stage plans that place decoys must establish the worker's confinement before they rely on it — this plan does not wire
+those stages, so the confinement is a requirement of that future wiring, not a protection this class provides.
 
 The isolation and classes stage plans that use the placement, the decoy report they read and the stage tasks themselves
 are not built by this plan; they remain owed as the specification's task text for those rows. No real harness was run,

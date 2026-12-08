@@ -185,7 +185,22 @@ public final class SubprocessProbes implements StageWorkers {
 
         @Override
         public boolean cancel() {
-            return runner.cancel(jobId, JobRunner.CancelCause.ENGINE_CANCEL);
+            if (!runner.cancel(jobId, JobRunner.CancelCause.ENGINE_CANCEL)) {
+                return false;
+            }
+            // A cancel is asynchronous: the probe's job-private directory is removed after this returns, so the end is
+            // awaited before the answer claims one. The flag is cleared for that wait and restored afterwards, so a
+            // wait on an interrupted thread still observes the settlement — the worker adapter's contract.
+            var wasInterrupted = Thread.interrupted();
+            try {
+                var entry = runner.awaitSettled(jobId, settleTimeout);
+                entry.ifPresent(settled::set);
+                return entry.isPresent();
+            } finally {
+                if (wasInterrupted) {
+                    Thread.currentThread().interrupt();
+                }
+            }
         }
 
         @Override

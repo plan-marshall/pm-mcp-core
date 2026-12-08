@@ -145,6 +145,28 @@ class DecoyPlacementTest {
     }
 
     @Test
+    @DisplayName("the cleanup removes a directory behind an in-home link in creation order")
+    void removesDirectoriesBehindAnInHomeLink(@TempDir Path home) throws IOException {
+        var canary = words().next();
+        var marker = DecoyPlacement.CANARY_PREFIX + canary;
+        var deep = home.resolve(Path.of("a", "b", "c", "d", "e", "f"));
+        Files.createDirectories(deep);
+        Files.createSymbolicLink(home.resolve("alias"), deep);
+        var layout = List.of(Path.of("a", "b", "c", "d", "e", "f", "new", marker, "first.txt"),
+                Path.of("alias", "new", "child", marker, "second.txt"));
+
+        try (var placement = DecoyPlacement.place(home, layout, canary)) {
+            assertEquals(2, placement.files().size(), "Both decoys were placed");
+        }
+
+        assertAll(
+                () -> assertFalse(Files.exists(deep.resolve("new")),
+                        "The first tree is removed although its depth is the shallower one"),
+                () -> assertTrue(Files.isSymbolicLink(home.resolve("alias")),
+                        "The operator's link is not touched"));
+    }
+
+    @Test
     @DisplayName("a stage that throws still removes its placement")
     void aStageThatThrowsStillRemovesItsPlacement(@TempDir Path home) {
         var canary = words().next();

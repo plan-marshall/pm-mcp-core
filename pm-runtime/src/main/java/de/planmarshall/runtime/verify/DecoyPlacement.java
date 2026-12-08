@@ -16,7 +16,6 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import lombok.experimental.UtilityClass;
@@ -221,20 +220,21 @@ public final class DecoyPlacement implements AutoCloseable {
     }
 
     /**
-     * Removes the given files and directories, deepest directory first; a path that cannot be removed is collected in
-     * {@code problems} instead of ending the removal of the others.
+     * Removes the given files and directories, deepest directory first: the list is in creation order, so the reverse
+     * removes a child before its parent — which lexical depth cannot guarantee when an in-home link makes a path's
+     * physical nesting differ from its depth. A path that cannot be removed is collected in {@code problems} instead of
+     * ending the removal of the others.
      *
      * @param files       the files to remove
-     * @param directories the directories to remove
+     * @param directories the directories to remove, in the order they were created
      * @param problems    where a removal that failed is collected
      */
     private static void remove(List<Path> files, List<Path> directories, List<Exception> problems) {
         for (var file : files) {
             delete(file, problems);
         }
-        directories.sort(Comparator.comparingInt(path -> -path.getNameCount()));
-        for (var directory : List.copyOf(directories)) {
-            delete(directory, problems);
+        for (var index = directories.size() - 1; index >= 0; index--) {
+            delete(directories.get(index), problems);
         }
     }
 
