@@ -246,9 +246,9 @@ public final class PmExecLauncher {
     /**
      * Creates the job log readable and writable by its owner only, before the child inherits it: it may hold what the
      * job printed, secrets included. The child writes it opened for appending, so a job cannot seek back and overwrite
-     * the launch report of {@code pm-exec} in the first line; the length check of {@link JobLog} catches a log that ends
-     * up shorter than the runtime already read from it. It compares sizes and never the identity or the content of the
-     * file, so a rewrite that keeps the length is not caught.
+     * the launch report of {@code pm-exec} in the first line; the length check of {@link JobLog} catches a log observed
+     * shorter than the runtime already read from it during a read. It compares sizes and never the identity or the
+     * content of the file, so a rewrite that keeps the length, and a shrink after the read has finished, are not caught.
      */
     private static void createLog(Path log) throws IOException {
         Files.newByteChannel(log, Set.of(StandardOpenOption.CREATE, StandardOpenOption.WRITE), OWNER_ONLY).close();

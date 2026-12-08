@@ -46,8 +46,10 @@ refusal than the shape that collides.
 
 * A plan, epic or mailbox id of the entry form is refused by `LockKey.plan`, `LockKey.epic` and `LockKey.mailbox`, so
   the reservation is applied where a lock key is built for an id. The other copies of the id grammar keep the shared
-  grammar, so a record decoded from a store may still carry the form until a lock key is built for it; the question
-  reader is not affected either way, because it resolves the entry first.
+  grammar, so a record decoded from a store may still carry the form until a lock key is built for it. A read of the
+  entry's own address is unaffected, because the reader resolves the entry first; a stored plan whose id has the entry
+  form is not: the entry of the same id shadows it, so the plan's question log stays unreadable until the assembly's
+  plan-id derivation refuses the form, as it refuses `baseline-`.
 * The assembly `plan-marshall-mcp` owes the same refusal in its plan-id derivation, as it already refuses `baseline-`
   (owner-register E31); this repository records the debt in the implementation watch of Store Schemas
   (`PM-WATCH-STORE-42`) and does not change the assembly.
