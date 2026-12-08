@@ -468,7 +468,7 @@ class StageRunnerTest {
 
     @Test
     @DisplayName("a cleanup failure is suppressed onto a checked observation failure")
-    void aCleanupFailureDoesNotReplaceACheckedFailure() throws Exception {
+    void aCleanupFailureDoesNotReplaceACheckedFailure() {
         StageJob job = EasyMock.createNiceMock(StageJob.class);
         EasyMock.expect(job.await(EasyMock.anyObject(StageCancellation.class))).andReturn(StageJobOutcome.SUCCEEDED);
         EasyMock.expect(job.endObserved()).andReturn(true).anyTimes();
@@ -480,9 +480,9 @@ class StageRunnerTest {
             deleteOutsideReadPaths();
             return job;
         });
+        var runRequest = request(List.of(VerificationStages.IDENTITY), StageConsent.all(), workers);
 
-        var thrown = assertThrows(UncheckedIOException.class,
-                () -> StageRunner.run(request(List.of(VerificationStages.IDENTITY), StageConsent.all(), workers)),
+        var thrown = assertThrows(UncheckedIOException.class, () -> StageRunner.run(runRequest),
                 "The unreadable outside path reaches the caller");
 
         var cause = thrown.getCause();
