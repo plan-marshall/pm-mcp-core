@@ -242,6 +242,44 @@ class WorkerVectorCheckTest {
 
             assertRefused(input, 'b', 2);
         }
+
+        @Test
+        @DisplayName("a later occurrence of the pair whose remainder does not match falls back to the right one")
+        void aLaterOccurrenceThatDoesNotFitFallsBack() {
+            var session = LaunchFixtures.SLOT_SEPARATOR + MODEL + "x";
+            var input = WorkerVectorCheck.Input.builder()
+                    .template(List.of("-p", "--prompt-file", "{{prompt_file}}-{{model}}-{{session_id}}"))
+                    .vector(List.of(EXECUTABLE.toString(), "-p", "--prompt-file", PROMPT
+                            + LaunchFixtures.SLOT_SEPARATOR + MODEL + LaunchFixtures.SLOT_SEPARATOR + session))
+                    .executablePath(EXECUTABLE)
+                    .model(MODEL)
+                    .acceptedEfforts(EFFORTS)
+                    .jobPrivateDirectory(JOB_PRIVATE)
+                    .workingDirectory(CWD)
+                    .tools(TOOLS)
+                    .absentSlots(Set.of())
+                    .build();
+
+            assertTrue(WorkerVectorCheck.check(input).isEmpty(), "the occurrence whose remainder matches is kept");
+        }
+
+        @Test
+        @DisplayName("the last slot of an element is bounded by the literals that follow it")
+        void lastSlotIsBoundedByItsTrailingLiterals() {
+            var input = WorkerVectorCheck.Input.builder()
+                    .template(List.of("--task={{model}}/{{prompt_file}}.md"))
+                    .vector(List.of(EXECUTABLE.toString(), "--task=" + MODEL + "/" + PROMPT + ".md"))
+                    .executablePath(EXECUTABLE)
+                    .model(MODEL)
+                    .acceptedEfforts(EFFORTS)
+                    .jobPrivateDirectory(JOB_PRIVATE)
+                    .workingDirectory(CWD)
+                    .tools(TOOLS)
+                    .absentSlots(Set.of())
+                    .build();
+
+            assertTrue(WorkerVectorCheck.check(input).isEmpty(), "the trailing literal bounds the last slot");
+        }
     }
 
     @Nested
