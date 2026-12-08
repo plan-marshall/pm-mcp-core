@@ -81,7 +81,7 @@ class LoadedProfileContractTest implements ShouldHandleObjectContracts<LoadedPro
         var document = JsonNode.object(Map.of(Generators.letterStrings(1, 8).next(),
                 JsonNode.string(Generators.letterStrings(1, 20).next())));
         var bytes = Generators.letterStrings(1, 40).next().getBytes(UTF_8);
-        var record = new VerificationRecord(VerificationRecord.FORMAT_VERSION, harnessId,
+        var verification = new VerificationRecord(VerificationRecord.FORMAT_VERSION, harnessId,
                 "%064x".formatted(Generators.longs().next()),
                 Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next()),
                 new VerificationRecord.Tool("1.0.0", "%07x".formatted(Generators.integers(0, 0x0FFFFFF).next())),
@@ -90,14 +90,14 @@ class LoadedProfileContractTest implements ShouldHandleObjectContracts<LoadedPro
                 new VerificationRecord.Platform("linux", "x86_64", "none"),
                 Map.of());
         var base = new LoadedProfile(harnessId, ProfileSetKind.MACHINE, document, bytes.clone(),
-                LoadedProfile.State.VERIFIED, record);
+                LoadedProfile.State.VERIFIED, verification);
         // Each variant changes exactly the one component its name gives, so equality has to read that component.
         var otherHarness = new LoadedProfile(harnessId + "x", ProfileSetKind.MACHINE, document, bytes.clone(),
-                LoadedProfile.State.VERIFIED, record);
+                LoadedProfile.State.VERIFIED, verification);
         var otherKind = new LoadedProfile(harnessId, ProfileSetKind.PROJECT, document, bytes.clone(),
-                LoadedProfile.State.VERIFIED, record);
+                LoadedProfile.State.VERIFIED, verification);
         var otherState = new LoadedProfile(harnessId, ProfileSetKind.MACHINE, document, bytes.clone(),
-                LoadedProfile.State.VERIFIED_ON_OTHER_BUILD, record);
+                LoadedProfile.State.VERIFIED_ON_OTHER_BUILD, verification);
         var withoutRecord = new LoadedProfile(harnessId, ProfileSetKind.MACHINE, document, bytes.clone(),
                 LoadedProfile.State.VERIFIED, null);
 
