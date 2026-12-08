@@ -19,7 +19,6 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import lombok.experimental.UtilityClass;
@@ -174,9 +173,13 @@ public final class DecoyPlacement implements AutoCloseable {
         } catch (IOException | SecurityException e) {
             var problems = new ArrayList<Exception>();
             remove(files, directories, problems);
-            // Keep every entry whose file or directory still exists, so a file the rollback could not delete stays
-            // recoverable by the next placement — the F5 defect is not reintroduced on the throw path.
-            writeManifest(manifest, existing(new Manifest(recordedFiles, recordedDirectories)));
+            try {
+                // Keep every entry whose file or directory still exists, so a file the rollback could not delete stays
+                // recoverable by the next placement — the F5 defect is not reintroduced on the throw path.
+                writeManifest(manifest, existing(new Manifest(recordedFiles, recordedDirectories)));
+            } catch (IOException manifestFailure) {
+                e.addSuppressed(manifestFailure);
+            }
             if (!problems.isEmpty()) {
                 var failure = new IllegalStateException("The decoy placement could not be removed completely");
                 problems.forEach(failure::addSuppressed);
@@ -234,28 +237,29 @@ public final class DecoyPlacement implements AutoCloseable {
             }
         }
         var survivorDirectories = new ArrayList<DirEntry>();
-        var reversed = new ArrayList<>(manifest.directories());
-        Collections.reverse(reversed);
-        for (var entry : reversed) {
+        var directories = manifest.directories();
+        for (var index = directories.size() - 1; index >= 0; index--) {
+            var entry = directories.get(index);
             var path = entry.path().toAbsolutePath().normalize();
             if (!path.startsWith(realHome) || path.equals(realHome)) {
-                survivorDirectories.add(entry);
+                survivorDirectories.add(0, entry);
                 continue;
             }
             if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
                 continue;
             }
             if (!Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) {
-                survivorDirectories.add(entry);
+                survivorDirectories.add(0, entry);
                 continue;
             }
             try {
                 // An empty directory the placement created is removed with its file; a non-empty one stays and is
-                // retried by the next sweep.
+                // retried by the next sweep. The reverse walk removes a child before its parent.
                 Files.delete(path);
                 // cui-rewrite:disable InvalidExceptionUsageRecipe
             } catch (IOException | SecurityException _) {
-                survivorDirectories.add(entry);
+                // Prepending keeps the survivors in their creation order, so a later sweep walks parents first.
+                survivorDirectories.add(0, entry);
             }
         }
         return new Manifest(survivors, survivorDirectories);

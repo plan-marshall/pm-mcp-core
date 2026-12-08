@@ -218,7 +218,17 @@ public final class StageRunner {
             if (settled) {
                 return;
             }
-            if (!job.cancel()) {
+            boolean stillRunning;
+            try {
+                stillRunning = !job.cancel();
+                // cui-rewrite:disable InvalidExceptionUsageRecipe
+            } catch (RuntimeException e) {
+                // A cancel that throws leaves the worker unconfirmed: keep the workspace and let the failure travel (a
+                // try-with-resources caller suppresses it onto the primary failure).
+                state.retain(stage);
+                throw e;
+            }
+            if (stillRunning) {
                 // The worker is not confirmed ended: it may still write the workspace, so the run keeps the workspace
                 // and records the stage not_run with a reason naming the unsettled worker.
                 state.retain(stage);
@@ -246,9 +256,9 @@ public final class StageRunner {
         }
     }
 
-    /** @return the reason the run records for a stage whose worker its supervisor did not confirm ended */
+    /** @return the reason the run records for a stage whose worker it could not confirm ended when its wait bounded */
     private static String unsettledReason(String stage) {
-        return "the worker of stage '" + stage + "' was not confirmed ended after the cancel";
+        return "the worker of stage '" + stage + "' had not ended when its wait bounded";
     }
 
     /**

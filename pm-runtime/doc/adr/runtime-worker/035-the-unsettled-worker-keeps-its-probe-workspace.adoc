@@ -56,9 +56,11 @@ assembly that wired the worker) is the only place that can observe the end and t
 == Consequences
 
 A run whose worker does not settle within `CANCEL_SETTLE` retains its workspace and records the stage `not_run` with the
-reason `the worker of stage '<stage>' was not confirmed ended after the cancel`. The caller that composed the worker owns
-the retained `ProbeWorkspace` and removes it once it has observed the worker's end. The run stops at the unsettled stage:
-no further stage runs in a workspace a worker may still write.
+reason `the worker of stage '<stage>' had not ended when its wait bounded`. A worker whose end the wait did not observe but
+whose cancel then settles inside the pending-job resource is recorded the same way, its workspace removed: the run
+measured nothing of the stage and says so, and no verdict reads a value from a worker it did not observe end. The caller
+that composed the worker owns the retained `ProbeWorkspace` and removes it once it has observed the worker's end. The run
+stops at the unsettled stage: no further stage runs in a workspace a worker may still write.
 
 The cancel that the supervisor refuses for an already settled job now stores that record, so `facts()` is measured and a
 `launch` row reads the worker's report instead of failing on a missing measure. The unsettled case stores no record, and

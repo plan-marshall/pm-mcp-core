@@ -79,7 +79,11 @@ The placement is a safety contract against accidental damage, not a defence agai
 verification run. Its file creation and content write are one exclusive open, so a path replaced after the preflight
 cannot redirect or truncate an operator's file. A directory created between the preflight's containment check and the
 creation remains theoretically redirectable, and `java.nio` offers no descriptor-relative creation of a missing
-directory to close that window; a process that can race the placement already controls the home it writes into. The
+directory to close that window; a process that can race the placement already controls the home it writes into. A `dir`
+manifest entry carries no canary: the manifest alone authorises removing an empty directory below the home, whereas a
+`file` entry must still carry its canary and its content must be unchanged. That asymmetry is bounded by the manifest
+lying outside the home and by the caller's confinement requirement; a manifest another process can rewrite is a limit of
+this mechanism. The
 stage plans that place decoys must establish the worker's confinement before they rely on it — this plan does not wire
 those stages, so the confinement is a requirement of that future wiring, not a protection this class provides.
 
