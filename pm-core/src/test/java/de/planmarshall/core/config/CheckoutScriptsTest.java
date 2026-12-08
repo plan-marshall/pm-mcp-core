@@ -176,10 +176,11 @@ class CheckoutScriptsTest {
         Files.createDirectories(checkout.resolve("scripts"));
         var fifo = checkout.resolve("scripts/fifo.sh");
         assumeTrue(createFifo(fifo), "the platform must offer mkfifo for the fixture");
+        var paths = List.of("scripts/fifo.sh");
 
         var refusal = assertTimeoutPreemptively(Duration.ofSeconds(5),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> CheckoutScripts.digest(checkout, List.of("scripts/fifo.sh")),
+                        () -> CheckoutScripts.digest(checkout, paths),
                         "A FIFO is refused as a consent script"),
                 "The FIFO must be refused without opening it");
 
@@ -192,9 +193,11 @@ class CheckoutScriptsTest {
     void refusesADevice() {
         var device = Path.of("/dev/null");
         assumeTrue(Files.exists(device, LinkOption.NOFOLLOW_LINKS), "the platform must carry /dev/null");
+        var parent = device.getParent();
+        var paths = List.of(device.getFileName().toString());
 
         var refusal = assertThrows(IllegalArgumentException.class,
-                () -> CheckoutScripts.digest(device.getParent(), List.of(device.getFileName().toString())),
+                () -> CheckoutScripts.digest(parent, paths),
                 "A device is refused as a consent script");
 
         assertTrue(refusal.getMessage().contains("is a regular file"), "The refusal says no regular file");
@@ -202,7 +205,7 @@ class CheckoutScriptsTest {
 
     @Test
     @DisplayName("Should refuse a name the handle offers no attribute view for")
-    void refusesANameWithoutAnAttributeView() throws Exception {
+    void refusesANameWithoutAnAttributeView() {
         var name = Path.of("run.sh");
         var directory = directoryHandle();
         expect(directory.getFileAttributeView(name, BasicFileAttributeView.class, LinkOption.NOFOLLOW_LINKS))
@@ -252,7 +255,11 @@ class CheckoutScriptsTest {
     private static boolean createFifo(Path fifo) throws InterruptedException {
         try {
             var process = new ProcessBuilder("mkfifo", fifo.toString()).redirectErrorStream(true).start();
-            return process.waitFor() == 0 && Files.exists(fifo, LinkOption.NOFOLLOW_LINKS);
+            try {
+                return process.waitFor() == 0 && Files.exists(fifo, LinkOption.NOFOLLOW_LINKS);
+            } finally {
+                process.destroy();
+            }
         } catch (IOException e) {
             return false;
         }
