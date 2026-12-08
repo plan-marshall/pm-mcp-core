@@ -118,6 +118,7 @@ public final class RuntimeSelfWatch {
 
     private final Ticker ticker;
     private final Consumer<Heartbeat.Late> dumper;
+    private final Duration tick;
     private final Map<HeartbeatName, Heartbeat> heartbeats = new ConcurrentHashMap<>();
     private final AtomicBoolean running = new AtomicBoolean();
     private final AtomicReference<@Nullable Thread> watchdog = new AtomicReference<>();
@@ -143,8 +144,19 @@ public final class RuntimeSelfWatch {
      *               that throws to pin the retry of an unacknowledged episode
      */
     RuntimeSelfWatch(Ticker ticker, @Nullable Consumer<Heartbeat.Late> dumper) {
+        this(ticker, dumper, TICK);
+    }
+
+    /**
+     * @param ticker the awake clock the age of every heartbeat is read through
+     * @param dumper the writer of a late episode's dump, or {@code null} for the logging dump
+     * @param tick   the wait of one watchdog pass, {@link #TICK} in production; a test shortens it to pin the loop
+     *               without waiting for the production tick
+     */
+    RuntimeSelfWatch(Ticker ticker, @Nullable Consumer<Heartbeat.Late> dumper, Duration tick) {
         this.ticker = Objects.requireNonNull(ticker, "ticker");
         this.dumper = dumper == null ? this::dump : dumper;
+        this.tick = Objects.requireNonNull(tick, "tick");
     }
 
     /**
@@ -203,10 +215,11 @@ public final class RuntimeSelfWatch {
 
     /**
      * Runs one watchdog check by hand, for a test that drives the awake clock itself. A stopped watchdog checks nothing.
-     * A heartbeat whose report throws one of the runtime exceptions a check can raise is logged and the other
-     * heartbeats are still checked, and its episode stays unacknowledged, so the next tick reports it again. An
-     * {@link Error} is not caught: it ends the watchdog thread, and the next {@link #start()} replaces the dead
-     * thread (the answer to question 1, reading A).
+     * A heartbeat whose report throws one of the three runtime exceptions the catch names ({@code IllegalStateException},
+     * {@code IllegalArgumentException}, {@code UncheckedIOException}) is logged, and the other heartbeats are still
+     * checked; its episode stays unacknowledged, so the next tick reports it again. Any other unchecked exception and any
+     * {@link Error} is not caught: it ends the watchdog thread, and the next {@link #start()} replaces the dead thread
+     * (the answer to question 1, reading A).
      */
     void check() {
         if (!running.get()) {
@@ -229,7 +242,8 @@ public final class RuntimeSelfWatch {
     }
 
     /**
-     * @return the late heartbeats with the age of each last stamp, in the order of {@link HeartbeatName}
+     * @return the late heartbeats with the age since each one's last stamp or touch, in the order of
+     *         {@link HeartbeatName}
      */
     public List<LateHeartbeat> late() {
         var late = new ArrayList<LateHeartbeat>();
@@ -286,7 +300,7 @@ public final class RuntimeSelfWatch {
     private void watch() {
         while (running.get()) {
             try {
-                Thread.sleep(TICK.toMillis());
+                Thread.sleep(tick.toMillis());
             } catch (InterruptedException _) {
                 Thread.currentThread().interrupt();
                 break;

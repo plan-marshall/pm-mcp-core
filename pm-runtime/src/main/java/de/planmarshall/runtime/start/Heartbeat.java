@@ -87,7 +87,8 @@ public final class Heartbeat {
     }
 
     /**
-     * @return the snapshot of the heartbeat: its name, the age of its last stamp and the gap statistics of its stamps
+     * @return the snapshot of the heartbeat: its name, the age since its last stamp or touch and the gap statistics of
+     *         its stamps
      */
     public Snapshot snapshot() {
         synchronized (this) {
@@ -96,10 +97,11 @@ public final class Heartbeat {
     }
 
     /**
-     * The read of one heartbeat: what it is called, how old its last stamp is, and the gaps between its stamps.
+     * The read of one heartbeat: what it is called, how old its last stamp or touch is, and the gaps between its stamps.
      *
      * @param name the heartbeat
-     * @param age  the awake time since the last stamp, or since the registration while it was never stamped
+     * @param age  the awake time since the last stamp or the last touch of a running sweep, or since the registration
+     *             while it was never stamped
      * @param gaps the gap statistics of the stamps, in milliseconds
      */
     public record Snapshot(HeartbeatName name, Duration age, RingBufferStatistics gaps) {

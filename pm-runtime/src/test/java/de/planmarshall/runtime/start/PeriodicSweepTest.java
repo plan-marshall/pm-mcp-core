@@ -42,13 +42,17 @@ import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiFunction;
 import java.util.function.Predicate;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.config.LimitProperties;
 import de.planmarshall.core.testing.generators.CoreGenerators;
@@ -329,11 +333,47 @@ class PeriodicSweepTest {
                         "the run must refresh the heartbeat between the projects"));
     }
 
+    @Test
+    @DisplayName("a run keeps its heartbeat fresh at the project boundary and at each step boundary")
+    void shouldRefreshTheHeartbeatAtBothBoundariesOfAScheduledRun() {
+        var lateAfterTheSkippedProject = new AtomicReference<List<RuntimeSelfWatch.LateHeartbeat>>();
+        Predicate<String> recovered = projectId -> {
+            if (p1.equals(projectId)) {
+                advanceOnePeriod();
+                return false;
+            }
+            lateAfterTheSkippedProject.set(selfWatch.late());
+            return true;
+        };
+        var first = step(SweepStep.Name.PENDING_ENTRY_RECORDS, "first", (projectId, _) -> {
+            if (p2.equals(projectId)) {
+                advanceOnePeriod();
+            }
+            return new Outcome.Done(Generators.letterStrings(3, 30).next());
+        });
+        var lateBeforeTheSecondStep = new AtomicReference<List<RuntimeSelfWatch.LateHeartbeat>>();
+        var second = step(SweepStep.Name.PENDING_ENTRY_RECORDS, "second", (projectId, _) -> {
+            if (p2.equals(projectId)) {
+                lateBeforeTheSecondStep.set(selfWatch.late());
+            }
+            return new Outcome.Done(Generators.letterStrings(3, 30).next());
+        });
+        var sweep = sweep(() -> List.of(p1, p2), recovered, first, second);
+        selfWatch.heartbeat(HeartbeatName.PERIODIC_SWEEP);
+        sweep.start(executor);
+
+        sweep.scheduledRun();
+
+        assertAll(
+                () -> assertEquals(List.of(), lateAfterTheSkippedProject.get(),
+                        "the project-level touch must refresh the heartbeat"),
+                () -> assertEquals(List.of(), lateBeforeTheSecondStep.get(),
+                        "the step-level touch must refresh the heartbeat"));
+    }
+
     @Nested
     @DisplayName("schedule")
-    class Schedule {
-
-        @Test
+    class Schedule {        @Test
         @DisplayName("a scheduled run whose enrolled projects throw is logged, and the next scheduled run still sweeps")
         void shouldKeepScheduleAfterThrowingProjectIds() {
             var first = new AtomicBoolean(true);
@@ -387,10 +427,55 @@ class PeriodicSweepTest {
                             "java.lang.IllegalStateException: " + reason));
         }
 
+        @ParameterizedTest
+        @MethodSource("namedRuntimeExceptions")
+        @DisplayName("a scheduled run logs each named runtime exception and keeps the schedule alive")
+        void shouldContainTheThreeNamedRuntimeExceptions(RuntimeException failure) {
+            var sweep = sweep(() -> List.of(p1), _ -> {
+                throw failure;
+            }, step(SweepStep.Name.PENDING_ENTRY_RECORDS));
+            sweep.start(executor);
+            advanceOnePeriod();
+
+            assertDoesNotThrow(executor.command::run, "a named failure must not end the schedule");
+
+            assertAll(
+                    () -> assertEquals(List.of(), calls, "the failing predicate must have run no step"),
+                    () -> assertFalse(executor.future.isDone(), "the schedule must stay alive"),
+                    () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.ERROR,
+                            ERROR.PERIODIC_SWEEP_RUN_FAILED.resolveIdentifierString()),
+                    () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.ERROR,
+                            failure.getMessage()));
+        }
+
+        @Test
+        @DisplayName("a scheduled run lets an unnamed runtime exception escape and suppresses the task")
+        void shouldLetAnUnnamedRuntimeExceptionEscape() {
+            var failure = new ClassCastException(Generators.letterStrings(3, 30).next());
+            var sweep = sweep(() -> List.of(p1), _ -> {
+                throw failure;
+            }, step(SweepStep.Name.PENDING_ENTRY_RECORDS));
+            sweep.start(executor);
+            advanceOnePeriod();
+
+            var escaped = assertThrows(ClassCastException.class, executor.command::run,
+                    "the unnamed exception must escape the run");
+
+            assertAll(
+                    () -> assertEquals(failure, escaped, "the escaping exception is the one thrown"),
+                    () -> assertEquals(List.of(), calls, "no step must run for a failing predicate"));
+        }
+
+        /** @return the three runtime exceptions a scheduled run contains, each typed as {@link RuntimeException} */
+        private static Stream<RuntimeException> namedRuntimeExceptions() {
+            var reason = Generators.letterStrings(3, 30).next();
+            return Stream.of(new IllegalStateException(reason), new IllegalArgumentException(reason),
+                    new UncheckedIOException(reason, new IOException(reason)));
+        }
+
         @Test
         @DisplayName("the schedule fires at the tick, stamps the heartbeat, and runs the steps once per period")
-        void shouldTickAndRunOncePerPeriod() {
-            var sweep = sweep(() -> List.of(p1), _ -> true, step(SweepStep.Name.PENDING_ENTRY_RECORDS));
+        void shouldTickAndRunOncePerPeriod() {            var sweep = sweep(() -> List.of(p1), _ -> true, step(SweepStep.Name.PENDING_ENTRY_RECORDS));
             var heartbeat = selfWatch.heartbeat(HeartbeatName.PERIODIC_SWEEP);
 
             sweep.start(executor);

@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -27,6 +28,8 @@ import de.cuioss.test.juli.TestLogLevel;
 import de.cuioss.test.juli.TestLoggerFactory;
 import de.cuioss.test.juli.junit5.EnableTestLogger;
 import de.cuioss.tools.concurrent.Ticker;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -34,10 +37,13 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
@@ -122,9 +128,9 @@ class RuntimeSelfWatchTest {
                     () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
                             WARN.SELF_WATCH_HEARTBEAT_LATE.resolveIdentifierString()),
                     () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
-                            "The heartbeat 'DRIVE_LOOP' is late: it was last stamped"),
+                            "The heartbeat 'DRIVE_LOOP' is late: its last stamp or a sweep touch"),
                     () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
-                            "ms ago by thread '" + threadName + "'"),
+                            "ms ago, the last stamp by thread '" + threadName + "'"),
                     () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN, "holdUntil("));
         } finally {
             held.countDown();
@@ -198,7 +204,7 @@ class RuntimeSelfWatchTest {
         assertAll(
                 () -> assertEquals(1, lateWarnings(), "only the late drive loop must be dumped"),
                 () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
-                        "The heartbeat 'DRIVE_LOOP' is late: it was last stamped"),
+                        "The heartbeat 'DRIVE_LOOP' is late: its last stamp or a sweep touch"),
                 () -> assertEquals(List.of(), TestLoggerFactory.getTestHandler()
                                 .resolveLogMessagesContaining(TestLogLevel.WARN, "'PERIODIC_SWEEP'"),
                         "the sweep that stamps must not be dumped"));
@@ -382,5 +388,78 @@ class RuntimeSelfWatchTest {
                 () -> assertEquals(1, snapshot.gaps().sampleCount(), "one gap must be recorded"),
                 () -> assertEquals(Duration.ofSeconds(30), snapshot.gaps().p50(),
                         "the touch must not shorten the gap"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("namedRuntimeExceptions")
+    @DisplayName("check() logs a named runtime exception and goes on with the next heartbeat")
+    void containsTheThreeNamedRuntimeExceptions(RuntimeException failure) {
+        var dumped = new AtomicInteger();
+        var watched = new RuntimeSelfWatch(ticker(), _ -> {
+            dumped.incrementAndGet();
+            throw failure;
+        });
+        watched.arm();
+        try {
+            watched.heartbeat(HeartbeatName.DRIVE_LOOP);
+            watched.heartbeat(HeartbeatName.PERIODIC_SWEEP);
+            advance(RuntimeSelfWatch.THRESHOLD.plus(Duration.ofSeconds(1)));
+
+            watched.check();
+
+            assertAll(
+                    () -> assertEquals(2, dumped.get(), "both heartbeats must be reported"),
+                    () -> LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
+                            WARN.SELF_WATCH_CHECK_FAILED.resolveIdentifierString()),
+                    () -> LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN, failure.getMessage()));
+        } finally {
+            watched.stop();
+        }
+    }
+
+    @Test
+    @DisplayName("check() lets an unnamed runtime exception escape, so it ends the watchdog thread")
+    void letsAnUnnamedRuntimeExceptionEscape() {
+        var failure = new ClassCastException(Generators.letterStrings(3, 30).next());
+        var watched = new RuntimeSelfWatch(ticker(), _ -> {
+            throw failure;
+        });
+        watched.arm();
+        try {
+            watched.heartbeat(HeartbeatName.DRIVE_LOOP);
+            advance(RuntimeSelfWatch.THRESHOLD.plus(Duration.ofSeconds(1)));
+
+            var escaped = assertThrows(ClassCastException.class, watched::check,
+                    "the unnamed exception must escape the check");
+
+            assertAll(
+                    () -> assertSame(failure, escaped, "the escaping exception is the one thrown"),
+                    () -> assertEquals(1, watched.late().size(), "the unacknowledged heartbeat stays late"));
+        } finally {
+            watched.stop();
+        }
+    }
+
+    @Test
+    @DisplayName("the watchdog thread's loop checks the heartbeats after each of its waits")
+    void checksFromTheWatchLoopAfterTheWait() throws InterruptedException {
+        var dumped = new CountDownLatch(1);
+        var watched = new RuntimeSelfWatch(ticker(), _ -> dumped.countDown(), Duration.ofMillis(1));
+        try {
+            watched.heartbeat(HeartbeatName.DRIVE_LOOP);
+            advance(RuntimeSelfWatch.THRESHOLD.plus(Duration.ofSeconds(1)));
+            watched.start();
+
+            assertTrue(dumped.await(5, TimeUnit.SECONDS), "the watchdog loop must check its heartbeats");
+        } finally {
+            watched.stop();
+        }
+    }
+
+    /** @return the three runtime exceptions a check contains, each typed as {@link RuntimeException} */
+    private static Stream<RuntimeException> namedRuntimeExceptions() {
+        var reason = Generators.letterStrings(3, 30).next();
+        return Stream.of(new IllegalStateException(reason), new IllegalArgumentException(reason),
+                new UncheckedIOException(reason, new IOException(reason)));
     }
 }

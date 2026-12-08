@@ -1380,21 +1380,24 @@ class StalledScopeDetectorTest {
     @Test
     @DisplayName("the two- and three-argument constructors detect through the sink and the observer they are given")
     void shouldConstructWithThePublicConvenienceConstructors() {
-        var twoArgument = new StalledScopeDetector(records::add, port());
-        var threeArgument = new StalledScopeDetector(records::add, port(), observer());
+        var fromTheTwoArgument = new ArrayList<AuditEvent>();
+        var fromTheThreeArgument = new ArrayList<AuditEvent>();
+        var twoArgument = new StalledScopeDetector(fromTheTwoArgument::add, port());
+        var threeArgument = new StalledScopeDetector(fromTheThreeArgument::add, port(), observer());
         var idle = overThreshold();
         var now = lastProgress.plusSeconds(idle);
         wall.set(now);
-        sleep.addAndGet(Duration.ofSeconds(idle).toNanos());
 
         var fromTwo = twoArgument.detect(View.of(project, plan().build()), now);
+        sleep.set(0L);
+        awake.set(nanos(now));
         var fromThree = threeArgument.detect(View.of(project, plan().build()), now);
 
         assertAll(
                 () -> assertNotNull(fromTwo.hold(), "the two-argument constructor must detect"),
-                () -> assertNull(fromThree.hold(),
-                        "the three-argument constructor uses its observer"),
-                () -> assertEquals(1, records.size(), "the given sink receives the one record"));
+                () -> assertNotNull(fromThree.hold(), "the three-argument constructor uses its observer"),
+                () -> assertEquals(1, fromTheTwoArgument.size(), "the two-argument sink receives its record"),
+                () -> assertEquals(1, fromTheThreeArgument.size(), "the three-argument sink receives its record"));
     }
 }
 
