@@ -1300,7 +1300,7 @@ by a search: the only slot of an element between the literals at both ends, `{{m
 check holds, the last slot up to the literals that follow it; only the value of a JSON slot is exempt from the metacharacter
 rule, element 0 is the enrolled executable and is not checked, and `{{tools}}` names no tool twice and no tool outside
 the set. The residual — an unknown-value slot followed by a literal in an
-element of two or more slots, whose next slot is also of unknown value — is the one place the check searches: the slot
+element of two or more slots, whose next slot is also of unknown value — is the only search no known value fixes: the slot
 ends at the earliest occurrence of the literal, so a different split of a path-typed slot or the session id can pass
 with a wrong value, and a literal inside the first value can falsely refuse a conforming launch; the profile validation
 refuses two adjacent slots in one launch argument and two slots of unknown value separated by a literal, an unknown

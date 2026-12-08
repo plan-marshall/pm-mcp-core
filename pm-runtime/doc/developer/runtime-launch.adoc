@@ -116,7 +116,7 @@ link:../adr/runtime-launch/010-the-composed-vector-is-parsed-back.adoc[runtime-l
 The check **parses the rendered vector back** against the template it was rendered from. It splits each template element
 into its literal fragments and its slot markers, requires every fragment at the position the previous one ended, and
 reads the value of each slot the template names by a bound, not a search for the literal after it,
-wherever the element allows one; the residual below is the one place the check searches (ADR link:../adr/runtime-launch/014-the-vector-check-bounds-a-slot-by-known-values-and-both-ends.adoc[runtime-launch/014]):
+wherever the element allows one; the residual below is the only search no known value fixes (ADR link:../adr/runtime-launch/014-the-vector-check-bounds-a-slot-by-known-values-and-both-ends.adoc[runtime-launch/014]):
 
 * the **only slot of its element** lies between the literal before it, matched up to the cursor, and the literal after
   it, which must end the element; the value is what lies between, whatever it contains;

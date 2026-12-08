@@ -45,7 +45,7 @@ import de.planmarshall.core.profile.ProfileRefusal;
  * and an unknown slot before a value the check holds is anchored from the right end. The decision is recorded in ADR
  * {@code runtime-launch/010}, the bounds in ADR {@code runtime-launch/014}.
  * <p>
- * The residual, the one place the check searches: in an element of two or more slots, an unknown slot followed by a
+ * The residual, the only search no known value fixes: in an element of two or more slots, an unknown slot followed by a
  * literal whose next slot is also of unknown value ends at the earliest occurrence of that literal. It can then
  * wrongly accept a split of a launch that is not conforming, and it can falsely refuse a conforming launch when the
  * literal occurs inside the first value; the profile validation refuses that shape (two slots of unknown value

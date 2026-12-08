@@ -30,7 +30,7 @@ duplicate is new to this decision.)*
 == Decision
 
 **Where its element allows it, the value a slot carries is read by a bound, not a search for the
-literal after it.** The one case left over is the residual named under Consequences, the one place the check searches.
+literal after it.** The one case whose split no known value fixes is the residual named under Consequences.
 
 - *The only slot of its element is bounded from both ends.* The literal before it is matched up to the cursor, the
   literal after it must end the element, and the value is what lies between, whatever it contains.
@@ -99,7 +99,7 @@ slot no longer refuses a conforming launch. A metacharacter written into a liter
 tool now refuse the launch as `argument_rejected`; an empty tool member was refused by the check before this decision
 too *(amendment of 2026-12-08, PLAN-V2-282)*.
 
-The residual is a named limit and the one place the check searches: in an element of two or more slots, a slot of
+The residual is a named limit and the only search no known value fixes: in an element of two or more slots, a slot of
 unknown value that a literal follows and whose next slot is also of unknown value ends at the earliest occurrence of
 that literal after the cursor. It has two directions *(amendment of 2026-12-08, PLAN-V2-282)*. It can WRONGLY ACCEPT a
 launch that is not conforming: a path-typed slot (`{{prompt_file}}`, `{{result_schema}}`) and the session id accept any
