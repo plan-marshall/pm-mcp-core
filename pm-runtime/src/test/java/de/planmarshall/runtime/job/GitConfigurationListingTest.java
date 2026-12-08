@@ -52,7 +52,7 @@ class GitConfigurationListingTest {
     @Test
     @DisplayName("Should refuse a listing whose value carries a malformed byte")
     void shouldRefuseAMalformedValue() {
-        var text = new byte[]{'[', 'c', 'o', 'r', 'e', ']', '\n', 'k', 'e', 'y', ' ', '=', ' ', (byte) 0x80, '\n'};
+        var text = new byte[] {'[', 'c', 'o', 'r', 'e', ']', '\n', 'k', 'e', 'y', ' ', '=', ' ', (byte) 0x80, '\n'};
 
         var listed = GitConfigurationListing.of(text);
 

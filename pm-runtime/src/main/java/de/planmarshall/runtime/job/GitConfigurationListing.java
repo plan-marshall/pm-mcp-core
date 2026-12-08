@@ -9,7 +9,6 @@
  */
 package de.planmarshall.runtime.job;
 
-import java.io.File;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
@@ -218,16 +217,14 @@ final class GitConfigurationListing {
         if (path == null) {
             return Optional.empty();
         }
-        for (var entry : path.split(File.pathSeparator)) {
+        for (var entry : path.split(java.io.File.pathSeparator)) {
             if (entry.isEmpty()) {
                 continue;
             }
             Path directory;
             try {
                 directory = Path.of(entry);
-            }
-            /*TODO: Catch specific not RuntimeException. Suppress: // cui-rewrite:disable InvalidExceptionUsageRecipe*/
-            catch (RuntimeException _) {
+            } catch (RuntimeException _) {
                 continue;
             }
             if (!directory.isAbsolute()) {
