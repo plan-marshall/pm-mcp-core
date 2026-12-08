@@ -236,8 +236,8 @@ class OutlineSchemaParityTest {
      * @return the members of the first written affected file whose absence {@link OutlineCodec#read} refuses
      */
     private static Set<String> affectedFileRequiredByCodec() {
-        var record = asMap(recordDocument());
-        var deliverable = asMap(SchemaParity.array(record.get("deliverables")).getFirst());
+        var document = asMap(recordDocument());
+        var deliverable = asMap(SchemaParity.array(document.get("deliverables")).getFirst());
         var affectedFile = asMap(SchemaParity.array(deliverable.get("affected_files")).getFirst());
         var required = new TreeSet<String>();
         for (var member : affectedFile.keySet()) {
@@ -245,7 +245,7 @@ class OutlineSchemaParityTest {
             without.remove(member);
             var changed = new LinkedHashMap<>(deliverable);
             changed.put("affected_files", List.of(without));
-            if (refused(withRecordDeliverable(record, changed))) {
+            if (refused(withRecordDeliverable(document, changed))) {
                 required.add(member);
             }
         }
@@ -256,8 +256,8 @@ class OutlineSchemaParityTest {
      * @return the members of the first written verification whose absence {@link OutlineCodec#read} refuses
      */
     private static Set<String> verificationRequiredByCodec() {
-        var record = asMap(recordDocument());
-        var deliverable = asMap(SchemaParity.array(record.get("deliverables")).getFirst());
+        var document = asMap(recordDocument());
+        var deliverable = asMap(SchemaParity.array(document.get("deliverables")).getFirst());
         var verification = asMap(SchemaParity.array(deliverable.get("verification")).getFirst());
         var required = new TreeSet<String>();
         for (var member : verification.keySet()) {
@@ -265,7 +265,7 @@ class OutlineSchemaParityTest {
             without.remove(member);
             var changed = new LinkedHashMap<>(deliverable);
             changed.put("verification", List.of(without));
-            if (refused(withRecordDeliverable(record, changed))) {
+            if (refused(withRecordDeliverable(document, changed))) {
                 required.add(member);
             }
         }
@@ -273,14 +273,14 @@ class OutlineSchemaParityTest {
     }
 
     /**
-     * @param record      the record document as a map
+     * @param document    the record document as a map
      * @param deliverable the first deliverable, changed
      * @return the record document with that deliverable in place of the first
      */
-    private static Map<String, Object> withRecordDeliverable(Map<String, Object> record,
+    private static Map<String, Object> withRecordDeliverable(Map<String, Object> document,
             Map<String, Object> deliverable) {
-        var copy = new LinkedHashMap<>(record);
-        var deliverables = new ArrayList<Object>(SchemaParity.array(record.get("deliverables")));
+        var copy = new LinkedHashMap<>(document);
+        var deliverables = new ArrayList<Object>(SchemaParity.array(document.get("deliverables")));
         deliverables.set(0, deliverable);
         copy.put("deliverables", deliverables);
         return copy;
