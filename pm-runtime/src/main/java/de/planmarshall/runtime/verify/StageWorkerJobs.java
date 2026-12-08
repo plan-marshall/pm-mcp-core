@@ -195,10 +195,11 @@ public final class StageWorkerJobs implements StageWorkers {
     }
 
     /**
-     * The held-wait end the runtime measured. A settled record whose signal is the {@code SIGTERM} ended on it; any
-     * record the engine cancel settled after the runtime sent the {@code SIGTERM} exited within the settle grace,
-     * whatever its exit code, and counts as that end too. A record of another fate — a worker that finished on its own
-     * before the {@code SIGTERM} — did not end at the held wait.
+     * The held-wait end the runtime measured. Only a record of an end the runtime asked for — the engine cancel, whose
+     * fate is {@code CANCELLED} — is a held-wait end: it ended on the runtime's {@code SIGTERM}, or (for a worker that
+     * handled the signal and exited cleanly) with no terminating signal within the settle grace. A record of another
+     * fate, such as a budget-timeout termination that also ran through the {@code SIGTERM}, did not end at the held wait,
+     * whatever signal ended it.
      *
      * @param fate        the settled record's fate; {@code null} when it named none
      * @param exitCode    the settled record's exit code; {@code null} when it named none
@@ -211,7 +212,7 @@ public final class StageWorkerJobs implements StageWorkers {
         if (!sigtermSent || (fate == null && signal == null && exitCode == null)) {
             return null;
         }
-        return "SIGTERM".equals(signal) || (signal == null && fate == Fate.CANCELLED);
+        return fate == Fate.CANCELLED && ("SIGTERM".equals(signal) || signal == null);
     }
 
     /** The composition of one worker task's start, from the assembly that holds the enrolment and the profile. */
@@ -386,11 +387,20 @@ public final class StageWorkerJobs implements StageWorkers {
                 jobs.cancel(jobId, JobRunner.CancelCause.ENGINE_CANCEL);
             }
             // A cancel is asynchronous: the runner removes the probe workspace after this returns, and the worker's
-            // working directory is that workspace, so the end is waited for before the directory can go. A wait that
-            // times out leaves the worker unsettled, and the answer says so instead of claiming an end nobody observed.
-            var entry = jobs.awaitSettled(jobId, CANCEL_SETTLE);
-            entry.ifPresent(settled::set);
-            return entry.isPresent();
+            // working directory is that workspace, so the end is waited for before the directory can go. The interrupt is
+            // cleared for that wait and restored afterwards, so a wait on an interrupted thread still observes the end —
+            // the probe adapter's contract. A wait that times out leaves the worker unsettled, and the answer says so
+            // instead of claiming an end nobody observed.
+            var wasInterrupted = Thread.interrupted();
+            try {
+                var entry = jobs.awaitSettled(jobId, CANCEL_SETTLE);
+                entry.ifPresent(settled::set);
+                return entry.isPresent();
+            } finally {
+                if (wasInterrupted) {
+                    Thread.currentThread().interrupt();
+                }
+            }
         }
 
         @Override

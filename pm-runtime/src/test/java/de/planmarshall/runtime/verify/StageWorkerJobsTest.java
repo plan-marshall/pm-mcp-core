@@ -21,17 +21,24 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.cuioss.test.juli.LogAsserts;
 import de.cuioss.test.juli.TestLogLevel;
 import de.cuioss.test.juli.junit5.EnableTestLogger;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import org.easymock.EasyMock;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.config.ConsentKind;
@@ -44,8 +51,17 @@ import de.planmarshall.core.service.JobRunner;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.JobRecord.Fate;
+import de.planmarshall.core.store.JobRecord.Scope;
+import de.planmarshall.core.store.JobRecordStore;
 import de.planmarshall.core.testing.generators.CoreGenerators;
+import de.planmarshall.runtime.job.FakePmExec;
+import de.planmarshall.runtime.job.JobEnrolmentFixture;
+import de.planmarshall.runtime.job.PmExecLauncher;
+import de.planmarshall.runtime.job.ProcessGroupSignals;
 import de.planmarshall.runtime.job.ProbeCandidate.Kind;
+import de.planmarshall.runtime.job.SubprocessJobRunner;
+import de.planmarshall.runtime.job.SubprocessProbes;
+import de.planmarshall.runtime.job.TerminationProtocol;
 import de.planmarshall.runtime.job.WorkerStart;
 import de.planmarshall.runtime.launch.LaunchPrompt;
 import de.planmarshall.runtime.launch.WorkerLaunch;
@@ -630,6 +646,194 @@ class StageWorkerJobsTest {
                         StageJobSupport.outcome(JobRecord.Fate.CANCELLED), "A cancelled job answers cancelled"),
                 () -> assertEquals(StageJobOutcome.FAILED,
                         StageJobSupport.outcome(JobRecord.Fate.FAILED), "Any other fate fails"));
+    }
+
+    @Test
+    @DisplayName("a budget-timeout termination after the SIGTERM is not a held-wait end")
+    void aBudgetTimeoutIsNotAHeldWaitEnd() {
+        var timedOut = StageWorkerJobs.measuredFacts(Fate.TIMED_OUT, null, "SIGTERM", true,
+                StageFacts.unmeasured(), null);
+
+        assertAll(
+                () -> assertEquals(Boolean.FALSE, timedOut.sigtermExitedInHeldWait(),
+                        "A timed-out worker did not end at the held wait"));
+    }
+
+    @Test
+    @DisplayName("the adapter measures the worker alone; a group SIGKILL is not a held-wait end")
+    void theAdapterMeasuresTheWorkerAlone() {
+        var killed = StageWorkerJobs.measuredFacts(Fate.CANCELLED, null, "SIGKILL", true,
+                StageFacts.unmeasured(), null);
+
+        assertAll(
+                () -> assertNull(killed.exitCode(), "A signalled worker has no exit code"),
+                () -> assertEquals(Boolean.FALSE, killed.sigtermExitedInHeldWait(),
+                        "A group SIGKILL after the grace is no held-wait end"),
+                () -> assertNull(killed.relayLeft(),
+                        "The descendant end is not read from the worker's own record"));
+    }
+
+    @Test
+    @DisplayName("a cancel clears the interrupt for the wait and restores it afterwards")
+    void aCancelClearsAndRestoresTheInterruptFlag() {
+        var jobId = new JobId("b-0000000000000019");
+        WorkerJobs jobs = EasyMock.createMock(WorkerJobs.class);
+        var clearedForTheWait = new AtomicReference<Boolean>();
+        EasyMock.expect(jobs.cancel(jobId, JobRunner.CancelCause.ENGINE_CANCEL)).andReturn(true);
+        EasyMock.expect(jobs.awaitSettled(jobId, StageWorkerJobs.CANCEL_SETTLE)).andAnswer(() -> {
+            clearedForTheWait.set(!Thread.currentThread().isInterrupted());
+            return Optional.of(settled());
+        });
+        EasyMock.replay(jobs);
+        var job = new StageWorkerJobs.WorkerJob(jobs, jobId, workerTask(), StageWorkerJobs.StreamFacts.unmeasured(),
+                StageWorkerJobs.Relays.unmeasured(),
+                new StageWorkerJobs.JobLimits(Duration.ZERO, Duration.ofSeconds(5), Duration.ofSeconds(60)));
+
+        boolean cancelled;
+        boolean restored;
+        Thread.currentThread().interrupt();
+        try {
+            cancelled = job.cancel();
+            restored = Thread.currentThread().isInterrupted();
+        } finally {
+            Thread.interrupted();
+        }
+
+        assertAll(
+                () -> assertTrue(cancelled, "The cancel observes the settlement"),
+                () -> assertEquals(Boolean.TRUE, clearedForTheWait.get(), "The interrupt is cleared for the wait"),
+                () -> assertTrue(restored, "The interrupt is restored after the wait"),
+                () -> EasyMock.verify(jobs));
+    }
+
+    @EnabledOnOs(OS.LINUX)
+    @Test
+    @DisplayName("a real child's settlement is observed before the workspace is removed")
+    void aRealChildSettlementIsObservedBeforeTheWorkspaceIsRemoved() throws Exception {
+        try (var fixture = new JobEnrolmentFixture()) {
+            var runner = realRunner(fixture);
+            var probes = probes(runner, fixture);
+            var workspace = Files.createTempDirectory("pm-real-probe-workspace-");
+            var started = probes.start(probeTask(fixture, "hold"));
+            var jobId = runner.runningJobs().iterator().next();
+            try {
+                var worker = new StageWorkerJobs.WorkerJob(
+                        WorkerJobs.of(runner, JobRecordStore.ofMachine(fixture.base)), jobId, workerTask(),
+                        StageWorkerJobs.StreamFacts.unmeasured(), StageWorkerJobs.Relays.unmeasured(),
+                        new StageWorkerJobs.JobLimits(Duration.ofMillis(200), Duration.ofSeconds(20),
+                                Duration.ofSeconds(60)));
+                var outcome = new AtomicReference<StageJobOutcome>();
+                var waiter = new Thread(() -> outcome.set(worker.await(StageCancellation.none())), "held-wait");
+                waiter.start();
+                awaitFile(fixture.base.resolve("sigterm.marker"));
+                waiter.interrupt();
+                waiter.join(10_000);
+
+                assertAll(
+                        () -> assertFalse(waiter.isAlive(), "The interrupted held wait ends"),
+                        () -> assertEquals(StageJobOutcome.CANCELLED, outcome.get(),
+                                "An interrupted held wait cancels the real worker"),
+                        () -> assertTrue(worker.endObserved(),
+                                "The settlement is observed before the workspace is removed"),
+                        () -> assertTrue(runner.runningJobs().isEmpty(), "No real worker is left running"));
+                deleteTree(workspace);
+            } finally {
+                started.cancel();
+                for (var running : runner.runningJobs()) {
+                    runner.cancel(running, JobRunner.CancelCause.ENGINE_CANCEL);
+                    runner.awaitSettled(running, Duration.ofSeconds(10));
+                }
+            }
+        }
+    }
+
+    @EnabledOnOs(OS.LINUX)
+    @Test
+    @DisplayName("the same run without the interrupt is the matched control")
+    void theSameRunWithoutTheInterruptIsTheControl() throws Exception {
+        try (var fixture = new JobEnrolmentFixture()) {
+            var runner = realRunner(fixture);
+            var probes = probes(runner, fixture);
+            var started = probes.start(probeTask(fixture, "finish"));
+            var jobId = runner.runningJobs().iterator().next();
+            try {
+                var worker = new StageWorkerJobs.WorkerJob(
+                        WorkerJobs.of(runner, JobRecordStore.ofMachine(fixture.base)), jobId, workerTask(),
+                        StageWorkerJobs.StreamFacts.unmeasured(), StageWorkerJobs.Relays.unmeasured(),
+                        new StageWorkerJobs.JobLimits(Duration.ZERO, Duration.ofSeconds(20), Duration.ofSeconds(60)));
+
+                var outcome = worker.await(StageCancellation.none());
+
+                assertAll(
+                        () -> assertEquals(StageJobOutcome.SUCCEEDED, outcome,
+                                "An uninterrupted real worker ends on its own"),
+                        () -> assertTrue(worker.endObserved(), "The settlement is observed"),
+                        () -> assertTrue(runner.runningJobs().isEmpty(), "No real worker is left running"));
+            } finally {
+                started.cancel();
+                for (var running : runner.runningJobs()) {
+                    runner.cancel(running, JobRunner.CancelCause.ENGINE_CANCEL);
+                    runner.awaitSettled(running, Duration.ofSeconds(10));
+                }
+            }
+        }
+    }
+
+    private static SubprocessJobRunner realRunner(JobEnrolmentFixture fixture) throws IOException {
+        var environment = Map.of("PATH", "/usr/bin:/bin");
+        var home = FakePmExec.install(fixture.base.resolve("home"), FakePmExec.Mode.REPORT);
+        return SubprocessJobRunner.builder().base(fixture.base).lockManager(fixture.locks)
+                .pipeline(fixture.pipeline()).launcher(new PmExecLauncher(home))
+                .termination(new TerminationProtocol(ProcessGroupSignals.system()))
+                .environment((job, jobId) -> environment).probeEnvironment((candidate, jobId) -> environment)
+                .parser((job, output, cut) -> {
+                    throw new AssertionError("the output of a probe is left to the step that asked for it");
+                }).primitives(request -> Optional.empty()).build();
+    }
+
+    private static SubprocessProbes probes(SubprocessJobRunner runner, JobEnrolmentFixture fixture) {
+        return SubprocessProbes.builder().runner(runner).scope(new Scope(Scope.Type.MACHINE, null))
+                .base(fixture.base).build();
+    }
+
+    /**
+     * A probe script that traps the SIGTERM and exits after a delay ({@code hold}), or ends on its own after the same
+     * delay without the signal ({@code finish}); the marker names the first signal. The delays are the test's own bound.
+     */
+    private static StageTask probeTask(JobEnrolmentFixture fixture, String mode) throws IOException {
+        var script = fixture.base.resolve("found/probe");
+        Files.createDirectories(script.getParent());
+        var sleep = FakePmExec.tool("sleep").toString();
+        Files.writeString(script, """
+                #!/bin/sh
+                case "$1" in
+                  hold) trap 'echo x > @MARKER@; @SLEEP@ 2; exit 0' TERM; @SLEEP@ 120 & wait ;;
+                  finish) @SLEEP@ 2; exit 0 ;;
+                esac
+                exit 2
+                """.replace("@SLEEP@", sleep)
+                .replace("@MARKER@", fixture.base.resolve("sigterm.marker").toString()));
+        Files.setPosixFilePermissions(script, PosixFilePermissions.fromString("rwx------"));
+        return new StageTask(VerificationStages.IDENTITY, ConsentKind.SCAN_HARNESSES, Kind.VERSION,
+                List.of(script.toString(), mode), fixture.base, null);
+    }
+
+    private static void awaitFile(Path file) {
+        var deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+        while (!Files.exists(file)) {
+            if (System.nanoTime() >= deadline) {
+                throw new AssertionError("the held-wait SIGTERM was not observed at " + file);
+            }
+            Thread.onSpinWait();
+        }
+    }
+
+    private static void deleteTree(Path path) throws IOException {
+        try (var paths = Files.walk(path)) {
+            for (var candidate : paths.sorted(Comparator.reverseOrder()).toList()) {
+                Files.deleteIfExists(candidate);
+            }
+        }
     }
 
     private StageWorkerJobs adapter(StageWorkerJobs.Launches launches) {
