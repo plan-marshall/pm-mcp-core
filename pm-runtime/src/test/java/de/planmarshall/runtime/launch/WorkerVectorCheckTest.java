@@ -409,11 +409,12 @@ class WorkerVectorCheckTest {
         private final List<String> template = resumeTemplateOf(LaunchFixtures.documentWithTwoSlotsInOneElement());
 
         @Test
-        @DisplayName("a session id cut short at the separator literal is refused by rule (b) when the rest no longer matches")
-        void sessionContainingTheSeparatorIsRefused() {
+        @DisplayName("a session id containing the separator is accepted, anchored from the right on the known model")
+        void sessionContainingTheSeparatorIsAnchoredFromTheRight() {
             var session = letters() + LaunchFixtures.SLOT_SEPARATOR + letters();
+            var input = input(template, residualVector(session), MODEL, Set.of());
 
-            assertRefused(input(template, residualVector(session), MODEL, Set.of()), 'b', 2);
+            assertTrue(WorkerVectorCheck.check(input).isEmpty(), "the known model anchors the session from the right");
         }
 
         @Test

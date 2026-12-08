@@ -773,6 +773,24 @@ class ProfileValidatorTest {
                             "the refusal points at the resume argument"),
                     () -> assertTrue(refusal.detail().contains("adjacent"), "the reason names the adjacency"));
         }
+
+        // The value shape is the contract: both slots of unknown value, so the check cannot bound the first from the
+        // right (the known values are model and cwd only).
+        @Test
+        @DisplayName("two slots of unknown value separated by a literal are refused, because the split cannot be read back")
+        void unknownSlotsSeparatedByALiteralAreRefused() {
+            var bytes = ProfileFixtures.valid().set("/headless/argv", List.of("--task",
+                    "{{prompt_file}}-{{result_schema}}")).bytes();
+
+            var refusal = assertThrows(ProfileRefusal.class, () -> ProfileValidator.validate(bytes, DOCUMENT,
+                    ProfileRules.none()), "two unknown-value slots separated by a literal are refused");
+
+            assertAll("the unknown-separated-slot refusal",
+                    () -> assertEquals("/headless/argv/1", refusal.pointer(),
+                            "the refusal points at the argument"),
+                    () -> assertTrue(refusal.detail().contains("unknown value"),
+                            "the reason names the unreadable split"));
+        }
     }
 
     @Test
