@@ -84,7 +84,7 @@ import org.jspecify.annotations.Nullable;
  * {@code realized}), so an override or an adopted configuration that binds a variant onto a protected base branch is
  * refused while a running plan's own compositions are not (ADR {@code workflow-plan/021}); every one of those seven
  * events instead pins the landing axis to the variant the previous version binds, so a caller's changed variant cannot
- * rebind it ({@link #previousLandingVariant(PlanInstance)}). The pin sets the axis at the plan level, which is visible
+ * rebind it ({@link #previousLandingVariant(PlanInstance, List)}). The pin sets the axis at the plan level, which is visible
  * in the header's {@code source_fact} of a {@code plan_default} prune record and in the facts digest; ADR 021 and the
  * guide state both.
  * <p>
@@ -160,7 +160,7 @@ public final class PlanInstanceComposer {
      * {@code config_adopted} that binds a variant onto a protected base branch is refused.
      * <p>
      * The composer pins the landing axis of every event of this set to the variant the previous version binds
-     * ({@link #previousLandingVariant(PlanInstance)}), so a caller whose facts carry a changed project- or machine-level
+     * ({@link #previousLandingVariant(PlanInstance, List)}), so a caller whose facts carry a changed project- or machine-level
      * variant cannot rebind it ({@link #landingImmuneFacts(CompositionRequest, PlanFacts)}). The landing check is
      * skipped for them because the kept variant is the one the plan was admitted with, and a base branch that became
      * protected since the start would otherwise refuse the plan work it was admitted to do. The pin covers all seven

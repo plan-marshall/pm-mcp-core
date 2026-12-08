@@ -259,8 +259,9 @@ before anything is composed and refuses the version with that reason. The compos
 change the variant (`outline`, `realized`, `plan`, `waiver`, `replan`, `empty_harvest`, `fallback`) skip it
 and keep the variant the plan admitted, so a base branch that became protected after the plan began does not refuse a
 waiver, a replan, the plan's own outline or its realized change. All seven make that keeping true in the
-code: `PlanInstanceComposer.previousLandingVariant` reads the variant the version in force calls — from the plan unit,
-else from a composed file — and pins the landing axis to it before anything is composed, so a caller whose facts carry a
+code: `PlanInstanceComposer.previousLandingVariant` reads the variant the version in force binds — from a call in the
+plan unit or a composed file, else from a variant merged into the finalize phase without a call — and pins the landing
+axis to it before anything is composed, so a caller whose facts carry a
 changed project- or machine-level variant cannot rebind it (a version that binds no landing variant has none to keep, so
 the caller's facts stand and the digest covers them)
 (link:../adr/workflow-plan/021-the-landing-variant-is-checked-where-the-composition-binds-it.adoc[ADR 021]).
