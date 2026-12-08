@@ -84,12 +84,12 @@ class RuntimeDrainTest {
         now = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 2_000_000_000L).next());
         clock = Clock.fixed(now, ZoneOffset.UTC);
         timeout = Duration.ofSeconds(Generators.longs(1, DrainTimeout.DEFAULT_SECONDS * 10).next());
-        jobs = "jobs-" + name();
-        web = "aweb-" + name();
-        lsp = "lsp-" + name();
-        workers = "workers-" + name();
-        job1 = "job-" + name();
-        job2 = "job2-" + name();
+        jobs = "jobs-" + CoreGenerators.lowerCaseWords(3, 12).next();
+        web = "aweb-" + CoreGenerators.lowerCaseWords(3, 12).next();
+        lsp = "lsp-" + CoreGenerators.lowerCaseWords(3, 12).next();
+        workers = "workers-" + CoreGenerators.lowerCaseWords(3, 12).next();
+        job1 = "job-" + CoreGenerators.lowerCaseWords(3, 12).next();
+        job2 = "job2-" + CoreGenerators.lowerCaseWords(3, 12).next();
         failure = Generators.letterStrings(3, 30).next();
         // Fixture path: the prefix of the test base
         paths = new MachinePaths(TestBases.create("pmd"), MachinePaths.Os.current());
@@ -105,10 +105,6 @@ class RuntimeDrainTest {
     void deleteBase() throws IOException {
         lock.close();
         TestBases.delete(paths.base());
-    }
-
-    private static String name() {
-        return CoreGenerators.lowerCaseWords(3, 12).next();
     }
 
     private RuntimeDrain drain(Duration drainTimeout, DrainParticipant... participants) {

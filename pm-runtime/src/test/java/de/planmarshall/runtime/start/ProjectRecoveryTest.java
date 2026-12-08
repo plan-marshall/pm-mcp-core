@@ -94,19 +94,15 @@ class ProjectRecoveryTest {
 
     @BeforeEach
     void draw() {
-        p1 = "first-" + name();
-        p2 = "second-" + name();
-        task = "task-" + name();
+        p1 = "first-" + CoreGenerators.lowerCaseWords(3, 12).next();
+        p2 = "second-" + CoreGenerators.lowerCaseWords(3, 12).next();
+        task = "task-" + CoreGenerators.lowerCaseWords(3, 12).next();
     }
 
     @AfterEach
     void releaseAndStop() {
         gate.countDown();
         threads.close();
-    }
-
-    private static String name() {
-        return CoreGenerators.lowerCaseWords(3, 12).next();
     }
 
     private static String message() {
@@ -535,7 +531,7 @@ class ProjectRecoveryTest {
         void shouldNotRecoverUnenrolledProject() {
             var recovery = new ProjectRecovery(enrolled(p1), steps(Map.of()), INLINE);
 
-            var result = recovery.awaitRecovered("stranger-" + name());
+            var result = recovery.awaitRecovered("stranger-" + CoreGenerators.lowerCaseWords(3, 12).next());
             recovery.startBackgroundPass();
 
             assertAll(
@@ -623,9 +619,9 @@ class ProjectRecoveryTest {
         @BeforeEach
         void enrolThreeProjects() throws IOException {
             noSignals = refusingSignals();
-            clean = "clean-" + name();
-            tampered = "tampered-" + name();
-            owing = "owing-" + name();
+            clean = "clean-" + CoreGenerators.lowerCaseWords(3, 12).next();
+            tampered = "tampered-" + CoreGenerators.lowerCaseWords(3, 12).next();
+            owing = "owing-" + CoreGenerators.lowerCaseWords(3, 12).next();
             fixture = new EnrolmentFixture(base);
             fixture.enrol(clean, false);
             fixture.enrol(tampered, false);
@@ -665,7 +661,7 @@ class ProjectRecoveryTest {
                             "the owing project must hand over in step 2"),
                     () -> assertFalse(Files.exists(fixture.store.auditIntent(owing)),
                             "the owed intent must be gone"),
-                    () -> assertInstanceOf(Result.NotEnrolled.class, recovery.awaitRecovered("absent-" + name()),
+                    () -> assertInstanceOf(Result.NotEnrolled.class, recovery.awaitRecovered("absent-" + CoreGenerators.lowerCaseWords(3, 12).next()),
                             "a project not enrolled must not be recovered"),
                     () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.INFO, finishedDone(clean)),
                     () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.ERROR,
@@ -684,7 +680,7 @@ class ProjectRecoveryTest {
             var scope = new JobRecord.Scope(JobRecord.Scope.Type.WORKSPACE, null);
             try (var transaction = fixture.locks.openTransaction()) {
                 var job = JobRecord.builder().jobId(store.allocate(transaction, JobId.Kind.BUILD, scope))
-                        .execution(JobRecord.Execution.PROCESS).scope(scope).budgetKey("maven:" + name())
+                        .execution(JobRecord.Execution.PROCESS).scope(scope).budgetKey("maven:" + CoreGenerators.lowerCaseWords(3, 12).next())
                         .budgetSeconds(Generators.integers(300, 3_600).next())
                         .budgetDerivation(new JobRecord.BudgetDerivation(
                                 JobRecord.BudgetDerivation.Kind.FLOOR_DEFAULT, null))

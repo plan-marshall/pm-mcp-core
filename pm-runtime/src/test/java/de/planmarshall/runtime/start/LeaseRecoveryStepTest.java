@@ -160,17 +160,13 @@ class LeaseRecoveryStepTest {
         return new LeaseRecoveryStep(base, null, audit, List.of(store), clock);
     }
 
-    private static String name() {
-        return CoreGenerators.lowerCaseWords(3, 12).next();
-    }
-
     private static String hex(int length) {
         return Generators.strings("0123456789abcdef", length, length).next();
     }
 
     /** @return a generated slot key that sorts by its prefix */
     private static String slot(String prefix) {
-        return "slot-" + prefix + "-" + name();
+        return "slot-" + prefix + "-" + CoreGenerators.lowerCaseWords(3, 12).next();
     }
 
     private static String report(Outcome outcome) {
@@ -194,7 +190,7 @@ class LeaseRecoveryStepTest {
     private JobRecord.JobRecordBuilder jobRecord(JobId jobId, JobId.Kind kind) {
         var worker = kind == JobId.Kind.LLM;
         var builder = JobRecord.builder().jobId(jobId).execution(Execution.PROCESS)
-                .scope(worker ? workerScope : planScope).budgetKey((worker ? "worker:" : "maven:") + name())
+                .scope(worker ? workerScope : planScope).budgetKey((worker ? "worker:" : "maven:") + CoreGenerators.lowerCaseWords(3, 12).next())
                 .budgetSeconds(Generators.integers(300, 3_600).next())
                 .budgetDerivation(new BudgetDerivation(BudgetDerivation.Kind.FLOOR_DEFAULT, null))
                 .argvDigest(hex(64)).confinement(Confinement.UNAVAILABLE).createdAt(now).clampedValues(List.of());

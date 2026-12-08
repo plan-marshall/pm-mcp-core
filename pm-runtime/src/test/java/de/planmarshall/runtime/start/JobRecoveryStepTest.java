@@ -179,10 +179,6 @@ class JobRecoveryStepTest {
         return step(audit, JobRecoveryStep.Slots.NONE);
     }
 
-    private static String name() {
-        return CoreGenerators.lowerCaseWords(3, 12).next();
-    }
-
     private static String hex(int length) {
         return Generators.strings("0123456789abcdef", length, length).next();
     }
@@ -207,7 +203,7 @@ class JobRecoveryStepTest {
 
     private JobRecord.JobRecordBuilder processJob(JobId jobId, Scope scope) {
         return JobRecord.builder().jobId(jobId).execution(Execution.PROCESS).scope(scope)
-                .budgetKey("maven:" + name()).budgetSeconds(Generators.integers(300, 3_600).next())
+                .budgetKey("maven:" + CoreGenerators.lowerCaseWords(3, 12).next()).budgetSeconds(Generators.integers(300, 3_600).next())
                 .budgetDerivation(new BudgetDerivation(BudgetDerivation.Kind.FLOOR_DEFAULT, null))
                 .argvDigest(hex(64)).confinement(Confinement.UNAVAILABLE).createdAt(createdAt)
                 .clampedValues(List.of());
@@ -236,7 +232,7 @@ class JobRecoveryStepTest {
 
     private JobRecord inProcess() {
         return write(JobId.Kind.GIT, plan, jobId -> processJob(jobId).execution(Execution.IN_PROCESS).argvDigest(null)
-                .confinement(Confinement.NOT_APPLICABLE).budgetKey("git:" + name()).status(Status.RUNNING).build());
+                .confinement(Confinement.NOT_APPLICABLE).budgetKey("git:" + CoreGenerators.lowerCaseWords(3, 12).next()).status(Status.RUNNING).build());
     }
 
     private JobRecord postSpawn(long pid, Instant spawnedAt) {
@@ -275,7 +271,7 @@ class JobRecoveryStepTest {
     private JobRecord worker() {
         return write(JobId.Kind.LLM, workerQueue, jobId -> processJob(jobId).scope(workerQueue).worker(WORKER)
                 .egress(JobRecord.Egress.UNENFORCED)
-                .gitMetadata(JobRecord.GitMetadata.UNENFORCED).budgetKey("worker:" + name()).status(Status.RUNNING)
+                .gitMetadata(JobRecord.GitMetadata.UNENFORCED).budgetKey("worker:" + CoreGenerators.lowerCaseWords(3, 12).next()).status(Status.RUNNING)
                 .build());
     }
 
@@ -556,7 +552,7 @@ class JobRecoveryStepTest {
         @DisplayName("the slot the job held is released after its fate is recorded")
         void slotIsReleased() throws Exception {
             var slots = RecoveryStepFixtures.buildSlots(base, lockManager);
-            var lease = RecoveryStepFixtures.claim(slots, "slot-" + name(), PROJECT_A, RecoveryStepFixtures.self());
+            var lease = RecoveryStepFixtures.claim(slots, "slot-" + CoreGenerators.lowerCaseWords(3, 12).next(), PROJECT_A, RecoveryStepFixtures.self());
             var job = queued();
             var step = step(audit, held -> held.jobId().equals(job.jobId())
                     ? Optional.of(new SettlementStep.Slot(slots, lease.key(), lease.owner())) : Optional.empty());
@@ -611,7 +607,7 @@ class JobRecoveryStepTest {
         @DisplayName("a slot that cannot be released stops the step after the fate was recorded")
         void unreleasableSlot() throws Exception {
             var slots = RecoveryStepFixtures.buildSlots(base, lockManager);
-            var lease = RecoveryStepFixtures.claim(slots, "slot-" + name(), PROJECT_A, RecoveryStepFixtures.self());
+            var lease = RecoveryStepFixtures.claim(slots, "slot-" + CoreGenerators.lowerCaseWords(3, 12).next(), PROJECT_A, RecoveryStepFixtures.self());
             Files.writeString(slots.store(), TORN);
             var job = queued();
             var step = step(audit, _ -> Optional.of(new SettlementStep.Slot(slots, lease.key(), lease.owner())));

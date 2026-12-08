@@ -90,9 +90,9 @@ class PeriodicSweepTest {
         // A start above one sweep period pins the anchor at start(): a last-run instant left at the default 0 would then
         // make the first raw tick run immediately instead of a period after the start, which the first-tick cell catches.
         awake.set(Generators.longs(RuntimeSelfWatch.SWEEP_PERIOD.toNanos(), 10_000_000_000_000L).next());
-        p1 = "first-" + name();
-        p2 = "second-" + name();
-        p3 = "third-" + name();
+        p1 = "first-" + CoreGenerators.lowerCaseWords(3, 12).next();
+        p2 = "second-" + CoreGenerators.lowerCaseWords(3, 12).next();
+        p3 = "third-" + CoreGenerators.lowerCaseWords(3, 12).next();
         reason = Generators.letterStrings(3, 30).next();
     }
 
@@ -110,10 +110,6 @@ class PeriodicSweepTest {
 
     private void advanceOnePeriod() {
         awake.addAndGet(RuntimeSelfWatch.SWEEP_PERIOD.toNanos());
-    }
-
-    private static String name() {
-        return CoreGenerators.lowerCaseWords(3, 12).next();
     }
 
     /**
@@ -475,7 +471,8 @@ class PeriodicSweepTest {
 
         @Test
         @DisplayName("the schedule fires at the tick, stamps the heartbeat, and runs the steps once per period")
-        void shouldTickAndRunOncePerPeriod() {            var sweep = sweep(() -> List.of(p1), _ -> true, step(SweepStep.Name.PENDING_ENTRY_RECORDS));
+        void shouldTickAndRunOncePerPeriod() {
+            var sweep = sweep(() -> List.of(p1), _ -> true, step(SweepStep.Name.PENDING_ENTRY_RECORDS));
             var heartbeat = selfWatch.heartbeat(HeartbeatName.PERIODIC_SWEEP);
 
             sweep.start(executor);

@@ -128,16 +128,12 @@ class StalledScopeDetectorTest {
         lastProgress = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 2_000_000_000L).next());
         project = RuntimeGenerators.projectIds().next();
         planId = RuntimeGenerators.planIds().next();
-        epicId = "epic-" + name();
+        epicId = "epic-" + CoreGenerators.lowerCaseWords(3, 12).next();
         failure = Generators.letterStrings(3, 40).next();
         failNextRelease = false;
         onReleased = () -> {
         };
         wall.set(lastProgress);
-    }
-
-    private static String name() {
-        return CoreGenerators.lowerCaseWords(3, 12).next();
     }
 
     /** @return a generated id with the given prefix and 16 hexadecimal digits */
@@ -460,7 +456,7 @@ class StalledScopeDetectorTest {
     Stream<Arguments> instanceVersions() {
         var version = Generators.integers(1, 100).next();
         var localPlan = RuntimeGenerators.planIds().next();
-        var localEpic = "epic-" + name();
+        var localEpic = "epic-" + CoreGenerators.lowerCaseWords(3, 12).next();
         var localAt = Instant.parse("2020-01-01T00:00:00Z");
         return Stream.of(
                 Arguments.of(planAt(localPlan, localAt).instanceVersion(version).build(), version),
@@ -557,7 +553,7 @@ class StalledScopeDetectorTest {
 
         detector.detect(View.of(project, plan().build()), lastProgress.plusSeconds(idle));
         detector.detect(View.of(project, epic().build()), lastProgress.plusSeconds(idle + span()));
-        detector.detect(View.of("other-" + name(), plan().build()), lastProgress.plusSeconds(idle + 2 * span()));
+        detector.detect(View.of("other-" + CoreGenerators.lowerCaseWords(3, 12).next(), plan().build()), lastProgress.plusSeconds(idle + 2 * span()));
 
         assertEquals(3, records.size(), "each scope must keep its own episode");
     }

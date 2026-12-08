@@ -73,10 +73,6 @@ class ServiceUnitFileTest {
         return Generators.letterStrings(3, 60).next();
     }
 
-    private static String directory() {
-        return CoreGenerators.lowerCaseWords(3, 12).next();
-    }
-
     @Nested
     @DisplayName("render")
     class Render {
@@ -155,7 +151,7 @@ class ServiceUnitFileTest {
         @Test
         @DisplayName("places the systemd unit under XDG_CONFIG_HOME when it is set")
         void shouldLocateSystemdUnderXdg() {
-            var config = home.resolve(directory());
+            var config = home.resolve(CoreGenerators.lowerCaseWords(3, 12).next());
             var unit = new ServiceUnitFile(Platform.SYSTEMD, home, config.toString(), DAEMON);
 
             var path = unit.path();
@@ -179,7 +175,7 @@ class ServiceUnitFileTest {
         @Test
         @DisplayName("rejects a relative daemon path")
         void shouldRejectRelativeDaemon() {
-            var relative = Path.of(directory(), "pm-mcpd");
+            var relative = Path.of(CoreGenerators.lowerCaseWords(3, 12).next(), "pm-mcpd");
 
             assertThrows(IllegalArgumentException.class,
                     () -> new ServiceUnitFile(Platform.LAUNCHD, home, null, relative),
@@ -196,7 +192,7 @@ class ServiceUnitFileTest {
         @ValueSource(strings = {"\n", "\r", "\r\n"})
         @DisplayName("rejects a daemon path with a line break without echoing it (the line breaks are the cases)")
         void shouldRejectLineBreakInDaemon(String lineBreak) {
-            var daemon = Path.of("/opt/pm" + lineBreak + "ExecStartPre=/bin/" + directory() + "/pm-mcpd");
+            var daemon = Path.of("/opt/pm" + lineBreak + "ExecStartPre=/bin/" + CoreGenerators.lowerCaseWords(3, 12).next() + "/pm-mcpd");
 
             var thrown = assertThrows(IllegalArgumentException.class,
                     () -> new ServiceUnitFile(Platform.SYSTEMD, home, null, daemon),
@@ -276,7 +272,7 @@ class ServiceUnitFileTest {
         void shouldWrapRemoveFailure() throws Exception {
             var unit = unit(Platform.SYSTEMD);
             Files.createDirectories(unit.path());
-            Files.writeString(unit.path().resolve(directory()), content());
+            Files.writeString(unit.path().resolve(CoreGenerators.lowerCaseWords(3, 12).next()), content());
 
             var thrown = assertThrows(ServiceUnitException.class, unit::remove, "a failed remove must be wrapped");
 

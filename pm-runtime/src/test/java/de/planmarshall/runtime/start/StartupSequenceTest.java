@@ -90,10 +90,6 @@ class StartupSequenceTest {
         TestBases.delete(base);
     }
 
-    private static String name() {
-        return CoreGenerators.lowerCaseWords(3, 12).next();
-    }
-
     private StartupSequence.Outcome run() throws IOException {
         return run(AuditChainVerification.NONE);
     }
@@ -475,7 +471,7 @@ class StartupSequenceTest {
         @DisplayName("a directory owned by another user")
         void shouldRefuseForeignOwner() throws Exception {
             ((StartupSequence.Outcome.Ready) run()).lock().close();
-            var somebodyElse = "other-" + name();
+            var somebodyElse = "other-" + CoreGenerators.lowerCaseWords(3, 12).next();
 
             // The SecureRandom is the entropy source the startup needs to create its token, not test data
             var outcome = new StartupSequence(paths, somebodyElse, AuditChainVerification.NONE, records::add)

@@ -62,15 +62,11 @@ class OwedEnrolmentAuditStepTest {
     private EnrolmentFixture fixture;
     private OwedEnrolmentAuditStep step;
 
-    private static String name() {
-        return CoreGenerators.lowerCaseWords(3, 12).next();
-    }
-
     @BeforeEach
     void create() throws IOException {
-        gone = "a-" + name();
-        other = "b-" + name();
-        project = "c-" + name();
+        gone = "a-" + CoreGenerators.lowerCaseWords(3, 12).next();
+        other = "b-" + CoreGenerators.lowerCaseWords(3, 12).next();
+        project = "c-" + CoreGenerators.lowerCaseWords(3, 12).next();
         fixture = new EnrolmentFixture(base);
         step = new OwedEnrolmentAuditStep(fixture.enrolments);
     }
