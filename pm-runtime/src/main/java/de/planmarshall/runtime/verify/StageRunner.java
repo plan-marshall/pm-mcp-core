@@ -66,7 +66,9 @@ public final class StageRunner {
         var stages = VerificationStages.select(request.stages());
         var state = new RunState();
         var workspace = createWorkspace(request.workspaceParent());
-        try {
+        // A try-with-resources guard closes the workspace only when the run did not retain it, and a cleanup failure is
+        // suppressed onto a primary failure instead of replacing it.
+        try (var guard = new RunGuard(workspace, state)) {
             for (var stage : executionOrder(stages)) {
                 state.putStatus(stage, runStage(stage, request, workspace, state));
                 if (state.workspaceRetained()) {
@@ -78,10 +80,6 @@ public final class StageRunner {
             return state.result(stages, workspace);
         } catch (IOException e) {
             throw new UncheckedIOException("The stage run could not manage its probe workspace", e);
-        } finally {
-            if (!state.workspaceRetained()) {
-                workspace.close();
-            }
         }
     }
 
@@ -169,7 +167,14 @@ public final class StageRunner {
         // of the cleanup's.
         try (var pending = new PendingJob(job, stage, state)) {
             var outcome = job.await(request.cancellation());
-            if (request.cancellation().cancelled() || !job.endObserved()) {
+            if (request.cancellation().cancelled()) {
+                return Optional.empty();
+            }
+            if (!job.endObserved()) {
+                // The worker's end was not observed: it may still write, so no observation is built from its output and
+                // the stage is recorded not_run with the reason. Whether the workspace is kept is the resource's
+                // decision, from the cancel answer it reads on close.
+                state.noteUnsettled(stage);
                 return Optional.empty();
             }
             var output = job.output();
@@ -216,7 +221,27 @@ public final class StageRunner {
             if (!job.cancel()) {
                 // The worker is not confirmed ended: it may still write the workspace, so the run keeps the workspace
                 // and records the stage not_run with a reason naming the unsettled worker.
-                state.retain(stage, unsettledReason(stage));
+                state.retain(stage);
+            }
+        }
+    }
+
+    /** Closes the run's workspace unless the run retained it; a cleanup failure is suppressed onto a primary failure. */
+    private static final class RunGuard implements AutoCloseable {
+
+        private final ProbeWorkspace workspace;
+
+        private final RunState state;
+
+        private RunGuard(ProbeWorkspace workspace, RunState state) {
+            this.workspace = workspace;
+            this.state = state;
+        }
+
+        @Override
+        public void close() {
+            if (!state.workspaceRetained()) {
+                workspace.close();
             }
         }
     }
@@ -278,9 +303,13 @@ public final class StageRunner {
             evaluations.put(stage, evaluation);
         }
 
-        private void retain(String stage, String reason) {
+        private void noteUnsettled(String stage) {
+            notRunReasons.put(stage, unsettledReason(stage));
+        }
+
+        private void retain(String stage) {
             workspaceRetained = true;
-            notRunReasons.put(stage, reason);
+            notRunReasons.put(stage, unsettledReason(stage));
         }
 
         private boolean workspaceRetained() {

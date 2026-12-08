@@ -29,9 +29,10 @@ confirmed ended:
 * `StageJob` answers `endObserved()` — whether the job's end has been observed, so nothing it started may still write the
   workspace. A job that never started or settled at its own end answers `true`; a worker whose end the supervisor has not
   confirmed answers `false`. The worker adapter answers it from the settled record it stored, the probe adapter likewise.
-* The interrupt, deadline and cancelled-run branches of `StageWorkerJobs.WorkerJob.await` read that answer, and the
-  runner does not build an observation for a job whose end it did not observe. `PendingJob.close()` reads `cancel()`'s
-  answer as well: a worker that settles within `CANCEL_SETTLE` is gone, and one that does not is kept.
+* The interrupt, deadline and cancelled-run branches of `StageWorkerJobs.WorkerJob.await` call `cancel()`, which reads
+  the settlement; the runner asks `endObserved()` and does not build an observation for a job whose end it did not
+  observe. `PendingJob.close()` reads `cancel()`'s answer as well: a worker that settles within `CANCEL_SETTLE` is gone,
+  and one that does not is kept.
 * `cancel()` tells **refused because the job already settled** from **unsettled after the bound**: after a refusal the
   adapter still reads the settled record, so the refusal is a settled job whose `facts()` is measured, while an unsettled
   worker stores no record. The boolean answer names the difference: `true` (record stored) versus `false` (no record).
@@ -67,8 +68,9 @@ The tests pin the difference: a cancelled run whose worker does not settle keeps
 reason (the matched control is a cancelled run whose worker settles, whose workspace is removed), and a cancel refused
 after the job settled stores its record. Dropping the read of `cancel()`'s answer fails the first.
 
-No real harness was run: every proof is against the scripted fixture harness. The live runs and the assembly's wiring of
-the worker adapter remain owed on an operator host.
+No real harness was run: every proof is against the scripted fixture harness, and one real-child proof beside them starts
+a process through the real `SubprocessJobRunner` (not a harness) and interrupts its held wait. The live runs on a real
+harness and the assembly's wiring of the worker adapter remain owed on an operator host.
 
 == Source
 

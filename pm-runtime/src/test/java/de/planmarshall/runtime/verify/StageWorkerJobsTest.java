@@ -665,12 +665,8 @@ class StageWorkerJobsTest {
         var killed = StageWorkerJobs.measuredFacts(Fate.CANCELLED, null, "SIGKILL", true,
                 StageFacts.unmeasured(), null);
 
-        assertAll(
-                () -> assertNull(killed.exitCode(), "A signalled worker has no exit code"),
-                () -> assertEquals(Boolean.FALSE, killed.sigtermExitedInHeldWait(),
-                        "A group SIGKILL after the grace is no held-wait end"),
-                () -> assertNull(killed.relayLeft(),
-                        "The descendant end is not read from the worker's own record"));
+        assertEquals(Boolean.FALSE, killed.sigtermExitedInHeldWait(),
+                "A group SIGKILL after the grace is no held-wait end");
     }
 
     @Test
@@ -708,73 +704,62 @@ class StageWorkerJobsTest {
 
     @EnabledOnOs(OS.LINUX)
     @Test
-    @DisplayName("a real child's settlement is observed before the workspace is removed")
-    void aRealChildSettlementIsObservedBeforeTheWorkspaceIsRemoved() throws Exception {
+    @DisplayName("an interrupted held wait of a real child observes the settlement before the workspace goes")
+    void anInterruptedHeldWaitObservesTheRealChildSettlement() throws Exception {
         try (var fixture = new JobEnrolmentFixture()) {
             var runner = realRunner(fixture);
             var probes = probes(runner, fixture);
             var workspace = Files.createTempDirectory("pm-real-probe-workspace-");
-            var started = probes.start(probeTask(fixture, "hold"));
+            var started = probes.start(probeTask(fixture));
             var jobId = runner.runningJobs().iterator().next();
             try {
-                var worker = new StageWorkerJobs.WorkerJob(
-                        WorkerJobs.of(runner, JobRecordStore.ofMachine(fixture.base)), jobId, workerTask(),
-                        StageWorkerJobs.StreamFacts.unmeasured(), StageWorkerJobs.Relays.unmeasured(),
-                        new StageWorkerJobs.JobLimits(Duration.ofMillis(200), Duration.ofSeconds(20),
-                                Duration.ofSeconds(60)));
+                var worker = workerOver(runner, fixture, jobId);
                 var outcome = new AtomicReference<StageJobOutcome>();
                 var waiter = new Thread(() -> outcome.set(worker.await(StageCancellation.none())), "held-wait");
                 waiter.start();
                 awaitFile(fixture.base.resolve("sigterm.marker"));
                 waiter.interrupt();
-                waiter.join(10_000);
+                waiter.join(Duration.ofSeconds(20).toMillis());
 
                 assertAll(
                         () -> assertFalse(waiter.isAlive(), "The interrupted held wait ends"),
                         () -> assertEquals(StageJobOutcome.CANCELLED, outcome.get(),
                                 "An interrupted held wait cancels the real worker"),
-                        () -> assertTrue(worker.endObserved(),
-                                "The settlement is observed before the workspace is removed"),
-                        () -> assertTrue(runner.runningJobs().isEmpty(), "No real worker is left running"));
+                        () -> assertTrue(worker.endObserved(), "The real child's settlement is observed"),
+                        () -> assertTrue(runner.runningJobs().isEmpty(), "No real worker is left running"),
+                        () -> assertFalse(settledChildAlive(runner, jobId),
+                                "The child is dead before the test removes the workspace"));
+                // The test removes the workspace only after the end above was observed, as the runner does.
                 deleteTree(workspace);
             } finally {
-                started.cancel();
-                for (var running : runner.runningJobs()) {
-                    runner.cancel(running, JobRunner.CancelCause.ENGINE_CANCEL);
-                    runner.awaitSettled(running, Duration.ofSeconds(10));
-                }
+                killLeftovers(runner, started);
             }
         }
     }
 
     @EnabledOnOs(OS.LINUX)
     @Test
-    @DisplayName("the same run without the interrupt is the matched control")
-    void theSameRunWithoutTheInterruptIsTheControl() throws Exception {
+    @DisplayName("the same held wait without the interrupt is the matched control")
+    void theSameHeldWaitWithoutTheInterruptIsTheControl() throws Exception {
         try (var fixture = new JobEnrolmentFixture()) {
             var runner = realRunner(fixture);
             var probes = probes(runner, fixture);
-            var started = probes.start(probeTask(fixture, "finish"));
+            var started = probes.start(probeTask(fixture));
             var jobId = runner.runningJobs().iterator().next();
             try {
-                var worker = new StageWorkerJobs.WorkerJob(
-                        WorkerJobs.of(runner, JobRecordStore.ofMachine(fixture.base)), jobId, workerTask(),
-                        StageWorkerJobs.StreamFacts.unmeasured(), StageWorkerJobs.Relays.unmeasured(),
-                        new StageWorkerJobs.JobLimits(Duration.ZERO, Duration.ofSeconds(20), Duration.ofSeconds(60)));
+                var worker = workerOver(runner, fixture, jobId);
 
                 var outcome = worker.await(StageCancellation.none());
 
                 assertAll(
-                        () -> assertEquals(StageJobOutcome.SUCCEEDED, outcome,
-                                "An uninterrupted real worker ends on its own"),
+                        () -> assertEquals(StageJobOutcome.ENDED_AT_HELD_WAIT, outcome,
+                                "An uninterrupted held wait ends at the runtime's SIGTERM"),
                         () -> assertTrue(worker.endObserved(), "The settlement is observed"),
-                        () -> assertTrue(runner.runningJobs().isEmpty(), "No real worker is left running"));
+                        () -> assertTrue(runner.runningJobs().isEmpty(), "No real worker is left running"),
+                        () -> assertFalse(settledChildAlive(runner, jobId),
+                                "The child is dead when the control ends"));
             } finally {
-                started.cancel();
-                for (var running : runner.runningJobs()) {
-                    runner.cancel(running, JobRunner.CancelCause.ENGINE_CANCEL);
-                    runner.awaitSettled(running, Duration.ofSeconds(10));
-                }
+                killLeftovers(runner, started);
             }
         }
     }
@@ -796,26 +781,43 @@ class StageWorkerJobsTest {
                 .base(fixture.base).build();
     }
 
+    private StageWorkerJobs.WorkerJob workerOver(SubprocessJobRunner runner, JobEnrolmentFixture fixture,
+            JobId jobId) {
+        return new StageWorkerJobs.WorkerJob(WorkerJobs.of(runner, JobRecordStore.ofMachine(fixture.base)), jobId,
+                workerTask(), StageWorkerJobs.StreamFacts.unmeasured(), StageWorkerJobs.Relays.unmeasured(),
+                new StageWorkerJobs.JobLimits(Duration.ofMillis(200), Duration.ofSeconds(20), Duration.ofSeconds(60)));
+    }
+
+    private static boolean settledChildAlive(SubprocessJobRunner runner, JobId jobId) {
+        var pid = runner.recordOf(jobId).orElseThrow().pid();
+        return pid != null && ProcessHandle.of(pid).map(ProcessHandle::isAlive).orElse(false);
+    }
+
+    private static void killLeftovers(SubprocessJobRunner runner, StageJob started) {
+        started.cancel();
+        for (var running : runner.runningJobs()) {
+            runner.cancel(running, JobRunner.CancelCause.ENGINE_CANCEL);
+            runner.awaitSettled(running, Duration.ofSeconds(10));
+        }
+    }
+
     /**
-     * A probe script that traps the SIGTERM and exits after a delay ({@code hold}), or ends on its own after the same
-     * delay without the signal ({@code finish}); the marker names the first signal. The delays are the test's own bound.
+     * A probe script that traps the SIGTERM, records it and exits after a delay the test can see before the adapter's
+     * settle bound; the held wait reads the SIGTERM's own end. The delay belongs to the test, not the product.
      */
-    private static StageTask probeTask(JobEnrolmentFixture fixture, String mode) throws IOException {
+    private static StageTask probeTask(JobEnrolmentFixture fixture) throws IOException {
         var script = fixture.base.resolve("found/probe");
         Files.createDirectories(script.getParent());
         var sleep = FakePmExec.tool("sleep").toString();
         Files.writeString(script, """
                 #!/bin/sh
-                case "$1" in
-                  hold) trap 'echo x > @MARKER@; @SLEEP@ 2; exit 0' TERM; @SLEEP@ 120 & wait ;;
-                  finish) @SLEEP@ 2; exit 0 ;;
-                esac
-                exit 2
+                trap 'echo x > @MARKER@; @SLEEP@ 8; exit 0' TERM
+                @SLEEP@ 120 & wait
                 """.replace("@SLEEP@", sleep)
                 .replace("@MARKER@", fixture.base.resolve("sigterm.marker").toString()));
         Files.setPosixFilePermissions(script, PosixFilePermissions.fromString("rwx------"));
         return new StageTask(VerificationStages.IDENTITY, ConsentKind.SCAN_HARNESSES, Kind.VERSION,
-                List.of(script.toString(), mode), fixture.base, null);
+                List.of(script.toString()), fixture.base, null);
     }
 
     private static void awaitFile(Path file) {

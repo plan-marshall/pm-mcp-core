@@ -585,10 +585,11 @@ repository: the assembly composes the launch and wires it, so a worker task on t
 stages fail on the missing measure. The decoy placement of the `isolation` and `classes` stages is
 `DecoyPlacement` (link:../adr/runtime-worker/034-the-decoy-placement-writes-only-new-canary-files.adoc[ADR
 runtime-worker/034]): it writes only new canary-named files below the harness's user-level locations, refuses to
-overwrite an existing file and removes everything it created when it closes. It records its files in a manifest outside
-the home, so a run killed before it closes leaves a manifest the next placement — or an explicit `sweep` — resolves by
-removing only the canary files it names that are unchanged; a file it does not name and a changed file are left
-untouched, and a second `close()` retries a directory the harness filled. The stage tasks of `isolation`, `egress`,
+overwrite an existing file and removes everything it created when it closes. It records its files and the directories it
+created in a manifest outside the home, so a run killed before it closes leaves a manifest the next placement — or an
+explicit `sweep` — resolves by removing only the canary files it names that are unchanged and the directories it names
+once they are empty; a file it does not name and a changed file are left untouched, and a second `close()` retries a
+directory the harness filled. The stage tasks of `isolation`, `egress`,
 `paths`, `classes`, `limits`, `faults` and `resumability` and the decoy report they read remain owed: the repository
 builds none of them yet.
 

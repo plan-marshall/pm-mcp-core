@@ -56,22 +56,24 @@ public interface StageJob {
     }
 
     /**
-     * Asks the runtime to end the job; a job that already settled is not affected. One adapter waits for the
-     * settlement, so its answer reports whether the layout may be removed: the job is only known to be gone once a
-     * settled record was observed.
+     * Asks the runtime to end the job; a job that already settled is not affected. Both adapters wait for the
+     * settlement, so the answer reports whether a settled record was read: {@code true} when the job is known to be gone,
+     * {@code false} only when no record was read within the adapter's bound. A cancel the supervisor refused because the
+     * job had already settled still reads that record and answers {@code true}. The runner's
+     * {@code StageRunner.PendingJob} reads this answer and keeps the probe workspace when it is {@code false}.
      *
-     * @return whether the job is known to be settled after the cancel; {@code false} when the cancel was refused or the
-     *         settlement was not observed within the adapter's bound
+     * @return whether a settled record was read after the cancel; {@code false} when none was read within the bound
      */
     boolean cancel();
 
     /**
      * @return whether the job's end has been observed, so nothing it started may still write the probe workspace. A job
-     *         that never started, or that settled at its own end, answers {@code true}; a job whose end the runtime has
-     *         not confirmed answers {@code false}, and the runner then keeps the workspace instead of removing it under
-     *         a worker that may still write.
+     *         that settled at its own end answers {@code true}; an adapter whose end the runtime has not confirmed
+     *         answers {@code false}, and the runner then keeps the workspace instead of removing it under a worker that
+     *         may still write. The default is {@code false}, so a new adapter errs toward keeping the workspace; a job
+     *         that never started answers {@code true}.
      */
     default boolean endObserved() {
-        return true;
+        return false;
     }
 }

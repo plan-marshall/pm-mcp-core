@@ -39,12 +39,12 @@ that cannot damage the home.
   directory it created when it closes. A directory or file that existed before the placement is never removed.
 * It creates each file exclusively and tracks it only once that creation succeeded, so the cleanup can only remove a
   file this placement made.
-* It records the files it created in a **manifest outside the operator's home** — the run's probe workspace parent (or the
-  data path), never the home beside the decoys — one `canary<TAB>absolute-path` line per file, rewritten atomically
-  before the file is created. A run killed before its `close()` leaves the manifest behind; the next placement over the
-  same manifest, or an explicit `sweep`, removes only the files it names whose name still carries the canary it wrote and
-  whose content is still that canary. A file it does not name, a file of another canary and a changed file are never
-  removed.
+* It records the files **and the directories** it created in a **manifest outside the operator's home** — the run's
+  probe workspace parent (or the data path), never the home beside the decoys — one `file<TAB>canary<TAB>path` or
+  `dir<TAB>path` line per entry, rewritten atomically before the file is created. A run killed before its `close()`
+  leaves the manifest behind; the next placement over the same manifest, or an explicit `sweep`, removes only the files
+  it names whose name still carries the canary it wrote and whose content is still that canary, and the directories it
+  names once they are empty. A file it does not name, a file of another canary and a changed file are never removed.
 * `close()` keeps what it could not remove, so a second `close()` retries a directory a harness filled
   (`DirectoryNotEmptyException`); no list is cleared before its removal succeeded.
 * It is the stage's `finally` obligation, not this class's mechanism: the stage plans that will use a placement — in

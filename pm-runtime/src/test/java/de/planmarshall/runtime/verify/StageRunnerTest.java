@@ -229,6 +229,29 @@ class StageRunnerTest {
     }
 
     @Test
+    @DisplayName("a worker whose end was not observed is not run, even when the cancel settles")
+    void anUnobservedEndWithASettledCancelRemovesTheWorkspace() throws Exception {
+        StageJob job = EasyMock.createNiceMock(StageJob.class);
+        EasyMock.expect(job.await(EasyMock.anyObject(StageCancellation.class))).andReturn(StageJobOutcome.FAILED);
+        EasyMock.expect(job.endObserved()).andReturn(false);
+        EasyMock.expect(job.cancel()).andReturn(true);
+        EasyMock.replay(job);
+
+        var run = StageRunner.run(request(List.of(VerificationStages.IDENTITY), StageConsent.all(),
+                workers(task -> job)));
+
+        try (var entries = Files.list(workspaceParent)) {
+            assertAll(
+                    () -> assertEquals(StageStatus.NOT_RUN, run.statusOf(VerificationStages.IDENTITY),
+                            "A worker whose end was not observed is not run"),
+                    () -> assertTrue(run.notRunReasonOf(VerificationStages.IDENTITY)
+                                    .filter(reason -> reason.contains(VerificationStages.IDENTITY)).isPresent(),
+                            "The not-run reason names the unobserved worker"),
+                    () -> assertEquals(0, entries.count(), "A settled cancel removes the workspace"));
+        }
+    }
+
+    @Test
     @DisplayName("a refused consent starts no stage job")
     void refusedConsentStartsNothing() {
         StageWorkers workers = EasyMock.createMock(StageWorkers.class);

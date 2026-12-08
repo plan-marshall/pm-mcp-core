@@ -255,6 +255,8 @@ class DecoyPlacementTest {
                 manifest)) {
             assertAll(
                     () -> assertFalse(Files.exists(decoy), "The killed placement's canary file is removed"),
+                    () -> assertFalse(Files.exists(decoy.getParent()),
+                            "The killed placement's canary directory is removed too"),
                     () -> assertEquals(CONTROL_CONTENT, Files.readString(existing),
                             "The pre-existing file is untouched"),
                     () -> assertEquals(CONTROL_CONTENT, Files.readString(unnamed),
@@ -358,6 +360,25 @@ class DecoyPlacementTest {
                 () -> assertFalse(Files.exists(home.resolve(target)), "No file of the placement is left behind"),
                 () -> assertFalse(Files.exists(home.resolve(".claude")), "The created directories are rolled back"),
                 () -> assertFalse(Files.exists(manifest), "The manifest is empty after the rollback"));
+    }
+
+    @Test
+    @DisplayName("a symlinked home still recovers its killed placement")
+    void recoversAcrossASymlinkedHome(@TempDir Path realHome, @TempDir Path linkParent) throws Exception {
+        var home = Files.createSymbolicLink(linkParent.resolve("home"), realHome);
+        var manifest = manifest(realHome);
+        var canary = words().next();
+        var crashed = DecoyPlacement.place(home, List.of(DecoyPlacement.Layouts.claudeSkill(canary)), canary,
+                manifest);
+        var decoy = crashed.files().getFirst();
+
+        var nextCanary = words().next();
+        try (var _ = DecoyPlacement.place(home, List.of(DecoyPlacement.Layouts.claudeSkill(nextCanary)), nextCanary,
+                manifest)) {
+            assertAll(
+                    () -> assertFalse(Files.exists(decoy), "The killed file under the real home is removed"),
+                    () -> assertFalse(Files.exists(decoy.getParent()), "The killed directory is removed"));
+        }
     }
 
     /** @return a manifest path beside the home, never inside it, unique to that home */
