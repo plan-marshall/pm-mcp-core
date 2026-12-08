@@ -62,9 +62,9 @@ whether a scheduled run stamps its heartbeat at each project boundary or at the 
    run's progress.
 3. *A second configurable tick value.* _Rejected_ by the operator's L6 framing and by the specification's "a tick being
    half the threshold": one number controls both, and the tick is a compiled fraction of it, not a second knob.
-4. *Stamp at each project boundary during a scheduled run with the full stamp.* _Rejected_: a full stamp would end the
-   late episode and record a within-run gap, so the gap statistics would stop measuring the schedule. The refresh of
-   decision 5 keeps the episode and the cadence intact.
+4. *Stamp at each project boundary during a scheduled run with the full stamp.* _Rejected_: a full stamp would record a
+   within-run gap, so the gap statistics would stop measuring the schedule. The refresh of decision 5 keeps the cadence;
+   its effect on the episode is the amendment of 2026-12-08.
 5. *A `ScheduledThreadPoolExecutor` of the sweep's own for the period check.* _Rejected_: the schedule is the caller's
    executor, and a second executor would be a second lifecycle to stop.
 
@@ -81,12 +81,19 @@ whether a scheduled run stamps its heartbeat at each project boundary or at the 
 * The heartbeat of the sweep is registered at `start()` and unregistered at `stop()`, so a registry that drops the sweep
   from its late read is the drain's own act and not a state a caller sets.
 
-== Amendment (2026-12-08): What the Refresh Does and Does Not End
+== Amendment (2026-12-08): A Touch Ends the Episode
 
-`PLAN-V2-279` writes the limit of decision 5 where the code has it: the refresh (`Heartbeat.touch()`) leaves the episode
-counter alone, so one dump covers the first hang of an episode. A run that hangs, refreshes because the hang passed, and
-hangs again before the next tick is dumped for the first hang and reported by `RuntimeSelfWatch.late()` for the second;
-the next tick's stamp opens the episode a later hang is dumped in.
+`PLAN-V2-279` writes the operator's decision of 2026-12-06 (question 1) where decision 5 left it open: the refresh of a
+scheduled run ends the episode as a stamp does — `Heartbeat.touch()` raises the episode counter and refreshes the age,
+while the gap statistics stay the tick cadence. A project blocked past the threshold is dumped, the run's next touch
+opens a new episode, and a second block of the same run is dumped again. The cost is a thread dump per hang: a sweep
+that hangs, refreshes and hangs again writes two dumps, and nothing merges the hangs of one run into one record. The
+alternative — one dump per episode, the behaviour before this change — left the second hang in `RuntimeSelfWatch.late()`
+alone, so the status report named it but nothing wrote its stacks.
+
+This replaces the sentence of decision 5 that the refresh "updates the age of the last stamp and nothing else … so the
+refresh cannot end a late episode", and the consequence that says the same; the other half of decision 5 stands, the
+gap statistics stay the tick cadence.
 
 The scheduled run's own containment is the one `PeriodicSweep.scheduledRun` names: the three runtime exceptions
 `IllegalStateException`, `IllegalArgumentException` and `UncheckedIOException` are logged as `PM_RUNTIME-205` and the

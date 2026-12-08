@@ -456,6 +456,30 @@ class RuntimeSelfWatchTest {
         }
     }
 
+    @Test
+    @DisplayName("a hang after a touch is dumped again, a second hang without a touch is not")
+    void dumpsAgainAfterATouch() {
+        var heartbeat = watch.heartbeat(HeartbeatName.PERIODIC_SWEEP);
+        heartbeat.stamp();
+        advance(RuntimeSelfWatch.THRESHOLD.plus(Duration.ofSeconds(1)));
+        watch.check();
+        var afterTheFirstHang = lateWarnings();
+
+        advance(RuntimeSelfWatch.THRESHOLD.plus(Duration.ofSeconds(1)));
+        watch.check();
+        var afterTheSecondHangWithoutATouch = lateWarnings();
+
+        heartbeat.touch();
+        advance(RuntimeSelfWatch.THRESHOLD.plus(Duration.ofSeconds(1)));
+        watch.check();
+
+        assertAll(
+                () -> assertEquals(1, afterTheFirstHang, "the first hang must be dumped"),
+                () -> assertEquals(1, afterTheSecondHangWithoutATouch,
+                        "the control's second hang must not dump again"),
+                () -> assertEquals(2, lateWarnings(), "the hang after the touch must be dumped"));
+    }
+
     /** @return the three runtime exceptions a check contains, each typed as {@link RuntimeException} */
     private static Stream<RuntimeException> namedRuntimeExceptions() {
         var reason = Generators.letterStrings(3, 30).next();
