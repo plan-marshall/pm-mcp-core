@@ -327,7 +327,8 @@ class RuntimeLogMessagesTest {
         @Test
         @DisplayName("the lock order violation message names the requested and the held lock paths")
         void lockOrderViolation() {
-            var locks = "/" + CoreGenerators.lowerCaseWords(3, 12).next() + "/projects/" + CoreGenerators.lowerCaseWords(3, 12).next() + "/locks/";
+            var locks = "/" + CoreGenerators.lowerCaseWords(3, 12).next() + "/projects/"
+                    + CoreGenerators.lowerCaseWords(3, 12).next() + "/locks/";
             // Contract literals: the file names of the queue lock and of a plan lock
             var queueLock = locks + "queue.lock";
             var planLock = locks + "plan-" + CoreGenerators.lowerCaseWords(3, 12).next() + ".lock";

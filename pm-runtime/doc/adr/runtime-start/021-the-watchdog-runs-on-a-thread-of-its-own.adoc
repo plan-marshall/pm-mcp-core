@@ -7,7 +7,7 @@ Accepted
 
 == Date
 
-2026-12-01
+2026-12-01 (amended 2026-12-08)
 
 == Context
 
@@ -78,3 +78,4 @@ every `Throwable` a step throws.
 * link:../../../../doc/specification/runtime-lifecycle/01-startup-recovery-drain.adoc#runtime-self-watch[Runtime Lifecycle
   Specification, Runtime Self-Watch]
 * Work package link:../../../../doc/plans/stall-clocks-and-overdue-waits.adoc[`stall-clocks-and-overdue-waits`], task 4
+* Amendment: plan spec `PLAN-V2-279` of the epic `pm-mcp-core-m2-m4-v2` (the Q1 (A) containment recorded, 2026-12-08)

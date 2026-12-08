@@ -31,9 +31,10 @@ import lombok.experimental.UtilityClass;
  * The document is parsed with the JDK's StAX reader configured without a DTD and without external entities, and a
  * document that declares a DOCTYPE is refused before the reader sees it, so no entity expansion and no external DTD is
  * ever reached for the encodings that scan decodes; a document in an encoding the scan cannot decode is refused before
- * the reader as well, and one that opens with ASCII bytes and names another encoding in its XML declaration reaches the
- * reader, whose DTD event refuses a DOCTYPE, so no entity is expanded either way. The rendered result keeps only the
- * elements and attributes of the allow-list: an element outside it, or
+ * the reader as well. A document that opens with ASCII bytes and names another encoding in its XML declaration passes
+ * both checks and reaches the reader, which refuses it as a document that does not parse
+ * ({@code icon_svg_malformed}) when it carries a DOCTYPE, because the reader has no DTD support. The rendered result
+ * keeps only the elements and attributes of the allow-list: an element outside it, or
  * one in a namespace other than the SVG one, is refused, an attribute outside it is dropped, an {@code on*} attribute
  * and a reference outside the document are refused, and a {@code style} that reaches a URL, imports a sheet or escapes a
  * name is refused. The rendered result is therefore the allow-list of the input and nothing else, which is what the

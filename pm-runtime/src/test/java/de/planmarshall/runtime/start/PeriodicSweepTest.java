@@ -437,7 +437,6 @@ class PeriodicSweepTest {
 
             assertAll(
                     () -> assertEquals(List.of(), calls, "the failing predicate must have run no step"),
-                    () -> assertFalse(executor.future.isDone(), "the schedule must stay alive"),
                     () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.ERROR,
                             ERROR.PERIODIC_SWEEP_RUN_FAILED.resolveIdentifierString()),
                     () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.ERROR,

@@ -128,7 +128,7 @@ class RuntimeSelfWatchTest {
                     () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
                             WARN.SELF_WATCH_HEARTBEAT_LATE.resolveIdentifierString()),
                     () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
-                            "The heartbeat 'DRIVE_LOOP' is late: its last stamp or a sweep touch"),
+                            "The heartbeat 'DRIVE_LOOP' is late: its last stamp, a sweep touch or its registration"),
                     () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
                             "ms ago, the last stamp by thread '" + threadName + "'"),
                     () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN, "holdUntil("));
@@ -204,7 +204,7 @@ class RuntimeSelfWatchTest {
         assertAll(
                 () -> assertEquals(1, lateWarnings(), "only the late drive loop must be dumped"),
                 () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
-                        "The heartbeat 'DRIVE_LOOP' is late: its last stamp or a sweep touch"),
+                        "The heartbeat 'DRIVE_LOOP' is late: its last stamp, a sweep touch or its registration"),
                 () -> assertEquals(List.of(), TestLoggerFactory.getTestHandler()
                                 .resolveLogMessagesContaining(TestLogLevel.WARN, "'PERIODIC_SWEEP'"),
                         "the sweep that stamps must not be dumped"));

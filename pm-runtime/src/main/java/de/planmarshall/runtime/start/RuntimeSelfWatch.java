@@ -35,11 +35,13 @@ import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
  * loop through {@link #heartbeat(HeartbeatName)} and the sweep stamps its own on every tick. A watchdog thread of its
  * own — one daemon thread, never the sweep's executor, so a hung sweep cannot silence it — checks every tick, half the
  * heartbeat threshold: a heartbeat older than the threshold whose episode has no dump yet is dumped once, naming the
- * heartbeat, the age of its last stamp, the thread that stamped last, the gap percentiles and the stacks of every
+ * heartbeat, the age since its last stamp, its last sweep touch or its registration, the thread that stamped last, the
+ * gap percentiles and the stacks of every
  * platform thread (a virtual thread is not in {@code Thread.getAllStackTraces()}; ADR <code>runtime-start/022</code>).
  * Nothing is stopped or restarted, and nothing is written into the model-facing representation.
  * <p>
- * {@link #late()} is the read of the late heartbeats and the age of each last stamp, which the status report consumes
+ * {@link #late()} is the read of the late heartbeats and the age since each one's last stamp or touch, which the status
+ * report consumes
  * for "not responding". The age is read through the {@link Ticker} the registry is constructed with; the production one
  * is the awake clock, so the time the machine slept does not count. Both the threshold and the multiple the periodic
  * sweep derives its period from are values of the module's {@code self-watch.properties}; a tick is half the threshold.
@@ -341,10 +343,11 @@ public final class RuntimeSelfWatch {
     }
 
     /**
-     * One late heartbeat: what it is called and the age of its last stamp.
+     * One late heartbeat: what it is called and the age since its last stamp or touch.
      *
      * @param name the heartbeat
-     * @param age  the awake time since its last stamp, or since its registration while it was never stamped
+     * @param age  the awake time since its last stamp or the last touch of a running sweep, or since its registration
+     *             while it was never stamped
      */
     public record LateHeartbeat(HeartbeatName name, Duration age) {
     }

@@ -105,7 +105,7 @@
 |PM_RUNTIME-153 |The git metadata of '%s' is only partly composable: %d refused path(s), %d skipped record(s); %d path(s) are read-only for the worker
 |PM_RUNTIME-154 |The item worktree '%s' could not be released: %s
 |PM_RUNTIME-155 |The grading run could not end a worker: %s
-|PM_RUNTIME-156 |The heartbeat '%s' is late: its last stamp or a sweep touch is %s ms ago, the last stamp by thread '%s'; gaps p50 %s ms, p95 %s ms, p99 %s ms over %s gap(s); thread dump:%s
+|PM_RUNTIME-156 |The heartbeat '%s' is late: its last stamp, a sweep touch or its registration is %s ms ago, the last stamp by thread '%s'; gaps p50 %s ms, p95 %s ms, p99 %s ms over %s gap(s); thread dump:%s
 |PM_RUNTIME-157 |The self-watch check failed, the next tick checks again: %s
 |PM_RUNTIME-158 |The read or write set of job '%s' leaves out the refused path(s) %s
 |PM_RUNTIME-159 |The file-change observation could not run git, no observation was taken: %s
