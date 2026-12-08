@@ -121,21 +121,26 @@ wherever the element allows one; the residual below is the one place the check s
 * the **only slot of its element** lies between the literal before it, matched up to the cursor, and the literal after
   it, which must end the element; the value is what lies between, whatever it contains;
 * a slot whose value the check **already holds**, `{{model}}` and `{{cwd}}`, is matched with that value at the cursor;
+* an unknown slot followed by a literal and a slot whose value the check **already holds** is **anchored from the right
+  end**: the element must end with that literal, that value and the literals after it, so the unknown slot is read up to
+  that boundary;
 * the **last slot** of an element carries the rest of it.
 
 Two slots that touch in one element (`{{model}}{{effort}}`) leave no literal to bound the first: the profile validator
 of `pm-core` refuses such an argument, and the check refuses the element too, so a template that reaches it unvalidated
-fails closed. The one shape still bounded by a search is the **residual**: in an element of two or more slots, a slot
-of unknown value that a literal follows ends at the earliest occurrence of that literal. A value that contains the
-literal is cut short there. The vector is refused only when the cut-short value or the rest of the element then fails
-its slot grammar (rule (c)) or the element no longer matches its template (rule (b)). A path-typed slot
-(`{{prompt_file}}`, `{{result_schema}}`) and the session id accept any value of their grammar, so a different split can
-pass and be accepted with a wrong value: the template `{{prompt_file}}-{{result_schema}}` with the rendered element
-`/tmp/job/prompt-/tmp/job/schema-/tmp/job/result` reads as `/tmp/job/prompt` and `/tmp/job/schema-/tmp/job/result`. The
-composer gives a path-typed slot the job-private directory with a
-fixed file name (`prompt.md`, `result-schema.json`), so a composed launch parses back to its own values unless that
-directory or the file name contains the literal. No template of the fixture profiles or of the profiles `pm-api` ships
-has that shape; a profile that adds it must be corrected.
+fails closed. The one shape still bounded by a search is the **residual**: in an element of two or more slots, a slot of
+unknown value that a literal follows and whose next slot is also of unknown value ends at the earliest occurrence of
+that literal. It has two directions. It can wrongly accept a launch that is not conforming: a path-typed slot
+(`{{prompt_file}}`, `{{result_schema}}`) and the session id accept any value of their grammar, so the template
+`{{prompt_file}}-{{result_schema}}` with the rendered element
+`/tmp/job/prompt-/tmp/job/schema-/tmp/job/result` reads as `/tmp/job/prompt` and `/tmp/job/schema-/tmp/job/result`. It can
+falsely refuse a conforming launch: a literal inside the first value cuts it short, so with the job-private directory
+`/opt/pm/run/jobs/gen-1` the element above renders with an earliest `-` in `gen-1`, the first value becomes
+`/opt/pm/run/jobs/gen`, and rule (c) refuses the launch. The profile validator refuses the shape the residual reads, two
+slots of unknown value separated by a literal, so a validated profile reaches neither direction; an unvalidated template
+still does. The composer gives a path-typed slot the job-private directory with a fixed file name (`prompt.md`,
+`result-schema.json`), so a composed launch parses back to its own values. No template of the fixture profiles or of the
+profiles `pm-api` ships has that shape; a profile that adds it must be corrected.
 
 The check never renders again: re-running `fill` would compare the composition with itself. The answer is the first
 violated rule and the position of the element, never the value, so the refusal can be recorded and shown without the

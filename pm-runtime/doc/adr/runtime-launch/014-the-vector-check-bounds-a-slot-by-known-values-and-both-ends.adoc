@@ -37,12 +37,20 @@ literal after it.** The one case left over is the residual named under Consequen
 - *A slot whose value the check already holds is matched with that value at the cursor.* `{{model}}` is the model the
   composer resolved and `{{cwd}}` the working directory it fixed; the check requires that exact text where the slot
   begins, so a literal inside the value is never taken for the one after it.
+- *An unknown slot followed by a literal and a known value is anchored from the right end.* The element must end with
+  that literal, the known value and the literals after it; the unknown slot is what lies between the cursor and that
+  boundary. The known value fixes the boundary, so a value that contains the literal no longer refuses a conforming
+  launch, and the anchor decides by what was composed.
 - *The last slot of an element carries the rest of it.*
 
-**The profile validator refuses two adjacent slots.** `ProfileValidator` refuses an item of an argument list it checks
-as launch arguments (`headless.argv`; the `args` of a class and of `zero_tool`; `resume.argv`; the version, auth and
-models probe `argv` and the auth `login_command`; `weights_probe.argv`) in which one placeholder ends where the next
-begins, at the item's pointer and with the reason that two slots are adjacent in one argument. Every slot of a validated profile therefore has a literal or an end of its element to bound it. The check
+**The profile validator refuses two adjacent slots, and two unknown slots separated by a literal.** `ProfileValidator`
+refuses an item of an argument list it checks as launch arguments (`headless.argv`; the `args` of a class and of
+`zero_tool`; `resume.argv`; the version, auth and models probe `argv` and the auth `login_command`; `weights_probe.argv`)
+in which one placeholder ends where the next begins, at the item's pointer and with the reason that two slots are
+adjacent in one argument. It also refuses an item in which two slots of unknown value are separated by a literal
+(`{{prompt_file}}-{{result_schema}}`), because the check can anchor that split neither from the left nor from the right:
+the shape is refused rather than read ambiguously. Every slot of a validated profile therefore has a literal or an end
+of its element to bound it. The check
 still refuses such an element itself, so a template that reaches it unvalidated fails closed.
 
 **The presence of a slot stays a copy of the composer's rule.** `keptIndices` decides which template elements the
@@ -66,7 +74,9 @@ the harness relies on.
 **Anchoring a slot at the last occurrence of the literal after it.** Rejected: it moves the defect to the other side.
 In an element of two slots a value of the second that contains the literal is then given to the first, and in general
 an element whose values contain the literal has two valid parses, so the anchor decides between them by position
-rather than by what was composed.
+rather than by what was composed. *(Amended 2026-12-08, PLAN-V2-282: the rejection holds for two slots of unknown value;
+when the value of the next slot is one the check holds, that value fixes the boundary, so the anchor decides by what was
+composed and is the decision above.)*
 
 **A second parse against the values the composer used.** Rejected: handing the check every value the composer filled
 in makes it a second composition, the case ADR 010 rejects for re-rendering. The check holds two values of its own
@@ -89,18 +99,26 @@ tool now refuse the launch as `argument_rejected`; an empty tool member was refu
 too *(amendment of 2026-12-08, PLAN-V2-282)*.
 
 The residual is a named limit and the one place the check searches: in an element of two or more slots, a slot of
-unknown value that a literal follows ends at the earliest occurrence of that literal after the cursor. A value that
-contains the literal is cut short there. The vector is refused only when the cut-short value or the rest of the element
-then fails its slot grammar (rule (c)) or the element no longer matches its template (rule (b)). A path-typed slot
-(`{{prompt_file}}`, `{{result_schema}}`) and the session id accept any value of their grammar, so a different split can
-pass both rules and be accepted with a wrong value: the template `{{prompt_file}}-{{result_schema}}` with the rendered
-element `/tmp/job/prompt-/tmp/job/schema-/tmp/job/result` splits into `/tmp/job/prompt` and
-`/tmp/job/schema-/tmp/job/result`, both absolute normalized paths below the job-private directory `/tmp/job`.
+unknown value that a literal follows and whose next slot is also of unknown value ends at the earliest occurrence of
+that literal after the cursor. It has two directions *(amendment of 2026-12-08, PLAN-V2-282)*. It can WRONGLY ACCEPT a
+launch that is not conforming: a path-typed slot (`{{prompt_file}}`, `{{result_schema}}`) and the session id accept any
+value of their grammar, so the template `{{prompt_file}}-{{result_schema}}` with the rendered element
+`/tmp/job/prompt-/tmp/job/schema-/tmp/job/result` splits into `/tmp/job/prompt` and
+`/tmp/job/schema-/tmp/job/result`, both absolute normalized paths below the job-private directory `/tmp/job`. It can
+FALSELY REFUSE a conforming launch: a literal that occurs inside the first value cuts that value short, so the template
+`{{prompt_file}}-{{result_schema}}` with the job-private directory `/opt/pm/run/jobs/gen-1` renders
+`/opt/pm/run/jobs/gen-1/prompt.md-/opt/pm/run/jobs/gen-1/result-schema.json`, whose earliest `-` lies in `gen-1`; the
+first value becomes `/opt/pm/run/jobs/gen` and rule (c) refuses the launch.
+
+The profile validation refuses the shape this residual reads, two slots of unknown value separated by a literal, so a
+validated profile reaches neither direction; an unvalidated template still does. When the next slot is a value the
+check holds, the unknown slot is anchored from the right end instead, so a value that contains the literal no longer
+refuses a conforming launch.
 
 The composer gives a path-typed slot the job-private directory with a fixed file name (`prompt.md`,
-`result-schema.json`), so a composed launch parses back to its own values unless that directory or the file name
-contains the literal. No template of the fixture profiles or of the profiles `pm-api` ships has that shape; a profile
-that adds it must be corrected.
+`result-schema.json`), so a composed launch parses back to its own values unless an unvalidated template of that shape
+is used. No template of the fixture profiles or of the profiles `pm-api` ships has it; a profile that adds it must be
+corrected.
 
 The presence rule lives in two places, `LaunchComposer.fill` and `WorkerVectorCheck.keptIndices`. A change to one that
 the other does not follow refuses every launch of that shape; the presence tests are the binding.

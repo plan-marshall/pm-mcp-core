@@ -144,8 +144,9 @@ template: a literal or an end of the element separates every slot from the next,
 has a bound when it is read back out of the vector (the profile validation refuses `{{model}}{{effort}}`,
 link:../harness-profiles/01-profile-schema.adoc#headless-adjacent-slots[Harness Profiles Specification, No Two Adjacent
 Slots]). In an element of two or more slots, a slot whose value the check does not hold and that a literal follows is
-read up to the earliest occurrence of that literal; a value that contains the literal can then be read back as a
-different split that still passes the slot grammars, so a template of that shape is corrected rather than relied on
+anchored from the right end when the next slot is `{{model}}` or `{{cwd}}`, whose values the check holds; when the next
+slot is also of unknown value, the profile validation refuses the item, because the earliest occurrence of the literal
+can then both wrongly accept a split of a launch that is not conforming and falsely refuse a conforming one
 (link:../../../pm-runtime/doc/developer/runtime-launch.adoc#_the_composed_vector_check[Worker Launch Developer Guide,
 The Composed-Vector Check]). A
 placeholder the composition does not know fails the launch (`prompt_composition_failed`, <<harness-selection>>) rather

@@ -260,6 +260,9 @@ public class ProfileValidator {
     private static final Set<String> SLOTS = Set.of("prompt_file", "model", "effort", NAME_MCP_CONFIG, NAME_RESULT_SCHEMA,
             NAME_TOOLS, "cwd", "agent");
 
+    /** The slots whose value the composed-vector check holds, so an unknown slot before one of them is anchored. */
+    private static final Set<String> KNOWN_VALUE_SLOTS = Set.of("model", "cwd");
+
     /** The launch slots plus the session slot a resume names; derived, so a new slot reaches a resume as well. */
     private static final Set<String> SESSION_SLOTS = sessionSlots();
 
@@ -1454,9 +1457,10 @@ public class ProfileValidator {
         /**
          * An argument list of a launch: every item is a launch argument ({@link #launchItem}), and no item holds two
          * slots that touch — the check of the composed vector reads a slot value back up to the literal after it, so a
-         * slot that ends where the next begins has no bound (PM-CLIENT-5, PM-EXEC-5). The adjacency refusal lives here,
-         * not in {@code launchItem}, because an environment value never enters an argument vector; every argument list
-         * of the profile is checked, whether or not the launch composes it.
+         * slot that ends where the next begins has no bound (PM-CLIENT-5, PM-EXEC-5) — and no item holds two slots of
+         * unknown value separated by a literal, because the check cannot anchor that split ({@link #noAmbiguousSplit}).
+         * The adjacency refusal lives here, not in {@code launchItem}, because an environment value never enters an
+         * argument vector; every argument list of the profile is checked, whether or not the launch composes it.
          *
          * @param arguments the argument list
          * @param pointer   the JSON Pointer of the list
@@ -1473,6 +1477,7 @@ public class ProfileValidator {
                 }
                 launchItem(item, pointer + "/" + index, slots);
                 noAdjacentSlots(item, pointer + "/" + index);
+                noAmbiguousSplit(item, pointer + "/" + index);
             }
         }
 
@@ -1513,6 +1518,28 @@ public class ProfileValidator {
                     throw invalid(pointer, "two slots are adjacent in one argument: '%s'".formatted(item));
                 }
                 previousEnd = placeholder.end();
+            }
+        }
+
+        /**
+         * Refuses an argument whose two slots are both of unknown value and separated by a literal: the composed-vector
+         * check reads a slot of unknown value up to the literal after it, and anchors it from the right end only when
+         * the next slot is a value the check holds ({@link #KNOWN_VALUE_SLOTS}), so the split of two unknown slots is
+         * ambiguous and can be accepted with wrong values.
+         *
+         * @param item    an argument of a launch argument list
+         * @param pointer the JSON Pointer of the argument
+         */
+        private void noAmbiguousSplit(String item, String pointer) {
+            @Nullable
+            String previous = null;
+            for (var placeholder = PLACEHOLDER.matcher(item); placeholder.find(); ) {
+                var current = placeholder.group(1);
+                if (previous != null && !KNOWN_VALUE_SLOTS.contains(previous) && !KNOWN_VALUE_SLOTS.contains(current)) {
+                    throw invalid(pointer, "two slots of unknown value are separated by a literal: '%s'".formatted(
+                            item));
+                }
+                previous = current;
             }
         }
 

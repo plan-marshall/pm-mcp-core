@@ -45,15 +45,16 @@ import de.planmarshall.core.profile.ProfileRefusal;
  * decision is recorded in ADR {@code runtime-launch/010}, the bounds in ADR {@code runtime-launch/014}.
  * <p>
  * The residual, the one place the check searches: in an element of two or more slots, a slot of unknown value followed
- * by a literal ends at the earliest occurrence of that literal. A value that contains the literal is cut short there;
- * the vector is refused only when the cut-short value or the rest of the element then fails its slot grammar (rule (c))
- * or the element no longer matches its template (rule (b)). A path-typed slot and the session id accept any value of
- * their grammar, so a different split can pass with a wrong value: {@code {{prompt_file}}-{{result_schema}}} rendered as
- * {@code /tmp/job/prompt-/tmp/job/schema-/tmp/job/result} reads as {@code /tmp/job/prompt} and
- * {@code /tmp/job/schema-/tmp/job/result}. The composer gives a path-typed slot the job-private directory with a fixed
- * file name, so a composed launch parses back to its own values unless that directory or the file name contains the
- * literal. The profile validator refuses two slots that touch, so every slot of a validated profile has a literal or an
- * end of the element to bound it.
+ * by a literal ends at the earliest occurrence of that literal when the next slot is also of unknown value. It can then
+ * wrongly accept a split of a launch that is not conforming, and it can falsely refuse a conforming launch when the
+ * literal occurs inside the first value; the profile validation refuses that shape (two slots of unknown value
+ * separated by a literal), so a validated profile never reaches it. When the next slot is a value the check holds,
+ * {@code {{model}}} or {@code {{cwd}}}, the unknown slot is anchored from the right end instead: the element must end
+ * with the literal, that value and the literals after it, so a value that contains the literal no longer refuses a
+ * conforming launch. The composer gives a path-typed slot the job-private directory with a fixed file name, so a
+ * composed launch parses back to its own values unless the shape reaches the check unvalidated. The profile validator
+ * refuses two slots that touch, so every slot of a validated profile has a literal or an end of the element to bound
+ * it.
  * <p>
  * The rules; the correspondence pass decides (b) and (e) together, so the answer reports (a), then (b) and (e), then
  * (c), then (d):
@@ -322,9 +323,11 @@ class WorkerVectorCheck {
 
     /**
      * A slot of an element of two or more slots: a slot directly followed by another has no bound and is refused; a known
-     * value is matched at the cursor; the last slot carries the rest; any other slot ends at the earliest occurrence of
-     * the literal after it — the residual, the one search of the check: a value containing that literal is cut short,
-     * and it is refused only when a slot grammar or the template then fails, so a different split can pass.
+     * value is matched at the cursor; the last slot carries the rest; an unknown slot followed by a literal and a known
+     * value is anchored from the right end; any other unknown slot ends at the earliest occurrence of the literal after
+     * it — the residual, the one search of the check: a value containing that literal is cut short, and it is refused
+     * only when a slot grammar or the template then fails, so a different split can pass. The profile validation refuses
+     * the shape the residual reads (two slots of unknown value separated by a literal).
      *
      * @param segments the template element of the slot
      * @param index    the position of the slot marker in it
@@ -345,11 +348,45 @@ class WorkerVectorCheck {
             var end = cursor + known.get().length();
             return rendered.startsWith(known.get(), cursor) ? Optional.of(new Span(cursor, end)) : Optional.empty();
         }
+        var anchored = knownTail(segments, index, input);
+        if (anchored.isPresent()) {
+            var end = rendered.length() - anchored.get().length();
+            return end >= cursor && rendered.endsWith(anchored.get()) ? Optional.of(new Span(cursor, end))
+                    : Optional.empty();
+        }
         if (last) {
             return Optional.of(new Span(cursor, rendered.length()));
         }
         var boundary = rendered.indexOf(segments.get(index + 1).text(), cursor);
         return boundary < 0 ? Optional.empty() : Optional.of(new Span(cursor, boundary));
+    }
+
+    /**
+     * The text that must end the element when the slot is followed by a literal and a slot whose value the check
+     * holds: that literal, the known value and the literals after it. The known value removes the ambiguity the
+     * earliest-occurrence reading has, so the unknown slot before it is anchored from the right end.
+     *
+     * @param segments the template element of the slot
+     * @param index    the position of the unknown slot
+     * @param input    the check's input, which holds the known values
+     * @return the text that must end the element, or empty when the next slot is no known value or another slot follows
+     */
+    private static Optional<String> knownTail(List<Segment> segments, int index, Input input) {
+        if (index + 2 >= segments.size() || !segments.get(index + 2).isSlot()) {
+            return Optional.empty();
+        }
+        var known = knownValue(Objects.requireNonNull(segments.get(index + 2).slot()), input);
+        if (known.isEmpty()) {
+            return Optional.empty();
+        }
+        var tail = new StringBuilder(segments.get(index + 1).text()).append(known.get());
+        for (var position = index + 3; position < segments.size(); position++) {
+            if (segments.get(position).isSlot()) {
+                return Optional.empty();
+            }
+            tail.append(segments.get(position).text());
+        }
+        return Optional.of(tail.toString());
     }
 
     /** @return the value the check already holds for a slot, {@code {{model}}} and {@code {{cwd}}}, or empty */
