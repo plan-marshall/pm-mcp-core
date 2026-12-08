@@ -302,9 +302,9 @@ class StartSpacingInterleavingTest {
         var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 3);
         fixture.startHook = _ -> fixture.clockFailure = new IllegalStateException(failure);
         var supervisor = supervisor();
+        var requests = List.of(fixture.freshRequest(role));
 
-        var thrown = assertThrows(IllegalStateException.class,
-                () -> supervisor.start(List.of(fixture.freshRequest(role))),
+        var thrown = assertThrows(IllegalStateException.class, () -> supervisor.start(requests),
                 "the registration's failure propagates");
         fixture.clockFailure = null;
         fixture.startHook = null;

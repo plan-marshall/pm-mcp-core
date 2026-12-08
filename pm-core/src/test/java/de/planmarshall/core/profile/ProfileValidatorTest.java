@@ -765,9 +765,10 @@ class ProfileValidatorTest {
             resume.put("session_id", "/session");
             resume.put("max_age_seconds", 600);
             var bytes = ProfileFixtures.valid().set("/headless/resumability/resume", resume).bytes();
+            var rules = ProfileRules.none();
 
-            var refusal = assertThrows(ProfileRefusal.class, () -> ProfileValidator.validate(bytes, DOCUMENT,
-                    ProfileRules.none()), "the resume argv with adjacent slots is refused");
+            var refusal = assertThrows(ProfileRefusal.class, () -> ProfileValidator.validate(bytes, DOCUMENT, rules),
+                    "the resume argv with adjacent slots is refused");
 
             assertAll("the resume-argv adjacency",
                     () -> assertEquals("/headless/resumability/resume/argv/1", refusal.pointer(),
@@ -782,9 +783,10 @@ class ProfileValidatorTest {
         void unknownSlotsSeparatedByALiteralAreRefused() {
             var bytes = ProfileFixtures.valid().set("/headless/argv", List.of("--task",
                     "{{prompt_file}}-{{result_schema}}")).bytes();
+            var rules = ProfileRules.none();
 
-            var refusal = assertThrows(ProfileRefusal.class, () -> ProfileValidator.validate(bytes, DOCUMENT,
-                    ProfileRules.none()), "two unknown-value slots separated by a literal are refused");
+            var refusal = assertThrows(ProfileRefusal.class, () -> ProfileValidator.validate(bytes, DOCUMENT, rules),
+                    "two unknown-value slots separated by a literal are refused");
 
             assertAll("the unknown-separated-slot refusal",
                     () -> assertEquals("/headless/argv/1", refusal.pointer(),
