@@ -44,16 +44,22 @@ refusal than the shape that collides.
 
 == Consequences
 
-* A plan, epic or mailbox id of the entry form is refused by `LockKey.plan`, `LockKey.epic` and `LockKey.mailbox`; no
-  plan can be created in this repository that the question reader cannot reach.
-* The assembly `plan-marshall-mcp` owes the same refusal in its plan-id derivation, as it already refuses `baseline-`;
-  this repository names it in the landing message and does not change the assembly.
+* A plan, epic or mailbox id of the entry form is refused by `LockKey.plan`, `LockKey.epic` and `LockKey.mailbox`, so
+  the reservation is applied where a lock key is built for an id. The other copies of the id grammar keep the shared
+  grammar, so a record decoded from a store may still carry the form until a lock key is built for it; the question
+  reader is not affected either way, because it resolves the entry first.
+* The assembly `plan-marshall-mcp` owes the same refusal in its plan-id derivation, as it already refuses `baseline-`
+  (owner-register E31); this repository records the debt in the implementation watch of Store Schemas
+  (`PM-WATCH-STORE-42`) and does not change the assembly.
 * The order and the disjointness now agree with ADR `runtime-question/001`, which is amended with a stamp.
 
 == Source
 
-* `.plan/orchestrator/pm-mcp-core-m2-m4-v2/plans/PLAN-V2-216-job-package-closeout.md` (deliverable 2, answer A)
-* `pm-core/src/main/java/de/planmarshall/core/store/LockKey.java`
-* `pm-runtime/src/main/java/de/planmarshall/runtime/question/QuestionLogRecordReader.java`
-* `doc/specification/identifiers/01-general-rules-and-registry.adoc` (`plan_id`, `epic_id`)
-* `doc/specification/phase-workflows/01-planning-phases-1-2.adoc` (Plan ID Derivation & Phantom-ID Refusal Guard)
+* link:../../../../doc/specification/identifiers/01-general-rules-and-registry.adoc#id-plan-id[Identifiers & Registry § `plan_id`],
+  link:../../../../doc/specification/identifiers/01-general-rules-and-registry.adoc#id-entry-id[Identifiers & Registry § `entry_id`]
+* link:../../../../doc/specification/store-schemas/01-format-and-session-log.adoc#pending-entry-record[Store Schemas § Pending Entry Record]
+* link:../../../../doc/specification/runtime-model/01-processes-and-transport.adoc#event-streams[Runtime & Interaction Model § Event Streams]
+  (the entry's own read path)
+* `pm-core/src/main/java/de/planmarshall/core/store/LockKey.java`,
+  `pm-runtime/src/main/java/de/planmarshall/runtime/question/QuestionLogRecordReader.java`
+* The pull request of this plan carries the decision; the epic ledger holds the plan (`PLAN-V2-216`, answer A).

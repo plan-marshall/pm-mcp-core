@@ -1838,8 +1838,9 @@ worktree, lesson store, local configuration, derived facts, build timings, queue
 within its level. There is one factory per lock (`LockKey.plan(base, projectId, planId)`, `LockKey.mergeQueue(base)`,
 …), and the factories are the one list of the lock paths. A project, plan or epic id is checked against the identifier
 pattern before it becomes part of a path; a plan, epic or mailbox id is also refused when it is the entry form, which is
-reserved for a pending entry (link:../adr/core-store/092-the-entry-form-is-reserved-for-a-pending-entry.adoc[ADR 092]),
-so no plan, epic or mailbox shadows the entry in the question reader. The lock files of a project lie below `projects/<project_id>/locks/`, those of
+reserved for a pending entry (link:../adr/core-store/092-the-entry-form-is-reserved-for-a-pending-entry.adoc[ADR 092]).
+The refusal holds where a lock key is built for an id: a record decoded from a store may still carry the form until then,
+and the question reader is not affected because it resolves the entry first. The lock files of a project lie below `projects/<project_id>/locks/`, those of
 the machine stores below `locks/` (those of the machine scope below `machine/locks/`, the lock of an onboarding entry
 below `onboardings/locks/`), outside the directories they protect. Only the leaf keys name the guarded file itself
 (the audit log `logs/audit.jsonl`, a plan's `mcp/mailbox.jsonl`, a task's activity journal); the OS lock of a leaf
