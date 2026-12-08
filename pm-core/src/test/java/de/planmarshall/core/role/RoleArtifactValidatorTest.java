@@ -22,6 +22,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -40,6 +41,11 @@ import org.junit.jupiter.params.provider.ValueSource;
 @EnableGeneratorController
 @DisplayName("Role artifact validation")
 class RoleArtifactValidatorTest {
+
+    @BeforeEach
+    void reseedFixtures() {
+        RoleFixtures.reseed();
+    }
 
     @Test
     @DisplayName("the valid fixture loads with its members")
@@ -131,6 +137,8 @@ class RoleArtifactValidatorTest {
     class Refusals {
 
         static Stream<Arguments> refusals() {
+            // The provider runs before the nested class's @BeforeEach, so it draws the fixture values itself.
+            RoleFixtures.reseed();
             return Stream.of(
                     Arguments.of(RoleFixtures.valid().set("/bogus", 1), "an undeclared member"),
                     Arguments.of(RoleFixtures.valid().remove("/model"), "a missing member"),

@@ -19,6 +19,7 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -33,6 +34,11 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 @EnableGeneratorController
 @DisplayName("Scoring")
 class ScoringTest {
+
+    @BeforeEach
+    void reseedFixtures() {
+        QualificationFixtures.reseed();
+    }
 
     @Test
     @DisplayName("a closed answer is right when it is the reference or an accepted alternative")

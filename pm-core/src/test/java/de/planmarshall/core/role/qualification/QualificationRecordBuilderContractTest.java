@@ -15,9 +15,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.math.BigDecimal;
 import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.profile.JsonNode;
 import de.planmarshall.core.role.RoleForm;
 
@@ -25,8 +27,14 @@ import de.planmarshall.core.role.RoleForm;
  * The builders of {@link QualificationRecord} and of its nested results build what their canonical constructors build,
  * and a missing required component is refused with the same refusal.
  */
+@EnableGeneratorController
 @DisplayName("Qualification record builders")
 class QualificationRecordBuilderContractTest {
+
+    @BeforeEach
+    void reseedFixtures() {
+        QualificationFixtures.reseed();
+    }
 
     @Test
     @DisplayName("the record builder builds the constructor's value and refuses an absent role alike")

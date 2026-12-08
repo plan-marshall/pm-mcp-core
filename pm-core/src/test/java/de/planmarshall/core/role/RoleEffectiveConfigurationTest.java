@@ -22,6 +22,7 @@ import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -39,8 +40,15 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 @DisplayName("Effective role configuration")
 class RoleEffectiveConfigurationTest {
 
-    private static final String FRONTIER = RoleFixtures.FRONTIER_MODEL;
-    private static final String FAST = RoleFixtures.FAST_MODEL;
+    private String frontier;
+    private String fast;
+
+    @BeforeEach
+    void reseedFixtures() {
+        RoleFixtures.reseed();
+        frontier = RoleFixtures.FRONTIER_MODEL;
+        fast = RoleFixtures.FAST_MODEL;
+    }
 
     @TempDir
     Path project;
@@ -50,7 +58,7 @@ class RoleEffectiveConfigurationTest {
     void projectArtifactOverridesMachineAssignment() throws Exception {
         var environment = accepted();
         environment.machineAssignments(assignments(RoleFixtures.ROLE,
-                assignment(null, FRONTIER, new EffortValue("medium"))));
+                assignment(null, frontier, new EffortValue("medium"))));
         Files.write(project.resolve(RoleFixtures.ROLE + ".json"),
                 RoleFixtures.valid().set("/model", RoleFixtures.MODEL).bytes());
 
@@ -77,7 +85,7 @@ class RoleEffectiveConfigurationTest {
     @DisplayName("each level overrides only what it names")
     void eachLevelOverridesOnlyWhatItNames() {
         var environment = accepted();
-        environment.machineAssignments(assignments(RoleFixtures.ROLE, assignment(null, FRONTIER, null)));
+        environment.machineAssignments(assignments(RoleFixtures.ROLE, assignment(null, frontier, null)));
         environment.projectAssignments(assignments(RoleFixtures.ROLE, assignment(null, null, new EffortValue("medium"))));
 
         var afterProject = resolved(RoleFixtures.shippedValid(), environment, RoleAssignment.none());
@@ -85,7 +93,7 @@ class RoleEffectiveConfigurationTest {
                 assignment(null, RoleFixtures.MODEL, null));
 
         assertAll(
-                () -> assertEquals(FRONTIER, afterProject.model(), "the project names no model"),
+                () -> assertEquals(frontier, afterProject.model(), "the project names no model"),
                 () -> assertEquals(RoleFixtures.HARNESS, afterProject.harness(), "no level names a harness"),
                 () -> assertEquals("medium", afterProject.effort().value(), "project assignment effort is medium"),
                 () -> assertEquals(RoleFixtures.MODEL, afterPlan.model(), "the plan names the model"),
@@ -110,17 +118,17 @@ class RoleEffectiveConfigurationTest {
     void assignmentIsReadAtEveryResolution() {
         var environment = accepted();
         environment.machineAssignments(assignments(RoleFixtures.ROLE,
-                assignment(null, FRONTIER, new EffortValue("medium"))));
+                assignment(null, frontier, new EffortValue("medium"))));
         var catalog = new RoleCatalog(RoleFixtures.shippedValid(), environment);
 
         var before = defined(catalog.resolve(RoleFixtures.ROLE, RoleAssignment.none()));
         environment.machineAssignments(assignments(RoleFixtures.ROLE,
-                assignment(null, FAST, new EffortValue(null))));
+                assignment(null, fast, new EffortValue(null))));
         var after = defined(catalog.resolve(RoleFixtures.ROLE, RoleAssignment.none()));
 
         assertAll(
-                () -> assertEquals(FRONTIER, before.model(), "before the edit the model is frontier"),
-                () -> assertEquals(FAST, after.model(), "after the edit the model is fast"),
+                () -> assertEquals(frontier, before.model(), "before the edit the model is frontier"),
+                () -> assertEquals(fast, after.model(), "after the edit the model is fast"),
                 () -> assertNotEquals(before.configurationDigest(), after.configurationDigest(),
                         "the changed model moves the configuration digest"),
                 () -> assertNotEquals(before.qualificationDigest(), after.qualificationDigest(),
@@ -132,7 +140,7 @@ class RoleEffectiveConfigurationTest {
     void projectAssignmentFollowsProjectArtifact() throws Exception {
         var environment = accepted();
         environment.machineAssignments(assignments(RoleFixtures.ROLE,
-                assignment(null, FRONTIER, new EffortValue("medium"))));
+                assignment(null, frontier, new EffortValue("medium"))));
         environment.projectAssignments(assignments(RoleFixtures.ROLE, assignment(null, null, new EffortValue("high"))));
         Files.write(project.resolve(RoleFixtures.ROLE + ".json"),
                 RoleFixtures.valid().set("/model", RoleFixtures.MODEL).bytes());
@@ -148,14 +156,14 @@ class RoleEffectiveConfigurationTest {
     @DisplayName("the plan's resolver applies the plan's overrides and changes both digests")
     void planResolverAppliesOverrides() {
         var overrides = new RoleAssignments(Map.of(RoleFixtures.ROLE,
-                assignment(null, FAST, new EffortValue(null))));
+                assignment(null, fast, new EffortValue(null))));
         var catalog = new RoleCatalog(RoleFixtures.shippedValid(), accepted());
 
         var before = defined(catalog.resolve(RoleFixtures.ROLE, RoleAssignment.none()));
         var after = defined(catalog.forPlan(overrides).resolve(RoleFixtures.ROLE));
 
         assertAll(
-                () -> assertEquals(FAST, after.model(), "the plan override sets the fast model"),
+                () -> assertEquals(fast, after.model(), "the plan override sets the fast model"),
                 () -> assertNotEquals(before.configurationDigest(), after.configurationDigest(),
                         "the plan override moves the configuration digest"),
                 () -> assertNotEquals(before.qualificationDigest(), after.qualificationDigest(),
@@ -167,7 +175,7 @@ class RoleEffectiveConfigurationTest {
     void invalidEffectiveModelIsRefused() {
         var environment = RoleFixtures.environment();
         var refusal = definedRisky(new RoleCatalog(RoleFixtures.shippedValid(), environment)
-                .resolve(RoleFixtures.ROLE, assignment(null, FAST, null)));
+                .resolve(RoleFixtures.ROLE, assignment(null, fast, null)));
 
         assertEquals(RoleValidationReason.MODEL_NOT_ALLOWED, refusal, "the disallowed fast model is refused");
     }
@@ -202,7 +210,7 @@ class RoleEffectiveConfigurationTest {
         var environment = RoleFixtures.environment();
 
         var withoutProject = resolved(RoleFixtures.shippedValid(), environment, RoleAssignment.none());
-        environment.projectCatalogue(RoleFixtures.catalogue(RoleFixtures.HARNESS, FRONTIER));
+        environment.projectCatalogue(RoleFixtures.catalogue(RoleFixtures.HARNESS, frontier));
         var withRefusingProject = new RoleCatalog(RoleFixtures.shippedValid(), environment)
                 .resolve(RoleFixtures.ROLE, RoleAssignment.none());
 
@@ -306,7 +314,8 @@ class RoleEffectiveConfigurationTest {
 
     private static RoleFixtures.TestEnvironment accepted() {
         return RoleFixtures.environment()
-                .machineCatalogue(RoleFixtures.catalogue(RoleFixtures.HARNESS, RoleFixtures.MODEL, FRONTIER, FAST));
+                .machineCatalogue(RoleFixtures.catalogue(RoleFixtures.HARNESS, RoleFixtures.MODEL,
+                        RoleFixtures.FRONTIER_MODEL, RoleFixtures.FAST_MODEL));
     }
 
     private static EffectiveRole resolved(RoleSets sets, RoleEnvironment environment, RoleAssignment override) {

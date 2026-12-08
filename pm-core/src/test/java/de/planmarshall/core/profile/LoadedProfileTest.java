@@ -35,8 +35,9 @@ class LoadedProfileTest {
     @Test
     @DisplayName("two profiles of the same document are equal, hash alike and name their bytes")
     void sameDocumentIsEqual() {
-        var first = loaded(DISPLAY_NAME);
-        var second = loaded(DISPLAY_NAME);
+        var fixture = ProfileFixtures.valid().set("/display_name", DISPLAY_NAME);
+        var first = loaded(fixture);
+        var second = loaded(fixture);
 
         assertAll(
                 () -> assertEquals(first, second, "two loads of one document are equal"),
@@ -90,8 +91,9 @@ class LoadedProfileTest {
     @Test
     @DisplayName("a shipped profile compares its document by content")
     void shippedProfileComparesContent() {
-        var first = new ProfileSets.ShippedProfile(ProfileFixtures.validBytes());
-        var second = new ProfileSets.ShippedProfile(ProfileFixtures.validBytes());
+        var document = ProfileFixtures.validBytes();
+        var first = new ProfileSets.ShippedProfile(document);
+        var second = new ProfileSets.ShippedProfile(document);
         var other = new ProfileSets.ShippedProfile("{}".getBytes(UTF_8));
 
         assertAll(

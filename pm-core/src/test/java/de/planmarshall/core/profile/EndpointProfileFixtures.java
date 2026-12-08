@@ -15,18 +15,12 @@ import de.cuioss.test.generator.Generators;
 
 /**
  * A valid endpoint profile and its variants, for the tests of the endpoint profile schema (Client Profiles § Endpoint
- * Profile Schema). The endpoint is a loopback one, the only form the schema admits.
+ * Profile Schema). The endpoint is a loopback one, the only form the schema admits. The display name is drawn per
+ * document, inside the seed of the running test; it is no contract.
  */
 public final class EndpointProfileFixtures {
 
-    // static: the public VALID document is read by tests outside this scope for its shape, never for this name
-    private static final String LOCAL_NAME = "Local " + Generators.letterStrings(3, 10).next();
-
-    private EndpointProfileFixtures() {
-    }
-
-    /** The valid document, at the shape the specification's schema block states. */
-    public static final String VALID = """
+    private static final String TEMPLATE = """
             {
               "profile_kind": "endpoint",
               "schema_version": 1,
@@ -51,7 +45,17 @@ public final class EndpointProfileFixtures {
               "model_tiers": {"frontier": "big", "standard": "mid", "fast": "small"},
               "weights_probe": {"source": "models_listing", "pointer": "/digest", "argv": null, "pattern": null}
             }
-            """.formatted(LOCAL_NAME);
+            """;
+
+    private EndpointProfileFixtures() {
+    }
+
+    /**
+     * @return the valid document, at the shape the specification's schema block states, with a drawn display name
+     */
+    public static String validDocument() {
+        return TEMPLATE.formatted("Local " + Generators.letterStrings(3, 10).next());
+    }
 
     /**
      * @param document a profile document
@@ -63,12 +67,12 @@ public final class EndpointProfileFixtures {
 
     /** @return the validated endpoint profile */
     public static JsonNode valid() {
-        return validate(VALID);
+        return validate(validDocument());
     }
 
     /** @return the loaded endpoint profile */
     public static LoadedProfile loaded() {
-        var bytes = VALID.getBytes(UTF_8);
+        var bytes = validDocument().getBytes(UTF_8);
         return new LoadedProfile("local-runner", ProfileSetKind.MACHINE,
                 ProfileValidator.validate(bytes, "profiles/local-runner.json", ProfileRules.none()), bytes,
                 LoadedProfile.State.VERIFIED, null);
@@ -80,6 +84,6 @@ public final class EndpointProfileFixtures {
      * @return the variant document
      */
     public static String variant(String from, String to) {
-        return VALID.replace(from, to);
+        return validDocument().replace(from, to);
     }
 }

@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -22,6 +23,11 @@ import org.junit.jupiter.api.Test;
  */
 @DisplayName("Role artifact builder")
 class RoleArtifactBuilderContractTest {
+
+    @BeforeEach
+    void reseedFixtures() {
+        RoleFixtures.reseed();
+    }
 
     @Test
     @DisplayName("the builder builds the constructor's value and refuses an absent name alike")

@@ -43,6 +43,7 @@ class RoleValidationTableTest {
     @Test
     @DisplayName("the valid artifact passes every row")
     void validArtifactPasses() {
+        RoleFixtures.reseed();
         var skills = check(RoleFixtures.valid().artifact(), RoleFixtures.harness(), RoleFixtures.catalogue(),
                 new EffortValue(null), RoleFixtures.environment(), false);
 
@@ -53,6 +54,7 @@ class RoleValidationTableTest {
     @Test
     @DisplayName("a zero_tool role passes on a harness that runs zero_tool")
     void zeroToolRolePasses() {
+        RoleFixtures.reseed();
         check(zeroTool(List.of()).artifact(), RoleFixtures.harness(), RoleFixtures.catalogue(), new EffortValue(null),
                 RoleFixtures.environment(), false);
     }
@@ -60,12 +62,15 @@ class RoleValidationTableTest {
     @Test
     @DisplayName("the steward passes although the catalogue does not allow its model")
     void stewardSkipsTheModelCatalogue() {
+        RoleFixtures.reseed();
         check(RoleFixtures.valid().artifact(), RoleFixtures.harness(),
                 RoleFixtures.catalogue(RoleFixtures.HARNESS, "n" + Generators.letterStrings(3, 12).next()),
                 new EffortValue(null), RoleFixtures.environment(), true);
     }
 
     static Stream<Arguments> refusals() {
+        // The provider runs before any test setup, so it draws the fixture values itself.
+        RoleFixtures.reseed();
         var environment = RoleFixtures.environment();
         environment.unresolvedSkill("skill://pm/role/missing/SKILL.md");
         var notAllowedModel = "n" + Generators.letterStrings(3, 12).next();

@@ -17,6 +17,7 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.List;
 import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -27,6 +28,11 @@ import org.junit.jupiter.api.Test;
 @EnableGeneratorController
 @DisplayName("Effective role builder")
 class EffectiveRoleBuilderContractTest {
+
+    @BeforeEach
+    void reseedFixtures() {
+        RoleFixtures.reseed();
+    }
 
     // static: only fed to the constructor and the builder, which are compared with each other
     private static final String HARNESS = Generators.letterStrings(3, 10).next();
