@@ -784,8 +784,8 @@ reaches `WorkerProtocol.offTrack` (`WorkerProtocol.java:53`, from `ActivityRecor
 assembly `plan-marshall-mcp` owns the implementation of `offTrack`; if it takes a lock that another thread holds while it
 waits for the pump's monitor, the two threads deadlock: the pass holds the pump and waits for the assembly's lock, and the
 assembly's caller holds that lock and waits for `pump`.
-Guard:: The verdict was read at `plan-marshall-mcp` `origin/main` `5ec68083b` (read 2026-12-07), fetched first.
-**Not readable (the implementation is absent at the head): `5ec68083b` holds no `WorkerProtocol`/`offTrack`
+Guard:: The verdict was read at `plan-marshall-mcp` `origin/main` `5ec68083b` (read 2026-12-07, re-read 2026-12-08 by
+PLAN-V2-275), fetched first. **Not readable (the implementation is absent at the head): `5ec68083b` holds no `WorkerProtocol`/`offTrack`
 implementation** —
 the modules `pm-mcp-server`, `pm-conformance` and `pm-e2e` carry none — so the head has no lock order to read. This is
 not "none found": the claim that the implementation lives there cannot be checked at that commit, and no "none" is ever

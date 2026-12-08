@@ -532,7 +532,13 @@ consented start for; a probe is never retried, so a timeout is an observation.
 
 The runner owns the run's `ProbeWorkspace`: it creates it before the first stage, binds every worker task's working
 directory to it, observes it after every job it started and removes it in a `finally` on a clean run, a refused consent,
-a cancel and a failure alike. The production probe adapter `de.planmarshall.runtime.job.SubprocessProbes` digests the
+a cancel and a failure alike. The one exception is a worker the supervisor did not confirm ended: the runner removes
+nothing it may still write, stops the run, records the stage `not_run` with a reason naming the unsettled worker and
+hands the workspace to the caller (`StageRun.retained()`), which owns its removal once the end is observed
+(link:../adr/runtime-worker/035-the-unsettled-worker-keeps-its-probe-workspace.adoc[ADR runtime-worker/035]). A
+`StageJob` answers `endObserved()`, and `cancel()` tells a cancel the supervisor refused because the job had already
+settled (the record is stored, so `facts()` is measured) from an unsettled worker after the bound (no record, workspace
+kept). The production probe adapter `de.planmarshall.runtime.job.SubprocessProbes` digests the
 task's executable, verifies the probe against its candidate record and starts it through `SubprocessJobRunner.startProbe`
 under the fixed budget of its kind (15 s version, 30 s models, 120 s login); an executable that is no regular file
 starts nothing. `HarnessScanner` runs the version, login and model probes through the port with their consents
@@ -570,15 +576,20 @@ worker adapter `StageWorkerJobs` starts a composed worker through the supervisor
 ends it with the supervisor's `SIGTERM`, and fills the facts from the settled record, the assembly's stream reader and
 its relay observer (link:../adr/runtime-worker/033-the-worker-adapter-is-an-injected-port-without-a-caller-here.adoc[ADR
 runtime-worker/033]). The record of an end the runtime asked for keeps the fate `CANCELLED` (the engine cancel, outcome
-row 2), and the adapter maps it to `StageJobOutcome.ENDED_AT_HELD_WAIT` when it sent the held-wait `SIGTERM`; an
-explicit cancel that arrives before the settled record is read answers `CANCELLED`. Otherwise the `launch` row reads
-the worker's report. The fate is never rewritten to a second outcome: a worker that exits within the settle grace after
-the `SIGTERM` is credited in the fact `sigtermExitedInHeldWait`, not as `SUCCEEDED`. It has no production caller in this
+row 2), and the adapter maps `CANCELLED` to `StageJobOutcome.ENDED_AT_HELD_WAIT` when it sent the held-wait `SIGTERM`.
+The fate is never rewritten to a second outcome: a worker that exits within the settle grace after the `SIGTERM` is
+credited in the fact `sigtermExitedInHeldWait`, not as `SUCCEEDED`; a budget-timeout termination that also ran through the
+`SIGTERM` keeps the fate `TIMED_OUT` and is not a held-wait end, whatever signal ended it. An explicit cancel that arrives
+before the settled record is read answers `CANCELLED`; otherwise the `launch` row reads the worker's report. It has no production caller in this
 repository: the assembly composes the launch and wires it, so a worker task on the probe adapter starts nothing and its
 stages fail on the missing measure. The decoy placement of the `isolation` and `classes` stages is
 `DecoyPlacement` (link:../adr/runtime-worker/034-the-decoy-placement-writes-only-new-canary-files.adoc[ADR
 runtime-worker/034]): it writes only new canary-named files below the harness's user-level locations, refuses to
-overwrite an existing file and removes everything it created when it closes. The stage tasks of `isolation`, `egress`,
+overwrite an existing file and removes everything it created when it closes. It records its files and the directories it
+created in a manifest outside the home, so a run killed before it closes leaves a manifest the next placement — or an
+explicit `sweep` — resolves by removing only the canary files it names that are unchanged and the directories it names
+once they are empty; a file it does not name and a changed file are left untouched, and a second `close()` retries a
+directory the harness filled. The stage tasks of `isolation`, `egress`,
 `paths`, `classes`, `limits`, `faults` and `resumability` and the decoy report they read remain owed: the repository
 builds none of them yet.
 

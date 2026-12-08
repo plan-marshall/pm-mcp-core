@@ -70,10 +70,9 @@ import de.planmarshall.runtime.test.TestBases;
  * enrolment schema (the wrapper names it pins), kept as contracts. The enrolment key draws its key material from a
  * {@link SecureRandom}, as in production; that is no test data.
  */
-final class JobEnrolmentFixture implements AutoCloseable {
+public final class JobEnrolmentFixture implements AutoCloseable {
 
     static final String USER = System.getProperty("user.name");
-
     /** The repository-relative path of the Maven wrapper. */
     static final String MVNW = "mvnw";
 
@@ -101,7 +100,7 @@ final class JobEnrolmentFixture implements AutoCloseable {
     /** The length of the generated content of a binary; long enough that no two are alike. */
     private static final int CONTENT_LENGTH = 64;
 
-    final Path base;
+    public final Path base;
 
     /** The machine directory holding both the runtime base and the project, so the project lies outside the base. */
     private final Path machine;
@@ -109,7 +108,7 @@ final class JobEnrolmentFixture implements AutoCloseable {
     final AuditSink sink = AuditSinkDoubles.recording(events);
     final EnrolmentStore store;
     final EnrolmentKey key;
-    final FileLockManager locks;
+    public final FileLockManager locks;
     final EnrolmentCheck check;
     final Enrolments enrolments;
 
@@ -140,7 +139,7 @@ final class JobEnrolmentFixture implements AutoCloseable {
     /** The one discovered module of the project's jobs, a generated module name. */
     final String module = "module-" + Generators.longs(100, Long.MAX_VALUE).next();
 
-    JobEnrolmentFixture() throws IOException {
+    public JobEnrolmentFixture() throws IOException {
         machine = Files.createDirectories(TestBases.create("pmjob")).toRealPath();
         base = Files.createDirectories(machine.resolve("runtime")).toRealPath();
         Files.createDirectories(base.resolve(EnrolmentStore.DIRECTORY_NAME));
@@ -269,7 +268,7 @@ final class JobEnrolmentFixture implements AutoCloseable {
     }
 
     /** @return the pipeline over the enrolment check of this fixture */
-    VerifyNotResolvePipeline pipeline() {
+    public VerifyNotResolvePipeline pipeline() {
         return pipeline(NO_DEFAULTS);
     }
 

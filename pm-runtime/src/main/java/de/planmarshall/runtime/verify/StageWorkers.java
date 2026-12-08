@@ -16,10 +16,10 @@ import java.io.IOException;
  * PLAN-V2-148): it starts a stage's probe or worker job and returns the handle the runner reads. The runner sits behind
  * this port so that it is testable without the job runtime, against a scripted fixture harness.
  * <p>
- * The production adapter verifies the probe against its candidate record and starts it through
- * {@link de.planmarshall.runtime.job.SubprocessJobRunner#startProbe}. It starts no program of its own, and this plan
- * delivers the probe adapter only: the worker adapter the process stages need is owed, so a worker task handed to the
- * probe adapter starts nothing.
+ * The production adapters are two: the probe adapter verifies the probe against its candidate record and starts it
+ * through {@link de.planmarshall.runtime.job.SubprocessJobRunner#startProbe}, and the worker adapter starts a composed
+ * worker through the supervisor ({@code StageWorkerJobs}). Each starts no program of its own; a worker task handed to the
+ * probe adapter starts nothing, and a probe handed to the worker adapter is refused.
  *
  * @since 0.1
  */

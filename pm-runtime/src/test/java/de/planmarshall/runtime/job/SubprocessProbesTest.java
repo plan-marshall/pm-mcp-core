@@ -184,6 +184,27 @@ class SubprocessProbesTest {
     }
 
     @Test
+    @DisplayName("a cancel on an interrupted thread still observes the probe's settlement")
+    void aCancelClearsAndRestoresTheInterruptFlag() {
+        var job = probes.start(task("hang"));
+
+        boolean cancelled;
+        boolean restored;
+        Thread.currentThread().interrupt();
+        try {
+            cancelled = job.cancel();
+            restored = Thread.currentThread().isInterrupted();
+        } finally {
+            Thread.interrupted();
+        }
+
+        assertAll(
+                () -> assertTrue(cancelled, "The probe's end is observed despite the interrupt"),
+                () -> assertTrue(restored, "The interrupt is restored after the wait"),
+                () -> assertEquals("SIGTERM", job.signal(), "The settlement is read before the answer returns"));
+    }
+
+    @Test
     @DisplayName("a worker task starts nothing on the probe adapter")
     void workerTaskStartsNothing() {
         var task = new StageTask(VerificationStages.LAUNCH, ConsentKind.VERIFY_HARNESS_PROFILE, null,

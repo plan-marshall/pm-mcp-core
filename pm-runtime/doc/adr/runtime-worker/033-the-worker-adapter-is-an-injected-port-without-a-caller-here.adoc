@@ -89,6 +89,16 @@ harness is claimed. The slow-stream test of `SettingsStubProviderTest` guards th
 bound of the adapter: this repository ships no read bound, so the test is named and documented as the fixture's contract,
 and the stage's timeout rule is pinned in `SettingsStageTest` and `StageFactsTest`.
 
+The adapter measures the **worker alone**. The end of a descendant that left the worker's process group is the
+supervisor's process-tree sweep and the caller's `Relays` observation, not a field of the worker's `JobRecord`; a
+`JobRecord` field for the descendant's end was therefore not added. A consequence is pinned by a test name: a group
+`SIGKILL` after the held-wait `SIGTERM` (the termination escalation) is not a held-wait end, and only the engine cancel's
+`CANCELLED` fate with the `SIGTERM` (or a clean exit within the grace) is credited.
+
+One real-process proof is added beside the fixture tests: a test starts a child through the real `SubprocessJobRunner`,
+interrupts the held wait, and asserts the settlement was observed before the workspace is removed; it is no claim about a
+real harness.
+
 == Source
 
 PLAN-V2-270 Deliverable 2; the landing record of PLAN-V2-269 (D2, L1-1, L2-4); ADR runtime-worker/032;
