@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-V2-268",
+  "slug": "remainder-of-125-generators-statements-parity-limits",
+  "workstream": "WS-11",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-v2-268-remainder-of-125-generators-statements-parity-limits",
+  "pr": "#762, #769, #776, #780, #781, #785, #787, #790, #795, #801, #802",
+  "landing": ".plan/orchestrator/pm-mcp-core-m2-m4-v2/landings/PLAN-V2-268.md",
+  "seq": 256
+}
