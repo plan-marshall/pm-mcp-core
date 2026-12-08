@@ -715,6 +715,7 @@ class ProfileValidatorTest {
             return Stream.of(
                     Arguments.of("/headless/argv/1", "{{prompt_file}}"),
                     Arguments.of("/headless/argv/1", "{{prompt_file}}-{{model}}"),
+                    Arguments.of("/headless/argv/1", "{{model}}-{{effort}}"),
                     Arguments.of("/headless/classes/writer/args/1", "--tools={{tools}}"));
         }
 

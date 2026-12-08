@@ -211,6 +211,37 @@ class WorkerVectorCheckTest {
 
             assertTrue(WorkerVectorCheck.check(input).isEmpty(), "the known value is matched at the cursor");
         }
+
+        @Test
+        @DisplayName("an unknown slot before a known value in a three-slot element is anchored from the right")
+        void unknownBeforeKnownInAThreeSlotElementIsAnchored() {
+            // the prompt path carries the separator in its job directory, which the earliest occurrence would cut
+            var input = WorkerVectorCheck.Input.builder()
+                    .template(List.of("-p", "--prompt-file", "{{prompt_file}}-{{model}}-{{effort}}"))
+                    .vector(List.of(EXECUTABLE.toString(), "-p", "--prompt-file", PROMPT
+                            + LaunchFixtures.SLOT_SEPARATOR + MODEL + LaunchFixtures.SLOT_SEPARATOR + "high"))
+                    .executablePath(EXECUTABLE)
+                    .model(MODEL)
+                    .acceptedEfforts(EFFORTS)
+                    .jobPrivateDirectory(JOB_PRIVATE)
+                    .workingDirectory(CWD)
+                    .tools(TOOLS)
+                    .absentSlots(Set.of())
+                    .build();
+
+            assertTrue(WorkerVectorCheck.check(input).isEmpty(), "the known model anchors the path from the right");
+        }
+
+        @Test
+        @DisplayName("an unknown slot before a known value the element lacks is refused by rule (b)")
+        void unknownBeforeAKnownValueTheElementLacksIsRefused() {
+            var twoSlots = resumeTemplateOf(LaunchFixtures.documentWithTwoSlotsInOneElement());
+            var vector = List.of(EXECUTABLE.toString(), "--resume", letters() + LaunchFixtures.SLOT_SEPARATOR
+                    + "claude-sonnet-4", "-p", "--prompt-file", PROMPT);
+            var input = input(twoSlots, vector, MODEL, Set.of());
+
+            assertRefused(input, 'b', 2);
+        }
     }
 
     @Nested
