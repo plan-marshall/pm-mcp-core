@@ -433,6 +433,7 @@ public final class LaunchComposer {
      */
     static List<String> fill(List<String> template, Map<String, String> slots) {
         var filled = new ArrayList<String>();
+        var emitted = new ArrayList<Integer>();
         for (var index = 0; index < template.size(); index++) {
             var element = template.get(index);
             var matcher = PLACEHOLDER.matcher(element);
@@ -453,8 +454,10 @@ public final class LaunchComposer {
             if (!skipped) {
                 matcher.appendTail(rendered);
                 filled.add(rendered.toString());
-            } else if (index > 0 && !filled.isEmpty() && isFlag(template.get(index - 1))) {
+                emitted.add(index);
+            } else if (!emitted.isEmpty() && isFlag(template.get(emitted.getLast()))) {
                 filled.removeLast();
+                emitted.removeLast();
             }
         }
         return filled;

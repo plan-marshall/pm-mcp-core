@@ -28,6 +28,7 @@ import org.jspecify.annotations.Nullable;
 import de.planmarshall.core.profile.JsonDocument;
 import de.planmarshall.core.profile.JsonNode;
 import de.planmarshall.core.profile.ProfileRefusal;
+import de.planmarshall.core.profile.ProfileValidator;
 
 /**
  * The check of the composed vector of a worker launch (PM-EXEC-1, PM-EXEC-5; PM-CLIENT-2, Launch Contract): the last
@@ -51,9 +52,9 @@ import de.planmarshall.core.profile.ProfileRefusal;
  * literal occurs inside the first value; the profile validation refuses that shape (two slots of unknown value
  * separated by a literal), so a validated profile never reaches it. An unknown slot before a value the check holds is
  * anchored from the right end instead: the occurrences of the literal and that value are tried from the right and the
- * first whose remaining segments match is kept, so a value that contains the pair does not by itself refuse a conforming
- * launch, and an element of three slots is anchored as well. A later value that itself contains the literal and the known
- * text can still make the split ambiguous: the anchor decides by position, the documented limit. The composer gives a
+ * first whose remaining segments and slot grammars match is kept, so a value that contains the pair does not by itself
+ * refuse a conforming launch, and an element of three slots is anchored as well. A later value that itself contains the
+ * literal and the known text can still make the split ambiguous: the anchor decides by position, the documented limit. The composer gives a
  * path-typed slot the job-private directory with a fixed file name, so a composed launch parses back to its own values
  * unless the shape reaches the check unvalidated. The profile validator refuses two slots that touch, so every slot of a
  * validated profile has a literal or an end of the element to bound it.
@@ -163,7 +164,7 @@ class WorkerVectorCheck {
             if (matched.isEmpty()) {
                 return Optional.of(new Violation(Rule.CORRESPONDENCE, cursor + 1));
             }
-            for (var value : matched.get()) {
+            for (var value : matched.get().values()) {
                 parsed.add(new PlacedSlot(value, cursor + 1));
             }
             cursor++;
@@ -283,14 +284,16 @@ class WorkerVectorCheck {
      * @param input    the check's input, which holds the known values
      * @return the slot values the element carries, or empty when the element does not correspond to the template
      */
-    private static Optional<List<SlotValue>> match(List<Segment> segments, String rendered, Input input) {
-        return matchFrom(segments, 0, rendered, 0, input, new ArrayList<>());
+    private static Optional<Match> match(List<Segment> segments, String rendered, Input input) {
+        return matchFrom(segments, 0, rendered, 0, input, new ArrayList<>(), new HashSet<>());
     }
 
     /**
      * Matches the segments from {@code index} on, at {@code cursor}, accumulating the slot values. A slot with more
-     * than one possible span tries them in the order {@link #spans} answers and keeps the first whose remaining segments
-     * match.
+     * than one possible span tries them in the order {@link #spans} answers: the first split whose slot values all match
+     * their grammars is kept, and when no split does, the first split that matches the segments is returned so that rule
+     * (c) reports the grammar at the right element. A state that found no split at all is remembered by its
+     * {@code (index, cursor)} pair, so a repeated anchor search cannot revisit it.
      *
      * @param segments the template element
      * @param index    the segment to match
@@ -298,29 +301,53 @@ class WorkerVectorCheck {
      * @param cursor   the position the previous fragment ended at
      * @param input    the check's input, which holds the known values
      * @param parsed   the slot values the segments before {@code index} carried
-     * @return the slot values the element carries, or empty when the rest does not correspond
+     * @param failed   the {@code (index, cursor)} states already known to have no split
+     * @return the slot values the element carries, and whether every one of them matches its grammar
      */
-    private static Optional<List<SlotValue>> matchFrom(List<Segment> segments, int index, String rendered, int cursor,
-            Input input, List<SlotValue> parsed) {
+    private static Optional<Match> matchFrom(List<Segment> segments, int index, String rendered, int cursor,
+            Input input, List<SlotValue> parsed, Set<Long> failed) {
         if (index == segments.size()) {
-            return cursor == rendered.length() ? Optional.of(List.copyOf(parsed)) : Optional.empty();
+            if (cursor != rendered.length()) {
+                return Optional.empty();
+            }
+            var conforming = parsed.stream().allMatch(value -> conforms(value, input));
+            return Optional.of(new Match(List.copyOf(parsed), conforming));
+        }
+        var state = (long) index * (rendered.length() + 1) + cursor;
+        if (failed.contains(state)) {
+            return Optional.empty();
         }
         var segment = segments.get(index);
         if (!segment.isSlot()) {
             if (!rendered.startsWith(segment.text(), cursor)) {
+                failed.add(state);
                 return Optional.empty();
             }
-            return matchFrom(segments, index + 1, rendered, cursor + segment.text().length(), input, parsed);
+            return matchFrom(segments, index + 1, rendered, cursor + segment.text().length(), input, parsed, failed);
         }
+        Match fallback = null;
         for (var span : spans(segments, index, rendered, cursor, input)) {
             parsed.add(new SlotValue(segment.slot(), rendered.substring(span.start(), span.end()), span));
-            var matched = matchFrom(segments, index + 1, rendered, span.end(), input, parsed);
+            var matched = matchFrom(segments, index + 1, rendered, span.end(), input, parsed, failed);
             parsed.removeLast();
             if (matched.isPresent()) {
-                return matched;
+                if (matched.get().conforming()) {
+                    return matched;
+                }
+                if (fallback == null) {
+                    fallback = matched.get();
+                }
             }
         }
+        if (fallback != null) {
+            return Optional.of(fallback);
+        }
+        failed.add(state);
         return Optional.empty();
+    }
+
+    /** One structurally matching parse of an element, and whether every slot value of it matches its grammar. */
+    private record Match(List<SlotValue> values, boolean conforming) {
     }
 
     /**
@@ -430,12 +457,15 @@ class WorkerVectorCheck {
         return spans;
     }
 
-    /** @return the value the check already holds for a slot, {@code {{model}}} and {@code {{cwd}}}, or empty */
+    /** @return the value the check already holds for a slot of {@link ProfileValidator#KNOWN_VALUE_SLOTS}, or empty */
     private static Optional<String> knownValue(String slot, Input input) {
+        if (!ProfileValidator.KNOWN_VALUE_SLOTS.contains(slot)) {
+            return Optional.empty();
+        }
         return switch (slot) {
             case SLOT_MODEL -> Optional.of(input.model());
             case SLOT_CWD -> Optional.of(input.workingDirectory().toString());
-            default -> Optional.empty();
+            default -> throw new IllegalStateException("the known slot '%s' has no value".formatted(slot));
         };
     }
 

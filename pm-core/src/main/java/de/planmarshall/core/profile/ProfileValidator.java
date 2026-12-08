@@ -260,8 +260,12 @@ public class ProfileValidator {
     private static final Set<String> SLOTS = Set.of("prompt_file", "model", "effort", NAME_MCP_CONFIG, NAME_RESULT_SCHEMA,
             NAME_TOOLS, "cwd", "agent");
 
-    /** The slots whose value the composed-vector check holds, so an unknown slot before one of them is anchored. */
-    private static final Set<String> KNOWN_VALUE_SLOTS = Set.of("model", "cwd");
+    /**
+     * The slots whose value the composed-vector check holds, so an unknown slot before one of them is anchored from the
+     * right end. The runtime's check reads this set and maps every member to the value it holds, so the two layers share
+     * the classification instead of mirroring it.
+     */
+    public static final Set<String> KNOWN_VALUE_SLOTS = Set.of("model", "cwd");
 
     /** The launch slots plus the session slot a resume names; derived, so a new slot reaches a resume as well. */
     private static final Set<String> SESSION_SLOTS = sessionSlots();
