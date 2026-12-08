@@ -17,12 +17,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.role.RoleForm;
 
 /**
  * The builder of {@link GradingHarness.Offered} builds the value the canonical constructor builds, and a missing item is
  * refused with the same refusal.
  */
+@EnableGeneratorController
 @DisplayName("Grading harness builder")
 class GradingHarnessBuilderContractTest {
 

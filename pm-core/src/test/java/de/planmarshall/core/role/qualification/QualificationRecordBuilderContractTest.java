@@ -19,6 +19,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.profile.JsonNode;
 import de.planmarshall.core.role.RoleForm;
 
@@ -26,6 +27,7 @@ import de.planmarshall.core.role.RoleForm;
  * The builders of {@link QualificationRecord} and of its nested results build what their canonical constructors build,
  * and a missing required component is refused with the same refusal.
  */
+@EnableGeneratorController
 @DisplayName("Qualification record builders")
 class QualificationRecordBuilderContractTest {
 
