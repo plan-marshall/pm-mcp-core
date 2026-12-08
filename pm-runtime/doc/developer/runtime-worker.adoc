@@ -115,8 +115,8 @@ lifecycle and terminal state; `generation(id)` and `generations()` read the regi
 must not throw in a working environment: it reads the clock for the start instant and builds the generation from values
 the start already holds. A throw after the spawn leaves the started worker running with its slot not released and
 registers no generation, the settling `finally` then declines the probe the running worker owns, and the harness's
-spacing turn stays with that live worker — released by its first call or, the generation being unregistered, by the next
-start's bound (ADR `runtime-worker/024`, `runtime-start/026`).
+spacing turn stays with that live worker — released by the next start's bound, because neither its first call nor its
+end is observed for an unregistered generation (ADR `runtime-worker/024`, `runtime-start/026`).
 
 Starts of one supervisor are serialized by the supervisor's private start lock, so two concurrent callers never start
 the role's workers beyond its count. The registry's monitor is held only for the admission, the launch's preparation,

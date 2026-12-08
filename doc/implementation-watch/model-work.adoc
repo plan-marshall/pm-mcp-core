@@ -575,9 +575,9 @@ link:../specification/harness-profiles/01-profile-schema.adoc#headless-adjacent-
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-CLIENT-2[PM-CLIENT-2]
 Hazard:: The check that parses the composed worker vector back can read an unknown-value slot up to the earliest
 occurrence of the literal after it: a split of two unknown slots can WRONGLY ACCEPT a launch that is not conforming
-(the split passes both grammars although the values differ), and a literal inside the first value FALSELY REFUSES a
-conforming one; two slots touching in one element have no bound, a metacharacter in a literal around a JSON slot passes,
-and a tool named twice in `{{tools}}` is accepted.
+(the split passes both grammars although the values differ), and a literal inside the first value can FALSELY REFUSE a
+conforming one; two slots touching in one element would have no bound, a metacharacter in a literal around a JSON slot
+could pass, and a tool named twice in `{{tools}}` could be accepted.
 Guard:: `WorkerVectorCheck` bounds every slot by known values and both ends and anchors an unknown slot before a known
 value (`{{model}}`, `{{cwd}}`) from the right end, the metacharacter rule exempts only the JSON slot's span and checks the
 literals around it, and rule (c) refuses a duplicate or an empty `{{tools}}` member; `ProfileValidator` refuses two
@@ -587,7 +587,7 @@ link:../../pm-runtime/doc/adr/runtime-launch/014-the-vector-check-bounds-a-slot-
 a template that reaches the check unvalidated still has the residual's two directions; the `argument_rejected` guard and
 the matched control are stated at the ADR and link:../specification/model-work/04-worker-launch.adoc#launch-contract[§
 Launch Contract].
-Source:: design review.
+Source:: design review; the operator's decision of 2026-11-28 to FIX the residual (PLAN-V2-282).
 
 == Screener
 

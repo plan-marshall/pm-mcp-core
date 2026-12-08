@@ -357,8 +357,8 @@ public final class WorkerSupervisor implements GradingWorkers {
      * only runtime failure it can raise. A throw after the spawn leaves the started worker running with its model slot
      * not released and registers no generation for it; the batch's settling {@code finally} records no {@code Started}
      * outcome and therefore declines the probe the running worker owns. The harness's spacing turn stays with that live
-     * worker: it is released by its first call or, once its start is unknown to the registry, by the next start's bound,
-     * never by this failure, so the next start of the harness is not unspaced beside a worker the registry cannot name.
+     * worker: nothing observes an unregistered generation's first call or end, so the next start's bound releases it,
+     * never this failure — the next start of the harness is not unspaced beside a worker the registry cannot name.
      * <p>
      * The lease handoff before the spacing wait cannot leak the lease on an exception: {@link HarnessStartSpacing#awaitTurn}
      * declares only the checked {@link InterruptedException}, which {@link #awaitTurn} consumes and restores the flag

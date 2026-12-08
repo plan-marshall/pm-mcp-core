@@ -29,7 +29,7 @@ duplicate is new to this decision.)*
 
 == Decision
 
-**Where its element allows it, the value a slot carries is read by one of three bounds, none of them a search for the
+**Where its element allows it, the value a slot carries is read by a bound, not a search for the
 literal after it.** The one case left over is the residual named under Consequences, the one place the check searches.
 
 - *The only slot of its element is bounded from both ends.* The literal before it is matched up to the cursor, the
@@ -37,12 +37,12 @@ literal after it.** The one case left over is the residual named under Consequen
 - *A slot whose value the check already holds is matched with that value at the cursor.* `{{model}}` is the model the
   composer resolved and `{{cwd}}` the working directory it fixed; the check requires that exact text where the slot
   begins, so a literal inside the value is never taken for the one after it.
-- *An unknown slot followed by a literal and a known value is anchored from the right end.* That literal and that value
-  are found from the right end of the element; the unknown slot is what lies between the cursor and that occurrence, and
-  what follows the value is read by the ordinary rules, so an element of three slots is anchored as well. The known value
-  fixes the boundary, so a value that contains the literal no longer refuses a conforming launch, and the anchor decides
-  by what was composed.
-- *The last slot of an element carries the rest of it.*
+- *An unknown slot followed by a literal and a known value is anchored from the right end.* The occurrences of that
+  literal and that value are tried from the right end of the element and the first whose remaining segments match is
+  kept; what follows the value is read by the ordinary rules, so an element of three slots is anchored as well. The known
+  value fixes the boundary, so a value that contains the pair no longer refuses a conforming launch. The anchor still
+  decides by position: a later value that contains the literal and the known text can make the split ambiguous.
+- *The last slot of an element carries the rest of it, up to the literals that follow it (they must end the element).*
 
 **The profile validator refuses two adjacent slots, and two unknown slots separated by a literal.** `ProfileValidator`
 refuses an item of an argument list it checks as launch arguments (`headless.argv`; the `args` of a class and of
@@ -112,9 +112,11 @@ FALSELY REFUSE a conforming launch: a literal that occurs inside the first value
 first value becomes `/opt/pm/run/jobs/gen` and rule (c) refuses the launch.
 
 The profile validation refuses the shape this residual reads, two slots of unknown value separated by a literal, so a
-validated profile reaches neither direction; an unvalidated template still does. When the next slot is a value the
-check holds, the unknown slot is anchored from the right end instead, so a value that contains the literal no longer
-refuses a conforming launch.
+validated profile cannot reach that residual; an unvalidated template still can. When the next slot is a value the
+check holds, the unknown slot is anchored from the right end instead: the occurrences of the pair are tried from the
+right and the first whose remaining segments match is kept, so a value that contains the pair no longer refuses a
+conforming launch. The anchor has a limit of its own: a later value that contains the literal and the known text can
+still make the split ambiguous, because the anchor decides by position.
 
 The composer gives a path-typed slot the job-private directory with a fixed file name (`prompt.md`,
 `result-schema.json`), so a composed launch parses back to its own values unless an unvalidated template of that shape
@@ -129,7 +131,10 @@ profiles of `plan-marshall-mcp` are checked by that repository's own build, not 
 
 == Source
 
-PLAN-V2-200 (`composed-vector-check-parser-limits`), workstream WS-06, carrying the remainder of item 30(c) of the
-landing of PLAN-V2-162 (#567); the operator's answers of 2026-11-27 to its three refine questions (known values and the
-validator's refusal for the bound, the stated presence dependence, the tool rule); Model Work § Launch Contract, § Agent Composition and § Tool Sets; Harness Profiles § Headless Block
-(`headless.argv`); link:010-the-composed-vector-is-parsed-back.adoc[ADR `runtime-launch/010`].
+PLAN-V2-282 (`vector-check-text-tests-residual-and-187-201-points`), carrying Deliverables 7 to 9 of PLAN-V2-259 (the
+residue of the composed-vector check); the operator's decision of 2026-11-28 to FIX the residual (anchor the slot from
+the right end on a known value, refuse two unknown slots separated by a literal at validation). The agent's earlier
+decision basis remains PLAN-V2-200 (`composed-vector-check-parser-limits`), workstream WS-06, carrying the remainder of
+item 30(c) of the landing of PLAN-V2-162 (#567); the operator's answers of 2026-11-27 to its three refine questions
+(known values and the validator's refusal for the bound, the stated presence dependence, the tool rule); Model Work §
+Launch Contract, § Agent Composition and § Tool Sets; Harness Profiles § Headless Block (`headless.argv`); link:010-the-composed-vector-is-parsed-back.adoc[ADR `runtime-launch/010`].

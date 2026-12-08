@@ -26,9 +26,10 @@ unreleased; that leak is older and is not this decision's.
 **A registration failure after the spawn keeps the spacing turn with the live worker.** The `finally` releases the turn
 only when no worker was spawned: a refused spawn, a drain that began during the spacing wait, and a runner that threw
 before a start was reported all still release it at once, because they left no worker behind. A start whose worker was
-spawned but whose registration threw keeps the turn; the worker's first call releases it, and, the generation being
-unregistered, the next start's bound (30 s) otherwise hands it on. The worker is not stopped: the evidence of the live
-worker is the job record the runner already wrote, and a stop would be a second act on a worker the registry cannot name.
+spawned but whose registration threw keeps the turn. Nothing observes that worker's first call or end — the registry
+never holds its generation — so the next start's bound (30 s) releases the turn. The worker is not stopped: the evidence
+of the live worker is the job record the runner already wrote, and a stop would be a second act on a worker the registry
+cannot name.
 
 The model-slot leak of the same path is not closed here; it is the older defect that PLAN-V2-208 owns.
 

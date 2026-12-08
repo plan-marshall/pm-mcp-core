@@ -115,32 +115,35 @@ link:../adr/runtime-launch/010-the-composed-vector-is-parsed-back.adoc[runtime-l
 
 The check **parses the rendered vector back** against the template it was rendered from. It splits each template element
 into its literal fragments and its slot markers, requires every fragment at the position the previous one ended, and
-reads the value of each slot the template names by one of three bounds, none of them a search for the literal after it,
+reads the value of each slot the template names by a bound, not a search for the literal after it,
 wherever the element allows one; the residual below is the one place the check searches (ADR link:../adr/runtime-launch/014-the-vector-check-bounds-a-slot-by-known-values-and-both-ends.adoc[runtime-launch/014]):
 
 * the **only slot of its element** lies between the literal before it, matched up to the cursor, and the literal after
   it, which must end the element; the value is what lies between, whatever it contains;
 * a slot whose value the check **already holds**, `{{model}}` and `{{cwd}}`, is matched with that value at the cursor;
 * an unknown slot followed by a literal and a slot whose value the check **already holds** is **anchored from the right
-  end**: that literal and that value are found from the right end of the element, the unknown slot is read up to that
-  occurrence, and what follows the value is read by the ordinary rules — so an element of three slots is anchored too;
-* the **last slot** of an element carries the rest of it.
+  end**: the occurrences of that literal and that value are tried from the right and the first whose remaining segments
+  match is kept, so a value that contains the pair does not by itself refuse a conforming launch, and an element of three
+  slots is anchored too;
+* the **last slot** of an element carries the rest of it, up to the literals that follow it (they must end the element).
 
 Two slots that touch in one element (`{{model}}{{effort}}`) leave no literal to bound the first: the profile validator
 of `pm-core` refuses such an argument, and the check refuses the element too, so a template that reaches it unvalidated
 fails closed. The one shape still bounded by a search is the **residual**: in an element of two or more slots, a slot of
 unknown value that a literal follows and whose next slot is also of unknown value ends at the earliest occurrence of
-that literal. It has two directions. It can wrongly accept a launch that is not conforming: a path-typed slot
+that literal. It can wrongly accept a launch that is not conforming: a path-typed slot
 (`{{prompt_file}}`, `{{result_schema}}`) and the session id accept any value of their grammar, so the template
 `{{prompt_file}}-{{result_schema}}` with the rendered element
 `/tmp/job/prompt-/tmp/job/schema-/tmp/job/result` reads as `/tmp/job/prompt` and `/tmp/job/schema-/tmp/job/result`. It can
-falsely refuse a conforming launch: a literal inside the first value cuts it short, so with the job-private directory
-`/opt/pm/run/jobs/gen-1` the element above renders with an earliest `-` in `gen-1`, the first value becomes
+also falsely refuse a conforming launch: a literal inside the first value cuts it short, so with the job-private
+directory `/opt/pm/run/jobs/gen-1` the element above renders with an earliest `-` in `gen-1`, the first value becomes
 `/opt/pm/run/jobs/gen`, and rule (c) refuses the launch. The profile validator refuses the shape the residual reads, two
-slots of unknown value separated by a literal, so a validated profile reaches neither direction; an unvalidated template
-still does. The composer gives a path-typed slot the job-private directory with a fixed file name (`prompt.md`,
-`result-schema.json`), so a composed launch parses back to its own values. No template of the fixture profiles or of the
-profiles `pm-api` ships has that shape; a profile that adds it must be corrected.
+slots of unknown value separated by a literal, so a validated profile cannot reach that residual; an unvalidated template
+still can. The anchor has a limit of its own: a later value that contains the literal and the known text can still make
+the split ambiguous, because the anchor decides by position. The composer gives a path-typed slot the job-private
+directory with a fixed file name (`prompt.md`, `result-schema.json`), so a composed launch parses back to its own values.
+No template of the fixture profiles or of the profiles `pm-api` ships has that shape; a profile that adds it must be
+corrected. The operator decided on 2026-11-28 to FIX the residual (PLAN-V2-282).
 
 The check never renders again: re-running `fill` would compare the composition with itself. The answer is the first
 violated rule and the position of the element, never the value, so the refusal can be recorded and shown without the
