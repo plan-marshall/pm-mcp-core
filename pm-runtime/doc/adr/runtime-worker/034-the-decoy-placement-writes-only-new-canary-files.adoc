@@ -39,13 +39,23 @@ that cannot damage the home.
   directory it created when it closes. A directory or file that existed before the placement is never removed.
 * It creates each file exclusively and tracks it only once that creation succeeded, so the cleanup can only remove a
   file this placement made.
-* It is the stage's `finally` obligation, not this class's mechanism: the stage plans that use a placement close it in
-  try-with-resources, so a stage that throws leaves no decoy behind.
-* It validates the canary (non-blank, at most 64 characters, no control character) and each location (relative to the
-  home, at least two components, no `..`), so a profile or a stage plan cannot point it outside the home.
+* It records the files **and the directories** it created in a **manifest outside the operator's home** — the run's
+  probe workspace parent (or the data path), never the home beside the decoys — one `file<TAB>canary<TAB>path` or
+  `dir<TAB>path` line per entry, rewritten atomically before the file is created. A run killed before its `close()`
+  leaves the manifest behind; the next placement over the same manifest, or an explicit `sweep`, removes only the files
+  it names whose name still carries the canary it wrote and whose content is still that canary (or that are empty, the
+  mark of a creation killed between creating and writing the canary), and the directories it names once they are empty.
+  A file it does not name, a file of another canary and a non-empty file that changed are never removed. The manifest
+  itself must not be a symbolic link, so a `dir` record can never be read from a manifest that lives inside the home.
+* `close()` keeps what it could not remove, so a second `close()` retries a directory a harness filled
+  (`DirectoryNotEmptyException`); no list is cleared before its removal succeeded.
+* It is the stage's `finally` obligation, not this class's mechanism: the stage plans that will use a placement — in
+  PLAN-V2-276 — close it in a `finally`, so a stage that throws leaves no decoy behind.
+* It validates the canary (non-blank, at most 64 characters, no control character), so a profile or a stage plan cannot
+  hand it a value the stage model would refuse.
 * The locations themselves are the harness's: a stage plan names the user-level relative paths its lookup reads, and the
   placement only guarantees the contract above. `DecoyPlacement.Layouts` holds the one layout this plan knows
-  (`.claude/skills/{canary}/SKILL.md`); a later harness's layout is added there with its stage plan.
+  (`.claude/skills/pm-probe-decoy-{canary}/SKILL.md`); a later harness's layout is added there with its stage plan.
 
 The operator's word of 2026-12-07 chose this shape over the specification's literal "write the decoys into the real
 home": any deviation from "new files only, never overwrite, remove in a `finally`" is the operator's decision, not this
@@ -71,12 +81,17 @@ The placement is a safety contract against accidental damage, not a defence agai
 verification run. Its file creation and content write are one exclusive open, so a path replaced after the preflight
 cannot redirect or truncate an operator's file. A directory created between the preflight's containment check and the
 creation remains theoretically redirectable, and `java.nio` offers no descriptor-relative creation of a missing
-directory to close that window; a process that can race the placement already controls the home it writes into. The
+directory to close that window; a process that can race the placement already controls the home it writes into. A `dir`
+manifest entry carries no canary: the manifest alone authorises removing an empty directory below the home, whereas a
+`file` entry must still carry its canary and its content must be unchanged. That asymmetry is bounded by the manifest
+lying outside the home and by the caller's confinement requirement; a manifest another process can rewrite is a limit of
+this mechanism. The
 stage plans that place decoys must establish the worker's confinement before they rely on it — this plan does not wire
 those stages, so the confinement is a requirement of that future wiring, not a protection this class provides.
 
 The isolation and classes stage plans that use the placement, the decoy report they read and the stage tasks themselves
-are not built by this plan; they remain owed as the specification's task text for those rows. No real harness was run,
+are not built by this plan; they remain owed as the specification's task text for those rows. The placement therefore
+has no caller in this repository until PLAN-V2-276 wires it; `DecoyPlacement` ships with its tests alone. No real harness was run,
 and no Done-when claims one. `OutboundCallsArchTest` is run on the new class and stays unchanged and green: the placement
 opens no connection and listens nowhere.
 

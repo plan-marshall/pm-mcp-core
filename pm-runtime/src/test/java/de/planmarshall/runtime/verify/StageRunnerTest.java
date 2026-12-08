@@ -13,6 +13,7 @@ import static de.planmarshall.runtime.testing.generators.RuntimeGenerators.words
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -23,6 +24,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -191,6 +193,92 @@ class StageRunnerTest {
     }
 
     @Test
+    @DisplayName("a cancelled run whose worker does not settle keeps its probe workspace")
+    void aCancelledRunWhoseWorkerDoesNotSettleKeepsItsWorkspace() throws Exception {
+        var cancelled = new AtomicBoolean();
+        StageJob job = EasyMock.createNiceMock(StageJob.class);
+        EasyMock.expect(job.await(EasyMock.anyObject(StageCancellation.class)))
+                .andReturn(StageJobOutcome.CANCELLED);
+        EasyMock.expect(job.cancel()).andReturn(false);
+        EasyMock.replay(job);
+        var workers = workers(task -> {
+            cancelled.set(true);
+            return job;
+        });
+        var request = StageRunRequest.builder()
+                .stages(List.of(VerificationStages.IDENTITY))
+                .consent(StageConsent.all())
+                .workers(workers)
+                .tasks(tasks(List.of(VerificationStages.IDENTITY)))
+                .evaluators(evaluators(List.of(VerificationStages.IDENTITY), VerificationStages.PASSED))
+                .workspaceParent(workspaceParent)
+                .cancellation(cancelled::get)
+                .build();
+
+        var run = StageRunner.run(request);
+
+        try (var entries = Files.list(workspaceParent)) {
+            assertAll(
+                    () -> assertEquals(StageStatus.NOT_RUN, run.statusOf(VerificationStages.IDENTITY),
+                            "The unsettled stage is recorded not run"),
+                    () -> assertEquals(2, entries.count(),
+                            "The unsettled worker keeps its workspace and outside path"),
+                    () -> assertTrue(run.retained().isPresent(), "The run hands the kept workspace to the caller"),
+                    () -> assertTrue(run.notRunReasonOf(VerificationStages.IDENTITY)
+                                    .filter(reason -> reason.contains(VerificationStages.IDENTITY)).isPresent(),
+                            "The not-run reason names the unsettled worker"));
+        }
+    }
+
+    @Test
+    @DisplayName("a worker whose end was not observed is not run, even when the cancel settles")
+    void anUnobservedEndWithASettledCancelRemovesTheWorkspace() throws Exception {
+        StageJob job = EasyMock.createNiceMock(StageJob.class);
+        EasyMock.expect(job.await(EasyMock.anyObject(StageCancellation.class))).andReturn(StageJobOutcome.FAILED);
+        EasyMock.expect(job.endObserved()).andReturn(false);
+        EasyMock.expect(job.cancel()).andReturn(true);
+        EasyMock.replay(job);
+
+        var run = StageRunner.run(request(List.of(VerificationStages.IDENTITY), StageConsent.all(),
+                workers(task -> job)));
+
+        try (var entries = Files.list(workspaceParent)) {
+            assertAll(
+                    () -> assertEquals(StageStatus.NOT_RUN, run.statusOf(VerificationStages.IDENTITY),
+                            "A worker whose end was not observed is not run"),
+                    () -> assertTrue(run.notRunReasonOf(VerificationStages.IDENTITY)
+                                    .filter(reason -> reason.contains(VerificationStages.IDENTITY)).isPresent(),
+                            "The not-run reason names the unobserved worker"),
+                    () -> assertEquals(0, entries.count(), "A settled cancel removes the workspace"));
+        }
+    }
+
+    @Test
+    @DisplayName("a throwing wait whose cancel leaves the worker unsettled names the retained workspace")
+    void aThrowingWaitWithAnUnsettledCancelNamesTheRetainedWorkspace() throws Exception {
+        StageJob job = EasyMock.createNiceMock(StageJob.class);
+        EasyMock.expect(job.await(EasyMock.anyObject(StageCancellation.class)))
+                .andThrow(new IllegalStateException("the wait failed"));
+        EasyMock.expect(job.cancel()).andReturn(false);
+        EasyMock.expect(job.endObserved()).andReturn(false).anyTimes();
+        EasyMock.replay(job);
+
+        var request = request(List.of(VerificationStages.IDENTITY), StageConsent.all(), workers(task -> job));
+        var thrown = assertThrows(IllegalStateException.class, () -> StageRunner.run(request),
+                "The wait's failure leaves the run");
+
+        try (var entries = Files.list(workspaceParent)) {
+            assertAll(
+                    () -> assertEquals("the wait failed", thrown.getMessage(), "The wait's failure is reported"),
+                    () -> assertTrue(Arrays.stream(thrown.getSuppressed())
+                                    .anyMatch(suppressed -> suppressed.getMessage() != null
+                                            && suppressed.getMessage().contains("retained")),
+                            "The retained workspace is named on the failure"),
+                    () -> assertEquals(2, entries.count(), "The unsettled worker keeps its workspace"));
+        }
+    }
+
+    @Test
     @DisplayName("a refused consent starts no stage job")
     void refusedConsentStartsNothing() {
         StageWorkers workers = EasyMock.createMock(StageWorkers.class);
@@ -341,6 +429,7 @@ class StageRunnerTest {
     void throwingOutputReadCancelsTheJob() {
         StageJob job = EasyMock.createNiceMock(StageJob.class);
         EasyMock.expect(job.await(EasyMock.anyObject(StageCancellation.class))).andReturn(StageJobOutcome.SUCCEEDED);
+        EasyMock.expect(job.endObserved()).andReturn(true).anyTimes();
         EasyMock.expect(job.output()).andThrow(new IllegalStateException("the output is lost"));
         EasyMock.expect(job.cancel()).andReturn(true);
         EasyMock.replay(job);
@@ -359,6 +448,7 @@ class StageRunnerTest {
     void throwingObservationCancelsTheJob() {
         StageJob job = EasyMock.createNiceMock(StageJob.class);
         EasyMock.expect(job.await(EasyMock.anyObject(StageCancellation.class))).andReturn(StageJobOutcome.SUCCEEDED);
+        EasyMock.expect(job.endObserved()).andReturn(true).anyTimes();
         EasyMock.expect(job.output()).andReturn(words().next());
         EasyMock.expect(job.cancel()).andReturn(true);
         EasyMock.replay(job);
@@ -374,6 +464,34 @@ class StageRunnerTest {
                         "The unreadable outside path reaches the caller"),
                 () -> EasyMock.verify(job),
                 () -> assertEquals(0, entries(workspaceParent), "A throwing observation leaves no workspace"));
+    }
+
+    @Test
+    @DisplayName("a cleanup failure is suppressed onto a checked observation failure")
+    void aCleanupFailureDoesNotReplaceACheckedFailure() {
+        StageJob job = EasyMock.createNiceMock(StageJob.class);
+        EasyMock.expect(job.await(EasyMock.anyObject(StageCancellation.class))).andReturn(StageJobOutcome.SUCCEEDED);
+        EasyMock.expect(job.endObserved()).andReturn(true).anyTimes();
+        EasyMock.expect(job.output()).andReturn(words().next());
+        job.cancel();
+        EasyMock.expectLastCall().andThrow(new IllegalStateException("the cancel failed"));
+        EasyMock.replay(job);
+        var workers = workers(task -> {
+            deleteOutsideReadPaths();
+            return job;
+        });
+        var runRequest = request(List.of(VerificationStages.IDENTITY), StageConsent.all(), workers);
+
+        var thrown = assertThrows(UncheckedIOException.class, () -> StageRunner.run(runRequest),
+                "The unreadable outside path reaches the caller");
+
+        var cause = thrown.getCause();
+        assertAll(
+                () -> assertInstanceOf(IOException.class, cause, "The checked failure is the cause"),
+                () -> assertTrue(Arrays.stream(cause.getSuppressed())
+                                .anyMatch(suppressed -> "the cancel failed".equals(suppressed.getMessage())),
+                        "The cleanup failure is suppressed onto the checked failure"),
+                () -> assertEquals(0, entries(workspaceParent), "The workspace is removed"));
     }
 
     @Test
@@ -537,6 +655,7 @@ class StageRunnerTest {
                 .andThrow(new IllegalStateException(failure));
         job.cancel();
         EasyMock.expectLastCall().andThrow(new IllegalStateException(cancelFailure));
+        EasyMock.expect(job.endObserved()).andReturn(true);
         EasyMock.replay(job);
         StageWorkers workers = EasyMock.createMock(StageWorkers.class);
         try {
@@ -617,6 +736,8 @@ class StageRunnerTest {
         StageJob job = EasyMock.createNiceMock(StageJob.class);
         EasyMock.expect(job.await(EasyMock.anyObject(StageCancellation.class))).andReturn(outcome);
         EasyMock.expect(job.output()).andReturn(output);
+        EasyMock.expect(job.endObserved()).andReturn(true).anyTimes();
+        EasyMock.expect(job.cancel()).andReturn(true).anyTimes();
         EasyMock.replay(job);
         return job;
     }
@@ -626,6 +747,8 @@ class StageRunnerTest {
         EasyMock.expect(job.await(EasyMock.anyObject(StageCancellation.class))).andReturn(outcome);
         EasyMock.expect(job.output()).andReturn(output);
         EasyMock.expect(job.facts()).andReturn(facts).anyTimes();
+        EasyMock.expect(job.endObserved()).andReturn(true).anyTimes();
+        EasyMock.expect(job.cancel()).andReturn(true).anyTimes();
         EasyMock.replay(job);
         return job;
     }

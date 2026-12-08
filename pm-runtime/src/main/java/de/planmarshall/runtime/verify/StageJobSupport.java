@@ -85,5 +85,10 @@ public final class StageJobSupport {
         public boolean cancel() {
             return false;
         }
+
+        @Override
+        public boolean endObserved() {
+            return true;
+        }
     }
 }

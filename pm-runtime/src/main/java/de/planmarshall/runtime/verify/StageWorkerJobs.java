@@ -195,10 +195,11 @@ public final class StageWorkerJobs implements StageWorkers {
     }
 
     /**
-     * The held-wait end the runtime measured. A settled record whose signal is the {@code SIGTERM} ended on it; any
-     * record the engine cancel settled after the runtime sent the {@code SIGTERM} exited within the settle grace,
-     * whatever its exit code, and counts as that end too. A record of another fate — a worker that finished on its own
-     * before the {@code SIGTERM} — did not end at the held wait.
+     * The held-wait end the runtime measured. Only a record of an end the runtime asked for — the engine cancel, whose
+     * fate is {@code CANCELLED} — is a held-wait end: it ended on the runtime's {@code SIGTERM}, or (for a worker that
+     * handled the signal and exited cleanly) with no terminating signal within the settle grace. A record of another
+     * fate, such as a budget-timeout termination that also ran through the {@code SIGTERM}, did not end at the held wait,
+     * whatever signal ended it.
      *
      * @param fate        the settled record's fate; {@code null} when it named none
      * @param exitCode    the settled record's exit code; {@code null} when it named none
@@ -211,7 +212,7 @@ public final class StageWorkerJobs implements StageWorkers {
         if (!sigtermSent || (fate == null && signal == null && exitCode == null)) {
             return null;
         }
-        return "SIGTERM".equals(signal) || (signal == null && fate == Fate.CANCELLED);
+        return fate == Fate.CANCELLED && ("SIGTERM".equals(signal) || signal == null);
     }
 
     /** The composition of one worker task's start, from the assembly that holds the enrolment and the profile. */
@@ -290,6 +291,9 @@ public final class StageWorkerJobs implements StageWorkers {
         private boolean sigtermSent;
 
         private boolean cancelRefused;
+
+        /** Whether a cancel has already spent its full settlement wait, so a cleanup check polls instead of waiting again. */
+        private boolean cancelAttempted;
 
         WorkerJob(WorkerJobs jobs, JobId jobId, StageTask task, StreamFacts streamFacts, Relays relays,
                 JobLimits limits) {
@@ -379,17 +383,35 @@ public final class StageWorkerJobs implements StageWorkers {
         @Override
         public boolean cancel() {
             // A held-wait SIGTERM the runtime already sent is the cancel: the supervisor refuses a second one as
-            // "already cancelled", and that answer would return before the settle wait this method owes the caller.
-            var cancelled = sigtermSent || jobs.cancel(jobId, JobRunner.CancelCause.ENGINE_CANCEL);
-            if (!cancelled) {
-                return false;
+            // "already cancelled". A cancel refused for a job that has already settled is no end either, so the record
+            // is read after the refusal: the answer then tells a settled job from an unsettled worker, and facts() is
+            // measured for the settled one.
+            if (!sigtermSent) {
+                jobs.cancel(jobId, JobRunner.CancelCause.ENGINE_CANCEL);
             }
             // A cancel is asynchronous: the runner removes the probe workspace after this returns, and the worker's
-            // working directory is that workspace, so the end is waited for before the directory can go. A wait that
-            // times out leaves the worker unsettled, and the answer says so instead of claiming an end nobody observed.
-            var entry = jobs.awaitSettled(jobId, CANCEL_SETTLE);
-            entry.ifPresent(settled::set);
-            return entry.isPresent();
+            // working directory is that workspace, so the end is waited for before the directory can go. The first cancel
+            // spends the full bound; a cleanup check after that bound already expired polls for a newly available record
+            // instead of waiting a second full bound. The interrupt is cleared for that wait and restored afterwards, so a
+            // wait on an interrupted thread still observes the end — the probe adapter's contract. A wait that times out
+            // leaves the worker unsettled, and the answer says so instead of claiming an end nobody observed.
+            var bound = cancelAttempted ? POLL : CANCEL_SETTLE;
+            cancelAttempted = true;
+            var wasInterrupted = Thread.interrupted();
+            try {
+                var entry = jobs.awaitSettled(jobId, bound);
+                entry.ifPresent(settled::set);
+                return entry.isPresent();
+            } finally {
+                if (wasInterrupted) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        }
+
+        @Override
+        public boolean endObserved() {
+            return settled.get() != null;
         }
 
         @Override
