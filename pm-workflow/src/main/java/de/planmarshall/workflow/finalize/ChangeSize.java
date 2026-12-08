@@ -50,25 +50,26 @@ public record ChangeSize(
         @Nullable Integer deletionsTotal) {
 
     /** The {@code realized_state} member naming the commit the size measured. */
-    public static final String HEAD = "head";
+    public static final String MEMBER_HEAD = "head";
 
     /** The {@code realized_state} member naming the files the diff names. */
-    public static final String FILES_TOTAL = "files_total";
+    public static final String MEMBER_FILES_TOTAL = "files_total";
 
     /** The {@code realized_state} member naming the inserted lines. */
-    public static final String INSERTIONS_TOTAL = "insertions_total";
+    public static final String MEMBER_INSERTIONS_TOTAL = "insertions_total";
 
     /** The {@code realized_state} member naming the deleted lines. */
-    public static final String DELETIONS_TOTAL = "deletions_total";
+    public static final String MEMBER_DELETIONS_TOTAL = "deletions_total";
 
     /** The {@code realized_state} member the head rule reads. */
-    public static final String STATE = "state";
+    public static final String MEMBER_STATE = "state";
 
     /** The one state under which a size is shown. */
-    public static final String MEASURED = "measured";
+    public static final String MEASURED_STATE = "measured";
 
     /** The members {@link #applyTo(Map)} replaces, in the order the schema declares them. */
-    public static final List<String> SIZE_MEMBERS = List.of(HEAD, FILES_TOTAL, INSERTIONS_TOTAL, DELETIONS_TOTAL);
+    public static final List<String> SIZE_MEMBERS = List.of(MEMBER_HEAD, MEMBER_FILES_TOTAL,
+            MEMBER_INSERTIONS_TOTAL, MEMBER_DELETIONS_TOTAL);
 
     /** The schema's pattern for a full commit name. */
     private static final Pattern FULL_SHA = Pattern.compile("^[0-9a-f]{40}$");
@@ -167,18 +168,18 @@ public record ChangeSize(
      */
     public Map<String, @Nullable Object> applyTo(Map<String, @Nullable Object> realizedState) {
         Objects.requireNonNull(realizedState, "realizedState");
-        var state = realizedState.get(STATE);
+        var state = realizedState.get(MEMBER_STATE);
         if (!(state instanceof String name)) {
             throw new IllegalArgumentException("realized_state names no state");
         }
-        if (MEASURED.equals(name) != measured()) {
+        if (MEASURED_STATE.equals(name) != measured()) {
             throw new IllegalArgumentException("the size and the state disagree");
         }
         var updated = new LinkedHashMap<>(realizedState);
-        updated.put(HEAD, head);
-        updated.put(FILES_TOTAL, filesTotal);
-        updated.put(INSERTIONS_TOTAL, insertionsTotal);
-        updated.put(DELETIONS_TOTAL, deletionsTotal);
+        updated.put(MEMBER_HEAD, head);
+        updated.put(MEMBER_FILES_TOTAL, filesTotal);
+        updated.put(MEMBER_INSERTIONS_TOTAL, insertionsTotal);
+        updated.put(MEMBER_DELETIONS_TOTAL, deletionsTotal);
         return Collections.unmodifiableMap(updated);
     }
 

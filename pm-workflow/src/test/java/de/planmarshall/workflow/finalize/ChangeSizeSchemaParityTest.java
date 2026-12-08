@@ -60,7 +60,7 @@ class ChangeSizeSchemaParityTest {
     private static final Map<?, ?> PROPERTIES = SchemaResource.object(REALIZED_STATE.get("properties"));
 
     static List<String> unmeasuredStates() {
-        return states().stream().filter(state -> !ChangeSize.MEASURED.equals(state)).toList();
+        return states().stream().filter(state -> !ChangeSize.MEASURED_STATE.equals(state)).toList();
     }
 
     @Test
@@ -83,7 +83,7 @@ class ChangeSizeSchemaParityTest {
     @Test
     @DisplayName("the state the size is shown under is a value of the schema enum")
     void theMeasuredStateIsASchemaValue() {
-        assertTrue(states().contains(ChangeSize.MEASURED), "the measured state is the schema's value");
+        assertTrue(states().contains(ChangeSize.MEASURED_STATE), "the measured state is the schema's value");
     }
 
     @Test
@@ -91,18 +91,18 @@ class ChangeSizeSchemaParityTest {
     void aMeasuredSizeSatisfiesTheDeclarations() {
         var size = new ChangeSize(aCommit(), Generators.integers(0, 5_000).next(),
                 Generators.integers(0, 50_000).next(), Generators.integers(0, 50_000).next());
-        var pattern = Pattern.compile(String.valueOf(SchemaResource.object(PROPERTIES.get(ChangeSize.HEAD))
+        var pattern = Pattern.compile(String.valueOf(SchemaResource.object(PROPERTIES.get(ChangeSize.MEMBER_HEAD))
                 .get("pattern")));
 
-        var updated = size.applyTo(capturedState(ChangeSize.MEASURED));
+        var updated = size.applyTo(capturedState(ChangeSize.MEASURED_STATE));
 
         assertAll(
                 () -> assertTrue(pattern.matcher(Objects.requireNonNull(size.head())).find(),
                         "the head matches the schema pattern"),
-                () -> satisfied(ChangeSize.HEAD, updated.get(ChangeSize.HEAD)),
-                () -> satisfied(ChangeSize.FILES_TOTAL, updated.get(ChangeSize.FILES_TOTAL)),
-                () -> satisfied(ChangeSize.INSERTIONS_TOTAL, updated.get(ChangeSize.INSERTIONS_TOTAL)),
-                () -> satisfied(ChangeSize.DELETIONS_TOTAL, updated.get(ChangeSize.DELETIONS_TOTAL)));
+                () -> satisfied(ChangeSize.MEMBER_HEAD, updated.get(ChangeSize.MEMBER_HEAD)),
+                () -> satisfied(ChangeSize.MEMBER_FILES_TOTAL, updated.get(ChangeSize.MEMBER_FILES_TOTAL)),
+                () -> satisfied(ChangeSize.MEMBER_INSERTIONS_TOTAL, updated.get(ChangeSize.MEMBER_INSERTIONS_TOTAL)),
+                () -> satisfied(ChangeSize.MEMBER_DELETIONS_TOTAL, updated.get(ChangeSize.MEMBER_DELETIONS_TOTAL)));
     }
 
     @Test
@@ -134,19 +134,19 @@ class ChangeSizeSchemaParityTest {
     void theSchemaForcesTheHeadNull() {
         var conditional = SchemaResource.object(SchemaResource.array(REALIZED_STATE.get("allOf")).getFirst());
         var otherwise = SchemaResource.object(SchemaResource.object(conditional.get("else")).get("properties"));
-        var head = SchemaResource.object(otherwise.get(ChangeSize.HEAD));
+        var head = SchemaResource.object(otherwise.get(ChangeSize.MEMBER_HEAD));
 
         assertAll(
                 () -> assertEquals(NULL, String.valueOf(head.get("type")), "the schema forces the head to null"),
                 () -> assertNull(ChangeSize.unmeasured().applyTo(capturedState("not_captured"))
-                        .get(ChangeSize.HEAD), "the writer writes the null the schema forces"));
+                        .get(ChangeSize.MEMBER_HEAD), "the writer writes the null the schema forces"));
     }
 
     @Test
     @DisplayName("the writer writes only members the schema declares")
     void theWriterWritesOnlyDeclaredMembers() {
         var declared = PROPERTIES.keySet();
-        var capture = capturedState(ChangeSize.MEASURED);
+        var capture = capturedState(ChangeSize.MEASURED_STATE);
         ChangeSize.SIZE_MEMBERS.forEach(capture::remove);
 
         var updated = new ChangeSize(aCommit(), 1, 2, 0).applyTo(capture);
@@ -179,21 +179,21 @@ class ChangeSizeSchemaParityTest {
     }
 
     private static List<String> states() {
-        return SchemaResource.array(SchemaResource.object(PROPERTIES.get(ChangeSize.STATE)).get("enum")).stream()
+        return SchemaResource.array(SchemaResource.object(PROPERTIES.get(ChangeSize.MEMBER_STATE)).get("enum")).stream()
                 .map(String::valueOf).toList();
     }
 
     private static Map<String, @Nullable Object> capturedState(String state) {
         var captured = new LinkedHashMap<String, @Nullable Object>();
-        captured.put(ChangeSize.STATE, state);
+        captured.put(ChangeSize.MEMBER_STATE, state);
         captured.put("cause", null);
         captured.put("base_ref", aCommit());
         captured.put("base_commits_behind", Generators.integers(0, 40).next());
         captured.put("captured_at", Instant.ofEpochSecond(Generators.longs(0, 4_000_000_000L).next()).toString());
-        captured.put(ChangeSize.HEAD, null);
-        captured.put(ChangeSize.FILES_TOTAL, null);
-        captured.put(ChangeSize.INSERTIONS_TOTAL, null);
-        captured.put(ChangeSize.DELETIONS_TOTAL, null);
+        captured.put(ChangeSize.MEMBER_HEAD, null);
+        captured.put(ChangeSize.MEMBER_FILES_TOTAL, null);
+        captured.put(ChangeSize.MEMBER_INSERTIONS_TOTAL, null);
+        captured.put(ChangeSize.MEMBER_DELETIONS_TOTAL, null);
         return captured;
     }
 

@@ -26,7 +26,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Pattern;
 
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
@@ -50,9 +49,6 @@ import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 @EnableGeneratorController
 @DisplayName("ChangeSize")
 class ChangeSizeTest {
-
-    private static final Pattern SHORTSTAT = Pattern.compile(
-            "(\\d+) files? changed(?:, (\\d+) insertions?\\(\\+\\))?(?:, (\\d+) deletions?\\(-\\))?");
 
     @Nested
     @DisplayName("the numstat parse")
@@ -122,7 +118,7 @@ class ChangeSizeTest {
         void refusesANonNumstatLine() {
             var line = WorkflowGenerators.identifiers(3, 10).next() + ".java";
 
-            assertThrows(IllegalArgumentException.class, () -> ChangeSize.fromNumstat(line, aCommit()),
+            assertThrows(IllegalArgumentException.class, () -> parse(line),
                     "a path without the two counts is refused");
         }
 
@@ -131,7 +127,7 @@ class ChangeSizeTest {
         void refusesAHalfBinaryLine() {
             var line = row(1, 0, WorkflowGenerators.identifiers(3, 10).next() + ".png").replace("1\t", "-\t");
 
-            assertThrows(IllegalArgumentException.class, () -> ChangeSize.fromNumstat(line, aCommit()),
+            assertThrows(IllegalArgumentException.class, () -> parse(line),
                     "one binary column without the other is refused");
         }
 
@@ -140,7 +136,7 @@ class ChangeSizeTest {
         void refusesANonNumericCount() {
             var line = row(1, 0, WorkflowGenerators.identifiers(3, 10).next() + ".java").replace("1\t", "x\t");
 
-            assertThrows(IllegalArgumentException.class, () -> ChangeSize.fromNumstat(line, aCommit()),
+            assertThrows(IllegalArgumentException.class, () -> parse(line),
                     "a word in a count column is refused");
         }
 
@@ -149,7 +145,7 @@ class ChangeSizeTest {
         void refusesANegativeCount() {
             var line = row(-1, 0, WorkflowGenerators.identifiers(3, 10).next() + ".java");
 
-            assertThrows(IllegalArgumentException.class, () -> ChangeSize.fromNumstat(line, aCommit()),
+            assertThrows(IllegalArgumentException.class, () -> parse(line),
                     "a negative count is refused");
         }
 
@@ -189,7 +185,7 @@ class ChangeSizeTest {
                     () -> assertThrows(IllegalArgumentException.class,
                             () -> new ChangeSize(head, 1, null, 2), "a partial size is refused"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> ChangeSize.builder().head(head).build(), "a lone head is refused"));
+                            () -> loneHead(head), "a lone head is refused"));
         }
 
         @Test
@@ -209,7 +205,7 @@ class ChangeSizeTest {
         @Test
         @DisplayName("writes the four members and leaves the capture's members alone")
         void keepsTheCaptureMembers() {
-            var captured = capturedState(ChangeSize.MEASURED);
+            var captured = capturedState(ChangeSize.MEASURED_STATE);
             var size = new ChangeSize(aCommit(), 4, 12, 3);
 
             var updated = size.applyTo(captured);
@@ -223,16 +219,16 @@ class ChangeSizeTest {
                             "the commits behind are left as captured"),
                     () -> assertEquals(captured.get("captured_at"), updated.get("captured_at"),
                             "the capture instant is left as captured"),
-                    () -> assertEquals(ChangeSize.MEASURED, updated.get(ChangeSize.STATE),
+                    () -> assertEquals(ChangeSize.MEASURED_STATE, updated.get(ChangeSize.MEMBER_STATE),
                             "the state is left as captured"),
                     () -> assertTrue(updated.containsKey("cause"), "the cause member survives the update"),
-                    () -> assertEquals(size.head(), updated.get(ChangeSize.HEAD),
+                    () -> assertEquals(size.head(), updated.get(ChangeSize.MEMBER_HEAD),
                             "the head is the measured commit"),
-                    () -> assertEquals(4, updated.get(ChangeSize.FILES_TOTAL),
+                    () -> assertEquals(4, updated.get(ChangeSize.MEMBER_FILES_TOTAL),
                             "the file count is written"),
-                    () -> assertEquals(12, updated.get(ChangeSize.INSERTIONS_TOTAL),
+                    () -> assertEquals(12, updated.get(ChangeSize.MEMBER_INSERTIONS_TOTAL),
                             "the insertions are written"),
-                    () -> assertEquals(3, updated.get(ChangeSize.DELETIONS_TOTAL),
+                    () -> assertEquals(3, updated.get(ChangeSize.MEMBER_DELETIONS_TOTAL),
                             "the deletions are written"));
         }
 
@@ -241,7 +237,7 @@ class ChangeSizeTest {
         void appendsTheMembersInSchemaOrder() {
             var size = new ChangeSize(aCommit(), 2, 5, 1);
 
-            var updated = size.applyTo(capturedState(ChangeSize.MEASURED));
+            var updated = size.applyTo(capturedState(ChangeSize.MEASURED_STATE));
 
             assertEquals(ChangeSize.SIZE_MEMBERS, List.copyOf(updated.keySet())
                     .subList(updated.size() - ChangeSize.SIZE_MEMBERS.size(), updated.size()),
@@ -255,25 +251,25 @@ class ChangeSizeTest {
                 var updated = ChangeSize.unmeasured().applyTo(capturedState(state));
 
                 assertAll(
-                        () -> assertNull(updated.get(ChangeSize.HEAD), "the head stays absent"),
-                        () -> assertNull(updated.get(ChangeSize.FILES_TOTAL), "the files stay absent"),
-                        () -> assertNull(updated.get(ChangeSize.INSERTIONS_TOTAL), "the insertions stay absent"),
-                        () -> assertNull(updated.get(ChangeSize.DELETIONS_TOTAL), "the deletions stay absent"));
+                        () -> assertNull(updated.get(ChangeSize.MEMBER_HEAD), "the head stays absent"),
+                        () -> assertNull(updated.get(ChangeSize.MEMBER_FILES_TOTAL), "the files stay absent"),
+                        () -> assertNull(updated.get(ChangeSize.MEMBER_INSERTIONS_TOTAL), "the insertions stay absent"),
+                        () -> assertNull(updated.get(ChangeSize.MEMBER_DELETIONS_TOTAL), "the deletions stay absent"));
             }
         }
 
         @Test
         @DisplayName("replaces a size an earlier capture wrote")
         void replacesAnEarlierSize() {
-            var earlier = capturedState(ChangeSize.MEASURED);
-            earlier.put(ChangeSize.HEAD, aCommit());
-            earlier.put(ChangeSize.FILES_TOTAL, 9);
+            var earlier = capturedState(ChangeSize.MEASURED_STATE);
+            earlier.put(ChangeSize.MEMBER_HEAD, aCommit());
+            earlier.put(ChangeSize.MEMBER_FILES_TOTAL, 9);
             var size = new ChangeSize(aCommit(), 1, 1, 1);
 
             var updated = size.applyTo(earlier);
 
-            assertEquals(List.of(1, 1, 1), List.of(updated.get(ChangeSize.FILES_TOTAL),
-                    updated.get(ChangeSize.INSERTIONS_TOTAL), updated.get(ChangeSize.DELETIONS_TOTAL)),
+            assertEquals(List.of(1, 1, 1), List.of(updated.get(ChangeSize.MEMBER_FILES_TOTAL),
+                    updated.get(ChangeSize.MEMBER_INSERTIONS_TOTAL), updated.get(ChangeSize.MEMBER_DELETIONS_TOTAL)),
                     "the new size replaces the earlier one");
         }
 
@@ -290,9 +286,9 @@ class ChangeSizeTest {
         @Test
         @DisplayName("refuses an absent size written into the measured state")
         void refusesAnAbsentSizeForTheMeasuredState() {
-            var state = capturedState(ChangeSize.MEASURED);
+            var state = capturedState(ChangeSize.MEASURED_STATE);
 
-            assertThrows(IllegalArgumentException.class, () -> ChangeSize.unmeasured().applyTo(state),
+            assertThrows(IllegalArgumentException.class, () -> absent(state),
                     "the measured state carries a size");
         }
 
@@ -301,7 +297,7 @@ class ChangeSizeTest {
         void refusesAnObjectWithoutAState() {
             var object = new LinkedHashMap<String, @Nullable Object>();
 
-            assertThrows(IllegalArgumentException.class, () -> ChangeSize.unmeasured().applyTo(object),
+            assertThrows(IllegalArgumentException.class, () -> absent(object),
                     "an object without a state is refused");
         }
 
@@ -309,16 +305,16 @@ class ChangeSizeTest {
         @DisplayName("hands out the update as an unmodifiable copy")
         void handsOutAnUnmodifiableCopy() {
             var stale = aCommit();
-            var captured = capturedState(ChangeSize.MEASURED);
-            captured.put(ChangeSize.HEAD, stale);
+            var captured = capturedState(ChangeSize.MEASURED_STATE);
+            captured.put(ChangeSize.MEMBER_HEAD, stale);
             var size = new ChangeSize(aCommit(), 2, 4, 1);
 
             var updated = size.applyTo(captured);
 
             assertAll(
-                    () -> assertEquals(stale, captured.get(ChangeSize.HEAD),
+                    () -> assertEquals(stale, captured.get(ChangeSize.MEMBER_HEAD),
                             "the captured object keeps its head"),
-                    () -> assertEquals(size.head(), updated.get(ChangeSize.HEAD),
+                    () -> assertEquals(size.head(), updated.get(ChangeSize.MEMBER_HEAD),
                             "the update carries the new head"),
                     () -> assertThrows(UnsupportedOperationException.class,
                             () -> updated.put("extra", "value"), "the update refuses a change"));
@@ -343,9 +339,9 @@ class ChangeSizeTest {
             var head = gitOutput("rev-parse", "HEAD").trim();
             var numstat = gitOutput("diff", "--numstat", "-M", base + "..." + head);
             var shortstat = gitOutput("diff", "--shortstat", "-M", base + "..." + head);
-            var files = shortstat(shortstat, 1);
-            var insertions = shortstat(shortstat, 2);
-            var deletions = shortstat(shortstat, 3);
+            var files = shortstat(shortstat, "files changed");
+            var insertions = shortstat(shortstat, "insertions(+)");
+            var deletions = shortstat(shortstat, "deletions(-)");
 
             var size = ChangeSize.fromNumstat(numstat, head);
 
@@ -412,16 +408,30 @@ class ChangeSizeTest {
         }
     }
 
-    private static int shortstat(String text, int group) {
-        var matcher = SHORTSTAT.matcher(text.trim());
-        assertTrue(matcher.find(), "the fixture has a shortstat line");
-        var value = matcher.group(group);
-        return value == null ? 0 : Integer.parseInt(value);
+    private static int shortstat(String text, String kind) {
+        for (var part : text.trim().split(", ")) {
+            if (part.contains(kind)) {
+                return Integer.parseInt(part.substring(0, part.indexOf(' ')));
+            }
+        }
+        return 0;
+    }
+
+    private static ChangeSize parse(String numstat) {
+        return ChangeSize.fromNumstat(numstat, aCommit());
+    }
+
+    private static ChangeSize loneHead(String head) {
+        return ChangeSize.builder().head(head).build();
+    }
+
+    private static Map<String, @Nullable Object> absent(Map<String, @Nullable Object> realizedState) {
+        return ChangeSize.unmeasured().applyTo(realizedState);
     }
 
     private static Map<String, @Nullable Object> capturedState(String state) {
         var captured = new LinkedHashMap<String, @Nullable Object>();
-        captured.put(ChangeSize.STATE, state);
+        captured.put(ChangeSize.MEMBER_STATE, state);
         captured.put("cause", null);
         captured.put("base_ref", aCommit());
         captured.put("base_commits_behind", Generators.integers(0, 40).next());
