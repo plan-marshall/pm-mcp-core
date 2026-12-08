@@ -68,7 +68,7 @@ class GitMetadataBaselineLockTest {
             assertAll("The bound is the configured wait",
                     () -> assertTrue(failure.getMessage().contains("baseline.lock"),
                             "the failure names the lock file it could not take"),
-                    () -> assertTrue(elapsed.compareTo(Duration.ofSeconds(5)) < 0,
+                    () -> assertTrue(elapsed.compareTo(WAIT.plusSeconds(2)) < 0,
                             "the wait honours the configured bound"));
         } finally {
             holder.destroyForcibly();

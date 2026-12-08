@@ -484,6 +484,42 @@ class GitMetadataDigestTest {
     }
 
     @Test
+    @DisplayName("Should refuse a configuration with more rows than its bound")
+    void shouldRefuseAConfigurationOverItsRowBound() throws Exception {
+        var root = repository();
+        var text = new StringBuilder("[core]\n");
+        for (var row = 0; row <= GitMetadataDigest.MAX_ENTRIES; row++) {
+            text.append("\tkey").append(row).append(" = value\n");
+        }
+        Files.writeString(root.resolve(".git/config"), text.toString());
+
+        var configuration = GitMetadataDigest.configuration(root);
+
+        assertAll("A configuration over its row bound",
+                () -> assertTrue(configuration.unreadable(), "the over-row configuration is unreadable"),
+                () -> assertFalse(configuration.entries().containsKey(".git/config#order"),
+                        "no entry set is taken from the refused text"));
+    }
+
+    @Test
+    @DisplayName("Should name no remote from an included file over its row bound")
+    void shouldNameNoRemoteFromAnOverRowIncludedFile() throws Exception {
+        var root = repository();
+        Files.writeString(root.resolve(".git/config"),
+                "[include]\n\tpath = big.cfg\n[branch \"main\"]\n\tremote = origin\n");
+        var text = new StringBuilder("[remote \"origin\"]\n\turl = https://example.invalid/repo\n");
+        for (var row = 0; row <= GitMetadataDigest.MAX_ENTRIES; row++) {
+            text.append("\tkey").append(row).append(" = value\n");
+        }
+        Files.writeString(root.resolve(".git/big.cfg"), text.toString());
+
+        var advanceable = GitMetadataDigest.advanceableConfigurationEntries(root);
+
+        assertFalse(advanceable.contains(".git/config#branch.main.remote#1"),
+                "an over-row include names no remote");
+    }
+
+    @Test
     @EnabledOnOs(OS.LINUX)
     @DisplayName("Should not block on a FIFO at a link path")
     void shouldNotBlockOnAFifoAtALinkPath() throws Exception {

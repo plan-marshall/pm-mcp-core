@@ -19,6 +19,7 @@ import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Collections;
 import java.util.Map;
 import java.util.Objects;
@@ -350,7 +351,7 @@ public final class GitMetadataGuard {
     /** @return the bytes of a worker-writable part; empty when it is absent, over its bound or unreadable */
     private static Optional<byte[]> readBounded(Path file) {
         try {
-            if (!Files.isRegularFile(file)) {
+            if (!Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS).isRegularFile()) {
                 return Optional.empty();
             }
             try (var input = Files.newInputStream(file)) {

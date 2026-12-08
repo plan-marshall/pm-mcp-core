@@ -200,25 +200,32 @@ public final class GitMetadataPaths {
             if (!attributes.isRegularFile()) {
                 return null;
             }
-            String content;
-            try (var input = Files.newInputStream(file)) {
-                var bytes = input.readNBytes((int) POINTER_FILE_LIMIT + 1);
-                if (bytes.length > POINTER_FILE_LIMIT) {
-                    return null;
-                }
-                content = StandardCharsets.UTF_8.newDecoder()
-                        .onMalformedInput(CodingErrorAction.REPORT)
-                        .onUnmappableCharacter(CodingErrorAction.REPORT)
-                        .decode(ByteBuffer.wrap(bytes)).toString().strip();
-            } catch (CharacterCodingException _) {
-                return null;
-            }
-            if (!content.startsWith(prefix)) {
+            var content = pointerContent(file);
+            if (content == null || !content.startsWith(prefix)) {
                 return null;
             }
             var target = content.substring(prefix.length()).strip();
             return target.isEmpty() ? null : target;
         } catch (IOException _) {
+            return null;
+        }
+    }
+
+    /**
+     * @return the pointer file's text, decoded strictly so a malformed byte is refused rather than replaced; {@code null}
+     *         for a file over the bound or with malformed input
+     */
+    private static @Nullable String pointerContent(Path file) throws IOException {
+        try (var input = Files.newInputStream(file)) {
+            var bytes = input.readNBytes((int) POINTER_FILE_LIMIT + 1);
+            if (bytes.length > POINTER_FILE_LIMIT) {
+                return null;
+            }
+            return StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .decode(ByteBuffer.wrap(bytes)).toString().strip();
+        } catch (CharacterCodingException _) {
             return null;
         }
     }

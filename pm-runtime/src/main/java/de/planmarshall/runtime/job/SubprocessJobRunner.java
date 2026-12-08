@@ -235,6 +235,9 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     /** The working directory of a probe below its job-private directory. */
     static final String JOB_PRIVATE_CWD = "cwd";
 
+    /** The git operation whose advance is the worktree parts, and the {@code git worktree} subcommand prefix. */
+    private static final String WORKTREE = "worktree";
+
     /** The mode of a job-private directory, {@code 0700} like everything the runtime creates below its base. */
     private static final FileAttribute<Set<PosixFilePermission>> OWNER_ONLY_DIRECTORY =
             PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------"));
@@ -757,7 +760,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         }
         var operation = operation(argv.get());
         return switch (operation) {
-            case "worktree" -> GitMetadataGuard.Advance.WORKTREE;
+            case WORKTREE -> GitMetadataGuard.Advance.WORKTREE;
             case "push" -> GitMetadataGuard.Advance.BRANCH_CONFIG;
             default -> GitMetadataGuard.Advance.NONE;
         };
@@ -773,7 +776,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     static SortedSet<String> worktreeParts(Path root, JobRunner.StartRequest<JobRequest> request) {
         var names = new TreeSet<String>();
         var argv = gitArguments(request).orElse(List.of());
-        if (!"worktree".equals(operation(argv))) {
+        if (!WORKTREE.equals(operation(argv))) {
             return names;
         }
         var normalized = root.toAbsolutePath().normalize();
@@ -805,10 +808,13 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         return index < 0 || index + 1 >= argv.size() ? Optional.empty() : Optional.of(argv.get(index + 1));
     }
 
-    /** @return the {@code git worktree} subcommand of the job, or {@code null} when it is no worktree operation */
-    private static @Nullable String worktreeSubcommand(JobRunner.StartRequest<JobRequest> request) {
+    /** @return the {@code git worktree} subcommand of the job; empty when it is no worktree operation */
+    private static Optional<String> worktreeSubcommand(JobRunner.StartRequest<JobRequest> request) {
         var argv = gitArguments(request).orElse(List.of());
-        return "worktree".equals(operation(argv)) ? subcommand(argv).orElse(null) : null;
+        if (!WORKTREE.equals(operation(argv))) {
+            return Optional.empty();
+        }
+        return subcommand(argv);
     }
 
     /**
@@ -897,6 +903,10 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
 
     /** @return whether the option is a known flag of a {@code git worktree} subcommand */
     private static boolean knownFlag(String option) {
+        if (option.startsWith("--expire=")) {
+            // the equals form carries its value in the same argument, so it shifts no positional
+            return true;
+        }
         return switch (option) {
             case "-f", "--force", "--detach", "--checkout", "--no-checkout", "--guess-remote", "--no-guess-remote",
                 "--track", "--no-track", "--lock", "--orphan", "-q", "--quiet", "-n", "--dry-run", "--porcelain",
@@ -1066,8 +1076,9 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     }
 
     /**
-     * The git-metadata state of a job: the project's store, the advance its operation allows, the worktree's parts and
-     * the configuration entries as they were before the job started.
+     * The git-metadata state of a job: the project's store, the advance its operation allows, the worktree's parts, the
+     * configuration entries as they were before the job started, and the {@code git worktree} subcommand that ran (a
+     * {@code move} or a {@code repair} is the only one that derives a rewritten record {@code gitdir}).
      */
     @Builder
     record GitBaseline(@Nullable GitMetadataBaselineStore store, GitMetadataGuard.Advance advance,
@@ -1308,7 +1319,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             }
             job = register(first, store, budget, Set.of(), root,
                     new GitBaseline(baselineStore(verified.enrolment()), advanceOf(request), parts,
-                            configurationSnapshot, worktreeSubcommand(request)));
+                            configurationSnapshot, worktreeSubcommand(request).orElse(null)));
         } finally {
             admission.unlock();
         }

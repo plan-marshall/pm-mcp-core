@@ -388,6 +388,8 @@ class GitMetadataJobTest {
                 gitJob(List.of("worktree", "lock", "--reason", "hold", worktree.toString())));
         var unlock = SubprocessJobRunner.worktreeParts(fixture.root,
                 gitJob(List.of("worktree", "unlock", worktree.toString())));
+        var expire = SubprocessJobRunner.worktreeParts(fixture.root,
+                gitJob(List.of("worktree", "lock", "--expire=now", worktree.toString())));
         var reAdd = SubprocessJobRunner.worktreeParts(fixture.root,
                 gitJob(List.of("worktree", "add", "-B", "main", worktree.toString(), "HEAD")));
 
@@ -402,6 +404,7 @@ class GitMetadataJobTest {
                 () -> assertTrue(repair.contains(link), "repair names its target"),
                 () -> assertTrue(lock.contains(link), "lock names its target past the reason"),
                 () -> assertTrue(unlock.contains(link), "unlock names its target"),
+                () -> assertTrue(expire.contains(link), "lock names its target past --expire="),
                 () -> assertTrue(reAdd.contains(link), "add names its target past -B"));
     }
 

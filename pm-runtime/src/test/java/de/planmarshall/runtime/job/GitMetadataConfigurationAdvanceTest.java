@@ -159,13 +159,25 @@ class GitMetadataConfigurationAdvanceTest {
         var store = store();
         var guard = new GitMetadataGuard();
         var config = root.resolve(".git/config");
-        Files.writeString(config, "[include]\n\tpath = extra.cfg\n[core]\n\tsshCommand = /usr/bin/ssh\n"
-                + "[branch \"main\"]\n\tmerge = refs/heads/old\n");
+        Files.writeString(config, """
+                [include]
+                \tpath = extra.cfg
+                [core]
+                \tsshCommand = /usr/bin/ssh
+                [branch "main"]
+                \tmerge = refs/heads/old
+                """);
         guard.record(root, store);
         var snapshot = GitMetadataDigest.configuration(root);
         // the push rewrites only a branch entry; the worker moves [core] above [include], which changes what git applies
-        Files.writeString(config, "[core]\n\tsshCommand = /usr/bin/ssh\n[include]\n\tpath = extra.cfg\n"
-                + "[branch \"main\"]\n\tmerge = refs/heads/new\n");
+        Files.writeString(config, """
+                [core]
+                \tsshCommand = /usr/bin/ssh
+                [include]
+                \tpath = extra.cfg
+                [branch "main"]
+                \tmerge = refs/heads/new
+                """);
 
         guard.advance(root, store, GitMetadataGuard.Advance.BRANCH_CONFIG, new TreeSet<>(), snapshot);
 

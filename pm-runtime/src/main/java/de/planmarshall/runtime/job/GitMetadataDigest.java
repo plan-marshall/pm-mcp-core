@@ -356,7 +356,8 @@ public final class GitMetadataDigest {
      * digest is the digest of its text.
      *
      * @param parts       the configuration files' part names with the digest of their bytes
-     * @param entries     the entry names with the digest of their text, one name per occurrence
+     * @param entries     the entry names with the digest of their text, one name per occurrence, plus one
+     *                    {@code <file>#order} entry per file for the order of the rows a {@code push} does not write
      * @param advanceable the entry names a {@code push -u} may write
      * @param unreadable  whether a present configuration file could not be listed as git reads it
      * @since 0.1
