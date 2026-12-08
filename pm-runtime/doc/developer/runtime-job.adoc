@@ -427,9 +427,11 @@ file it includes (`include.path` and `includeIf.*.path`, relative to the includi
 regular file of `<git directory>/hooks/` with its mode, and the link file plus the `gitdir`, `commondir` and
 `config.worktree` files of every linked worktree's administration directory. `HEAD`, the index, refs, logs, objects and
 the tracked source stay out, because a server `git` job changes them legitimately. The include scan is hand-written and no
-dependency is added. A worker's file is read as a regular file only — a symbolic link, a FIFO and a device are a
-difference — and the read itself is bounded (`readNBytes(limit + 1)`, never a size check followed by an unbounded read),
-as is the number of rows one configuration file may contribute. An existing input that cannot be read, an include cycle
+dependency is added. A worker's file is checked to be a regular file without following a link before the open — a
+pre-existing symbolic link, a FIFO and a device are a difference — and the read itself is bounded (`readNBytes(limit + 1)`,
+never a size check followed by an unbounded read); a replacement between the check and the open is the confinement's
+window, which this guard is defence in depth beside. The configuration-advancement listing refuses more than
+`MAX_ENTRIES` rows. An existing input that cannot be read, an include cycle
 and a bound exceeded are the fail-closed part `unreadable`, so an unreadable tree is a difference and never a pass. A
 linked worktree whose directory was removed before `git worktree prune` is not that part: the skipped record is named with
 its reason, contributes no part of its own, and the advance drops the removed worktree's parts — only when their
@@ -460,7 +462,10 @@ directory is gone, and touches no other worktree's part; a `config.worktree` the
 whose value leaves the git directory stay differences. A `push` reads the configuration as git lists it:
 `GitMetadataDigest.configuration` writes the bytes it read to a private, owner-only copy and runs
 `git config --file <copy> --list --null --no-includes` on it, so a comment ends at its newline, a repeated key is a
-repeated row in the order the file declares it, and an include is one `include.path` row the listing does not follow. The
+repeated row in the order the file declares it, and an include is one `include.path` row the listing does not follow.
+`GitConfigurationListing` is that seam: it builds the child environment from an allowlist (`PATH` and the Windows
+directories only — no inherited `GIT_*` variable, no global or system configuration, no pager), resolves git from the
+absolute `PATH` entries only, and bounds the run and its output. The
 advance takes the configuration parts only when every row that changed since the job's own snapshot, taken in `start`
 before the pre-check, is one a `push -u` writes — a `branch.<name>.merge`, or a `branch.<name>.remote` naming a
 configured remote — so a `pushRemote`, a `url`, an unconfigured remote, an edit of a non-last occurrence of a repeated

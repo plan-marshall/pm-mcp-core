@@ -55,9 +55,13 @@ advanced, and the part and the rows come from the same read, so the digest the a
 was made on. `differences` compares every part,
 so a hook or an include target named `*#stable` is a difference like any other.
 
-A worker's file is untrusted input. The link file, a record's `gitdir`/`commondir` and a configuration file are read as a
-regular file only — never a symbolic link, a FIFO or a device — with the read itself bounded (`readNBytes(limit + 1)`
-rather than a size check followed by an unbounded read) and with a bounded number of rows. The worktree parts are read
+A worker's file is untrusted input. The link file, a record's `gitdir`/`commondir` and a configuration file are checked
+to be a regular file without following a link before they are opened, so a pre-existing symbolic link, a FIFO or a device
+is refused, and the read itself is bounded (`readNBytes(limit + 1)` rather than a size check followed by an unbounded
+read). A worker that replaces the checked path in the window between the check and the open is not closed by this read:
+the open is by pathname, the Java API exposes no descriptor-typed open, and that window is the confinement's, which is the
+enforcement this guard is defence in depth beside. The configuration-advancement listing refuses more than
+`MAX_ENTRIES` rows; the whole digest does not list rows and therefore carries no row bound. The worktree parts are read
 before the admission lock, so a worker's link file cannot stall the admission of every job of the runtime.
 
 The advance of a `worktree` operation takes a new part only when the job's own operation derives it: the link file, the
@@ -100,8 +104,10 @@ repository with `extensions.worktreeConfig` stays a difference, and the operator
 write in the advance window stays a difference for every part the job's own operation does not derive. For a
 configuration file a `push` advances, the guarantee is at entry level: the advance is decided on the entries, so bytes
 that change no entry — a comment, a blank line — are accepted into the baseline with the file, while a reordering of
-repeated entries changes their occurrence ordinal and stays a difference, and a reordering of rows of different keys
-changes the file's order entry and stays a difference too. A `git worktree repair` of a worktree whose link an operator
+repeated entries changes their occurrence ordinal and stays a difference, and a reordering of the rows a `push` does not
+write, across one another, changes the file's order entry and stays a difference too. A move of an advanceable branch
+row across another row is not covered by that order entry; it changes no protected row's text and no occurrence ordinal,
+and the advance takes it only together with the branch edit a `push` made. A `git worktree repair` of a worktree whose link an operator
 moved outside the server is refused at the job's pre-check in `start`, before it runs, because the difference it would
 repair is already visible there; the advance rule covers a repair that reaches the advance, and the operator's
 `rebaseline` is the way out otherwise. The guard remains defence in depth beside the confinement of `pm-exec`: it enforces
@@ -113,7 +119,8 @@ the guard's advance re-reads the configuration from a seam that carries no enrol
 with no hook, no pager and an environment built from an allowlist without an inherited `GIT_*` variable. The runtime's job
 verification still resolves the enrolled `git` by its absolute path and digest for the jobs themselves.
 
-The retired `#stable` parts are not migrated (the standing constraint forbids a migration of the earlier stored form).A baseline persisted before this decision still names them, and a new digest has no counterpart, so the first comparison
+The retired `#stable` parts are not migrated (the standing constraint forbids a migration of the earlier stored form). A
+baseline persisted before this decision still names them, and a new digest has no counterpart, so the first comparison
 of such a project after the upgrade is a difference and holds it until one `rebaseline` per project accepts the tree.
 That hold is the fail-closed direction and is announced in the pull request; the alternative, skipping the retired names
 for one comparison, would let a worker's write through exactly where the decision is meant to close it.
