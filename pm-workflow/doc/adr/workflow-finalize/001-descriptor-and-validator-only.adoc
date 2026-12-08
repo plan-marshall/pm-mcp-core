@@ -3,7 +3,8 @@
 
 == Status
 
-Accepted
+Accepted; the package also holds the change-size writer since ADR 005 (`ChangeSize`), which narrows the "descriptor and
+the validator only" scope of this decision. The decision against a compiled table of the default steps is unchanged.
 
 == Date
 
@@ -17,7 +18,7 @@ The operator decided (question q1 of the work package) that `pm-workflow` holds 
 
 == Decision
 
-`workflow.finalize` holds the immutable descriptor record with its nested types and order constants, the closed `PipelineRule` set, the `PipelineViolation` value and the validator. It compiles no table of the default steps.
+`workflow.finalize` holds the immutable descriptor record with its nested types and order constants, the closed `PipelineRule` set, the `PipelineViolation` value and the validator. It compiles no table of the default steps. A later decision adds the change-size writer (`ChangeSize`, ADR 005); it carries no step and no default roster either.
 The validator takes every roster as input; the default roster comes from the assembly, a project roster from the project-unit loader, and the tests build their own.
 
 == Alternatives Considered

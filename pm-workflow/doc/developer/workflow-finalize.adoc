@@ -8,7 +8,7 @@
 _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-implementation.adoc#PM-IMPL-5[PM-IMPL-5]_
 
 Package `de.planmarshall.workflow.finalize` describes the steps of the finalize pipeline of a plan and checks a roster of them against the static rules of the pipeline.
-It holds the descriptor of a step and the validator, and no table of the default steps: the default roster lives in the assembly in `plan-marshall-mcp`, and the validator takes every roster as input (link:../adr/workflow-finalize/001-descriptor-and-validator-only.adoc[ADR 001]).
+It holds the descriptor of a step, the validator and the writer of a plan's change size, and no table of the default steps: the default roster lives in the assembly in `plan-marshall-mcp`, and the validator takes every roster as input (link:../adr/workflow-finalize/001-descriptor-and-validator-only.adoc[ADR 001]).
 
 The descriptor and the rules are specified in link:../../../doc/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc[the Phase Workflows specification, part 05]; the decisions are recorded in `pm-workflow/doc/adr/workflow-finalize/`.
 
@@ -68,11 +68,15 @@ Set<String> filingSteps = FinalizePipelineValidator.findingSources(roster);
 2. **Every violation at once**: the validator never stops at the first violation.
 3. **Values, not exceptions**: a violation is a `PipelineViolation`; only a `null` roster or required descriptor component throws.
 4. **Null for an absent member**: a member that may be absent is a `@Nullable` record component, `null` when absent; absence a method returns stays `Optional`.
+5. **A size is whole or absent**: `ChangeSize` carries either its four members or none of them, and `ChangeSize.unmeasured()` is the value of a state that carries none.
+6. **The capture's members are not the writer's**: the update of `realized_state` replaces the four size members alone and copies `state`, `cause`, `base_ref`, `base_commits_behind` and `captured_at` unchanged.
+7. **No git read**: the package never runs git; the caller hands the `--numstat` output over.
 
 == Testing
 
 `FinalizeFixtures` builds descriptors and a passing roster written for the tests, never copied from the shipped content.
 `FinalizePipelineValidatorTest` refuses one roster per checkable rule and enumerates the hooks; `FinalizeStepDescriptorTest` covers immutability and the refusal of `null`.
+`ChangeSizeTest` covers the parse (an added, a deleted and a renamed file, a binary file, the CRLF twin, an empty diff and the refusals), the head rule and the update, and one test builds a fixture repository in a scratch directory and compares the writer's numbers with the ones git prints for the same tree; `ChangeSizeSchemaParityTest` checks the writer against `references.schema.json`.
 
 == The Simplify Step
 
@@ -95,10 +99,35 @@ every run of at least `CloneCandidate.MIN_TOKENS` (`50`) tokens that repeats the
 `accepted`, every other open one `declined`, and `ApplyResult.applied()` tells the caller to route the change through
 `finalize.settle-commit`; an accepted id that is no open proposal of the firing is refused.
 
+== The Change-Size Writer
+
+_Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-implementation.adoc#PM-IMPL-7[PM-IMPL-7]_
+
+`ChangeSize` writes the size of a plan's change at one capture of the realized footprint (link:../../../doc/specification/store-schemas/13-leases-integrity-testing.adoc#change-size[Store Schemas § The Size of a Plan's Change]).
+It carries `head`, the commit the size measured, and the three totals `files_total`, `insertions_total` and `deletions_total`.
+
+`ChangeSize.fromNumstat(numstat, head)` parses the standard output of `git diff --numstat -M <base_ref>...HEAD`, the one job the specification names as the source: every non-empty line names one file, and a rename reported as one line counts once. A binary file, printed as `-<tab>-`, counts as a file and adds no lines. An empty output is the measured size of an unchanged diff, `0` files and no lines; it is a measurement, never an absent size. A line ending `CRLF` is read like one ending `LF` (the twin fixture of `ChangeSizeTest`). A count that is not a number, a half-binary line and a head that is not forty lowercase hex digits are refused as `IllegalArgumentException`.
+
+`ChangeSize.unmeasured()` is the size of `unresolved` and `not_captured`: every member is `null`.
+`applyTo(realizedState)` writes the four members into the `realized_state` object of `references.json` and copies the object's other members unchanged; it returns a new, unmodifiable map and never modifies its input. The update refuses a size that disagrees with the object's `state`, and an object that names no state, so the "head is null unless `state == measured`" rule of the schema is the writer's rule as well.
+
+The writer is pure on purpose: `pm-workflow` reads no git (the root POM's guard refuses the dependency), so the caller runs the job and hands the output over (link:../adr/workflow-finalize/005-the-change-size-writer-updates-the-member-map.adoc[ADR 005]).
+The seam is the assembly's job runner, or a `GitOperations` read of `pm-provider-git`; both live outside this module.
+
+== The Size in the Store
+
+_Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-implementation.adoc#PM-IMPL-7[PM-IMPL-7]_
+
+`references.schema.json` carries the members (`realized_state.head`, `files_total`, `insertions_total`, `deletions_total`, each nullable, and the conditional that forces `head` to `null` unless the state is `measured`).
+`ChangeSizeSchemaParityTest` checks the writer against that file: the four members are the schema's last four `realized_state` members, in schema order; each is nullable; `measured` is a value of the state enum; a measured size satisfies each member's declared type, minimum and pattern; and every other state writes `null` to all four.
+There is no JSON-Schema engine on this module's class path, and by the operator's decision of 2026-11-08 (`runtime-schema-validation`) a stored record is not validated against its schema at run time — the schema files serve the tests. The parity test therefore checks the writer against the schema's declarations, member by member, and says so: it does not run the full document through an engine.
+
 == Specification Tracing
 
-* Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-implementation.adoc#PM-IMPL-5[PM-IMPL-5]
+* Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-implementation.adoc#PM-IMPL-5[PM-IMPL-5],
+  link:../../../../plan-marshall-documentation/doc/requirements/14-implementation.adoc#PM-IMPL-7[PM-IMPL-7] (the change-size capture)
 * Specification: link:../../../doc/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc[Phase Workflows specification, part 05],
-  link:../../../doc/specification/phase-workflows/04-finalize-step-bands.adoc#finalize-step-bands[§ Finalize Step Ordering Bands]
-* Decisions: `pm-workflow/doc/adr/workflow-finalize/` ADRs 001 to 004, the last on the clone candidates as evidence
-  (link:../adr/workflow-finalize/004-clone-candidates-are-evidence-never-findings.adoc[ADR 004])
+  link:../../../doc/specification/phase-workflows/04-finalize-step-bands.adoc#finalize-step-bands[§ Finalize Step Ordering Bands],
+  link:../../../doc/specification/store-schemas/13-leases-integrity-testing.adoc#change-size[Store Schemas § The Size of a Plan's Change]
+* Decisions: `pm-workflow/doc/adr/workflow-finalize/` ADRs 001 to 005, the last on the change-size writer
+  (link:../adr/workflow-finalize/005-the-change-size-writer-updates-the-member-map.adoc[ADR 005])
