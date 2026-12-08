@@ -8,8 +8,8 @@
  * the root of this repository.
  */
 /**
- * The finalize steps: the descriptor of a step, the checks over the pipeline of steps, and the currency of a
- * recorded verdict.
+ * The finalize steps: the descriptor of a step, the checks over the pipeline of steps, the currency of a recorded
+ * verdict, and the size of a plan's change.
  * <p>
  * {@link de.planmarshall.workflow.finalize.FinalizeStepDescriptor} holds the facts of one step, and
  * {@link de.planmarshall.workflow.finalize.FinalizePipelineValidator} checks a roster of them against the
@@ -18,11 +18,18 @@
  * project's roster is the default descriptors of the steps its finalize unit contains plus its project step
  * descriptors. The default roster lives in the assembly; this package holds no table of the default steps.
  * <p>
+ * {@link de.planmarshall.workflow.finalize.ChangeSize} is the writer of the change-size capture: it parses the
+ * {@code git diff --numstat -M} output a caller hands over into the files, inserted and deleted lines and the commit it
+ * measured, and writes those four members into the {@code realized_state} object of {@code references.json} while
+ * leaving the capture's own members as they are. The package reads no git; the job that produces the output belongs to
+ * the caller.
+ * <p>
  * Specification:
  * <ul>
  * <li>{@code doc/specification/phase-workflows/04-finalize-step-bands.adoc}</li>
  * <li>{@code doc/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc}</li>
  * <li>{@code doc/specification/phase-workflows/06-finalize-re-entry-and-merge.adoc}</li>
+ * <li>{@code doc/specification/store-schemas/13-leases-integrity-testing.adoc} (The Size of a Plan's Change)</li>
  * </ul>
  */
 @NullMarked

@@ -1,0 +1,86 @@
+= ADR 005: The Change-Size Writer Updates the Member Map
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-08
+
+== Context
+
+Store Schemas § The Size of a Plan's Change says each capture of the realized footprint persists the size in
+`realized_state`, from `git diff --numstat -M <base_ref>...HEAD`: `files_total`, `insertions_total`,
+`deletions_total` and `head`, the commit measured, shown only while `realized_state.state == measured`. The schema file
+`references.schema.json` has carried the members since the schema transition, but no code in this repository, the
+assembly or the marketplace wrote them, so the operator's clients read a size that does not exist.
+
+Three constraints shape a writer. This module may not read git: the root POM's enforcer refuses JGit and every
+provider dependency in `pm-workflow`, and `cui-http` as well, so a job that runs `git` belongs to the caller. No
+`references.json` codec exists: `references.schema.json` is one of the codec-less files of `pm-core` that
+`UnreadSchemaFilesTest` keeps well-formed, and the capture's writer lives in the assembly. And the capture's own members
+must survive the update: `state`, `cause`, `base_ref`, `base_commits_behind` and `captured_at` are the capture's, not
+the size's; the record's `realized_files`, `realized_renames` and `captured_changes` are siblings of `realized_state`
+and are not touched by a writer that works inside `realized_state` at all.
+
+== Decision
+
+`ChangeSize` in `de.planmarshall.workflow.finalize` is the pure writer. `fromNumstat(numstat, head)` parses the output
+of the git job into the four members; `unmeasured()` is the size of a state that carries none; `applyTo(realizedState)`
+writes the four members into the `realized_state` object and returns a new, unmodifiable copy in which every other
+member is unchanged. The four member names and their schema order are the public constant `SIZE_MEMBERS`.
+
+The size is whole or absent: a partly present size is refused, a negative total is refused, and `applyTo` refuses a size
+that contradicts the object's `state`, including an object that names none. An unmeasured state therefore writes
+explicit `null` to all four members — never `0`. A measured empty diff is a measured `0`, which is the one figure git
+itself reports for an unchanged tree. A binary file counts as a file and adds no lines; a rename reported as one line
+counts once; a `CRLF` line ending is read like `LF`.
+
+The caller runs `git diff --numstat -M` and hands the standard output over. The seam is outside this repository: the
+assembly's job runner, or a `GitOperations` read of `pm-provider-git`, which this module may not depend on.
+
+Because no JSON-Schema engine is on this module's class path, and by the operator's decision of 2026-11-08
+(`runtime-schema-validation`) a stored record is not validated against its schema at run time, `ChangeSizeSchemaParityTest`
+checks the writer against the schema's own declarations, member by member, and states what it does not cover: the full
+document does not run through an engine.
+
+== Alternatives Considered
+
+1. **Write a `references.json` codec into `pm-workflow`.**
+*Rejected*: no codec exists and the capture belongs to the assembly (`UnreadSchemaFilesTest` lists the schema as
+codec-less); a partial codec here would invent a shape the epic does not have and would collide with the eventual
+writer of the whole record. The writer owns four members, not the record.
+
+2. **Introduce a typed `RealizedState` record.**
+*Rejected*: it would duplicate the schema's nine members and force every other member through a new type, when the
+update has to leave them exactly as the capture wrote them — including a `cause` that is `null` or absent for a state
+that has none. A member map preserves the document as it is.
+
+3. **Run the git job here.**
+*Rejected*: the dependency rules refuse JGit, the provider modules and `cui-http` in `pm-workflow`. A `ProcessBuilder`
+in production code would also make the engine depend on a host tool the specification does not name as this module's.
+
+4. **Validate the written document with a JSON-Schema engine.**
+*Rejected*: there is no engine on this module's class path, and adding one needs the operator's word. The decision of
+2026-11-08 says the schema files serve the tests; the parity test checks the declarations the writer can violate.
+
+== Consequences
+
+* The assembly has to run the job and hand the output over; until it does, the writer has no production caller — the
+  same state the capture itself was in before this plan.
+* Consumers can tell a measured zero from an absent size, which is what the schema's `null` and the specification's
+  "an absent size is never shown as `0`" require.
+* The member names and their order are constants, and `ChangeSizeSchemaParityTest` pins them to the schema, so a schema
+  change that renames or reorders a size member fails the test instead of drifting.
+* A caller that writes the size into a state other than `measured` must pass `ChangeSize.unmeasured()`; the writer
+  refuses a measured size there rather than dropping it silently.
+* `ChangeSizeTest` runs git in a scratch directory to compare the writer with the numbers git prints. The production
+  class reads no git; only the test does.
+
+== Source
+
+* Store Schemas Specification, link:../../../doc/specification/store-schemas/13-leases-integrity-testing.adoc#change-size[§ The Size of a Plan's Change]
+* link:../../../../plan-marshall-documentation/doc/requirements/14-implementation.adoc#PM-IMPL-7[PM-IMPL-7]
+* `.plan/orchestrator/pm-mcp-core-m2-m4-v2/plans/PLAN-V2-281-change-size-capture-writer.md`
