@@ -9,6 +9,7 @@
  */
 package de.planmarshall.runtime.verify;
 
+import de.cuioss.tools.logging.CuiLogger;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
@@ -22,9 +23,11 @@ import de.planmarshall.core.profile.VerificationStages;
 import de.planmarshall.core.service.JobRunner;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecord;
+import de.planmarshall.core.store.JobRecord.Fate;
 import de.planmarshall.runtime.job.JobLog;
 import de.planmarshall.runtime.job.TerminationProtocol;
 import de.planmarshall.runtime.job.WorkerStart;
+import de.planmarshall.runtime.log.RuntimeLogMessages;
 
 /**
  * The production {@link StageWorkers} adapter for worker jobs (PM-CLIENT-5, Harness Profiles § Profile Verification; ADR
@@ -42,15 +45,19 @@ import de.planmarshall.runtime.job.WorkerStart;
  * <p>
  * This adapter measures the exit code from the job's own record, the terminating signal from the same record, the
  * held-wait end from whether the runtime sent the {@code SIGTERM} and how the record settled, the relay through the
- * caller's observer, and every stream fact the caller's reader measured. An end the runtime asked for is
- * {@link StageJobOutcome#ENDED_AT_HELD_WAIT}, never a plain cancel unless an explicit cancel arrives before the settled
- * record is read; that cancel answers {@link StageJobOutcome#CANCELLED}. Otherwise the {@code launch} stage reads the
- * worker's report; a harness that handles the {@code SIGTERM} and exits cleanly within the settle grace counts as that
- * end too.
+ * caller's observer, and every stream fact the caller's reader measured. The record of an end the runtime asked for
+ * settles with the fate {@code CANCELLED} (the engine cancel, outcome row 2); when the runtime sent the held-wait
+ * {@code SIGTERM}, the adapter maps that record to {@link StageJobOutcome#ENDED_AT_HELD_WAIT}, so the {@code launch}
+ * stage reads the worker's report instead of failing it as a user cancel. The fate stays {@code CANCELLED}: the
+ * held-wait end is never recorded as a second fate such as {@code SUCCEEDED}. An explicit cancel that arrives before
+ * the settled record is read answers {@link StageJobOutcome#CANCELLED}, and a harness that exits within the settle
+ * grace after the {@code SIGTERM} is credited as that end too.
  *
  * @since 0.1
  */
 public final class StageWorkerJobs implements StageWorkers {
+
+    private static final CuiLogger LOGGER = new CuiLogger(StageWorkerJobs.class);
 
     /** The refusal of a worker task no composition answered for. */
     public static final String NO_LAUNCH = "worker_launch_absent";
@@ -161,6 +168,7 @@ public final class StageWorkerJobs implements StageWorkers {
      * caller's reader measured. A fact no source measured stays unmeasured, so the stage's verdict fails rather than
      * reads the model's block.
      *
+     * @param fate       the settled record's fate; {@code null} when the job did not settle
      * @param exitCode   the settled record's exit code; {@code null} when the job did not settle
      * @param signal     the settled record's terminating signal; {@code null} when none ended it
      * @param sigtermSent    whether the runtime sent the {@code SIGTERM} of a held wait
@@ -169,11 +177,11 @@ public final class StageWorkerJobs implements StageWorkers {
      *                       not
      * @return the measured facts
      */
-    static StageFacts measuredFacts(@Nullable Long exitCode, @Nullable String signal, boolean sigtermSent,
-            StageFacts stream, @Nullable Boolean relayLeft) {
+    static StageFacts measuredFacts(@Nullable Fate fate, @Nullable Long exitCode, @Nullable String signal,
+            boolean sigtermSent, StageFacts stream, @Nullable Boolean relayLeft) {
         return StageFacts.builder()
                 .exitCode(exitCode)
-                .sigtermExitedInHeldWait(heldWaitEnd(exitCode, signal, sigtermSent))
+                .sigtermExitedInHeldWait(heldWaitEnd(fate, exitCode, signal, sigtermSent))
                 .relayLeft(relayLeft)
                 .resultParsed(stream.resultParsed())
                 .everyLineDeclaredFormat(stream.everyLineDeclaredFormat())
@@ -187,20 +195,23 @@ public final class StageWorkerJobs implements StageWorkers {
     }
 
     /**
-     * The held-wait end the runtime measured. A settled record whose signal is the {@code SIGTERM} ended on it; a record
-     * with no signal and the exit code {@code 0} handled the {@code SIGTERM} and exited within the settle grace. Any
-     * other end did not exit at the held wait.
+     * The held-wait end the runtime measured. A settled record whose signal is the {@code SIGTERM} ended on it; any
+     * record the engine cancel settled after the runtime sent the {@code SIGTERM} exited within the settle grace,
+     * whatever its exit code, and counts as that end too. A record of another fate — a worker that finished on its own
+     * before the {@code SIGTERM} — did not end at the held wait.
      *
+     * @param fate        the settled record's fate; {@code null} when it named none
      * @param exitCode    the settled record's exit code; {@code null} when it named none
      * @param signal      the settled record's terminating signal; {@code null} when none ended it
      * @param sigtermSent whether the runtime sent the {@code SIGTERM} of a held wait
      * @return the measure; {@code null} when the runtime sent no {@code SIGTERM} or the job did not settle
      */
-    private static @Nullable Boolean heldWaitEnd(@Nullable Long exitCode, @Nullable String signal, boolean sigtermSent) {
-        if (!sigtermSent || (signal == null && exitCode == null)) {
+    private static @Nullable Boolean heldWaitEnd(@Nullable Fate fate, @Nullable Long exitCode,
+            @Nullable String signal, boolean sigtermSent) {
+        if (!sigtermSent || (fate == null && signal == null && exitCode == null)) {
             return null;
         }
-        return "SIGTERM".equals(signal) || (signal == null && exitCode != null && exitCode == 0);
+        return "SIGTERM".equals(signal) || (signal == null && fate == Fate.CANCELLED);
     }
 
     /** The composition of one worker task's start, from the assembly that holds the enrolment and the profile. */
@@ -290,6 +301,11 @@ public final class StageWorkerJobs implements StageWorkers {
             this.limits = limits;
         }
 
+        /** @return the bounds this job runs under, so a test pins the held wait and the default settle */
+        JobLimits limits() {
+            return limits;
+        }
+
         @Override
         public StageJobOutcome await(StageCancellation cancellation) {
             var deadline = Instant.now().plus(limits.settleTimeout());
@@ -311,8 +327,15 @@ public final class StageWorkerJobs implements StageWorkers {
                             ? StageJobOutcome.ENDED_AT_HELD_WAIT : outcome;
                 }
                 if (Thread.currentThread().isInterrupted()) {
-                    Thread.currentThread().interrupt();
-                    cancel();
+                    // The settle wait of a cancel returns empty at once on an interrupted thread, so the workspace
+                    // would go while the worker is still in its SIGTERM grace. The flag is cleared for that wait and
+                    // restored afterwards, so the end is observed before the caller can remove the directory.
+                    Thread.interrupted();
+                    try {
+                        cancel();
+                    } finally {
+                        Thread.currentThread().interrupt();
+                    }
                     return StageJobOutcome.CANCELLED;
                 }
                 if (Instant.now().isAfter(deadline)) {
@@ -355,13 +378,18 @@ public final class StageWorkerJobs implements StageWorkers {
 
         @Override
         public boolean cancel() {
-            var cancelled = jobs.cancel(jobId, JobRunner.CancelCause.ENGINE_CANCEL);
-            if (cancelled) {
-                // A cancel is asynchronous: the runner removes the probe workspace after this returns, and the worker's
-                // working directory is that workspace, so the end is waited for before the directory can go.
-                jobs.awaitSettled(jobId, CANCEL_SETTLE).ifPresent(settled::set);
+            // A held-wait SIGTERM the runtime already sent is the cancel: the supervisor refuses a second one as
+            // "already cancelled", and that answer would return before the settle wait this method owes the caller.
+            var cancelled = sigtermSent || jobs.cancel(jobId, JobRunner.CancelCause.ENGINE_CANCEL);
+            if (!cancelled) {
+                return false;
             }
-            return cancelled;
+            // A cancel is asynchronous: the runner removes the probe workspace after this returns, and the worker's
+            // working directory is that workspace, so the end is waited for before the directory can go. A wait that
+            // times out leaves the worker unsettled, and the answer says so instead of claiming an end nobody observed.
+            var entry = jobs.awaitSettled(jobId, CANCEL_SETTLE);
+            entry.ifPresent(settled::set);
+            return entry.isPresent();
         }
 
         @Override
@@ -372,7 +400,7 @@ public final class StageWorkerJobs implements StageWorkers {
                 // reader is called and every fact stays unmeasured.
                 return StageFacts.unmeasured();
             }
-            return measuredFacts(entry.exitCode(), entry.signal(), sigtermSent,
+            return measuredFacts(entry.fate(), entry.exitCode(), entry.signal(), sigtermSent,
                     streamFacts().withSettingsBudget(limits.budget().toMillis()), relayLeft());
         }
 
@@ -380,12 +408,14 @@ public final class StageWorkerJobs implements StageWorkers {
          * @return the caller's stream facts; the unmeasured facts when the untrusted log makes the reader throw, so a
          *         failing seam fails its stage and never the run
          */
-        @SuppressWarnings("java:S112") // the stream reader is the assembly's seam; a throwing read is a failed measure
+        @SuppressWarnings("java:S112") // ADR runtime-worker/033 names this last-resort handler: the seam is the
+        // assembly's, and a throwing read is a failed measure, not a failed run
         private StageFacts streamFacts() {
             try {
                 return streamFacts.read(task, jobs.logPath(jobId));
                 // cui-rewrite:disable InvalidExceptionUsageRecipe
-            } catch (RuntimeException _) {
+            } catch (RuntimeException cause) {
+                LOGGER.warn(cause, RuntimeLogMessages.WARN.STAGE_MEASURE_FAILED, task.stage());
                 return StageFacts.unmeasured();
             }
         }
@@ -394,12 +424,14 @@ public final class StageWorkerJobs implements StageWorkers {
          * @return the caller's relay answer; {@code null} when the observation throws, so the launch row fails on the
          *         missing measure instead of the run ending
          */
-        @SuppressWarnings("java:S112") // the relay observer is the assembly's seam; a throwing observation is no measure
+        @SuppressWarnings("java:S112") // ADR runtime-worker/033 names this last-resort handler: the seam is the
+        // assembly's, and a throwing observation is no measure, not a failed run
         private @Nullable Boolean relayLeft() {
             try {
                 return relays.leftBehind(jobId).orElse(null);
                 // cui-rewrite:disable InvalidExceptionUsageRecipe
-            } catch (RuntimeException _) {
+            } catch (RuntimeException cause) {
+                LOGGER.warn(cause, RuntimeLogMessages.WARN.STAGE_MEASURE_FAILED, task.stage());
                 return null;
             }
         }

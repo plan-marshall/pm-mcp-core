@@ -28,6 +28,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.profile.ProfileStages;
 import de.planmarshall.core.profile.VerificationStages;
@@ -187,6 +188,19 @@ class StageEvaluationsTest {
             assertAll(
                     () -> assertEquals(StageStatus.FAILED, evaluation.status(),
                             "An unmeasured timeout settles nothing"),
+                    () -> assertEquals("timeout_not_measured", evaluation.code(),
+                            "The code names the unmeasured timeout"));
+        }
+
+        @ParameterizedTest
+        @ValueSource(longs = {0L, -1L})
+        @DisplayName("a zero or negative timeout is no measure")
+        void zeroOrNegativeTimeoutIsNoMeasure(long millis) {
+            var evaluation = new SettingsEvaluation(KEY, true, true, millis);
+
+            assertAll(
+                    () -> assertEquals(StageStatus.FAILED, evaluation.status(),
+                            "A non-positive timeout settles nothing"),
                     () -> assertEquals("timeout_not_measured", evaluation.code(),
                             "The code names the unmeasured timeout"));
         }
