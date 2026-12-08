@@ -64,4 +64,14 @@ public interface StageJob {
      *         settlement was not observed within the adapter's bound
      */
     boolean cancel();
+
+    /**
+     * @return whether the job's end has been observed, so nothing it started may still write the probe workspace. A job
+     *         that never started, or that settled at its own end, answers {@code true}; a job whose end the runtime has
+     *         not confirmed answers {@code false}, and the runner then keeps the workspace instead of removing it under
+     *         a worker that may still write.
+     */
+    default boolean endObserved() {
+        return true;
+    }
 }

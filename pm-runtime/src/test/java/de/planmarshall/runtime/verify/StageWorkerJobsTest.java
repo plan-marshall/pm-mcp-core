@@ -511,6 +511,28 @@ class StageWorkerJobsTest {
     }
 
     @Test
+    @DisplayName("a cancel refused after the job settled still stores the record")
+    void aCancelRefusedAfterTheJobSettledStoresTheRecord() {
+        var jobId = new JobId("b-0000000000000018");
+        WorkerJobs jobs = EasyMock.createMock(WorkerJobs.class);
+        // The supervisor refuses the cancel because the job has already settled; the record is still read so
+        // facts() is measured and the caller learns the worker is gone.
+        EasyMock.expect(jobs.cancel(jobId, JobRunner.CancelCause.ENGINE_CANCEL)).andReturn(false);
+        EasyMock.expect(jobs.awaitSettled(jobId, StageWorkerJobs.CANCEL_SETTLE)).andReturn(Optional.of(settled()));
+        EasyMock.replay(jobs);
+        var job = new StageWorkerJobs.WorkerJob(jobs, jobId, workerTask(), StageWorkerJobs.StreamFacts.unmeasured(),
+                StageWorkerJobs.Relays.unmeasured(),
+                new StageWorkerJobs.JobLimits(Duration.ZERO, Duration.ofSeconds(5), Duration.ofSeconds(60)));
+
+        var settledAfterRefusal = job.cancel();
+
+        assertAll(
+                () -> assertTrue(settledAfterRefusal, "A refused cancel still observes the settled record"),
+                () -> assertEquals("SIGTERM", job.signal(), "The settled record is stored after the refusal"),
+                () -> EasyMock.verify(jobs));
+    }
+
+    @Test
     @DisplayName("a cancel that times out reports the worker as unsettled")
     void aCancelThatTimesOutReportsUnsettled() {
         var jobId = new JobId("b-0000000000000015");

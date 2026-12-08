@@ -1,0 +1,76 @@
+= 035 — The unsettled worker keeps its probe workspace, handed to the caller
+:revdate: 2026-12-08
+:revnumber: 1
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-08
+
+== Context
+
+`StageRunner` creates the run's `ProbeWorkspace`, binds a worker task's working directory to it and removes it in a
+`finally` (`StageRunner.run`). PLAN-V2-274 made `StageJob.cancel()` report whether the worker settled, but the runner's
+`PendingJob.close()` called `cancel()` and discarded the answer (`StageRunner.java:183-187`): after a `CANCEL_SETTLE`
+timeout (`TerminationProtocol.GRACE_PERIOD` plus ten seconds) the runner deleted the workspace under a worker that may
+still run and write into it (the layer-3 major the 272 and 274 landings named). A cancel the supervisor refused because
+the job had already settled also stored no record, so `facts()` stayed unmeasured although the job had ended (F3).
+
+The cancel answer had to be read by a consumer, and the runner had to stop removing a directory a worker may still write.
+
+== Decision
+
+`StageRunner` reads `cancel()`'s answer and gives the workspace an owner instead of removing it when a worker is not
+confirmed ended:
+
+* `StageJob` answers `endObserved()` — whether the job's end has been observed, so nothing it started may still write the
+  workspace. A job that never started or settled at its own end answers `true`; a worker whose end the supervisor has not
+  confirmed answers `false`. The worker adapter answers it from the settled record it stored, the probe adapter likewise.
+* The interrupt, deadline and cancelled-run branches of `StageWorkerJobs.WorkerJob.await` read that answer, and the
+  runner does not build an observation for a job whose end it did not observe. `PendingJob.close()` reads `cancel()`'s
+  answer as well: a worker that settles within `CANCEL_SETTLE` is gone, and one that does not is kept.
+* `cancel()` tells **refused because the job already settled** from **unsettled after the bound**: after a refusal the
+  adapter still reads the settled record, so the refusal is a settled job whose `facts()` is measured, while an unsettled
+  worker stores no record. The boolean answer names the difference: `true` (record stored) versus `false` (no record).
+* When a worker is not confirmed ended the run **removes nothing it may still write**, stops the run, records the stage
+  `not_run` with a reason naming the unsettled worker and **hands the workspace to the caller** (`StageRun.retained()`).
+  The stage is not a pass and not a fault of the profile: the run could not measure it, which is exactly `not_run`.
+
+The held-workspace shape was chosen over a second bounded wait inside the runner: a second wait would still have to hand
+the workspace off when it, too, timed out, so it adds a delay without removing the transfer, and the caller (the
+assembly that wired the worker) is the only place that can observe the end and then remove the directory.
+
+== Alternatives Considered
+
+* A second bounded wait inside the runner, then removing the workspace. It repeats the same bounded wait and still has to
+  keep the directory when the wait expires, so it only lengthens the failure path.
+* Removing the workspace anyway. It is the hazard this decision removes: the worker's working directory is the workspace,
+  so a delete under a running worker fails the probe or corrupts it, and the run claims an end nobody observed.
+* Leaving an orphaned directory and reporting only a log line. The caller would have no handle to remove it once the
+  worker ended, so the workspace would leak with no reader of its end.
+
+== Consequences
+
+A run whose worker does not settle within `CANCEL_SETTLE` retains its workspace and records the stage `not_run` with the
+reason `the worker of stage '<stage>' was not confirmed ended after the cancel`. The caller that composed the worker owns
+the retained `ProbeWorkspace` and removes it once it has observed the worker's end. The run stops at the unsettled stage:
+no further stage runs in a workspace a worker may still write.
+
+The cancel that the supervisor refuses for an already settled job now stores that record, so `facts()` is measured and a
+`launch` row reads the worker's report instead of failing on a missing measure. The unsettled case stores no record, and
+`facts()` stays unmeasured, so no verdict reads a value nobody measured.
+
+The tests pin the difference: a cancelled run whose worker does not settle keeps its workspace and is `not_run` with the
+reason (the matched control is a cancelled run whose worker settles, whose workspace is removed), and a cancel refused
+after the job settled stores its record. Dropping the read of `cancel()`'s answer fails the first.
+
+No real harness was run: every proof is against the scripted fixture harness. The live runs and the assembly's wiring of
+the worker adapter remain owed on an operator host.
+
+== Source
+
+PLAN-V2-275 Deliverable 1; the landing of PLAN-V2-274 (D1, D2, F1, F3); the landing of PLAN-V2-272 (L3-1);
+`StageRunner`, `StageJob`, `StageWorkerJobs`, `SubprocessProbes`, `ProbeWorkspace`, `StageRun`.

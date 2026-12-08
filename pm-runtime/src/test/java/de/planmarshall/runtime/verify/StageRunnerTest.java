@@ -191,6 +191,44 @@ class StageRunnerTest {
     }
 
     @Test
+    @DisplayName("a cancelled run whose worker does not settle keeps its probe workspace")
+    void aCancelledRunWhoseWorkerDoesNotSettleKeepsItsWorkspace() throws Exception {
+        var cancelled = new AtomicBoolean();
+        StageJob job = EasyMock.createNiceMock(StageJob.class);
+        EasyMock.expect(job.await(EasyMock.anyObject(StageCancellation.class)))
+                .andReturn(StageJobOutcome.CANCELLED);
+        EasyMock.expect(job.cancel()).andReturn(false);
+        EasyMock.replay(job);
+        var workers = workers(task -> {
+            cancelled.set(true);
+            return job;
+        });
+        var request = StageRunRequest.builder()
+                .stages(List.of(VerificationStages.IDENTITY))
+                .consent(StageConsent.all())
+                .workers(workers)
+                .tasks(tasks(List.of(VerificationStages.IDENTITY)))
+                .evaluators(evaluators(List.of(VerificationStages.IDENTITY), VerificationStages.PASSED))
+                .workspaceParent(workspaceParent)
+                .cancellation(cancelled::get)
+                .build();
+
+        var run = StageRunner.run(request);
+
+        try (var entries = Files.list(workspaceParent)) {
+            assertAll(
+                    () -> assertEquals(StageStatus.NOT_RUN, run.statusOf(VerificationStages.IDENTITY),
+                            "The unsettled stage is recorded not run"),
+                    () -> assertEquals(2, entries.count(),
+                            "The unsettled worker keeps its workspace and outside path"),
+                    () -> assertTrue(run.retained().isPresent(), "The run hands the kept workspace to the caller"),
+                    () -> assertTrue(run.notRunReasonOf(VerificationStages.IDENTITY)
+                                    .filter(reason -> reason.contains(VerificationStages.IDENTITY)).isPresent(),
+                            "The not-run reason names the unsettled worker"));
+        }
+    }
+
+    @Test
     @DisplayName("a refused consent starts no stage job")
     void refusedConsentStartsNothing() {
         StageWorkers workers = EasyMock.createMock(StageWorkers.class);
@@ -341,6 +379,7 @@ class StageRunnerTest {
     void throwingOutputReadCancelsTheJob() {
         StageJob job = EasyMock.createNiceMock(StageJob.class);
         EasyMock.expect(job.await(EasyMock.anyObject(StageCancellation.class))).andReturn(StageJobOutcome.SUCCEEDED);
+        EasyMock.expect(job.endObserved()).andReturn(true).anyTimes();
         EasyMock.expect(job.output()).andThrow(new IllegalStateException("the output is lost"));
         EasyMock.expect(job.cancel()).andReturn(true);
         EasyMock.replay(job);
@@ -359,6 +398,7 @@ class StageRunnerTest {
     void throwingObservationCancelsTheJob() {
         StageJob job = EasyMock.createNiceMock(StageJob.class);
         EasyMock.expect(job.await(EasyMock.anyObject(StageCancellation.class))).andReturn(StageJobOutcome.SUCCEEDED);
+        EasyMock.expect(job.endObserved()).andReturn(true).anyTimes();
         EasyMock.expect(job.output()).andReturn(words().next());
         EasyMock.expect(job.cancel()).andReturn(true);
         EasyMock.replay(job);
@@ -617,6 +657,8 @@ class StageRunnerTest {
         StageJob job = EasyMock.createNiceMock(StageJob.class);
         EasyMock.expect(job.await(EasyMock.anyObject(StageCancellation.class))).andReturn(outcome);
         EasyMock.expect(job.output()).andReturn(output);
+        EasyMock.expect(job.endObserved()).andReturn(true).anyTimes();
+        EasyMock.expect(job.cancel()).andReturn(true).anyTimes();
         EasyMock.replay(job);
         return job;
     }
@@ -626,6 +668,8 @@ class StageRunnerTest {
         EasyMock.expect(job.await(EasyMock.anyObject(StageCancellation.class))).andReturn(outcome);
         EasyMock.expect(job.output()).andReturn(output);
         EasyMock.expect(job.facts()).andReturn(facts).anyTimes();
+        EasyMock.expect(job.endObserved()).andReturn(true).anyTimes();
+        EasyMock.expect(job.cancel()).andReturn(true).anyTimes();
         EasyMock.replay(job);
         return job;
     }

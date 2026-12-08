@@ -379,10 +379,11 @@ public final class StageWorkerJobs implements StageWorkers {
         @Override
         public boolean cancel() {
             // A held-wait SIGTERM the runtime already sent is the cancel: the supervisor refuses a second one as
-            // "already cancelled", and that answer would return before the settle wait this method owes the caller.
-            var cancelled = sigtermSent || jobs.cancel(jobId, JobRunner.CancelCause.ENGINE_CANCEL);
-            if (!cancelled) {
-                return false;
+            // "already cancelled". A cancel refused for a job that has already settled is no end either, so the record
+            // is read after the refusal: the answer then tells a settled job from an unsettled worker, and facts() is
+            // measured for the settled one.
+            if (!sigtermSent) {
+                jobs.cancel(jobId, JobRunner.CancelCause.ENGINE_CANCEL);
             }
             // A cancel is asynchronous: the runner removes the probe workspace after this returns, and the worker's
             // working directory is that workspace, so the end is waited for before the directory can go. A wait that
@@ -390,6 +391,11 @@ public final class StageWorkerJobs implements StageWorkers {
             var entry = jobs.awaitSettled(jobId, CANCEL_SETTLE);
             entry.ifPresent(settled::set);
             return entry.isPresent();
+        }
+
+        @Override
+        public boolean endObserved() {
+            return settled.get() != null;
         }
 
         @Override

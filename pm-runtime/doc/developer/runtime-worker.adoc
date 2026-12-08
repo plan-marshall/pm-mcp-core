@@ -532,7 +532,13 @@ consented start for; a probe is never retried, so a timeout is an observation.
 
 The runner owns the run's `ProbeWorkspace`: it creates it before the first stage, binds every worker task's working
 directory to it, observes it after every job it started and removes it in a `finally` on a clean run, a refused consent,
-a cancel and a failure alike. The production probe adapter `de.planmarshall.runtime.job.SubprocessProbes` digests the
+a cancel and a failure alike. The one exception is a worker the supervisor did not confirm ended: the runner removes
+nothing it may still write, stops the run, records the stage `not_run` with a reason naming the unsettled worker and
+hands the workspace to the caller (`StageRun.retained()`), which owns its removal once the end is observed
+(link:../adr/runtime-worker/035-the-unsettled-worker-keeps-its-probe-workspace.adoc[ADR runtime-worker/035]). A
+`StageJob` answers `endObserved()`, and `cancel()` tells a cancel the supervisor refused because the job had already
+settled (the record is stored, so `facts()` is measured) from an unsettled worker after the bound (no record, workspace
+kept). The production probe adapter `de.planmarshall.runtime.job.SubprocessProbes` digests the
 task's executable, verifies the probe against its candidate record and starts it through `SubprocessJobRunner.startProbe`
 under the fixed budget of its kind (15 s version, 30 s models, 120 s login); an executable that is no regular file
 starts nothing. `HarnessScanner` runs the version, login and model probes through the port with their consents
