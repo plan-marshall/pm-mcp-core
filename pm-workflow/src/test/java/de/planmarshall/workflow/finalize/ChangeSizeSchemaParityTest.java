@@ -11,6 +11,7 @@ package de.planmarshall.workflow.finalize;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -107,15 +108,25 @@ class ChangeSizeSchemaParityTest {
     @Test
     @DisplayName("an unmeasured state writes null to every size member")
     void anUnmeasuredStateCarriesNoSize() {
+        var states = unmeasuredStates();
         var carrying = new ArrayList<String>();
-        for (var state : unmeasuredStates()) {
-            var updated = ChangeSize.unmeasured().applyTo(capturedState(state));
+        var missing = new ArrayList<String>();
+        for (var state : states) {
+            var capture = capturedState(state);
+            ChangeSize.SIZE_MEMBERS.forEach(capture::remove);
+            var updated = ChangeSize.unmeasured().applyTo(capture);
             if (ChangeSize.SIZE_MEMBERS.stream().anyMatch(member -> updated.get(member) != null)) {
                 carrying.add(state);
             }
+            if (!updated.keySet().containsAll(ChangeSize.SIZE_MEMBERS)) {
+                missing.add(state);
+            }
         }
 
-        assertEquals(List.of(), carrying, "no unmeasured state carries a size");
+        assertAll(
+                () -> assertFalse(states.isEmpty(), "the schema names an unmeasured state"),
+                () -> assertEquals(List.of(), carrying, "no unmeasured state carries a size"),
+                () -> assertEquals(List.of(), missing, "every unmeasured state writes the members"));
     }
 
     @Test
