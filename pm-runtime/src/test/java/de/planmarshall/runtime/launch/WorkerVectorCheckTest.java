@@ -22,7 +22,9 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
@@ -200,6 +202,68 @@ class WorkerVectorCheckTest {
 
             assertRefused(input, 'c', 4);
         }
+
+        @Test
+        @DisplayName("a known model followed by a literal in a two-slot element is matched at the cursor")
+        void knownModelInATwoSlotElement() {
+            var twoSlots = writerTemplateOf(LaunchFixtures.documentWithKnownSlotBeforeLiteralInATwoSlotElement());
+            var input = input(twoSlots, withElement(4, MODEL + LaunchFixtures.SLOT_SEPARATOR + "high"), MODEL,
+                    Set.of());
+
+            assertTrue(WorkerVectorCheck.check(input).isEmpty(), "the known value is matched at the cursor");
+        }
+    }
+
+    @Nested
+    @DisplayName("two slots that touch in one element")
+    class AdjacentSlots {
+
+        @Test
+        @DisplayName("the check refuses a touching pair itself, without the profile validation")
+        void touchingSlotsAreRefused() {
+            var template = writerTemplateOf(LaunchFixtures.documentWithAdjacentSlotsInArgv());
+            var input = input(template, withElement(4, MODEL + "high"), MODEL, Set.of());
+
+            assertRefused(input, 'b', 4);
+        }
+    }
+
+    @Nested
+    @DisplayName("the presence rule of the composer and the check")
+    class PresenceBinding {
+
+        // The presence shapes are the contract: the absent slot first, in the middle, last, after a flag, after an
+        // element with its own value, and a rendered value that looks like a flag.
+        static Stream<Arguments> presenceTemplates() {
+            return Stream.of(
+                    Arguments.of("absent first", List.of("{{result_schema}}", "-p", "--model", "{{model}}"), MODEL),
+                    Arguments.of("absent in the middle", List.of("-p", "{{result_schema}}", "--model", "{{model}}"),
+                            MODEL),
+                    Arguments.of("absent last", List.of("-p", "--model", "{{model}}", "{{result_schema}}"), MODEL),
+                    Arguments.of("absent after a flag", FLAGGED_SLOT_TEMPLATE, MODEL),
+                    Arguments.of("absent after an element with its own value", List.of("-p", "--mode=strict",
+                            "{{result_schema}}"), MODEL),
+                    Arguments.of("a rendered value that looks like a flag", List.of("--model", "{{model}}",
+                            "{{result_schema}}"), "--x"));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("presenceTemplates")
+        @DisplayName("the composer's fill and the check's kept indices select the same template elements")
+        void fillAndKeptIndicesAgree(String name, List<String> template, String model) {
+            var slots = new LinkedHashMap<String, String>();
+            slots.put("model", model);
+            slots.put("result_schema", null);
+
+            var filled = LaunchComposer.fill(template, slots);
+            var kept = WorkerVectorCheck.keptIndices(template, Set.of(SLOT_RESULT_SCHEMA));
+
+            assertEquals(kept.size(), filled.size(), "both select the same number of elements");
+            for (var index = 0; index < kept.size(); index++) {
+                assertEquals(List.of(filled.get(index)), LaunchComposer.fill(List.of(template.get(kept.get(index))),
+                        slots), "both select the same template element");
+            }
+        }
     }
 
     @Nested
@@ -358,6 +422,27 @@ class WorkerVectorCheckTest {
             var input = input(template, residualVector(letters()), MODEL, Set.of());
 
             assertTrue(WorkerVectorCheck.check(input).isEmpty(), "the earliest literal bounds the session");
+        }
+
+        @Test
+        @DisplayName("the documented limit: two unknown path slots accept a wrong split of their values")
+        void twoUnknownPathSlotsAcceptAWrongSplit() {
+            var jobPrivate = Path.of("/tmp/job");
+            var rendered = jobPrivate.resolve("prompt") + LaunchFixtures.SLOT_SEPARATOR
+                    + jobPrivate.resolve("schema") + LaunchFixtures.SLOT_SEPARATOR + jobPrivate.resolve("result");
+            var input = WorkerVectorCheck.Input.builder()
+                    .template(List.of("-p", "--prompt-file", "{{prompt_file}}-{{result_schema}}"))
+                    .vector(List.of(EXECUTABLE.toString(), "-p", "--prompt-file", rendered))
+                    .executablePath(EXECUTABLE)
+                    .model(MODEL)
+                    .acceptedEfforts(EFFORTS)
+                    .jobPrivateDirectory(jobPrivate)
+                    .workingDirectory(jobPrivate.resolve("cwd"))
+                    .tools(TOOLS)
+                    .absentSlots(Set.of())
+                    .build();
+
+            assertTrue(WorkerVectorCheck.check(input).isEmpty(), "the documented limit accepts the wrong split");
         }
     }
 

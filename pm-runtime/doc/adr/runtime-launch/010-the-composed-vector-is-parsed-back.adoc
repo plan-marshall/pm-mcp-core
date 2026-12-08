@@ -131,7 +131,9 @@ The check is independent of the composer for the values, not for presence. Which
 carry — an element that names a slot with no value is skipped with the flag element before it — is decided by
 `WorkerVectorCheck.keptIndices`, a copy of the presence rule of `LaunchComposer.fill`, from the absent slots the
 composition reports. The tests that place an absent slot first, in the middle, last, after a flag and after an element
-with its own value bind the two; a change of one that the other does not follow refuses every launch of that shape.
+with its own value bind the two, and one test compares `fill`'s selection with `keptIndices` element by element, a
+rendered value that looks like a flag included; a change of one that the other does not follow refuses every launch of
+that shape.
 
 The parse back has a named residual (ADR link:014-the-vector-check-bounds-a-slot-by-known-values-and-both-ends.adoc[014]):
 in an element of two or more slots, a slot whose value the check does not hold and that a literal follows is bounded by

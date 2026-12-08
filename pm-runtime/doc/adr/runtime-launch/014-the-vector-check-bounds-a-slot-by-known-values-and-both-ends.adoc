@@ -49,7 +49,8 @@ still refuses such an element itself, so a template that reaches it unvalidated 
 vector must carry — an element that names a slot with no value is skipped together with the flag element before it.
 It is a copy of the presence rule of `LaunchComposer.fill`, kept beside the parse it serves rather than shared with the
 code it checks; the tests that place an absent slot first, in the middle, last, after a flag and after an element with
-its own value bind the two.
+its own value, and the one test that compares `fill`'s selection with `keptIndices` element by element (a rendered value
+that looks like a flag included), bind the two.
 
 **Rule (d) exempts the value of a JSON slot, not its element.** The span `{{mcp_config}}` or `{{agent}}` occupies is
 exempt and checked as JSON by rule (c); every literal of the same element is checked for a shell metacharacter like

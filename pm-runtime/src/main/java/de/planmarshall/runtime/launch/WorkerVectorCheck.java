@@ -215,10 +215,12 @@ class WorkerVectorCheck {
      * the vector, never rendered.
      * <p>
      * This is a copy of the presence rule of {@code LaunchComposer.fill}, kept beside the parse it serves rather than
-     * shared with the code it checks: the tests that place an absent slot first, in the middle, last and after a flag
-     * bind the two, so a change of one that the other does not follow refuses every launch of that shape.
+     * shared with the code it checks: the tests that place an absent slot first, in the middle, last, after a flag and
+     * after an element with its own value, and the one test that compares {@code fill}'s selection with this rule
+     * element by element (a rendered value that looks like a flag included), bind the two, so a change of one that the
+     * other does not follow refuses every launch of that shape.
      */
-    private static List<Integer> keptIndices(List<String> template, Set<String> absentSlots) {
+    static List<Integer> keptIndices(List<String> template, Set<String> absentSlots) {
         var kept = new ArrayList<Integer>();
         for (var index = 0; index < template.size(); index++) {
             var element = template.get(index);

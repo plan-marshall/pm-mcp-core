@@ -188,8 +188,9 @@ The check is independent of the composer for the values, not for **presence**. W
 carry is decided by `WorkerVectorCheck.keptIndices` from the absent slots the composition reports, and `keptIndices` is
 a copy of the presence rule of `LaunchComposer.fill`: an element that names a slot with no value is skipped, and the
 flag element before it with it. The presence tests (an absent slot first, in the middle, last, after a flag and after an
-element with its own value) bind the two, so a change of one that the other does not follow refuses every launch of
-that shape.
+element with its own value) bind the two, and one test compares `fill`'s selection with `keptIndices` element by element,
+a rendered value that looks like a flag included, so a change of one that the other does not follow refuses every launch
+of that shape.
 
 Tested by `WorkerVectorCheckTest` (the four template shapes of the fixture profile, one refusing vector per rule, a slot
 grammar per slot, a metacharacter per character, the path through a real `LaunchComposer` and a recording starter, and

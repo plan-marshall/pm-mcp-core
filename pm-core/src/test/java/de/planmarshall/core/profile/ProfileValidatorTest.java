@@ -705,7 +705,10 @@ class ProfileValidatorTest {
             return Stream.of(
                     Arguments.of("/headless/argv/1", "{{prompt_file}}{{model}}"),
                     Arguments.of("/headless/argv/1", "--task={{prompt_file}}{{effort}}.md"),
-                    Arguments.of("/headless/classes/writer/args/1", "{{tools}}{{tools}}"));
+                    Arguments.of("/headless/classes/writer/args/1", "{{tools}}{{tools}}"),
+                    Arguments.of("/headless/classes/zero_tool/args/1", "--zero={{tools}}{{tools}}"),
+                    Arguments.of("/identity/version_probe/0", "{{model}}{{effort}}"),
+                    Arguments.of("/headless/auth_probe/argv/2", "--status={{tools}}{{tools}}"));
         }
 
         static Stream<Arguments> separatedArguments() {
@@ -750,6 +753,25 @@ class ProfileValidatorTest {
 
             assertDoesNotThrow(() -> ProfileValidator.validate(bytes, DOCUMENT, ProfileRules.none()),
                     "an env value with adjacent slots loads");
+        }
+
+        // The resume argv is a launch argument list that never enters the composed vector, and is checked like one.
+        @Test
+        @DisplayName("the resume argv with two adjacent slots is refused at its pointer")
+        void adjacentSlotsInResumeArgvAreRefused() {
+            var resume = new LinkedHashMap<String, Object>();
+            resume.put("argv", List.of("--resume", "{{session_id}}{{model}}"));
+            resume.put("session_id", "/session");
+            resume.put("max_age_seconds", 600);
+            var bytes = ProfileFixtures.valid().set("/headless/resumability/resume", resume).bytes();
+
+            var refusal = assertThrows(ProfileRefusal.class, () -> ProfileValidator.validate(bytes, DOCUMENT,
+                    ProfileRules.none()), "the resume argv with adjacent slots is refused");
+
+            assertAll("the resume-argv adjacency",
+                    () -> assertEquals("/headless/resumability/resume/argv/1", refusal.pointer(),
+                            "the refusal points at the resume argument"),
+                    () -> assertTrue(refusal.detail().contains("adjacent"), "the reason names the adjacency"));
         }
     }
 
