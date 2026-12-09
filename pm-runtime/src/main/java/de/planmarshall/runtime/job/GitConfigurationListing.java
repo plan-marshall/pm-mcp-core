@@ -11,6 +11,7 @@ package de.planmarshall.runtime.job;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
@@ -101,7 +102,7 @@ final class GitConfigurationListing {
      *         without them refuses the listing (the exception reaches {@link #of} as an empty answer), so no advance is
      *         decided on a text whose private copy could not be owner-only
      */
-    private static Path copy(byte[] text) throws IOException {
+    static Path copy(byte[] text) throws IOException {
         var copy = Files.createTempFile(TEMPORARY_PREFIX, TEMPORARY_SUFFIX, OWNER_ONLY_FILE);
         var written = false;
         try {
@@ -119,16 +120,32 @@ final class GitConfigurationListing {
 
     /** @return the rows git lists for the copy, or empty when it cannot answer inside the bound */
     private static Optional<List<Row>> list(Path copy) throws IOException {
-        var program = resolveProgram();
+        return list(copy, System.getenv());
+    }
+
+    /**
+     * @param copy        the private copy of the text
+     * @param environment the environment the child's own is built from
+     * @return the rows git lists for the copy, or empty when no git resolves or it cannot answer inside the bound
+     */
+    static Optional<List<Row>> list(Path copy, Map<String, String> environment) throws IOException {
+        var program = resolveProgram(environment);
         if (program.isEmpty()) {
             return Optional.empty();
         }
         var builder = new ProcessBuilder(program.get(), "config", "--file", copy.toString(), "--list", "--null",
                 "--no-includes")
                 .redirectError(ProcessBuilder.Redirect.DISCARD);
-        sanitisedEnvironment(builder);
-        var process = builder.start();
-        var output = readBounded(process);
+        sanitisedEnvironment(builder, environment);
+        return conclude(builder.start());
+    }
+
+    /**
+     * @return the rows the process wrote; empty when it wrote nothing inside the bound, did not end inside the timeout
+     *         or failed, and a process that did not answer inside the timeout is killed, never left running
+     */
+    static Optional<List<Row>> conclude(Process process) throws IOException {
+        var output = readBounded(process.getInputStream());
         if (output.isEmpty()) {
             process.destroyForcibly();
             return Optional.empty();
@@ -152,14 +169,31 @@ final class GitConfigurationListing {
     }
 
     /**
-     * @return the bytes git wrote, at most {@code MAX_LISTING_BYTES + 1}; empty when it did not answer inside the bound
+     * @param input the stream git writes its listing to
+     * @return at most {@code MAX_LISTING_BYTES + 1} bytes, so a reader never grows with an unbounded stream
+     * @throws IOException when the stream cannot be read
      */
-    private static Optional<byte[]> readBounded(Process process) {
-        var reader = new FutureTask<byte[]>(() -> process.getInputStream().readNBytes(MAX_LISTING_BYTES + 1));
+    static byte[] readAtMost(InputStream input) throws IOException {
+        return input.readNBytes(MAX_LISTING_BYTES + 1);
+    }
+
+    /**
+     * @param bytes the bytes a bounded read produced
+     * @return the bytes while they are inside the bound; empty when the stream wrote more than the bound admits
+     */
+    static Optional<byte[]> withinBound(byte[] bytes) {
+        return bytes.length > MAX_LISTING_BYTES ? Optional.empty() : Optional.of(bytes);
+    }
+
+    /**
+     * @param input the stream git writes its listing to
+     * @return the bytes, at most {@code MAX_LISTING_BYTES + 1}; empty when it did not answer inside the bound
+     */
+    static Optional<byte[]> readBounded(InputStream input) {
+        var reader = new FutureTask<byte[]>(() -> readAtMost(input));
         Thread.ofVirtual().start(reader);
         try {
-            var bytes = reader.get(LISTING_TIMEOUT_SECONDS, TimeUnit.SECONDS);
-            return bytes.length > MAX_LISTING_BYTES ? Optional.empty() : Optional.of(bytes);
+            return withinBound(reader.get(LISTING_TIMEOUT_SECONDS, TimeUnit.SECONDS));
         } catch (TimeoutException | ExecutionException _) {
             return Optional.empty();
         } catch (InterruptedException _) {
@@ -214,12 +248,13 @@ final class GitConfigurationListing {
      * the enrolment's absolute path and digest; this listing has no enrolment at the guard's seam, so it takes the
      * absolute path and runs git read-only (ADR {@code runtime-job/027} records the exception).
      *
+     * @param environment the environment whose {@code PATH} is scanned
      * @return the absolute program path, or empty when no absolute entry holds an executable git
      */
     // java:S135 does not apply: one flat scan of the search path, a rejected entry skipping it
     @SuppressWarnings("java:S135")
-    private static Optional<String> resolveProgram() {
-        var path = System.getenv("PATH");
+    static Optional<String> resolveProgram(Map<String, String> environment) {
+        var path = environment.get("PATH");
         if (path == null) {
             return Optional.empty();
         }
@@ -251,10 +286,10 @@ final class GitConfigurationListing {
      * or another {@code GIT_*} variable cannot redirect or reconfigure the listing. A global and a system configuration
      * are switched off and a pager is disabled.
      *
-     * @param builder the process builder whose environment is replaced
+     * @param builder     the process builder whose environment is replaced
+     * @param parent      the environment the child's own is built from
      */
-    private static void sanitisedEnvironment(ProcessBuilder builder) {
-        var parent = System.getenv();
+    static void sanitisedEnvironment(ProcessBuilder builder, Map<String, String> parent) {
         var environment = builder.environment();
         environment.clear();
         copyIfPresent(parent, environment, "PATH");
@@ -276,7 +311,8 @@ final class GitConfigurationListing {
         }
     }
 
-    private static void delete(Path copy) {
+    /** Removes the private copy of a listing; a leftover is removed by the operating system's temporary directory. */
+    static void delete(Path copy) {
         try {
             Files.deleteIfExists(copy);
         } catch (IOException _) {

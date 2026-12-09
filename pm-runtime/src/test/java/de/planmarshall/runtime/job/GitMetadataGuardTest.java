@@ -482,12 +482,11 @@ class GitMetadataGuardTest {
     }
 
     @Test
-    @DisplayName("Should log a storage fault by its record when the store cannot be written")
+    @DisplayName("Should log a storage fault by its record when the store cannot be locked")
     void shouldLogAStorageFault() throws Exception {
         var root = repository();
         var store = store();
         Files.createDirectories(store.file().getParent());
-        Files.writeString(store.lockFile(), "");
         var directory = store.file().getParent();
         Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("r-x------"));
         try {
@@ -496,8 +495,11 @@ class GitMetadataGuardTest {
             Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("rwx------"));
         }
 
-        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
-                WARN.GIT_METADATA_STORAGE_FAULT.resolveIdentifierString());
+        assertAll("The locked site is named by the record's argument",
+                () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                        WARN.GIT_METADATA_STORAGE_FAULT.resolveIdentifierString()),
+                () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                        "could not be locked"));
     }
 
     @Test
@@ -510,8 +512,11 @@ class GitMetadataGuardTest {
 
         new GitMetadataGuard().verify(root, store);
 
-        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
-                WARN.GIT_METADATA_STORAGE_FAULT.resolveIdentifierString());
+        assertAll("The read site is named by the record's argument",
+                () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                        WARN.GIT_METADATA_STORAGE_FAULT.resolveIdentifierString()),
+                () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                        "could not be read"));
     }
 
     @Test
@@ -529,8 +534,11 @@ class GitMetadataGuardTest {
             Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("rwx------"));
         }
 
-        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
-                WARN.GIT_METADATA_STORAGE_FAULT.resolveIdentifierString());
+        assertAll("The written site is named by the record's argument",
+                () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                        WARN.GIT_METADATA_STORAGE_FAULT.resolveIdentifierString()),
+                () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                        "could not be written"));
     }
 
     /** @return the part names of a worktree: its link file and its administration files, as the digest names them */
