@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -261,14 +262,7 @@ class GitConfigurationListingTest {
     void shouldKillAProcessWhenTheWaitIsInterrupted() throws Exception {
         var process = new ProcessBuilder("sh", "-c", "exec 1>&-; sleep 60").start();
         var waiting = Thread.currentThread();
-        var interrupter = Thread.ofPlatform().start(() -> {
-            try {
-                Thread.sleep(100);
-            } catch (InterruptedException _) {
-                return;
-            }
-            waiting.interrupt();
-        });
+        CompletableFuture.delayedExecutor(100, TimeUnit.MILLISECONDS).execute(waiting::interrupt);
         try {
             var rows = GitConfigurationListing.conclude(process);
 
@@ -278,7 +272,6 @@ class GitConfigurationListingTest {
                     () -> assertTrue(process.waitFor(5, TimeUnit.SECONDS), "the process is killed"));
         } finally {
             process.destroyForcibly();
-            interrupter.join();
         }
     }
 
@@ -298,11 +291,6 @@ class GitConfigurationListingTest {
                 () -> assertTrue(refused.isEmpty(), "the caller refuses the over-bound read"),
                 () -> assertEquals(GitConfigurationListing.MAX_LISTING_BYTES, kept.orElseThrow().length,
                         "a stream at the bound is read whole"));
-    }
-
-    /** @return one {@code --list --null} row: the key, a newline, the value and the record's NUL */
-    private static byte[] row(String key, String value) {
-        return (key + "\n" + value + "\0").getBytes(StandardCharsets.UTF_8);
     }
 
     /** @return a configuration text with the given number of key lines, in one section; the bound is the contract */

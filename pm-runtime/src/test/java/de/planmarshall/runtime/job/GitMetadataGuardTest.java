@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -560,6 +561,7 @@ class GitMetadataGuardTest {
 
         try (var channel = FileChannel.open(store.lockFile(), StandardOpenOption.CREATE,
                      StandardOpenOption.WRITE); var held = channel.tryLock()) {
+            assertNotNull(held, "the fixture holds the store's lock");
             guard.advance(root, store, GitMetadataGuard.Advance.BRANCH_CONFIG, new TreeSet<>(), snapshot);
             var waiting = guard.verify(root, store);
             assertInstanceOf(GitMetadataGuard.Changed.class, waiting, "the advance that saw the lock taken is held");
@@ -580,6 +582,7 @@ class GitMetadataGuardTest {
 
         try (var channel = FileChannel.open(store.lockFile(), StandardOpenOption.CREATE,
                      StandardOpenOption.WRITE); var held = channel.tryLock()) {
+            assertNotNull(held, "the fixture holds the store's lock");
             guard.record(root, store);
         }
         guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE, new TreeSet<>(),
@@ -603,6 +606,7 @@ class GitMetadataGuardTest {
 
         try (var channel = FileChannel.open(store.lockFile(), StandardOpenOption.CREATE,
                      StandardOpenOption.WRITE); var held = channel.tryLock()) {
+            assertNotNull(held, "the fixture holds the store's lock");
             guard.advance(root, store, GitMetadataGuard.Advance.BRANCH_CONFIG, new TreeSet<>(),
                     GitMetadataDigest.configuration(root));
         }
@@ -623,6 +627,7 @@ class GitMetadataGuardTest {
 
         try (var channel = FileChannel.open(store.lockFile(), StandardOpenOption.CREATE,
                      StandardOpenOption.WRITE); var held = channel.tryLock()) {
+            assertNotNull(held, "the fixture holds the store's lock");
             guard.advance(root, store, GitMetadataGuard.Advance.BRANCH_CONFIG, new TreeSet<>(),
                     GitMetadataDigest.configuration(root));
         }
