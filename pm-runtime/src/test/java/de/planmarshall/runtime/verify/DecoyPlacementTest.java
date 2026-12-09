@@ -260,10 +260,10 @@ class DecoyPlacementTest {
                 manifest);
         var decoy = placement.files().getFirst();
         var nextCanary = canaries().next();
+        var secondLayout = List.of(DecoyPlacement.Layouts.claudeSkill(nextCanary));
         try {
             var refusal = assertThrows(IllegalStateException.class,
-                    () -> DecoyPlacement.place(home, List.of(DecoyPlacement.Layouts.claudeSkill(nextCanary)),
-                            nextCanary, manifest),
+                    () -> DecoyPlacement.place(home, secondLayout, nextCanary, manifest),
                     "A live manifest refuses a second placement");
 
             assertAll(
@@ -471,15 +471,14 @@ class DecoyPlacementTest {
 
     @Test
     @DisplayName("a foreign directory created after the preflight wins the race and is left in place")
-    void aForeignDirectoryCreatedAfterThePreflightWinsTheRace(@TempDir Path home) throws Exception {
+    void aForeignDirectoryCreatedAfterThePreflightWinsTheRace(@TempDir Path home) {
         var canary = canaries().next();
         var foreignDirectory = Path.of("pkg");
         var relative = foreignDirectory.resolve(DecoyPlacement.CANARY_PREFIX + canary).resolve("SKILL.md");
         var manifest = manifest(home);
 
         assertThrows(IOException.class,
-                () -> DecoyPlacement.place(home, List.of(relative), canary, manifest,
-                        path -> Files.createDirectory(path)),
+                () -> DecoyPlacement.place(home, List.of(relative), canary, manifest, Files::createDirectory),
                 "The placement loses the directory race");
 
         assertAll(
