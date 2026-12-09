@@ -20,10 +20,12 @@ import com.networknt.schema.Schema;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.SchemaResource;
@@ -31,13 +33,16 @@ import de.planmarshall.core.SchemaValidation;
 
 /**
  * {@link DomainDescriptorValidator} keeps parity with the descriptor schema (Domain Extensions § Declarative Domain
- * Descriptor Schema): the member set, the required members, the profile keys, the closed enumerations and the string
- * grammars are the schema file's, and a document the schema accepts is a document the validator accepts, while a
- * document that breaks the schema's shape is refused by both.
+ * Descriptor Schema): the member set, the required members, the profile keys, the closed enumerations, the string
+ * grammars, the non-empty values and the bounded lengths are the schema file's; every fixture descriptor validates
+ * against the schema; and a document that breaks the schema's shape is refused by both. Where the validator is
+ * deliberately stricter than the file — a duplicate in a closed array, a bounded array length — the stricter rule is
+ * the fail-closed loading's, recorded in ADR core-domain/002.
  * <p>
- * The schema is the file {@code de/planmarshall/core/domain/domain-descriptor-v1.schema.json} beside the code, the
- * block the specification includes. The fixture documents are the golden files of this package's tests; the member
- * names, the enumeration values and the URI grammars are the wire format.
+ * The schema is the file {@code de/planmarshall/core/domain/domain-descriptor-v1.schema.json} beside the code; it was
+ * the block the specification included before this change, and the file stays the one normative statement of the shape.
+ * The fixture documents are the golden files of this package's tests; the member names, the enumeration values and the
+ * URI grammars are the wire format.
  */
 @DisplayName("Domain descriptor schema parity")
 class DomainDescriptorSchemaParityTest {
@@ -181,6 +186,9 @@ class DomainDescriptorSchemaParityTest {
         assertAll(
                 () -> assertEquals(DomainDescriptorValidator.DOMAIN_ID_PATTERN,
                         member(member(properties(), "domain_id"), "pattern"), "The domain-id grammar is the schema's"),
+                () -> assertEquals(DomainDescriptorValidator.DOMAIN_ID_PATTERN,
+                        member(member(properties(), "additive_to"), "pattern"),
+                        "The parent-id grammar is the domain's"),
                 () -> assertEquals(DomainDescriptorValidator.SKILL_REF_PATTERN,
                         member(definition("skillRef"), "pattern"), "The skill grammar is the schema's"),
                 () -> assertEquals(DomainDescriptorValidator.TRIAGE_SKILL_PATTERN,
@@ -189,6 +197,32 @@ class DomainDescriptorSchemaParityTest {
                         "The rule-id grammar is the schema's"),
                 () -> assertEquals(DomainDescriptorValidator.TECHNIQUE_PATTERN, member(technique, "pattern"),
                         "The technique grammar is the schema's"));
+    }
+
+    @Test
+    @DisplayName("the non-empty values are the schema's minimum lengths")
+    void minimumLengthsAreTheSchemaValues() {
+        var when = member(definition("when"), "properties");
+        var claim = member(member(member(properties(), "claim_paths"), "items"), "properties");
+
+        assertAll(
+                () -> assertEquals(1, member(member(when, "packaging_equals"), "minLength"),
+                        "packaging_equals is not empty in the schema"),
+                () -> assertEquals(1, member(member(when, "packaging_not_equals"), "minLength"),
+                        "packaging_not_equals is not empty in the schema"),
+                () -> assertEquals(1, member(member(when, "dependency_contains"), "minLength"),
+                        "dependency_contains is not empty in the schema"),
+                () -> assertEquals(1, member(member(when, "path_matches"), "minLength"),
+                        "path_matches is not empty in the schema"),
+                () -> assertEquals(1, member(member(when, "file_exists"), "minLength"),
+                        "file_exists is not empty in the schema"),
+                () -> assertEquals(1, member(member(claim, "path_prefix"), "minLength"),
+                        "A claim prefix is not empty in the schema"),
+                () -> assertEquals(1, member(member(claim, "target_module"), "minLength"),
+                        "A claim target is not empty in the schema"),
+                () -> assertEquals(DomainDescriptorValidator.DISPLAY_NAME_MAX_LENGTH,
+                        member(member(properties(), "display_name"), "maxLength"),
+                        "The display-name bound is the schema's"));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -200,25 +234,27 @@ class DomainDescriptorSchemaParityTest {
                 "The fixture descriptor validates against the schema");
     }
 
-    @Test
+    @ParameterizedTest(name = "violation {index}")
+    @MethodSource("shapeViolations")
     @DisplayName("a document that breaks the schema's shape is refused by both")
-    void shapeViolationsAreRefusedByBoth() {
+    void shapeViolationsAreRefusedByBoth(String document) {
+        assertAll(
+                () -> assertFalse(SchemaValidation.validate(compiled, document).isEmpty(),
+                        "The schema refuses the broken document"),
+                () -> assertThrows(DomainDescriptorRefusal.class,
+                        () -> DomainDescriptorValidator.validate(document.getBytes(UTF_8), "java.json"),
+                        "The validator refuses the broken document"));
+    }
+
+    static Stream<String> shapeViolations() {
         var fixture = SchemaResource.text("domains/java.json");
-        var violations = List.of(
+        return Stream.of(
                 fixture.replace("\"format_version\": 1", "\"format_version\": 2"),
                 fixture.replace("\"build_system\": \"maven\"", "\"build_system\": \"python\""),
                 fixture.replace("skill://pm/domain/java/java-core", "skill://pm/core/java-core"),
                 fixture.replace("\"applicability_rules\": [", "\"rules_absent\": ["),
-                fixture.replace("\"format_version\": 1,", "\"config_defaults\": {},"));
-
-        for (var document : violations) {
-            assertAll(
-                    () -> assertFalse(SchemaValidation.validate(compiled, document).isEmpty(),
-                            "The schema refuses the broken document"),
-                    () -> assertThrows(DomainDescriptorRefusal.class,
-                            () -> DomainDescriptorValidator.validate(document.getBytes(UTF_8), "java.json"),
-                            "The validator refuses the broken document"));
-        }
+                fixture.replace("\"format_version\": 1,", "\"config_defaults\": {},"),
+                fixture.replace("\"build_system\": \"maven\"", "\"dependency_contains\": \"\""));
     }
 
     @Test

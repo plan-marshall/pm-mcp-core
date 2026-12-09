@@ -25,15 +25,16 @@ import de.planmarshall.core.profile.JsonNode;
 
 /**
  * Validates one domain descriptor against its closed schema (Domain Extensions § Declarative Domain Descriptor Schema;
- * Core Architectural Invariants, Fail-Closed Descriptor Loading).
+ * Core Architectural Invariants; Core Domain Developer Guide, The Descriptor and Its Validation).
  * <p>
  * The validator is hand-written over the streaming reader {@link DescriptorReader}, like {@code ProfileValidator}: every
  * object is closed, every enumeration is closed, every array is bounded and carries its declared uniqueness, every
- * string is bounded, and the cross-member rules the schema states in prose — a listed profile names at least one skill,
- * a profile is never both listed and minimal, {@code implementation} and {@code module_testing} are each listed or
- * minimal, a technique never carries diverging preconditions — are checked before any value of the descriptor is used.
- * A value that breaks a rule refuses the descriptor as a whole with a {@link DomainDescriptorRefusal} naming the file
- * and the JSON Pointer of the failing member; nothing is applied partially.
+ * string is bounded and non-empty where the schema asks, and the cross-member rules the schema states in prose — a
+ * listed profile names at least one skill, a profile is never both listed and minimal, {@code implementation} and
+ * {@code module_testing} are each listed or minimal, one technique never carries diverging preconditions, and a rule id
+ * occurs once — are checked before any value of the descriptor is used. A value that breaks a rule refuses the
+ * descriptor as a whole with a {@link DomainDescriptorRefusal} naming the file and the JSON Pointer of the failing
+ * member; nothing is applied partially.
  * <p>
  * The document's {@code domain_id} must be its file's name without the {@code .json} suffix. An {@code additive_to}
  * that names no held descriptor or forms a cycle is refused by {@link DomainDescriptors#validateAll(Map)}, which holds
@@ -109,6 +110,9 @@ public class DomainDescriptorValidator {
     private static final String FILE_SUFFIX = ".json";
 
     private static final String CORE = DomainDescriptor.CORE_PROFILE;
+
+    /** The longest display name, the schema's {@code display_name.maxLength}. */
+    static final int DISPLAY_NAME_MAX_LENGTH = 80;
 
     /** The two-to-32 name grammar of the module, the one definition of {@code core.id}. */
     private static final String NAME_GRAMMAR = RoleName.PATTERN.pattern();
@@ -242,7 +246,8 @@ public class DomainDescriptorValidator {
 
         private String displayName(JsonNode root) {
             var pointer = pointer("", NAME_DISPLAY_NAME);
-            var value = text(required(root, "", NAME_DISPLAY_NAME), pointer, NAME_DISPLAY_NAME, 80);
+            var value = text(required(root, "", NAME_DISPLAY_NAME), pointer, NAME_DISPLAY_NAME,
+                    DISPLAY_NAME_MAX_LENGTH);
             if (value.isEmpty()) {
                 throw DomainDescriptorRefusal.invalid(document, pointer, "a display name is not empty");
             }
@@ -373,8 +378,14 @@ public class DomainDescriptorValidator {
             var pointer = pointer("", NAME_APPLICABILITY_RULES);
             var elements = array(node, pointer, NAME_APPLICABILITY_RULES, 0, 1024);
             var rules = new ArrayList<ApplicabilityRule>();
+            var ids = new LinkedHashSet<String>();
             for (var index = 0; index < elements.size(); index++) {
-                rules.add(applicabilityRule(elements.get(index), pointer + "/" + index));
+                var rule = applicabilityRule(elements.get(index), pointer + "/" + index);
+                if (!ids.add(rule.ruleId())) {
+                    throw DomainDescriptorRefusal.invalid(document, pointer + "/" + index + "/rule_id",
+                            "the rule id '%s' occurs twice".formatted(rule.ruleId()));
+                }
+                rules.add(rule);
             }
             return rules;
         }
@@ -436,6 +447,9 @@ public class DomainDescriptorValidator {
             }
             var predicatePointer = pointer + "/" + name;
             var text = text(value, predicatePointer, name, DescriptorReader.MAX_STRING);
+            if (text.isEmpty()) {
+                throw DomainDescriptorRefusal.invalid(document, predicatePointer, "'%s' is not empty".formatted(name));
+            }
             if (allowed != null && !allowed.contains(text)) {
                 throw DomainDescriptorRefusal.invalid(document, predicatePointer, "'%s' has the undeclared value '%s'"
                         .formatted(name, text));
@@ -494,11 +508,15 @@ public class DomainDescriptorValidator {
                 var element = elements.get(index);
                 var elementPointer = pointer + "/" + index;
                 object(element, elementPointer, "pathClaim", CLAIM_MEMBERS, CLAIM_MEMBERS);
-                claims.add(new PathClaim(
-                        text(required(element, elementPointer, "path_prefix"), elementPointer + "/path_prefix",
-                                "path_prefix", DescriptorReader.MAX_STRING),
-                        text(required(element, elementPointer, "target_module"), elementPointer + "/target_module",
-                                "target_module", 64)));
+                var pathPrefix = text(required(element, elementPointer, "path_prefix"), elementPointer + "/path_prefix",
+                        "path_prefix", DescriptorReader.MAX_STRING);
+                var targetModule = text(required(element, elementPointer, "target_module"),
+                        elementPointer + "/target_module", "target_module", 64);
+                try {
+                    claims.add(new PathClaim(pathPrefix, targetModule));
+                } catch (IllegalArgumentException e) {
+                    throw DomainDescriptorRefusal.invalid(document, elementPointer, e.getMessage());
+                }
             }
             return claims;
         }

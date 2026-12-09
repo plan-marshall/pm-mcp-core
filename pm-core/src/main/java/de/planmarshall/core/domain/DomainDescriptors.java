@@ -19,7 +19,7 @@ import lombok.experimental.UtilityClass;
 
 /**
  * Validates a whole set of domain descriptors, including the rules that span documents (Domain Extensions § Declarative
- * Domain Descriptor Schema, {@code additive_to}; Core Architectural Invariants, Fail-Closed Descriptor Loading).
+ * Domain Descriptor Schema, {@code additive_to}; Core Architectural Invariants).
  * <p>
  * Each document is validated on its own by {@link DomainDescriptorValidator}; then the {@code additive_to} links are
  * resolved over the set. A parent that no held descriptor names and an {@code additive_to} cycle each refuse the

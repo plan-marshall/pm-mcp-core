@@ -81,11 +81,11 @@ public sealed interface SkillLoadingAxis permits DeclarativeDomainAxisA {
     /**
      * Resolves the skills of one profile for a module: the {@code core} lists prepended (duplicates removed, first kept),
      * then the promotions of the module's match applied. A profile the descriptor neither lists nor declares minimal
-     * still receives {@code core}.
+     * still receives {@code core}; a module the domain does not apply to resolves no skill at all.
      *
      * @param profile the activatable profile
      * @param match   the applicability match of the module
-     * @return the resolved skill lists
+     * @return the resolved skill lists; empty where the match is not applicable
      */
     ProfileSkills resolveProfile(ActivatableProfile profile, ApplicabilityMatch match);
 

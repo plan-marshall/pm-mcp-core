@@ -135,7 +135,7 @@ while the detection dialect reads `**` as the two single stars it is.
 * link:../../../doc/specification/domain-extensions/01-four-axis-architecture.adoc#four-axis-architecture[Domain
   Extensions § Four-Axis Domain Architecture]
 * link:../../../doc/specification/domain-extensions/01-four-axis-architecture.adoc#_core_architectural_invariants[Domain
-  Extensions § Core Architectural Invariants], items 1 and 2
+  Extensions § Core Architectural Invariants], the fail-closed loading and the absence rule
 * link:../../../doc/specification/domain-extensions/01-four-axis-architecture.adoc#_sealed_java_interfaces_for_axes_ad[Domain
   Extensions § Sealed Java Interfaces for Axes A–D], Axes A and B
 * link:../../../doc/specification/domain-extensions/01-four-axis-architecture.adoc#_declarative_domain_descriptor_schema_domain_id_json[Domain

@@ -18,7 +18,7 @@ import lombok.Builder;
  * the rule's identity, its {@code when} predicates, the profiles a match activates and the optional skills a match
  * promotes to the defaults.
  *
- * @param ruleId                          the rule's identity, unique within the descriptor
+ * @param ruleId                          the rule's identity, unique within the descriptor; the validator refuses a duplicate
  * @param when                            the predicates, all of which must hold
  * @param activateProfiles                the profiles a match activates
  * @param promoteOptionalSkillsToDefault  the optional skills a match moves to the defaults

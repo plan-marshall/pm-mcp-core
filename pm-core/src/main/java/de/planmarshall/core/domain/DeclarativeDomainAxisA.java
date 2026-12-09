@@ -110,13 +110,20 @@ public record DeclarativeDomainAxisA(DomainDescriptor descriptor) implements Ski
     }
 
     /**
+     * Resolves the skills of one profile for a module: the {@code core} lists prepended (duplicates removed, first kept),
+     * then the promotions of the module's match applied. A profile the descriptor neither lists nor declares minimal
+     * still receives {@code core}; a module the domain does not apply to resolves nothing at all.
+     *
      * @param profile the activatable profile
      * @param match   the applicability match of the module
-     * @return the {@code core} lists prepended to the profile's, with the match's promotions applied
+     * @return the resolved skill lists; empty where the match is not applicable
      */
     public ProfileSkills resolveProfile(ActivatableProfile profile, ApplicabilityMatch match) {
         Objects.requireNonNull(profile, "profile");
         Objects.requireNonNull(match, "match");
+        if (!match.applicable()) {
+            return ProfileSkills.empty();
+        }
         var declared = descriptor.profileSkills(profile).orElse(ProfileSkills.empty());
         return ProfileSkills.merge(descriptor.coreSkills().orElse(ProfileSkills.empty()), declared)
                 .promote(match.promotedSkills());

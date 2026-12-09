@@ -14,8 +14,8 @@ import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
 /**
- * A domain descriptor refused as a whole (Domain Extensions § Core Architectural Invariants, Fail-Closed Descriptor
- * Loading).
+ * A domain descriptor refused as a whole (Domain Extensions § Core Architectural Invariants; Core Domain Developer
+ * Guide, The Descriptor and Its Validation).
  * <p>
  * A descriptor is never applied in part: the refusal names the file and the JSON Pointer of the member that broke a
  * rule, so the operator can go to the one key. The codes are a closed vocabulary of the loader:

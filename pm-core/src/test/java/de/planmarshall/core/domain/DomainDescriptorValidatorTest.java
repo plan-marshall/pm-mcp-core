@@ -27,11 +27,12 @@ import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.domain.DomainDescriptorRefusal.Outcome;
 
 /**
- * The closed, fail-closed validation of a domain descriptor (Domain Extensions § Declarative Domain Descriptor Schema;
- * Core Architectural Invariants, Fail-Closed Descriptor Loading): each fixture shape of the closed schema validates, and
- * an unknown member, an unknown axis value, an unparsable document, a {@code domain_id} that is not its file, a profile
- * that is listed and minimal, an unknown or cyclic {@code additive_to}, a duplicate skill and a technique with diverging
- * preconditions are each refused with the key and the file, never partially applied.
+ * {@link DomainDescriptorValidator} is hand-written over the streaming reader {@link DescriptorReader}, like
+ * {@code ProfileValidator}: each fixture shape of the closed schema validates, and an unknown member, an unknown axis
+ * value, an unparsable document, a {@code domain_id} that is not its file, a profile that is listed and minimal, an
+ * unknown or cyclic {@code additive_to}, a duplicate skill and a technique with diverging preconditions each refuse the
+ * descriptor with the key and the file, never partially applied (Domain Extensions § Declarative Domain Descriptor
+ * Schema; Core Architectural Invariants; Core Domain Developer Guide).
  * <p>
  * The fixture documents are golden files written for the test, and the member names, the enumeration values and the
  * skill URI grammar are the wire format; the mutations below are the contract of the refusal cases.
@@ -172,6 +173,39 @@ class DomainDescriptorValidatorTest {
         }
 
         @Test
+        @DisplayName("an unknown resolver id is refused with its name")
+        void unknownResolverIdRefused() {
+            var document = mutated(FULL, "\"markdown\"", "\"klingon\"");
+
+            assertRefused(refused(document, "full.json"), "full.json", "edge_resolvers", Outcome.DESCRIPTOR_INVALID);
+        }
+
+        @Test
+        @DisplayName("an empty when predicate is refused")
+        void emptyPredicateRefused() {
+            var document = mutated(JAVA, "\"build_system\": \"maven\"", "\"dependency_contains\": \"\"");
+
+            assertRefused(refused(document, "java.json"), "java.json", "dependency_contains",
+                    Outcome.DESCRIPTOR_INVALID);
+        }
+
+        @Test
+        @DisplayName("a blank claim component is refused with the claim's pointer")
+        void blankClaimComponentRefused() {
+            var document = mutated(FULL, "\"path_prefix\": \"docs/\"", "\"path_prefix\": \"\"");
+
+            assertRefused(refused(document, "full.json"), "full.json", "claim_paths", Outcome.DESCRIPTOR_INVALID);
+        }
+
+        @Test
+        @DisplayName("a duplicate rule id is refused")
+        void duplicateRuleIdRefused() {
+            var document = mutated(JAVA, "\"rule_id\": \"gradle-module\"", "\"rule_id\": \"maven-module\"");
+
+            assertRefused(refused(document, "java.json"), "java.json", "rule_id", Outcome.DESCRIPTOR_INVALID);
+        }
+
+        @Test
         @DisplayName("core is not an activatable profile")
         void coreIsNotActivatable() {
             var document = mutated(JAVA, "\"minimal_profiles\": [\"integration_testing\"",
@@ -232,8 +266,7 @@ class DomainDescriptorValidatorTest {
 
         @Test
         @DisplayName("a listed profile without a skill is refused")
-        void emptyProfileRefused() {
-            var document = """
+        void emptyProfileRefused() {            var document = """
                     {
                       "format_version": 1,
                       "domain_id": "empty-profile",
@@ -355,6 +388,7 @@ class DomainDescriptorValidatorTest {
             assertAll(
                     () -> assertEquals(Outcome.DESCRIPTOR_UNRESOLVED, refusal.outcome(),
                             "The cycle is an unresolved identity"),
+                    () -> assertTrue(refusal.getMessage().contains("java.json"), "The refusal names the file"),
                     () -> assertTrue(refusal.getMessage().contains("additive_to"), "The refusal names the link"),
                     () -> assertTrue(refusal.getMessage().contains("cycles"), "The refusal names the cycle"));
         }

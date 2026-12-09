@@ -78,7 +78,8 @@ public final class DomainCatalog {
     /**
      * @param domainId the domain id; the id must be held
      * @param facts    the discovered facts of one module
-     * @return the match of the domain and of every link of its additive chain; applicable only when all match
+     * @return the match of the domain and of every link of its additive chain, applicable only when all match; the
+     *         activated profiles, the promoted skills and the matched rule ids are the union of the chain's links
      * @throws IllegalArgumentException if the domain is not held
      */
     public ApplicabilityMatch applies(String domainId, DiscoveredModuleFacts facts) {

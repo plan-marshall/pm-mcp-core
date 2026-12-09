@@ -13,6 +13,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -28,11 +29,11 @@ import de.planmarshall.core.SchemaResource;
 
 /**
  * Axis A as the declarative implementation evaluates it (Domain Extensions § Declarative Domain Descriptor Schema,
- * {@code when} predicates, Profile and Applicability Semantics): all predicates of one rule hold, a module matches when
- * any rule matches, an empty {@code when} matches every module, a match activates exactly the listed profiles and
- * promotes the named optionals, {@code core} is prepended into every profile and never activated, a verification task
- * resolves the universal core skill alone, and an additive domain applies only where its parent applies with its skills
- * following the parent's.
+ * {@code when} predicates, the profile and applicability semantics the Core Domain Developer Guide states): all
+ * predicates of one rule hold, a module matches when any rule matches, an empty {@code when} matches every module, a
+ * match activates exactly the listed profiles and promotes the named optionals, {@code core} is prepended into every
+ * profile and never activated, a verification task resolves the universal core skill alone, and an additive domain
+ * applies only where its parent applies with its skills following the parent's.
  * <p>
  * The descriptor fixtures are golden files written for the test; the module ids, paths and dependency coordinates are
  * the fixture's own, and the profile names, skill URIs and build-system values are the wire format.
@@ -298,18 +299,66 @@ class SkillLoadingAxisTest {
         }
 
         @Test
-        @DisplayName("an unlisted profile still receives core")
-        void unlistedProfileStillReceivesCore() {
+        @DisplayName("a minimal profile renders its core, never empty")
+        void minimalProfileRendersItsCore() {
             var axis = axis(FULL);
             var match = axis.evaluateApplicability(mavenModule());
             var security = axis.resolveProfile(ActivatableProfile.SECURITY, match);
+            var documentation = axis.resolveProfile(ActivatableProfile.DOCUMENTATION, match);
             var quality = axis.resolveProfile(ActivatableProfile.QUALITY, match);
 
             assertAll(
                     () -> assertEquals(List.of("skill://pm/domain/full/core"), security.defaults(),
                             "A minimal profile renders its core"),
+                    () -> assertEquals(List.of("skill://pm/domain/full/core"), documentation.defaults(),
+                            "A minimal documentation profile renders its core"),
                     () -> assertTrue(quality.defaults().contains("skill://pm/domain/full/lint"),
                             "A listed profile receives its own skills"));
+        }
+
+        @Test
+        @DisplayName("a profile neither listed nor minimal still receives core")
+        void profileNeitherListedNorMinimalReceivesCore() {
+            var axis = synthetic(builder -> {
+                builder.minimalProfiles(Set.of(ActivatableProfile.MODULE_TESTING, ActivatableProfile.INTEGRATION_TESTING,
+                        ActivatableProfile.QUALITY, ActivatableProfile.DOCUMENTATION));
+                builder.applicabilityRules(List.of(rule("all", WhenPredicate.builder().build(),
+                        Set.of(ActivatableProfile.IMPLEMENTATION))));
+            });
+            var security = axis.resolveProfile(ActivatableProfile.SECURITY,
+                    axis.evaluateApplicability(mavenModule()));
+
+            assertEquals(List.of("skill://pm/domain/synthetic/core"), security.defaults(),
+                    "An unlisted, non-minimal profile receives core");
+        }
+
+        @Test
+        @DisplayName("a documentation-only deliverable resolves its documentation skills")
+        void documentationOnlyDeliverableResolvesItsSkills() {
+            var axis = axis("documentation");
+            var match = axis.evaluateApplicability(
+                    facts("docs", null, Set.of("documentation"), List.of(), Set.of("index.adoc")));
+            var documentation = axis.resolveProfile(ActivatableProfile.DOCUMENTATION, match);
+            var implementation = axis.resolveProfile(ActivatableProfile.IMPLEMENTATION, match);
+
+            assertAll(
+                    () -> assertTrue(match.activates(ActivatableProfile.DOCUMENTATION),
+                            "The documentation profile activates"),
+                    () -> assertEquals(List.of("skill://pm/domain/documentation/doc-core",
+                            "skill://pm/domain/documentation/asciidoc"), documentation.defaults(),
+                            "The documentation skills follow the domain's core"),
+                    () -> assertEquals(List.of("skill://pm/domain/documentation/narrative-styles"),
+                            documentation.optionals(), "The documentation optionals are carried"),
+                    () -> assertEquals(List.of("skill://pm/domain/documentation/doc-core"), implementation.defaults(),
+                            "A minimal profile renders its core, never empty"));
+        }
+
+        @Test
+        @DisplayName("an inapplicable match resolves no skill")
+        void inapplicableMatchResolvesNoSkill() {
+            var resolved = axis(FULL).resolveProfile(ActivatableProfile.QUALITY, ApplicabilityMatch.none());
+
+            assertTrue(resolved.isEmpty(), "An inapplicable match resolves no skill");
         }
 
         @Test
@@ -380,6 +429,25 @@ class SkillLoadingAxisTest {
                     facts("m", null, Set.of("maven"), List.of("org.junit:junit:1.0"), Set.of()));
 
             assertTrue(resolved.isEmpty(), "An inapplicable domain resolves nothing");
+        }
+
+        @Test
+        @DisplayName("the catalog refuses an unknown parent")
+        void catalogRefusesAnUnknownParent() {
+            var orphan = synthetic(builder -> builder.domainId("orphan").additiveTo("absent")).descriptor();
+
+            assertThrows(IllegalArgumentException.class, () -> DomainCatalog.of(List.of(orphan)),
+                    "A held parent is required by the catalog");
+        }
+
+        @Test
+        @DisplayName("the catalog refuses a cyclic chain")
+        void catalogRefusesACyclicChain() {
+            var first = synthetic(builder -> builder.domainId("first").additiveTo("second")).descriptor();
+            var second = synthetic(builder -> builder.domainId("second").additiveTo("first")).descriptor();
+
+            assertThrows(IllegalArgumentException.class, () -> DomainCatalog.of(List.of(first, second)),
+                    "A cyclic additive chain is refused by the catalog");
         }
     }
 }

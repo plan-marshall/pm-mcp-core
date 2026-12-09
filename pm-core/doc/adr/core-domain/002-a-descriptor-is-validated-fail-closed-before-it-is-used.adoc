@@ -11,10 +11,10 @@ Accepted.
 
 == Context
 
-Domain Extensions § Core Architectural Invariants requires that a domain descriptor is validated against its closed
-JSON Schema and that any schema violation or unresolvable reference causes an immediate, explicit diagnostic failure
-rather than silent degradation, unlike `plan-marshall`'s loader, which logged a warning for a broken module and loaded
-the others. The descriptor is compiled content of a deployment but still untrusted input to the engine: a member the
+Domain Extensions § Core Architectural Invariants — now condensed to its statement and the Core Domain Developer Guide —
+requires that a domain descriptor is validated against its closed JSON Schema and that any schema violation or
+unresolvable reference causes an immediate, explicit diagnostic failure rather than silent degradation, unlike
+`plan-marshall`'s loader, which logged a warning for a broken module and loaded the others. The descriptor is compiled content of a deployment but still untrusted input to the engine: a member the
 schema does not declare, a value outside an enumeration or a profile that is both listed and minimal would otherwise be
 ignored or defaulted.
 
