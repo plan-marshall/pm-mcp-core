@@ -35,7 +35,8 @@ import de.planmarshall.workflow.unit.ProjectUnitLoader;
  * F6, D). A constant hard-coded to today's value passes every test that reads the same shipped resource on both sides
  * of the assertion; this test instead loads the class through a loader that sees an alternate resource under the
  * shipped name FIRST, so the constant can only equal the alternate value when it really reads the resource. A loader
- * with the normal test class path as parent would find the shipped resource first and the test could never fail.
+ * whose parent carries the test class path would resolve the shipped resource from that parent, so the constant could
+ * never take the alternate value and the test would fail on correct code.
  */
 @DisplayName("The limit constants under an alternate limits resource")
 class LimitConstantsTest {
