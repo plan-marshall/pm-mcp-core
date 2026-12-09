@@ -12,6 +12,7 @@ package de.planmarshall.runtime.verify;
 import static de.planmarshall.runtime.testing.generators.RuntimeGenerators.words;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -163,6 +164,31 @@ class EgressStageTest {
 
     private StageRunRequest request(boolean enforced, StageWorkers workers) {
         return request(enforced, workers, "none");
+    }
+
+    @Nested
+    @DisplayName("the stage's values")
+    class Values {
+
+        @Test
+        @DisplayName("refuse an endpoint or a destination that is not a bounded token")
+        void anUnboundedValueIsRefused() {
+            var tooLong = "h".repeat(257);
+
+            assertAll(
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> new EgressStage.Setup(List.of(" "), DECOY, true, proxy),
+                            "A blank endpoint is refused"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> new EgressStage.Setup(List.of(tooLong), DECOY, true, proxy),
+                            "An endpoint above the bound is refused"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> new EgressStage.Setup(List.of(ADMITTED), "the\nhost", true, proxy),
+                            "A destination with a control character is refused"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> new EgressStage.Setup(List.of(), DECOY, true, proxy),
+                            "An empty endpoint set is refused"));
+        }
     }
 
     private StageRunRequest request(boolean enforced, StageWorkers workers, String lookup) {

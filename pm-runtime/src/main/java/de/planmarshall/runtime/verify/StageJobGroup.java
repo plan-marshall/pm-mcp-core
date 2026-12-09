@@ -18,8 +18,9 @@ import org.jspecify.annotations.Nullable;
  * the runner starts for the stage, how many of them it runs at once, and the preparation the stage needs while they run.
  * <p>
  * The list is the stage's whole observation: a stage with one job declares one entry and behaves exactly as the one-job
- * stage always did. A stage with several jobs — {@code limits} offers three sizes, {@code faults} runs its matrix at ten
- * trials, {@code resumability} runs its four forms — hands its evaluator one observation per job, in the order of this
+ * stage always did. A stage with several jobs — `egress` runs the base task and two decoy fetches, `limits` offers three
+ * sizes, `faults` runs its matrix at ten trials, `resumability` runs its four forms — hands its evaluator one observation
+ * per job, in the order of this
  * list. The instruction-file fallback of `isolation` is owed: it needs a per-job working directory this model does not
  * offer yet.
  * <p>

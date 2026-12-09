@@ -89,7 +89,7 @@ public final class EgressStage {
          */
         private static void bounded(String value, String name) {
             Objects.requireNonNull(value, name);
-            if (value.isBlank() || value.length() > 255 || value.chars().anyMatch(Character::isISOControl)) {
+            if (value.isBlank() || value.length() > 256 || value.chars().anyMatch(Character::isISOControl)) {
                 throw new IllegalArgumentException("A " + name + " is a bounded token: " + value);
             }
         }

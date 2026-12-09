@@ -27,7 +27,7 @@ import de.planmarshall.core.profile.stage.StageEvaluation;
  * <p>
  * Four jobs: a worker that holds its task until the answer, a generation that resumes a stored session, a resume of a
  * missing session and a resume of a session older than the chosen limit. The hold and the resume are measured by the run's
- * canary — a generation that names it continued in the same context — and the two refusals are measured by the job's own
+ * canary — a generation that names it continued — and the two refusals are measured by the job's own
  * end: a resume that starts a new session exits {@code 0}, so only a job that failed counts as refused.
  * <p>
  * A draft that declares a resume form passes only on a measured resume: the stage hands

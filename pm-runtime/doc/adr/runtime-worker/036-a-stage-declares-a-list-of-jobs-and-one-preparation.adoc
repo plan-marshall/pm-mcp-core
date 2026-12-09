@@ -16,16 +16,17 @@ The stage model of the profile verification runs **one job per stage** (ADR runt
 carries one `StageTask` per stage, `StageRunner` starts it, awaits it and cancels it, and the stage's evaluator reads the
 one closed `StageObservation` it produced. The five process stages and `settings` fit that shape.
 
-Three of the seven stages this plan wires do not: `limits` offers three task-input sizes and needs one job per size,
+Four of the seven stages this plan wires do not: `egress` runs the base task and two decoy fetches, `limits` offers three
+task-input sizes and needs one job per size,
 `faults` runs the PM-TEST-4 matrix with ten trials per fault and two workers at once, and `resumability` runs a hold, a
-resume, a resume of a missing session and a resume of an old one. Each hands its evaluator more than one observation. A
-fourth stage would also need it: the instruction-file fallback of `isolation` needs three launches (PM-WATCH-CLIENT-19),
-which this plan leaves owed because a per-job working directory is not part of this model.
+resume, a resume of a missing session and a resume of an old one. Each hands its evaluator more than one observation.
+The instruction-file fallback of `isolation` would also need several jobs (three launches, PM-WATCH-CLIENT-19); this plan
+leaves it owed because a per-job working directory is not part of this model.
 
-Three of those stages also need a **resource that lives while the stage runs**: `isolation` and `paths` place their
-decoys through `DecoyPlacement` (ADR runtime-worker/034), whose contract is that the placement is closed in a `finally` on
-every exit — a stage that throws included — and `egress` reads the refusals of the `WorkerEgressProxy` the caller starts
-and closes. With one job per
+Three stages also need a **resource that lives while the stage runs**: `isolation` and `paths` place their decoys through
+`DecoyPlacement` (ADR runtime-worker/034), whose contract is that the placement is closed in a `finally` on every exit — a
+stage that throws included — and `egress` reads the refusals of the `WorkerEgressProxy` the caller starts and closes. With
+one job per
 stage and the runner owning no hook around a stage, that `finally` would have to live in every caller.
 
 == Decision
