@@ -254,7 +254,7 @@ below 1 and a missing repository refused, blank required text and missing compon
 changed paths copied immutably, and an absent head repository read as an empty `headRepository()`.
 
 The module has no shared abstract contract test and publishes the generator-only test JAR `pm-provider-ci:tests`
-(`CiGenerators`, the generator of a valid `RepositoryRef`)
+(`CiGenerators`: the valid `RepositoryRef`, the `PullRequestFixture` both adapters read and the forge name)
 (link:../adr/provider-ci/005-no-shared-contract-test.adoc[module ADR 005, amended 2026-11-06]); each adapter tests the
 contract against its own mock web server. The consumers of the artifact are recorded in
 link:../../../../doc/adr/012-generator-artifacts.adoc[repository ADR 012].
@@ -296,5 +296,7 @@ link:../../../../doc/adr/012-generator-artifacts.adoc[repository ADR 012].
   link:../adr/provider-ci/008-a-non-open-pull-request-is-a-value.adoc[module ADR 008],
   link:../adr/provider-ci/009-the-pull-request-split-is-closed-by-types.adoc[module ADR 009],
   link:../adr/provider-ci/010-the-github-issue-comment-reads-the-issue.adoc[module ADR 010],
+  link:../adr/provider-ci/011-the-github-comment-guard-reads-only-the-pull-request-flag.adoc[module ADR 011],
+  link:../adr/provider-ci/012-one-pull-request-fixture-serves-both-adapters.adoc[module ADR 012],
   link:../../../../doc/adr/013-the-null-contract-of-the-null-marked-packages.adoc[repository ADR 013],
   link:../../../../doc/adr/014-the-ci-contract-is-the-module-pm-provider-ci.adoc[repository ADR 014]

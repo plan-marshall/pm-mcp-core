@@ -36,9 +36,11 @@ import de.planmarshall.core.store.MetricsRow.Population;
 import de.planmarshall.core.store.MetricsRow.SpendClass;
 
 /**
- * The metrics store and its task row keep parity with {@code store-schemas/05}: the document's members and required
- * members are the file's, the task row carries every member the file declares for it, and the enumerations of the row
- * are the file's closed sets. The two negative controls prove the comparison reports a member only one side has.
+ * The metrics store and its two row schemas keep parity with {@code store-schemas/05}: the document's members and
+ * required members are the file's, the task row and the worker-idle row carry every member the file declares for
+ * them, and the enumerations of both rows are the file's closed sets. The worker-idle row's control proves a written
+ * row is valid and that the comparison reports a member only one side has; the file-only and record-only negative
+ * controls prove each direction of that report.
  */
 @EnableGeneratorController
 @SuppressWarnings("java:S5778")

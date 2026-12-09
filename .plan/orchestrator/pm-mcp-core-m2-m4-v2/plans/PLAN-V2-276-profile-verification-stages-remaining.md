@@ -91,8 +91,8 @@ Not surface (R19): `doc/plans/README.adoc`, `doc/adr/README.adoc`. No `pom.xml`.
 
 ## Dependencies and Sequencing
 
-- Depends on: PLAN-V2-275, PLAN-V2-274, PLAN-V2-149, PLAN-V2-279
-- Dependency notes: **PLAN-V2-275** (staged: the cancel hazards and the decoy recovery the stages rest on), **PLAN-V2-274** (shipped, #798), **PLAN-V2-149** (shipped, #765: the resolver seam of `WorkerEgressProxy` the decoys use).
+- Depends on: PLAN-V2-275, PLAN-V2-274, PLAN-V2-149, PLAN-V2-279, PLAN-V2-284
+- Dependency notes: **PLAN-V2-275** (shipped, #806: the cancel hazards and the decoy recovery the stages rest on; its closeout, the decoy placement that sweeps a live one and keeps a foreign entry, is **PLAN-V2-284**, which runs first, staged 2026-12-09 on the analysis of PLAN-V2-279), **PLAN-V2-274** (shipped, #798), **PLAN-V2-149** (shipped, #765: the resolver seam of `WorkerEgressProxy` the decoys use).
 - Overlaps at class level, decided by the gate at emit: PLAN-V2-275 (the same package; it runs first), PLAN-V2-273 and PLAN-V2-259 (running).
 - Not here: the production caller of the adapter and the `StreamFacts` and `Relays` seams (the assembly `plan-marshall-mcp`), the kernel confinement, the live runs on a real harness.
 

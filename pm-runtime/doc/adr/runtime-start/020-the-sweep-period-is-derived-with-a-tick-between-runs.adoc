@@ -7,7 +7,7 @@ Accepted
 
 == Date
 
-2026-12-01 (amended 2026-12-06)
+2026-12-01 (amended 2026-12-06 and 2026-12-08)
 
 == Context
 
@@ -43,13 +43,16 @@ whether a scheduled run stamps its heartbeat at each project boundary or at the 
 4. *`runOnce(now)` refreshes nothing.* An operator-driven `pm-operator sweep --apply` calls it on its own thread; if it
    refreshed, it would keep a hung scheduled run's heartbeat alive. The refresh below belongs to the scheduled run
    alone.
-5. *A scheduled run refreshes the heartbeat before each project and each step, without recording a stamp.* The run is
+5. *A scheduled run ends the heartbeat episode before each project and each step.* The run is
    due on the scheduled thread, which is also the thread that stamps the tick, so a run longer than the 60 second
    threshold fires no tick and would be reported late although it is healthy (the answer to question 2, reading A,
-   2026-12-06). The run therefore refreshes the heartbeat between its projects and steps. The refresh updates the age
-   of the last stamp and nothing else: the episode counter and the gap statistics stay the tick cadence, so the
-   percentiles still measure the schedule and the refresh cannot end a late episode. A project blocked on its workspace
-   lock, a store or the filesystem stops the refresh, so a real hang is still dumped.
+   2026-12-06). The run therefore refreshes the heartbeat between its projects and steps. The refresh ends the episode
+   as a stamp does and nothing else: the gap statistics stay the tick cadence, so the percentiles still measure the
+   schedule (the operator's answer of 2026-12-06, handle-open proposal 1; the amendment of 2026-12-08 below). A project blocked on its
+   workspace lock, a store or the filesystem stops the refresh, so its hang is dumped; a second hang of the same run is
+   dumped again, because the touch after the first one opened a new episode. The cost: a run that hangs, refreshes and
+   hangs again writes one thread dump per hang, and a step that itself lasts longer than the threshold is dumped while it
+   is still working.
 6. *The heartbeat is unregistered on stop.* `stop()` cancels the schedule and removes the sweep's heartbeat from the
    registry, so the drain reports nothing late for a schedule that ended.
 
@@ -62,9 +65,9 @@ whether a scheduled run stamps its heartbeat at each project boundary or at the 
    run's progress.
 3. *A second configurable tick value.* _Rejected_ by the operator's L6 framing and by the specification's "a tick being
    half the threshold": one number controls both, and the tick is a compiled fraction of it, not a second knob.
-4. *Stamp at each project boundary during a scheduled run with the full stamp.* _Rejected_: a full stamp would end the
-   late episode and record a within-run gap, so the gap statistics would stop measuring the schedule. The refresh of
-   decision 5 keeps the episode and the cadence intact.
+4. *Stamp at each project boundary during a scheduled run with the full stamp.* _Rejected_: a full stamp would record a
+   within-run gap, so the gap statistics would stop measuring the schedule. The refresh of decision 5 keeps the cadence;
+   its effect on the episode is the amendment of 2026-12-08.
 5. *A `ScheduledThreadPoolExecutor` of the sweep's own for the period check.* _Rejected_: the schedule is the caller's
    executor, and a second executor would be a second lifecycle to stop.
 
@@ -81,6 +84,22 @@ whether a scheduled run stamps its heartbeat at each project boundary or at the 
 * The heartbeat of the sweep is registered at `start()` and unregistered at `stop()`, so a registry that drops the sweep
   from its late read is the drain's own act and not a state a caller sets.
 
+== Amendment (2026-12-08): The Episode the Refresh Ends
+
+`PLAN-V2-279` writes the operator's decision of 2026-12-06 (handle-open, proposal 1) where decision 5 left it open and rewrote that
+decision above: the refresh of a scheduled run ends the episode as a stamp does — `Heartbeat.touch()` raises the episode
+counter and refreshes the age, while the gap statistics stay the tick cadence. A project blocked past the threshold is
+dumped, the run's next touch opens a new episode, and a second block of the same run is dumped again. The cost is a
+thread dump per hang, and a step that itself outlasts the threshold is reported while it works; the alternative — one
+dump per episode, the behaviour before this change — left the second hang in `RuntimeSelfWatch.late()` alone, so the
+status report named it but nothing wrote its stacks.
+
+The scheduled run's own containment is the one `PeriodicSweep.scheduledRun` names: the three runtime exceptions
+`IllegalStateException`, `IllegalArgumentException` and `UncheckedIOException` are logged as `PM_RUNTIME-205` and the
+schedule stays alive, while any other unchecked exception escapes and suppresses the scheduled task (the answer to
+question 1 of `PLAN-V2-260`, reading A, 2026-12-06). The containment of a step is wider and older: every `Throwable` a
+step throws reaches `CompletableFuture.exceptionally` and becomes that step's failed outcome.
+
 == Source
 
 * Plan spec `PLAN-V2-222` of the epic `pm-mcp-core-m2-m4-v2`
@@ -90,4 +109,6 @@ whether a scheduled run stamps its heartbeat at each project boundary or at the 
   Specification, Heartbeat Threshold]
 * Operator decision L6, 2026-11-28 ("keep the 60 s heartbeat and derive the sweep period from it as a multiple")
 * Amendment: plan spec `PLAN-V2-260` of the epic `pm-mcp-core-m2-m4-v2` (the answer to question 2, reading A, 2026-12-06)
+* Amendment: plan spec `PLAN-V2-279` of the epic `pm-mcp-core-m2-m4-v2` (the operator's answer of 2026-12-06, handle-open,
+  proposal 1: a touch ends the episode; 2026-12-08)
 * Work package link:../../../../doc/plans/stall-clocks-and-overdue-waits.adoc[`stall-clocks-and-overdue-waits`], task 4

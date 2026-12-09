@@ -128,16 +128,12 @@ class StalledScopeDetectorTest {
         lastProgress = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 2_000_000_000L).next());
         project = RuntimeGenerators.projectIds().next();
         planId = RuntimeGenerators.planIds().next();
-        epicId = "epic-" + name();
+        epicId = "epic-" + CoreGenerators.lowerCaseWords(3, 12).next();
         failure = Generators.letterStrings(3, 40).next();
         failNextRelease = false;
         onReleased = () -> {
         };
         wall.set(lastProgress);
-    }
-
-    private static String name() {
-        return CoreGenerators.lowerCaseWords(3, 12).next();
     }
 
     /** @return a generated id with the given prefix and 16 hexadecimal digits */
@@ -460,7 +456,7 @@ class StalledScopeDetectorTest {
     Stream<Arguments> instanceVersions() {
         var version = Generators.integers(1, 100).next();
         var localPlan = RuntimeGenerators.planIds().next();
-        var localEpic = "epic-" + name();
+        var localEpic = "epic-" + CoreGenerators.lowerCaseWords(3, 12).next();
         var localAt = Instant.parse("2020-01-01T00:00:00Z");
         return Stream.of(
                 Arguments.of(planAt(localPlan, localAt).instanceVersion(version).build(), version),
@@ -557,7 +553,8 @@ class StalledScopeDetectorTest {
 
         detector.detect(View.of(project, plan().build()), lastProgress.plusSeconds(idle));
         detector.detect(View.of(project, epic().build()), lastProgress.plusSeconds(idle + span()));
-        detector.detect(View.of("other-" + name(), plan().build()), lastProgress.plusSeconds(idle + 2 * span()));
+        detector.detect(View.of("other-" + CoreGenerators.lowerCaseWords(3, 12).next(), plan().build()),
+                lastProgress.plusSeconds(idle + 2 * span()));
 
         assertEquals(3, records.size(), "each scope must keep its own episode");
     }
@@ -1378,23 +1375,37 @@ class StalledScopeDetectorTest {
     }
 
     @Test
-    @DisplayName("the two- and three-argument constructors detect through the sink and the observer they are given")
+    @DisplayName("the two constructors detect through their sink, and the three-argument one through its observer too")
     void shouldConstructWithThePublicConvenienceConstructors() {
-        var twoArgument = new StalledScopeDetector(records::add, port());
-        var threeArgument = new StalledScopeDetector(records::add, port(), observer());
+        var fromTheTwoArgument = new ArrayList<AuditEvent>();
+        var fromTheControlledObserver = new ArrayList<AuditEvent>();
+        var fromTheStallingObserver = new ArrayList<AuditEvent>();
+        var twoArgument = new StalledScopeDetector(fromTheTwoArgument::add, port());
+        var controlledObserver = new StalledScopeDetector(fromTheControlledObserver::add, port(), observer());
         var idle = overThreshold();
         var now = lastProgress.plusSeconds(idle);
         wall.set(now);
-        sleep.addAndGet(Duration.ofSeconds(idle).toNanos());
 
         var fromTwo = twoArgument.detect(View.of(project, plan().build()), now);
-        var fromThree = threeArgument.detect(View.of(project, plan().build()), now);
+        // The matched control of the observer: the clock shows a sleep of the whole idle span, so the given observer
+        // finds no stall and a detector that ignores its observer would hold here
+        sleep.addAndGet(Duration.ofSeconds(idle).toNanos());
+        var fromTheControl = controlledObserver.detect(View.of(project, plan().build()), now);
+        // Now a real stall for a detector whose own observer is built on the quiet sleep clock
+        sleep.set(0L);
+        awake.set(nanos(now));
+        var stallingObserver = new StalledScopeDetector(fromTheStallingObserver::add, port(), observer());
+        var fromTheStall = stallingObserver.detect(View.of(project, plan().build()), now);
 
         assertAll(
                 () -> assertNotNull(fromTwo.hold(), "the two-argument constructor must detect"),
-                () -> assertNull(fromThree.hold(),
-                        "the three-argument constructor uses its observer"),
-                () -> assertEquals(1, records.size(), "the given sink receives the one record"));
+                () -> assertNull(fromTheControl.hold(), "the three-argument constructor uses its observer"),
+                () -> assertNotNull(fromTheStall.hold(), "the quiet observer must see the stall"),
+                () -> assertEquals(1, fromTheTwoArgument.size(), "the two-argument sink receives its record"),
+                () -> assertEquals(0, fromTheControlledObserver.size(),
+                        "a sleep the observer sees writes no record"),
+                () -> assertEquals(1, fromTheStallingObserver.size(),
+                        "the three-argument sink receives its record"));
     }
 }
 

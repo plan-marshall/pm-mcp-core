@@ -154,21 +154,27 @@ public class LimitProperties {
         return character == '=' || character == ':' || character == ' ' || character == '\t' || character == '\f';
     }
 
-    /** @return the key with the escapes {@link Properties} decodes in a key removed */
+    /**
+     * @return the key with the escapes {@link Properties} decodes in a key removed; an escape that cannot be decoded is
+     *         kept as written, so the diagnostic still names the key instead of failing while it builds the name
+     */
     private static String decodedKey(String raw) {
         var decoded = new StringBuilder();
         var index = 0;
         while (index < raw.length()) {
-            var character = raw.charAt(index);
-            if (character != '\\' || index + 1 >= raw.length()) {
-                decoded.append(character);
-                index++;
-            } else if (raw.charAt(index + 1) == 'u') {
+            var consumed = consumedByEscape(raw, index);
+            if (consumed < 0) {
+                decoded.append(raw, index, index + 2);
+                index += 2;
+            } else if (consumed == 6) {
                 decoded.append((char) Integer.parseInt(raw.substring(index + 2, index + 6), 16));
                 index += 6;
-            } else {
+            } else if (consumed == 2) {
                 decoded.append(unescaped(raw.charAt(index + 1)));
                 index += 2;
+            } else {
+                decoded.append(raw.charAt(index));
+                index++;
             }
         }
         return decoded.toString().strip();

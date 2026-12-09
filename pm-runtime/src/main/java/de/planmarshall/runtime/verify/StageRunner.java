@@ -152,6 +152,8 @@ public final class StageRunner {
      *         not confirmed ended, so the stage is recorded {@code not_run} (with a reason in the unsettled case) and no
      *         observation of it is evaluated
      */
+    @SuppressWarnings("java:S112") // a last-resort handler: the cancellation must see any runtime exception before it
+    // is rethrown, so the catch cannot name a narrower type (CLAUDE.md Code Standards)
     private static Optional<StageObservation> observe(String stage, StageTask task, StageRunRequest request,
             ProbeWorkspace workspace, RunState state) throws IOException {
         if (request.cancellation().cancelled()) {
@@ -192,6 +194,9 @@ public final class StageRunner {
                         .build());
                 pending.settled();
                 return observation;
+                // A last-resort handler: the cancellation must see any runtime exception before it is rethrown, so the
+                // catch cannot name a narrower type (CLAUDE.md Code Standards, the stated suppression). A checked
+                // exception of this block reaches nothing here; it leaves through the method's own declaration.
                 // cui-rewrite:disable InvalidExceptionUsageRecipe
             } catch (RuntimeException e) {
                 pending.fail(e);
@@ -254,6 +259,8 @@ public final class StageRunner {
          *
          * @param primary the failure the body is leaving with; {@code null} on a clean exit or a checked-only failure
          */
+        @SuppressWarnings("java:S112") // a last-resort handler: the cancel's failure is suppressed onto the primary,
+        // never swallowed, so the catch cannot name a narrower type
         private void finish(@Nullable RuntimeException primary) {
             boolean endRead;
             try {

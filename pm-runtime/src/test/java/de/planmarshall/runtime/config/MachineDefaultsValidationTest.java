@@ -41,16 +41,12 @@ class MachineDefaultsValidationTest {
     /** Contract literal: the message key of an unknown landing variant. */
     private static final String UNKNOWN_KEY = "defaults.validation.unknown";
 
-    private static String lower() {
-        return CoreGenerators.lowerCaseWords(3, 12).next();
-    }
-
     private static ProviderDefaults providers(boolean hosting) {
         var definition = hosting
                 ? ProviderDefault.verified(passed(), ProviderVariant.NATIVE)
                 : ProviderDefault.unavailable(ProviderVariant.NATIVE);
         return new ProviderDefaults(Map.of(Provider.GITHUB,
-                definition.withCredentialKey(lower() + "-" + lower())));
+                definition.withCredentialKey(CoreGenerators.lowerCaseWords(3, 12).next() + "-" + CoreGenerators.lowerCaseWords(3, 12).next())));
     }
 
     private static VerificationResult passed() {

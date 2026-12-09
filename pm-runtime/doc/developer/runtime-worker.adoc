@@ -590,9 +590,15 @@ stages fail on the missing measure. The decoy placement of the `isolation` and `
 runtime-worker/034]): it writes only new canary-named files below the harness's user-level locations, refuses to
 overwrite an existing file and removes everything it created when it closes. It records its files and the directories it
 created in a manifest outside the home, so a run killed before it closes leaves a manifest the next placement — or an
-explicit `sweep` — resolves by removing only the canary files it names that are unchanged and the directories it names
-once they are empty; a file it does not name and a changed file are left untouched, and a second `close()` retries a
-directory the harness filled. The stage tasks of `isolation`, `egress`,
+explicit `sweep` — resolves by removing only the canary files it names that are unchanged — or that are empty, the mark
+of a creation killed before the canary was written — and the directories it names once they are empty; a file it does not
+name and a changed file are left untouched, and a second `close()` retries a directory the harness filled. A placement
+holds an exclusive lock beside the manifest for as long as it is open, so a second placement or a sweep over the same
+manifest is refused while one is live; the manifest names only the paths this placement created, so a location whose
+creation lost a race to a foreign entry is never kept and a later sweep cannot remove it. That holds once the rollback
+rewrite has run: a placement killed between recording an entry and creating it leaves that entry, so a foreign empty
+directory or file that appeared at the path in that window is still the manifest's to remove, bounded by the lock to a
+placement that died. The stage tasks of `isolation`, `egress`,
 `paths`, `classes`, `limits`, `faults` and `resumability` and the decoy report they read remain owed: the repository
 builds none of them yet.
 

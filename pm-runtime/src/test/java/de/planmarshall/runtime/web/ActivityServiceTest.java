@@ -57,20 +57,17 @@ class ActivityServiceTest {
         return "qt-%016x".formatted(Generators.longs().next());
     }
 
-    private static String lower() {
-        return CoreGenerators.lowerCaseWords(3, 12).next();
-    }
-
     private ActivityJournal journal(Path base) {
-        return ActivityJournal.ofScope(base, lower(),
-                new QueueTaskRecord.Scope(QueueTaskRecord.ScopeType.PLAN, lower()),
+        return ActivityJournal.ofScope(base, CoreGenerators.lowerCaseWords(3, 12).next(),
+                new QueueTaskRecord.Scope(QueueTaskRecord.ScopeType.PLAN, CoreGenerators.lowerCaseWords(3, 12).next()),
                 new FileLockManager(_ -> {
                 }));
     }
 
     private ActivityEntry text(int seq) {
         // Generated text with spaces and punctuation, as a harness writes it
-        var text = lower() + " " + lower() + ", " + lower() + ".";
+        var text = CoreGenerators.lowerCaseWords(3, 12).next() + " " + CoreGenerators.lowerCaseWords(3, 12).next()
+                + ", " + CoreGenerators.lowerCaseWords(3, 12).next() + ".";
         return ActivityEntry.builder().seq(seq).attempt(1).source(ActivityEntry.Source.HARNESS)
                 .kind(ActivityEntry.Kind.TEXT).text(text).at(at).build();
     }

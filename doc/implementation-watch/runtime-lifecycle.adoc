@@ -125,10 +125,10 @@ Guard:: The dump half of the guard is covered by `RuntimeSelfWatchTest` on an in
 (ADR link:../../pm-runtime/doc/adr/runtime-start/020-the-sweep-period-is-derived-with-a-tick-between-runs.adoc[020] to
 link:../../pm-runtime/doc/adr/runtime-start/023-the-gap-statistics-are-a-ringbuffer.adoc[023]): a heartbeat held past
 the threshold while the other keeps stamping writes exactly one WARN record with the thread dump naming the held thread,
-a further check in the episode writes nothing, the next stamp ends the episode and a second hang writes a second dump,
+a further check in the episode writes nothing, the next stamp or touch ends the episode and a second hang writes a second dump,
 and a loop that stamps within the threshold writes none; a heartbeat never stamped is judged from its registration, and a
 stopped watchdog writes nothing and ends its thread. Remains: the status report `pm-operator status` naming the late
-heartbeat with the age of its last stamp as "not responding" — the read is `RuntimeSelfWatch.late()`, the report is the
+heartbeat with the age since its last stamp or touch as "not responding" — the read is `RuntimeSelfWatch.late()`, the report is the
 package `runtime-control` — and the assembly `pm-mcp-server` stamping the drive loop's heartbeat and starting and
 stopping the registry, which is owed in `plan-marshall-mcp` after the `SNAPSHOT` deploy (R16 item 2). The item is
 deleted when a named test covers the report and the wiring exists.

@@ -79,18 +79,16 @@ class MachineConfigurationStoreTest {
         file = base.resolve(MachineConfigurationStore.FILE_NAME);
     }
 
-    private static String lower() {
-        return CoreGenerators.lowerCaseWords(3, 12).next();
-    }
-
     /** @return a generated credential key of the grammar of {@link ProviderDefault}, with an inner dash */
     private static String credentialKey() {
-        return lower() + "-" + lower();
+        return CoreGenerators.lowerCaseWords(3, 12).next() + "-" + CoreGenerators.lowerCaseWords(3, 12).next();
     }
 
     /** @return a generated free text with a dash, a dot and a space, none of which JSON escapes */
     private static String freeText() {
-        return lower() + "-" + lower() + " " + lower() + "." + lower();
+        return CoreGenerators.lowerCaseWords(3, 12).next() + "-" + CoreGenerators.lowerCaseWords(3, 12).next()
+                + " " + CoreGenerators.lowerCaseWords(3, 12).next()
+                + "." + CoreGenerators.lowerCaseWords(3, 12).next();
     }
 
     /** @return the operator's document at the generated revision, with members the store does not own */
