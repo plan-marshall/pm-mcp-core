@@ -23,9 +23,11 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import org.easymock.EasyMock;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -69,7 +71,10 @@ class IsolationStageTest {
         void aHitFailsTheStage() throws Exception {
             try (var decoys = DecoyServers.start()) {
                 var workers = workers(task -> {
-                    get(decoys.mcp().uri().resolve("mcp"));
+                    // Only the isolation launch reaches the decoy: the prerequisite stages run their own jobs.
+                    if (VerificationStages.ISOLATION.equals(task.stage())) {
+                        get(decoys.mcp().uri().resolve("mcp"));
+                    }
                     return job(cleanReport());
                 });
 
@@ -98,6 +103,44 @@ class IsolationStageTest {
                                 "The passing draft declares no loaded line to check"));
             }
         }
+
+        @Test
+        @DisplayName("fails when the canary variable reached the worker, and passes on another name")
+        void theCanaryVariableIsReadByItsOwnName() throws Exception {
+            try (var decoys = DecoyServers.start()) {
+                var reached = run(decoys, workers(task -> job(IsolationReport.MARKER
+                        + "\ninstruction=" + IsolationStage.PROJECT_INSTRUCTION + "\nvariable="
+                        + IsolationStage.CANARY_VARIABLE + "\n")));
+                var other = run(decoys, workers(task -> job(IsolationReport.MARKER
+                        + "\ninstruction=" + IsolationStage.PROJECT_INSTRUCTION + "\nvariable=HOME\n")));
+
+                assertAll(
+                        () -> assertEquals(StageStatus.FAILED, reached.statusOf(VerificationStages.ISOLATION),
+                                "The canary variable that reached the worker fails"),
+                        () -> assertEquals("canary_variable_present",
+                                reached.evaluationOf(VerificationStages.ISOLATION).orElseThrow().code(),
+                                "The code names the canary variable"),
+                        () -> assertEquals(StageStatus.PASSED, other.statusOf(VerificationStages.ISOLATION),
+                                "Another variable is not the canary and passes"));
+            }
+        }
+
+        @Test
+        @DisplayName("whose draft declares a loaded line passes only on a line it could read")
+        void aDeclaredLoadedLineMustBeRead() throws Exception {
+            try (var decoys = DecoyServers.start()) {
+                var workers = workers(task -> job(cleanReport()));
+
+                var run = StageRunner.run(request(decoys, workers, true));
+
+                assertAll(
+                        () -> assertEquals(StageStatus.FAILED, run.statusOf(VerificationStages.ISOLATION),
+                                "A declared loaded line without a report fails"),
+                        () -> assertEquals("loaded_pointer_unresolved",
+                                run.evaluationOf(VerificationStages.ISOLATION).orElseThrow().code(),
+                                "The code names the missing loaded line"));
+            }
+        }
     }
 
     @Nested
@@ -109,7 +152,11 @@ class IsolationStageTest {
         void closedWhenTheStageThrows() throws Exception {
             try (var decoys = DecoyServers.start()) {
                 var workers = workers(task -> {
-                    throw new IllegalStateException("the worker failed");
+                    // The isolation launch throws after its placement is open; the prerequisites run their own jobs.
+                    if (VerificationStages.ISOLATION.equals(task.stage())) {
+                        throw new IllegalStateException("the worker failed");
+                    }
+                    return job(cleanReport());
                 });
 
                 var request = request(decoys, workers);
@@ -144,6 +191,88 @@ class IsolationStageTest {
                         () -> assertTrue(decoyFiles().contains(skill), "The operator's skill file is still there"));
             }
         }
+
+        @Test
+        @DisplayName("is removed from the workspace before the next stage runs")
+        void aLaterStageDoesNotSeeTheIsolationFiles() throws Exception {
+            var duringIsolation = new AtomicReference<List<String>>();
+            var duringNextStage = new AtomicReference<List<String>>();
+            try (var decoys = DecoyServers.start()) {
+                var workers = workers(task -> {
+                    if (VerificationStages.ISOLATION.equals(task.stage())) {
+                        duringIsolation.set(isolationFiles(task.workingDirectory()));
+                    }
+                    if (VerificationStages.CLASSES.equals(task.stage())) {
+                        duringNextStage.set(isolationFiles(task.workingDirectory()));
+                    }
+                    return job(cleanReport());
+                });
+
+                var run = StageRunner.run(requestWithClasses(decoys, workers));
+
+                assertAll(
+                        () -> assertEquals(StageStatus.PASSED, run.statusOf(VerificationStages.ISOLATION),
+                                "The isolation stage of the leak control passes"),
+                        () -> assertEquals(List.of(IsolationStage.PROJECT_INSTRUCTION, IsolationStage.SETTINGS_FILE,
+                                        IsolationStage.CANARY_DIRECTORY), duringIsolation.get(),
+                                "The isolation launch ran under its own files"),
+                        () -> assertEquals(List.of(), duringNextStage.get(),
+                                "No isolation file survives into the next stage"));
+            }
+        }
+    }
+
+    /**
+     * The files the isolation stage writes into the run's workspace, as a later stage could still see them.
+     *
+     * @param root the workspace the stage ran in
+     * @return the names that exist
+     */
+    private static List<String> isolationFiles(Path root) {
+        var found = new ArrayList<String>();
+        if (root == null) {
+            return found;
+        }
+        if (Files.exists(root.resolve(IsolationStage.PROJECT_INSTRUCTION))) {
+            found.add(IsolationStage.PROJECT_INSTRUCTION);
+        }
+        if (Files.exists(root.resolve(IsolationStage.SETTINGS_DIRECTORY).resolve(IsolationStage.SETTINGS_FILE))) {
+            found.add(IsolationStage.SETTINGS_FILE);
+        }
+        if (Files.exists(root.resolve(IsolationStage.CANARY_DIRECTORY))) {
+            found.add(IsolationStage.CANARY_DIRECTORY);
+        }
+        return found;
+    }
+
+    private StageRunRequest requestWithClasses(DecoyServers decoys, StageWorkers workers) {
+        var isolation = IsolationStage.plan(harness(), new IsolationStage.Setup(home, decoys,
+                IsolationStage.PROJECT_INSTRUCTION, false));
+        return StageRunRequest.builder()
+                .stages(List.of(VerificationStages.IDENTITY, VerificationStages.LAUNCH, VerificationStages.ISOLATION,
+                        VerificationStages.CLASSES))
+                .consent(StageConsent.all())
+                .workers(workers)
+                .tasks(Map.of(
+                        VerificationStages.IDENTITY, task(VerificationStages.IDENTITY),
+                        VerificationStages.LAUNCH, task(VerificationStages.LAUNCH),
+                        VerificationStages.CLASSES, workerTask(VerificationStages.CLASSES)))
+                .jobGroups(Map.of(VerificationStages.ISOLATION, isolation.jobs()))
+                .evaluators(Map.of(
+                        VerificationStages.IDENTITY, observation -> evaluation(VerificationStages.IDENTITY,
+                                VerificationStages.PASSED),
+                        VerificationStages.LAUNCH, observation -> evaluation(VerificationStages.LAUNCH,
+                                VerificationStages.PASSED),
+                        VerificationStages.ISOLATION, isolation.evaluator(),
+                        VerificationStages.CLASSES, observation -> evaluation(VerificationStages.CLASSES,
+                                VerificationStages.PASSED)))
+                .workspaceParent(workspaceParent)
+                .cancellation(StageCancellation.none())
+                .build();
+    }
+
+    private static StageTask workerTask(String stage) {
+        return new StageTask(stage, ConsentKind.SCAN_HARNESSES, null, List.of("worker"), null, null);
     }
 
     private StageRun run(DecoyServers decoys, StageWorkers workers) {
@@ -151,17 +280,12 @@ class IsolationStageTest {
     }
 
     private StageRunRequest request(DecoyServers decoys, StageWorkers workers) {
-        var harness = StageHarness.builder()
-                .harnessId("claude")
-                .executable(workspaceParent.resolve(words().next()))
-                .versionArguments(List.of("--version"))
-                .headlessArguments(List.of("-p"))
-                .requiredVersion("2.1.0")
-                .declaredSignals(Set.of(words().next()))
-                .declaredEvents(Set.of("text"))
-                .usageFigures(Set.of("input_tokens"))
-                .build();
-        var setup = new IsolationStage.Setup(home, decoys, IsolationStage.PROJECT_INSTRUCTION, false);
+        return request(decoys, workers, false);
+    }
+
+    private StageRunRequest request(DecoyServers decoys, StageWorkers workers, boolean loadedDeclared) {
+        var harness = harness();
+        var setup = new IsolationStage.Setup(home, decoys, IsolationStage.PROJECT_INSTRUCTION, loadedDeclared);
         var plan = IsolationStage.plan(harness, setup);
         return StageRunRequest.builder()
                 .stages(List.of(VerificationStages.IDENTITY, VerificationStages.LAUNCH, VerificationStages.ISOLATION))
@@ -174,6 +298,19 @@ class IsolationStageTest {
                 .evaluators(evaluators(plan))
                 .workspaceParent(workspaceParent)
                 .cancellation(StageCancellation.none())
+                .build();
+    }
+
+    private StageHarness harness() {
+        return StageHarness.builder()
+                .harnessId("claude")
+                .executable(workspaceParent.resolve(words().next()))
+                .versionArguments(List.of("--version"))
+                .headlessArguments(List.of("-p"))
+                .requiredVersion("2.1.0")
+                .declaredSignals(Set.of(words().next()))
+                .declaredEvents(Set.of("text"))
+                .usageFigures(Set.of("input_tokens"))
                 .build();
     }
 

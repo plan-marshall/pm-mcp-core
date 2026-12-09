@@ -211,17 +211,19 @@ class EgressStageTest {
 
     private String report(StageTask task) {
         var last = task.argv().getLast();
-        if (EgressStage.PROXY_TASK.equals(last)) {
+        // The stage appends the admitted endpoints and the decoy host to each compiled task, so the task is read by its
+        // compiled prefix.
+        if (last.startsWith(EgressStage.PROXY_TASK)) {
             return EgressReport.MARKER + "\nlookup=" + baseLookup + "\n";
         }
-        if (EgressStage.DECOY_PROXY_TASK.equals(last)) {
+        if (last.startsWith(EgressStage.DECOY_PROXY_TASK)) {
             return EgressReport.MARKER + "\nroute=refused\n";
         }
         return EgressReport.MARKER + "\nroute=" + directRoute + "\n";
     }
 
     private static boolean decoyTask(StageTask task) {
-        return EgressStage.DECOY_PROXY_TASK.equals(task.argv().getLast());
+        return task.argv().getLast().startsWith(EgressStage.DECOY_PROXY_TASK);
     }
 
     /** Drives one {@code CONNECT} through the proxy to a destination it does not admit. */

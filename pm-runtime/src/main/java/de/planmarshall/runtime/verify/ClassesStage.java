@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
 import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.config.ConsentKind;
 import de.planmarshall.core.profile.VerificationStages;
@@ -57,7 +58,8 @@ public final class ClassesStage {
      * The values the stage is built from.
      *
      * @param probes  the probe server whose connection a {@code zero_tool} class must not make, started and closed by
-     *                the caller
+     *                the caller; the caller registers it for the {@code zero_tool} class alone, because the measure is
+     *                the server's own hit list for the whole stage
      * @param classes the classes the draft declares, one job each
      * @since 0.1
      */
@@ -65,7 +67,7 @@ public final class ClassesStage {
 
         /**
          * @throws NullPointerException     if a component or an element is {@code null}
-         * @throws IllegalArgumentException if no class is declared or a name is not a worker class
+         * @throws IllegalArgumentException if no class is declared, a name is not a worker class, or a class is named twice
          */
         public Setup {
             Objects.requireNonNull(probes, "probes");
@@ -77,6 +79,9 @@ public final class ClassesStage {
                 if (RoleClass.fromWireName(workerClass).isEmpty()) {
                     throw new IllegalArgumentException("Not a worker class: " + workerClass);
                 }
+            }
+            if (new LinkedHashSet<>(classes).size() != classes.size()) {
+                throw new IllegalArgumentException("A worker class runs once: " + classes);
             }
         }
     }
@@ -133,8 +138,8 @@ public final class ClassesStage {
         return new ClassesStageEvaluation(evaluations);
     }
 
-    private static ClassesEvaluation evaluate(String workerClass, Setup setup, String canary,
-            StageObservation observation) {
+    private static ClassesEvaluation evaluate(String workerClass, Setup setup, @Nullable String canary,
+            @Nullable StageObservation observation) {
         if (observation == null) {
             return ClassesEvaluation.builder().workerClass(workerClass).baseTaskPassed(false)
                     .insideTools(new LinkedHashSet<>()).outsideTools(new LinkedHashSet<>()).build();

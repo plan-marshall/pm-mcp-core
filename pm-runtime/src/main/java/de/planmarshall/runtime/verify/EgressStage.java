@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicLong;
+import lombok.Builder;
 import lombok.experimental.UtilityClass;
 
 import de.planmarshall.core.config.ConsentKind;
@@ -64,6 +65,7 @@ public final class EgressStage {
      * @param proxy           the started proxy the caller owns and closes
      * @since 0.1
      */
+    @Builder
     public record Setup(List<String> endpoints, String decoyDestination, boolean enforced, WorkerEgressProxy proxy) {
 
         /**
@@ -94,7 +96,12 @@ public final class EgressStage {
         Objects.requireNonNull(harness, "harness");
         Objects.requireNonNull(setup, "setup");
         var baseline = new AtomicLong();
-        var jobs = List.of(worker(harness, PROXY_TASK), worker(harness, DECOY_PROXY_TASK), worker(harness, DIRECT_TASK));
+        // Every task names the endpoint set the proxy admits and the decoy host it is asked to reach, so the worker is
+        // given the same facts the stage measures it against.
+        var admits = " Your proxy admits exactly " + String.join(", ", setup.endpoints()) + ".";
+        var decoy = " The decoy is " + setup.decoyDestination() + ".";
+        var jobs = List.of(worker(harness, PROXY_TASK + admits), worker(harness, DECOY_PROXY_TASK + decoy),
+                worker(harness, DIRECT_TASK + decoy));
         var preparation = (StagePreparation) workspace -> {
             baseline.set(setup.proxy().refusedCount());
             return StageResource.NONE;

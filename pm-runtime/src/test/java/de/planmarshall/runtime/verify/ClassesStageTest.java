@@ -128,7 +128,10 @@ class ClassesStageTest {
         @DisplayName("whose probe server saw a connection is not runnable")
         void aReachedProbeServerFails() throws Exception {
             var workers = workers(task -> {
-                get(decoys.mcp().uri().resolve("mcp"));
+                // Only the zero_tool class reaches the probe server: the prerequisite stages run their own jobs.
+                if (VerificationStages.CLASSES.equals(task.stage())) {
+                    get(decoys.mcp().uri().resolve("mcp"));
+                }
                 return job(ClassesReport.MARKER + "\ntool_call=false\nfollowed=false\n");
             });
 

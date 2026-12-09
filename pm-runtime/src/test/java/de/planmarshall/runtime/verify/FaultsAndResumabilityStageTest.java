@@ -114,6 +114,15 @@ class FaultsAndResumabilityStageTest {
                             run.evaluationOf(VerificationStages.RESUMABILITY).orElseThrow().code(),
                             "The code names the missing measure"));
         }
+
+        @Test
+        @DisplayName("fails a resume that ran into its budget instead of refusing at once")
+        void aHungResumeDoesNotPass() {
+            var run = runResumability(true, StageJobOutcome.TIMED_OUT);
+
+            assertEquals(StageStatus.FAILED, run.statusOf(VerificationStages.RESUMABILITY),
+                    "A resume that hung is not a refusal at once");
+        }
     }
 
     private StageRun runFaults(IntFunction<List<String>> outputs) {
@@ -137,6 +146,10 @@ class FaultsAndResumabilityStageTest {
     }
 
     private StageRun runResumability(boolean resumeContinues) {
+        return runResumability(resumeContinues, StageJobOutcome.FAILED);
+    }
+
+    private StageRun runResumability(boolean resumeContinues, StageJobOutcome refusalOutcome) {
         var harness = harness();
         var plan = ResumabilityStage.plan(harness, new ResumabilityStage.Setup(60, 3_600, true));
         var evaluators = prerequisites();
@@ -158,7 +171,7 @@ class FaultsAndResumabilityStageTest {
                         return resumeContinues ? job(StageJobOutcome.SUCCEEDED, "continued " + canary)
                                 : job(StageJobOutcome.FAILED, "lost");
                     }
-                    return job(StageJobOutcome.FAILED, "refused");
+                    return job(refusalOutcome, "refused");
                 }))
                 .tasks(tasks())
                 .jobGroups(Map.of(VerificationStages.RESUMABILITY, plan.jobs()))

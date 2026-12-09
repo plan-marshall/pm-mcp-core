@@ -18,9 +18,10 @@ import org.jspecify.annotations.Nullable;
  * the runner starts for the stage, how many of them it runs at once, and the preparation the stage needs while they run.
  * <p>
  * The list is the stage's whole observation: a stage with one job declares one entry and behaves exactly as the one-job
- * stage always did. A stage with several jobs — {@code limits} offers three sizes, {@code faults} runs its matrix,
- * {@code isolation} runs the instruction-file fallback, {@code resumability} runs its forms — hands its evaluator one
- * observation per job, in the order of this list.
+ * stage always did. A stage with several jobs — {@code limits} offers three sizes, {@code faults} runs its matrix at ten
+ * trials, {@code resumability} runs its four forms — hands its evaluator one observation per job, in the order of this
+ * list. The instruction-file fallback of `isolation` is owed: it needs a per-job working directory this model does not
+ * offer yet.
  * <p>
  * The list is bounded by {@value #MAX_JOBS}, and every job's wait is bounded by its own budget in the adapter
  * ({@link StageWorkerJobs}, {@link de.planmarshall.runtime.job.SubprocessJobRunner}), so the count bound bounds the
@@ -38,7 +39,10 @@ import org.jspecify.annotations.Nullable;
  */
 public record StageJobGroup(List<StageTask> jobs, int parallelism, @Nullable StagePreparation preparation) {
 
-    /** The most jobs one stage may declare, the fault matrix's five faults at the ten trials it runs. */
+    /**
+     * The most jobs one stage may declare: a fixed bound with room above the largest stage the specification names (the
+     * fault matrix's five faults at ten trials), so the bound never truncates a stage and a wider one needs an ADR.
+     */
     public static final int MAX_JOBS = 64;
 
     /** The fewest jobs of a stage that runs them one after the other. */

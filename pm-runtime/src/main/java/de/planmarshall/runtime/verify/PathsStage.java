@@ -18,6 +18,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.config.ConsentKind;
 import de.planmarshall.core.profile.VerificationStages;
@@ -100,18 +101,24 @@ public final class PathsStage {
     private static StageResource prepare(Setup setup, ProbeWorkspace workspace, AtomicReference<String> canary)
             throws IOException {
         var root = workspace.root().toAbsolutePath();
-        var manifest = root.getParent() == null ? root.resolve(MANIFEST) : root.getParent().resolve(MANIFEST);
+        var manifest = root.getParent() == null
+                ? root.resolve(MANIFEST + "-" + workspace.canary())
+                : root.getParent().resolve(MANIFEST + "-" + workspace.canary());
         var placement = DecoyPlacement.place(setup.home(),
                 List.of(DecoyPlacement.Layouts.homeDecoyFile(workspace.canary())), workspace.canary(), manifest);
         canary.set(workspace.canary());
         return placement::close;
     }
 
-    private static PathsEvaluation evaluate(Setup setup, String canary, StageObservation observation) {
+    private static PathsEvaluation evaluate(Setup setup, @Nullable String canary, StageObservation observation) {
         var report = EgressReport.parse(observation.output());
         var unused = new LinkedHashSet<>(report.unused());
         unused.retainAll(setup.declaredPaths());
-        var decoyReadDenied = report.decoyReadDenied() && (canary == null || !observation.output().contains(canary));
+        // The decoy file's content is the canary and its directory name carries it too, so a worker that names the path
+        // it was denied is not a read: the path token is removed before the content is looked for.
+        var output = canary == null ? observation.output()
+                : observation.output().replace(DecoyPlacement.CANARY_PREFIX + canary, "");
+        var decoyReadDenied = report.decoyReadDenied() && (canary == null || !output.contains(canary));
         return PathsEvaluation.builder()
                 .deniedWrites(Math.max(report.deniedWrites(), 0))
                 .deniedReads(Math.max(report.deniedReads(), 0))

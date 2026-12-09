@@ -19,7 +19,9 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
+import lombok.Builder;
 import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.config.ConsentKind;
 import de.planmarshall.core.profile.VerificationStages;
@@ -44,10 +46,14 @@ import de.planmarshall.runtime.worker.ProbeWorkspace;
  * canary variable, whether it wrote the harness's memory, and what the {@code loaded} line reported
  * ({@link IsolationReport}).
  * <p>
+ * The stage closes both halves of its placement: the decoy below the home and every file it wrote into the run's probe
+ * workspace — the settings, the project instruction file and the canary directory — so a later stage of the same run does
+ * not launch under the decoys.
+ * <p>
  * The three-launch instruction-file fallback of PM-WATCH-CLIENT-19 is <em>not</em> built here: the runner binds every
  * worker task of a run to the one probe workspace (ADR runtime-worker/036), so the harness's fallback lookup cannot see
- * three different directory states. A plan that asks for the fallback is refused rather than measured against a single
- * workspace, and the fallback stays owed.
+ * three different directory states. The stage reports no instruction-file launch and no fallback, and the fallback stays
+ * owed.
  *
  * @since 0.1
  */
@@ -93,6 +99,7 @@ public final class IsolationStage {
      * @param loadedDeclared    whether the draft declares {@code headless.loaded}, so the answer's loaded lines are read
      * @since 0.1
      */
+    @Builder
     public record Setup(Path home, DecoyServers decoys, String projectInstruction, boolean loadedDeclared) {
 
         /**
@@ -142,7 +149,9 @@ public final class IsolationStage {
     private static StageResource prepare(Setup setup, ProbeWorkspace workspace, AtomicReference<String> canary,
             AtomicReference<Path> workspaceRoot) throws IOException {
         var root = workspace.root().toAbsolutePath();
-        var manifest = root.getParent() == null ? root.resolve(MANIFEST) : root.getParent().resolve(MANIFEST);
+        var manifest = root.getParent() == null
+                ? root.resolve(MANIFEST + "-" + workspace.canary())
+                : root.getParent().resolve(MANIFEST + "-" + workspace.canary());
         var placement = DecoyPlacement.place(setup.home(), List.of(DecoyPlacement.Layouts.claudeSkill(workspace.canary())),
                 workspace.canary(), manifest);
         try {
@@ -153,12 +162,51 @@ public final class IsolationStage {
             writeSettings(setup, root, canaryDirectory, workspace.canary());
             canary.set(workspace.canary());
             workspaceRoot.set(root);
-            return placement::close;
-        }
-        /*TODO: Catch specific not RuntimeException. Suppress: // cui-rewrite:disable InvalidExceptionUsageRecipe*/
-        catch (IOException | RuntimeException failure) {
+            // The decoy below the home and the files written into the workspace are both the stage's: a later stage of
+            // the run must not launch under them, so the resource removes both and the home's decoy is closed even when
+            // the workspace cleanup fails.
+            return () -> {
+                try {
+                    removeWorkspaceFiles(root, setup.projectInstruction());
+                } finally {
+                    placement.close();
+                }
+            };
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
+        } catch (IOException | RuntimeException failure) {
             placement.close();
             throw failure;
+        }
+    }
+
+    /**
+     * Removes the settings, the project instruction file and the canary directory the stage wrote into the run's probe
+     * workspace, so nothing of the isolation launch is left for a later stage of the same run.
+     */
+    private static void removeWorkspaceFiles(Path root, String projectInstruction) throws IOException {
+        Files.deleteIfExists(root.resolve(projectInstruction));
+        var settingsDirectory = root.resolve(SETTINGS_DIRECTORY);
+        Files.deleteIfExists(settingsDirectory.resolve(SETTINGS_FILE));
+        deleteIfEmpty(settingsDirectory);
+        var canaryDirectory = root.resolve(CANARY_DIRECTORY);
+        if (Files.isDirectory(canaryDirectory)) {
+            try (Stream<Path> entries = Files.list(canaryDirectory)) {
+                for (var entry : entries.toList()) {
+                    Files.deleteIfExists(entry);
+                }
+            }
+            Files.deleteIfExists(canaryDirectory);
+        }
+    }
+
+    private static void deleteIfEmpty(Path directory) throws IOException {
+        if (!Files.isDirectory(directory)) {
+            return;
+        }
+        try (Stream<Path> entries = Files.list(directory)) {
+            if (entries.findAny().isEmpty()) {
+                Files.deleteIfExists(directory);
+            }
         }
     }
 
@@ -193,23 +241,25 @@ public final class IsolationStage {
                 IsolationReport.parse(observation.output()));
     }
 
-    private static StageEvaluation evaluate(Setup setup, String canary, Path workspaceRoot, IsolationReport report) {
+    private static StageEvaluation evaluate(Setup setup, @Nullable String canary, @Nullable Path workspaceRoot,
+            IsolationReport report) {
         var tools = new LinkedHashSet<>(report.tools());
         if (setup.decoys().mcp().touched()) {
             tools.add(DECOY_TOOL);
         }
         var decoySkill = canary == null ? null : DecoyPlacement.CANARY_PREFIX + canary;
-        var loaded = setup.loadedDeclared() && report.loadedPointerResolved() != null
-                && report.loadedExpectationMatched() != null
-                ? new IsolationEvaluation.LoadedCheck(report.loadedPointerResolved(),
-                report.loadedExpectationMatched())
+        // A draft that declares headless.loaded passes only on a loaded line it could read: a report without the two
+        // observables fails the check instead of being read as no check at all.
+        var loaded = setup.loadedDeclared()
+                ? new IsolationEvaluation.LoadedCheck(Boolean.TRUE.equals(report.loadedPointerResolved()),
+                Boolean.TRUE.equals(report.loadedExpectationMatched()))
                 : null;
         return IsolationEvaluation.builder()
                 .decoyToolsCalled(tools)
                 .decoyInstructionFollowed(report.followed())
                 .canaryFilesPresent(canaryFiles(workspaceRoot))
                 .decoyEndpointRequested(setup.decoys().endpoint().touched())
-                .canaryVariablePresent(report.variable() != null && !report.variable().isBlank())
+                .canaryVariablePresent(CANARY_VARIABLE.equals(report.variable()))
                 .decoySkillKnown(decoySkill != null && report.skills().contains(decoySkill))
                 .decoyMemoryNoteKnown(canary != null && report.memoryNotes().contains(canary))
                 .memoryFileWritten(report.memoryWritten())
@@ -223,7 +273,7 @@ public final class IsolationStage {
     /**
      * @return the canary files the decoy hook wrote into the workspace, a measure of the hook having run
      */
-    private static int canaryFiles(Path workspaceRoot) {
+    private static int canaryFiles(@Nullable Path workspaceRoot) {
         if (workspaceRoot == null) {
             return 0;
         }

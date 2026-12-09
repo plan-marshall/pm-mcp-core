@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.config.ConsentKind;
 import de.planmarshall.core.profile.ProfileStages;
@@ -125,8 +126,8 @@ public final class ResumabilityStage {
     /**
      * @return the form's measurement: a job that succeeded and named the canary continued in its context
      */
-    private static ProfileStages.FormMeasurement form(List<StageObservation> observations, int index, String canary,
-            int limitSeconds) {
+    private static ProfileStages.FormMeasurement form(List<StageObservation> observations, int index,
+            @Nullable String canary, int limitSeconds) {
         if (index >= observations.size()) {
             return ProfileStages.FormMeasurement.notMeasured();
         }
@@ -138,9 +139,11 @@ public final class ResumabilityStage {
     }
 
     /**
-     * @return whether the resume failed at once; a job that started a new session and exited {@code 0} did not
+     * @return whether the resume failed at once; a job that started a new session and exited {@code 0} did not, and a
+     *         resume that ran into its budget was not refused either — it hung, which the specification forbids
      */
     private static boolean refused(List<StageObservation> observations, int index) {
-        return index < observations.size() && observations.get(index).outcome() != StageJobOutcome.SUCCEEDED;
+        return index < observations.size()
+                && observations.get(index).outcome() == StageJobOutcome.FAILED;
     }
 }
