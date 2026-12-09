@@ -453,6 +453,9 @@ public final class GitMetadataDigest {
      * however many rows name it, and each listing is charged to the traversal budget; a budget that runs out ends the
      * scan, so the remote set is then incomplete and the advance stays fail-closed.
      */
+    // java:S135 does not apply: one pass over the listed targets, where a repeat, an exhausted budget and a missing
+    // target each end that pass rather than nesting the rest of it
+    @SuppressWarnings("java:S135")
     private static void collectRemotes(Path file, SortedSet<String> remotes, Deque<Path> pending, Set<Path> listed,
             TraversalBudget budget) {
         var scan = includePaths(file);
