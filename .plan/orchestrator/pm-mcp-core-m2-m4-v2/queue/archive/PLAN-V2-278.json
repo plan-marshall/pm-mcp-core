@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-V2-278",
+  "slug": "git-metadata-include-scan-and-listing-tests",
+  "workstream": "WS-06",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "v2-278-git-metadata-include-scan-and-listing-tests",
+  "pr": "#818",
+  "landing": "landings/PLAN-V2-278.md",
+  "seq": 266
+}
