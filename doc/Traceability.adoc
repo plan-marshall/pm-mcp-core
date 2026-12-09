@@ -2498,8 +2498,7 @@ supported version range; the role-class, update-evidence, path and resume rules 
 one launch argument; and the recorded results of the stages
 `isolation`, `egress` and `usage`, including the field-by-field comparison with the harness's own record. The stage model
 and the evaluators of the stages are implemented here too (the stage-model block below). Not implemented here: writing
-the sets, the scan and the login probe, which are the onboarding's, and the runner that runs the stages against a
-harness and produces their observations, which is PLAN-V2-148's): link:../pm-core/src/main/java/de/planmarshall/core/profile/ProfileLoader.java[ProfileLoader],
+the sets, the scan and the login probe, which are the onboarding's): link:../pm-core/src/main/java/de/planmarshall/core/profile/ProfileLoader.java[ProfileLoader],
 link:../pm-core/src/main/java/de/planmarshall/core/profile/ProfileValidator.java[ProfileValidator],
 link:../pm-core/src/main/java/de/planmarshall/core/profile/VerificationRecord.java[VerificationRecord],
 link:../pm-core/src/main/java/de/planmarshall/core/profile/CanonicalJson.java[CanonicalJson],
@@ -2527,6 +2526,21 @@ link:../pm-runtime/src/main/java/de/planmarshall/runtime/verify/LimitsStage.java
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/verify/FaultsStage.java[FaultsStage],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/verify/ResumabilityStage.java[ResumabilityStage],
 link:../pm-core/src/main/java/de/planmarshall/core/profile/stage/ClassesStageEvaluation.java[ClassesStageEvaluation]
+
+Verified by (the stage runner and the seven stages):
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/StageRunnerMultiJobTest.java[StageRunnerMultiJobTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/IsolationStageTest.java[IsolationStageTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/EgressStageTest.java[EgressStageTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/PathsStageTest.java[PathsStageTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/ClassesStageTest.java[ClassesStageTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/LimitsStageTest.java[LimitsStageTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/FaultsAndResumabilityStageTest.java[FaultsAndResumabilityStageTest],
+link:../pm-core/src/test/java/de/planmarshall/core/profile/stage/StageEvaluationsTest.java[StageEvaluationsTest]
+
+Documentation (the stage runner and the seven stages):
+link:../pm-runtime/doc/developer/runtime-worker.adoc#_the_stage_runner[Worker Runtime Developer Guide § The Stage Runner],
+link:../pm-runtime/doc/adr/runtime-worker/036-a-stage-declares-a-list-of-jobs-and-one-preparation.adoc[ADR
+runtime-worker/036]
 
 Implementation (the value classes of the harness scan and of the harness list, and the precondition of the verification
 gate — none of them runs anything: the scan's ordered list, its preselection and its default are values the probe jobs
@@ -2576,8 +2590,9 @@ the selection, the closed outcome-code vocabulary of every stage and the expecte
 with `VerificationRecordWriter` turn the evaluated stages into the candidate, the `values[]` and the record the reader
 accepts, refusing what the record must not hold. Also the evaluators of the stages that settle claims — `detection`,
 `launch`, `settings`, `isolation`, `classes`, `limits`, `egress`, `paths`, `faults` and `resumability` — as pure functions
-over closed observation values. Not implemented here: the runner that produces the observations, the probe tasks and the
-live stages, which are PLAN-V2-148's):
+over closed observation values. The runner that produces the observations and the seven process stages are implemented in
+`pm-runtime` (the stage-runner block above); not implemented here: the live runs against a real harness, the production
+caller that composes the stages in the assembly, and the three-launch instruction-file fallback of PM-WATCH-CLIENT-19):
 link:../pm-core/src/main/java/de/planmarshall/core/profile/VerificationStages.java[VerificationStages],
 link:../pm-core/src/main/java/de/planmarshall/core/profile/StageTokens.java[StageTokens],
 link:../pm-core/src/main/java/de/planmarshall/core/profile/CandidateAssembler.java[CandidateAssembler],

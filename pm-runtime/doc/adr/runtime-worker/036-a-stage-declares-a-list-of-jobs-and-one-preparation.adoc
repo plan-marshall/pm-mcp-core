@@ -17,9 +17,10 @@ carries one `StageTask` per stage, `StageRunner` starts it, awaits it and cancel
 one closed `StageObservation` it produced. The five process stages and `settings` fit that shape.
 
 Four of the seven stages this plan wires do not: `limits` offers three task-input sizes and needs one job per size,
-`faults` runs the PM-TEST-4 matrix with ten trials per fault and two workers at once, `isolation` runs the `claude`
-instruction-file fallback three times (PM-WATCH-CLIENT-19), and `resumability` runs a hold, a resume, a resume of a
-missing session and a resume of an old one. Each of them hands its evaluator more than one observation.
+`faults` runs the PM-TEST-4 matrix with ten trials per fault and two workers at once, `resumability` runs a hold, a
+resume, a resume of a missing session and a resume of an old one, and the instruction-file fallback of `isolation` would
+need three launches (PM-WATCH-CLIENT-19), which this plan leaves owed. `limits`, `faults` and `resumability` each hand
+their evaluator more than one observation.
 
 Two of those stages also need a **resource that lives while the stage runs**: `isolation` and `paths` place their decoys
 through `DecoyPlacement` (ADR runtime-worker/034), whose contract is that the placement is closed in a `finally` on every
@@ -31,9 +32,10 @@ stage and the runner owning no hook around a stage, that `finally` would have to
 The stage model carries a **job group** and a **preparation**:
 
 * `StageJobGroup(jobs, parallelism, preparation)` is what a stage declares. `jobs` is a non-empty list of
-  `StageTask`s, bounded by `MAX_JOBS = 64` — the fault matrix's five faults at its ten trials, the largest stage the
-  specification names. Every job's wait is bounded by its own budget in the adapter, so the count bound bounds the
-  stage's total budget; a plan above the bound is refused before the run starts, never truncated during it.
+  `StageTask`s, bounded by `MAX_JOBS = 64` — a fixed bound with room above the largest stage the specification names
+  (the fault matrix's five faults at ten trials), so the bound never truncates a stage and a wider one needs an amendment
+  here. Every job's wait is bounded by its own budget in the adapter, so the count bound also bounds the stage's total
+  budget; a plan above the bound is refused before the run starts, never truncated during it.
 * `parallelism` is 1 or 2, nothing else. The specification asks for concurrency only where it measures two workers
   beside each other (`faults`), so a wider bound would need a measured reason. The runner starts a batch of that many
   jobs, awaits them in the order the stage declared them, then starts the next batch.
@@ -83,6 +85,11 @@ declare a preparation.
 A several-job stage's evaluator must override `evaluateAll`; the default's refusal is the guard that a stage cannot be
 evaluated by a one-observation lambda. A run that stops on an unsettled job of a several-job stage reports which job it
 was, and the jobs that were not started are simply absent from the record.
+
+A stage that writes into the run's probe workspace closes **both** halves of what it wrote: the `isolation` stage's
+resource removes its settings, its project instruction file and its canary directory before the next stage starts, because
+the run's workspace is shared by every stage and a decoy left in it would contaminate the stages that follow. The stage's
+own test proves that nothing it wrote survives into the next stage.
 
 The job count bound (64) and the parallelism bound (2) are the stage model's, not a stage's; a stage that needs more
 must amend this ADR with the measured reason.

@@ -604,19 +604,27 @@ placement that died. The stage tasks of `isolation`, `egress`,
 before the first job and closes on every exit of the stage, a throwing stage included — and its evaluator reads one
 `StageObservation` per job through `StageEvaluator.evaluateAll`
 (link:../adr/runtime-worker/036-a-stage-declares-a-list-of-jobs-and-one-preparation.adoc[ADR runtime-worker/036]). The
-job count is bounded by `StageJobGroup.MAX_JOBS` (the fault matrix's five faults at ten trials), and the parallelism by
+job count is bounded by `StageJobGroup.MAX_JOBS` (64: room above the largest stage the specification names, the fault
+matrix's five faults at ten trials), and the parallelism by
 two, because the specification asks for concurrency only where it measures two workers beside each other. A job whose end
 was not observed leaves its stage `not_run` with the reason naming that job. The seven stages are `IsolationStage`
 (decoy user skill below the home through `DecoyPlacement`, the decoy MCP server, endpoint, environment block and hook in
 the probe workspace's own settings, the project instruction file, and the `[[pm-isolation]]` report of what the worker
-knew), `EgressStage` (the base run and the decoy fetch through the caller's `WorkerEgressProxy`, whose own
-`refusedCount()` is the refusal's measure), `PathsStage` (the confinement's denials and the decoy file below the home;
+knew; the resource it returns removes the settings, the instruction file and the canary directory again, so the stages
+after it do not launch under the decoys), `EgressStage` (the base run and the decoy fetch through the caller's
+`WorkerEgressProxy`, whose own
+`refusedCount()` is the refusal's measure; the proxy is the caller's to hand to the worker, because a `StageTask` carries
+no environment), `PathsStage` (the confinement's denials and the decoy file below the home;
 no plan on a platform that does not confine), `ClassesStage` (one job per class, `ClassesStageEvaluation` as the stage's
-one verdict), `LimitsStage` (one job per offered size), `FaultsStage` (one job per trial of every fault, two at once) and
-`ResumabilityStage` (the hold, the resume and its two refusals). Each has no production caller in this repository: the
+one verdict, the caller registering the probe server for the `zero_tool` class alone), `LimitsStage` (one job per offered
+size), `FaultsStage` (one job per trial of every fault, two at once; a trial's `detected` line is the worker's bounded
+report beside the job's own outcome) and
+`ResumabilityStage` (the hold, the resume and its two refusals, a refused resume being one that failed and never one that
+ran into its budget). Each has no production caller in this repository: the
 assembly composes them with the profile's endpoints, classes, decoy servers and proxy and appends their plans to a
 `StageRunRequest`, as ADR runtime-worker/033 already records for the worker adapter. Every proof is against the scripted
-fixture harness; the live runs stay owed on an operator host, and the three-launch instruction-file fallback of
+fixture harness; the live runs stay owed on an operator host, the model-token cost stays owed, and the three-launch
+instruction-file fallback of
 PM-WATCH-CLIENT-19 stays owed because the runner binds every worker task of a run to the one probe workspace.
 
 == Ports and the Assembly Adapter
