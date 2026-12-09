@@ -2513,6 +2513,21 @@ link:../pm-core/src/main/java/de/planmarshall/core/profile/VerificationRecord.ja
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/launch/HarnessEnrolment.java[HarnessEnrolment],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/launch/HarnessEnrolmentStore.java[HarnessEnrolmentStore]
 
+Implementation (the stage runner with a list of jobs per stage and a preparation it closes on every exit, and the seven
+stages `isolation`, `egress`, `paths`, `classes`, `limits`, `faults` and `resumability` — proven against the scripted
+fixture harness; the live runs and the production caller in the assembly are owed on an operator host, and the
+three-launch instruction-file fallback of PM-WATCH-CLIENT-19 is owed in this repository):
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/verify/StageRunner.java[StageRunner],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/verify/StageJobGroup.java[StageJobGroup],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/verify/IsolationStage.java[IsolationStage],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/verify/EgressStage.java[EgressStage],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/verify/PathsStage.java[PathsStage],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/verify/ClassesStage.java[ClassesStage],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/verify/LimitsStage.java[LimitsStage],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/verify/FaultsStage.java[FaultsStage],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/verify/ResumabilityStage.java[ResumabilityStage],
+link:../pm-core/src/main/java/de/planmarshall/core/profile/stage/ClassesStageEvaluation.java[ClassesStageEvaluation]
+
 Implementation (the value classes of the harness scan and of the harness list, and the precondition of the verification
 gate — none of them runs anything: the scan's ordered list, its preselection and its default are values the probe jobs
 would fill, `HarnessProbe` is the seam those jobs implement, the list's usage coverage shows `harness_store_unreadable`

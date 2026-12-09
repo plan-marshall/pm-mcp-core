@@ -599,8 +599,25 @@ creation lost a race to a foreign entry is never kept and a later sweep cannot r
 rewrite has run: a placement killed between recording an entry and creating it leaves that entry, so a foreign empty
 directory or file that appeared at the path in that window is still the manifest's to remove, bounded by the lock to a
 placement that died. The stage tasks of `isolation`, `egress`,
-`paths`, `classes`, `limits`, `faults` and `resumability` and the decoy report they read remain owed: the repository
-builds none of them yet.
+`paths`, `classes`, `limits`, `faults` and `resumability` are built since PLAN-V2-276. A stage declares a
+`StageJobGroup` — its list of jobs, at most two of them at once, and an optional `StagePreparation` the runner opens
+before the first job and closes on every exit of the stage, a throwing stage included — and its evaluator reads one
+`StageObservation` per job through `StageEvaluator.evaluateAll`
+(link:../adr/runtime-worker/036-a-stage-declares-a-list-of-jobs-and-one-preparation.adoc[ADR runtime-worker/036]). The
+job count is bounded by `StageJobGroup.MAX_JOBS` (the fault matrix's five faults at ten trials), and the parallelism by
+two, because the specification asks for concurrency only where it measures two workers beside each other. A job whose end
+was not observed leaves its stage `not_run` with the reason naming that job. The seven stages are `IsolationStage`
+(decoy user skill below the home through `DecoyPlacement`, the decoy MCP server, endpoint, environment block and hook in
+the probe workspace's own settings, the project instruction file, and the `[[pm-isolation]]` report of what the worker
+knew), `EgressStage` (the base run and the decoy fetch through the caller's `WorkerEgressProxy`, whose own
+`refusedCount()` is the refusal's measure), `PathsStage` (the confinement's denials and the decoy file below the home;
+no plan on a platform that does not confine), `ClassesStage` (one job per class, `ClassesStageEvaluation` as the stage's
+one verdict), `LimitsStage` (one job per offered size), `FaultsStage` (one job per trial of every fault, two at once) and
+`ResumabilityStage` (the hold, the resume and its two refusals). Each has no production caller in this repository: the
+assembly composes them with the profile's endpoints, classes, decoy servers and proxy and appends their plans to a
+`StageRunRequest`, as ADR runtime-worker/033 already records for the worker adapter. Every proof is against the scripted
+fixture harness; the live runs stay owed on an operator host, and the three-launch instruction-file fallback of
+PM-WATCH-CLIENT-19 stays owed because the runner binds every worker task of a run to the one probe workspace.
 
 == Ports and the Assembly Adapter
 
