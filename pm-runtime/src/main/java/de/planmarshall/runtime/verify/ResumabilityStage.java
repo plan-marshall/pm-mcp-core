@@ -149,6 +149,7 @@ public final class ResumabilityStage {
         }
         var observation = observations.get(index);
         var exit = observation.exitCode();
-        return observation.outcome() == StageJobOutcome.FAILED && exit != null && exit != 0;
+        return observation.outcome() == StageJobOutcome.FAILED && !observation.facts().deadlineReached()
+                && exit != null && exit != 0;
     }
 }
