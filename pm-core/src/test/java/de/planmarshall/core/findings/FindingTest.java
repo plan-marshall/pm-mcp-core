@@ -67,6 +67,11 @@ class FindingTest {
 
     @BeforeEach
     void reseedFixtures() {
+        reseed();
+    }
+
+    /** Draws the fixture values of one test, inside the seed the generator controller set for it. */
+    static void reseed() {
         HEAD = "%040x".formatted(Generators.longs().next());
         CREATED = Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
         FINDING_ID = "F-" + Generators.integers(1, 99_999).next();
@@ -131,6 +136,8 @@ class FindingTest {
     }
 
     static Stream<Arguments> sourceFamilies() {
+        // The provider runs before the consumer's @BeforeEach, so it draws the fixture values itself.
+        reseed();
         return Stream.of(
                 Arguments.of("analysis", analysis()),
                 Arguments.of("ci", ci()),
@@ -139,6 +146,8 @@ class FindingTest {
     }
 
     static Stream<Arguments> headRequiringSources() {
+        // The provider runs before the consumer's @BeforeEach, so it draws the fixture values itself.
+        reseed();
         return Stream.of(
                 Arguments.of(FindingSourceKind.SELF_REVIEW, base(FindingSourceKind.SELF_REVIEW)),
                 Arguments.of(FindingSourceKind.QGATE, qgate().raisedAtHead(null)),
@@ -149,6 +158,8 @@ class FindingTest {
     }
 
     static Stream<Arguments> requiredMembers() {
+        // The provider runs before the consumer's @BeforeEach, so it draws the fixture values itself.
+        reseed();
         return Stream.<Arguments>of(
                 required("finding_id", builder -> builder.findingId(null)),
                 required("source", builder -> builder.source(null)),

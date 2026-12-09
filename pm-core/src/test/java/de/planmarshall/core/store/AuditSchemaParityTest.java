@@ -200,12 +200,20 @@ class AuditSchemaParityTest {
         }
 
         @Test
-        @DisplayName("the schema rejects an undeclared member, a value outside an enum and a missing required member")
+        @DisplayName("the record, head and index schemas reject what the codec cannot write")
         void rejectsWhatTheCodecCannotWrite() {
             var validator = validator(SCHEMA);
             var document = mutable(SchemaParity.document(AuditCodec.writeRecord(auditRecord())));
+            var headValidator = validator("de/planmarshall/core/store/audit-head.schema.json");
+            var head = mutable(SchemaParity.document(AuditCodec.writeHead(new AuditHeadRecord(
+                    AuditHeadRecord.CURRENT_LOG_FILE, Generators.longs(1, 1_000).next(), EVENT_ID, HASH,
+                    AuditCodec.GENESIS_HASH, HASH))));
+            var indexValidator = validator("de/planmarshall/core/store/audit-index-entry.schema.json");
+            var index = mutable(SchemaParity.document(AuditCodec.writeIndexEntry(new AuditIndexEntry(
+                    AuditCodec.GENESIS_HASH, AuditIndexEntry.rotatedFileName(EVENT_ID), EVENT_ID, OTHER_EVENT_ID,
+                    Generators.longs(1, 1_000).next(), HASH))));
 
-            assertAll("the schema rejects each malformed record",
+            assertAll("the schema rejects each malformed document",
                     () -> assertFalse(SchemaValidation.validate(validator,
                                     SchemaParity.text(with(document, "undeclared_member", 1))).isEmpty(),
                             "an undeclared member is refused"),
@@ -214,7 +222,25 @@ class AuditSchemaParityTest {
                             "a value outside the category enum is refused"),
                     () -> assertFalse(SchemaValidation.validate(validator,
                                     SchemaParity.text(without(document, "event_id"))).isEmpty(),
-                            "a missing required member is refused"));
+                            "a missing required member is refused"),
+                    () -> assertFalse(SchemaValidation.validate(headValidator,
+                                    SchemaParity.text(with(head, "undeclared_member", 1))).isEmpty(),
+                            "an undeclared head member is refused"),
+                    () -> assertFalse(SchemaValidation.validate(headValidator,
+                                    SchemaParity.text(with(head, "file", "another.log"))).isEmpty(),
+                            "a head file other than the current log is refused"),
+                    () -> assertFalse(SchemaValidation.validate(headValidator,
+                                    SchemaParity.text(without(head, "hmac"))).isEmpty(),
+                            "a missing required head member is refused"),
+                    () -> assertFalse(SchemaValidation.validate(indexValidator,
+                                    SchemaParity.text(with(index, "undeclared_member", 1))).isEmpty(),
+                            "an undeclared index member is refused"),
+                    () -> assertFalse(SchemaValidation.validate(indexValidator,
+                                    SchemaParity.text(with(index, "record_count", 0))).isEmpty(),
+                            "an index record count below the minimum is refused"),
+                    () -> assertFalse(SchemaValidation.validate(indexValidator,
+                                    SchemaParity.text(without(index, "checkpoint_hash"))).isEmpty(),
+                            "a missing required index member is refused"));
         }
     }
 
