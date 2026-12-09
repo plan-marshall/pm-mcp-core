@@ -97,6 +97,48 @@ class LimitPropertiesTest {
     }
 
     @Test
+    @DisplayName("a non-hex escape in a key fails the load, naming the key as written")
+    void aNonHexKeyEscapeFails() {
+        // contract: the non-hex escape is the content of the fixture's key, written with a backslash-u escape
+        var malformed = "/de/planmarshall/core/config/malformed-key-limits.properties";
+        var key = "pm.core.test.bad\\u00ZZ";
+
+        var refusal = assertThrows(IllegalStateException.class,
+                () -> LimitProperties.read(malformed, "pm.core.test.limit"),
+                "a non-hex escape in a key must fail the load");
+
+        assertAll("the key-escape refusal",
+                () -> assertTrue(refusal.getMessage().contains(key), "the refusal names the key as written"),
+                () -> assertTrue(refusal.getMessage().contains(malformed), "the refusal names the resource"));
+    }
+
+    @Test
+    @DisplayName("a truncated escape in a key fails the load, naming the key as written")
+    void aTruncatedKeyEscapeFails() {
+        // contract: the truncated escape is the content of the fixture's key, written with a backslash-u escape
+        var malformed = "/de/planmarshall/core/config/truncated-key-limits.properties";
+        var key = "pm.core.test.bad\\u00";
+
+        var refusal = assertThrows(IllegalStateException.class,
+                () -> LimitProperties.read(malformed, "pm.core.test.limit"),
+                "a truncated escape in a key must fail the load");
+
+        assertAll("the truncated-key refusal",
+                () -> assertTrue(refusal.getMessage().contains(key), "the refusal names the key as written"),
+                () -> assertTrue(refusal.getMessage().contains(malformed), "the refusal names the resource"));
+    }
+
+    @Test
+    @DisplayName("a key with a valid escape reads, so the refusal is specific to the fault")
+    void aValidKeyEscapeReads() {
+        // contract: the fixture's key, written with a valid backslash-u escape, decodes to pm.core.test.badA
+        var control = "/de/planmarshall/core/config/escaped-key-control-limits.properties";
+
+        assertEquals(42, LimitProperties.read(control, "pm.core.test.badA"),
+                "the valid key escape must read its value");
+    }
+
+    @Test
     @DisplayName("a well-formed escape before the malformed one is not the key that is named")
     void aWellFormedEscapeIsNotNamed() {
         // contract: the resource holds a valid escape under pm.core.test.escaped before the malformed one
