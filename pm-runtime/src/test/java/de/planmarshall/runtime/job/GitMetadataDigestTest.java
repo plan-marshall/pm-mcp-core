@@ -318,17 +318,6 @@ class GitMetadataDigestTest {
     }
 
     @Test
-    @DisplayName("Should ignore a missing include, as git does")
-    void shouldIgnoreAMissingInclude() throws Exception {
-        var root = repository();
-        Files.writeString(root.resolve(".git/config"), "[include]\n\tpath = " + name() + ".cfg\n");
-
-        var parts = GitMetadataDigest.of(root);
-
-        assertFalse(parts.containsKey(GitMetadataDigest.UNREADABLE), "a missing include is absent, not unreadable");
-    }
-
-    @Test
     @DisplayName("Should read a quoted include path with a trailing comment")
     void shouldReadQuotedIncludeWithComment() throws Exception {
         var root = repository();
@@ -508,11 +497,11 @@ class GitMetadataDigestTest {
         Files.writeString(root.resolve(".git/config"),
                 "[include]\n\tpath = big.cfg\n[branch \"main\"]\n\tremote = origin\n");
         Files.writeString(root.resolve(".git/big.cfg"),
-                includedConfigurationRows(GitMetadataDigest.MAX_ENTRIES));
-        var over = GitMetadataDigest.advanceableConfigurationEntries(root);
+                includedConfigurationRows(GitMetadataDigest.MAX_ENTRIES + 1));
+        var over = GitMetadataDigest.configuration(root).advanceable();
         Files.writeString(root.resolve(".git/big.cfg"),
-                includedConfigurationRows(GitMetadataDigest.MAX_ENTRIES - 1));
-        var under = GitMetadataDigest.advanceableConfigurationEntries(root);
+                includedConfigurationRows(GitMetadataDigest.MAX_ENTRIES));
+        var under = GitMetadataDigest.configuration(root).advanceable();
 
         assertAll("The include scan's row bound",
                 () -> assertFalse(over.contains(".git/config#branch.main.remote#1"),

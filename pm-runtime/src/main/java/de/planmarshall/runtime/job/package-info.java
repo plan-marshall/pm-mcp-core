@@ -97,15 +97,19 @@
  * {@code gitdir} (a part both sides hold only when a {@code move} or a {@code repair} rewrote it and the bytes prove the
  * derivation), and a {@code commondir} that is the git directory — and drops a part only when its directory is gone. A
  * part a worker could have written and the job's own operation does not derive is a difference. A worker's file is
- * checked to be a regular file without following a link before it is opened, and the read is bounded; a replacement
- * between the check and the open is the confinement's window, which this guard is defence in depth beside.
+ * checked to be a regular file without following a link before it is opened, the open itself takes
+ * {@code NOFOLLOW_LINKS}, so a link swapped in for the checked file is refused there, and the read is bounded; a FIFO or
+ * a device swapped in between the check and the open still blocks the open, which is the confinement's window, and this
+ * guard is defence in depth beside it.
  * Two runtimes on one store serialise the
  * read-modify-write through the advisory lock of
  * {@link de.planmarshall.core.store.GitMetadataBaselineStore}, and within one runtime a bounded set of monitors,
  * indexed by the canonical project path's hash, serialises the same project. A storage fault is logged as
  * {@code PM_RUNTIME-162}, so the operator can tell a full disk from tampering; the project is held fail-closed either way,
  * and the next {@code git} job still reports it as {@code git_metadata_changed}, because the guard cannot vouch for a
- * baseline the store does not hold.
+ * baseline the store does not hold. A lock that another holder did not release inside the bound is the same record at its
+ * {@code locked} site and holds one operation: the operation does not run, the comparison refuses, and an operation that
+ * obtains the lock and writes clears the hold.
  * <p>
  * Specification: {@code doc/specification/job-runtime/01-pipeline-and-subprocesses.adoc} (Verify-Not-Resolve Execution
  * Pipeline; Subprocess Lifecycle & Process-Group Isolation; Process Termination & Cancellation Protocol; Outcome

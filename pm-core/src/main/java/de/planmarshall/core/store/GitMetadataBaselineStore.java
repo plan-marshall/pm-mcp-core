@@ -127,7 +127,7 @@ public final class GitMetadataBaselineStore {
             try (var channel = FileChannel.open(lockFile(), StandardOpenOption.CREATE, StandardOpenOption.WRITE)) {
                 var lock = awaitLock(channel);
                 if (lock.isEmpty()) {
-                    throw new UncheckedIOException(
+                    throw new LockNotTakenException(
                             "Git-metadata baseline is locked by another process: " + lockFile(),
                             new IOException("the advisory lock was not taken within " + lockWait.toMillis() + "ms"));
                 }
@@ -139,8 +139,22 @@ public final class GitMetadataBaselineStore {
         } catch (IOException e) {
             throw new UncheckedIOException("Git-metadata baseline cannot be locked: " + lockFile(), e);
         } catch (OverlappingFileLockException e) {
-            throw new UncheckedIOException("Git-metadata baseline is locked in this runtime: " + lockFile(),
+            throw new LockNotTakenException("Git-metadata baseline is locked in this runtime: " + lockFile(),
                     new IOException(e));
+        }
+    }
+
+    /**
+     * The store's advisory lock was not taken: another process held it for the whole bound, or this runtime holds it
+     * already. The read-modify-write did not run, so the store is unchanged and a later operation may take the lock. A
+     * lock FILE that cannot be opened is a {@link UncheckedIOException} instead, because no later attempt can open it.
+     */
+    public static final class LockNotTakenException extends UncheckedIOException {
+
+        private static final long serialVersionUID = 1L;
+
+        LockNotTakenException(String message, IOException cause) {
+            super(message, cause);
         }
     }
 

@@ -16,7 +16,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -61,8 +60,8 @@ class GitMetadataBaselineLockTest {
             var store = new GitMetadataBaselineStore(directory, WAIT);
 
             var started = System.nanoTime();
-            var failure = assertThrows(UncheckedIOException.class, () -> store.locked(() -> {
-            }), "a foreign holder is a named failure");
+            var failure = assertThrows(GitMetadataBaselineStore.LockNotTakenException.class, () -> store.locked(() -> {
+            }), "a foreign holder is a named lock-not-taken failure");
             var elapsed = Duration.ofNanos(System.nanoTime() - started);
 
             assertAll("The bound is the configured wait",
