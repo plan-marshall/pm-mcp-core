@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
+import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -591,13 +592,35 @@ class DecoyPlacementTest {
         Files.writeString(otherPath, otherCanary);
         crashManifest(manifest, otherCanary, List.of(otherPath), List.of());
 
-        Files.delete(filled);
-        placement.close();
+        assertThrows(IllegalStateException.class, placement::close, "The retry reports the kept directory");
 
         assertAll(
                 () -> assertTrue(Files.readString(manifest).contains(otherCanary),
                         "The retry keeps the other placement's entry"),
                 () -> assertTrue(Files.exists(otherPath), "The other placement's file is left in place"));
+    }
+
+    @Test
+    @DisplayName("a retry whose lock cannot be opened stays visible")
+    void aRetryWithAnUnopenableLockStaysVisible(@TempDir Path home) throws Exception {
+        var manifest = manifest(home);
+        var canary = canaries().next();
+        var placement = DecoyPlacement.place(home, List.of(DecoyPlacement.Layouts.claudeSkill(canary)), canary,
+                manifest);
+        var filled = Files.writeString(home.resolve(".claude").resolve("skills").resolve("harness.txt"),
+                CONTROL_CONTENT);
+        assertThrows(IllegalStateException.class, placement::close, "The filled directory fails the first close");
+
+        Files.delete(filled);
+        var lockPath = manifest.resolveSibling(manifest.getFileName() + ".lock");
+        Files.delete(lockPath);
+        Files.createDirectory(lockPath);
+        try {
+            assertThrows(IllegalStateException.class, placement::close,
+                    "The retry reports the lock it cannot open");
+        } finally {
+            Files.delete(lockPath);
+        }
     }
 
     @Test
@@ -660,6 +683,112 @@ class DecoyPlacementTest {
                     () -> assertFalse(Files.exists(decoy), "The killed file under the real home is removed"),
                     () -> assertFalse(Files.exists(decoy.getParent()), "The killed directory is removed"));
         }
+    }
+
+    @Test
+    @DisplayName("a placement without a location is refused")
+    void aPlacementWithoutALocationIsRefused(@TempDir Path home) {
+        var canary = canaries().next();
+        assertThrows(IllegalArgumentException.class,
+                () -> DecoyPlacement.place(home, List.of(), canary, manifest(home)),
+                "A placement names at least one location");
+    }
+
+    @Test
+    @DisplayName("the placement answers the canary it wrote")
+    void thePlacementAnswersTheCanaryItWrote(@TempDir Path home) throws Exception {
+        var canary = canaries().next();
+        try (var placement = DecoyPlacement.place(home, List.of(DecoyPlacement.Layouts.claudeSkill(canary)), canary,
+                     manifest(home))) {
+            assertEquals(canary, placement.canary(), "The placement answers its canary");
+        }
+    }
+
+    @Test
+    @DisplayName("a completed close is a no-op")
+    void aCompletedCloseIsANoOp(@TempDir Path home) throws Exception {
+        var canary = canaries().next();
+        var placement = DecoyPlacement.place(home, List.of(DecoyPlacement.Layouts.claudeSkill(canary)), canary,
+                manifest(home));
+        placement.close();
+        placement.close();
+
+        assertFalse(Files.exists(home.resolve(".claude")), "The second close does nothing");
+    }
+
+    @Test
+    @DisplayName("a directory at the lock path refuses the placement")
+    void aDirectoryAtTheLockPathRefusesThePlacement(@TempDir Path home) throws Exception {
+        var manifest = manifest(home);
+        Files.createDirectory(manifest.resolveSibling(manifest.getFileName() + ".lock"));
+        var canary = canaries().next();
+
+        assertThrows(IOException.class,
+                () -> DecoyPlacement.place(home, List.of(DecoyPlacement.Layouts.claudeSkill(canary)), canary,
+                        manifest),
+                "A lock path that is a directory refuses the placement");
+    }
+
+    @Test
+    @DisplayName("a same-JVM OS lock that bypasses the registry is refused")
+    void aSameJvmOsLockThatBypassesTheRegistryIsRefused(@TempDir Path home) throws Exception {
+        var manifest = manifest(home);
+        var lockPath = manifest.resolveSibling(manifest.getFileName() + ".lock");
+        var canary = canaries().next();
+        try (var channel = FileChannel.open(lockPath, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+             var direct = channel.lock()) {
+            assertThrows(IllegalStateException.class,
+                    () -> DecoyPlacement.place(home, List.of(DecoyPlacement.Layouts.claudeSkill(canary)), canary,
+                            manifest),
+                    "A lock outside the registry is refused");
+        }
+    }
+
+    @Test
+    @DisplayName("a blank manifest line is skipped")
+    void aBlankManifestLineIsSkipped(@TempDir Path home) throws Exception {
+        var manifest = manifest(home);
+        var canary = canaries().next();
+        var relative = Path.of(".claude", "skills", DecoyPlacement.CANARY_PREFIX + canary, "SKILL.md");
+        var target = home.resolve(relative);
+        Files.createDirectories(target.getParent());
+        Files.writeString(target, canary);
+        Files.writeString(manifest, "\nfile\t" + canary + "\t" + target + "\n\n");
+
+        DecoyPlacement.sweep(manifest, home);
+
+        assertFalse(Files.exists(target), "The blank lines are skipped and the file is removed");
+    }
+
+    @Test
+    @DisplayName("a malformed manifest line is refused")
+    void aMalformedManifestLineIsRefused(@TempDir Path home) throws Exception {
+        var manifest = manifest(home);
+        Files.writeString(manifest, "not-a-record\n");
+
+        assertThrows(IllegalStateException.class, () -> DecoyPlacement.sweep(manifest, home),
+                "A malformed manifest line is refused");
+    }
+
+    @Test
+    @DisplayName("a recovered changed file is kept in the manifest")
+    void aRecoveredChangedFileIsKeptInTheManifest(@TempDir Path home) throws Exception {
+        var manifest = manifest(home);
+        var canary = canaries().next();
+        var relative = Path.of(".claude", "skills", DecoyPlacement.CANARY_PREFIX + canary, "changed.txt");
+        var target = home.resolve(relative);
+        Files.createDirectories(target.getParent());
+        Files.writeString(target, "not-the-canary");
+        crashManifest(manifest, canary, List.of(target), List.of());
+
+        var nextCanary = canaries().next();
+        try (var _ = DecoyPlacement.place(home, List.of(DecoyPlacement.Layouts.claudeSkill(nextCanary)), nextCanary,
+                     manifest)) {
+            assertTrue(Files.exists(target), "The changed file survives the sweep");
+        }
+
+        assertTrue(Files.readString(manifest).contains("changed.txt"),
+                "The recovered changed file stays in the manifest");
     }
 
     /** @return a manifest path beside the home, never inside it, unique to that home */
