@@ -133,8 +133,9 @@ The store lock and the configuration read are kept apart, because the bound of e
 takes the configuration listing of the job's own files before it enters the monitor and before the store's advisory lock
 (the read-modify-write decision then uses that one read), so no lock a job waits on is held while `git` lists a text; what
 remains inside the lock is the digest of the tree, whose include scan lists every configuration file and every file they
-include (one subprocess per listed text, bounded by `MAX_INCLUDE_FILES`, 1024 files), and each listing bounds its read and
-its run at `LISTING_TIMEOUT_SECONDS` each, so one listing can take twice that in the worst case. The store's lock wait is
+include (one subprocess per distinct listed text, however many rows name it, bounded by `MAX_INCLUDE_FILES`, 1024 files),
+and each listing bounds its read and its run at `LISTING_TIMEOUT_SECONDS` each, so one listing can take twice that in the
+worst case. The store's lock wait is
 10 seconds, so one advance that holds the lock across a slow digest can outlast the wait of N concurrent advances of the
 same project; each of those answers `LockNotTakenException` and is held for that operation only: the operation does not
 run and the comparison refuses it, and the next operation that obtains the lock and writes clears the hold. A comparison

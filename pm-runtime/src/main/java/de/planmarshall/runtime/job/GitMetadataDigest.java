@@ -29,6 +29,7 @@ import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashSet;
 import java.util.HexFormat;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -430,30 +431,42 @@ public final class GitMetadataDigest {
     }
 
     /**
+     * @param file the configuration file whose include rows are read
      * @return the remote names the files a configuration file includes declare, followed to the digest's own bound
      */
     private static SortedSet<String> includedRemotes(Path file) {
         var remotes = new TreeSet<String>();
-        var visited = new HashSet<Path>();
         var budget = new TraversalBudget();
         var pending = new ArrayDeque<Path>();
-        pending.add(file);
-        while (!pending.isEmpty() && budget.take()) {
-            var current = pending.poll();
-            if (visited.add(current.toAbsolutePath().normalize())) {
-                collectRemotes(current, remotes, pending);
-            }
+        var listed = new HashSet<Path>();
+        if (budget.take() && listed.add(file.toAbsolutePath().normalize())) {
+            pending.add(file);
+        }
+        while (!pending.isEmpty()) {
+            collectRemotes(pending.poll(), remotes, pending, listed, budget);
         }
         return remotes;
     }
 
-    /** Adds the remotes one included file declares and queues its own includes. */
-    private static void collectRemotes(Path file, SortedSet<String> remotes, Deque<Path> pending) {
+    /**
+     * Adds the remotes one included file declares and queues its own includes. Every distinct target is listed once,
+     * however many rows name it, and each listing is charged to the traversal budget; a budget that runs out ends the
+     * scan, so the remote set is then incomplete and the advance stays fail-closed.
+     */
+    private static void collectRemotes(Path file, SortedSet<String> remotes, Deque<Path> pending, Set<Path> listed,
+            TraversalBudget budget) {
         var scan = includePaths(file);
         if (scan.unreadable()) {
             return;
         }
         for (var target : scan.paths()) {
+            if (!listed.add(target.toAbsolutePath().normalize())) {
+                continue;
+            }
+            if (!budget.take()) {
+                // no further listed target is trusted: an unseen remote is never advanced over
+                return;
+            }
             if (!Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
                 // a path git cannot resolve takes none of its remote names with it, so the advance stays fail-closed
                 continue;
@@ -634,7 +647,7 @@ public final class GitMetadataDigest {
             // a text git cannot list is no evidence of an include this scan trusts
             return new IncludeScan(List.of(), true);
         }
-        var includes = new ArrayList<Path>();
+        var includes = new LinkedHashSet<Path>();
         for (var row : listed.get()) {
             if (isIncludePath(row.key()) && !row.value().isEmpty()) {
                 var resolved = resolveInclude(file.getParent(), row.value());
@@ -643,6 +656,10 @@ public final class GitMetadataDigest {
                 }
                 includes.add(resolved.get());
             }
+        }
+        if (includes.size() > MAX_INCLUDE_FILES) {
+            // a text that names more targets than the traversal admits is fail-closed, never followed in part
+            return new IncludeScan(List.of(), true);
         }
         return new IncludeScan(List.copyOf(includes), false);
     }

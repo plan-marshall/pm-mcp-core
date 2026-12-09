@@ -114,6 +114,26 @@ class GitMetadataIncludeScanTest {
     }
 
     @Test
+    @DisplayName("Should list a target one time however many rows name it")
+    void shouldListATargetOnceHoweverManyRowsNameIt() throws Exception {
+        var root = repository();
+        var config = new StringBuilder("[include]\n");
+        // more repeated rows than MAX_INCLUDE_FILES (1024) admits, so a per-row listing would exhaust the budget
+        for (var row = 0; row < 2000; row++) {
+            config.append("\tpath = shared.cfg\n");
+        }
+        Files.writeString(root.resolve(".git/config"), config.toString());
+        Files.writeString(root.resolve(".git/shared.cfg"), "[core]\n\tfsmonitor = " + name() + "\n");
+
+        var parts = GitMetadataDigest.of(root);
+
+        assertAll("A repeated include is one listed target",
+                () -> assertTrue(parts.containsKey(".git/shared.cfg"), "the target is digested"),
+                () -> assertFalse(parts.containsKey(GitMetadataDigest.UNREADABLE),
+                        "the repeats do not exhaust the traversal budget"));
+    }
+
+    @Test
     @DisplayName("Should fail closed on an include path that names no file")
     void shouldFailClosedOnAMissingInclude() throws Exception {
         var root = repository();
