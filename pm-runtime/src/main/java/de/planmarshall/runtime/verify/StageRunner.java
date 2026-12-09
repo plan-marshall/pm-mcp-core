@@ -268,7 +268,9 @@ public final class StageRunner {
             if (!request.consent().granted(task.consent())) {
                 state.noteNotRun(stage,
                         "the consent for " + task.consent() + " was refused before the job started");
-                break;
+                // The jobs already started of this batch are awaited by the caller; no further job starts, and the
+                // next start of this stage finds the refusal and ends the stage not_run.
+                return List.copyOf(batch);
             }
             StageJob job;
             try {
