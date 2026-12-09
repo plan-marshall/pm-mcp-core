@@ -11,6 +11,7 @@ package de.planmarshall.runtime.job;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
@@ -42,9 +43,10 @@ import lombok.experimental.UtilityClass;
  * permissions, and git lists that copy with {@code --no-includes}: an include is one {@code include.path} row and is
  * never followed here, so git reads no path the text names. Git runs with an environment this call builds from an
  * allowlist, so no inherited {@code GIT_*} variable, no global and no system configuration takes part; it runs no hook
- * and no pager, and its output and its run are both bounded. A git that cannot be started, refuses the text, overruns
- * its bound or writes more rows than the bound admits answers empty: the caller then refuses the configuration, never
- * an empty list of rows.
+ * and no pager, and its output and its run are both bounded. The row bound is applied while the rows are read, so a
+ * listing never holds more rows than the bound admits. A git that cannot be started, refuses the text, overruns its bound
+ * or writes more rows than the bound admits answers empty: the caller then refuses the configuration, never an empty list
+ * of rows.
  *
  * @since 0.1
  */
@@ -61,7 +63,7 @@ final class GitConfigurationListing {
     private static final String PROGRAM = "git";
 
     /** The prefix and suffix of the private copy the listing runs on. */
-    private static final String TEMPORARY_PREFIX = "pm-git-config-";
+    static final String TEMPORARY_PREFIX = "pm-git-config-";
     private static final String TEMPORARY_SUFFIX = ".config";
 
     /** The mode of the private copy: the runtime's own user alone may read and write it. */
@@ -101,7 +103,7 @@ final class GitConfigurationListing {
      *         without them refuses the listing (the exception reaches {@link #of} as an empty answer), so no advance is
      *         decided on a text whose private copy could not be owner-only
      */
-    private static Path copy(byte[] text) throws IOException {
+    static Path copy(byte[] text) throws IOException {
         var copy = Files.createTempFile(TEMPORARY_PREFIX, TEMPORARY_SUFFIX, OWNER_ONLY_FILE);
         var written = false;
         try {
@@ -119,16 +121,35 @@ final class GitConfigurationListing {
 
     /** @return the rows git lists for the copy, or empty when it cannot answer inside the bound */
     private static Optional<List<Row>> list(Path copy) throws IOException {
-        var program = resolveProgram();
+        return list(copy, System.getenv());
+    }
+
+    /**
+     * @param copy        the private copy of the text
+     * @param environment the environment the child's own is built from
+     * @return the rows git lists for the copy, or empty when no git resolves or it cannot answer inside the bound
+     */
+    static Optional<List<Row>> list(Path copy, Map<String, String> environment) throws IOException {
+        var program = resolveProgram(environment);
         if (program.isEmpty()) {
             return Optional.empty();
         }
         var builder = new ProcessBuilder(program.get(), "config", "--file", copy.toString(), "--list", "--null",
                 "--no-includes")
                 .redirectError(ProcessBuilder.Redirect.DISCARD);
-        sanitisedEnvironment(builder);
-        var process = builder.start();
-        var output = readBounded(process);
+        sanitisedEnvironment(builder, environment);
+        return conclude(builder.start());
+    }
+
+    /**
+     * @return the rows the process wrote; empty when it wrote nothing inside the bound, did not end inside the timeout
+     *         or failed, and a process that did not answer inside the timeout is killed, never left running
+     */
+    static Optional<List<Row>> conclude(Process process) throws IOException {
+        Optional<byte[]> output;
+        try (var input = process.getInputStream()) {
+            output = readBounded(input);
+        }
         if (output.isEmpty()) {
             process.destroyForcibly();
             return Optional.empty();
@@ -148,18 +169,35 @@ final class GitConfigurationListing {
         if (exit != 0) {
             return Optional.empty();
         }
-        return Optional.of(rows(output.get()));
+        return rows(output.get());
     }
 
     /**
-     * @return the bytes git wrote, at most {@code MAX_LISTING_BYTES + 1}; empty when it did not answer inside the bound
+     * @param input the stream git writes its listing to
+     * @return at most {@code MAX_LISTING_BYTES + 1} bytes, so a reader never grows with an unbounded stream
+     * @throws IOException when the stream cannot be read
      */
-    private static Optional<byte[]> readBounded(Process process) {
-        var reader = new FutureTask<byte[]>(() -> process.getInputStream().readNBytes(MAX_LISTING_BYTES + 1));
+    static byte[] readAtMost(InputStream input) throws IOException {
+        return input.readNBytes(MAX_LISTING_BYTES + 1);
+    }
+
+    /**
+     * @param bytes the bytes a bounded read produced
+     * @return the bytes while they are inside the bound; empty when the stream wrote more than the bound admits
+     */
+    static Optional<byte[]> withinBound(byte[] bytes) {
+        return bytes.length > MAX_LISTING_BYTES ? Optional.empty() : Optional.of(bytes);
+    }
+
+    /**
+     * @param input the stream git writes its listing to
+     * @return the bytes, at most {@code MAX_LISTING_BYTES + 1}; empty when it did not answer inside the bound
+     */
+    static Optional<byte[]> readBounded(InputStream input) {
+        var reader = new FutureTask<byte[]>(() -> readAtMost(input));
         Thread.ofVirtual().start(reader);
         try {
-            var bytes = reader.get(LISTING_TIMEOUT_SECONDS, TimeUnit.SECONDS);
-            return bytes.length > MAX_LISTING_BYTES ? Optional.empty() : Optional.of(bytes);
+            return withinBound(reader.get(LISTING_TIMEOUT_SECONDS, TimeUnit.SECONDS));
         } catch (TimeoutException | ExecutionException _) {
             return Optional.empty();
         } catch (InterruptedException _) {
@@ -172,14 +210,16 @@ final class GitConfigurationListing {
      * Splits git's {@code --list --null} output into its rows: each record ends with a NUL, and git puts a newline
      * between a key and its value. A value may carry a newline of its own, so the FIRST newline of a record separates
      * the key from the value; a record without one is a key with no value, which git reads differently from an empty one.
-     * The bytes are decoded strictly, so two values that differ only in a malformed byte are never merged.
+     * The bytes are decoded strictly, so two values that differ only in a malformed byte are never merged. The row bound
+     * is applied while the rows are read, so a text that lists more rows than the configuration admits is answered
+     * over-bound and no bounded listing ever holds them.
      *
      * @param output the bytes git wrote
-     * @return the rows, in the order git listed them
+     * @return the rows, in the order git listed them; empty when the listing carries more rows than the row bound
      * @throws CharacterCodingException when the listing is not valid UTF-8, so the caller refuses it rather than
      *                                  accepting two distinct values as one
      */
-    private static List<Row> rows(byte[] output) throws CharacterCodingException {
+    private static Optional<List<Row>> rows(byte[] output) throws CharacterCodingException {
         var text = StandardCharsets.UTF_8.newDecoder()
                 .onMalformedInput(CodingErrorAction.REPORT)
                 .onUnmappableCharacter(CodingErrorAction.REPORT)
@@ -196,11 +236,14 @@ final class GitConfigurationListing {
             var key = separator < 0 ? row : row.substring(0, separator);
             var value = separator < 0 ? "" : row.substring(separator + 1);
             if (!key.isEmpty()) {
+                if (rows.size() >= GitMetadataDigest.MAX_ENTRIES) {
+                    return Optional.empty();
+                }
                 rows.add(new Row(key, value, separator >= 0));
             }
             start = end + 1;
         }
-        return List.copyOf(rows);
+        return Optional.of(List.copyOf(rows));
     }
 
     /**
@@ -209,12 +252,13 @@ final class GitConfigurationListing {
      * the enrolment's absolute path and digest; this listing has no enrolment at the guard's seam, so it takes the
      * absolute path and runs git read-only (ADR {@code runtime-job/027} records the exception).
      *
+     * @param environment the environment whose {@code PATH} is scanned
      * @return the absolute program path, or empty when no absolute entry holds an executable git
      */
     // java:S135 does not apply: one flat scan of the search path, a rejected entry skipping it
     @SuppressWarnings("java:S135")
-    private static Optional<String> resolveProgram() {
-        var path = System.getenv("PATH");
+    static Optional<String> resolveProgram(Map<String, String> environment) {
+        var path = environment.get("PATH");
         if (path == null) {
             return Optional.empty();
         }
@@ -246,10 +290,10 @@ final class GitConfigurationListing {
      * or another {@code GIT_*} variable cannot redirect or reconfigure the listing. A global and a system configuration
      * are switched off and a pager is disabled.
      *
-     * @param builder the process builder whose environment is replaced
+     * @param builder     the process builder whose environment is replaced
+     * @param parent      the environment the child's own is built from
      */
-    private static void sanitisedEnvironment(ProcessBuilder builder) {
-        var parent = System.getenv();
+    static void sanitisedEnvironment(ProcessBuilder builder, Map<String, String> parent) {
         var environment = builder.environment();
         environment.clear();
         copyIfPresent(parent, environment, "PATH");
@@ -271,7 +315,8 @@ final class GitConfigurationListing {
         }
     }
 
-    private static void delete(Path copy) {
+    /** Removes the private copy of a listing; a leftover is removed by the operating system's temporary directory. */
+    static void delete(Path copy) {
         try {
             Files.deleteIfExists(copy);
         } catch (IOException _) {
