@@ -350,7 +350,7 @@ line cut was corrected to name the input size as its bound.
 
 == Source
 
-* Plan link:../../../../.plan/orchestrator/pm-mcp-core-m2-m4-v2/plans/PLAN-V2-138-secret-redactor-hardening.md[PLAN-V2-138]
+* Plan link:../../../../.plan/orchestrator/pm-mcp-core-m2-m4-v2/plans/archive/PLAN-V2-138-secret-redactor-hardening.md[PLAN-V2-138]
 * Amended by: PLAN-V2-151 (`secret-redactor-hardening-2`): the key-block scan before the label passes, the linear URL
   scan, the escaped-JSON separator, the reduced invisible set, the file and stack-trace redaction, and the redaction of
   every job-log read-out (ADR `core-build/010`).

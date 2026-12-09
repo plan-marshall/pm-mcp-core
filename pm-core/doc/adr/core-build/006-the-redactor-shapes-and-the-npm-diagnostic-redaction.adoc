@@ -78,7 +78,7 @@ narrow, anchored patterns, and redact the npm error parser's message at its sour
 
 == Source
 
-* Plan link:../../../../.plan/orchestrator/pm-mcp-core-m2-m4-v2/plans/PLAN-V2-127-npm-parser-success-and-redaction.md[PLAN-V2-127]
+* Plan link:../../../../.plan/orchestrator/pm-mcp-core-m2-m4-v2/plans/archive/PLAN-V2-127-npm-parser-success-and-redaction.md[PLAN-V2-127]
 * Work package link:../../../../doc/plans/build-parsers-and-gate-honesty.adoc[`build-parsers-and-gate-honesty`]
 * Specification: link:../../../../doc/specification/job-runtime/01-pipeline-and-subprocesses.adoc#worker-output[Job Runtime § A Worker's Output While It Runs];
   link:../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#_unparseable_output_fallback_failed_unparsed[Job Runtime § Unparseable Output Fallback]

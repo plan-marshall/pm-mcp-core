@@ -142,7 +142,7 @@ settled the byte cap at 256 MiB.
 
 == Source
 
-* Plan link:../../../../.plan/orchestrator/pm-mcp-core-m2-m4-v2/plans/PLAN-V2-132-coverage-parser-hardening.md[PLAN-V2-132]
+* Plan link:../../../../.plan/orchestrator/pm-mcp-core-m2-m4-v2/plans/archive/PLAN-V2-132-coverage-parser-hardening.md[PLAN-V2-132]
 * Specification: link:../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc[Job Runtime § Native Coverage Report Parsers]
 * Developer guide: link:../../developer/core-build.adoc[`core.build` § The Coverage Reports]
 * Origin: the three-layer analysis of PLAN-V2-18 (`f97bc7f2`); the operator's decisions of 2026-11-10 (the 256 MiB cap)
