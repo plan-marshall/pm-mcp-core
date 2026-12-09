@@ -63,6 +63,7 @@ Files no deliverable explains: `ChangeSize.java:46-49` (production: the record c
 gate rewrite), `ChangeSizeTest.java` (imports moved, an indentation change, `throws IOException` became
 `throws Exception` near `:335`), `ChangeSizeSchemaParityTest.java` (one import moved). None is in the landing's surface
 delta; the memory rule says a gate rewrite outside the plan's scope goes in its own cleanup commit.
+**Correction of 2026-12-09 (landing of PLAN-V2-284):** the column-0 record components of `ChangeSize.java:46-49` are not a regression; they are the canonical output of the pre-commit gate (`OrderImports`, `AutoFormat`, `AnnotationNewlineFormat`), which re-applied that shape after PLAN-V2-284 restored the older text. The repair this analysis staged (D3 of PLAN-V2-284) was unmeetable; nothing is left to do for these three files (`landings/PLAN-V2-284.md`).
 
 - **L2-1 (minor, documentation)** after D3, `doc/specification/runtime-lifecycle/01-startup-recovery-drain.adoc:64` still says "an episode ends with its next stamp" and `doc/implementation-watch/runtime-lifecycle.adoc:128` "the next stamp ends the episode"; both are false (re-read). The lead's third sentence, `timeouts/02-runtime-leases-operator-web.adoc:83` ("the age of the last heartbeat"), is ambiguous and still true, so the message overstates it.
 - **L2-2 (minor)** ADR 020 attributes the touch decision to "the operator's answer to question 1, reading A", while question 1 (A) elsewhere in the plan is the watchdog containment answer; the labels may be conflated (not shown by reading).
