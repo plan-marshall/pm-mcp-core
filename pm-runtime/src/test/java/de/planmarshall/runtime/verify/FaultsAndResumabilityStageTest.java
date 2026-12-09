@@ -267,6 +267,9 @@ class FaultsAndResumabilityStageTest {
         StageJob job = EasyMock.createNiceMock(StageJob.class);
         EasyMock.expect(job.await(EasyMock.anyObject(StageCancellation.class))).andReturn(outcome);
         EasyMock.expect(job.output()).andReturn(output);
+        // A refused resume is a job that ran and failed with a non-zero exit; the scripted job reports one, so a job
+        // that never started (no exit code) is never read as a refusal.
+        EasyMock.expect(job.exitCode()).andReturn(outcome == StageJobOutcome.FAILED ? 1L : 0L).anyTimes();
         EasyMock.expect(job.endObserved()).andReturn(true).anyTimes();
         EasyMock.expect(job.cancel()).andReturn(true).anyTimes();
         EasyMock.replay(job);

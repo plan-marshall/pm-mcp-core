@@ -139,11 +139,16 @@ public final class ResumabilityStage {
     }
 
     /**
-     * @return whether the resume failed at once; a job that started a new session and exited {@code 0} did not, and a
-     *         resume that ran into its budget was not refused either — it hung, which the specification forbids
+     * @return whether the resume failed at once, with an exit code the runtime measured; a job that never started (no
+     *         exit code) is no refusal, a job that started a new session and exited {@code 0} is none either, and a
+     *         resume that ran into its budget hung, which the specification forbids
      */
     private static boolean refused(List<StageObservation> observations, int index) {
-        return index < observations.size()
-                && observations.get(index).outcome() == StageJobOutcome.FAILED;
+        if (index >= observations.size()) {
+            return false;
+        }
+        var observation = observations.get(index);
+        var exit = observation.exitCode();
+        return observation.outcome() == StageJobOutcome.FAILED && exit != null && exit != 0;
     }
 }
