@@ -132,6 +132,7 @@ a model or an effort for a worker, and no agent file is installed per model or p
 
 [#agent-composition]
 === Agent Composition per Harness (`agent_mode`)
+_Implementation watch: link:../../implementation-watch/model-work.adoc#PM-WATCH-DISP-85[PM-WATCH-DISP-85]_
 
 The `headless` block declares `agent_mode: inline | flags`, the typed slots of the closed set of the profile schema
 (link:../harness-profiles/01-profile-schema.adoc#_normative_harness_profile_json_schema[Harness Profiles Specification,
