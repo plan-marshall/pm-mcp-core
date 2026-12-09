@@ -74,8 +74,6 @@ class ProjectStepBindingTest {
     }
 
     static Stream<Arguments> disagreements() {
-        // The provider runs before the test's own setup, so it draws the fixture values itself.
-        UnitFixtures.reseed();
         return Stream.of(
                 Arguments.of("in the unit but undeclared", Optional.of(COMPLETES_PROJECT_STEP), List.of(), Set.of(),
                         configPath(FINALIZE_FILE),
@@ -120,7 +118,10 @@ class ProjectStepBindingTest {
         assertAll(
                 () -> assertTrue(result.isVerified(), "the agreeing triple loads verified"),
                 () -> assertTrue(result.units().containsKey(Phase.PLAN_UNIT),
-                        "the agreeing triple loads the plan unit"));
+                        "the agreeing triple loads the plan unit"),
+                () -> assertEquals(UnitFixtures.PROJECT_AUTHOR,
+                        result.units().get(Phase.PLAN_UNIT).frontmatter().author(),
+                        "the written unit carries the drawn project author"));
     }
 
     @Test

@@ -72,6 +72,7 @@ class WaiverRecordCodecTest {
     // static: an arbitrary gate, only written and read back by the fixtures.
     static final String GATE = CoreGenerators.lowerCaseWords(3, 12).next() + "-"
             + CoreGenerators.lowerCaseWords(3, 12).next();
+    // static: an arbitrary revocation reason, only written and read back by the fixtures.
     static final String REASON = text(3);
     // static: an arbitrary request id, only written and read back by the fixtures.
     static final String REQUEST_ID = "WR-" + Generators.integers(1, 99_999).next();
