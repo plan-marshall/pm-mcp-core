@@ -153,7 +153,7 @@ public final class StageRunner {
      *         observation of it is evaluated
      */
     @SuppressWarnings("java:S112") // a last-resort handler: the cancellation must see any runtime exception before it
-                                   // is rethrown, so the catch cannot name a narrower type (CLAUDE.md Code Standards)
+    // is rethrown, so the catch cannot name a narrower type (CLAUDE.md Code Standards)
     private static Optional<StageObservation> observe(String stage, StageTask task, StageRunRequest request,
             ProbeWorkspace workspace, RunState state) throws IOException {
         if (request.cancellation().cancelled()) {
@@ -260,7 +260,7 @@ public final class StageRunner {
          * @param primary the failure the body is leaving with; {@code null} on a clean exit or a checked-only failure
          */
         @SuppressWarnings("java:S112") // a last-resort handler: the cancel's failure is suppressed onto the primary,
-                                       // never swallowed, so the catch cannot name a narrower type
+        // never swallowed, so the catch cannot name a narrower type
         private void finish(@Nullable RuntimeException primary) {
             boolean endRead;
             try {
