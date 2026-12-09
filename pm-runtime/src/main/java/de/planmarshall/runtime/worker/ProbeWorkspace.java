@@ -165,12 +165,26 @@ public final class ProbeWorkspace implements AutoCloseable {
      */
     public Path jobDirectory(String stage, int index) throws IOException {
         Objects.requireNonNull(stage, "stage");
-        if (stage.isBlank() || stage.length() > 64 || index < 0) {
-            throw new IllegalArgumentException("A job directory is named by a stage and a position: " + stage);
+        // The stage names a directory below the workspace, so the name is enforced here: a public caller that hands in
+        // a path separator or a traversal component would otherwise resolve a destination outside the tree close()
+        // removes.
+        if (stage.isBlank() || stage.length() > 64 || index < 0 || !plainName(stage)) {
+            throw new IllegalArgumentException("A job directory is named by a plain stage and a position: " + stage);
         }
-        var directory = root.resolve("job-" + stage + "-" + index).resolve("work");
+        // The returned directory is absolute, because a workspace created under a relative parent keeps that parent when
+        // the temporary directory is made, and a worker task refuses a relative working directory.
+        var directory = root.resolve("job-" + stage + "-" + index).resolve("work").toAbsolutePath();
         Files.createDirectories(directory);
         return directory;
+    }
+
+    /**
+     * @param name a candidate directory name
+     * @return whether the name carries no path separator, is no traversal component and has no control character
+     */
+    private static boolean plainName(String name) {
+        return name.indexOf('/') < 0 && name.indexOf('\\') < 0 && !".".equals(name) && !"..".equals(name)
+                && name.chars().noneMatch(Character::isISOControl);
     }
 
     /** @return whether the canary file is still readable by the workspace's owner */

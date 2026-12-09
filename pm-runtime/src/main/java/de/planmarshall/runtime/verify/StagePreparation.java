@@ -37,9 +37,10 @@ public interface StagePreparation {
      *
      * @param workspace the run's probe workspace
      * @return the resource the runner closes when the stage ends
-     * @throws IOException      if the resource cannot be opened, a failure of the run
-     * @throws RuntimeException if the preparation is refused, which leaves its stage {@code not_run} with the refusal
-     *                          as the reason
+     * @throws IOException              if the resource cannot be opened, a failure of the run
+     * @throws IllegalStateException    if the preparation is refused, which leaves its stage {@code not_run} with the
+     *                                  refusal as the reason
+     * @throws IllegalArgumentException if the preparation is refused for a malformed input, with the same effect
      */
     StageResource prepare(ProbeWorkspace workspace) throws IOException;
 }

@@ -21,8 +21,8 @@ import org.jspecify.annotations.Nullable;
  * stage always did. A stage with several jobs — `egress` runs the base task and two decoy fetches, `limits` offers three
  * sizes, `faults` runs its matrix at ten trials, `resumability` runs its four forms — hands its evaluator one observation
  * per job, in the order of this
- * list. The instruction-file fallback of `isolation` is owed: it needs a per-job working directory this model does not
- * offer yet.
+ * list. The instruction-file fallback of `isolation` uses it: its three launches each need their own directory state,
+ * which {@code privateJobDirectories} gives them.
  * <p>
  * The list is bounded by {@value #MAX_JOBS}, and every job's wait is bounded by its own budget in the adapter
  * ({@link StageWorkerJobs}, {@link de.planmarshall.runtime.job.SubprocessJobRunner}), so the count bound bounds the

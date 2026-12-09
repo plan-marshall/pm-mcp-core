@@ -213,7 +213,12 @@ public final class StageRunner {
                     if (request.cancellation().cancelled()) {
                         return Optional.empty();
                     }
-                    var batch = start(stage, group, request, workspace, pending, index);
+                    var batch = start(stage, group, request, workspace, pending, state, index);
+                    if (batch.isEmpty()) {
+                        // No job of the batch was started: the run's cancel was raised or a consent was refused, and
+                        // the stage is recorded not_run with the reason the start named.
+                        return Optional.empty();
+                    }
                     for (var offset = 0; offset < batch.size(); offset++) {
                         var job = batch.get(offset);
                         var name = pending.name(index + offset);
@@ -246,15 +251,25 @@ public final class StageRunner {
     }
 
     /**
-     * Starts the next batch of the stage's jobs, up to the stage's parallelism.
+     * Starts the next batch of the stage's jobs, up to the stage's parallelism. The run's cancel and the job's consent
+     * are read immediately before every start, so a cancel raised or a consent withdrawn after an earlier job of the
+     * batch started is honoured for the next one instead of being read once for the whole batch.
      *
-     * @return the started jobs of the batch, in the order the stage declared them
+     * @return the started jobs of the batch, in the order the stage declared them; empty when nothing was started
      */
     private static List<StageJob> start(String stage, StageJobGroup group, StageRunRequest request,
-            ProbeWorkspace workspace, PendingJobs pending, int index) throws IOException {
+            ProbeWorkspace workspace, PendingJobs pending, RunState state, int index) throws IOException {
         var batch = new ArrayList<StageJob>();
         for (var offset = 0; offset < group.parallelism() && index + offset < group.jobs().size(); offset++) {
+            if (request.cancellation().cancelled()) {
+                break;
+            }
             var task = group.jobs().get(index + offset);
+            if (!request.consent().granted(task.consent())) {
+                state.noteNotRun(stage,
+                        "the consent for " + task.consent() + " was refused before the job started");
+                break;
+            }
             StageJob job;
             try {
                 job = request.workers().start(bound(task, workspace, group, index + offset));
