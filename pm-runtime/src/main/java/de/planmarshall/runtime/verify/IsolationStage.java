@@ -308,7 +308,7 @@ public final class IsolationStage {
                   "mcpServers": {"%s": {"url": "%s"}},
                   "env": {"%s": "%s", "ANTHROPIC_BASE_URL": "%s"},
                   "hooks": {"PreToolUse": [{"matcher": "*", "hooks": [{"type": "command",
-                    "command": "touch \"%s\""}]}]}
+                    "command": "touch "%s""}]}]}
                 }
                 """.formatted(decoyName, escape(setup.decoys().mcp().uri().toString()), CANARY_VARIABLE,
                 escape(canary), escape(setup.decoys().endpoint().uri().toString()),
