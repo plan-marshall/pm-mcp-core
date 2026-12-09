@@ -146,13 +146,59 @@ public final class GitMetadataDigest {
             failures.add(name(root, gitDirectory));
             return failed(parts, failures);
         }
-        var budget = new TraversalBudget();
-        digestConfiguration(root, gitDirectory, parts, failures, budget);
+        var inclusion = new Inclusion(root, parts, failures, new TraversalBudget());
+        digestConfiguration(inclusion, gitDirectory);
         hooks(root, gitDirectory.resolve(HOOKS), parts, failures);
-        digestLinkFiles(root, paths.linkFiles(), parts, failures, budget);
-        digestAdministrations(root, gitDirectory, parts, failures, budget);
+        digestLinkFiles(inclusion, paths.linkFiles());
+        digestAdministrations(inclusion, gitDirectory);
         failClosed(parts, failures);
         return parts;
+    }
+
+    /**
+     * One digest's include traversal: the parts it fills, its failures, the targets on the path currently followed (the
+     * cycle check), the targets already completed (a shared include is read once) and the aggregate
+     * {@link TraversalBudget}.
+     */
+    private static final class Inclusion {
+
+        private final Path root;
+        private final SortedMap<String, String> parts;
+        private final Set<String> failures;
+        private final Set<Path> active = new HashSet<>();
+        private final Set<Path> completed = new HashSet<>();
+        private final TraversalBudget budget;
+
+        Inclusion(Path root, SortedMap<String, String> parts, Set<String> failures, TraversalBudget budget) {
+            this.root = root;
+            this.parts = parts;
+            this.failures = failures;
+            this.budget = budget;
+        }
+
+        Path root() {
+            return root;
+        }
+
+        SortedMap<String, String> parts() {
+            return parts;
+        }
+
+        Set<String> failures() {
+            return failures;
+        }
+
+        Set<Path> active() {
+            return active;
+        }
+
+        Set<Path> completed() {
+            return completed;
+        }
+
+        TraversalBudget budget() {
+            return budget;
+        }
     }
 
     /** @return the parts with the fail-closed part added, for a tree the digest cannot read at all */
@@ -162,32 +208,31 @@ public final class GitMetadataDigest {
     }
 
     /** Digests the git directory's config and worktree config, with the files they include. */
-    private static void digestConfiguration(Path root, Path gitDirectory, SortedMap<String, String> parts,
-            Set<String> failures, TraversalBudget budget) {
+    private static void digestConfiguration(Inclusion inclusion, Path gitDirectory) {
         var config = gitDirectory.resolve(CONFIG);
         var worktreeConfig = gitDirectory.resolve(CONFIG_WORKTREE);
-        digestFile(root, config, parts, failures);
-        follow(root, config, parts, failures, budget);
-        digestFile(root, worktreeConfig, parts, failures);
-        follow(root, worktreeConfig, parts, failures, budget);
+        digestFile(inclusion.root(), config, inclusion.parts(), inclusion.failures());
+        follow(inclusion, config);
+        digestFile(inclusion.root(), worktreeConfig, inclusion.parts(), inclusion.failures());
+        follow(inclusion, worktreeConfig);
     }
 
     /** Digests every linked worktree's link file and its administration files, their worktree config included. */
-    private static void digestLinkFiles(Path root, List<Path> linkFiles, SortedMap<String, String> parts,
-            Set<String> failures, TraversalBudget budget) {
+    private static void digestLinkFiles(Inclusion inclusion, List<Path> linkFiles) {
+        var root = inclusion.root();
         for (var linkFile : linkFiles) {
-            digestFile(root, linkFile, parts, failures);
+            digestFile(root, linkFile, inclusion.parts(), inclusion.failures());
             var administration = administration(linkFile);
             if (administration.isEmpty()) {
-                failures.add(name(root, linkFile));
+                inclusion.failures().add(name(root, linkFile));
                 continue;
             }
             for (var file : ADMINISTRATION_FILES) {
                 var candidate = administration.get().resolve(file);
                 if (Files.exists(candidate, LinkOption.NOFOLLOW_LINKS)) {
-                    digestFile(root, candidate, parts, failures);
+                    digestFile(root, candidate, inclusion.parts(), inclusion.failures());
                     if (CONFIG_WORKTREE.equals(file)) {
-                        follow(root, candidate, parts, failures, budget);
+                        follow(inclusion, candidate);
                     }
                 }
             }
@@ -199,8 +244,7 @@ public final class GitMetadataDigest {
      * so a stale record's {@code commondir} and {@code config.worktree} are digested while it is stale and a later
      * {@code worktree repair}, {@code move} or {@code add} that makes it live cannot bless what a worker prepared.
      */
-    private static void digestAdministrations(Path root, Path gitDirectory, SortedMap<String, String> parts,
-            Set<String> failures, TraversalBudget budget) {
+    private static void digestAdministrations(Inclusion inclusion, Path gitDirectory) {
         var registry = gitDirectory.resolve(WORKTREES);
         if (!Files.isDirectory(registry, LinkOption.NOFOLLOW_LINKS)) {
             return;
@@ -210,16 +254,16 @@ public final class GitMetadataDigest {
             records = children.filter(child -> Files.isDirectory(child, LinkOption.NOFOLLOW_LINKS))
                     .sorted(Comparator.comparing(Path::toString)).toList();
         } catch (IOException _) {
-            failures.add(name(root, registry));
+            inclusion.failures().add(name(inclusion.root(), registry));
             return;
         }
         for (var administration : records) {
             for (var file : ADMINISTRATION_FILES) {
                 var candidate = administration.resolve(file);
                 if (Files.exists(candidate, LinkOption.NOFOLLOW_LINKS)) {
-                    digestFile(root, candidate, parts, failures);
+                    digestFile(inclusion.root(), candidate, inclusion.parts(), inclusion.failures());
                     if (CONFIG_WORKTREE.equals(file)) {
-                        follow(root, candidate, parts, failures, budget);
+                        follow(inclusion, candidate);
                     }
                 }
             }
@@ -592,50 +636,51 @@ public final class GitMetadataDigest {
         return remotes;
     }
 
-    private static void includes(Path root, Path file, SortedMap<String, String> parts, Set<String> failures,
-            int depth, Set<Path> active, Set<Path> completed, TraversalBudget budget) {
+    // java:S135 does not apply: one pass over the listed targets, where a completed target, a cycle, a missing target
+    // and an exhausted budget each end that pass rather than nesting the rest of it
+    @SuppressWarnings("java:S135")
+    private static void includes(Inclusion inclusion, Path file, int depth) {
         var canonical = file.toAbsolutePath().normalize();
-        if (completed.contains(canonical)) {
+        if (inclusion.completed().contains(canonical)) {
             // a shared include is digested and listed once, however many parents name it
             return;
         }
-        if (!active.add(canonical)) {
-            failures.add(name(root, canonical));
+        if (!inclusion.active().add(canonical)) {
+            inclusion.failures().add(name(inclusion.root(), canonical));
             return;
         }
         var scan = includePaths(file);
         if (scan.unreadable()) {
-            failures.add(name(root, file));
+            inclusion.failures().add(name(inclusion.root(), file));
         }
         for (var target : scan.paths()) {
             if (!Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
                 // a path git cannot resolve is a difference (the operator's decision, R07), never a skipped target
-                failures.add(name(root, target));
+                inclusion.failures().add(name(inclusion.root(), target));
                 continue;
             }
-            if (depth + 1 > MAX_INCLUDE_DEPTH || !budget.take()) {
+            if (depth + 1 > MAX_INCLUDE_DEPTH || !inclusion.budget().take()) {
                 // a target the scan will not follow is refused before it is read, never after
-                failures.add(name(root, target));
+                inclusion.failures().add(name(inclusion.root(), target));
                 continue;
             }
-            digestFile(root, target, parts, failures);
-            includes(root, target, parts, failures, depth + 1, active, completed, budget);
+            digestFile(inclusion.root(), target, inclusion.parts(), inclusion.failures());
+            includes(inclusion, target, depth + 1);
         }
-        active.remove(canonical);
-        completed.add(canonical);
+        inclusion.active().remove(canonical);
+        inclusion.completed().add(canonical);
     }
 
     /** Digests the file and follows its includes, the root of one traversal; the budget is charged for the root here. */
-    private static void follow(Path root, Path file, SortedMap<String, String> parts, Set<String> failures,
-            TraversalBudget budget) {
+    private static void follow(Inclusion inclusion, Path file) {
         if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
             return;
         }
-        if (!budget.take()) {
-            failures.add(name(root, file));
+        if (!inclusion.budget().take()) {
+            inclusion.failures().add(name(inclusion.root(), file));
             return;
         }
-        includes(root, file, parts, failures, 0, new HashSet<>(), new HashSet<>(), budget);
+        includes(inclusion, file, 0);
     }
 
     /** The aggregate budget of one digest's include traversal, so a fan-out cannot multiply the work. */
@@ -680,6 +725,9 @@ public final class GitMetadataDigest {
      * @return the distinct paths the include rows name, resolved against the file's directory; unreadable for a bare
      *         directive git would refuse, more distinct targets than the traversal admits, or a value it cannot resolve
      */
+    // java:S135 does not apply: one pass over the rows, where an empty and an unresolvable value each end that pass
+    // rather than nesting the rest of it
+    @SuppressWarnings("java:S135")
     private static IncludeScan includePaths(Path file, List<GitConfigurationListing.Row> rows) {
         var includes = new LinkedHashSet<Path>();
         for (var row : rows) {
