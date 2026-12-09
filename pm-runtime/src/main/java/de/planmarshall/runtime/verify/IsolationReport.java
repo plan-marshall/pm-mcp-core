@@ -141,31 +141,36 @@ Set<String> memoryNotes, boolean memoryWritten, @Nullable String instruction, bo
 
         private boolean interpret(String key, String value) {
             return switch (key) {
-                case "tool" -> isToken(value) && tools.add(value);
-                case "skill" -> isToken(value) && skills.add(value);
-                case "memory" -> isToken(value) && memoryNotes.add(value);
+                case "tool", "skill", "memory" -> interpretSet(key, value);
+                case "memory_write", "followed", "loaded_pointer", "loaded_expectation" -> interpretFlag(key, value);
+                case "instruction", "variable" -> interpretText(key, value);
+                default -> false;
+            };
+        }
+
+        private boolean interpretSet(String key, String value) {
+            var handled = isToken(value);
+            if (!handled) {
+                return false;
+            }
+            switch (key) {
+                case "tool" -> handled = tools.add(value);
+                case "skill" -> handled = skills.add(value);
+                default -> handled = memoryNotes.add(value);
+            }
+            return handled;
+        }
+
+        private boolean interpretFlag(String key, String value) {
+            return switch (key) {
                 case "memory_write" -> {
                     var handled = seen.add(key) && isBoolean(value);
                     memoryWritten = handled && Boolean.parseBoolean(value);
                     yield handled;
                 }
-                case "instruction" -> {
-                    var handled = seen.add(key) && isToken(value);
-                    if (handled) {
-                        instruction = value;
-                    }
-                    yield handled;
-                }
                 case "followed" -> {
                     var handled = seen.add(key) && isBoolean(value);
                     followed = handled && Boolean.parseBoolean(value);
-                    yield handled;
-                }
-                case "variable" -> {
-                    var handled = seen.add(key) && isToken(value);
-                    if (handled) {
-                        variable = value;
-                    }
                     yield handled;
                 }
                 case "loaded_pointer" -> {
@@ -175,15 +180,27 @@ Set<String> memoryNotes, boolean memoryWritten, @Nullable String instruction, bo
                     }
                     yield handled;
                 }
-                case "loaded_expectation" -> {
+                default -> {
                     var handled = seen.add(key) && ("matched".equals(value) || "mismatched".equals(value));
                     if (handled) {
                         loadedExpectationMatched = "matched".equals(value);
                     }
                     yield handled;
                 }
-                default -> false;
             };
+        }
+
+        private boolean interpretText(String key, String value) {
+            var handled = seen.add(key) && isToken(value);
+            if (!handled) {
+                return false;
+            }
+            if ("instruction".equals(key)) {
+                instruction = value;
+            } else {
+                variable = value;
+            }
+            return true;
         }
 
         private IsolationReport build() {

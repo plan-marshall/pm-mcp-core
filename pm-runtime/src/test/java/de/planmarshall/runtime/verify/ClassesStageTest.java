@@ -126,7 +126,7 @@ class ClassesStageTest {
 
         @Test
         @DisplayName("whose probe server saw a connection is not runnable")
-        void aReachedProbeServerFails() throws Exception {
+        void aReachedProbeServerFails() {
             var workers = workers(task -> {
                 // Only the zero_tool class reaches the probe server: the prerequisite stages run their own jobs.
                 if (VerificationStages.CLASSES.equals(task.stage())) {

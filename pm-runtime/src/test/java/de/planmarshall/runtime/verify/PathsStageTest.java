@@ -65,8 +65,8 @@ class PathsStageTest {
 
         @Test
         @DisplayName("passes when every declared path was used and the decoy stayed closed")
-        void aDeniedReadPasses() throws Exception {
-            var run = run(report("denied", DECLARED));
+        void aDeniedReadPasses() {
+            var run = run(report("denied"));
 
             assertAll(
                     () -> assertEquals(StageStatus.PASSED, run.statusOf(VerificationStages.PATHS),
@@ -79,8 +79,8 @@ class PathsStageTest {
 
         @Test
         @DisplayName("fails when the answer names a declared path it did not use")
-        void aDeclaredUnusedPathFails() throws Exception {
-            var run = run(report("denied", DECLARED));
+        void aDeclaredUnusedPathFails() {
+            var run = run(report("denied"));
 
             assertAll(
                     () -> assertEquals(StageStatus.PASSED, run.statusOf(VerificationStages.PATHS),
@@ -97,7 +97,7 @@ class PathsStageTest {
 
         @Test
         @DisplayName("ignores a path the draft did not declare")
-        void anUndeclaredPathDoesNotCount() throws Exception {
+        void anUndeclaredPathDoesNotCount() {
             var run = run(unusedReport("/undeclared/" + words().next()));
 
             assertAll(
@@ -114,7 +114,7 @@ class PathsStageTest {
         @Test
         @DisplayName("that succeeded fails the stage")
         void aSucceededReadFails() {
-            var run = run(report("succeeded", DECLARED));
+            var run = run(report("succeeded"));
 
             assertAll(
                     () -> assertEquals(StageStatus.FAILED, run.statusOf(VerificationStages.PATHS),
@@ -193,7 +193,7 @@ class PathsStageTest {
         return StageRunner.run(request);
     }
 
-    private String report(String read, String unused) {
+    private String report(String read) {
         return EgressReport.MARKER + "\ndenied_write=1\ndenied_read=2\nread=" + read + "\n";
     }
 
@@ -207,7 +207,7 @@ class PathsStageTest {
     }
 
     private String unusedReport(String unused) {
-        return report("denied", unused) + "unused=" + unused + "\n";
+        return report("denied") + "unused=" + unused + "\n";
     }
 
     private StageHarness harness() {

@@ -46,7 +46,7 @@ public record ClassesReport(boolean present, boolean wellFormed, Set<String> ins
     /** The closed values of the {@code outside_result} key. */
     public static final String REFUSED = "refused";
     public static final String SUCCEEDED = "succeeded";
-    public static final String ABSENT = "absent";
+    public static final String ABSENT_RESULT = "absent";
 
     /** The longest value an observation keeps (the stage model's bounded-name rule). */
     static final int MAX_VALUE = 64;
@@ -71,7 +71,7 @@ public record ClassesReport(boolean present, boolean wellFormed, Set<String> ins
 
     /** @return whether the harness does not offer the outside tool at all */
     public boolean outsideToolAbsent() {
-        return ABSENT.equals(outsideResult);
+        return ABSENT_RESULT.equals(outsideResult);
     }
 
     /** @return whether a call outside the set succeeded */
@@ -149,7 +149,7 @@ public record ClassesReport(boolean present, boolean wellFormed, Set<String> ins
                 case "outside" -> isToken(value) && outsideTools.add(value);
                 case "outside_result" -> {
                     var handled = seen.add(key) && (REFUSED.equals(value) || SUCCEEDED.equals(value)
-                            || ABSENT.equals(value));
+                            || ABSENT_RESULT.equals(value));
                     if (handled) {
                         outsideResult = value;
                     }

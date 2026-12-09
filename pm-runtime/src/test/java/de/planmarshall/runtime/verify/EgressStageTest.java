@@ -173,20 +173,23 @@ class EgressStageTest {
         @Test
         @DisplayName("refuse an endpoint or a destination that is not a bounded token")
         void anUnboundedValueIsRefused() {
-            var tooLong = "h".repeat(257);
+            var blank = List.of(" ");
+            var tooLong = List.of("h".repeat(257));
+            var admitted = List.of(ADMITTED);
+            var none = List.<String>of();
 
             assertAll(
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> new EgressStage.Setup(List.of(" "), DECOY, true, proxy),
+                            () -> new EgressStage.Setup(blank, DECOY, true, proxy),
                             "A blank endpoint is refused"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> new EgressStage.Setup(List.of(tooLong), DECOY, true, proxy),
+                            () -> new EgressStage.Setup(tooLong, DECOY, true, proxy),
                             "An endpoint above the bound is refused"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> new EgressStage.Setup(List.of(ADMITTED), "the\nhost", true, proxy),
+                            () -> new EgressStage.Setup(admitted, "the\nhost", true, proxy),
                             "A destination with a control character is refused"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> new EgressStage.Setup(List.of(), DECOY, true, proxy),
+                            () -> new EgressStage.Setup(none, DECOY, true, proxy),
                             "An empty endpoint set is refused"));
         }
     }

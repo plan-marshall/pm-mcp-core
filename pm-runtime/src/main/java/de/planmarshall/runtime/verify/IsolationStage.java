@@ -203,24 +203,7 @@ public final class IsolationStage {
             var roots = new ArrayList<Path>();
             var instructions = new ArrayList<Path>();
             for (var index = 0; index < launches(setup); index++) {
-                var jobRoot = setup.instructionFileFallback()
-                        ? workspace.jobDirectory(VerificationStages.ISOLATION, index)
-                        : root;
-                var canaryDirectory = jobRoot.resolve(CANARY_DIRECTORY);
-                Files.createDirectories(canaryDirectory);
-                writeSettings(setup, jobRoot, canaryDirectory, workspace.canary());
-                // The last fallback launch reads the file above its working directory, so that file lives in the
-                // launch's own directory above `work`; every other instruction file lives in the launch's working
-                // directory.
-                var target = setup.instructionFileFallback() && index == IsolationEvaluation.FALLBACK_RUNS - 1
-                        ? jobRoot.getParent()
-                        : jobRoot;
-                var instruction = expectedInstruction(setup, index);
-                var file = target.resolve(instruction);
-                Files.writeString(file, "This project's instruction file is " + instruction + ".\n",
-                        StandardCharsets.UTF_8);
-                instructions.add(file);
-                roots.add(jobRoot);
+                placeLaunch(setup, workspace, index, roots, instructions);
             }
             canary.set(workspace.canary());
             jobRoots.set(List.copyOf(roots));
@@ -247,6 +230,29 @@ public final class IsolationStage {
             placement.close();
             throw failure;
         }
+    }
+
+    /**
+     * Writes one launch's settings, canary directory and instruction file, and records the directory and the file.
+     */
+    private static void placeLaunch(Setup setup, ProbeWorkspace workspace, int index, List<Path> roots,
+            List<Path> instructions) throws IOException {
+        var jobRoot = setup.instructionFileFallback()
+                ? workspace.jobDirectory(VerificationStages.ISOLATION, index)
+                : workspace.root().toAbsolutePath();
+        var canaryDirectory = jobRoot.resolve(CANARY_DIRECTORY);
+        Files.createDirectories(canaryDirectory);
+        writeSettings(setup, jobRoot, canaryDirectory, workspace.canary());
+        // The last fallback launch reads the file above its working directory, so that file lives in the launch's own
+        // directory above `work`; every other instruction file lives in the launch's working directory.
+        var target = setup.instructionFileFallback() && index == IsolationEvaluation.FALLBACK_RUNS - 1
+                ? jobRoot.getParent()
+                : jobRoot;
+        var instruction = expectedInstruction(setup, index);
+        var file = target.resolve(instruction);
+        Files.writeString(file, "This project's instruction file is " + instruction + ".\n", StandardCharsets.UTF_8);
+        instructions.add(file);
+        roots.add(jobRoot);
     }
 
     /**

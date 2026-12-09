@@ -130,6 +130,7 @@ public final class StageRunner {
      * @return the stage's status, {@code not_run} for a stage whose prerequisite did not pass, whose consent was refused,
      *         whose task the request does not name, whose preparation was refused or that the cancel stopped
      */
+    @SuppressWarnings("java:S1481") // the try-with-resources resource is used by its close(); the variable is required
     private static String runStage(String stage, StageRunRequest request, ProbeWorkspace workspace, RunState state)
             throws IOException {
         if (request.cancellation().cancelled() || !prerequisitesPassed(stage, state.statuses())) {

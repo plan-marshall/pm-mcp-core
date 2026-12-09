@@ -62,7 +62,7 @@ class StageRunnerMultiJobTest {
 
         @Test
         @DisplayName("whose second job does not settle is not_run with that job named")
-        void unsettledSecondJobLeavesTheStageNotRun() throws Exception {
+        void unsettledSecondJobLeavesTheStageNotRun() {
             var started = new AtomicInteger();
             var queue = new ArrayList<StageJob>(List.of(settledJob(), unsettledJob(), settledJob()));
             var workers = workers(task -> {
@@ -236,6 +236,7 @@ class StageRunnerMultiJobTest {
         @Test
         @DisplayName("is bounded by its count and its parallelism")
         void boundsAreRefused() {
+            var one = List.of(task());
             var tooMany = new ArrayList<StageTask>();
             for (var index = 0; index <= StageJobGroup.MAX_JOBS; index++) {
                 tooMany.add(task());
@@ -246,10 +247,10 @@ class StageRunnerMultiJobTest {
                             () -> new StageJobGroup(tooMany, 1, null),
                             "A group above the job bound is refused"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> new StageJobGroup(List.of(task()), 0, null),
+                            () -> new StageJobGroup(one, 0, null),
                             "A group below one job at once is refused"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> new StageJobGroup(List.of(task()), StageJobGroup.MAX_PARALLELISM + 1, null),
+                            () -> new StageJobGroup(one, StageJobGroup.MAX_PARALLELISM + 1, null),
                             "A group above two jobs at once is refused"),
                     () -> assertThrows(IllegalArgumentException.class,
                             () -> new StageJobGroup(List.of(), 1, null),
