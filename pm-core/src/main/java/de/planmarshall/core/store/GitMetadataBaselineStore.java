@@ -136,6 +136,10 @@ public final class GitMetadataBaselineStore {
                     action.run();
                 }
             }
+        } catch (InterruptedIOException e) {
+            // an interrupted wait is a lock not taken, not a storage fault: the read-modify-write did not run, the store
+            // is unchanged, and a later operation may take the lock, so the caller retries instead of holding the project
+            throw new LockNotTakenException("Git-metadata baseline lock wait was interrupted: " + lockFile(), e);
         } catch (IOException e) {
             throw new UncheckedIOException("Git-metadata baseline cannot be locked: " + lockFile(), e);
         } catch (OverlappingFileLockException e) {
@@ -145,9 +149,10 @@ public final class GitMetadataBaselineStore {
     }
 
     /**
-     * The store's advisory lock was not taken: another process held it for the whole bound, or this runtime holds it
-     * already. The read-modify-write did not run, so the store is unchanged and a later operation may take the lock. A
-     * lock FILE that cannot be opened is a {@link UncheckedIOException} instead, because no later attempt can open it.
+     * The store's advisory lock was not taken: another process held it for the whole bound, this runtime holds it
+     * already, or the wait was interrupted. The read-modify-write did not run, so the store is unchanged and a later
+     * operation may take the lock. A lock FILE that cannot be opened is a {@link UncheckedIOException} instead, because
+     * no later attempt can open it.
      */
     public static final class LockNotTakenException extends UncheckedIOException {
 
