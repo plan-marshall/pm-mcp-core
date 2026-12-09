@@ -135,31 +135,25 @@ class FindingTest {
                         ProviderRef.CommentKind.REVIEW_THREAD, null));
     }
 
-    static Stream<Arguments> sourceFamilies() {
-        // The provider runs before the consumer's @BeforeEach, so it draws the fixture values itself.
-        reseed();
-        return Stream.of(
-                Arguments.of("analysis", analysis()),
-                Arguments.of("ci", ci()),
-                Arguments.of("qgate", qgate()),
-                Arguments.of("review", review()));
+    /**
+     * @return the discriminator of each accepted source family; the test builds the fixture from the seeded statics
+     */
+    static Stream<String> sourceFamilies() {
+        return Stream.of("analysis", "ci", "qgate", "review");
     }
 
-    static Stream<Arguments> headRequiringSources() {
-        // The provider runs before the consumer's @BeforeEach, so it draws the fixture values itself.
-        reseed();
-        return Stream.of(
-                Arguments.of(FindingSourceKind.SELF_REVIEW, base(FindingSourceKind.SELF_REVIEW)),
-                Arguments.of(FindingSourceKind.QGATE, qgate().raisedAtHead(null)),
-                Arguments.of(FindingSourceKind.CODE_REVIEW, base(FindingSourceKind.CODE_REVIEW)),
-                Arguments.of(FindingSourceKind.SECURITY_AUDIT, base(FindingSourceKind.SECURITY_AUDIT)),
-                Arguments.of(FindingSourceKind.ARCH_GATE, base(FindingSourceKind.ARCH_GATE)),
-                Arguments.of(FindingSourceKind.CI, ci().raisedAtHead(null)));
+    /**
+     * @return the sources that require the head they were raised at; the test builds the fixture from the seeded statics
+     */
+    static Stream<FindingSourceKind> headRequiringSources() {
+        return Stream.of(FindingSourceKind.SELF_REVIEW, FindingSourceKind.QGATE, FindingSourceKind.CODE_REVIEW,
+                FindingSourceKind.SECURITY_AUDIT, FindingSourceKind.ARCH_GATE, FindingSourceKind.CI);
     }
 
+    /**
+     * @return the required member and the change that removes it, neither of them drawn
+     */
     static Stream<Arguments> requiredMembers() {
-        // The provider runs before the consumer's @BeforeEach, so it draws the fixture values itself.
-        reseed();
         return Stream.<Arguments>of(
                 required("finding_id", builder -> builder.findingId(null)),
                 required("source", builder -> builder.source(null)),
@@ -172,8 +166,55 @@ class FindingTest {
                 required("created_at", builder -> builder.createdAt(null)));
     }
 
+    /**
+     * Drops every seeded fixture value: the guard of the providers, which must read none of them before the
+     * consumer's {@code @BeforeEach} reseeds.
+     */
+    static void clearFixtures() {
+        HEAD = null;
+        CREATED = null;
+        FINDING_ID = null;
+        SUMMARY = null;
+        PROVIDER = null;
+        FILE_PATH = null;
+        LINE = 0;
+        ISSUE_KEY = null;
+        CHECK_NAME = null;
+        AUTHOR = null;
+        BOT_KIND = null;
+        THREAD_ID = null;
+        COMMENT_ID = null;
+        PR_NUMBER = 0;
+        SPAN_REASON = null;
+    }
+
+    /** The builder of the family the provider named, built from the statics the test's {@code @BeforeEach} seeded. */
+    private static Finding.FindingBuilder familyBuilder(String family) {
+        return switch (family) {
+            case "analysis" -> analysis();
+            case "ci" -> ci();
+            case "qgate" -> qgate();
+            case "review" -> review();
+            default -> throw new IllegalArgumentException("unknown source family: " + family);
+        };
+    }
+
     private static Arguments required(String member, UnaryOperator<Finding.FindingBuilder> change) {
         return Arguments.of(member, change);
+    }
+
+    @Test
+    @DisplayName("the providers read no fixture the seed has not set")
+    void providersReadNoUnseededFixture() {
+        clearFixtures();
+
+        assertAll(
+                () -> assertDoesNotThrow(() -> FindingTest.sourceFamilies().toList(),
+                        "the source families run without a seeded fixture"),
+                () -> assertDoesNotThrow(() -> FindingTest.headRequiringSources().toList(),
+                        "the head-requiring sources run without a seeded fixture"),
+                () -> assertDoesNotThrow(() -> FindingTest.requiredMembers().toList(),
+                        "the required members run without a seeded fixture"));
     }
 
     @Nested
@@ -183,7 +224,9 @@ class FindingTest {
         @ParameterizedTest(name = "{0}")
         @MethodSource("de.planmarshall.core.findings.FindingTest#sourceFamilies")
         @DisplayName("a well-formed finding of each source family is accepted")
-        void sourceFamily(String family, Finding.FindingBuilder builder) {
+        void sourceFamily(String family) {
+            var builder = familyBuilder(family);
+
             assertDoesNotThrow(builder::build, "a well-formed finding of this source builds");
         }
 
@@ -358,7 +401,13 @@ class FindingTest {
         @ParameterizedTest(name = "{0}")
         @MethodSource("de.planmarshall.core.findings.FindingTest#headRequiringSources")
         @DisplayName("a finding of a source that needs the head it was raised at is refused without it")
-        void raisedAtHeadRequired(FindingSourceKind source, Finding.FindingBuilder builder) {
+        void raisedAtHeadRequired(FindingSourceKind source) {
+            var builder = switch (source) {
+                case QGATE -> qgate().raisedAtHead(null);
+                case CI -> ci().raisedAtHead(null);
+                default -> base(source);
+            };
+
             assertRefused(builder, "raised_at_head is required for source " + source.wireName());
         }
 

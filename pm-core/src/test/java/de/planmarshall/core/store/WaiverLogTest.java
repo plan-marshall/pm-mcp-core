@@ -70,6 +70,7 @@ class WaiverLogTest {
     private static final String SECOND = "W-" + (WaiverRecordCodecTest.WAIVER_NUMBER + 1);
     private static final String ABSENT = "W-" + (WaiverRecordCodecTest.WAIVER_NUMBER + 2);
 
+    // static: an arbitrary revocation reason, only written and read back by the fixtures.
     private static final String REVOKE_REASON = text(2);
     // static: an arbitrary instant, only written and read back by the fixtures.
     private static final Instant REVOKED_AT = Instant.ofEpochSecond(Generators.longs(0, 4_000_000_000L).next());

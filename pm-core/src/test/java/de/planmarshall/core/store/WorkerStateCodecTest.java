@@ -12,6 +12,7 @@ package de.planmarshall.core.store;
 import static de.planmarshall.core.store.QuestionRecordCodecTest.json;
 import static de.planmarshall.core.store.QuestionRecordCodecTest.text;
 import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -69,8 +70,8 @@ class WorkerStateCodecTest {
     private static final Path FILE = Path.of("/pm-base/projects/sample-project/jobs/l-00000000000000ff.json");
 
     // The drawn fixture values are assigned by reseed(), which this class and JobRecordStoreTest call from
-    // @BeforeEach and the provider variants() calls at its own start, so they are drawn inside the seed of the
-    // running test and a replay reproduces them.
+    // @BeforeEach, so they are drawn inside the seed of the running test and a replay reproduces them. The variants
+    // provider yields discriminators only and builds no fixture, so it reads none of them.
     static String DIGEST;
     static String HEAD;
     static Instant CONNECTED_AT;
@@ -161,31 +162,81 @@ class WorkerStateCodecTest {
                 .harnessError(HARNESS_ERROR).build();
     }
 
-    /** One state per value of every closed enumeration, so the round trip covers each of them. */
+    /** The three named variants of the round trip, drawn from nothing. */
+    private enum Simple {
+        WAITING, FULL, START_FAILURE
+    }
+
+    /**
+     * @return one discriminator per variant: the name and the enumeration value the test builds the fixture from
+     */
     static List<Arguments> variants() {
-        // The provider runs before the consumer's @BeforeEach, so it draws the fixture values itself.
-        reseed();
         var variants = new ArrayList<Arguments>();
-        variants.add(Arguments.of("waiting", waiting()));
-        variants.add(Arguments.of("full", full()));
-        variants.add(Arguments.of("start failure", startFailed()));
+        variants.add(Arguments.of("waiting", Simple.WAITING));
+        variants.add(Arguments.of("full", Simple.FULL));
+        variants.add(Arguments.of("start failure", Simple.START_FAILURE));
         for (var state : State.values()) {
-            variants.add(Arguments.of("state " + state.wireName(), inState(state)));
+            variants.add(Arguments.of("state " + state.wireName(), state));
         }
         for (var reason : EndReason.values()) {
-            variants.add(Arguments.of("end reason " + reason.wireName(), inEndReason(reason)));
+            variants.add(Arguments.of("end reason " + reason.wireName(), reason));
         }
         for (var roleClass : RoleClass.values()) {
-            variants.add(Arguments.of("class " + roleClass.wireName(), inClass(roleClass)));
+            variants.add(Arguments.of("class " + roleClass.wireName(), roleClass));
         }
         for (var form : Form.values()) {
-            variants.add(Arguments.of("form " + form.wireName(), base().form(form).build()));
+            variants.add(Arguments.of("form " + form.wireName(), form));
         }
         for (var kind : Workdir.Kind.values()) {
-            variants.add(Arguments.of("workdir " + kind.wireName(), base()
-                    .workdir(new Workdir(kind, kind == Workdir.Kind.PLAN_WORKTREE ? PLAN_ID : null)).build()));
+            variants.add(Arguments.of("workdir " + kind.wireName(), kind));
         }
         return variants;
+    }
+
+    /**
+     * @param name    the name of the variant
+     * @param variant the enumeration value the variant covers
+     * @return the worker state the variant names, built from the statics the test's {@code @BeforeEach} seeded
+     */
+    static WorkerState stateOf(String name, Object variant) {
+        return switch (variant) {
+            case Simple simple -> switch (simple) {
+                case WAITING -> waiting();
+                case FULL -> full();
+                case START_FAILURE -> startFailed();
+            };
+            case State state -> inState(state);
+            case EndReason reason -> inEndReason(reason);
+            case RoleClass roleClass -> inClass(roleClass);
+            case Form form -> base().form(form).build();
+            case Workdir.Kind kind -> base()
+                    .workdir(new Workdir(kind, kind == Workdir.Kind.PLAN_WORKTREE ? PLAN_ID : null)).build();
+            default -> throw new IllegalArgumentException("unknown variant for " + name);
+        };
+    }
+
+    /**
+     * Drops every seeded fixture value: the guard of the variants provider, which must read none of them before the
+     * consumer's {@code @BeforeEach} reseeds.
+     */
+    static void clearFixtures() {
+        DIGEST = null;
+        HEAD = null;
+        CONNECTED_AT = null;
+        ROLE = null;
+        HARNESS = null;
+        HARNESS_VERSION = null;
+        MODEL = null;
+        PLAN_ID = null;
+        EFFORT = null;
+        EFFORT_NARROWED_FROM = null;
+        SERVED_TASKS = null;
+        LEASED_TASK = null;
+        CHANGED_PATH = null;
+        SKILL_URI = null;
+        IDLE_WAKEUPS = 0;
+        CONTEXT_TOKENS = 0;
+        HARNESS_ERROR = null;
     }
 
     private static WorkerState inState(State state) {
@@ -224,6 +275,32 @@ class WorkerStateCodecTest {
                 "the document should be refused by the reader");
     }
 
+    @Test
+    @DisplayName("the variants provider reads no fixture the seed has not set")
+    void variantsReadNoUnseededFixture() {
+        clearFixtures();
+
+        assertDoesNotThrow(() -> WorkerStateCodecTest.variants().size(),
+                "the provider runs without a seeded fixture");
+    }
+
+    @Test
+    @DisplayName("the variants provider yields discriminators and leaves the seeded statics as the seed drew them")
+    void variantsDrawNothing() {
+        var digest = DIGEST;
+        var head = HEAD;
+        var role = ROLE;
+
+        var variants = WorkerStateCodecTest.variants();
+
+        assertAll(
+                () -> assertEquals(digest, DIGEST, "the provider leaves the digest as the seed drew it"),
+                () -> assertEquals(head, HEAD, "the provider leaves the head as the seed drew it"),
+                () -> assertEquals(role, ROLE, "the provider leaves the role as the seed drew it"),
+                () -> assertTrue(variants.stream().noneMatch(arguments -> arguments.get()[1] instanceof WorkerState),
+                        "no variant carries a drawn worker state"));
+    }
+
     @Nested
     @DisplayName("round trip")
     class RoundTrip {
@@ -231,7 +308,9 @@ class WorkerStateCodecTest {
         @ParameterizedTest(name = "{0}")
         @MethodSource("de.planmarshall.core.store.WorkerStateCodecTest#variants")
         @DisplayName("a worker state is read back equal and written again byte for byte")
-        void roundTrip(String name, WorkerState state) {
+        void roundTrip(String name, Object variant) {
+            var state = stateOf(name, variant);
+
             var text = WorkerStateCodec.write(state);
 
             var read = WorkerStateCodec.read(FILE, text);

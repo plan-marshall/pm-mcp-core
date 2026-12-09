@@ -65,8 +65,10 @@ class WorkflowStatusStoreTest {
     private static final String PLAN = "plan-" + CoreGenerators.lowerCaseWords(3, 12).next();
     // Layout contract: the status file below the metadata directory of a plan.
     private static final String STATUS = "mcp/status.json";
+    // static: only the source of MERGE_GATE, whose name is compared with itself.
     private static final String MERGE_SYNC = stateId();
     private static final String MERGE_GATE = MERGE_SYNC + "-gate";
+    // static: only passed to the transactions; no assertion reads the clock's instant back.
     private static final Clock CLOCK = Clock.fixed(instant(), ZoneOffset.UTC);
 
     @TempDir
