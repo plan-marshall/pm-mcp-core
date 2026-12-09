@@ -48,7 +48,7 @@ whether a scheduled run stamps its heartbeat at each project boundary or at the 
    threshold fires no tick and would be reported late although it is healthy (the answer to question 2, reading A,
    2026-12-06). The run therefore refreshes the heartbeat between its projects and steps. The refresh ends the episode
    as a stamp does and nothing else: the gap statistics stay the tick cadence, so the percentiles still measure the
-   schedule (the operator's answer to question 1, reading A, 2026-12-06; ADR 021's amendment). A project blocked on its
+   schedule (the operator's answer of 2026-12-06, handle-open proposal 1; ADR 021's amendment). A project blocked on its
    workspace lock, a store or the filesystem stops the refresh, so its hang is dumped; a second hang of the same run is
    dumped again, because the touch after the first one opened a new episode. The cost: a run that hangs, refreshes and
    hangs again writes one thread dump per hang, and a step that itself lasts longer than the threshold is dumped while it
@@ -86,7 +86,7 @@ whether a scheduled run stamps its heartbeat at each project boundary or at the 
 
 == Amendment (2026-12-08): The Episode the Refresh Ends
 
-`PLAN-V2-279` writes the operator's decision of 2026-12-06 (question 1) where decision 5 left it open and rewrote that
+`PLAN-V2-279` writes the operator's decision of 2026-12-06 (handle-open, proposal 1) where decision 5 left it open and rewrote that
 decision above: the refresh of a scheduled run ends the episode as a stamp does — `Heartbeat.touch()` raises the episode
 counter and refreshes the age, while the gap statistics stay the tick cadence. A project blocked past the threshold is
 dumped, the run's next touch opens a new episode, and a second block of the same run is dumped again. The cost is a
@@ -109,6 +109,6 @@ step throws reaches `CompletableFuture.exceptionally` and becomes that step's fa
   Specification, Heartbeat Threshold]
 * Operator decision L6, 2026-11-28 ("keep the 60 s heartbeat and derive the sweep period from it as a multiple")
 * Amendment: plan spec `PLAN-V2-260` of the epic `pm-mcp-core-m2-m4-v2` (the answer to question 2, reading A, 2026-12-06)
-* Amendment: plan spec `PLAN-V2-279` of the epic `pm-mcp-core-m2-m4-v2` (the operator's answer to question 1, reading A,
-  2026-12-06: a touch ends the episode; 2026-12-08)
+* Amendment: plan spec `PLAN-V2-279` of the epic `pm-mcp-core-m2-m4-v2` (the operator's answer of 2026-12-06, handle-open,
+  proposal 1: a touch ends the episode; 2026-12-08)
 * Work package link:../../../../doc/plans/stall-clocks-and-overdue-waits.adoc[`stall-clocks-and-overdue-waits`], task 4
