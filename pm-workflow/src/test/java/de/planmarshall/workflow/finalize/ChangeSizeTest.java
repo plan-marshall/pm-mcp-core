@@ -27,7 +27,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -36,7 +36,6 @@ import org.junit.jupiter.api.io.TempDir;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The writer of the change-size capture (Store Schemas, The Size of a Plan's Change): the parse of a
@@ -63,7 +62,7 @@ class ChangeSizeTest {
             var deleted = Generators.integers(1, 400).next();
             var numstat = row(added, removed, WorkflowGenerators.identifiers(3, 10).next() + ".java") + row(0, 0,
                     WorkflowGenerators.identifiers(3, 10).next() + ".md") + row(0, deleted,
-                    WorkflowGenerators.identifiers(3, 10).next() + ".txt");
+                            WorkflowGenerators.identifiers(3, 10).next() + ".txt");
 
             var size = ChangeSize.fromNumstat(numstat, aCommit());
 
@@ -241,7 +240,7 @@ class ChangeSizeTest {
             var updated = size.applyTo(capturedState(ChangeSize.MEASURED_STATE));
 
             assertEquals(ChangeSize.SIZE_MEMBERS, List.copyOf(updated.keySet())
-                            .subList(updated.size() - ChangeSize.SIZE_MEMBERS.size(), updated.size()),
+                    .subList(updated.size() - ChangeSize.SIZE_MEMBERS.size(), updated.size()),
                     "the size members are the last four, in schema order");
         }
 
@@ -270,7 +269,7 @@ class ChangeSizeTest {
             var updated = size.applyTo(earlier);
 
             assertEquals(List.of(1, 1, 1), List.of(updated.get(ChangeSize.MEMBER_FILES_TOTAL),
-                            updated.get(ChangeSize.MEMBER_INSERTIONS_TOTAL), updated.get(ChangeSize.MEMBER_DELETIONS_TOTAL)),
+                    updated.get(ChangeSize.MEMBER_INSERTIONS_TOTAL), updated.get(ChangeSize.MEMBER_DELETIONS_TOTAL)),
                     "the new size replaces the earlier one");
         }
 
@@ -333,7 +332,7 @@ class ChangeSizeTest {
 
         @Test
         @DisplayName("equals the numbers git prints for the same repository")
-        void equalsTheNumbersGitPrints() throws Exception {
+        void equalsTheNumbersGitPrints() throws IOException {
             var base = commitBase();
             commitChange();
 
