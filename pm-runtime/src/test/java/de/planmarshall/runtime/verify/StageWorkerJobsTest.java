@@ -624,15 +624,19 @@ class StageWorkerJobsTest {
     }
 
     @Test
-    @DisplayName("an interrupt after the held-wait SIGTERM still waits for the worker's end")
+    @DisplayName("an interrupt after the held-wait SIGTERM clears the flag for the wait and restores it afterwards")
     void anInterruptAfterTheSigtermWaitsForTheEnd() {
         var jobId = new JobId("b-0000000000000017");
         WorkerJobs jobs = EasyMock.createMock(WorkerJobs.class);
+        var clearedForTheWait = new AtomicReference<Boolean>();
         // The supervisor refuses a second cancel as "already cancelled"; the held-wait SIGTERM is the cancel.
         EasyMock.expect(jobs.cancel(jobId, JobRunner.CancelCause.ENGINE_CANCEL)).andReturn(true).once();
         EasyMock.expect(jobs.cancel(jobId, JobRunner.CancelCause.ENGINE_CANCEL)).andReturn(false).anyTimes();
         EasyMock.expect(jobs.awaitSettled(EasyMock.eq(jobId), EasyMock.eq(StageWorkerJobs.CANCEL_SETTLE)))
-                .andReturn(Optional.of(settled())).once();
+                .andAnswer(() -> {
+                    clearedForTheWait.set(!Thread.currentThread().isInterrupted());
+                    return Optional.of(settled());
+                }).once();
         EasyMock.expect(jobs.awaitSettled(EasyMock.eq(jobId), EasyMock.anyObject(Duration.class))).andAnswer(() -> {
             Thread.currentThread().interrupt();
             return Optional.<JobRecord>empty();
@@ -643,8 +647,11 @@ class StageWorkerJobsTest {
                 new StageWorkerJobs.JobLimits(Duration.ofMillis(-1), Duration.ofSeconds(5), Duration.ofSeconds(60)));
 
         StageJobOutcome outcome;
+        boolean restored;
+        Thread.currentThread().interrupt();
         try {
             outcome = job.await(StageCancellation.none());
+            restored = Thread.currentThread().isInterrupted();
         } finally {
             Thread.interrupted();
         }
@@ -653,6 +660,9 @@ class StageWorkerJobsTest {
         assertAll(
                 () -> assertEquals(StageJobOutcome.CANCELLED, outcome, "The held wait ends at the interrupt"),
                 () -> assertEquals("SIGTERM", observed, "The second cancel still waits for the end"),
+                () -> assertEquals(Boolean.TRUE, clearedForTheWait.get(),
+                        "The interrupt is cleared for the settle wait"),
+                () -> assertTrue(restored, "The interrupt is restored after the wait"),
                 () -> EasyMock.verify(jobs));
     }
 
@@ -751,9 +761,9 @@ class StageWorkerJobsTest {
                         () -> assertTrue(runner.runningJobs().isEmpty(), "No real worker is left running"),
                         () -> assertFalse(settledChildAlive(runner, jobId),
                                 "The child is dead before the test removes the workspace"));
-                // The test removes the workspace only after the end above was observed, as the runner does.
-                deleteTree(probeWorkspace);
             } finally {
+                // The test removes its own workspace only after the end above was observed, as the runner does.
+                deleteTree(probeWorkspace);
                 killLeftovers(runner, started);
             }
         }
