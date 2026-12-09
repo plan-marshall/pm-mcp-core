@@ -77,7 +77,7 @@ and canonical constructor passes through the seam, so no producer can store an u
 
 == Source
 
-* Plan link:../../../../.plan/orchestrator/pm-mcp-core-m2-m4-v2/plans/PLAN-V2-151-secret-redactor-hardening-2.md[PLAN-V2-151]
+* Plan link:../../../../.plan/orchestrator/pm-mcp-core-m2-m4-v2/plans/archive/PLAN-V2-151-secret-redactor-hardening-2.md[PLAN-V2-151]
 * Landing analysis: `landings/PLAN-V2-143.md` of the epic `pm-mcp-core-m2-m4-v2` (layer 3, findings 1 and 3)
 * Amends link:009-the-redactor-shapes-the-diagnostic-redaction-and-the-input-bounds.adoc[ADR `core-build/009`]
 * Developer guides: link:../../developer/core-queue.adoc#redactor-shapes[`core.queue` § The Redactor's Shapes];

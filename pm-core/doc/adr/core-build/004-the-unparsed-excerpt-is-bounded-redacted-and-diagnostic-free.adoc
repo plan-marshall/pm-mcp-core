@@ -50,7 +50,7 @@ cutting an unbounded log into the request or leaking a credential the log may ec
 
 == Source
 
-* Plan link:../../../../.plan/orchestrator/pm-mcp-core-m2-m4-v2/plans/PLAN-V2-36-failed-unparsed-and-parser-wiring.md[PLAN-V2-36]
+* Plan link:../../../../.plan/orchestrator/pm-mcp-core-m2-m4-v2/plans/archive/PLAN-V2-36-failed-unparsed-and-parser-wiring.md[PLAN-V2-36]
 * Work package link:../../../../doc/plans/build-parsers-and-gate-honesty.adoc[`build-parsers-and-gate-honesty`]
 * Specification: link:../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#_unparseable_output_fallback_failed_unparsed[Job Runtime § Unparseable Output Fallback]
 * Redaction: link:../core-queue/008-the-journal-masks-at-its-write-boundary.adoc[ADR `core-queue/008`]

@@ -92,7 +92,7 @@ The bounds this decision keeps or adds:
 
 == Source
 
-* Plan: link:../../../../.plan/orchestrator/pm-mcp-core-m2-m4-v2/plans/PLAN-V2-177-cut-log-second-residue-closeout.md[PLAN-V2-177]
+* Plan: link:../../../../.plan/orchestrator/pm-mcp-core-m2-m4-v2/plans/archive/PLAN-V2-177-cut-log-second-residue-closeout.md[PLAN-V2-177]
 * Landing: the analysis of PLAN-V2-173 (`landings/PLAN-V2-173.md`, carried item 96 a to d)
 * Specification: link:../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#_native_build_output_parsers[Job Runtime § Native Build Output Parsers]
 * Developer guide: link:../../developer/core-build.adoc[`core.build`]

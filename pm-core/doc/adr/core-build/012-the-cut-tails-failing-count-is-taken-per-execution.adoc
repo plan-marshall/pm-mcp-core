@@ -112,7 +112,7 @@ long package prefix; the collector's identity stays the authority for what it fi
 
 == Source
 
-* Plan: link:../../../../.plan/orchestrator/pm-mcp-core-m2-m4-v2/plans/PLAN-V2-173-cut-log-residue-closeout.md[PLAN-V2-173]
+* Plan: link:../../../../.plan/orchestrator/pm-mcp-core-m2-m4-v2/plans/archive/PLAN-V2-173-cut-log-residue-closeout.md[PLAN-V2-173]
 * Landing: the analysis of PLAN-V2-170 (`landings/PLAN-V2-170.md`, carried item 91a)
 * Specification: link:../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#_native_build_output_parsers[Job Runtime § Native Build Output Parsers]
 * Developer guide: link:../../developer/core-build.adoc[`core.build`]
