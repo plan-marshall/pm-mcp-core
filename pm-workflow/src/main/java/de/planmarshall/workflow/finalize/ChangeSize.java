@@ -44,10 +44,10 @@ import org.jspecify.annotations.Nullable;
  * @since 0.1
  */
 public record ChangeSize(
-        @Nullable String head,
-        @Nullable Integer filesTotal,
-        @Nullable Integer insertionsTotal,
-        @Nullable Integer deletionsTotal) {
+@Nullable String head,
+@Nullable Integer filesTotal,
+@Nullable Integer insertionsTotal,
+@Nullable Integer deletionsTotal) {
 
     /** The {@code realized_state} member naming the commit the size measured. */
     public static final String MEMBER_HEAD = "head";

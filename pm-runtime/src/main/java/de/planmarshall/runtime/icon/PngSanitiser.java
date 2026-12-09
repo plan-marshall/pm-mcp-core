@@ -21,7 +21,8 @@ import lombok.experimental.UtilityClass;
  * <p>
  * The bytes are walked as the format defines them: eight signature bytes, then chunks of a length, a four-letter type,
  * the data and a CRC-32 over the type and the data. The first chunk must be {@code IHDR} with a positive width and
- * height within the compiled pixel bound (so a tiny file cannot claim a canvas it never carries), at least one
+ * height within the compiled pixel bound, which bounds the size the header claims and not the image behind it (the
+ * data are never inflated), at least one
  * {@code IDAT} must carry the image, the last chunk must be {@code IEND}, and no byte may follow
  * it. A critical chunk the format does not define, a broken checksum or a truncated chunk is refused. The chunks that
  * carry free text ({@code tEXt}, {@code zTXt}, {@code iTXt}), the {@code eXIf} chunk, whose description and comment
@@ -40,7 +41,7 @@ public class PngSanitiser {
 
     private static final int CHUNK_OVERHEAD = 12;
     private static final int HEADER_LENGTH = 13;
-    /** The largest image a header may declare, {@code 4096 * 4096} pixels, so a tiny file cannot claim a huge canvas. */
+    /** The largest canvas a header may declare, {@code 4096 * 4096} pixels; only the claim of the header is bounded. */
     static final long MAX_PIXELS = 4096L * 4096L;
     private static final Set<String> CRITICAL = Set.of("IHDR", "PLTE", "IDAT", "IEND");
     private static final Set<String> STRIPPED = Set.of("tEXt", "zTXt", "iTXt", "eXIf", "iCCP", "sPLT");

@@ -474,15 +474,14 @@ class ProfileWorkerEligibilityTest {
     }
 
     @Test
-    @DisplayName("a shipped profile with a non-empty headless.env and a not_run settings stage is eligible")
-    void aShippedProfileWithEnvAndNotRunSettingsIsEligible() {
-        var builder = withHeadless(ENV);
+    @DisplayName("a claimed profile without a headless.env and a not_run settings stage is eligible")
+    void aClaimedProfileWithoutEnvAndNotRunSettingsIsEligible() {
+        var builder = recordFor("");
         builder.conforming().stage("settings", "not_run");
 
-        var verdict = ProfileWorkerEligibility.of(loaded(ProfileSetKind.SHIPPED, builder.document, builder.build()),
-                THIS_PLATFORM).verdict();
+        var verdict = ProfileWorkerEligibility.of(machine(builder), THIS_PLATFORM).verdict();
 
-        assertTrue(verdict.isEligible(), "the release compiled the shipped profile");
+        assertTrue(verdict.isEligible(), "the specification skips an undeclared settings stage");
     }
 
     @Test

@@ -42,13 +42,17 @@ import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiFunction;
 import java.util.function.Predicate;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.config.LimitProperties;
 import de.planmarshall.core.testing.generators.CoreGenerators;
@@ -86,9 +90,9 @@ class PeriodicSweepTest {
         // A start above one sweep period pins the anchor at start(): a last-run instant left at the default 0 would then
         // make the first raw tick run immediately instead of a period after the start, which the first-tick cell catches.
         awake.set(Generators.longs(RuntimeSelfWatch.SWEEP_PERIOD.toNanos(), 10_000_000_000_000L).next());
-        p1 = "first-" + name();
-        p2 = "second-" + name();
-        p3 = "third-" + name();
+        p1 = "first-" + CoreGenerators.lowerCaseWords(3, 12).next();
+        p2 = "second-" + CoreGenerators.lowerCaseWords(3, 12).next();
+        p3 = "third-" + CoreGenerators.lowerCaseWords(3, 12).next();
         reason = Generators.letterStrings(3, 30).next();
     }
 
@@ -106,10 +110,6 @@ class PeriodicSweepTest {
 
     private void advanceOnePeriod() {
         awake.addAndGet(RuntimeSelfWatch.SWEEP_PERIOD.toNanos());
-    }
-
-    private static String name() {
-        return CoreGenerators.lowerCaseWords(3, 12).next();
     }
 
     /**
@@ -329,6 +329,44 @@ class PeriodicSweepTest {
                         "the run must refresh the heartbeat between the projects"));
     }
 
+    @Test
+    @DisplayName("a run keeps its heartbeat fresh at the project boundary and at each step boundary")
+    void shouldRefreshTheHeartbeatAtBothBoundariesOfAScheduledRun() {
+        var lateAfterTheSkippedProject = new AtomicReference<List<RuntimeSelfWatch.LateHeartbeat>>();
+        Predicate<String> recovered = projectId -> {
+            if (p1.equals(projectId)) {
+                advanceOnePeriod();
+                return false;
+            }
+            lateAfterTheSkippedProject.set(selfWatch.late());
+            return true;
+        };
+        var first = step(SweepStep.Name.PENDING_ENTRY_RECORDS, "first", (projectId, _) -> {
+            if (p2.equals(projectId)) {
+                advanceOnePeriod();
+            }
+            return new Outcome.Done(Generators.letterStrings(3, 30).next());
+        });
+        var lateBeforeTheSecondStep = new AtomicReference<List<RuntimeSelfWatch.LateHeartbeat>>();
+        var second = step(SweepStep.Name.PENDING_ENTRY_RECORDS, "second", (projectId, _) -> {
+            if (p2.equals(projectId)) {
+                lateBeforeTheSecondStep.set(selfWatch.late());
+            }
+            return new Outcome.Done(Generators.letterStrings(3, 30).next());
+        });
+        var sweep = sweep(() -> List.of(p1, p2), recovered, first, second);
+        selfWatch.heartbeat(HeartbeatName.PERIODIC_SWEEP);
+        sweep.start(executor);
+
+        sweep.scheduledRun();
+
+        assertAll(
+                () -> assertEquals(List.of(), lateAfterTheSkippedProject.get(),
+                        "the project-level touch must refresh the heartbeat"),
+                () -> assertEquals(List.of(), lateBeforeTheSecondStep.get(),
+                        "the step-level touch must refresh the heartbeat"));
+    }
+
     @Nested
     @DisplayName("schedule")
     class Schedule {
@@ -385,6 +423,51 @@ class PeriodicSweepTest {
                             ERROR.PERIODIC_SWEEP_RUN_FAILED.resolveIdentifierString()),
                     () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.ERROR,
                             "java.lang.IllegalStateException: " + reason));
+        }
+
+        @ParameterizedTest
+        @MethodSource("namedRuntimeExceptions")
+        @DisplayName("a scheduled run logs each named runtime exception and keeps the schedule alive")
+        void shouldContainTheThreeNamedRuntimeExceptions(RuntimeException failure) {
+            var sweep = sweep(() -> List.of(p1), _ -> {
+                throw failure;
+            }, step(SweepStep.Name.PENDING_ENTRY_RECORDS));
+            sweep.start(executor);
+            advanceOnePeriod();
+
+            assertDoesNotThrow(executor.command::run, "a named failure must not end the schedule");
+
+            assertAll(
+                    () -> assertEquals(List.of(), calls, "the failing predicate must have run no step"),
+                    () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.ERROR,
+                            ERROR.PERIODIC_SWEEP_RUN_FAILED.resolveIdentifierString()),
+                    () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.ERROR,
+                            failure.getMessage()));
+        }
+
+        @Test
+        @DisplayName("a scheduled run lets an unnamed runtime exception escape and suppresses the task")
+        void shouldLetAnUnnamedRuntimeExceptionEscape() {
+            var failure = new ClassCastException(Generators.letterStrings(3, 30).next());
+            var sweep = sweep(() -> List.of(p1), _ -> {
+                throw failure;
+            }, step(SweepStep.Name.PENDING_ENTRY_RECORDS));
+            sweep.start(executor);
+            advanceOnePeriod();
+
+            var escaped = assertThrows(ClassCastException.class, executor.command::run,
+                    "the unnamed exception must escape the run");
+
+            assertAll(
+                    () -> assertEquals(failure, escaped, "the escaping exception is the one thrown"),
+                    () -> assertEquals(List.of(), calls, "no step must run for a failing predicate"));
+        }
+
+        /** @return the three runtime exceptions a scheduled run contains, each typed as {@link RuntimeException} */
+        private static Stream<RuntimeException> namedRuntimeExceptions() {
+            var reason = Generators.letterStrings(3, 30).next();
+            return Stream.of(new IllegalStateException(reason), new IllegalArgumentException(reason),
+                    new UncheckedIOException(reason, new IOException(reason)));
         }
 
         @Test
