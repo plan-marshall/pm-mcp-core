@@ -50,7 +50,9 @@ class QuestionRecordRoundTripTest {
     @ParameterizedTest(name = "{0}")
     @MethodSource("de.planmarshall.core.store.QuestionRecordCodecTest#everyEvent")
     @DisplayName("every event is read back equal, and written again to the same bytes")
-    void everyEventReadBackEqual(String name, QuestionRecord question) {
+    void everyEventReadBackEqual(QuestionRecordCodecTest.Event name) {
+        var question = QuestionRecordCodecTest.event(name);
+
         var written = QuestionRecordCodec.write(question);
 
         var read = QuestionRecordCodec.read(QuestionRecordCodecTest.FILE, written);
