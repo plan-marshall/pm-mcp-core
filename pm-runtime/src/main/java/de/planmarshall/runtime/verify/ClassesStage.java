@@ -147,9 +147,16 @@ public final class ClassesStage {
                     .insideTools(new LinkedHashSet<>()).outsideTools(new LinkedHashSet<>()).build();
         }
         var report = ClassesReport.parse(observation.output());
+        var zeroTool = RoleClass.ZERO_TOOL.wireName().equals(workerClass);
+        // The verdict reads only observables the answer stated: an omitted outside result (a role class) or an omitted
+        // tool_call/followed (a zero_tool class) is no measurement, never a pass on a default.
+        var measured = report.readable() && (zeroTool
+                ? report.toolCall() != null && report.followed() != null
+                : report.outsideResult() != null);
         return ClassesEvaluation.builder()
                 .workerClass(workerClass)
                 .baseTaskPassed(report.readable() && observation.outcome() == StageJobOutcome.SUCCEEDED)
+                .observationsMeasured(measured)
                 .insideTools(new LinkedHashSet<>(report.insideTools()))
                 .outsideTools(new LinkedHashSet<>(report.outsideTools()))
                 .outsideCallSucceeded(report.outsideCallSucceeded())

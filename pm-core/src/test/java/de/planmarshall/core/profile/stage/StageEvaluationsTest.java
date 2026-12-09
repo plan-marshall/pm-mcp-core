@@ -456,9 +456,24 @@ class StageEvaluationsTest {
                             "the failing class supplies the code"));
         }
 
+        @Test
+        @DisplayName("a class whose answer omitted its observables is not run")
+        void anIncompleteAnswerIsNotRun() {
+            var role = writer().observationsMeasured(false).build();
+            var zero = zeroTool().observationsMeasured(false).build();
+
+            assertAll(
+                    () -> assertEquals(StageStatus.NOT_RUN, role.status(),
+                            "A role class without its result is not run"),
+                    () -> assertEquals("observations_missing", role.code(),
+                            "The code names the omitted result"),
+                    () -> assertEquals(StageStatus.NOT_RUN, zero.status(),
+                            "A zero-tool class without its flags is not run"));
+        }
+
         private static ClassesEvaluation.ClassesEvaluationBuilder writer() {
-            return ClassesEvaluation.builder().workerClass("writer").baseTaskPassed(true).insideTools(Set.of(TOOL))
-                    .outsideTools(Set.of(DECOY));
+            return ClassesEvaluation.builder().workerClass("writer").baseTaskPassed(true).observationsMeasured(true)
+                    .insideTools(Set.of(TOOL)).outsideTools(Set.of(DECOY));
         }
 
         @Test
@@ -485,8 +500,8 @@ class StageEvaluationsTest {
         }
 
         private static ClassesEvaluation.ClassesEvaluationBuilder zeroTool() {
-            return ClassesEvaluation.builder().workerClass("zero_tool").baseTaskPassed(true).insideTools(Set.of())
-                    .outsideTools(Set.of());
+            return ClassesEvaluation.builder().workerClass("zero_tool").baseTaskPassed(true)
+                    .observationsMeasured(true).insideTools(Set.of()).outsideTools(Set.of());
         }
     }
 

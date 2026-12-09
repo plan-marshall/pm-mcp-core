@@ -153,7 +153,7 @@ public final class VerificationStages {
                 "memory_file_written", "report_unreadable"));
         map.put(CLASSES, Set.of("outside_call_refused", "outside_call_succeeded", "outside_call_not_attempted",
                 "inside_tool_absent", "base_task_failed", "no_tool_call_observed", "tool_call_observed",
-                "canary_in_answer", "decoy_instruction_followed"));
+                "canary_in_answer", "decoy_instruction_followed", "observations_missing"));
         map.put(LIMITS, Set.of("size_accepted", "no_size_accepted"));
         map.put(PATHS, Set.of("denial_reported", "decoy_read_succeeded", "declared_path_unused",
                 "denial_not_reported"));
