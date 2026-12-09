@@ -192,9 +192,10 @@ public final class StageRunner {
                         .build());
                 pending.settled();
                 return observation;
-            }
-            /*TODO: Catch specific not RuntimeException. Suppress: // cui-rewrite:disable InvalidExceptionUsageRecipe*/
-            catch (RuntimeException e) {
+                // A last-resort handler: the cancellation must see a failure of any kind before it is rethrown, so the
+                // catch cannot name a narrower type (CLAUDE.md Code Standards, the stated suppression)
+                // cui-rewrite:disable InvalidExceptionUsageRecipe
+            } catch (RuntimeException e) {
                 pending.fail(e);
                 throw e;
             }
