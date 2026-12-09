@@ -133,7 +133,8 @@ public final class Heartbeat {
      * @return the late heartbeat to dump, once per episode, or empty while the age is within the threshold (an age
      *         exactly at the threshold is not late) or the episode has been dumped. The episode is not marked here:
      *         {@link #reported(Late)} acknowledges it once the record was written, so a report that fails is retried
-     *         at the next check.
+     *         at the next check. A stamp or a touch of the sweep's run ends the episode, so a late heartbeat after
+     *         either is a new episode and is dumped again.
      */
     Optional<Late> check() {
         synchronized (this) {
@@ -173,7 +174,9 @@ public final class Heartbeat {
     }
 
     /**
-     * @return the heartbeat while its age passes the threshold, whatever its episode was already dumped
+     * @return the heartbeat while its age passes the threshold, whatever its episode was already dumped. A stamp or a
+     *         touch of the sweep's run ends the episode; this read is not damped by the episode, so a heartbeat whose
+     *         age passes the threshold is reported however often it is read.
      */
     synchronized Optional<RuntimeSelfWatch.LateHeartbeat> late() {
         var age = age();

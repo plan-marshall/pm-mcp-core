@@ -674,7 +674,7 @@ Each heartbeat keeps the newest 64 awake gaps between its stamps, in millisecond
 without recording a stamp, so a run longer than the threshold is not judged late while the gap statistics stay the tick
 cadence; a project blocked on its workspace lock stops the refresh and is dumped
 (link:../adr/runtime-start/020-the-sweep-period-is-derived-with-a-tick-between-runs.adoc[ADR 020]). A touch ends the
-episode as a stamp does (the operator's answer of 2026-12-06, question 1), so a run that hangs repeatedly writes one dump
+episode as a stamp does (the operator's answer of 2026-12-06, handle-open proposal 1), so a run that hangs repeatedly writes one dump
 per hang: the project that blocks is dumped, the run's next touch opens a new episode, and the next hang is dumped
 again. The cost is the repetition itself — a sweep that alternates between hanging and refreshing writes a thread dump
 for each hang, and nothing merges two hangs of one run into one record (ADR 020, the amendment of 2026-12-08).
