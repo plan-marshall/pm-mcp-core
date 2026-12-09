@@ -25,6 +25,7 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -114,6 +115,7 @@ class GitConfigurationListingTest {
     }
 
     @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
     @DisplayName("Should create the private copy owner-only and remove it again")
     void shouldCreateAndRemoveThePrivateCopy() throws Exception {
         var copy = GitConfigurationListing.copy("[core]\n\tkey = value\n".getBytes(StandardCharsets.UTF_8));
@@ -132,13 +134,14 @@ class GitConfigurationListingTest {
     @Test
     @DisplayName("Should remove the private copy also when git refuses the text")
     void shouldRemoveThePrivateCopyWhenGitRefuses() throws Exception {
-        var before = privateCopies();
+        var before = privateCopyNames();
 
         var listed = GitConfigurationListing.of("[unclosed\n".getBytes(StandardCharsets.UTF_8));
 
         assertAll("A refused text leaves no private copy",
                 () -> assertTrue(listed.isEmpty(), "the text is refused by git, never read"),
-                () -> assertEquals(before, privateCopies(), "the copy is removed in the finally"));
+                () -> assertTrue(privateCopyNames().stream().allMatch(before::contains),
+                        "the copy the listing wrote is removed in the finally"));
     }
 
     @Test
@@ -164,6 +167,7 @@ class GitConfigurationListingTest {
     }
 
     @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
     @DisplayName("Should resolve git from the absolute entries of the PATH it is given only")
     void shouldResolveGitFromTheAbsoluteEntriesOnly() throws Exception {
         var empty = Files.createDirectories(base.resolve(name()));
@@ -310,10 +314,11 @@ class GitConfigurationListingTest {
         return text.toString().getBytes(StandardCharsets.UTF_8);
     }
 
-    /** @return the number of private copies the listing left in the temporary directory */
-    private static long privateCopies() throws IOException {
+    /** @return the names of the private copies the listing left in the temporary directory */
+    private static Set<String> privateCopyNames() throws IOException {
         try (var files = Files.list(Path.of(System.getProperty("java.io.tmpdir")))) {
-            return files.filter(path -> path.getFileName().toString().startsWith("pm-git-config-")).count();
+            return Set.copyOf(files.map(path -> path.getFileName().toString())
+                    .filter(name -> name.startsWith("pm-git-config-")).toList());
         }
     }
 
