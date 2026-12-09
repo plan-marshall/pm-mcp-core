@@ -705,13 +705,17 @@ class ProfileValidatorTest {
             return Stream.of(
                     Arguments.of("/headless/argv/1", "{{prompt_file}}{{model}}"),
                     Arguments.of("/headless/argv/1", "--task={{prompt_file}}{{effort}}.md"),
-                    Arguments.of("/headless/classes/writer/args/1", "{{tools}}{{tools}}"));
+                    Arguments.of("/headless/classes/writer/args/1", "{{tools}}{{tools}}"),
+                    Arguments.of("/headless/classes/zero_tool/args/1", "--zero={{tools}}{{tools}}"),
+                    Arguments.of("/identity/version_probe/0", "{{model}}{{effort}}"),
+                    Arguments.of("/headless/auth_probe/argv/2", "--status={{tools}}{{tools}}"));
         }
 
         static Stream<Arguments> separatedArguments() {
             return Stream.of(
                     Arguments.of("/headless/argv/1", "{{prompt_file}}"),
                     Arguments.of("/headless/argv/1", "{{prompt_file}}-{{model}}"),
+                    Arguments.of("/headless/argv/1", "{{model}}-{{effort}}"),
                     Arguments.of("/headless/classes/writer/args/1", "--tools={{tools}}"));
         }
 
@@ -750,6 +754,45 @@ class ProfileValidatorTest {
 
             assertDoesNotThrow(() -> ProfileValidator.validate(bytes, DOCUMENT, ProfileRules.none()),
                     "an env value with adjacent slots loads");
+        }
+
+        // The resume argv is a launch argument list that never enters the composed vector, and is checked like one.
+        @Test
+        @DisplayName("the resume argv with two adjacent slots is refused at its pointer")
+        void adjacentSlotsInResumeArgvAreRefused() {
+            var resume = new LinkedHashMap<String, Object>();
+            resume.put("argv", List.of("--resume", "{{session_id}}{{model}}"));
+            resume.put("session_id", "/session");
+            resume.put("max_age_seconds", 600);
+            var bytes = ProfileFixtures.valid().set("/headless/resumability/resume", resume).bytes();
+            var rules = ProfileRules.none();
+
+            var refusal = assertThrows(ProfileRefusal.class, () -> ProfileValidator.validate(bytes, DOCUMENT, rules),
+                    "the resume argv with adjacent slots is refused");
+
+            assertAll("the resume-argv adjacency",
+                    () -> assertEquals("/headless/resumability/resume/argv/1", refusal.pointer(),
+                            "the refusal points at the resume argument"),
+                    () -> assertTrue(refusal.detail().contains("adjacent"), "the reason names the adjacency"));
+        }
+
+        // The value shape is the contract: both slots of unknown value, so the check cannot bound the first from the
+        // right (the known values are model and cwd only).
+        @Test
+        @DisplayName("two slots of unknown value separated by a literal are refused, because the split cannot be read back")
+        void unknownSlotsSeparatedByALiteralAreRefused() {
+            var bytes = ProfileFixtures.valid().set("/headless/argv", List.of("--task",
+                    "{{prompt_file}}-{{result_schema}}")).bytes();
+            var rules = ProfileRules.none();
+
+            var refusal = assertThrows(ProfileRefusal.class, () -> ProfileValidator.validate(bytes, DOCUMENT, rules),
+                    "two unknown-value slots separated by a literal are refused");
+
+            assertAll("the unknown-separated-slot refusal",
+                    () -> assertEquals("/headless/argv/1", refusal.pointer(),
+                            "the refusal points at the argument"),
+                    () -> assertTrue(refusal.detail().contains("unknown value"),
+                            "the reason names the unreadable split"));
         }
     }
 

@@ -423,9 +423,19 @@ public final class LaunchComposer {
         return JsonNode.object(members);
     }
 
-    private static List<String> fill(List<String> template, Map<String, String> slots) {
+    /**
+     * Fills the template's slots and drops the element of a slot the composition left empty, together with the flag
+     * element that introduces it.
+     *
+     * @param template the argument template of the class
+     * @param slots    the value of every slot the template names; a {@code null} marks the slot absent
+     * @return the rendered arguments
+     */
+    static List<String> fill(List<String> template, Map<String, String> slots) {
         var filled = new ArrayList<String>();
-        for (var element : template) {
+        var emitted = new ArrayList<Integer>();
+        for (var index = 0; index < template.size(); index++) {
+            var element = template.get(index);
             var matcher = PLACEHOLDER.matcher(element);
             var skipped = false;
             var rendered = new StringBuilder();
@@ -444,8 +454,10 @@ public final class LaunchComposer {
             if (!skipped) {
                 matcher.appendTail(rendered);
                 filled.add(rendered.toString());
-            } else if (!filled.isEmpty() && isFlag(filled.getLast())) {
+                emitted.add(index);
+            } else if (!emitted.isEmpty() && isFlag(template.get(emitted.getLast()))) {
                 filled.removeLast();
+                emitted.removeLast();
             }
         }
         return filled;

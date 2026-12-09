@@ -175,7 +175,24 @@ final class LaunchFixtures {
     }
 
     /**
-     * @return the fixture document whose resume element carries {@code {{session_id}}}, the literal
+     * @return the fixture document whose {@code {{model}}} element carries {@code {{model}}}, the literal
+     *         {@link #SLOT_SEPARATOR} and {@code {{effort}}}: two slots in one element, the known one first
+     */
+    static String documentWithKnownSlotBeforeLiteralInATwoSlotElement() {
+        return document().replace("\"--model\", \"{{model}}\"", "\"--model\", \"{{model}}" + SLOT_SEPARATOR
+                + "{{effort}}\"");
+    }
+
+    /**
+     * @return the fixture document whose {@code {{model}}} element carries {@code {{model}}{{effort}}}: two slots
+     *         that touch, which the profile validation refuses and the check must refuse itself
+     */
+    static String documentWithAdjacentSlotsInArgv() {
+        return document().replace("\"--model\", \"{{model}}\"", "\"--model\", \"{{model}}{{effort}}\"");
+    }
+
+    /**
+     * @return the fixture document whose {@code {{session_id}}} element carries {@code {{session_id}}}, the literal
      *         {@link #SLOT_SEPARATOR} and {@code {{model}}}: two slots in one element, the unknown one first
      */
     static String documentWithTwoSlotsInOneElement() {

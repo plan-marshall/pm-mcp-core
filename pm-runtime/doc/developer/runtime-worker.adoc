@@ -114,8 +114,9 @@ once. `WorkerSupervisor.replaced(WorkerGeneration)` publishes a successor snapsh
 lifecycle and terminal state; `generation(id)` and `generations()` read the registry in start order. The registration
 must not throw in a working environment: it reads the clock for the start instant and builds the generation from values
 the start already holds. A throw after the spawn leaves the started worker running with its slot not released and
-registers no generation, and the settling `finally` then declines the probe the running worker owns (ADR
-`runtime-worker/024`).
+registers no generation, the settling `finally` then declines the probe the running worker owns, and the harness's
+spacing turn stays with that live worker — released by the next start's bound, because neither its first call nor its
+end is observed for an unregistered generation (ADR `runtime-worker/024`, `runtime-start/026`).
 
 Starts of one supervisor are serialized by the supervisor's private start lock, so two concurrent callers never start
 the role's workers beyond its count. The registry's monitor is held only for the admission, the launch's preparation,
@@ -344,7 +345,9 @@ one. `firstCall(harness, owner)` and `ended(harness, owner)` release the turn fo
 worker that already called first, and a former owner past the bound release nothing. A collision that still makes a
 worker exit before its first call is a start failure and counts for the guard. A test lowers the bound instead of
 sleeping. `WorkerSupervisor` awaits the turn between the launch's preparation and its registration, outside the
-registry monitor, and releases it when the spawn was refused or the runner threw; `WorkerEnding` releases it when the
+registry monitor, and releases it when the spawn was refused or the runner threw before a worker was spawned; a
+registration failure after the spawn leaves the turn with the live worker (ADR `runtime-start/026`), while
+`WorkerEnding` releases it when the
 generation ends and `SupervisorCalls` when its worker calls first. The start decision is serialized by a private start
 lock, so the pending worker's first call reaches the registry while another start waits
 (ADR `runtime-worker/024`). The instance travels in `SupervisorEnvironment`, so the assembly supplies the one shared

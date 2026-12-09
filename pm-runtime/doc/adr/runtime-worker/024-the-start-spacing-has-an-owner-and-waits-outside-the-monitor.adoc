@@ -3,7 +3,9 @@
 
 == Status
 
-Accepted
+Accepted. Amended 2026-12-08 (PLAN-V2-282): a registration failure after the spawn keeps the turn with the live worker
+(link:../runtime-start/026-the-spacing-turn-of-a-spawned-worker-stays-after-a-registration-failure.adoc[ADR
+`runtime-start/026`]).
 
 == Date
 
@@ -41,7 +43,9 @@ start lock is held, and no worker call takes it.
   monitor — the start lock is held, and the pending worker's first call never takes it; the spawn and the registry
   write run under the registry monitor again, and a start waiting there re-checks `admitting` under that monitor, so a
   drain that begins during the wait starts and registers nothing (`stopped_admitting`). A start the runner refuses or
-  that throws releases its turn in a `finally`.
+  one that throws before its worker is spawned releases its turn in a `finally`; a throw after the spawn keeps the turn
+  with the live worker (link:../runtime-start/026-the-spacing-turn-of-a-spawned-worker-stays-after-a-registration-failure.adoc[ADR
+  `runtime-start/026`]).
 * The three release sites pass the generation id: `WorkerEnding.end` releases the turn of the generation it ends,
   `SupervisorCalls.firstCall` releases the turn of the generation that called, and the supervisor's refused-spawn path
   releases the turn of the generation it refused.
@@ -53,7 +57,9 @@ start lock is held, and no worker call takes it.
 * The registration must not throw in a working environment: it reads the clock for the start instant and builds the
   generation from the launch, the request and the job id the start already holds. A throw after the spawn leaves the
   started worker running with its model slot not released and registers no generation; the settling `finally` records no
-  `Started` outcome and therefore declines the probe the running worker owns.
+  `Started` outcome and therefore declines the probe the running worker owns, and the spacing turn stays with that live
+  worker (link:../runtime-start/026-the-spacing-turn-of-a-spawned-worker-stays-after-a-registration-failure.adoc[ADR
+  `runtime-start/026`]).
 
 The lock order is: the start lock and the calls monitor are the outer locks; a thread holding either takes the
 supervisor's registry monitor, and under it the start-failure guard's monitor and the job runtime's start path; the
@@ -93,7 +99,9 @@ creates nor widens it.
 * A generation that never owned the turn releases nothing, so an unrelated end, a worker that already called first and
   a former owner past the bound are all harmless.
 * A start that is declined after it took the turn — a refused spawn, a throwing runner — releases it, so the next start
-  is not delayed by a failure that left no worker behind.
+  is not delayed by a failure that left no worker behind. A registration failure that leaves a spawned worker behind
+  keeps it, so the next start is spaced beside that worker (link:../runtime-start/026-the-spacing-turn-of-a-spawned-worker-stays-after-a-registration-failure.adoc[ADR
+  `runtime-start/026`]).
 * The start decision is serialized by the start lock, and the registry monitor is held only for the admission, the
   preparation, the spawn and the registration; a later change that needs another long wait keeps it outside every
   monitor in the same way.

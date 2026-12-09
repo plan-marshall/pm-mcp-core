@@ -356,7 +356,9 @@ public final class WorkerSupervisor implements GradingWorkers {
      * the values the start already holds (the launch, the request, the job id and the lease), so a clock failure is the
      * only runtime failure it can raise. A throw after the spawn leaves the started worker running with its model slot
      * not released and registers no generation for it; the batch's settling {@code finally} records no {@code Started}
-     * outcome and therefore declines the probe the running worker owns.
+     * outcome and therefore declines the probe the running worker owns. The harness's spacing turn stays with that live
+     * worker: nothing observes an unregistered generation's first call or end, so the next start's bound releases it,
+     * never this failure — the next start of the harness is not unspaced beside a worker the registry cannot name.
      * <p>
      * The lease handoff before the spacing wait cannot leak the lease on an exception: {@link HarnessStartSpacing#awaitTurn}
      * declares only the checked {@link InterruptedException}, which {@link #awaitTurn} consumes and restores the flag
@@ -410,6 +412,7 @@ public final class WorkerSupervisor implements GradingWorkers {
         awaitTurn(harness, generationId);
         synchronized (this) {
             var started = false;
+            var spawned = false;
             try {
                 if (!admitting) {
                     // the drain began while this start waited for its turn: nothing is started or registered
@@ -423,6 +426,7 @@ public final class WorkerSupervisor implements GradingWorkers {
                             refused.reason());
                     return new StartOutcome.Declined(WorkerStartRefusal.LAUNCH_REFUSED, report);
                 }
+                spawned = true;
                 var job = ((JobRunner.StartResult.Started) result).jobId();
                 var generation = register(role, request, launch, job, lease);
                 started = true;
@@ -430,7 +434,7 @@ public final class WorkerSupervisor implements GradingWorkers {
                         generation.harness());
                 return new StartOutcome.Started(generation);
             } finally {
-                if (!started) {
+                if (!started && !spawned) {
                     environment.spacing().ended(harness, generationId);
                 }
             }
