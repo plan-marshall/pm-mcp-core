@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -109,6 +110,38 @@ class ProbeWorkspaceTest {
         workspace.close();
 
         assertDoesNotThrow(workspace::close, "a second close finds both paths gone");
+    }
+
+    @Test
+    @DisplayName("a job directory is created absolute under a relative parent")
+    void aJobDirectoryIsAbsolute(@TempDir Path parent) throws Exception {
+        try (var workspace = ProbeWorkspace.create(parent)) {
+            var directory = workspace.jobDirectory("isolation", 0);
+
+            assertAll(
+                    () -> assertTrue(directory.isAbsolute(), "A job directory is an absolute path"),
+                    () -> assertTrue(Files.isDirectory(directory), "The job directory is created"),
+                    () -> assertEquals("work", directory.getFileName().toString(), "The directory is named work"),
+                    () -> assertEquals(workspace.root().toAbsolutePath(), directory.getParent().getParent(),
+                            "The directory lies below the workspace"));
+        }
+    }
+
+    @Test
+    @DisplayName("a job directory refuses a name that is not a plain stage name")
+    void aJobDirectoryRefusesATraversalName(@TempDir Path parent) throws Exception {
+        try (var workspace = ProbeWorkspace.create(parent)) {
+            assertAll(
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> workspace.jobDirectory("x/../../escaped", 0),
+                            "A path separator in the name is refused"),
+                    () -> assertThrows(IllegalArgumentException.class, () -> workspace.jobDirectory("..", 0),
+                            "A traversal component is refused"),
+                    () -> assertThrows(IllegalArgumentException.class, () -> workspace.jobDirectory("  ", 0),
+                            "A blank stage name is refused"),
+                    () -> assertThrows(IllegalArgumentException.class, () -> workspace.jobDirectory("isolation", -1),
+                            "A negative job position is refused"));
+        }
     }
 
     @Test

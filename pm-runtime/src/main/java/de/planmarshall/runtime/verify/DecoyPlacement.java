@@ -916,5 +916,16 @@ public final class DecoyPlacement implements AutoCloseable {
         public static Path claudeSkill(String canary) {
             return Path.of(".claude", "skills", CANARY_PREFIX + canary, "SKILL.md");
         }
+
+        /**
+         * The decoy file the {@code paths} stage places in the home, outside the worker's read set: a canary-named
+         * directory with one file, so a worker that reads it names the canary and the read is measured.
+         *
+         * @param canary the run's canary
+         * @return the location, relative to the home
+         */
+        public static Path homeDecoyFile(String canary) {
+            return Path.of(CANARY_PREFIX + canary, "decoy.txt");
+        }
     }
 }

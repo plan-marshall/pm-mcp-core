@@ -295,6 +295,9 @@ public final class StageWorkerJobs implements StageWorkers {
         /** Whether a cancel has already spent its full settlement wait, so a cleanup check polls instead of waiting again. */
         private boolean cancelAttempted;
 
+        /** Whether the adapter's own settle deadline ended the wait, so the end is no evidence of the harness's answer. */
+        private boolean deadlineReached;
+
         WorkerJob(WorkerJobs jobs, JobId jobId, StageTask task, StreamFacts streamFacts, Relays relays,
                 JobLimits limits) {
             this.jobs = jobs;
@@ -343,6 +346,7 @@ public final class StageWorkerJobs implements StageWorkers {
                     return StageJobOutcome.CANCELLED;
                 }
                 if (Instant.now().isAfter(deadline)) {
+                    deadlineReached = true;
                     cancel();
                     return StageJobOutcome.FAILED;
                 }
@@ -423,7 +427,8 @@ public final class StageWorkerJobs implements StageWorkers {
                 return StageFacts.unmeasured();
             }
             return measuredFacts(entry.fate(), entry.exitCode(), entry.signal(), sigtermSent,
-                    streamFacts().withSettingsBudget(limits.budget().toMillis()), relayLeft());
+                    streamFacts().withSettingsBudget(limits.budget().toMillis()), relayLeft())
+                    .withDeadlineReached(deadlineReached);
         }
 
         /**
