@@ -173,7 +173,8 @@ class StageRunnerMultiJobTest {
         void closedWhenTheJobThrows() throws Exception {
             var closed = new AtomicBoolean();
             StageResource resource = EasyMock.createNiceMock(StageResource.class);
-            resource.close();
+            // The runner closes the resource with the run's retention decision; the mock records that call.
+            resource.close(false);
             EasyMock.expectLastCall().andAnswer(() -> {
                 closed.set(true);
                 return null;

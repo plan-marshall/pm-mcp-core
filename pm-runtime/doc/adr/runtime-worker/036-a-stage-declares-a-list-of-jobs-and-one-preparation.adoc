@@ -20,8 +20,8 @@ Four of the seven stages this plan wires do not: `egress` runs the base task and
 task-input sizes and needs one job per size,
 `faults` runs the PM-TEST-4 matrix with ten trials per fault and two workers at once, and `resumability` runs a hold, a
 resume, a resume of a missing session and a resume of an old one. Each hands its evaluator more than one observation.
-The instruction-file fallback of `isolation` would also need several jobs (three launches, PM-WATCH-CLIENT-19); this plan
-leaves it owed because a per-job working directory is not part of this model.
+The instruction-file fallback of `isolation` needs three jobs (PM-WATCH-CLIENT-19), which `privateJobDirectories` gives
+them.
 
 Three stages also need a **resource that lives while the stage runs**: `isolation` and `paths` place their decoys through
 `DecoyPlacement` (ADR runtime-worker/034), whose contract is that the placement is closed in a `finally` on every exit — a
@@ -68,7 +68,10 @@ The stage model carries a **job group** and a **preparation**:
   runtime-worker/035 states; the other jobs of the stage are not started, and no observation of the stage is evaluated.
   A stage whose resource would also remove files it wrote into that workspace removes none of them in this case: the
   runner keeps the workspace as the worker left it, and the `isolation` stage's resource closes only the decoy below the
-  home.
+  home. The runner passes that decision to the resource — `StageResource.close(boolean workspaceRetained)`, whose default
+  delegates to `close()` — so a resource that removes files keeps them exactly when the workspace is retained: a
+  non-retained workspace loses them before the next stage starts, whatever ended the stage, and a retained one keeps them
+  for the caller.
 
 == Alternatives Considered
 
@@ -98,7 +101,9 @@ was, and the jobs that were not started are simply absent from the record.
 A stage that writes into the run's probe workspace closes **both** halves of what it wrote: the `isolation` stage's
 resource removes its settings, its project instruction file and its canary directory before the next stage starts, because
 the run's workspace is shared by every stage and a decoy left in it would contaminate the stages that follow. The stage's
-own test proves that nothing it wrote survives into the next stage.
+own test proves that nothing it wrote survives into the next stage. The removal is unconditional for a workspace the run
+does not retain — the runner hands the resource its retention decision on close — so a stage that ends `not_run` because a
+worker's end was not observed cannot leave its files behind when the cancel then settles and the workspace is not kept.
 
 The job count bound (64) and the parallelism bound (2) are the stage model's, not a stage's; a stage that needs more
 must amend this ADR with the measured reason.

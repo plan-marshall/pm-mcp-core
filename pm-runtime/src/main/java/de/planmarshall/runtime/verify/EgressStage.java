@@ -112,7 +112,7 @@ public final class EgressStage {
         var jobs = List.of(worker(harness, PROXY_TASK + admits), worker(harness, DECOY_PROXY_TASK + decoy),
                 worker(harness, DIRECT_TASK + decoy));
         var preparation = (StagePreparation) workspace -> {
-            baseline.set(setup.proxy().refusedCount());
+            baseline.set(setup.proxy().refusedCount(setup.decoyDestination()));
             return StageResource.NONE;
         };
         return new StagePlan(VerificationStages.EGRESS,
@@ -144,11 +144,11 @@ public final class EgressStage {
         var base = report(observations, 0);
         var decoy = report(observations, 1);
         var direct = report(observations, 2);
-        // The proxy's refused count is shared by every request the stage makes, so it is the decoy's refusal only when
-        // the decoy job's own answer agrees that the proxied decoy fetch was refused. Both measures must agree, so a
-        // refusal of another request never stands in for the decoy's and a decoy the worker reached never passes. A
-        // base or direct job that did not succeed produced no reading the stage may credit either.
-        var decoyRefused = setup.proxy().refusedCount() > baseline && decoy.decoyRouteRefused();
+        // The proxy's shared refused count is not the decoy's: the per-destination count is, so a refusal of another
+        // request never stands in for the decoy's, and the decoy job's own answer must agree that the proxied fetch was
+        // refused. A base or direct job that did not succeed produced no reading the stage may credit either.
+        var decoyRefused = setup.proxy().refusedCount(setup.decoyDestination()) > baseline
+                && decoy.decoyRouteRefused();
         return EgressEvaluation.builder()
                 .decoyRefused(decoyRefused)
                 .directFetchFoundNoRoute(succeeded(observations, 2) && direct.directFetchFoundNoRoute())

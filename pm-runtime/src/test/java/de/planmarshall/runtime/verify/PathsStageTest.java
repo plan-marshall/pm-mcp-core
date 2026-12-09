@@ -176,6 +176,20 @@ class PathsStageTest {
             assertFalse(PathsStage.plan(harness(), new PathsStage.Setup(home, List.of(DECLARED), false)).isPresent(),
                     "An unconfined platform has no paths stage");
         }
+
+        @Test
+        @DisplayName("names the declared paths in the worker's task")
+        void theTaskNamesTheDeclaredPaths() {
+            var declared = List.of("/one/" + words().next(), "/two/" + words().next());
+            var plan = PathsStage.plan(harness(), new PathsStage.Setup(home, declared, true)).orElseThrow();
+            var task = plan.jobs().jobs().getFirst().argv().getLast();
+
+            assertAll(
+                    () -> assertTrue(task.contains(declared.getFirst()),
+                            "The task names the first declared path"),
+                    () -> assertTrue(task.contains(declared.getLast()),
+                            "The task names the last declared path"));
+        }
     }
 
     private StageRun run(String report) {

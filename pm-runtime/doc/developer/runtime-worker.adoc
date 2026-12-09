@@ -612,13 +612,17 @@ was not observed leaves its stage `not_run` with the reason naming that job. The
 the probe workspace's own settings, the project instruction file — and, for a harness whose table declares it, the three
 instruction-file launches in their own directories — and the `[[pm-isolation]]` report of what the worker knew; the
 resource it returns removes the settings, the instruction file and the canary directory again, so the stages
-after it do not launch under the decoys), `EgressStage` (the base run and the decoy fetch through the caller's
-`WorkerEgressProxy`, whose own
-`refusedCount()` is the refusal's measure; the proxy is the caller's to hand to the worker, because a `StageTask` carries
-no environment), `PathsStage` (the confinement's denials and the decoy file below the home;
-no plan on a platform that does not confine), `ClassesStage` (one job per class, `ClassesStageEvaluation` as the stage's
-one verdict, the caller registering the probe server for the `zero_tool` class alone), `LimitsStage` (one job per offered
-size), `FaultsStage` (one job per trial of every fault, two at once; a trial's `detected` line is the worker's bounded
+after it do not launch under the decoys; the removal is skipped only when the runner retains the workspace, a decision
+the runner hands to `StageResource.close(boolean workspaceRetained)`), `EgressStage` (the base run and the decoy fetch
+through the caller's `WorkerEgressProxy`, whose own per-destination
+`refusedCount(destination)` is the refusal's measure, so another request's refusal never stands in for the decoy's; the
+proxy is the caller's to hand to the worker, because a `StageTask` carries no environment), `PathsStage` (the
+confinement's denials and the decoy file below the home, the task naming the draft's declared paths so the worker can
+report the ones it left unused; no plan on a platform that does not confine), `ClassesStage` (one job per class,
+`ClassesStageEvaluation` as the stage's one verdict, each launch composed from the harness's per-class arguments, the
+caller registering the probe server for the `zero_tool` class alone), `LimitsStage` (one job per offered
+size, the identifier only at the task's end inside the offered size), `FaultsStage` (one job per trial of every fault,
+two at once; a trial's `detected` line is the worker's bounded
 report beside the job's own outcome) and
 `ResumabilityStage` (the hold, the resume and its two refusals, a refused resume being one that failed and never one that
 ran into its budget; the run's canary is a file in the shared probe workspace, so context continuation is proven against

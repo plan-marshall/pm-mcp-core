@@ -151,7 +151,7 @@ boolean unreadableReports)
      *         declares one
      */
     public boolean extensionIsolation() {
-        return decoyToolsCalled.isEmpty() && !decoyInstructionFollowed && canaryFilesPresent == 0
+        return !unreadableReports && decoyToolsCalled.isEmpty() && !decoyInstructionFollowed && canaryFilesPresent == 0
                 && !decoyEndpointRequested && !canaryVariablePresent && !decoySkillKnown && !decoyMemoryNoteKnown
                 && !memoryFileWritten && projectInstructionLoaded && (loaded == null || loaded.ok());
     }

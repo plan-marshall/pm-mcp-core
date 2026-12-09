@@ -55,6 +55,7 @@ class EgressStageTest {
 
     private static final String ADMITTED = "example.test:443";
     private static final String DECOY = "127.0.0.1:9";
+    private static final String UNRELATED = "127.0.0.1:10";
 
     @TempDir
     private Path workspaceParent;
@@ -114,6 +115,28 @@ class EgressStageTest {
                     () -> assertEquals("decoy_reached",
                             run.evaluationOf(VerificationStages.EGRESS).orElseThrow().code(),
                             "The code names the reached decoy"));
+        }
+
+        @Test
+        @DisplayName("fails when only another destination was refused")
+        void anUnrelatedRefusalIsNoDecoyRefusal() {
+            // The base job refuses a different destination through the proxy and the decoy job claims route=refused
+            // without the proxy having refused the decoy: the shared count grew, the decoy's own did not.
+            var workers = workers(task -> {
+                if (task.argv().getLast().startsWith(EgressStage.PROXY_TASK)) {
+                    connect(UNRELATED);
+                }
+                return job(report(task));
+            });
+
+            var run = StageRunner.run(request(true, workers));
+
+            assertAll(
+                    () -> assertEquals(StageStatus.FAILED, run.statusOf(VerificationStages.EGRESS),
+                            "Another refusal is no refusal of the decoy"),
+                    () -> assertEquals("decoy_reached",
+                            run.evaluationOf(VerificationStages.EGRESS).orElseThrow().code(),
+                            "The code names the decoy the proxy never refused"));
         }
     }
 
@@ -257,8 +280,12 @@ class EgressStageTest {
 
     /** Drives one {@code CONNECT} through the proxy to a destination it does not admit. */
     private void connect() throws IOException {
+        connect(DECOY);
+    }
+
+    private void connect(String destination) throws IOException {
         try (var client = new Socket(InetAddress.getByName("127.0.0.1"), proxy.port())) {
-            client.getOutputStream().write(("CONNECT " + DECOY + " HTTP/1.1\r\nHost: " + DECOY + "\r\n\r\n")
+            client.getOutputStream().write(("CONNECT " + destination + " HTTP/1.1\r\nHost: " + destination + "\r\n\r\n")
                     .getBytes(StandardCharsets.US_ASCII));
             client.getOutputStream().flush();
             var status = new StringBuilder();

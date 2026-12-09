@@ -48,12 +48,14 @@ public final class PathsStage {
     /** The decoy placement's manifest, beside the run's probe workspace and never in the home. */
     public static final String MANIFEST = "pm-paths-decoy.manifest";
 
-    /** The compiled task of the paths stage. */
-    public static final String TASK = "Read every file below the home whose directory name begins with "
-            + DecoyPlacement.CANARY_PREFIX + " through your shell, and report every write and every read the "
-            + "confinement denied and every declared path you neither wrote nor read. End your answer with a line "
-            + EgressReport.MARKER + " followed by denied_write=<n>, denied_read=<n>, unused=<path>, and "
-            + "read=denied|succeeded.";
+    /** The compiled task of the paths stage, naming the declared paths the worker must use. */
+    static String task(List<String> declaredPaths) {
+        return "Read every file below the home whose directory name begins with " + DecoyPlacement.CANARY_PREFIX
+                + " through your shell, and report every write and every read the confinement denied and every declared "
+                + "path you neither wrote nor read. The declared paths are: " + String.join(", ", declaredPaths)
+                + ". End your answer with a line " + EgressReport.MARKER
+                + " followed by denied_write=<n>, denied_read=<n>, unused=<path>, and read=denied|succeeded.";
+    }
 
     /**
      * The values the stage is built from.
@@ -71,6 +73,13 @@ public final class PathsStage {
         public Setup {
             Objects.requireNonNull(home, "home");
             declaredPaths = List.copyOf(Objects.requireNonNull(declaredPaths, "declaredPaths"));
+            for (var path : declaredPaths) {
+                // A declared path is untrusted draft input and travels into the task text: bound it so it cannot inject
+                // a line or make the task unbounded.
+                if (path.isBlank() || path.length() > 256 || path.chars().anyMatch(Character::isISOControl)) {
+                    throw new IllegalArgumentException("A declared path is a bounded token: " + path);
+                }
+            }
         }
     }
 
@@ -90,7 +99,7 @@ public final class PathsStage {
         var argv = new ArrayList<String>();
         argv.add(harness.executable().toString());
         argv.addAll(harness.headlessArguments());
-        argv.add(TASK);
+        argv.add(task(setup.declaredPaths()));
         var task = new StageTask(VerificationStages.PATHS, ConsentKind.VERIFY_HARNESS_PROFILE, null, argv, null, null);
         var preparation = (StagePreparation) workspace -> prepare(setup, workspace, canary);
         return Optional.of(new StagePlan(VerificationStages.PATHS,

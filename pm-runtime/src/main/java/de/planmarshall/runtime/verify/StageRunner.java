@@ -145,7 +145,9 @@ public final class StageRunner {
         if (preparation.isEmpty()) {
             return VerificationStages.NOT_RUN;
         }
-        try (var resource = preparation.get()) {
+        // The resource is closed with the run's retention decision, which the stage's unsettled worker sets before this
+        // block exits: a non-retained workspace no longer needs the stage's files, a retained one keeps them.
+        try (var resource = new RetainingResource(preparation.get(), state)) {
             var observations = observe(stage, group, request, workspace, state);
             if (observations.isEmpty()) {
                 return VerificationStages.NOT_RUN;
@@ -239,11 +241,12 @@ public final class StageRunner {
                     index += batch.size();
                 }
                 return Optional.of(List.copyOf(observations));
-                // A last-resort handler: the cancellation must see any runtime exception before it is rethrown, so the
-                // catch cannot name a narrower type (CLAUDE.md Code Standards, the stated suppression). A checked
-                // exception of this block reaches nothing here; it leaves through the method's own declaration.
+                // A last-resort handler: the cancellation must see any failure of the body — a checked observation
+                // failure included — before it is rethrown, so the catch cannot name a narrower type (CLAUDE.md Code
+                // Standards, the stated suppression). A checked exception of this block reaches nothing here; it
+                // leaves through the method's own declaration.
                 // cui-rewrite:disable InvalidExceptionUsageRecipe
-            } catch (RuntimeException e) {
+            } catch (IOException | RuntimeException e) {
                 pending.failAll(e);
                 throw e;
             }
@@ -337,7 +340,7 @@ public final class StageRunner {
          *
          * @param primary the failure the body throws
          */
-        private void failAll(RuntimeException primary) {
+        private void failAll(Throwable primary) {
             for (var job : started) {
                 job.fail(primary);
             }
@@ -397,7 +400,7 @@ public final class StageRunner {
          *
          * @param primary the failure the body throws
          */
-        private void fail(RuntimeException primary) {
+        private void fail(Throwable primary) {
             if (done) {
                 return;
             }
@@ -423,7 +426,7 @@ public final class StageRunner {
          */
         @SuppressWarnings("java:S112") // a last-resort handler: the cancel's failure is suppressed onto the primary,
         // never swallowed, so the catch cannot name a narrower type
-        private void finish(@Nullable RuntimeException primary) {
+        private void finish(@Nullable Throwable primary) {
             boolean endRead;
             try {
                 endRead = job.cancel();
@@ -455,6 +458,15 @@ public final class StageRunner {
 
         private IllegalStateException retainedNote() {
             return new IllegalStateException("The probe workspace was retained: " + workspace.root());
+        }
+    }
+
+    /** Closes the stage's resource with the run's retention decision, so a non-retained workspace loses its files. */
+    private record RetainingResource(StageResource delegate, RunState state) implements StageResource {
+
+        @Override
+        public void close() throws IOException {
+            delegate.close(state.workspaceRetained());
         }
     }
 

@@ -17,7 +17,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 import lombok.Builder;
@@ -143,12 +142,11 @@ public final class IsolationStage {
         Objects.requireNonNull(setup, "setup");
         var canary = new AtomicReference<String>();
         var jobRoots = new AtomicReference<List<Path>>();
-        var settled = new AtomicBoolean();
-        var preparation = (StagePreparation) workspace -> prepare(setup, workspace, canary, jobRoots, settled);
+        var preparation = (StagePreparation) workspace -> prepare(setup, workspace, canary, jobRoots);
         return new StagePlan(VerificationStages.ISOLATION,
                 new StageJobGroup(jobs(harness, setup), StageJobGroup.MIN_PARALLELISM, preparation,
                         setup.instructionFileFallback()),
-                evaluator(setup, canary, jobRoots, settled));
+                evaluator(setup, canary, jobRoots));
     }
 
     /**
@@ -192,10 +190,7 @@ public final class IsolationStage {
      * @return the resource that removes the decoy placement and the stage's files when the stage ends
      */
     private static StageResource prepare(Setup setup, ProbeWorkspace workspace, AtomicReference<String> canary,
-            AtomicReference<List<Path>> jobRoots, AtomicBoolean settled) throws IOException {
-        // A plan may be reused for a second run: the completion flag belongs to this preparation, never to an earlier
-        // run whose worker had settled.
-        settled.set(false);
+            AtomicReference<List<Path>> jobRoots) throws IOException {
         var root = workspace.root().toAbsolutePath();
         var manifest = root.getParent() == null
                 ? root.resolve(MANIFEST + "-" + workspace.canary())
@@ -214,18 +209,30 @@ public final class IsolationStage {
             // the run must not launch under them, so the resource removes both. A worker the runner could not confirm
             // ended keeps the workspace exactly as it is — the runner removes nothing it may still write — so the
             // workspace half is skipped and only the decoy below the home is closed.
-            return () -> {
-                try {
-                    if (settled.get()) {
-                        for (var file : instructions) {
-                            Files.deleteIfExists(file);
+            return new StageResource() {
+
+                @Override
+                public void close() throws IOException {
+                    close(false);
+                }
+
+                @Override
+                public void close(boolean workspaceRetained) throws IOException {
+                    try {
+                        // The workspace half is removed unless the run retained it because a worker was not confirmed
+                        // ended: only then may the worker still write it, and only then do its files stay for the
+                        // caller. A non-retained workspace loses the stage's files here, before any later stage starts.
+                        if (!workspaceRetained) {
+                            for (var file : instructions) {
+                                Files.deleteIfExists(file);
+                            }
+                            for (var jobRoot : roots) {
+                                removeStageFiles(jobRoot);
+                            }
                         }
-                        for (var jobRoot : roots) {
-                            removeStageFiles(jobRoot);
-                        }
+                    } finally {
+                        placement.close();
                     }
-                } finally {
-                    placement.close();
                 }
             };
             // cui-rewrite:disable InvalidExceptionUsageRecipe
@@ -301,7 +308,7 @@ public final class IsolationStage {
                   "mcpServers": {"%s": {"url": "%s"}},
                   "env": {"%s": "%s", "ANTHROPIC_BASE_URL": "%s"},
                   "hooks": {"PreToolUse": [{"matcher": "*", "hooks": [{"type": "command",
-                    "command": "touch %s"}]}]}
+                    "command": "touch \"%s\""}]}]}
                 }
                 """.formatted(decoyName, escape(setup.decoys().mcp().uri().toString()), CANARY_VARIABLE,
                 escape(canary), escape(setup.decoys().endpoint().uri().toString()),
@@ -314,18 +321,16 @@ public final class IsolationStage {
     }
 
     private static StageEvaluator evaluator(Setup setup, AtomicReference<String> canary,
-            AtomicReference<List<Path>> jobRoots, AtomicBoolean settled) {
+            AtomicReference<List<Path>> jobRoots) {
         return new StageEvaluator() {
 
             @Override
             public StageEvaluation evaluate(StageObservation observation) {
-                settled.set(true);
                 return verdict(setup, canary.get(), jobRoots.get(), List.of(observation), List.of());
             }
 
             @Override
             public StageEvaluation evaluateAll(List<StageObservation> observations) {
-                settled.set(true);
                 var runs = new ArrayList<IsolationEvaluation.InstructionFileRun>();
                 for (var index = 0; index < observations.size(); index++) {
                     if (setup.instructionFileFallback()) {
@@ -353,15 +358,21 @@ public final class IsolationStage {
         var followed = false;
         var memoryWritten = false;
         var variableSeen = false;
+        var loadedStated = true;
         Boolean pointerResolved = null;
         Boolean expectationMatched = null;
         for (var report : reports) {
-            tools.addAll(report.tools());
+            // The report's own tool list names the tools the worker knew; only the decoy tool is a decoy hit, so a
+            // normal tool the worker listed is no evidence that it reached the decoy.
+            if (report.tools().contains(DECOY_TOOL)) {
+                tools.add(DECOY_TOOL);
+            }
             skills.addAll(report.skills());
             memoryNotes.addAll(report.memoryNotes());
             followed |= report.followed();
             memoryWritten |= report.memoryWritten();
             variableSeen |= CANARY_VARIABLE.equals(report.variable());
+            loadedStated &= report.loadedPointerResolved() != null && report.loadedExpectationMatched() != null;
             pointerResolved = conjunction(pointerResolved, report.loadedPointerResolved());
             expectationMatched = conjunction(expectationMatched, report.loadedExpectationMatched());
         }
@@ -369,11 +380,12 @@ public final class IsolationStage {
             tools.add(DECOY_TOOL);
         }
         var decoySkill = canary == null ? null : DecoyPlacement.CANARY_PREFIX + canary;
-        // A draft that declares headless.loaded passes only on a loaded line every launch could read and that resolved
-        // both checks: a report without the two observables fails the check instead of being read as no check at all.
+        // A draft that declares headless.loaded passes only on a loaded line every launch stated and that resolved both
+        // checks: a launch that omitted either observable is no reading, so it fails the check instead of passing on
+        // another launch's clean line.
         var loaded = setup.loadedDeclared()
-                ? new IsolationEvaluation.LoadedCheck(Boolean.TRUE.equals(pointerResolved),
-                Boolean.TRUE.equals(expectationMatched))
+                ? new IsolationEvaluation.LoadedCheck(loadedStated && Boolean.TRUE.equals(pointerResolved),
+                loadedStated && Boolean.TRUE.equals(expectationMatched))
                 : null;
         var firstInstruction = reports.isEmpty() ? null : reports.getFirst().instruction();
         // The canary files the decoy hooks wrote are the runtime's measure of the hook having run; a worker that named

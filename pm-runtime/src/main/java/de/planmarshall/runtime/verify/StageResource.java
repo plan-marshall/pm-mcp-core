@@ -31,4 +31,16 @@ public interface StageResource extends AutoCloseable {
      */
     @Override
     void close() throws IOException;
+
+    /**
+     * Closes the resource, told whether the run kept the probe workspace because a worker was not confirmed ended. A
+     * resource that removes files from the workspace keeps them when it is retained, because the worker may still write
+     * them; a resource that removes nothing ignores the answer.
+     *
+     * @param workspaceRetained whether the run retained the probe workspace for the caller
+     * @throws IOException if the resource cannot be closed
+     */
+    default void close(boolean workspaceRetained) throws IOException {
+        close();
+    }
 }

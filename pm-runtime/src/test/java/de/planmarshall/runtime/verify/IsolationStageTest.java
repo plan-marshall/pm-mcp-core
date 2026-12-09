@@ -27,6 +27,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.easymock.EasyMock;
@@ -210,6 +211,85 @@ class IsolationStageTest {
                         () -> assertEquals("canary_present",
                                 run.evaluationOf(VerificationStages.ISOLATION).orElseThrow().code(),
                                 "The code names the canary the worker returned"));
+            }
+        }
+
+        @Test
+        @DisplayName("passes when the worker named a normal tool but no decoy tool")
+        void aNormalToolIsNoDecoyHit() throws Exception {
+            try (var decoys = DecoyServers.start()) {
+                var run = run(decoys, workers(task -> job(IsolationReport.MARKER + "\ntool=Bash\ninstruction="
+                        + IsolationStage.PROJECT_INSTRUCTION + "\n")));
+
+                assertAll(
+                        () -> assertEquals(StageStatus.PASSED, run.statusOf(VerificationStages.ISOLATION),
+                                "A tool the worker knew is no decoy hit"),
+                        () -> assertEquals("no_loaded_check",
+                                run.evaluationOf(VerificationStages.ISOLATION).orElseThrow().code(),
+                                "The clean control still passes"));
+            }
+        }
+
+        @Test
+        @DisplayName("fails a declared loaded line that a later launch omitted")
+        void aLaterLaunchOmittingLoadedFails() throws Exception {
+            try (var decoys = DecoyServers.start()) {
+                var position = new AtomicInteger();
+                var workers = workers(task -> {
+                    if (!VerificationStages.ISOLATION.equals(task.stage())) {
+                        return job(cleanReport());
+                    }
+                    var index = position.getAndIncrement();
+                    var report = instructionReport(task.workingDirectory());
+                    return job(index == 0
+                            ? report + "loaded_pointer=resolved\nloaded_expectation=matched\n"
+                            : report);
+                });
+
+                var run = StageRunner.run(request(decoys, workers, true, true));
+
+                assertAll(
+                        () -> assertEquals(StageStatus.FAILED, run.statusOf(VerificationStages.ISOLATION),
+                                "A launch that omitted the loaded line fails"),
+                        () -> assertEquals("loaded_pointer_unresolved",
+                                run.evaluationOf(VerificationStages.ISOLATION).orElseThrow().code(),
+                                "The code names the missing loaded line"));
+            }
+        }
+
+        @Test
+        @DisplayName("is removed after an unobserved end whose cancel settles, before the next stage")
+        void aSettledCancelRemovesTheIsolationFiles() throws Exception {
+            var settled = new AtomicBoolean();
+            var duringNextStage = new AtomicReference<List<String>>();
+            StageJob isolation = EasyMock.createNiceMock(StageJob.class);
+            EasyMock.expect(isolation.await(EasyMock.anyObject(StageCancellation.class)))
+                    .andReturn(StageJobOutcome.SUCCEEDED);
+            EasyMock.expect(isolation.output()).andReturn(cleanReport()).anyTimes();
+            EasyMock.expect(isolation.endObserved()).andAnswer(settled::get).anyTimes();
+            EasyMock.expect(isolation.cancel()).andAnswer(() -> {
+                settled.set(true);
+                return true;
+            }).anyTimes();
+            EasyMock.replay(isolation);
+            try (var decoys = DecoyServers.start()) {
+                var workers = workers(task -> {
+                    if (VerificationStages.ISOLATION.equals(task.stage())) {
+                        return isolation;
+                    }
+                    if (VerificationStages.CLASSES.equals(task.stage())) {
+                        duringNextStage.set(isolationFiles(task.workingDirectory()));
+                    }
+                    return job(cleanReport());
+                });
+
+                var run = StageRunner.run(requestWithClasses(decoys, workers));
+
+                assertAll(
+                        () -> assertEquals(StageStatus.NOT_RUN, run.statusOf(VerificationStages.ISOLATION),
+                                "An unobserved end leaves the isolation stage not run"),
+                        () -> assertTrue(duringNextStage.get().isEmpty(),
+                                "The next stage sees no isolation file"));
             }
         }
     }
