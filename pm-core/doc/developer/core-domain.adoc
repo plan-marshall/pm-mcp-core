@@ -1,0 +1,175 @@
+= Core Domain Developer Guide (`core.domain`)
+:toc: left
+:toclevels: 3
+:sectnums:
+:nofooter:
+
+|===
+|Module |`pm-core`
+|Specification |link:../../../doc/specification/domain-extensions/01-four-axis-architecture.adoc#four-axis-architecture[Domain Extensions § Four-Axis Domain Architecture],
+link:../../../doc/specification/domain-extensions/01-four-axis-architecture.adoc#_core_architectural_invariants[Domain Extensions § Core Architectural Invariants],
+link:../../../doc/specification/domain-extensions/01-four-axis-architecture.adoc#_sealed_java_interfaces_for_axes_ad[Domain Extensions § Sealed Java Interfaces for Axes A–D],
+link:../../../doc/specification/domain-extensions/01-four-axis-architecture.adoc#_declarative_domain_descriptor_schema_domain_id_json[Domain Extensions § Declarative Domain Descriptor Schema],
+link:../../../doc/specification/domain-extensions/03-module-discovery.adoc#build-map[Domain Extensions § Build Map & Deterministic `derive-verification`]
+|Decisions |link:../adr/core-domain/001-the-module-record-carries-a-build-systems-array.adoc[ADR core-domain/001],
+link:../adr/core-domain/002-a-descriptor-is-validated-fail-closed-before-it-is-used.adoc[ADR core-domain/002],
+link:../adr/core-domain/003-axes-a-and-b-are-declarative-over-the-validated-descriptor.adoc[ADR core-domain/003]
+|===
+
+== Purpose
+
+`de.planmarshall.core.domain` holds the declarative domain descriptor of a deployment, its closed validation, and
+Axes A and B over the validated descriptor: the applicability of a domain to a discovered module with its profile skill
+resolution (Axis A), and the file-to-build classification of a build system (Axis B). The package is framework-free
+(`PM-TECH-3`): the descriptors are compiled-in content, and the GraalVM native-image closed world needs no runtime
+plugin loading.
+
+Axes C and D are their own plans. The descriptor carries their declared members (`edge_resolvers`, `claim_paths`) so
+the closed schema is validated as a whole, and the Axis C and D implementations read them from the validated
+descriptor; this package applies none of them.
+
+== The Descriptor and Its Validation
+
+A domain is one JSON document, `classpath:/domains/<domain_id>.json`, whose member set is closed by
+`pm-core/src/main/resources/de/planmarshall/core/domain/domain-descriptor-v1.schema.json`.
+`DomainDescriptor` is that schema as values, and `DomainDescriptorValidator` is the hand-written validator over the
+module's bounded JSON tree (`DescriptorReader`, reading the tree the profile package also uses). It follows
+`ProfileValidator`: every object is closed, every enumeration is closed, every array is bounded and carries its declared
+uniqueness, and every string is bounded.
+
+Validation happens in two layers:
+
+* `DomainDescriptorValidator.validate(document, fileName)` validates one document and its cross-member rules: a listed
+  profile names at least one skill, a profile is never both listed and in `minimal_profiles`, `implementation` and
+  `module_testing` are each listed or minimal, a `when` predicate names a declared build system, and one technique never
+  carries diverging preconditions. The document's `domain_id` must be its file's name without `.json`.
+* `DomainDescriptors.validateAll(documents)` validates a whole deployment and resolves the `additive_to` links: a parent
+  no held descriptor names and an `additive_to` cycle each refuse the descriptor that carries the link.
+
+A refusal is a `DomainDescriptorRefusal` naming the file, the closed outcome code and the JSON Pointer of the failing
+member; nothing is applied partially. The outcomes are `descriptor_unreadable` (not JSON, or a broken reader bound),
+`descriptor_invalid` (a broken schema rule) and `descriptor_unresolved` (`domain_id` that is not the file, an unknown
+parent, a cycle).
+
+== The Discovered Module Facts
+
+`DiscoveredModuleFacts` is the projection of the `module_discovery` derived fact Axis A evaluates: the module id, its
+repository-relative path, its packaging, the dependency coordinates it declares, the build systems discovery attributes
+to it, whether it carries a test directory, and the module-relative paths that exist in it. A module without a
+packaging fact keeps `null`; a module to which discovery attributes no build system carries an empty build-system set.
+
+The `when.build_system` value `none` therefore holds exactly for a module with an empty build-system set, and a
+multi-system module (one that is Maven *and* npm, as `javascript-cui` needs) matches both its domains. The module record
+of `Store Schemas § Derived Fact Kinds: module_discovery` carries a `build_systems` array whose empty array means none
+(decided 2026-10-29, ADR core-domain/001).
+
+== Axis A: Skill Loading and Applicability
+
+`SkillLoadingAxis` is the sealed contract; `DeclarativeDomainAxisA` is its one implementation over a validated
+`DomainDescriptor`.
+
+`evaluateApplicability(DiscoveredModuleFacts)` evaluates the descriptor's `applicability_rules`:
+
+* all predicates present in one rule must hold (AND): `build_system`, `packaging_equals`, `packaging_not_equals`,
+  `dependency_contains`, `path_matches` and `file_exists`;
+* a module matches the domain when any rule matches (OR across rules), and an empty `when` (`{}`) matches every module;
+* `packaging_equals` and `packaging_not_equals` compare the discovered packaging exactly, and a module without a
+  packaging fact satisfies only the negative form;
+* `dependency_contains` is a substring test over the declared coordinates, `file_exists` tests a module-relative path,
+  and `path_matches` matches the module path in the domain-detection glob dialect;
+* a matching rule activates exactly the profiles of `activate_profiles` and promotes the skills of
+  `promote_optional_skills_to_default` to the defaults.
+
+`resolveProfile(ActivatableProfile, ApplicabilityMatch)` resolves a profile's skills: the domain's `core.defaults` and
+`core.optionals` are prepended to the profile's lists (duplicates removed, first occurrence kept), the match's promotions
+move the named optionals to the defaults, and a profile the descriptor neither lists nor declares minimal still
+receives `core`. `core` is never an activatable profile: `ActivatableProfile` has no member for it, and the validator
+refuses it in `minimal_profiles` or `activate_profiles`. `verificationSkills()` states the one task profile: a
+`verification` task resolves `skill://pm/core/SKILL.md` alone, not even the domain's `core`.
+
+`DomainCatalog` holds a deployment's validated descriptors and resolves the additive chain: `applies` is the conjunction
+of every link's own applicability, and `resolveProfile` merges the links root first (`java` before `java-cui`), applying
+each link's promotions to the accumulated pair, so a child's promotion may move a parent's optional. A domain that does
+not apply resolves no skill at all.
+
+== Axis B: The File-to-Build Classification
+
+`BuildRoutingAxis` is the sealed contract; `DeclarativeBuildSystemAxisB` is its one implementation over a build system's
+declared routes, per-path overrides and argument templates. Axis B is owned by the build system, never by a language
+domain: `servedDomainKey()` names the domain key its routes are filed under in the build map.
+
+* `BuildMapRole` is `production`, `test` or `config`; `BuildClass` is `compile`, `module-tests`, `verify` or `none`.
+* `classifyBuildClass(path, role)` yields `production -> compile`, `test -> module-tests`, `config -> verify`, and
+  `none` for a role the build map does not know; an override declared for the exact path wins. The role-name overload
+  is the one that answers `none` for an unknown spelling.
+* `classifyGlobs()` is the declared `(glob, role)` inventory, and `classifyPaths(changedPaths)` returns one
+  `ClassifiedPathRoute` per claimed path: the route's role and build class, the glob that claimed it, and the glob's
+  length as its specificity for the build map's single longest-glob precedence. The longest claiming glob of one build
+  system wins; equal lengths break by the glob string's order. A path no route claims is omitted, never classified as
+  `none`.
+* `CanonicalBuildVerb` is the lifecycle `clean` through `package` plus `test-compile`, `module-tests`, `quality-gate` and
+  `verify`; `ArgumentTemplate` renders `{module}` and refuses any other placeholder, so a placeholder the engine does not
+  substitute never reaches an argument vector. A literal argument such as `-Pintegration-tests` stays literal.
+
+=== The Two Glob Dialects
+
+The domain-detection glob (`provides_file_globs`, `path_matches`) and the build-map `fnmatch` route glob share one
+syntax, stated once in Domain Extensions § Build Map: a single `*` matches any sequence, the `/` included; a glob
+without a `/` is a bare basename and matches that file name at any depth; `**` is no recursive operator. The dialects
+stay apart by two entry points and one rule: a build-map route never carries `**`, so a route that does is refused,
+while the detection dialect reads `**` as the two single stars it is.
+
+== Invariants and Failure Modes
+
+* *Fail-closed, never partial*: a descriptor that breaks a rule is refused as a whole with its file and key; there is no
+  fall-back to a default descriptor, a default reviewer list or a default parent.
+* *Absence is not a positive*: a domain without `arch_gate` or `triage_skill` reports the member absent, never a
+  synthetic value, and an inapplicable domain resolves no skill rather than an empty activation.
+* *Deterministic order*: the profile map and the override and template maps are ordered, and the resolved skill lists
+  keep their descriptor order, so a rendering never depends on map iteration.
+* *A blocking violation*: `DomainDescriptorRefusal` is a `RuntimeException` carrying the file, the outcome code, the
+  pointer and the detail; a caller that cannot proceed stops with it, and nothing of the descriptor is applied.
+
+== Specification Tracing
+
+* link:../../../doc/specification/domain-extensions/01-four-axis-architecture.adoc#four-axis-architecture[Domain
+  Extensions § Four-Axis Domain Architecture]
+* link:../../../doc/specification/domain-extensions/01-four-axis-architecture.adoc#_core_architectural_invariants[Domain
+  Extensions § Core Architectural Invariants], items 1 and 2
+* link:../../../doc/specification/domain-extensions/01-four-axis-architecture.adoc#_sealed_java_interfaces_for_axes_ad[Domain
+  Extensions § Sealed Java Interfaces for Axes A–D], Axes A and B
+* link:../../../doc/specification/domain-extensions/01-four-axis-architecture.adoc#_declarative_domain_descriptor_schema_domain_id_json[Domain
+  Extensions § Declarative Domain Descriptor Schema]
+* link:../../../doc/specification/domain-extensions/03-module-discovery.adoc#build-map[Domain Extensions § Build Map &
+  Deterministic `derive-verification`], the route precedence and the separate glob dialect
+* link:../../../doc/specification/store-schemas/09-derived-facts-and-build-timings.adoc#derived-fact-kinds-discovery-calibration[Store
+  Schemas § Derived Fact Kinds: module_discovery], the module record
+
+== Testing
+
+* `DomainDescriptorValidatorTest` — each accepted shape (standalone, additive child, documentation-only, every member)
+  and each refusal: unknown key, unknown axis, unparsable document, `domain_id` mismatch, listed-and-minimal profile,
+  unknown profile key, neither-listed-nor-minimal profile, empty profile, duplicate skill, foreign skill URI, missing
+  required member, foreign format version, foreign arch gate, diverging technique, unknown parent and cycle.
+* `DomainDescriptorSchemaParityTest` — the validator's member set, required members, profile keys, `when` members, closed
+  enumerations, format version and string grammars are the schema's; each fixture descriptor validates against the
+  schema, and a shape violation is refused by both.
+* `DiscoveredModuleFactsTest` — the predicate accessors, `none` for an empty build-system set, and the module record's
+  `build_systems` array.
+* `SkillLoadingAxisTest` — one fixture tree per predicate, the AND/OR composition, the empty `when`, the `core` merge,
+  the promotion, the minimal and unlisted profiles, the verification profile, and the additive pair `java-cui` over
+  `java`.
+* `DeclarativeBuildSystemAxisBTest` — the role-to-class defaults, the exact-path override, `none` for an unknown role,
+  the production, test and configuration classification with its specificity, the equal-length tie, the refused
+  recursive glob and the argument template's `{module}` rule.
+
+== Decisions
+
+* link:../adr/core-domain/001-the-module-record-carries-a-build-systems-array.adoc[ADR core-domain/001]: the module
+  record carries a `build_systems` array, and an empty array means a module with no build system.
+* link:../adr/core-domain/002-a-descriptor-is-validated-fail-closed-before-it-is-used.adoc[ADR core-domain/002]: a
+  descriptor is read into the module's bounded tree and validated fail-closed by a hand-written validator before any
+  value of it is used.
+* link:../adr/core-domain/003-axes-a-and-b-are-declarative-over-the-validated-descriptor.adoc[ADR core-domain/003]:
+  Axes A and B are sealed interfaces whose one implementation reads a validated descriptor, and the additive chain is
+  resolved by a catalog over a deployment's descriptors.
