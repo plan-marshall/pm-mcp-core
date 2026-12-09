@@ -36,8 +36,9 @@ import de.planmarshall.core.SchemaValidation;
  * Descriptor Schema): the member set, the required members, the profile keys, the closed enumerations, the string
  * grammars, the non-empty values and the bounded lengths are the schema file's; every fixture descriptor validates
  * against the schema; and a document that breaks the schema's shape is refused by both. Where the validator is
- * deliberately stricter than the file — a duplicate in a closed array, a bounded array length — the stricter rule is
- * the fail-closed loading's, recorded in ADR core-domain/002.
+ * deliberately stricter than the file — a duplicate in a closed array, a bounded array length, a repeated
+ * {@code rule_id} — the stricter rule is the fail-closed loading's, recorded in ADR core-domain/002 and in the schema's
+ * description where the shape carries it.
  * <p>
  * The schema is the file {@code de/planmarshall/core/domain/domain-descriptor-v1.schema.json} beside the code; it was
  * the block the specification included before this change, and the file stays the one normative statement of the shape.

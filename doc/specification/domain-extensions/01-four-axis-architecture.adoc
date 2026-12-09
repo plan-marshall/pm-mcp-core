@@ -22,8 +22,8 @@ The axis split mirrors `plan-marshall`: Axis A owns skill domains, module applic
 _Implementation watch: link:../../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-23[PM-WATCH-EXT-23]_
 
 A domain descriptor is validated against its closed schema before any value of it is used, and a capability a domain
-does not declare, or declares but cannot execute, is absent or refused — never a synthetic positive. The loader that
-carries both rules is stated in the link:../../../pm-core/doc/developer/core-domain.adoc[Core Domain Developer Guide].
+does not declare, or declares but cannot execute, is absent or refused — never a synthetic positive. The descriptor
+loader is stated in the link:../../../pm-core/doc/developer/core-domain.adoc[Core Domain Developer Guide].
 
 1. *Security Profile Resolution Constraint*: The `security` profile in `skills_by_profile` resolves focused security vocabulary skills (`skill://pm/domain/<domain>/security`) for implementation, review, and audit states; it **never** generates standalone implementation tasks of its own.
 2. *Technique Preconditions*: A prescriptive section of a domain vocabulary skill may declare a precondition in the descriptor's `technique_preconditions`, using the predicate grammar of the Axis A `applicability_rules` (build system, packaging, dependency coordinates, module path glob, file existence). The server evaluates it against the project's discovered modules at render time; when no module satisfies it, the renderer emits that section marked "available technique, not adopted in this project" instead of as binding guidance (link:../harness-profiles/02-placeholders.adoc#_rendering_invariants[Harness Profiles Specification, Rendering Invariants]), and the rendered digest (`PM-SKILL-2`) reflects the result. Every section that prescribes the same `technique` declares the same precondition, so the technique's status is identical in every skill that carries it; the descriptor loader refuses a technique with diverging preconditions.

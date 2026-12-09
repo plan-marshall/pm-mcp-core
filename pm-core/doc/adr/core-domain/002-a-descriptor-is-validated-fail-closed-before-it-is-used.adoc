@@ -26,9 +26,10 @@ schema validation was ruled out by the plan's standing constraint.
 
 `DomainDescriptorValidator` is hand-written over the module's bounded JSON tree, read by `DescriptorReader` from
 `jackson-core` streaming: every object is closed, every enumeration is closed, every array is bounded and carries its
-declared uniqueness, and every string is bounded. It validates the schema's shape and the prose rules it states (a
-listed profile names a skill, a profile is never listed and minimal, `implementation` and `module_testing` are each
-listed or minimal, a technique never carries diverging preconditions), and it refuses the document as a whole with a
+declared uniqueness, every string is bounded and non-empty where the schema asks, and every rule identity occurs once.
+It validates the schema's shape and the prose rules it states (a listed profile names a skill, a profile is never
+listed and minimal, `implementation` and `module_testing` are each listed or minimal, a technique never carries
+diverging preconditions, a `rule_id` occurs once), and it refuses the document as a whole with a
 `DomainDescriptorRefusal` naming the file and the JSON Pointer of the failing member.
 
 `DomainDescriptors.validateAll` adds the rules that span documents: an `additive_to` that names no held descriptor and

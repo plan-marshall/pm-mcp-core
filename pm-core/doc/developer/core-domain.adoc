@@ -41,8 +41,9 @@ Validation happens in two layers:
 
 * `DomainDescriptorValidator.validate(document, fileName)` validates one document and its cross-member rules: a listed
   profile names at least one skill, a profile is never both listed and in `minimal_profiles`, `implementation` and
-  `module_testing` are each listed or minimal, a `when` predicate names a declared build system, and one technique never
-  carries diverging preconditions. The document's `domain_id` must be its file's name without `.json`.
+  `module_testing` are each listed or minimal, a `when` predicate value is not empty and names a declared build system,
+  a rule's `rule_id` occurs once, and one technique never carries diverging preconditions. The document's `domain_id`
+  must be its file's name without `.json`.
 * `DomainDescriptors.validateAll(documents)` validates a whole deployment and resolves the `additive_to` links: a parent
   no held descriptor names and an `additive_to` cycle each refuse the descriptor that carries the link.
 
