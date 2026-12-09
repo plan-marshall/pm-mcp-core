@@ -575,6 +575,32 @@ class DecoyPlacementTest {
     }
 
     @Test
+    @DisplayName("a retry merges the entries of the manifest it reacquires")
+    void aRetryMergesTheManifestItReacquires(@TempDir Path home) throws Exception {
+        var manifest = manifest(home);
+        var canary = canaries().next();
+        var placement = DecoyPlacement.place(home, List.of(DecoyPlacement.Layouts.claudeSkill(canary)), canary,
+                manifest);
+        var filled = Files.writeString(home.resolve(".claude").resolve("skills").resolve("harness.txt"),
+                CONTROL_CONTENT);
+        assertThrows(IllegalStateException.class, placement::close, "The filled directory fails the first close");
+
+        var otherCanary = canaries().next();
+        var otherPath = home.resolve(Path.of("other", DecoyPlacement.CANARY_PREFIX + otherCanary, "SKILL.md"));
+        Files.createDirectories(otherPath.getParent());
+        Files.writeString(otherPath, otherCanary);
+        crashManifest(manifest, otherCanary, List.of(otherPath), List.of());
+
+        Files.delete(filled);
+        placement.close();
+
+        assertAll(
+                () -> assertTrue(Files.readString(manifest).contains(otherCanary),
+                        "The retry keeps the other placement's entry"),
+                () -> assertTrue(Files.exists(otherPath), "The other placement's file is left in place"));
+    }
+
+    @Test
     @DisplayName("a recovered directory that disappeared is dropped from the manifest")
     void aDisappearedRecoveredDirectoryIsDroppedFromTheManifest(@TempDir Path home) throws Exception {
         var keep = Files.createDirectories(home.resolve("keep"));

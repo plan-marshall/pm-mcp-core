@@ -762,9 +762,12 @@ class StageWorkerJobsTest {
                                 "The child is dead before the test removes the workspace"));
             } finally {
                 // The test's own temporary directory is separate from the child's working directory, so it is removed
-                // unconditionally here, also when an assertion above failed.
-                deleteTree(probeWorkspace);
-                killLeftovers(runner, started);
+                // unconditionally here, also when an assertion above failed; the child cleanup follows either way.
+                try {
+                    deleteTree(probeWorkspace);
+                } finally {
+                    killLeftovers(runner, started);
+                }
             }
         }
     }

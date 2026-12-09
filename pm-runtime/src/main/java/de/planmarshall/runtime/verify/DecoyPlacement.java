@@ -21,6 +21,7 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -586,17 +587,25 @@ public final class DecoyPlacement implements AutoCloseable {
         if (!owned) {
             try {
                 retryLock = ManifestLock.acquire(manifest);
-                // cui-rewrite:disable InvalidExceptionUsageRecipe
-            } catch (IOException | IllegalStateException _) {
+            } catch (IllegalStateException _) {
                 // Another placement owns the manifest now: its manifest is authoritative, so this retry removes only
                 // its own files and leaves the manifest alone.
+                // cui-rewrite:disable InvalidExceptionUsageRecipe
+            } catch (IOException failure) {
+                // The lock file could not be opened: the manifest cannot be reconciled, so the retry stays visible.
+                problems.add(failure);
             }
         }
         try {
             remove(files, directories, problems);
             if (owned || retryLock != null) {
                 try {
-                    writeManifest(manifest, survivors());
+                    var entries = survivors();
+                    if (retryLock != null) {
+                        // The retry reacquired a manifest that may name another placement's entries: keep them.
+                        entries = merge(readManifest(manifest), entries);
+                    }
+                    writeManifest(manifest, entries);
                     // cui-rewrite:disable InvalidExceptionUsageRecipe
                 } catch (IOException e) {
                     problems.add(e);
@@ -655,6 +664,30 @@ public final class DecoyPlacement implements AutoCloseable {
             survivorDirectories.add(new DirEntry(directory));
         }
         return new Manifest(survivorFiles, survivorDirectories);
+    }
+
+    /**
+     * @param current the entries the manifest holds when the retry reacquired it, possibly another placement's
+     * @param retried the entries this placement still has to recover
+     * @return the union of both, the current entries first and no path twice, so a retry never drops another
+     *         placement's record
+     */
+    private static Manifest merge(Manifest current, Manifest retried) {
+        var files = new LinkedHashMap<Path, FileEntry>();
+        for (var entry : current.files()) {
+            files.putIfAbsent(entry.path(), entry);
+        }
+        for (var entry : retried.files()) {
+            files.putIfAbsent(entry.path(), entry);
+        }
+        var directories = new LinkedHashMap<Path, DirEntry>();
+        for (var entry : current.directories()) {
+            directories.putIfAbsent(entry.path(), entry);
+        }
+        for (var entry : retried.directories()) {
+            directories.putIfAbsent(entry.path(), entry);
+        }
+        return new Manifest(new ArrayList<>(files.values()), new ArrayList<>(directories.values()));
     }
 
     /**
@@ -797,8 +830,9 @@ public final class DecoyPlacement implements AutoCloseable {
             if (!LIVE.add(key)) {
                 throw new IllegalStateException("The decoy manifest is in use: " + manifest);
             }
-            var channel = FileChannel.open(lockPath, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+            FileChannel channel = null;
             try {
+                channel = FileChannel.open(lockPath, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
                 var lock = channel.tryLock();
                 if (lock != null) {
                     return new ManifestLock(key, channel, lock);
@@ -807,11 +841,15 @@ public final class DecoyPlacement implements AutoCloseable {
                 // The registry above refuses this JVM's second placement; a lock another loader holds is refused too.
             } catch (IOException e) {
                 LIVE.remove(key);
-                channel.close();
+                if (channel != null) {
+                    channel.close();
+                }
                 throw e;
             }
             LIVE.remove(key);
-            channel.close();
+            if (channel != null) {
+                channel.close();
+            }
             throw new IllegalStateException("The decoy manifest is in use: " + manifest);
         }
 
