@@ -429,14 +429,15 @@ regular file of `<git directory>/hooks/` with its mode, and the link file plus t
 the tracked source stay out, because a server `git` job changes them legitimately. The include scan takes the
 `include.path` and `includeIf.*.path` rows git lists of each included text (the listing of `GitConfigurationListing`), so
 no second reader of git's grammar decides which file is included; it resolves each value against the file that names it
-and a value it cannot resolve is the fail-closed part. A worker's file is checked to be a regular file without following a
-link before the open — a pre-existing symbolic link, a FIFO and a device are a difference — the open itself takes
-`NOFOLLOW_LINKS`, so a link swapped in for the checked file is refused there, and the read is bounded
-(`readNBytes(limit + 1)`, never a size check followed by an unbounded read); a replacement of a path component is the
-confinement's window, which this guard is defence in depth beside. The configuration listing applies its row bound while
-it reads the rows, so a text over `MAX_ENTRIES` rows is answered empty and never held. An existing input that cannot be
-read, an include cycle and a bound exceeded are the fail-closed part `unreadable`, so an unreadable tree is a difference
-and never a pass. A linked worktree whose directory was removed before `git worktree prune` is not that part: the skipped
+and a value it cannot resolve is the fail-closed part, and it needs `git` on the `PATH` the listing resolves, so a host
+without it answers `unreadable` for every project that has a configuration. A worker's file is checked to be a regular
+file without following a link before the open — a pre-existing symbolic link, a FIFO and a device are a difference — the
+open itself takes `NOFOLLOW_LINKS`, so a link swapped in for the checked file is refused there, and the read is bounded
+(`readNBytes(limit + 1)`, never a size check followed by an unbounded read); a swapped path component, and a FIFO or a
+device swapped in, are the confinement's window, which this guard is defence in depth beside. The configuration listing
+applies its row bound while it reads the rows, so a text over `MAX_ENTRIES` rows is answered empty and never held. An
+existing input that cannot be read, an include cycle and a bound exceeded are the fail-closed part `unreadable`, so an
+unreadable tree is a difference and never a pass. A linked worktree whose directory was removed before `git worktree prune` is not that part: the skipped
 record is named with its reason, contributes no part of its own, and the advance drops the removed worktree's parts — only
 when their directory is gone, so a removal the product makes itself does not refuse every `git` job of the project.
 

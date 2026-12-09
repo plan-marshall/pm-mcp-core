@@ -146,7 +146,8 @@ class GitMetadataBaselineSchemaParityTest {
         var file = Path.of("baseline.json");
 
         assertAll("The refusal is the schema's pattern",
-                () -> assertFalse(pattern.matcher(malformed).matches(), "the pattern refuses a non-hex digest"),
+                () -> assertFalse(pattern.matcher(malformed).matches(), "the pattern refuses a non-lowercase digest"),
+                () -> assertTrue(pattern.matcher(admitted).matches(), "the pattern admits a lower-case SHA-256"),
                 () -> assertThrows(StoreRefusal.class, () -> GitMetadataBaselineCodec.read(file, refused),
                         "the codec refuses the value the pattern refuses"),
                 () -> assertDoesNotThrow(() -> GitMetadataBaselineCodec.read(file, accepted),

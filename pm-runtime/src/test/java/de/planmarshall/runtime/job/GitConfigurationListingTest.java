@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -40,6 +41,7 @@ import org.junit.jupiter.api.io.TempDir;
  * Contract literals that stay: the git configuration syntax and its section/key spellings, the allowlist's variable
  * names, the timeout and the bounds. The trees, the values and the names are generated.
  */
+@EnableGeneratorController
 @DisplayName("Git configuration listing")
 class GitConfigurationListingTest {
 

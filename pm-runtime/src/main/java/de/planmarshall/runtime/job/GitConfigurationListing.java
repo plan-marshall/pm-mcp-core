@@ -146,7 +146,10 @@ final class GitConfigurationListing {
      *         or failed, and a process that did not answer inside the timeout is killed, never left running
      */
     static Optional<List<Row>> conclude(Process process) throws IOException {
-        var output = readBounded(process.getInputStream());
+        Optional<byte[]> output;
+        try (var input = process.getInputStream()) {
+            output = readBounded(input);
+        }
         if (output.isEmpty()) {
             process.destroyForcibly();
             return Optional.empty();

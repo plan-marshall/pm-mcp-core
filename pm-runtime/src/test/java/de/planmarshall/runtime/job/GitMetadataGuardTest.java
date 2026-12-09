@@ -571,6 +571,27 @@ class GitMetadataGuardTest {
     }
 
     @Test
+    @DisplayName("Should keep a lock hold through an operation that obtains the lock and writes nothing")
+    void shouldKeepALockHoldThroughAnOperationThatWritesNothing() throws Exception {
+        var root = repository();
+        var store = store();
+        var guard = new GitMetadataGuard();
+        Files.createDirectories(store.lockFile().getParent());
+
+        try (var channel = FileChannel.open(store.lockFile(), StandardOpenOption.CREATE,
+                     StandardOpenOption.WRITE); var held = channel.tryLock()) {
+            guard.record(root, store);
+        }
+        guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE, new TreeSet<>(),
+                GitMetadataDigest.Configuration.NONE);
+        var verdict = guard.verify(root, store);
+
+        var stillHeld = assertInstanceOf(GitMetadataGuard.Changed.class, verdict,
+                "the operation that wrote nothing keeps the hold");
+        assertTrue(stillHeld.parts().contains(GitMetadataDigest.UNREADABLE), "the hold is the fail-closed part");
+    }
+
+    @Test
     @DisplayName("Should clear a lock hold with the operator's rebaseline")
     void shouldClearALockHoldWithARebaseline() throws Exception {
         var root = repository();
@@ -611,25 +632,6 @@ class GitMetadataGuardTest {
                         WARN.GIT_METADATA_STORAGE_FAULT.resolveIdentifierString()),
                 () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
                         "could not be locked"));
-    }
-
-    /**
-     * Waits until the fixture holder holds the store's lock: this runtime takes no lock itself, so a lock it cannot
-     * take is a foreign one.
-     */
-    private static void awaitLockHolder(Path lockFile) throws Exception {
-        var deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-        while (System.nanoTime() < deadline) {
-            try (var channel = FileChannel.open(lockFile, StandardOpenOption.CREATE, StandardOpenOption.WRITE)) {
-                var lock = channel.tryLock();
-                if (lock == null) {
-                    return;
-                }
-                lock.release();
-            }
-            Thread.sleep(50);
-        }
-        throw new IllegalStateException("the fixture holder did not take the store's lock");
     }
 
     /** @return the part names of a worktree: its link file and its administration files, as the digest names them */

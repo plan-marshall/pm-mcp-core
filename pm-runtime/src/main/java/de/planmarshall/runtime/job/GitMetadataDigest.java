@@ -636,7 +636,7 @@ public final class GitMetadataDigest {
         }
         var includes = new ArrayList<Path>();
         for (var row : listed.get()) {
-            if (isIncludePath(row.key())) {
+            if (isIncludePath(row.key()) && !row.value().isEmpty()) {
                 var resolved = resolveInclude(file.getParent(), row.value());
                 if (resolved.isEmpty()) {
                     return new IncludeScan(List.of(), true);

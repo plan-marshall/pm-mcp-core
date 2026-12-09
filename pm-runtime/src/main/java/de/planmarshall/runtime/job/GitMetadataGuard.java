@@ -537,6 +537,7 @@ public final class GitMetadataGuard {
         try {
             store.write(baseline);
             unwritten.remove(key);
+            lockNotTaken.remove(key);
         } catch (UncheckedIOException e) {
             // a write that failed before its rename left the store as it was; after it, only the durability failed. The
             // project is held either way, so it is never compared silently against a baseline the store may not hold
@@ -554,7 +555,6 @@ public final class GitMetadataGuard {
     private void locked(Path key, GitMetadataBaselineStore store, Runnable action) {
         try {
             store.locked(action);
-            lockNotTaken.remove(key);
         } catch (GitMetadataBaselineStore.LockNotTakenException e) {
             LOGGER.warn(e, WARN.GIT_METADATA_STORAGE_FAULT, key, "locked", e.getMessage());
             lockNotTaken.add(key);
