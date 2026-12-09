@@ -9,7 +9,9 @@ link:../ImplementationWatch.adoc[Implementation Watch] » Model Work
 
 == Overview
 
-Watch items for the link:../specification/model-work.adoc[Model Work Specification]: the task protocol, worker supervision and skill delivery, envelopes and spend, the launch contract, the screener, and the epic ledger and server-started plans. The sections mirror the specification. Item format and lifecycle: link:../ImplementationWatch.adoc[Implementation Watch].
+Watch items for the link:../specification/model-work.adoc[Model Work Specification]: the task protocol, worker supervision and skill delivery, envelopes and spend, the launch contract, the screener, and the epic ledger and server-started plans. Many items carry measured plan-marshall data that the PM-MIG-5 cost comparison and future cost levers need. The sections mirror the specification. Item format and lifecycle: link:../ImplementationWatch.adoc[Implementation Watch].
+
+No size limit for this watch is recorded in this repository; the operator's 100,000-byte ceiling of 2026-12-04 is not a repository text.
 
 == Roles, Composition & Qualification
 
@@ -77,7 +79,7 @@ compiled exceptions (Roles as Configuration Artifacts, `PM-WORK-1`); (2) operato
 one for the steward) with the exemption tied to them. Recommendation: 2.
 Guard:: The plan implementing this anchor decides the point with the operator where it changes scope, records the
 result in the specification and requirement, and deletes this item.
-Source:: § Model Caller, § Default Role Set, § Steward Role, § Grading.
+Source:: `model-work/01-roles-and-configuration.adoc` § The Model Caller (*Qualify*), § Default Role Set, § Steward Role, § Grading.
 
 == Task Protocol, Supervision & Skill Delivery
 
@@ -219,7 +221,7 @@ Fixture:: OpenCode 1.18.34, fault matrix, the stall longer than the silence limi
 generations 5 to 7 each exited at start with `Failed query: insert into "project" … on conflict …` on
 `~/.local/share/opencode/opencode.db`; the guard ended the cell after 39 s, before the 50 s silence deadline. With
 a data directory per worker the same cell passed ten of ten trials, with no start failure of another worker.
-Source:: Evaluation Reference, Gate 16.
+Source:: link:../../../plan-marshall-documentation/doc/specification/evaluation.adoc#results[Evaluation Reference], Gate 16.
 
 [#PM-WATCH-DISP-61]
 === PM-WATCH-DISP-61: A dead runtime leaves login copies behind
@@ -237,7 +239,7 @@ Fixture:: OpenCode 1.18.34, fault matrix: the driver that launched the workers w
 `relay-kill` cell; the login copies of its two live workers (mode `0600`) stayed in their worker directories until
 they were deleted by hand. In the complete run, 73 worker generations that were killed, stopped, fenced, or ended
 left none.
-Source:: Evaluation Reference, Gate 16.
+Source:: link:../../../plan-marshall-documentation/doc/specification/evaluation.adoc#results[Evaluation Reference], Gate 16.
 
 [#PM-WATCH-DISP-81]
 === PM-WATCH-DISP-81: A start failure the pass observes is counted by the guard
@@ -573,12 +575,22 @@ Anchor:: link:../specification/model-work/04-worker-launch.adoc#launch-contract[
 link:../specification/model-work/04-worker-launch.adoc#agent-composition[§ Agent Composition per Harness],
 link:../specification/harness-profiles/01-profile-schema.adoc#headless-adjacent-slots[Harness Profiles § No Two Adjacent Slots],
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-CLIENT-2[PM-CLIENT-2]
-Hazard:: The check that parses the composed worker vector back reads a slot value up to the earliest occurrence of the
-literal after it, so a model name, working directory or path containing it refuses a conforming launch; two slots
-touching in one element have no bound, a metacharacter in a literal around a JSON slot passes, and a tool named twice in
-`{{tools}}` is accepted.
-Guard:: `WorkerVectorCheck` bounds every slot by known values and both ends, and `ProfileValidator` refuses two adjacent slots in one launch argument (`WorkerVectorCheckTest`, `ProfileValidatorTest`, `ShippedProfilesTest`; ADR link:../../pm-runtime/doc/adr/runtime-launch/014-the-vector-check-bounds-a-slot-by-known-values-and-both-ends.adoc[runtime-launch/014]); the remaining shapes, the `argument_rejected` guard and the matched control are stated at the ADR and link:../specification/model-work/04-worker-launch.adoc#launch-contract[§ Launch Contract].
-Source:: design review.
+Hazard:: The check that parses the composed worker vector back can read an unknown-value slot up to the earliest
+occurrence of the literal after it: a split of two unknown slots can WRONGLY ACCEPT a launch that is not conforming
+(the split passes both grammars although the values differ), and a literal inside the first value can FALSELY REFUSE a
+conforming one; two slots touching in one element would have no bound, a metacharacter in a literal around a JSON slot
+could pass, and a tool named twice in `{{tools}}` could be accepted.
+Guard:: `WorkerVectorCheck` bounds every slot by known values and both ends and anchors an unknown slot before a known
+value (`{{model}}`, `{{cwd}}`) from the right end, the metacharacter rule exempts only the JSON slot's span and checks the
+literals around it, and rule (c) refuses a duplicate or an empty `{{tools}}` member; `ProfileValidator` refuses two
+adjacent slots in one launch argument and two slots of unknown value separated by a literal (`WorkerVectorCheckTest`,
+`ProfileValidatorTest`, `ShippedProfilesTest`; ADR
+link:../../pm-runtime/doc/adr/runtime-launch/014-the-vector-check-bounds-a-slot-by-known-values-and-both-ends.adoc[runtime-launch/014]);
+a template that reaches the check unvalidated still has the residual's two directions; the `argument_rejected` guard is
+stated at the ADR and link:../specification/model-work/04-worker-launch.adoc#launch-contract[§ Launch Contract].
+Matched control: every template shape of the fixture profile still conforms (`WorkerVectorCheckTest`), and every profile
+`pm-api` ships still validates (`ShippedProfilesTest`).
+Source:: design review; the operator's decision of 2026-11-28 to FIX the residual (PLAN-V2-282).
 
 == Screener
 
@@ -763,8 +775,8 @@ bounded by them. Options: align the requirement to the specification, or the spe
 Recommendation: the first, a start running only server logic while every model task is already bounded by the slots.
 Guard:: The plan implementing this anchor decides the point (with the operator where it changes scope), records the
 result in the specification and requirement it touches, and deletes this item.
-Source:: `02-workflow.adoc` § `PM-WF-15`,
-`model-work/08-epic-coordination.adoc` § Server-Started Plans.
+Source:: `requirements/02-workflow.adoc` § `PM-WF-15` (the start of launchable plans),
+`model-work/08-epic-coordination.adoc` § Server-Started Plans (Admission).
 
 [#PM-WATCH-DISP-23]
 === PM-WATCH-DISP-23: The landing commit is found under a squash merge queue

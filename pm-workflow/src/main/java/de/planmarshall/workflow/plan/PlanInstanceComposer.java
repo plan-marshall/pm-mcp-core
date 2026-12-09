@@ -84,7 +84,7 @@ import org.jspecify.annotations.Nullable;
  * {@code realized}), so an override or an adopted configuration that binds a variant onto a protected base branch is
  * refused while a running plan's own compositions are not (ADR {@code workflow-plan/021}); every one of those seven
  * events instead pins the landing axis to the variant the previous version binds, so a caller's changed variant cannot
- * rebind it ({@link #previousLandingVariant(PlanInstance)}). The pin sets the axis at the plan level, which is visible
+ * rebind it ({@link #previousLandingVariant(PlanInstance, List)}). The pin sets the axis at the plan level, which is visible
  * in the header's {@code source_fact} of a {@code plan_default} prune record and in the facts digest; ADR 021 and the
  * guide state both.
  * <p>
@@ -160,7 +160,7 @@ public final class PlanInstanceComposer {
      * {@code config_adopted} that binds a variant onto a protected base branch is refused.
      * <p>
      * The composer pins the landing axis of every event of this set to the variant the previous version binds
-     * ({@link #previousLandingVariant(PlanInstance)}), so a caller whose facts carry a changed project- or machine-level
+     * ({@link #previousLandingVariant(PlanInstance, List)}), so a caller whose facts carry a changed project- or machine-level
      * variant cannot rebind it ({@link #landingImmuneFacts(CompositionRequest, PlanFacts)}). The landing check is
      * skipped for them because the kept variant is the one the plan was admitted with, and a base branch that became
      * protected since the start would otherwise refuse the plan work it was admitted to do. The pin covers all seven
@@ -484,7 +484,7 @@ public final class PlanInstanceComposer {
         if (previous == null) {
             return facts;
         }
-        return previousLandingVariant(previous)
+        return previousLandingVariant(previous, request.subUnits())
                 .map(variant -> facts.withBoundVariant(PlanFacts.Axis.LANDING, variant))
                 .orElse(facts);
     }
@@ -495,6 +495,17 @@ public final class PlanInstanceComposer {
      *         variant
      */
     static Optional<String> previousLandingVariant(PlanInstance previous) {
+        return previousLandingVariant(previous, List.of());
+    }
+
+    /**
+     * @param previous the version in force
+     * @param subUnits every sub-unit the composition may reach, among them the landing variants
+     * @return the landing variant its plan unit calls, a composed file calls, or the finalize phase merged without a
+     *         call, or empty when the version binds none
+     */
+    static Optional<String> previousLandingVariant(PlanInstance previous,
+            List<CompositionRequest.SubUnit> subUnits) {
         var inThePlan = landingVariantIn(previous.unit());
         if (inThePlan.isPresent()) {
             return inThePlan;
@@ -503,6 +514,38 @@ public final class PlanInstanceComposer {
             var inTheFile = landingVariantIn(composed.definition());
             if (inTheFile.isPresent()) {
                 return inTheFile;
+            }
+            var merged = mergedLandingVariant(composed, subUnits);
+            if (merged.isPresent()) {
+                return merged;
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * The merge of {@link LandingStepComposition} carries the bound variant's step states into the finalize phase
+     * without a call, so the variant is read from the steps the phase declares: a landing variant whose every step
+     * state the composed phase carries is the bound one, and the merge refuses two variants that declare one state.
+     * The shipped variant is not read: its step states are the phase's own, so an unmerged phase would look like a
+     * merge of it, and the pin keeps the facts' variant instead. Only a non-shipped variant's states prove a merge.
+     */
+    private static Optional<String> mergedLandingVariant(ComposedUnit composed,
+            List<CompositionRequest.SubUnit> subUnits) {
+        if (!LandingStepComposition.holdsLandingSteps(composed.definition())) {
+            return Optional.empty();
+        }
+        var shipped = PlanFacts.Axis.LANDING.shipped();
+        var present = composed.definition().states().keySet();
+        for (var subUnit : subUnits) {
+            var definition = subUnit.definition();
+            if (PlanFacts.Axis.ofVariant(definition.id()).orElse(null) != PlanFacts.Axis.LANDING
+                    || definition.id().equals(shipped)) {
+                continue;
+            }
+            var steps = LandingStepComposition.stepStates(definition);
+            if (!steps.isEmpty() && present.containsAll(steps)) {
+                return Optional.of(definition.id());
             }
         }
         return Optional.empty();

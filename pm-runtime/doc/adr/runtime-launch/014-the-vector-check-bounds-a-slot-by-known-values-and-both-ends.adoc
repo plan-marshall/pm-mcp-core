@@ -3,7 +3,9 @@
 
 == Status
 
-Accepted.
+Accepted. Amended 2026-12-08 (PLAN-V2-282): the launch contract's rule (d) is stated with element 0, the enrolled
+executable, exempt — it was always exempt in the check; and the empty `{{tools}}` member was refused by the check of the
+parent already, so only the duplicate is new (see Context and Consequences).
 
 == Date
 
@@ -21,31 +23,43 @@ declared such an element.
 
 Two further limits sat in the rules. Rule (d) exempted a JSON-slot *element* as a whole, so a metacharacter in a literal
 written around `{{mcp_config}}` or `{{agent}}` passed unchecked. Rule (c) required every member of `{{tools}}` to be a
-tool of the role, but accepted the same tool twice and an empty member.
+tool of the role, but accepted the same tool twice and an empty member. *(Amended 2026-12-08, PLAN-V2-282: the check of
+the parent already refused an empty member — `tool.isEmpty()` in the closed grammar it shipped with #641 — so only the
+duplicate is new to this decision.)*
 
 == Decision
 
-**Where its element allows it, the value a slot carries is read by one of three bounds, none of them a search for the
-literal after it.** The one case left over is the residual named under Consequences, the one place the check searches.
+**Where its element allows it, the value a slot carries is read by a bound, not a search for the
+literal after it.** The one case whose split no known value fixes is the residual named under Consequences.
 
 - *The only slot of its element is bounded from both ends.* The literal before it is matched up to the cursor, the
   literal after it must end the element, and the value is what lies between, whatever it contains.
 - *A slot whose value the check already holds is matched with that value at the cursor.* `{{model}}` is the model the
   composer resolved and `{{cwd}}` the working directory it fixed; the check requires that exact text where the slot
   begins, so a literal inside the value is never taken for the one after it.
-- *The last slot of an element carries the rest of it.*
+- *An unknown slot followed by a literal and a known value is anchored from the right end.* The occurrences of that
+  literal and that value are tried from the right end of the element and the first whose remaining segments and slot
+  grammars match is kept; what follows the value is read by the ordinary rules, so an element of three slots is anchored
+  as well. The known value fixes the boundary, so a value that contains the pair no longer refuses a conforming launch.
+  The anchor still decides by position: a later literal or value that contains the pair can make the split ambiguous.
+- *The last slot of an element carries the rest of it, up to the literals that follow it (they must end the element).*
 
-**The profile validator refuses two adjacent slots.** `ProfileValidator` refuses an item of an argument list it checks
-as launch arguments (`argv`, a class's `args`, the resume `argv`, the probe and login argument lists) in which one
-placeholder ends where the next begins, at the item's pointer and with the reason that two slots are adjacent in one
-argument. Every slot of a validated profile therefore has a literal or an end of its element to bound it. The check
-still refuses such an element itself, so a template that reaches it unvalidated fails closed.
+**The profile validator refuses two adjacent slots, and two unknown slots separated by a literal.** `ProfileValidator`
+refuses an item of an argument list it checks as launch arguments (`headless.argv`; the `args` of a class and of
+`zero_tool`; `resume.argv`; the version, auth and models probe `argv` and the auth `login_command`; `weights_probe.argv`)
+in which one placeholder ends where the next begins, at the item's pointer and with the reason that two slots are
+adjacent in one argument. It also refuses an item in which two slots of unknown value are separated by a literal
+(`{{prompt_file}}-{{result_schema}}`), because the check cannot anchor that split unambiguously: the shape is refused
+rather than read ambiguously. Every slot of a validated profile therefore has a literal or an end
+of its element to bound it. The check still refuses a touching pair itself, so a template that reaches it unvalidated
+fails closed; the unknown-unknown split it reads as the residual under Consequences.
 
 **The presence of a slot stays a copy of the composer's rule.** `keptIndices` decides which template elements the
 vector must carry — an element that names a slot with no value is skipped together with the flag element before it.
 It is a copy of the presence rule of `LaunchComposer.fill`, kept beside the parse it serves rather than shared with the
 code it checks; the tests that place an absent slot first, in the middle, last, after a flag and after an element with
-its own value bind the two.
+its own value, and the one test that compares `fill`'s selection with `keptIndices` element by element (a rendered value
+that looks like a flag included), bind the two.
 
 **Rule (d) exempts the value of a JSON slot, not its element.** The span `{{mcp_config}}` or `{{agent}}` occupies is
 exempt and checked as JSON by rule (c); every literal of the same element is checked for a shell metacharacter like
@@ -60,8 +74,10 @@ the harness relies on.
 
 **Anchoring a slot at the last occurrence of the literal after it.** Rejected: it moves the defect to the other side.
 In an element of two slots a value of the second that contains the literal is then given to the first, and in general
-an element whose values contain the literal has two valid parses, so the anchor decides between them by position
-rather than by what was composed.
+an element whose values contain the literal has two valid parses, so the anchor decides between them by position rather
+than by what was composed. *(Amended 2026-12-08, PLAN-V2-282: the rejection holds for two slots of unknown value; when
+the value of the next slot is one the check holds, that value fixes the boundary, so the anchor decides by position and
+a later literal or value that contains the pair can still make the split ambiguous (the decision above).)*
 
 **A second parse against the values the composer used.** Rejected: handing the check every value the composer filled
 in makes it a second composition, the case ADR 010 rejects for re-rendering. The check holds two values of its own
@@ -79,22 +95,34 @@ decided from the same inputs. The check takes the absent slots as its input and 
 == Consequences
 
 A model name, a working directory, or the value of the only slot of an element that contains the literal after its
-slot no longer refuses a conforming launch. A metacharacter written into a literal around a JSON slot, a duplicate tool
-and an empty tool member now refuse the launch as `argument_rejected`.
+slot no longer refuses a conforming launch. A metacharacter written into a literal around a JSON slot and a duplicate
+tool now refuse the launch as `argument_rejected`; an empty tool member was refused by the check before this decision
+too *(amendment of 2026-12-08, PLAN-V2-282)*.
 
-The residual is a named limit and the one place the check searches: in an element of two or more slots, a slot of
-unknown value that a literal follows ends at the earliest occurrence of that literal after the cursor. A value that
-contains the literal is cut short there. The vector is refused only when the cut-short value or the rest of the element
-then fails its slot grammar (rule (c)) or the element no longer matches its template (rule (b)). A path-typed slot
-(`{{prompt_file}}`, `{{result_schema}}`) and the session id accept any value of their grammar, so a different split can
-pass both rules and be accepted with a wrong value: the template `{{prompt_file}}-{{result_schema}}` with the rendered
-element `/tmp/job/prompt-/tmp/job/schema-/tmp/job/result` splits into `/tmp/job/prompt` and
-`/tmp/job/schema-/tmp/job/result`, both absolute normalized paths below the job-private directory `/tmp/job`.
+The residual is a named limit and the only search no known value fixes: in an element of two or more slots, a slot of
+unknown value that a literal follows and whose next slot is also of unknown value ends at the earliest occurrence of
+that literal after the cursor. It has two directions *(amendment of 2026-12-08, PLAN-V2-282)*. It can WRONGLY ACCEPT a
+launch that is not conforming: a path-typed slot (`{{prompt_file}}`, `{{result_schema}}`) and the session id accept any
+value of their grammar, so the template `{{prompt_file}}-{{result_schema}}` with the rendered element
+`/tmp/job/prompt-/tmp/job/schema-/tmp/job/result` splits into `/tmp/job/prompt` and
+`/tmp/job/schema-/tmp/job/result`, both absolute normalized paths below the job-private directory `/tmp/job`. It can
+FALSELY REFUSE a conforming launch: a literal that occurs inside the first value cuts that value short, so the template
+`{{prompt_file}}-{{result_schema}}` with the job-private directory `/opt/pm/run/jobs/gen-1` renders
+`/opt/pm/run/jobs/gen-1/prompt.md-/opt/pm/run/jobs/gen-1/result-schema.json`, whose earliest `-` lies in `gen-1`; the
+first value becomes `/opt/pm/run/jobs/gen` and rule (c) refuses the launch.
+
+The profile validation refuses the shape this residual reads, two slots of unknown value separated by a literal, so a
+validated profile cannot reach that residual; an unvalidated template still can. When the next slot is a value the
+check holds, the unknown slot is anchored from the right end instead: the occurrences of the pair are tried from the
+right and the first whose remaining segments and slot grammars match is kept, so a value that contains the pair no longer
+refuses a conforming launch. The anchor has a limit of its own: a later literal or value that contains the pair can
+still make the split ambiguous, because the anchor decides by position.
 
 The composer gives a path-typed slot the job-private directory with a fixed file name (`prompt.md`,
-`result-schema.json`), so a composed launch parses back to its own values unless that directory or the file name
-contains the literal. No template of the fixture profiles or of the profiles `pm-api` ships has that shape; a profile
-that adds it must be corrected.
+`result-schema.json`), so a composed launch parses back to its own values unless a later literal or value contains the
+literal and
+the known text (the positional limit above) or an unvalidated template of that shape is used. No template of the fixture
+profiles or of the profiles `pm-api` ships has it; a profile that adds it must be corrected.
 
 The presence rule lives in two places, `LaunchComposer.fill` and `WorkerVectorCheck.keptIndices`. A change to one that
 the other does not follow refuses every launch of that shape; the presence tests are the binding.
@@ -104,7 +132,10 @@ profiles of `plan-marshall-mcp` are checked by that repository's own build, not 
 
 == Source
 
-PLAN-V2-200 (`composed-vector-check-parser-limits`), workstream WS-06, carrying the remainder of item 30(c) of the
-landing of PLAN-V2-162 (#567); the operator's answers of 2026-11-27 to its three refine questions (known values and the
-validator's refusal for the bound, the stated presence dependence, the tool rule); Model Work § Launch Contract, § Agent Composition and § Tool Sets; Harness Profiles § Headless Block
-(`headless.argv`); link:010-the-composed-vector-is-parsed-back.adoc[ADR `runtime-launch/010`].
+PLAN-V2-282 (`vector-check-text-tests-residual-and-187-201-points`), carrying Deliverables 7 to 9 of PLAN-V2-259 (the
+residue of the composed-vector check); the operator's decision of 2026-11-28 to FIX the residual (anchor the slot from
+the right end on a known value, refuse two unknown slots separated by a literal at validation). The agent's earlier
+decision basis remains PLAN-V2-200 (`composed-vector-check-parser-limits`), workstream WS-06, carrying the remainder of
+item 30(c) of the landing of PLAN-V2-162 (#567); the operator's answers of 2026-11-27 to its three refine questions
+(known values and the validator's refusal for the bound, the stated presence dependence, the tool rule); Model Work §
+Launch Contract, § Agent Composition and § Tool Sets; Harness Profiles § Headless Block (`headless.argv`); link:010-the-composed-vector-is-parsed-back.adoc[ADR `runtime-launch/010`].
