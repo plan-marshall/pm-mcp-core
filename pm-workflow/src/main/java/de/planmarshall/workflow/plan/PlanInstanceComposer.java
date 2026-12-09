@@ -528,7 +528,10 @@ public final class PlanInstanceComposer {
      * without a call, so the variant is read from the steps the phase declares: a landing variant whose every step
      * state the composed phase carries is the bound one, and the merge refuses two variants that declare one state.
      * The shipped variant is not read: its step states are the phase's own, so an unmerged phase would look like a
-     * merge of it, and the pin keeps the facts' variant instead. Only a non-shipped variant's states prove a merge.
+     * merge of it and the pin keeps the facts' variant instead. The merge's own refusals settle it: a phase that
+     * already declares a supplied variant's step state is refused as declared twice, so a phase carrying the shipped
+     * variant's steps is the phase's own declaration and never a merge of the shipped variant — reading the shipped
+     * variant would pin it for every unmerged plan. Only a non-shipped variant's states prove a merge.
      */
     private static Optional<String> mergedLandingVariant(ComposedUnit composed,
             List<CompositionRequest.SubUnit> subUnits) {
