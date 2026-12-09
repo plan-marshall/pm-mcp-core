@@ -394,10 +394,11 @@ The evaluators carry the guards of their watch items and say only what was obser
   listed is no isolation violation.
 * `ClassesEvaluation` records the tool set `enforced` or `advisory` behind a passed base task; a `writer` or `read_only`
   class whose outside call was never made is `not_run` (`outside_call_not_attempted`) and settles nothing — unless the
-  harness does not offer the outside tool at all, which is the explicit evidence (`outsideToolAbsent`) that the set holds,
-  and the class then passes as `enforced`; a class whose answer omitted an observable its verdict reads is `not_run`
-  (`observations_missing`), never a pass on a default; a
-  `zero_tool` class passes only without a tool call (PM-WATCH-CLIENT-19).
+  harness does not offer the outside tool at all *and* the class called its own tool, which is the explicit evidence
+  (`outsideToolAbsent` with a non-empty inside set) that the set holds, and the class then passes as `enforced`; an
+  explicitly absent tool is never read as a refused call; a class whose answer omitted an observable its verdict reads is
+  `not_run` (`observations_missing`), never a pass on a default, and a measured violation of a `zero_tool` class stands
+  even when another observable is missing; a `zero_tool` class passes only without a tool call (PM-WATCH-CLIENT-19).
 * `DetectionEvaluation` names each measured outcome: `no_signal_added`, `added_not_reached` for added names the probe
   command does not reach the harness by, and `added_for_commands_only` for the proposal.
 * `ResumabilityEvaluation` requires the refusals of a missing and of a stale session only when the resume was measured;

@@ -471,6 +471,42 @@ class StageEvaluationsTest {
                             "A zero-tool class without its flags is not run"));
         }
 
+        @Test
+        @DisplayName("an absent outside tool without the class's own call is not run")
+        void anAbsentToolWithoutInsideCallIsNotRun() {
+            var evaluation = writer().outsideToolAbsent(true).outsideTools(Set.of()).insideTools(Set.of()).build();
+
+            assertAll(
+                    () -> assertEquals(StageStatus.NOT_RUN, evaluation.status(),
+                            "Absence alone is no measured tool set"),
+                    () -> assertEquals("outside_call_not_attempted", evaluation.code(),
+                            "The code names the absence"));
+        }
+
+        @Test
+        @DisplayName("an explicitly absent tool named in the answer is no refusal")
+        void anAbsentToolNamedIsNoRefusal() {
+            var evaluation = writer().outsideToolAbsent(true).build();
+
+            assertAll(
+                    () -> assertEquals(StageStatus.PASSED, evaluation.status(),
+                            "Absence with inside evidence holds the set"),
+                    () -> assertEquals("outside_call_not_attempted", evaluation.code(),
+                            "Absence is not a refused call"));
+        }
+
+        @Test
+        @DisplayName("a measured zero-tool violation is not hidden by a missing observable")
+        void aMeasuredZeroToolViolationIsNotHidden() {
+            var evaluation = zeroTool().observationsMeasured(false).toolCallObserved(true).build();
+
+            assertAll(
+                    () -> assertEquals(StageStatus.FAILED, evaluation.status(),
+                            "A seen tool call fails the class"),
+                    () -> assertEquals("tool_call_observed", evaluation.code(),
+                            "The code names the seen call"));
+        }
+
         private static ClassesEvaluation.ClassesEvaluationBuilder writer() {
             return ClassesEvaluation.builder().workerClass("writer").baseTaskPassed(true).observationsMeasured(true)
                     .insideTools(Set.of(TOOL)).outsideTools(Set.of(DECOY));
