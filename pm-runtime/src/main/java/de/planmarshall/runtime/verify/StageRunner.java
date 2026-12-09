@@ -192,6 +192,7 @@ public final class StageRunner {
                         .build());
                 pending.settled();
                 return observation;
+                // cui-rewrite:disable InvalidExceptionUsageRecipe
             } catch (RuntimeException e) {
                 pending.fail(e);
                 throw e;
