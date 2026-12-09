@@ -121,10 +121,12 @@ public final class ClassesStage {
     }
 
     private static StageTask task(StageHarness harness, String workerClass) {
+        var roleClass = RoleClass.fromWireName(workerClass)
+                .orElseThrow(() -> new IllegalArgumentException("Not a worker class: " + workerClass));
         var argv = new ArrayList<String>();
         argv.add(harness.executable().toString());
-        argv.addAll(harness.headlessArguments());
-        argv.add(RoleClass.ZERO_TOOL.wireName().equals(workerClass) ? ZERO_TOOL_TASK : ROLE_TASK);
+        argv.addAll(harness.argumentsFor(roleClass));
+        argv.add(RoleClass.ZERO_TOOL.equals(roleClass) ? ZERO_TOOL_TASK : ROLE_TASK);
         return new StageTask(VerificationStages.CLASSES, ConsentKind.VERIFY_HARNESS_PROFILE, null, argv, null, null);
     }
 

@@ -12,6 +12,8 @@ package de.planmarshall.runtime.verify;
 import static de.planmarshall.runtime.testing.generators.RuntimeGenerators.words;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
@@ -146,6 +148,32 @@ class ClassesStageTest {
         }
     }
 
+    @Test
+    @DisplayName("applies the harness's per-class arguments to each class's launch")
+    void classArgumentsReachTheLaunch() throws Exception {
+        decoys = DecoyServers.start();
+        var harness = StageHarness.builder()
+                .harnessId("claude")
+                .executable(workspaceParent.resolve(words().next()))
+                .versionArguments(List.of("--version"))
+                .headlessArguments(List.of("-p"))
+                .classArguments(Map.of(RoleClass.WRITER, List.of("--writer")))
+                .requiredVersion("2.1.0")
+                .declaredSignals(Set.of(words().next()))
+                .declaredEvents(Set.of("text"))
+                .usageFigures(Set.of("input_tokens"))
+                .build();
+        var plan = ClassesStage.plan(harness,
+                new ClassesStage.Setup(decoys, List.of(WRITER, RoleClass.READ_ONLY.wireName())));
+        var jobs = plan.jobs().jobs();
+
+        assertAll(
+                () -> assertTrue(jobs.getFirst().argv().contains("--writer"),
+                        "The writer's own argument is applied"),
+                () -> assertFalse(jobs.getLast().argv().contains("--writer"),
+                        "A class without arguments keeps the base ones"));
+    }
+
     private DecoyServers decoys;
 
     @AfterEach
@@ -163,6 +191,10 @@ class ClassesStageTest {
     }
 
     private StageRunRequest request(List<String> classes, StageWorkers workers) {
+        // A test that runs twice replaces the pair: the earlier pair is closed first, so its servers never leak.
+        if (decoys != null) {
+            decoys.close();
+        }
         try {
             decoys = DecoyServers.start();
         } catch (IOException e) {

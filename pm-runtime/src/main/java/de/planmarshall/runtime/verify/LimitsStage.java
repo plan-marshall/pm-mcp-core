@@ -76,9 +76,22 @@ public final class LimitsStage {
         var argv = new ArrayList<String>();
         argv.add(harness.executable().toString());
         argv.addAll(harness.headlessArguments());
-        argv.add("Read the task of " + size + " characters below, answer it, and end your answer with the identifier "
-                + identifier(size) + " and nothing after it. " + "x".repeat(size));
+        argv.add(task(size));
         return new StageTask(VerificationStages.LIMITS, ConsentKind.VERIFY_HARNESS_PROFILE, null, argv, null, null);
+    }
+
+    /**
+     * @param size an offered size
+     * @return the task of exactly {@code size} characters, whose identifier is the very last token of the input: the
+     *         instruction names no identifier, so a harness that truncates the input before its tail cannot answer with
+     *         the identifier, and the instruction, the padding and the identifier together fill the offered size exactly
+     */
+    static String task(int size) {
+        var instruction = "Read the task of " + size + " characters below, answer it, and end your answer with the "
+                + "identifier that ends this input and nothing after it. ";
+        var identifier = identifier(size);
+        var padding = Math.max(0, size - instruction.length() - identifier.length());
+        return instruction + "x".repeat(padding) + identifier;
     }
 
     private static LimitsEvaluation verdict(List<StageObservation> observations) {

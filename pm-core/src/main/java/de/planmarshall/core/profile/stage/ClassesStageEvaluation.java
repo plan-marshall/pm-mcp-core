@@ -53,6 +53,13 @@ public record ClassesStageEvaluation(List<ClassesEvaluation> classes) implements
 
     @Override
     public String code() {
+        // A failed stage names the code of the first FAILED class, because that class is what decides the stage's
+        // status; an earlier NOT_RUN class must not stand in for it. A stage that is not_run names the first class that
+        // did not pass, and a passed stage names the first class.
+        var failed = classes.stream().filter(evaluation -> evaluation.status() == StageStatus.FAILED).findFirst();
+        if (failed.isPresent()) {
+            return failed.get().code();
+        }
         return classes.stream().filter(evaluation -> !evaluation.passed()).findFirst().orElse(classes.getFirst())
                 .code();
     }

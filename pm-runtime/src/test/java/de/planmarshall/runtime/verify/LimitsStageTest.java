@@ -98,6 +98,25 @@ class LimitsStageTest {
         }
     }
 
+    @Nested
+    @DisplayName("the compiled task")
+    class CompiledTask {
+
+        @Test
+        @DisplayName("fills the offered size exactly and ends with the identifier")
+        void theTaskFillsItsSizeAndEndsWithTheIdentifier() {
+            for (var size : LimitsStage.SIZES) {
+                var task = LimitsStage.task(size);
+                var identifier = LimitsStage.identifier(size);
+                assertAll(
+                        () -> assertEquals(size, task.length(), "The task is exactly the offered size"),
+                        () -> assertTrue(task.endsWith(identifier), "The identifier ends the task"),
+                        () -> assertEquals(task.length() - identifier.length(), task.indexOf(identifier),
+                                "The identifier appears only at the task's end"));
+            }
+        }
+    }
+
     private StageRun run(Function<List<Integer>, List<String>> identifiers) {
         var harness = StageHarness.builder()
                 .harnessId("claude")
