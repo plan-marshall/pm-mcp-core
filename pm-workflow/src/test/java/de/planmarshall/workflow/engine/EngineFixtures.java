@@ -90,8 +90,8 @@ import de.planmarshall.workflow.verify.WorkflowValidator;
  * <p>
  * One instance serves one test: its primitives keep the outcomes a test scripted and count their calls.
  */
-// The contract of this class is the DSL documents and the wire names they bind, the fixture ids and the clock anchor;
-// its id generator's seed and its invented refusal text are arbitrary.
+// The contract of this class is the DSL documents and the wire names they bind, the fixture ids and the clock anchor.
+// Its id generator's seed and its invented refusal text are arbitrary.
 final class EngineFixtures {
 
     /** The instant the manual clock starts at. */
