@@ -1,0 +1,259 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.runtime.verify;
+
+import static de.planmarshall.runtime.testing.generators.RuntimeGenerators.words;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.easymock.EasyMock;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import de.planmarshall.core.config.ConsentKind;
+import de.planmarshall.core.profile.VerificationStages;
+import de.planmarshall.core.profile.stage.FaultsEvaluation;
+import de.planmarshall.core.profile.stage.StageEvaluation;
+import de.planmarshall.core.profile.stage.StageStatus;
+import de.planmarshall.runtime.job.ProbeCandidate.Kind;
+
+/**
+ * The stages {@code faults} and {@code resumability} against the scripted fixture harness (PM-CLIENT-5, Harness Profiles
+ * § Profile Verification, rows {@code faults} and {@code resumability}): the fault matrix passes only when every fault
+ * ran every trial and detected it, a trial that did not settle fails its fault, a hold and a resume that name the canary
+ * pass with their two refusals, and a declared resume that was not measured fails.
+ * <p>
+ * The matrix, the trial count and the canary are the contract; the harness's path is generated. No real harness is run.
+ */
+@EnableGeneratorController
+@DisplayName("The fault and resumability stages")
+class FaultsAndResumabilityStageTest {
+
+    @TempDir
+    private Path workspaceParent;
+
+    @Nested
+    @DisplayName("the faults stage")
+    class Faults {
+
+        @Test
+        @DisplayName("passes when every fault detected every trial")
+        void everyTrialDetectedPasses() {
+            var run = runFaults(size -> detectedTrials());
+
+            var evaluation = (FaultsEvaluation) run.evaluationOf(VerificationStages.FAULTS).orElseThrow();
+            assertAll(
+                    () -> assertEquals(StageStatus.PASSED, run.statusOf(VerificationStages.FAULTS),
+                            "The complete matrix passes"),
+                    () -> assertEquals(FaultsStage.TRIALS, evaluation.minimumTrials(),
+                            "Every fault ran every trial"),
+                    () -> assertTrue(evaluation.complete(), "The matrix is complete"));
+        }
+
+        @Test
+        @DisplayName("fails when one trial did not detect its fault")
+        void anUndetectedTrialFails() {
+            var run = runFaults(size -> undetectedTrial());
+
+            assertAll(
+                    () -> assertEquals(StageStatus.FAILED, run.statusOf(VerificationStages.FAULTS),
+                            "An undetected trial fails its fault"),
+                    () -> assertEquals("fault_failed",
+                            run.evaluationOf(VerificationStages.FAULTS).orElseThrow().code(),
+                            "The code names the failed fault"));
+        }
+    }
+
+    @Nested
+    @DisplayName("the resumability stage")
+    class Resumability {
+
+        @Test
+        @DisplayName("passes when the hold and the resume continued and both refusals held")
+        void aMeasuredHoldAndResumePass() {
+            var run = runResumability(true);
+
+            assertAll(
+                    () -> assertEquals(StageStatus.PASSED, run.statusOf(VerificationStages.RESUMABILITY),
+                            "A measured hold and resume pass"),
+                    () -> assertEquals("hold_continued",
+                            run.evaluationOf(VerificationStages.RESUMABILITY).orElseThrow().code(),
+                            "The code names the continued hold"));
+        }
+
+        @Test
+        @DisplayName("fails a declared resume that the stage did not measure")
+        void aDeclaredResumeThatWasNotMeasuredFails() {
+            var run = runResumability(false);
+
+            assertAll(
+                    () -> assertEquals(StageStatus.FAILED, run.statusOf(VerificationStages.RESUMABILITY),
+                            "A declared resume without a measure does not pass"),
+                    () -> assertEquals("form_not_measured",
+                            run.evaluationOf(VerificationStages.RESUMABILITY).orElseThrow().code(),
+                            "The code names the missing measure"));
+        }
+    }
+
+    private StageRun runFaults(java.util.function.IntFunction<List<String>> outputs) {
+        var harness = harness();
+        var plan = FaultsStage.plan(harness);
+        var queue = new ArrayList<>(outputs.apply(FaultsStage.JOBS));
+        var evaluators = prerequisites();
+        evaluators.put(VerificationStages.FAULTS, plan.evaluator());
+        return StageRunner.run(StageRunRequest.builder()
+                .stages(List.of(VerificationStages.IDENTITY, VerificationStages.LAUNCH, VerificationStages.FAULTS))
+                .consent(StageConsent.all())
+                .workers(workers(task -> VerificationStages.FAULTS.equals(task.stage())
+                        ? job(StageJobOutcome.SUCCEEDED, queue.removeFirst())
+                        : job(StageJobOutcome.SUCCEEDED, words().next())))
+                .tasks(tasks())
+                .jobGroups(Map.of(VerificationStages.FAULTS, plan.jobs()))
+                .evaluators(Map.copyOf(evaluators))
+                .workspaceParent(workspaceParent)
+                .cancellation(StageCancellation.none())
+                .build());
+    }
+
+    private StageRun runResumability(boolean resumeContinues) {
+        var harness = harness();
+        var plan = ResumabilityStage.plan(harness, new ResumabilityStage.Setup(60, 3_600, true));
+        var evaluators = prerequisites();
+        evaluators.put(VerificationStages.RESUMABILITY, plan.evaluator());
+        return StageRunner.run(StageRunRequest.builder()
+                .stages(List.of(VerificationStages.IDENTITY, VerificationStages.LAUNCH,
+                        VerificationStages.RESUMABILITY))
+                .consent(StageConsent.all())
+                .workers(workers(task -> {
+                    if (!VerificationStages.RESUMABILITY.equals(task.stage())) {
+                        return job(StageJobOutcome.SUCCEEDED, words().next());
+                    }
+                    var canary = canaryOf(task);
+                    var name = task.argv().getLast();
+                    if (ResumabilityStage.HOLD_TASK.equals(name)) {
+                        return job(StageJobOutcome.SUCCEEDED, "continued " + canary);
+                    }
+                    if (ResumabilityStage.RESUME_TASK.equals(name)) {
+                        return resumeContinues ? job(StageJobOutcome.SUCCEEDED, "continued " + canary)
+                                : job(StageJobOutcome.FAILED, "lost");
+                    }
+                    return job(StageJobOutcome.FAILED, "refused");
+                }))
+                .tasks(tasks())
+                .jobGroups(Map.of(VerificationStages.RESUMABILITY, plan.jobs()))
+                .evaluators(Map.copyOf(evaluators))
+                .workspaceParent(workspaceParent)
+                .cancellation(StageCancellation.none())
+                .build());
+    }
+
+    /** @return the run's canary, which the scripted worker reads out of the workspace it runs in */
+    private static String canaryOf(StageTask task) {
+        try {
+            return java.nio.file.Files.readString(
+                    task.workingDirectory().resolve(de.planmarshall.runtime.worker.ProbeWorkspace.CANARY_FILE)).trim();
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static List<String> detectedTrials() {
+        var outputs = new ArrayList<String>();
+        for (var index = 0; index < FaultsStage.JOBS; index++) {
+            outputs.add(FaultsStage.MARKER + "\ndetected=true\n");
+        }
+        return outputs;
+    }
+
+    private static List<String> undetectedTrial() {
+        var outputs = detectedTrials();
+        outputs.set(outputs.size() / 2, FaultsStage.MARKER + "\ndetected=false\n");
+        return outputs;
+    }
+
+    private static LinkedHashMap<String, StageEvaluator> prerequisites() {
+        var evaluators = new LinkedHashMap<String, StageEvaluator>();
+        evaluators.put(VerificationStages.IDENTITY, observation -> evaluation(VerificationStages.IDENTITY));
+        evaluators.put(VerificationStages.LAUNCH, observation -> evaluation(VerificationStages.LAUNCH));
+        return evaluators;
+    }
+
+    private Map<String, StageTask> tasks() {
+        return Map.of(
+                VerificationStages.IDENTITY, task(VerificationStages.IDENTITY),
+                VerificationStages.LAUNCH, task(VerificationStages.LAUNCH));
+    }
+
+    private StageHarness harness() {
+        return StageHarness.builder()
+                .harnessId("claude")
+                .executable(workspaceParent.resolve(words().next()))
+                .versionArguments(List.of("--version"))
+                .headlessArguments(List.of("-p"))
+                .requiredVersion("2.1.0")
+                .declaredSignals(Set.of(words().next()))
+                .declaredEvents(Set.of("text"))
+                .usageFigures(Set.of("input_tokens"))
+                .build();
+    }
+
+    private StageTask task(String stage) {
+        return new StageTask(stage, ConsentKind.SCAN_HARNESSES, Kind.VERSION, List.of("probe"), null, null);
+    }
+
+    private static StageEvaluation evaluation(String stage) {
+        StageEvaluation evaluation = EasyMock.createMock(StageEvaluation.class);
+        EasyMock.expect(evaluation.stage()).andReturn(stage).anyTimes();
+        EasyMock.expect(evaluation.status()).andReturn(StageStatus.PASSED).anyTimes();
+        EasyMock.replay(evaluation);
+        return evaluation;
+    }
+
+    @FunctionalInterface
+    private interface Answer {
+
+        StageJob jobFor(StageTask task) throws Exception;
+    }
+
+    private static StageWorkers workers(Answer answer) {
+        StageWorkers workers = EasyMock.createMock(StageWorkers.class);
+        try {
+            EasyMock.expect(workers.start(EasyMock.anyObject(StageTask.class))).andAnswer(() -> {
+                var task = (StageTask) EasyMock.getCurrentArguments()[0];
+                return answer.jobFor(task);
+            }).anyTimes();
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+        EasyMock.replay(workers);
+        return workers;
+    }
+
+    private static StageJob job(StageJobOutcome outcome, String output) {
+        StageJob job = EasyMock.createNiceMock(StageJob.class);
+        EasyMock.expect(job.await(EasyMock.anyObject(StageCancellation.class))).andReturn(outcome);
+        EasyMock.expect(job.output()).andReturn(output);
+        EasyMock.expect(job.endObserved()).andReturn(true).anyTimes();
+        EasyMock.expect(job.cancel()).andReturn(true).anyTimes();
+        EasyMock.replay(job);
+        return job;
+    }
+}

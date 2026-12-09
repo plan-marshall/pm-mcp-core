@@ -87,7 +87,17 @@ was, and the jobs that were not started are simply absent from the record.
 The job count bound (64) and the parallelism bound (2) are the stage model's, not a stage's; a stage that needs more
 must amend this ADR with the measured reason.
 
-No real harness is run by this plan; every proof is against the scripted fixture harness.
+The stage classes this plan adds — `IsolationStage`, `EgressStage`, `PathsStage`, `ClassesStage`, `LimitsStage`,
+`FaultsStage` and `ResumabilityStage` — have **no caller in this repository**: the assembly `plan-marshall-mcp` composes
+them with the profile's endpoints, classes, decoy servers and proxy and appends their plans to a `StageRunRequest`, as
+ADR runtime-worker/033 already records for the worker adapter. They ship with their tests against the scripted fixture
+harness. A class without a caller here is the assembly's seam, not dead code, and the assembly's own plan removes the
+gap.
+
+No real harness is run by this plan; every proof is against the scripted fixture harness. The three-launch
+instruction-file fallback of PM-WATCH-CLIENT-19 stays owed: the runner binds every worker task of a run to the one probe
+workspace, so the harness's fallback lookup cannot see three different directory states, and a per-job working directory
+is a later change to this model.
 
 == Source
 
