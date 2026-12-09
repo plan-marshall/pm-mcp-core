@@ -10,6 +10,9 @@
 package de.planmarshall.runtime.job;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
@@ -320,25 +323,22 @@ public final class GitMetadataDigest {
 
     /** @return the link file a worktree record names, or {@code null} when it names none */
     private static @Nullable Path linkTarget(Path administration) {
+        var gitdir = administration.resolve("gitdir");
         try {
-            var gitdir = administration.resolve("gitdir");
             if (!Files.readAttributes(gitdir, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS).isRegularFile()) {
                 return null;
             }
-            String content;
-            try (var input = Files.newInputStream(gitdir)) {
-                var bytes = input.readNBytes((int) GitMetadataPaths.POINTER_FILE_LIMIT + 1);
-                if (bytes.length > GitMetadataPaths.POINTER_FILE_LIMIT) {
-                    return null;
-                }
-                content = new String(bytes, StandardCharsets.UTF_8).strip();
-            }
-            if (content.isEmpty()) {
-                return null;
-            }
-            var path = Path.of(content);
+        } catch (IOException _) {
+            return null;
+        }
+        var content = pointerText(gitdir, GitMetadataPaths.POINTER_FILE_LIMIT);
+        if (content.isEmpty() || content.get().isEmpty()) {
+            return null;
+        }
+        try {
+            var path = Path.of(content.get());
             return (path.isAbsolute() ? path : administration.resolve(path)).toAbsolutePath().normalize();
-        } catch (IOException | InvalidPathException _) {
+        } catch (InvalidPathException _) {
             return null;
         }
     }
@@ -389,7 +389,7 @@ public final class GitMetadataDigest {
             var part = name(root, file);
             parts.put(part, sha256(bytes.get()));
             var listed = GitConfigurationListing.of(bytes.get());
-            if (listed.isEmpty() || listed.get().size() > MAX_ENTRIES) {
+            if (listed.isEmpty()) {
                 unreadable = true;
                 continue;
             }
@@ -468,10 +468,9 @@ public final class GitMetadataDigest {
         }
     }
 
-    /** @return the rows git lists of a text, or no row when it refuses the text or it is over the row bound */
+    /** @return the rows git lists of a text, or no row when it refuses the text or is over the row bound */
     private static List<GitConfigurationListing.Row> listedRows(byte[] bytes) {
-        var listed = GitConfigurationListing.of(bytes);
-        return listed.isEmpty() || listed.get().size() > MAX_ENTRIES ? List.of() : listed.get();
+        return GitConfigurationListing.of(bytes).orElse(List.of());
     }
 
     /**
@@ -528,11 +527,45 @@ public final class GitMetadataDigest {
             if (!Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS).isRegularFile()) {
                 return Optional.empty();
             }
-            try (var input = Files.newInputStream(file)) {
-                var bytes = input.readNBytes((int) MAX_INPUT_BYTES + 1);
-                return bytes.length > MAX_INPUT_BYTES ? Optional.empty() : Optional.of(bytes);
-            }
         } catch (IOException _) {
+            return Optional.empty();
+        }
+        return openNoFollow(file, MAX_INPUT_BYTES);
+    }
+
+    /**
+     * @param file  the file to open
+     * @param limit the largest input this read accepts
+     * @return the bytes, at most {@code limit + 1}; empty when the open refuses a symbolic link, the file cannot be read
+     *         or it is over the limit, so a link a worker swapped in after a check is refused at the open itself
+     */
+    static Optional<byte[]> openNoFollow(Path file, long limit) {
+        try (var input = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
+            var bytes = input.readNBytes((int) limit + 1);
+            return bytes.length > limit ? Optional.empty() : Optional.of(bytes);
+        } catch (IOException _) {
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * @param file  the pointer file of a worktree administration directory
+     * @param limit the largest pointer text this read accepts
+     * @return the text, decoded strictly and stripped; empty for a link, an over-bound file or malformed input, so two
+     *         pointer files that differ only in a malformed byte are never read as one
+     */
+    static Optional<String> pointerText(Path file, long limit) {
+        return openNoFollow(file, limit).flatMap(GitMetadataDigest::strictUtf8).map(String::strip);
+    }
+
+    /** @return the text the bytes decode to strictly; empty when they are not valid UTF-8 */
+    private static Optional<String> strictUtf8(byte[] bytes) {
+        try {
+            return Optional.of(StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .decode(ByteBuffer.wrap(bytes)).toString());
+        } catch (CharacterCodingException _) {
             return Optional.empty();
         }
     }
@@ -716,13 +749,10 @@ public final class GitMetadataDigest {
                     || Files.size(file) > MAX_INPUT_BYTES) {
                 return null;
             }
-            try (var input = Files.newInputStream(file)) {
-                var bytes = input.readNBytes((int) MAX_INPUT_BYTES + 1);
-                return bytes.length > MAX_INPUT_BYTES ? null : sha256(bytes);
-            }
         } catch (IOException _) {
             return null;
         }
+        return openNoFollow(file, MAX_INPUT_BYTES).map(GitMetadataDigest::sha256).orElse(null);
     }
 
     /**
@@ -732,29 +762,21 @@ public final class GitMetadataDigest {
      */
     private static Optional<Path> administration(Path linkFile) {
         try {
-            var attributes = Files.readAttributes(linkFile, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-            if (!attributes.isRegularFile()) {
+            if (!Files.readAttributes(linkFile, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS).isRegularFile()) {
                 return Optional.empty();
             }
-            String content;
-            try (var input = Files.newInputStream(linkFile)) {
-                var bytes = input.readNBytes((int) GitMetadataPaths.POINTER_FILE_LIMIT + 1);
-                if (bytes.length > GitMetadataPaths.POINTER_FILE_LIMIT) {
-                    return Optional.empty();
-                }
-                content = new String(bytes, StandardCharsets.UTF_8).strip();
-            }
-            if (!content.startsWith(GITDIR_PREFIX)) {
-                return Optional.empty();
-            }
-            var target = content.substring(GITDIR_PREFIX.length()).strip();
-            if (target.isEmpty()) {
-                return Optional.empty();
-            }
-            return Optional.of(linkFile.getParent().resolve(target).toAbsolutePath().normalize());
         } catch (IOException _) {
             return Optional.empty();
         }
+        var content = pointerText(linkFile, GitMetadataPaths.POINTER_FILE_LIMIT);
+        if (content.isEmpty() || !content.get().startsWith(GITDIR_PREFIX)) {
+            return Optional.empty();
+        }
+        var target = content.get().substring(GITDIR_PREFIX.length()).strip();
+        if (target.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(linkFile.getParent().resolve(target).toAbsolutePath().normalize());
     }
 
     private static Path resolve(Path directory, String value) {

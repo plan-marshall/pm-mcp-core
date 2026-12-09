@@ -68,4 +68,25 @@ class GitConfigurationListingTest {
                 () -> assertTrue(listed.isPresent(), "an empty text is listed"),
                 () -> assertEquals(0, listed.orElseThrow().size(), "it contributes no row"));
     }
+
+    @Test
+    @DisplayName("Should answer over-bound for a text of one row more than the row bound")
+    void shouldRefuseATextOverItsRowBound() {
+        var atBound = GitConfigurationListing.of(configurationRows(GitMetadataDigest.MAX_ENTRIES));
+        var overBound = GitConfigurationListing.of(configurationRows(GitMetadataDigest.MAX_ENTRIES + 1));
+
+        assertAll("The row bound is applied while the rows are read",
+                () -> assertEquals(GitMetadataDigest.MAX_ENTRIES, atBound.orElseThrow().size(),
+                        "a text at the bound is listed"),
+                () -> assertEquals(Optional.empty(), overBound, "one row over the bound is refused"));
+    }
+
+    /** @return a configuration text with the given number of key lines, in one section; the bound is the contract */
+    private static byte[] configurationRows(int rows) {
+        var text = new StringBuilder("[core]\n");
+        for (var row = 0; row < rows; row++) {
+            text.append("\tkey").append(row).append(" = value\n");
+        }
+        return text.toString().getBytes(StandardCharsets.UTF_8);
+    }
 }

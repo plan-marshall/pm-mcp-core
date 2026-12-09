@@ -354,13 +354,10 @@ public final class GitMetadataGuard {
             if (!Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS).isRegularFile()) {
                 return Optional.empty();
             }
-            try (var input = Files.newInputStream(file)) {
-                var bytes = input.readNBytes((int) GitMetadataDigest.MAX_INPUT_BYTES + 1);
-                return bytes.length > GitMetadataDigest.MAX_INPUT_BYTES ? Optional.empty() : Optional.of(bytes);
-            }
         } catch (IOException _) {
             return Optional.empty();
         }
+        return GitMetadataDigest.openNoFollow(file, GitMetadataDigest.MAX_INPUT_BYTES);
     }
 
     /**

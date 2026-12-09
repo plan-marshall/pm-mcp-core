@@ -148,7 +148,7 @@ final class GitConfigurationListing {
         if (exit != 0) {
             return Optional.empty();
         }
-        return Optional.of(rows(output.get()));
+        return rows(output.get());
     }
 
     /**
@@ -172,14 +172,16 @@ final class GitConfigurationListing {
      * Splits git's {@code --list --null} output into its rows: each record ends with a NUL, and git puts a newline
      * between a key and its value. A value may carry a newline of its own, so the FIRST newline of a record separates
      * the key from the value; a record without one is a key with no value, which git reads differently from an empty one.
-     * The bytes are decoded strictly, so two values that differ only in a malformed byte are never merged.
+     * The bytes are decoded strictly, so two values that differ only in a malformed byte are never merged. The row bound
+     * is applied while the rows are read, so a text that lists more rows than the configuration admits is answered
+     * over-bound and no bounded listing ever holds them.
      *
      * @param output the bytes git wrote
-     * @return the rows, in the order git listed them
+     * @return the rows, in the order git listed them; empty when the listing carries more rows than the row bound
      * @throws CharacterCodingException when the listing is not valid UTF-8, so the caller refuses it rather than
      *                                  accepting two distinct values as one
      */
-    private static List<Row> rows(byte[] output) throws CharacterCodingException {
+    private static Optional<List<Row>> rows(byte[] output) throws CharacterCodingException {
         var text = StandardCharsets.UTF_8.newDecoder()
                 .onMalformedInput(CodingErrorAction.REPORT)
                 .onUnmappableCharacter(CodingErrorAction.REPORT)
@@ -196,11 +198,14 @@ final class GitConfigurationListing {
             var key = separator < 0 ? row : row.substring(0, separator);
             var value = separator < 0 ? "" : row.substring(separator + 1);
             if (!key.isEmpty()) {
+                if (rows.size() >= GitMetadataDigest.MAX_ENTRIES) {
+                    return Optional.empty();
+                }
                 rows.add(new Row(key, value, separator >= 0));
             }
             start = end + 1;
         }
-        return List.copyOf(rows);
+        return Optional.of(List.copyOf(rows));
     }
 
     /**
