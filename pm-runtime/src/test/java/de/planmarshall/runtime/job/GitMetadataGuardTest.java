@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -23,8 +24,10 @@ import de.cuioss.test.juli.LogAsserts;
 import de.cuioss.test.juli.TestLogLevel;
 import de.cuioss.test.juli.junit5.EnableTestLogger;
 import java.io.IOException;
+import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 import java.util.Set;
@@ -57,6 +60,9 @@ class GitMetadataGuardTest {
 
     /** The remote the repository is configured with, so a branch's {@code remote} key names a configured remote. */
     private static final String REMOTE_SECTION = "[remote \"origin\"]\n\turl = https://example.invalid/repo\n";
+
+    /** The configuration a push writes: the remote and the branch-tracking section it advances. */
+    private static final String PUSH_SECTION = "[branch \"m\"]\n\tremote = origin\n\tmerge = refs/heads/m\n";
 
     @TempDir
     Path base;
@@ -482,12 +488,11 @@ class GitMetadataGuardTest {
     }
 
     @Test
-    @DisplayName("Should log a storage fault by its record when the store cannot be written")
+    @DisplayName("Should log a storage fault by its record when the store cannot be locked")
     void shouldLogAStorageFault() throws Exception {
         var root = repository();
         var store = store();
         Files.createDirectories(store.file().getParent());
-        Files.writeString(store.lockFile(), "");
         var directory = store.file().getParent();
         Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("r-x------"));
         try {
@@ -496,8 +501,11 @@ class GitMetadataGuardTest {
             Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("rwx------"));
         }
 
-        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
-                WARN.GIT_METADATA_STORAGE_FAULT.resolveIdentifierString());
+        assertAll("The locked site is named by the record's argument",
+                () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                        WARN.GIT_METADATA_STORAGE_FAULT.resolveIdentifierString()),
+                () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                        "could not be locked"));
     }
 
     @Test
@@ -510,8 +518,11 @@ class GitMetadataGuardTest {
 
         new GitMetadataGuard().verify(root, store);
 
-        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
-                WARN.GIT_METADATA_STORAGE_FAULT.resolveIdentifierString());
+        assertAll("The read site is named by the record's argument",
+                () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                        WARN.GIT_METADATA_STORAGE_FAULT.resolveIdentifierString()),
+                () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                        "could not be read"));
     }
 
     @Test
@@ -529,8 +540,103 @@ class GitMetadataGuardTest {
             Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("rwx------"));
         }
 
-        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
-                WARN.GIT_METADATA_STORAGE_FAULT.resolveIdentifierString());
+        assertAll("The written site is named by the record's argument",
+                () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                        WARN.GIT_METADATA_STORAGE_FAULT.resolveIdentifierString()),
+                () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                        "could not be written"));
+    }
+
+    @Test
+    @DisplayName("Should write the key by the next advance after the lock was not taken")
+    void shouldWriteTheKeyByTheNextAdvanceAfterALockWasNotTaken() throws Exception {
+        var root = repository();
+        var store = store();
+        var guard = new GitMetadataGuard();
+        guard.record(root, store);
+        var config = root.resolve(".git/config");
+        var snapshot = GitMetadataDigest.configuration(root);
+        Files.writeString(config, Files.readString(config) + PUSH_SECTION);
+        Files.createDirectories(store.lockFile().getParent());
+
+        try (var channel = FileChannel.open(store.lockFile(), StandardOpenOption.CREATE,
+                     StandardOpenOption.WRITE); var held = channel.tryLock()) {
+            assertNotNull(held, "the fixture holds the store's lock");
+            guard.advance(root, store, GitMetadataGuard.Advance.BRANCH_CONFIG, new TreeSet<>(), snapshot);
+            var waiting = guard.verify(root, store);
+            assertInstanceOf(GitMetadataGuard.Changed.class, waiting, "the advance that saw the lock taken is held");
+        }
+        guard.advance(root, store, GitMetadataGuard.Advance.BRANCH_CONFIG, new TreeSet<>(), snapshot);
+        var written = guard.verify(root, store);
+
+        assertEquals(new GitMetadataGuard.Unchanged(), written, "the next advance with a free lock writes the key");
+    }
+
+    @Test
+    @DisplayName("Should keep a lock hold through an operation that obtains the lock and writes nothing")
+    void shouldKeepALockHoldThroughAnOperationThatWritesNothing() throws Exception {
+        var root = repository();
+        var store = store();
+        var guard = new GitMetadataGuard();
+        Files.createDirectories(store.lockFile().getParent());
+
+        try (var channel = FileChannel.open(store.lockFile(), StandardOpenOption.CREATE,
+                     StandardOpenOption.WRITE); var held = channel.tryLock()) {
+            assertNotNull(held, "the fixture holds the store's lock");
+            guard.record(root, store);
+        }
+        guard.advance(root, store, GitMetadataGuard.Advance.WORKTREE, new TreeSet<>(),
+                GitMetadataDigest.Configuration.NONE);
+        var verdict = guard.verify(root, store);
+
+        var stillHeld = assertInstanceOf(GitMetadataGuard.Changed.class, verdict,
+                "the operation that wrote nothing keeps the hold");
+        assertTrue(stillHeld.parts().contains(GitMetadataDigest.UNREADABLE), "the hold is the fail-closed part");
+    }
+
+    @Test
+    @DisplayName("Should clear a lock hold with the operator's rebaseline")
+    void shouldClearALockHoldWithARebaseline() throws Exception {
+        var root = repository();
+        var store = store();
+        var guard = new GitMetadataGuard();
+        guard.record(root, store);
+        Files.writeString(root.resolve(".git/config"), "[core]\n\tfsmonitor = attacker\n");
+        Files.createDirectories(store.lockFile().getParent());
+
+        try (var channel = FileChannel.open(store.lockFile(), StandardOpenOption.CREATE,
+                     StandardOpenOption.WRITE); var held = channel.tryLock()) {
+            assertNotNull(held, "the fixture holds the store's lock");
+            guard.advance(root, store, GitMetadataGuard.Advance.BRANCH_CONFIG, new TreeSet<>(),
+                    GitMetadataDigest.configuration(root));
+        }
+        guard.rebaseline(root, store);
+
+        assertEquals(new GitMetadataGuard.Unchanged(), guard.verify(root, store),
+                "the operator's act clears the lock hold");
+    }
+
+    @Test
+    @DisplayName("Should log the locked site when the lock was not taken")
+    void shouldLogTheLockedSiteWhenTheLockWasNotTaken() throws Exception {
+        var root = repository();
+        var store = store();
+        var guard = new GitMetadataGuard();
+        guard.record(root, store);
+        Files.createDirectories(store.lockFile().getParent());
+
+        try (var channel = FileChannel.open(store.lockFile(), StandardOpenOption.CREATE,
+                     StandardOpenOption.WRITE); var held = channel.tryLock()) {
+            assertNotNull(held, "the fixture holds the store's lock");
+            guard.advance(root, store, GitMetadataGuard.Advance.BRANCH_CONFIG, new TreeSet<>(),
+                    GitMetadataDigest.configuration(root));
+        }
+
+        assertAll("The lock hold is logged by the locked site",
+                () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                        WARN.GIT_METADATA_STORAGE_FAULT.resolveIdentifierString()),
+                () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                        "could not be locked"));
     }
 
     /** @return the part names of a worktree: its link file and its administration files, as the digest names them */

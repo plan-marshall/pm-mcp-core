@@ -742,6 +742,12 @@ link:../../pm-runtime/src/test/java/de/planmarshall/runtime/job/GitMetadataGuard
 fixture launcher that applies nothing, and the protected-path family by
 link:../../pm-core/src/test/java/de/planmarshall/core/store/ProtectedPathsTest.java[ProtectedPathsTest]._
 
+A log assertion cites the record, not only its identifier: `de.cuioss.test:cui-test-juli-logger:2.1.4`, the version the
+parent POM manages, offers no `LogAsserts.assertSingleLogMessagePresent(LogRecord, …)` overload, so a test asserts the
+identifier and the record's own text fragment with `assertSingleLogMessagePresentContaining(level, …)`, which is the
+repository's convention. A site argument (`locked`, `read`, `written`) is asserted by the fragment the record renders for
+it, so a mislabelled site fails the test.
+
 Anchor:: link:../specification/job-runtime/02-confinement-and-environment.adoc#git-metadata[Job Runtime § Git Metadata],
 link:../specification/phase-workflows/03-q-gate-and-execute.adoc#protected-paths[Phase Workflows § Protected Paths],
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SEC-5[PM-SEC-5]
