@@ -40,6 +40,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.spi.OutcomeClass;
+import de.planmarshall.core.store.QuestionRecord;
 import de.planmarshall.workflow.ast.CallValue;
 import de.planmarshall.workflow.ast.DecisionDeclaration;
 import de.planmarshall.workflow.ast.GuardExpr;
@@ -901,9 +902,14 @@ class WorkflowParserTest {
                             "a link without a form takes the relation default"));
         }
 
+        static Stream<String> questionClasses() {
+            return Arrays.stream(QuestionRecord.QuestionClass.values())
+                    .map(QuestionRecord.QuestionClass::wireName);
+        }
+
         @ParameterizedTest(name = "question {0}")
-        @ValueSource(strings = {"clarification", "review", "task", "setup", "ask"})
-        @DisplayName("reads every question class")
+        @MethodSource("questionClasses")
+        @DisplayName("reads every question class the enum names")
         void questionClasses(String questionClass) {
             var source = unitWithBody("plan", "question " + questionClass, "answered -> demo.begin");
 

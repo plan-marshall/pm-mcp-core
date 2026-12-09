@@ -188,6 +188,15 @@ public class LandingStepComposition {
     }
 
     /**
+     * @param variant a landing variant's tree
+     * @return the step states the merge carries into the finalize phase
+     */
+    public static List<String> stepStates(WorkflowDefinition variant) {
+        return Objects.requireNonNull(variant, "variant").states().keySet().stream()
+                .filter(LandingStepComposition::isStepState).toList();
+    }
+
+    /**
      * @param stateId a state of a landing variant
      * @return whether the state is one of the phase's step states, whose id keeps the {@code finalize.} prefix
      */

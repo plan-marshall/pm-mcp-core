@@ -20,9 +20,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import de.planmarshall.core.config.EffectiveConfigKey;
 import de.planmarshall.core.spi.OutcomeClass;
+import de.planmarshall.core.store.QuestionRecord;
 import de.planmarshall.workflow.ast.CallValue;
 import de.planmarshall.workflow.ast.DecisionDeclaration;
 import de.planmarshall.workflow.ast.GuardExpr;
@@ -142,7 +144,14 @@ public final class WorkflowParser {
 
     private static final Set<String> DECISION_KINDS = Set.copyOf(DecisionDeclaration.DECISION_KINDS);
 
-    private static final Set<String> QUESTION_CLASSES = Set.of("clarification", "review", "task", "setup", "ask");
+    /**
+     * The question classes the DSL admits, derived from the record's enum and its wire names: the enum is the closed
+     * vocabulary of the question schema (PM-WF-12), while the verifier's {@code QuestionClassRegistry} is an extensible
+     * set of resolution outcomes, not the parser's vocabulary.
+     */
+    private static final Set<String> QUESTION_CLASSES = Arrays.stream(QuestionRecord.QuestionClass.values())
+            .map(QuestionRecord.QuestionClass::wireName)
+            .collect(Collectors.toUnmodifiableSet());
 
     private static final Set<String> BODY_KEYWORDS = Set.of("auto", "job", KEYWORD_COMPOSITE_JOB, "call",
             KEYWORD_QUESTION, KEYWORD_LINK);
