@@ -112,6 +112,13 @@ public final class GitMetadataGuard {
     private final Set<Path> unwritten = ConcurrentHashMap.newKeySet();
 
     /**
+     * The projects whose last read-modify-write did not obtain the store's lock: a hold for that operation only, so the
+     * next operation that obtains the lock and writes clears it, and a lock another worker held for a moment never
+     * becomes a sticky hold that only the operator's {@code rebaseline} ends.
+     */
+    private final Set<Path> lockNotTaken = ConcurrentHashMap.newKeySet();
+
+    /**
      * The monitors of this JVM, indexed by the canonical project path's hash: {@code record}, {@code rebaseline} and the
      * read-compute-write of {@code advance} run under one, so two of them cannot interleave — a stale advance would
      * otherwise overwrite a baseline another call wrote in between, and could publish a readable baseline over a
@@ -183,7 +190,7 @@ public final class GitMetadataGuard {
     public Verdict verify(Path projectRoot, GitMetadataBaselineStore store) {
         var key = key(projectRoot);
         Objects.requireNonNull(store, STORE);
-        if (unwritten.contains(key)) {
+        if (unwritten.contains(key) || lockNotTaken.contains(key)) {
             return unreadable();
         }
         return switch (stored(key, store)) {
@@ -256,15 +263,17 @@ public final class GitMetadataGuard {
         Objects.requireNonNull(advance, "advance");
         Objects.requireNonNull(worktreeParts, "worktreeParts");
         Objects.requireNonNull(configurationSnapshot, "configurationSnapshot");
+        var configuration = advance == Advance.BRANCH_CONFIG ? GitMetadataDigest.configuration(key)
+                : GitMetadataDigest.Configuration.NONE;
         synchronized (monitor(key)) {
-            locked(key, store,
-                    () -> advanceLocked(key, store, advance, worktreeParts, configurationSnapshot, worktreeSubcommand));
+            locked(key, store, () -> advanceLocked(key, store, advance, worktreeParts, configurationSnapshot,
+                    configuration, worktreeSubcommand));
         }
     }
 
     private void advanceLocked(Path key, GitMetadataBaselineStore store, Advance advance,
             SortedSet<String> worktreeParts, GitMetadataDigest.Configuration configurationSnapshot,
-            @Nullable String worktreeSubcommand) {
+            GitMetadataDigest.Configuration configuration, @Nullable String worktreeSubcommand) {
         if (advance == Advance.NONE || unwritten.contains(key)) {
             return;
         }
@@ -282,7 +291,7 @@ public final class GitMetadataGuard {
         }
         var advanced = switch (advance) {
             case WORKTREE -> advancedWorktreeParts(key, baseline.parts(), current, worktreeParts, worktreeSubcommand);
-            case BRANCH_CONFIG -> advancedConfigurationParts(key, baseline.parts(), configurationSnapshot);
+            case BRANCH_CONFIG -> advancedConfigurationParts(baseline.parts(), configurationSnapshot, configuration);
             case NONE -> baseline.parts();
         };
         if (!advanced.equals(baseline.parts())) {
@@ -484,12 +493,12 @@ public final class GitMetadataGuard {
     /**
      * Takes the configuration parts only when every entry that changed since the job's snapshot is one a {@code push -u}
      * writes, and takes them from the same read the decision was made on, so a value a worker wrote between two reads is
-     * never persisted.
+     * never persisted. The read is taken before the store lock, so no lock a job waits on is held while git lists a
+     * configuration file.
      */
-    private static SortedMap<String, String> advancedConfigurationParts(Path root, Map<String, String> baseline,
-            GitMetadataDigest.Configuration snapshot) {
+    private static SortedMap<String, String> advancedConfigurationParts(Map<String, String> baseline,
+            GitMetadataDigest.Configuration snapshot, GitMetadataDigest.Configuration configuration) {
         var advanced = new TreeMap<>(baseline);
-        var configuration = GitMetadataDigest.configuration(root);
         if (snapshot.unreadable() || configuration.unreadable()) {
             // a text git cannot list is never advanced: the rows of a refused text are no evidence of a push's write
             return advanced;
@@ -534,11 +543,17 @@ public final class GitMetadataGuard {
 
     /**
      * Runs a read-modify-write of the store under its advisory lock, so two runtimes on one project's store serialise
-     * it. A lock that cannot be taken is a storage fault: the project is held, never compared silently.
+     * it. A lock that cannot be taken is a hold of this operation, never a comparison against a state the store may not
+     * hold: a lock another holder released is retried by the next operation, a lock file that cannot be opened holds the
+     * project until the storage fault is gone.
      */
     private void locked(Path key, GitMetadataBaselineStore store, Runnable action) {
         try {
             store.locked(action);
+            lockNotTaken.remove(key);
+        } catch (GitMetadataBaselineStore.LockNotTakenException e) {
+            LOGGER.warn(e, WARN.GIT_METADATA_STORAGE_FAULT, key, "locked", e.getMessage());
+            lockNotTaken.add(key);
         } catch (UncheckedIOException e) {
             LOGGER.warn(e, WARN.GIT_METADATA_STORAGE_FAULT, key, "locked", e.getMessage());
             unwritten.add(key);

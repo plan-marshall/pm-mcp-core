@@ -119,6 +119,16 @@ the guard's advance re-reads the configuration from a seam that carries no enrol
 with no hook, no pager and an environment built from an allowlist without an inherited `GIT_*` variable. The runtime's job
 verification still resolves the enrolled `git` by its absolute path and digest for the jobs themselves.
 
+The store lock and the configuration read are kept apart, because the bound of each is the other's input. The advance
+takes the configuration listing of the job's own files before it enters the monitor and before the store's advisory lock
+(the read-modify-write decision then uses that one read), so no lock a job waits on is held while `git` lists a text; what
+remains inside the lock is the digest of the tree, whose include scan is bounded by `MAX_INCLUDE_FILES` (1024 files) and by
+the listing's own `LISTING_TIMEOUT_SECONDS` (5 seconds) per file. The store's lock wait is 10 seconds, so one advance that
+holds the lock across a slow digest can outlast the wait of N concurrent advances of the same project; each of those
+answers `LockNotTakenException`, is held for that operation only (the next operation that obtains the lock and writes
+clears the hold) and retries rather than turning ten seconds of contention into a sticky project hold. A lock FILE that
+cannot be opened is a storage fault and stays the sticky hold.
+
 The retired `#stable` parts are not migrated (the standing constraint forbids a migration of the earlier stored form). A
 baseline persisted before this decision still names them, and a new digest has no counterpart, so the first comparison
 of such a project after the upgrade is a difference and holds it until one `rebaseline` per project accepts the tree.

@@ -10,6 +10,7 @@
 package de.planmarshall.core.store;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -133,14 +134,23 @@ class GitMetadataBaselineSchemaParityTest {
     }
 
     @Test
-    @DisplayName("a malformed digest is refused by the codec, as the schema's pattern requires")
+    @DisplayName("a malformed digest is refused by the schema's pattern, not by a bound")
     void malformedDigestIsRefused() {
-        var document = "{\"format_version\": 1, \"withheld\": false, \"parts\": {\"a\": \"not-a-sha\"}}"
+        var pattern = Pattern.compile(String.valueOf(digestSchema().get("pattern")));
+        var malformed = "A".repeat(64);
+        var admitted = "a".repeat(64);
+        var refused = ("{\"format_version\": 1, \"withheld\": false, \"parts\": {\"a\": \"" + malformed + "\"}}")
+                .getBytes(StandardCharsets.UTF_8);
+        var accepted = ("{\"format_version\": 1, \"withheld\": false, \"parts\": {\"a\": \"" + admitted + "\"}}")
                 .getBytes(StandardCharsets.UTF_8);
         var file = Path.of("baseline.json");
 
-        assertThrows(StoreRefusal.class, () -> GitMetadataBaselineCodec.read(file, document),
-                "a malformed digest is refused by the schema's pattern");
+        assertAll("The refusal is the schema's pattern",
+                () -> assertFalse(pattern.matcher(malformed).matches(), "the pattern refuses a non-hex digest"),
+                () -> assertThrows(StoreRefusal.class, () -> GitMetadataBaselineCodec.read(file, refused),
+                        "the codec refuses the value the pattern refuses"),
+                () -> assertDoesNotThrow(() -> GitMetadataBaselineCodec.read(file, accepted),
+                        "the same document with an admitted digest is read"));
     }
 
     private static Object booleanOf(Map<?, ?> owner, String name) {
