@@ -93,7 +93,7 @@ item of the role is offered and before its qualification record is written:
 == Source
 
 Plan `PLAN-V2-194` of the epic `pm-mcp-core-m2-m4-v2`
-(link:../../../../.plan/orchestrator/pm-mcp-core-m2-m4-v2/plans/PLAN-V2-194-judge-check-refuses-grading.md[plan spec]),
+(link:../../../../.plan/orchestrator/pm-mcp-core-m2-m4-v2/plans/archive/PLAN-V2-194-judge-check-refuses-grading.md[plan spec]),
 specification `doc/specification/model-work/01-roles-and-configuration.adoc` § Judge Instrument Check and
 `doc/specification/store-schemas/16-task-queue.adoc#judge-check-record`, and
 link:003-qualification-measurements-decided-at-every-check.adoc[ADR core-role/003].

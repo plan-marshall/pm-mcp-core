@@ -96,7 +96,7 @@ characters for a line — and asked that both be data of a properties resource, 
 
 == Source
 
-* Plan link:../../../../.plan/orchestrator/pm-mcp-core-m2-m4-v2/plans/PLAN-V2-131-build-log-bounds.md[PLAN-V2-131]
+* Plan link:../../../../.plan/orchestrator/pm-mcp-core-m2-m4-v2/plans/archive/PLAN-V2-131-build-log-bounds.md[PLAN-V2-131]
 * Specification: link:../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc[Job Runtime § Native Build Output Parsers]
 * Developer guides: link:../../developer/core-build.adoc[`core.build`] and
   link:../../../../pm-runtime/doc/developer/runtime-job.adoc[`runtime.job`]
