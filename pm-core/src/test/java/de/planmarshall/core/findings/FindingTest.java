@@ -217,6 +217,28 @@ class FindingTest {
                         "the required members run without a seeded fixture"));
     }
 
+    @Test
+    @DisplayName("the providers draw nothing, so the seeded statics survive them")
+    void providersDrawNothing() {
+        var head = HEAD;
+        var findingId = FINDING_ID;
+        var summary = SUMMARY;
+
+        var families = FindingTest.sourceFamilies().toList();
+        var heads = FindingTest.headRequiringSources().toList();
+        var members = FindingTest.requiredMembers().toList();
+
+        assertAll(
+                () -> assertTrue(head != null && findingId != null && summary != null,
+                        "the premise holds: the seed set the statics"),
+                () -> assertEquals(head, HEAD, "the providers leave the head as the seed drew it"),
+                () -> assertEquals(findingId, FINDING_ID, "the providers leave the id as the seed drew it"),
+                () -> assertEquals(summary, SUMMARY, "the providers leave the summary as the seed drew it"),
+                () -> assertEquals(4, families.size(), "the source families are the four discriminators"),
+                () -> assertEquals(6, heads.size(), "the head-requiring sources are the six sources"),
+                () -> assertEquals(9, members.size(), "the required members are the nine members"));
+    }
+
     @Nested
     @DisplayName("accepted")
     class Accepted {

@@ -294,11 +294,24 @@ class WorkerStateCodecTest {
         var variants = WorkerStateCodecTest.variants();
 
         assertAll(
+                () -> assertTrue(digest != null && head != null && role != null,
+                        "the premise holds: the seed set the statics"),
                 () -> assertEquals(digest, DIGEST, "the provider leaves the digest as the seed drew it"),
                 () -> assertEquals(head, HEAD, "the provider leaves the head as the seed drew it"),
                 () -> assertEquals(role, ROLE, "the provider leaves the role as the seed drew it"),
                 () -> assertTrue(variants.stream().noneMatch(arguments -> arguments.get()[1] instanceof WorkerState),
                         "no variant carries a drawn worker state"));
+    }
+
+    @Test
+    @DisplayName("a variant of a kind the round trip does not know is refused")
+    void unknownVariant() {
+        var refusal = assertThrows(IllegalArgumentException.class,
+                () -> WorkerStateCodecTest.stateOf("unknown", "not-a-variant"),
+                "a variant of an unknown kind is refused");
+
+        assertEquals("unknown variant for unknown", refusal.getMessage(),
+                "the refusal names the unknown variant");
     }
 
     @Nested
