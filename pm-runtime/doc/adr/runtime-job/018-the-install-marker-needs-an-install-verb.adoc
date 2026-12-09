@@ -60,7 +60,7 @@ verbs are `install` and `clean-install` of the Canonical Build Verb Set (Job Run
 
 == Source
 
-* Plan link:../../../../.plan/orchestrator/pm-mcp-core-m2-m4-v2/plans/PLAN-V2-138-secret-redactor-hardening.md[PLAN-V2-138]
+* Plan link:../../../../.plan/orchestrator/pm-mcp-core-m2-m4-v2/plans/archive/PLAN-V2-138-secret-redactor-hardening.md[PLAN-V2-138]
 * Specification: link:../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#_native_build_output_parsers[Job Runtime § Native Build Output Parsers];
   link:../../../../doc/specification/job-runtime/02-confinement-and-environment.adoc#canonical-build-verbs[Job Runtime § Canonical Build Verb Set];
   link:../../../../doc/specification/timeouts/01-job-budgets-and-waits.adoc#job-budgets[Timeouts & Budgets § Job Budgets]
