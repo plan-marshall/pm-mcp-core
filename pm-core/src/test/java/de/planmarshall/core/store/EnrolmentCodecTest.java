@@ -56,7 +56,8 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
  * schema closed at every level of nesting, and one canonical byte sequence per enrolment, the bytes the integrity HMAC
  * is computed over.
  */
-// Every datum in this class is a contract: the wire documents, their values, fragments, wire names and the boundary key.
+// The contract of this class is the golden and minimal wire documents, their members and values, the fragments each
+// refusal mutates, the wire names and the boundary key.
 @DisplayName("Enrolment codec")
 class EnrolmentCodecTest {
 
@@ -214,8 +215,7 @@ class EnrolmentCodecTest {
         @DisplayName("the same enrolment built in another order is written as the same bytes")
         void canonicalOrder() {
             var budgets = new TreeMap<String, Long>(Comparator.reverseOrder());
-            budgets.put("git:fetch", 60L);
-            budgets.put("maven:verify@pm-core", 900L);
+            budgets.putAll(read(FULL).commandBudgets());
             var full = read(FULL);
 
             var rebuilt = new ProjectEnrolment(full.projectId(), full.projectRoot(), full.enrolledAt(), full.pilot(),

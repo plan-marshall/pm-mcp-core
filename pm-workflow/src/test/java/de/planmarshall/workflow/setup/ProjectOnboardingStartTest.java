@@ -26,7 +26,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.WorkflowStatus;
@@ -37,7 +36,6 @@ import de.planmarshall.core.store.WorkflowStatus;
  * start is refused {@code machine_not_onboarded} with 409, the missing step and both clients, and the checkout is never
  * read; once the machine is onboarded, the checkout decides.
  */
-@EnableGeneratorController
 @DisplayName("Project onboarding start")
 class ProjectOnboardingStartTest {
 

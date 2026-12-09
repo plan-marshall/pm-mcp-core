@@ -37,7 +37,8 @@ import de.planmarshall.core.profile.JsonDocument;
  * name and digest, and the rule that a withheld baseline names no part. The schema is the file
  * {@code de/planmarshall/core/store/git-metadata-baseline.schema.json} beside the codec, read from the class path.
  * <p>
- * Every datum in this class is a contract: the schema file and its bounds are the specification.
+ * The contract of this class is the schema file and its bounds; the written baseline's part name, file name and digest,
+ * and the refused document, are chosen for their shape.
  */
 @DisplayName("Git metadata baseline schema parity")
 class GitMetadataBaselineSchemaParityTest {

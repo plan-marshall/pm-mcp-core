@@ -14,7 +14,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -47,7 +46,6 @@ import de.planmarshall.core.store.MetricsRow.SpendClass;
  * The member names, the anchors they are inserted at and the refusal text are the contract of the stored formats; the
  * documents around them are written by the codecs from the fixtures.
  */
-@EnableGeneratorController
 @DisplayName("Deleted-member refusal")
 class DeletedMemberRefusalTest {
 

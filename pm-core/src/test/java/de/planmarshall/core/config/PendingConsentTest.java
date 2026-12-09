@@ -29,7 +29,8 @@ import org.junit.jupiter.api.Test;
  * Acting): only a remembered project kind is held, the {@code run_checkout_scripts} hold lists its scripts, and the
  * hold is materialized under the confirmed {@code project_id} at {@code project.enrol}.
  */
-// Every datum in this class is a contract: a valid confirmed project id and the grant instant are the subject.
+// The contract of this class is the confirmed project id's grammar and the device id's dev- grammar; the project id
+// and the device ids it uses are chosen for their shape, not fixed by a specification.
 @EnableGeneratorController
 @DisplayName("Consent held before the project's id")
 class PendingConsentTest {

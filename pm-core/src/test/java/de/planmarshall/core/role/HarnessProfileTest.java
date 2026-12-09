@@ -29,7 +29,8 @@ import de.planmarshall.core.profile.ProfileSetKind;
  * classes and their tool sets, the efforts, the tiers, the context budget, the idle wakeups, the resumability and the
  * ask-user tool. The test reads a profile document, so a mapping error in {@link HarnessProfile#of} fails here.
  */
-// Every datum in this class is a contract: every profile value in the document is the projection the test asserts.
+// The contract of this class is the profile document's member names and the projection's shape; the model ids, the
+// budget and threshold values it writes are chosen for their ranges.
 @DisplayName("Harness profile projection")
 class HarnessProfileTest {
 

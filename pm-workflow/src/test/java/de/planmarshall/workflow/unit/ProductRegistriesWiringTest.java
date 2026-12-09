@@ -34,7 +34,6 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.workflow.ast.UnitOrigin;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
 import de.planmarshall.workflow.dsl.ParseResult;
@@ -65,7 +64,6 @@ import de.planmarshall.workflow.verify.SchemaRegistry;
  * product. The project loader reads the passing tree a second time with CRLF line endings (R15 item 2), materialized in
  * the test's temporary project because a unit file is written by a person's editor.
  */
-@EnableGeneratorController
 @DisplayName("The production registries at the verifier call sites")
 class ProductRegistriesWiringTest {
 
