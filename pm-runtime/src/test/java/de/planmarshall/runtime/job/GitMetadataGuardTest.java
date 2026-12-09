@@ -559,7 +559,7 @@ class GitMetadataGuardTest {
         Files.createDirectories(store.lockFile().getParent());
 
         try (var channel = FileChannel.open(store.lockFile(), StandardOpenOption.CREATE,
-                StandardOpenOption.WRITE); var held = channel.tryLock()) {
+                     StandardOpenOption.WRITE); var held = channel.tryLock()) {
             guard.advance(root, store, GitMetadataGuard.Advance.BRANCH_CONFIG, new TreeSet<>(), snapshot);
             var waiting = guard.verify(root, store);
             assertInstanceOf(GitMetadataGuard.Changed.class, waiting, "the advance that saw the lock taken is held");
@@ -581,7 +581,7 @@ class GitMetadataGuardTest {
         Files.createDirectories(store.lockFile().getParent());
 
         try (var channel = FileChannel.open(store.lockFile(), StandardOpenOption.CREATE,
-                StandardOpenOption.WRITE); var held = channel.tryLock()) {
+                     StandardOpenOption.WRITE); var held = channel.tryLock()) {
             guard.advance(root, store, GitMetadataGuard.Advance.BRANCH_CONFIG, new TreeSet<>(),
                     GitMetadataDigest.configuration(root));
         }
@@ -601,7 +601,7 @@ class GitMetadataGuardTest {
         Files.createDirectories(store.lockFile().getParent());
 
         try (var channel = FileChannel.open(store.lockFile(), StandardOpenOption.CREATE,
-                StandardOpenOption.WRITE); var held = channel.tryLock()) {
+                     StandardOpenOption.WRITE); var held = channel.tryLock()) {
             guard.advance(root, store, GitMetadataGuard.Advance.BRANCH_CONFIG, new TreeSet<>(),
                     GitMetadataDigest.configuration(root));
         }

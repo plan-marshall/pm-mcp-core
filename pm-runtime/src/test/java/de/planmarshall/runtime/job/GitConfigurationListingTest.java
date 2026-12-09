@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.Generators;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -134,7 +135,7 @@ class GitConfigurationListingTest {
         var listed = GitConfigurationListing.of("[unclosed\n".getBytes(StandardCharsets.UTF_8));
 
         assertAll("A refused text leaves no private copy",
-                () -> assertTrue(listed.isEmpty(), "the text is refused"),
+                () -> assertTrue(listed.isEmpty(), "the text is refused by git, never read"),
                 () -> assertEquals(before, privateCopies(), "the copy is removed in the finally"));
     }
 
@@ -157,7 +158,7 @@ class GitConfigurationListingTest {
                 () -> assertFalse(environment.containsKey("HOME"), "no other variable is inherited"),
                 () -> assertEquals("", environment.get("GIT_CONFIG_GLOBAL"), "the global configuration is off"),
                 () -> assertEquals("1", environment.get("GIT_CONFIG_NOSYSTEM"), "the system configuration is off"),
-                () -> assertEquals("cat", environment.get("GIT_PAGER"), "the pager is a cat"));
+                () -> assertEquals("cat", environment.get("GIT_PAGER"), "the pager is the cat program"));
     }
 
     @Test
@@ -315,6 +316,6 @@ class GitConfigurationListingTest {
     }
 
     private static String name() {
-        return de.cuioss.test.generator.Generators.letterStrings(4, 12).next();
+        return Generators.letterStrings(4, 12).next();
     }
 }

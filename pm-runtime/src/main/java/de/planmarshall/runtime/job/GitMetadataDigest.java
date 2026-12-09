@@ -40,7 +40,6 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The digest of a project's git metadata (PM-WATCH-JOB-48): the bytes of the git directory's config and of every file it
