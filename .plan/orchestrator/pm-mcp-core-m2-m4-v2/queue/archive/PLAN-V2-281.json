@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-V2-281",
+  "slug": "change-size-capture-writer",
+  "workstream": "WS-08",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "v2-281-change-size-capture-writer",
+  "pr": "810",
+  "landing": "landings/PLAN-V2-281.md",
+  "seq": 269
+}

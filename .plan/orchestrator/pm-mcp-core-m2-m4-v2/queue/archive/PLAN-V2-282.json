@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-V2-282",
+  "slug": "vector-check-text-tests-residual-and-187-201-points",
+  "workstream": "WS-11",
+  "status": "shipped",
+  "lane": "plan-marshall",
+  "plan_marshall_plan_id": "v2-282-vector-check-text-tests-residual-and-187-201-points",
+  "pr": "813",
+  "landing": "landings/PLAN-V2-282.md",
+  "seq": 270
+}
