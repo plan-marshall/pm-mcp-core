@@ -125,8 +125,11 @@ class WorkflowStatusCodecTest {
     private static final int WAIVER_NUMBER = Generators.integers(1, 99_000).next();
     private static final String WAIVED_ID = "W-" + WAIVER_NUMBER;
     private static final String RAISED_ID = "W-" + (WAIVER_NUMBER + 1);
+    // static: an arbitrary rationale, only written and read back by the fixtures.
     private static final String RATIONALE = text(3);
+    // static: an arbitrary decline reason, only written and read back by the fixtures.
     private static final String DECLINE_REASON = text(2);
+    // static: a device id of the grammar of the record, only written and read back by the fixtures.
     private static final String DEVICE = WaiverRecordCodecTest.deviceId();
     // static: an arbitrary evidence uri, only written and read back by the fixtures.
     private static final String EVIDENCE_URI = "pm://plan/" + CoreGenerators.lowerCaseWords(3, 12).next()
@@ -134,6 +137,7 @@ class WorkflowStatusCodecTest {
             + Generators.integers(1, 999).next();
     // static: an arbitrary comment ref, only written and read back by the fixtures.
     private static final String PR_COMMENT_REF = "IC_" + Generators.letterStrings(4, 12).next();
+    // static: an arbitrary instant, only written and read back by the fixtures.
     private static final Instant REQUESTED_AT = instant();
     // static: an arbitrary offset after REQUESTED_AT, so the answer follows the request by construction.
     private static final Instant ANSWERED_AT = REQUESTED_AT.plusSeconds(Generators.integers(1, 86_400).next());

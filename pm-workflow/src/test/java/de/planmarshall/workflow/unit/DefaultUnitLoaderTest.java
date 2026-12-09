@@ -149,6 +149,18 @@ class DefaultUnitLoaderTest {
             assertNull(DefaultUnitLoaderTest.class.getClassLoader().getResource("workflows/"),
                     "the product root workflows/ is not on the classpath");
         }
+
+        @Test
+        @DisplayName("loads the author the seed wrote into the project units")
+        void writtenAuthor() throws Exception {
+            var result = loadWritten(UnitFixtures.UNIT_FILES);
+
+            assertAll(
+                    () -> assertTrue(result.isVerified(), "the written units load verified"),
+                    () -> assertEquals(UnitFixtures.PROJECT_AUTHOR,
+                            result.units().get(Phase.PLAN_UNIT).frontmatter().author(),
+                            "the written unit carries the drawn project author"));
+        }
     }
 
     @Nested
@@ -288,6 +300,16 @@ class DefaultUnitLoaderTest {
                             "the missing phase file is reported as missing"),
                     () -> assertEquals(Map.of(), result.units(), "a missing phase file loads no unit"));
         }
+    }
+
+    @Test
+    @DisplayName("refuses to write a unit from a consumer that read the hub before its reseed")
+    void unseededHubRefused() {
+        var directory = temp.resolve(TEMP_ROOT);
+        UnitFixtures.clearFixtures();
+
+        assertThrows(IllegalStateException.class, () -> UnitFixtures.writeUnits(directory),
+                "an unseeded hub refuses to write a unit");
     }
 
     @Test

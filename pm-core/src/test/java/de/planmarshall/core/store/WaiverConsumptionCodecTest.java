@@ -50,6 +50,7 @@ class WaiverConsumptionCodecTest {
     // Fixture path: the file a refusal names.
     private static final Path FILE = Path.of("/base/projects/pm-mcp-core/plans/a-plan/waiver-consumptions.jsonl");
 
+    // static: a waiver id of the grammar of the record, only written and read back by the fixtures.
     static final String WAIVER_ID = waiverId();
     // static: an arbitrary gate, only written and read back by the fixtures.
     static final String GATE = CoreGenerators.lowerCaseWords(3, 12).next() + "-"
@@ -59,6 +60,7 @@ class WaiverConsumptionCodecTest {
     // static: an arbitrary state id, only written and read back by the fixtures.
     static final String STATE_ID = CoreGenerators.lowerCaseWords(3, 12).next() + "."
             + CoreGenerators.lowerCaseWords(3, 12).next();
+    // static: a commit sha of the grammar of the record, only written and read back by the fixtures.
     static final String HEAD_SHA = headSha();
     // static: two arbitrary covered names, only written and read back as the same list.
     static final List<String> COVERED = List.of(
