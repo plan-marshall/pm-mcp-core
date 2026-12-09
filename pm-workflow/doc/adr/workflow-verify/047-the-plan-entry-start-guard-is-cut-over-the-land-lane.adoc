@@ -62,9 +62,10 @@ they are enforced.
 
 == Alternatives Considered
 
-1. *Build the dominance over a plan-reachable sub-graph.* Not taken: the sub-graph is the land lane's, and the
-   verifier's lane ids (`LaneEntryIds`) name the deep and light entries but no land lane, so building it would state a
-   lane-specific rule under a unit-wide invariant id.
+1. *Build the dominance over a plan-reachable sub-graph.* Not taken: the sub-graph would be the paths that enter the
+   plan phase (the deep and light lanes), not the land lane, which bypasses the plan phase; the verifier's lane ids
+   (`LaneEntryIds`) name the deep and light entries but carry no plan-phase sub-graph helper, so building it would
+   state a lane-specific rule under a unit-wide invariant id.
 2. *Leave the clause inert and say nothing.* Not taken: an inert clause reads as a guard and is none, which is the
    defect this record removes.
 

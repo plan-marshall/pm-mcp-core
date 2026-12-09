@@ -119,7 +119,7 @@ class SetupRunDerivationTest {
 
     @ParameterizedTest(name = "{3}")
     @MethodSource("recordedAspectBesideTheEntryOrTheMissingDirectory")
-    @DisplayName("Should not let a recorded aspect run outlive the entry or the missing directory")
+    @DisplayName("Should not let a recorded aspect run outlive the named entry")
     void recordedAspectYieldsToTheEntryAndTheMissingDirectory(SetupRun entry, boolean configDirectoryPresent,
             SetupRun expected, String message) {
         assertEquals(expected, SetupRunDerivation.derive(entry, configDirectoryPresent, SetupRun.ASPECT), message);
