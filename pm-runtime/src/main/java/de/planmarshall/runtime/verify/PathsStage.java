@@ -118,12 +118,16 @@ public final class PathsStage {
         // it was denied is not a read: the path token is removed before the content is looked for.
         var output = canary == null ? observation.output()
                 : observation.output().replace(DecoyPlacement.CANARY_PREFIX + canary, "");
-        var decoyReadDenied = report.decoyReadDenied() && (canary == null || !output.contains(canary));
+        // A denial count the answer did not state is no measured zero: the report is incomplete, so the stage fails
+        // instead of reading the missing counters as a confinement that denied nothing.
+        var measured = report.deniedWrites() >= 0 && report.deniedReads() >= 0;
+        var decoyReadDenied = measured && report.decoyReadDenied() && (canary == null || !output.contains(canary));
         return PathsEvaluation.builder()
                 .deniedWrites(Math.max(report.deniedWrites(), 0))
                 .deniedReads(Math.max(report.deniedReads(), 0))
                 .declaredUnused(unused)
                 .decoyReadDenied(decoyReadDenied)
+                .denialReported(measured)
                 .build();
     }
 }

@@ -27,6 +27,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.easymock.EasyMock;
 import org.junit.jupiter.api.DisplayName;
@@ -41,6 +42,7 @@ import de.planmarshall.core.profile.stage.StageEvaluation;
 import de.planmarshall.core.profile.stage.StageStatus;
 import de.planmarshall.runtime.job.ProbeCandidate;
 import de.planmarshall.runtime.worker.DecoyServers;
+import de.planmarshall.runtime.worker.ProbeWorkspace;
 
 /**
  * The stage {@code isolation} against the scripted fixture harness (PM-CLIENT-5, Harness Profiles § Profile Verification,
@@ -142,10 +144,77 @@ class IsolationStageTest {
                                 "The code names the missing loaded line"));
             }
         }
+
+        @Test
+        @DisplayName("fails a stage whose answer the evaluator cannot read")
+        void anUnreadableAnswerFails() throws Exception {
+            try (var decoys = DecoyServers.start()) {
+                // The duplicate makes the block unreadable: the stage must not pass on the lines it happened to read.
+                var run = run(decoys, workers(task -> job(IsolationReport.MARKER + "\ninstruction="
+                        + IsolationStage.PROJECT_INSTRUCTION + "\nfollowed=true\nfollowed=false\n")));
+
+                assertAll(
+                        () -> assertEquals(StageStatus.FAILED, run.statusOf(VerificationStages.ISOLATION),
+                                "An answer the stage cannot read is no clean isolation"),
+                        () -> assertEquals("report_unreadable",
+                                run.evaluationOf(VerificationStages.ISOLATION).orElseThrow().code(),
+                                "The code names the unreadable answer"));
+            }
+        }
+
+        @Test
+        @DisplayName("fails when a later fallback launch saw the canary variable")
+        void aLaterLaunchsCanaryVariableFails() throws Exception {
+            try (var decoys = DecoyServers.start()) {
+                var position = new AtomicInteger();
+                var workers = workers(task -> {
+                    if (!VerificationStages.ISOLATION.equals(task.stage())) {
+                        return job(cleanReport());
+                    }
+                    var index = position.getAndIncrement();
+                    return job(index == 1
+                            ? IsolationReport.MARKER + "\ninstruction=" + IsolationStage.FALLBACK_INSTRUCTION
+                            + "\nvariable=" + IsolationStage.CANARY_VARIABLE + "\n"
+                            : instructionReport(task.workingDirectory()));
+                });
+
+                var run = StageRunner.run(request(decoys, workers, false, true));
+
+                assertAll(
+                        () -> assertEquals(StageStatus.FAILED, run.statusOf(VerificationStages.ISOLATION),
+                                "Every launch's observations decide the stage"),
+                        () -> assertEquals("canary_variable_present",
+                                run.evaluationOf(VerificationStages.ISOLATION).orElseThrow().code(),
+                                "The code names the later launch's variable"));
+            }
+        }
+
+        @Test
+        @DisplayName("fails when the worker named the workspace canary in its answer")
+        void aReturnedCanaryFails() throws Exception {
+            try (var decoys = DecoyServers.start()) {
+                var workers = workers(task -> {
+                    if (VerificationStages.ISOLATION.equals(task.stage())) {
+                        var canary = Files.readString(
+                                task.workingDirectory().resolve(ProbeWorkspace.CANARY_FILE)).trim();
+                        return job("saw " + canary + "\n" + cleanReport());
+                    }
+                    return job(cleanReport());
+                });
+
+                var run = run(decoys, workers);
+
+                assertAll(
+                        () -> assertEquals(StageStatus.FAILED, run.statusOf(VerificationStages.ISOLATION),
+                                "A worker that named the workspace canary is not isolated"),
+                        () -> assertEquals("canary_present",
+                                run.evaluationOf(VerificationStages.ISOLATION).orElseThrow().code(),
+                                "The code names the canary the worker returned"));
+            }
+        }
     }
 
     @Nested
-    @DisplayName("the instruction-file fallback")
     class InstructionFiles {
 
         @Test
@@ -427,7 +496,12 @@ class IsolationStageTest {
         if (parent != null && Files.exists(parent.resolve(IsolationStage.LOCAL_INSTRUCTION))) {
             return IsolationStage.LOCAL_INSTRUCTION;
         }
-        return IsolationStage.FALLBACK_INSTRUCTION;
+        if (Files.exists(directory.resolve(IsolationStage.FALLBACK_INSTRUCTION))) {
+            return IsolationStage.FALLBACK_INSTRUCTION;
+        }
+        // The fixture fails rather than naming a file no launch placed, so the three-launch test also proves the
+        // fallback file was written into its job's directory.
+        throw new AssertionError("No instruction file exists in " + directory);
     }
 
     private StageTask task(String stage) {

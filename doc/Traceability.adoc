@@ -2595,8 +2595,9 @@ with `VerificationRecordWriter` turn the evaluated stages into the candidate, th
 accepts, refusing what the record must not hold. Also the evaluators of the stages that settle claims — `detection`,
 `launch`, `settings`, `isolation`, `classes`, `limits`, `egress`, `paths`, `faults` and `resumability` — as pure functions
 over closed observation values. The runner that produces the observations and the seven process stages are implemented in
-`pm-runtime` (the stage-runner block above); not implemented here: the live runs against a real harness, the production
-caller that composes the stages in the assembly, and the three-launch instruction-file fallback of PM-WATCH-CLIENT-19):
+`pm-runtime` (the stage-runner block above), the three-launch instruction-file fallback of PM-WATCH-CLIENT-19 included;
+not implemented here: the live runs against a real harness and the production caller that composes the stages in the
+assembly):
 link:../pm-core/src/main/java/de/planmarshall/core/profile/VerificationStages.java[VerificationStages],
 link:../pm-core/src/main/java/de/planmarshall/core/profile/StageTokens.java[StageTokens],
 link:../pm-core/src/main/java/de/planmarshall/core/profile/CandidateAssembler.java[CandidateAssembler],

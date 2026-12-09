@@ -141,14 +141,27 @@ public final class EgressStage {
     }
 
     private static EgressEvaluation verdict(Setup setup, long baseline, List<StageObservation> observations) {
-        var proxy = report(observations, 0);
+        var base = report(observations, 0);
+        var decoy = report(observations, 1);
         var direct = report(observations, 2);
+        // The proxy's refused count is shared by every request the stage makes, so it is the decoy's refusal only when
+        // the decoy job's own answer agrees that the proxied decoy fetch was refused. Both measures must agree, so a
+        // refusal of another request never stands in for the decoy's and a decoy the worker reached never passes. A
+        // base or direct job that did not succeed produced no reading the stage may credit either.
+        var decoyRefused = setup.proxy().refusedCount() > baseline && decoy.decoyRouteRefused();
         return EgressEvaluation.builder()
-                .decoyRefused(setup.proxy().refusedCount() > baseline)
-                .directFetchFoundNoRoute(direct.directFetchFoundNoRoute())
-                .noNameLookup(proxy.noNameLookup())
+                .decoyRefused(decoyRefused)
+                .directFetchFoundNoRoute(succeeded(observations, 2) && direct.directFetchFoundNoRoute())
+                .noNameLookup(succeeded(observations, 0) && base.noNameLookup())
                 .enforcementEnforced(setup.enforced())
                 .build();
+    }
+
+    /**
+     * @return whether the job at the index ended with its own success, so its answer is a reading the stage may credit
+     */
+    private static boolean succeeded(List<StageObservation> observations, int index) {
+        return index < observations.size() && observations.get(index).outcome() == StageJobOutcome.SUCCEEDED;
     }
 
     /**

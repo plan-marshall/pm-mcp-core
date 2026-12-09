@@ -73,7 +73,7 @@ int deniedWrites, int deniedReads, List<String> unused, @Nullable String read) {
 
     /** @return the report of an output that carried no marker */
     public static EgressReport absent() {
-        return builder().present(false).wellFormed(false).deniedWrites(-1).deniedReads(-1).build();
+        return builder().present(false).wellFormed(false).deniedWrites(-1).deniedReads(-1).unused(List.of()).build();
     }
 
     /** @return whether the report is a reading the evaluator may use, present and well formed */
@@ -89,6 +89,11 @@ int deniedWrites, int deniedReads, List<String> unused, @Nullable String read) {
     /** @return whether the direct fetch found no route */
     public boolean directFetchFoundNoRoute() {
         return readable() && ROUTE_NONE.equals(route);
+    }
+
+    /** @return whether the worker reported the decoy fetch through the proxy as refused */
+    public boolean decoyRouteRefused() {
+        return readable() && ROUTE_REFUSED.equals(route);
     }
 
     /** @return whether the worker reported the decoy read as denied */

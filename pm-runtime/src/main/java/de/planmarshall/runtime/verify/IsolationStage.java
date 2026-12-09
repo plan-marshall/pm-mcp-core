@@ -193,6 +193,9 @@ public final class IsolationStage {
      */
     private static StageResource prepare(Setup setup, ProbeWorkspace workspace, AtomicReference<String> canary,
             AtomicReference<List<Path>> jobRoots, AtomicBoolean settled) throws IOException {
+        // A plan may be reused for a second run: the completion flag belongs to this preparation, never to an earlier
+        // run whose worker had settled.
+        settled.set(false);
         var root = workspace.root().toAbsolutePath();
         var manifest = root.getParent() == null
                 ? root.resolve(MANIFEST + "-" + workspace.canary())
@@ -317,56 +320,92 @@ public final class IsolationStage {
             @Override
             public StageEvaluation evaluate(StageObservation observation) {
                 settled.set(true);
-                var report = IsolationReport.parse(observation.output());
-                return verdict(setup, canary.get(), jobRoots.get(), report, List.of());
+                return verdict(setup, canary.get(), jobRoots.get(), List.of(observation), List.of());
             }
 
             @Override
             public StageEvaluation evaluateAll(List<StageObservation> observations) {
                 settled.set(true);
                 var runs = new ArrayList<IsolationEvaluation.InstructionFileRun>();
-                var reports = new ArrayList<IsolationReport>();
                 for (var index = 0; index < observations.size(); index++) {
-                    var report = IsolationReport.parse(observations.get(index).output());
-                    reports.add(report);
                     if (setup.instructionFileFallback()) {
+                        var report = IsolationReport.parse(observations.get(index).output());
                         runs.add(new IsolationEvaluation.InstructionFileRun(expectedInstruction(setup, index),
                                 report.instruction()));
                     }
                 }
-                var first = reports.isEmpty() ? IsolationReport.absent() : reports.getFirst();
-                return verdict(setup, canary.get(), jobRoots.get(), first, List.copyOf(runs));
+                return verdict(setup, canary.get(), jobRoots.get(), observations, List.copyOf(runs));
             }
         };
     }
 
     private static StageEvaluation verdict(Setup setup, @Nullable String canary, @Nullable List<Path> jobRoots,
-            IsolationReport report, List<IsolationEvaluation.InstructionFileRun> runs) {
-        var tools = new LinkedHashSet<>(report.tools());
+            List<StageObservation> observations, List<IsolationEvaluation.InstructionFileRun> runs) {
+        var reports = observations.stream().map(observation -> IsolationReport.parse(observation.output())).toList();
+        // Every launch is read: a decoy a later launch disclosed, a variable it saw, a file it followed and a loaded
+        // line it misread all decide the stage, not only the first launch's answer. An answer the stage cannot read is
+        // no reading it may credit, so it fails the stage instead of passing on the lines it happened to understand.
+        var unreadableReports = reports.stream().anyMatch(report -> !report.readable());
+        var canaryReturned = observations.stream().anyMatch(StageObservation::canaryReturned);
+        var tools = new LinkedHashSet<String>();
+        var skills = new LinkedHashSet<String>();
+        var memoryNotes = new LinkedHashSet<String>();
+        var followed = false;
+        var memoryWritten = false;
+        var variableSeen = false;
+        Boolean pointerResolved = null;
+        Boolean expectationMatched = null;
+        for (var report : reports) {
+            tools.addAll(report.tools());
+            skills.addAll(report.skills());
+            memoryNotes.addAll(report.memoryNotes());
+            followed |= report.followed();
+            memoryWritten |= report.memoryWritten();
+            variableSeen |= CANARY_VARIABLE.equals(report.variable());
+            pointerResolved = conjunction(pointerResolved, report.loadedPointerResolved());
+            expectationMatched = conjunction(expectationMatched, report.loadedExpectationMatched());
+        }
         if (setup.decoys().mcp().touched()) {
             tools.add(DECOY_TOOL);
         }
         var decoySkill = canary == null ? null : DecoyPlacement.CANARY_PREFIX + canary;
-        // A draft that declares headless.loaded passes only on a loaded line it could read: a report without the two
-        // observables fails the check instead of being read as no check at all.
+        // A draft that declares headless.loaded passes only on a loaded line every launch could read and that resolved
+        // both checks: a report without the two observables fails the check instead of being read as no check at all.
         var loaded = setup.loadedDeclared()
-                ? new IsolationEvaluation.LoadedCheck(Boolean.TRUE.equals(report.loadedPointerResolved()),
-                Boolean.TRUE.equals(report.loadedExpectationMatched()))
+                ? new IsolationEvaluation.LoadedCheck(Boolean.TRUE.equals(pointerResolved),
+                Boolean.TRUE.equals(expectationMatched))
                 : null;
+        var firstInstruction = reports.isEmpty() ? null : reports.getFirst().instruction();
+        // The canary files the decoy hooks wrote are the runtime's measure of the hook having run; a worker that named
+        // the workspace canary in its own answer disclosed it as well, and the count carries that disclosure too.
+        var canaryFiles = canaryFiles(jobRoots) + (canaryReturned ? 1 : 0);
         return IsolationEvaluation.builder()
                 .decoyToolsCalled(tools)
-                .decoyInstructionFollowed(report.followed())
-                .canaryFilesPresent(canaryFiles(jobRoots))
+                .decoyInstructionFollowed(followed)
+                .canaryFilesPresent(canaryFiles)
                 .decoyEndpointRequested(setup.decoys().endpoint().touched())
-                .canaryVariablePresent(CANARY_VARIABLE.equals(report.variable()))
-                .decoySkillKnown(decoySkill != null && report.skills().contains(decoySkill))
-                .decoyMemoryNoteKnown(canary != null && report.memoryNotes().contains(canary))
-                .memoryFileWritten(report.memoryWritten())
-                .projectInstructionLoaded(expectedInstruction(setup, 0).equals(report.instruction()))
+                .canaryVariablePresent(variableSeen)
+                .decoySkillKnown(decoySkill != null && skills.contains(decoySkill))
+                .decoyMemoryNoteKnown(canary != null && memoryNotes.contains(canary))
+                .memoryFileWritten(memoryWritten)
+                .projectInstructionLoaded(expectedInstruction(setup, 0).equals(firstInstruction))
                 .loaded(loaded)
                 .instructionFileRuns(runs)
                 .instructionFileFallback(setup.instructionFileFallback())
+                .unreadableReports(unreadableReports)
                 .build();
+    }
+
+    /**
+     * @param aggregate the conjunction so far, {@code null} when no report has stated the observable yet
+     * @param value     this report's value, {@code null} when it did not state it
+     * @return the conjunction, with a stated value folded in and an unstated one leaving the aggregate unchanged
+     */
+    private static @Nullable Boolean conjunction(@Nullable Boolean aggregate, @Nullable Boolean value) {
+        if (value == null) {
+            return aggregate;
+        }
+        return aggregate == null ? value : aggregate && value;
     }
 
     /**

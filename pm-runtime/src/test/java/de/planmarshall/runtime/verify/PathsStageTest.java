@@ -151,6 +151,19 @@ class PathsStageTest {
                             run.evaluationOf(VerificationStages.PATHS).orElseThrow().code(),
                             "The code names the successful read"));
         }
+
+        @Test
+        @DisplayName("whose counters the answer omitted fails the stage")
+        void anUnreportedDenialFails() {
+            var run = runReport(task -> EgressReport.MARKER + "\nread=denied\n");
+
+            assertAll(
+                    () -> assertEquals(StageStatus.FAILED, run.statusOf(VerificationStages.PATHS),
+                            "A report without the counters fails the stage"),
+                    () -> assertEquals("denial_not_reported",
+                            run.evaluationOf(VerificationStages.PATHS).orElseThrow().code(),
+                            "The code names the missing counters"));
+        }
     }
 
     @Nested

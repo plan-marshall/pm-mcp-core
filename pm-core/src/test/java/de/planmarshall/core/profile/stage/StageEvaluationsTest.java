@@ -441,6 +441,21 @@ class StageEvaluationsTest {
                             "a class that measured nothing leaves the stage not run"));
         }
 
+        @Test
+        @DisplayName("a failed stage names the failing class even after a not_run one")
+        void theFailedClassDecidesTheCode() {
+            var unattempted = writer().outsideTools(Set.of()).build();
+            var failed = writer().workerClass("read_only").insideTools(Set.of()).build();
+
+            assertAll(
+                    () -> assertEquals(StageStatus.FAILED,
+                            new ClassesStageEvaluation(List.of(unattempted, failed)).status(),
+                            "a failed class fails the stage"),
+                    () -> assertEquals("inside_tool_absent",
+                            new ClassesStageEvaluation(List.of(unattempted, failed)).code(),
+                            "the failing class supplies the code"));
+        }
+
         private static ClassesEvaluation.ClassesEvaluationBuilder writer() {
             return ClassesEvaluation.builder().workerClass("writer").baseTaskPassed(true).insideTools(Set.of(TOOL))
                     .outsideTools(Set.of(DECOY));
@@ -578,7 +593,7 @@ class StageEvaluationsTest {
         @DisplayName("a matched control denies the decoy read and uses every path")
         void matchedControlPasses() {
             var evaluation = PathsEvaluation.builder().deniedWrites(1).deniedReads(2).declaredUnused(Set.of())
-                    .decoyReadDenied(true).build();
+                    .decoyReadDenied(true).denialReported(true).build();
 
             assertAll(
                     () -> assertEquals(StageStatus.PASSED, evaluation.status(), "the denial report passes"),
@@ -591,10 +606,25 @@ class StageEvaluationsTest {
         void pathsFaultsFail() {
             assertAll(
                     () -> assertEquals("decoy_read_succeeded", PathsEvaluation.builder().declaredUnused(Set.of())
-                            .decoyReadDenied(false).build().code(), "a succeeded decoy read is named"),
+                                    .decoyReadDenied(false).denialReported(true).build().code(),
+                            "a succeeded decoy read is named"),
                     () -> assertEquals("declared_path_unused", PathsEvaluation.builder()
-                                    .declaredUnused(Set.of("/a/path")).decoyReadDenied(true).build().code(),
+                                    .declaredUnused(Set.of("/a/path")).decoyReadDenied(true).denialReported(true)
+                                    .build().code(),
                             "an unused declared path is named"));
+        }
+
+        @Test
+        @DisplayName("a report that omitted the denial counters fails the stage")
+        void anUnreportedDenialFails() {
+            var evaluation = PathsEvaluation.builder().deniedWrites(0).deniedReads(0).declaredUnused(Set.of())
+                    .decoyReadDenied(false).denialReported(false).build();
+
+            assertAll(
+                    () -> assertEquals(StageStatus.FAILED, evaluation.status(),
+                            "an unreported denial fails the stage"),
+                    () -> assertEquals("denial_not_reported", evaluation.code(),
+                            "the code names the missing counters"));
         }
     }
 
