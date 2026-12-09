@@ -53,10 +53,10 @@ import org.jspecify.annotations.Nullable;
  */
 @Builder
 public record DomainDescriptor(int formatVersion, String domainId, String displayName, @Nullable String additiveTo,
-        boolean alwaysOn, List<String> providesFileGlobs, Map<String, ProfileSkills> skillsByProfile,
-        Set<ActivatableProfile> minimalProfiles, @Nullable String triageSkill, @Nullable ArchGateDeclaration archGate,
-        List<ApplicabilityRule> applicabilityRules, List<TechniquePrecondition> techniquePreconditions,
-        Set<String> edgeResolvers, List<PathClaim> claimPaths, Set<String> domainVerbs) {
+boolean alwaysOn, List<String> providesFileGlobs, Map<String, ProfileSkills> skillsByProfile,
+Set<ActivatableProfile> minimalProfiles, @Nullable String triageSkill, @Nullable ArchGateDeclaration archGate,
+List<ApplicabilityRule> applicabilityRules, List<TechniquePrecondition> techniquePreconditions,
+Set<String> edgeResolvers, List<PathClaim> claimPaths, Set<String> domainVerbs) {
 
     /** The profile key of the {@code core} profile, which is merged into every activatable profile. */
     public static final String CORE_PROFILE = "core";

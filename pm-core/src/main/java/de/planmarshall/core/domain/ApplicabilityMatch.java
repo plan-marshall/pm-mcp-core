@@ -32,7 +32,7 @@ import lombok.Builder;
  */
 @Builder
 public record ApplicabilityMatch(boolean applicable, Set<ActivatableProfile> activatedProfiles,
-        Set<String> promotedSkills, List<String> matchedRuleIds) {
+Set<String> promotedSkills, List<String> matchedRuleIds) {
 
     /**
      * @throws NullPointerException if a collection is {@code null}

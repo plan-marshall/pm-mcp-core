@@ -20,6 +20,7 @@ import java.util.regex.Pattern;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.id.RoleName;
 import de.planmarshall.core.profile.JsonNode;
 
 /**
@@ -109,8 +110,11 @@ public class DomainDescriptorValidator {
 
     private static final String CORE = DomainDescriptor.CORE_PROFILE;
 
-    /** The domain-id grammar, the schema's {@code domain_id.pattern}. */
-    static final String DOMAIN_ID_PATTERN = "^[a-z][a-z0-9-]{1,31}$";
+    /** The two-to-32 name grammar of the module, the one definition of {@code core.id}. */
+    private static final String NAME_GRAMMAR = RoleName.PATTERN.pattern();
+
+    /** The domain-id grammar, the schema's {@code domain_id.pattern}: the module's name grammar. */
+    static final String DOMAIN_ID_PATTERN = NAME_GRAMMAR;
 
     /** The rule-id grammar, the schema's {@code applicability_rules.items.rule_id.pattern}. */
     static final String RULE_ID_PATTERN = "^[a-z][a-z0-9-]{0,63}$";
@@ -118,8 +122,9 @@ public class DomainDescriptorValidator {
     /** The technique-id grammar, the schema's {@code technique_preconditions.items.technique.pattern}. */
     static final String TECHNIQUE_PATTERN = "^[a-z][a-z0-9-]{0,63}$";
 
-    /** The domain skill grammar, the schema's {@code $defs.skillRef.pattern}. */
-    static final String SKILL_REF_PATTERN = "^skill://pm/domain/[a-z][a-z0-9-]{1,31}/[a-z0-9][a-z0-9-]*$";
+    /** The domain skill grammar, the schema's {@code $defs.skillRef.pattern}; its domain segment is the name grammar. */
+    static final String SKILL_REF_PATTERN = "^skill://pm/domain/" + unanchoredNameGrammar()
+            + "/[a-z0-9][a-z0-9-]*$";
 
     /** The triage skill grammar, the schema's {@code triage_skill.pattern}. */
     static final String TRIAGE_SKILL_PATTERN = "^skill://pm/triage/[a-z0-9][a-z0-9-]*$";
@@ -134,6 +139,12 @@ public class DomainDescriptorValidator {
             ArchGateEngine.ARCHUNIT.wire(), ArchGateEngine.ARCHUNIT,
             ArchGateEngine.IMPORT_LINTER.wire(), ArchGateEngine.IMPORT_LINTER,
             ArchGateEngine.DEPENDENCY_CRUISER.wire(), ArchGateEngine.DEPENDENCY_CRUISER);
+
+    private static String unanchoredNameGrammar() {
+        var start = NAME_GRAMMAR.startsWith("^") ? 1 : 0;
+        var end = NAME_GRAMMAR.endsWith("$") ? NAME_GRAMMAR.length() - 1 : NAME_GRAMMAR.length();
+        return NAME_GRAMMAR.substring(start, end);
+    }
 
     /**
      * @param document the descriptor document, UTF-8 encoded

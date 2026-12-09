@@ -26,7 +26,7 @@ import lombok.Builder;
  */
 @Builder
 public record ApplicabilityRule(String ruleId, WhenPredicate when, Set<ActivatableProfile> activateProfiles,
-        Set<String> promoteOptionalSkillsToDefault) {
+Set<String> promoteOptionalSkillsToDefault) {
 
     /**
      * @throws NullPointerException     if a component is {@code null}

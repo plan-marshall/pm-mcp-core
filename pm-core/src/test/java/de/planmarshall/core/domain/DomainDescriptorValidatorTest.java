@@ -124,7 +124,8 @@ class DomainDescriptorValidatorTest {
                     () -> assertEquals(Set.of("markdown", "lsp"), descriptor.edgeResolvers(),
                             "The resolver ids are carried"),
                     () -> assertEquals(1, descriptor.claimPaths().size(), "The path claim is carried"),
-                    () -> assertEquals(Set.of("asciidoc.validate"), descriptor.domainVerbs(), "The verb is carried"));
+                    () -> assertEquals(Set.of("asciidoc.validate"), descriptor.domainVerbs(),
+                            "The domain verb is carried"));
         }
 
         @Test
@@ -336,7 +337,7 @@ class DomainDescriptorValidatorTest {
             documents.put("java-cui.json", document.getBytes(UTF_8));
 
             var refusal = assertThrows(DomainDescriptorRefusal.class,
-                    () -> DomainDescriptors.validateAll(documents), "The set is refused");
+                    () -> DomainDescriptors.validateAll(documents), "The descriptor set is refused");
             assertRefused(refusal, "java-cui.json", "additive_to", Outcome.DESCRIPTOR_UNRESOLVED);
         }
 

@@ -39,8 +39,8 @@ import org.jspecify.annotations.Nullable;
  */
 @Builder
 public record DiscoveredModuleFacts(String moduleId, String path, @Nullable String packaging,
-        List<String> declaredDependencies, Set<String> buildSystems, boolean testDirectoryPresent,
-        Set<String> files) {
+List<String> declaredDependencies, Set<String> buildSystems, boolean testDirectoryPresent,
+Set<String> files) {
 
     /**
      * @throws NullPointerException     if the module id, the path, the dependencies, the build systems or the files are

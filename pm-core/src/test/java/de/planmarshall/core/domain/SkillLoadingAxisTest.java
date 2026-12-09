@@ -19,10 +19,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.SchemaResource;
 
@@ -106,7 +106,7 @@ class SkillLoadingAxisTest {
                     () -> assertEquals(List.of("maven-module"), match.matchedRuleIds(),
                             "The maven rule is the one that matched"),
                     () -> assertEquals(Set.of(ActivatableProfile.IMPLEMENTATION, ActivatableProfile.MODULE_TESTING,
-                            ActivatableProfile.DOCUMENTATION), match.activatedProfiles(),
+                                    ActivatableProfile.DOCUMENTATION), match.activatedProfiles(),
                             "The rule activates exactly its three profiles"));
         }
 
@@ -131,13 +131,13 @@ class SkillLoadingAxisTest {
 
             assertAll(
                     () -> assertTrue(axis.evaluateApplicability(
-                            facts("m", "jar", Set.of("maven"), List.of(), Set.of())).applicable(),
+                                    facts("m", "jar", Set.of("maven"), List.of(), Set.of())).applicable(),
                             "The jar packaging matches"),
                     () -> assertFalse(axis.evaluateApplicability(
-                            facts("m", "pom", Set.of("maven"), List.of(), Set.of())).applicable(),
+                                    facts("m", "pom", Set.of("maven"), List.of(), Set.of())).applicable(),
                             "Another packaging does not match"),
                     () -> assertFalse(axis.evaluateApplicability(
-                            facts("m", null, Set.of("maven"), List.of(), Set.of())).applicable(),
+                                    facts("m", null, Set.of("maven"), List.of(), Set.of())).applicable(),
                             "An absent packaging does not match equals"));
         }
 
@@ -150,10 +150,10 @@ class SkillLoadingAxisTest {
 
             assertAll(
                     () -> assertTrue(axis.evaluateApplicability(
-                            facts("m", null, Set.of("maven"), List.of(), Set.of())).applicable(),
+                                    facts("m", null, Set.of("maven"), List.of(), Set.of())).applicable(),
                             "An absent packaging satisfies the negative form"),
                     () -> assertFalse(axis.evaluateApplicability(
-                            facts("m", "jar", Set.of("maven"), List.of(), Set.of())).applicable(),
+                                    facts("m", "jar", Set.of("maven"), List.of(), Set.of())).applicable(),
                             "The named packaging does not satisfy the negative form"));
         }
 
@@ -166,10 +166,10 @@ class SkillLoadingAxisTest {
 
             assertAll(
                     () -> assertTrue(axis.evaluateApplicability(facts("m", null, Set.of("maven"),
-                            List.of("de.cuioss:cui-java-tools:1.0"), Set.of())).applicable(),
+                                    List.of("de.cuioss:cui-java-tools:1.0"), Set.of())).applicable(),
                             "A coordinate contains the fragment"),
                     () -> assertFalse(axis.evaluateApplicability(facts("m", null, Set.of("maven"),
-                            List.of("org.junit:junit:1.0"), Set.of())).applicable(),
+                                    List.of("org.junit:junit:1.0"), Set.of())).applicable(),
                             "No coordinate contains the fragment"));
         }
 
@@ -181,10 +181,10 @@ class SkillLoadingAxisTest {
 
             assertAll(
                     () -> assertTrue(axis.evaluateApplicability(
-                            facts("m", null, Set.of("maven"), List.of(), Set.of("pom.xml"))).applicable(),
+                                    facts("m", null, Set.of("maven"), List.of(), Set.of("pom.xml"))).applicable(),
                             "The module carries the path"),
                     () -> assertFalse(axis.evaluateApplicability(
-                            facts("m", null, Set.of("maven"), List.of(), Set.of("build.gradle"))).applicable(),
+                                    facts("m", null, Set.of("maven"), List.of(), Set.of("build.gradle"))).applicable(),
                             "The module carries no such path"));
         }
 
@@ -196,13 +196,13 @@ class SkillLoadingAxisTest {
 
             assertAll(
                     () -> assertTrue(axis.evaluateApplicability(
-                            facts("pm-core", null, Set.of("maven"), List.of(), Set.of())).applicable(),
+                                    facts("pm-core", null, Set.of("maven"), List.of(), Set.of())).applicable(),
                             "The bare basename matches the module path"),
                     () -> assertTrue(axis.evaluateApplicability(
-                            facts("pm-providers/pm-github", null, Set.of("maven"), List.of(), Set.of())).applicable(),
+                                    facts("pm-providers/pm-github", null, Set.of("maven"), List.of(), Set.of())).applicable(),
                             "A bare basename matches at any depth"),
                     () -> assertFalse(axis.evaluateApplicability(
-                            facts("tools", null, Set.of("maven"), List.of(), Set.of())).applicable(),
+                                    facts("tools", null, Set.of("maven"), List.of(), Set.of())).applicable(),
                             "Another path does not match"));
         }
 
@@ -214,7 +214,7 @@ class SkillLoadingAxisTest {
             assertAll(
                     () -> assertTrue(match.applicable(), "The empty rule matches the module"),
                     () -> assertEquals(Set.of(ActivatableProfile.IMPLEMENTATION, ActivatableProfile.MODULE_TESTING,
-                            ActivatableProfile.QUALITY), match.activatedProfiles(),
+                                    ActivatableProfile.QUALITY), match.activatedProfiles(),
                             "The empty rule activates its profiles"));
         }
     }
@@ -232,13 +232,13 @@ class SkillLoadingAxisTest {
 
             assertAll(
                     () -> assertTrue(axis.evaluateApplicability(facts("m", null, Set.of("maven"),
-                            List.of("de.cuioss:cui-java-tools:1.0"), Set.of())).applicable(),
+                                    List.of("de.cuioss:cui-java-tools:1.0"), Set.of())).applicable(),
                             "Both predicates hold"),
                     () -> assertFalse(axis.evaluateApplicability(facts("m", null, Set.of("maven"),
-                            List.of("org.junit:junit:1.0"), Set.of())).applicable(),
+                                    List.of("org.junit:junit:1.0"), Set.of())).applicable(),
                             "The dependency predicate fails"),
                     () -> assertFalse(axis.evaluateApplicability(facts("m", null, Set.of("npm"),
-                            List.of("de.cuioss:cui-java-tools:1.0"), Set.of())).applicable(),
+                                    List.of("de.cuioss:cui-java-tools:1.0"), Set.of())).applicable(),
                             "The build-system predicate fails"));
         }
 
@@ -363,10 +363,10 @@ class SkillLoadingAxisTest {
 
             assertAll(
                     () -> assertEquals(List.of("skill://pm/domain/java/java-core",
-                            "skill://pm/domain/java/java-lombok",
-                            "skill://pm/domain/java-cui/cui-logging",
-                            "skill://pm/domain/java-cui/cui-java",
-                            "skill://pm/domain/java-cui/cui-http-testing"), resolved.defaults(),
+                                    "skill://pm/domain/java/java-lombok",
+                                    "skill://pm/domain/java-cui/cui-logging",
+                                    "skill://pm/domain/java-cui/cui-java",
+                                    "skill://pm/domain/java-cui/cui-http-testing"), resolved.defaults(),
                             "The parent's skills precede the child's"),
                     () -> assertEquals(List.of("skill://pm/domain/java/java-cdi"), resolved.optionals(),
                             "The child's promotion moves only the promoted skill"));

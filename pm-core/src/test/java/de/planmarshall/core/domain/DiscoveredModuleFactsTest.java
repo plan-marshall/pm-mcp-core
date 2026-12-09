@@ -16,8 +16,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -35,7 +35,7 @@ class DiscoveredModuleFactsTest {
 
     private static final String MODULE_SCHEMA = "de/planmarshall/core/store/fact-module-discovery.schema.json";
 
-    private static DiscoveredModuleFacts facts(@org.jspecify.annotations.Nullable String packaging,
+    private static DiscoveredModuleFacts facts(@Nullable String packaging,
             Set<String> buildSystems) {
         return DiscoveredModuleFacts.builder()
                 .moduleId("pm-core")

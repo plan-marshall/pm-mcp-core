@@ -39,9 +39,9 @@ import lombok.Builder;
  */
 @Builder
 public record DeclarativeBuildSystemAxisB(String buildSystemId, String servedDomainKey,
-        List<BuildMapRoute> classifyGlobs, Map<String, BuildClass> buildClassOverrides,
-        Map<CanonicalBuildVerb, ArgumentTemplate> canonicalCommandTemplates,
-        Map<String, ArgumentTemplate> discoveryCommandTemplates) implements BuildRoutingAxis {
+List<BuildMapRoute> classifyGlobs, Map<String, BuildClass> buildClassOverrides,
+Map<CanonicalBuildVerb, ArgumentTemplate> canonicalCommandTemplates,
+Map<String, ArgumentTemplate> discoveryCommandTemplates) implements BuildRoutingAxis {
 
     /**
      * @throws NullPointerException     if a component or an entry is {@code null}
@@ -118,7 +118,7 @@ public record DeclarativeBuildSystemAxisB(String buildSystemId, String servedDom
             }
             if (claimed == null || route.glob().length() > claimed.glob().length()
                     || route.glob().length() == claimed.glob().length()
-                            && route.glob().compareTo(claimed.glob()) < 0) {
+                    && route.glob().compareTo(claimed.glob()) < 0) {
                 claimed = route;
             }
         }

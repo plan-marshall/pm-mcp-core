@@ -35,8 +35,8 @@ import org.jspecify.annotations.Nullable;
  */
 @Builder
 public record WhenPredicate(@Nullable String buildSystem, @Nullable String packagingEquals,
-        @Nullable String packagingNotEquals, @Nullable String dependencyContains, @Nullable String pathMatches,
-        @Nullable String fileExists) {
+@Nullable String packagingNotEquals, @Nullable String dependencyContains, @Nullable String pathMatches,
+@Nullable String fileExists) {
 
     /**
      * @param facts the discovered facts of one module

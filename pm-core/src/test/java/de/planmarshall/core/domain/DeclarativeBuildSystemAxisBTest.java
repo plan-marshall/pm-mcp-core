@@ -99,7 +99,7 @@ class DeclarativeBuildSystemAxisBTest {
         assertAll(
                 () -> assertEquals(3, classified.size(), "The unmatched path is omitted"),
                 () -> assertEquals(new ClassifiedPathRoute(PRODUCTION_PATH, BuildMapRole.PRODUCTION, BuildClass.COMPILE,
-                        "*src/*/java/*.java", "*src/*/java/*.java".length()), classified.getFirst(),
+                                "*src/*/java/*.java", "*src/*/java/*.java".length()), classified.getFirst(),
                         "The production path carries its route"),
                 () -> assertEquals(BuildMapRole.TEST, classified.get(1).role(),
                         "The longer test glob claims the test path"),
