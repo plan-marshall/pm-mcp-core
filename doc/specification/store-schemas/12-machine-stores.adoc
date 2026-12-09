@@ -293,6 +293,7 @@ include::../../../pm-core/src/main/resources/de/planmarshall/core/store/cleanup-
 
 [#audit-log]
 === Security & Transition Audit Log (`<PM_MCP_BASE>/logs/audit.jsonl`, `PM-SEC-6`)
+_Implementation watch: link:../../implementation-watch/store-schemas.adoc#PM-WATCH-STORE-64[PM-WATCH-STORE-64]_
 
 Every record a scope transaction owes carries a `transaction_id` of its own in `details` (`details.transaction_id`), the key by which a reader drops a record handed over twice; a record a scope transaction does not owe, the `plan_stalled` record of a stall episode among them, carries the key only when its caller issues one, and a reader accepts it without.
 

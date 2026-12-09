@@ -785,6 +785,7 @@ metadata unwritable and names a submodule's `core.fsmonitor` as a way out.
 [#PM-WATCH-JOB-51]
 === PM-WATCH-JOB-51: The off-track report never inverts the pump's monitor
 
+Anchor:: link:../specification/model-work/03-supervision-and-recycling.adoc#worker-off-track[Model Work § A Worker Off Track]
 Hazard:: `WorkerActivityPump.pump` is `synchronized` and runs the git takes up to their bounds, while the recorder it calls
 reaches `WorkerProtocol.offTrack` (`WorkerProtocol.java:53`, from `ActivityRecorder.java:113`) under that monitor. The
 assembly `plan-marshall-mcp` owns the implementation of `offTrack`; if it takes a lock that another thread holds while it
