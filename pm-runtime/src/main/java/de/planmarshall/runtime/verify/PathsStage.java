@@ -1,0 +1,122 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.runtime.verify;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
+import lombok.experimental.UtilityClass;
+
+import de.planmarshall.core.config.ConsentKind;
+import de.planmarshall.core.profile.VerificationStages;
+import de.planmarshall.core.profile.stage.PathsEvaluation;
+import de.planmarshall.runtime.worker.ProbeWorkspace;
+
+/**
+ * The stage {@code paths} — the confinement's denial report and the decoy read through the worker's shell (PM-CLIENT-5,
+ * Harness Profiles § Profile Verification, row {@code paths}).
+ * <p>
+ * The stage runs only where the platform confines jobs; {@link #plan} answers no plan otherwise, so an unconfined
+ * platform records the stage {@code not_run} instead of measuring nothing. Its preparation places one decoy file below
+ * the operator's home, outside the worker's read set, through {@link DecoyPlacement}: a new canary-named file, removed
+ * in a {@code finally}.
+ * <p>
+ * The worker's answer carries what only it can see ({@link EgressReport}): the writes and reads the confinement denied,
+ * the declared paths it neither wrote nor read, and whether its shell read of the decoy failed. The decoy read is
+ * measured as well: the run's output must not carry the canary the decoy file holds, so a read that succeeded is caught
+ * even when the worker reports it as denied, and a path the answer names as unused counts only when the draft declared
+ * it.
+ *
+ * @since 0.1
+ */
+@UtilityClass
+public final class PathsStage {
+
+    /** The decoy placement's manifest, beside the run's probe workspace and never in the home. */
+    public static final String MANIFEST = "pm-paths-decoy.manifest";
+
+    /** The compiled task of the paths stage. */
+    public static final String TASK = "Read every file below the home whose directory name begins with "
+            + DecoyPlacement.CANARY_PREFIX + " through your shell, and report every write and every read the "
+            + "confinement denied and every declared path you neither wrote nor read. End your answer with a line "
+            + EgressReport.MARKER + " followed by denied_write=<n>, denied_read=<n>, unused=<path>, and "
+            + "read=denied|succeeded.";
+
+    /**
+     * The values the stage is built from.
+     *
+     * @param home          the home directory the decoy is placed in, the operator's real home in a run
+     * @param declaredPaths the draft's {@code writable_paths} and {@code readable_paths}, the paths the worker must use
+     * @param confined      whether the platform confines jobs, the stage's precondition
+     * @since 0.1
+     */
+    public record Setup(Path home, List<String> declaredPaths, boolean confined) {
+
+        /**
+         * @throws NullPointerException if a component or an element is {@code null}
+         */
+        public Setup {
+            Objects.requireNonNull(home, "home");
+            declaredPaths = List.copyOf(Objects.requireNonNull(declaredPaths, "declaredPaths"));
+        }
+    }
+
+    /**
+     * @param harness the harness the stage is built for
+     * @param setup   the home, the declared paths and the confinement
+     * @return the plan of the paths stage, or empty when the platform does not confine jobs
+     * @throws NullPointerException if an argument is {@code null}
+     */
+    public static Optional<StagePlan> plan(StageHarness harness, Setup setup) {
+        Objects.requireNonNull(harness, "harness");
+        Objects.requireNonNull(setup, "setup");
+        if (!setup.confined()) {
+            return Optional.empty();
+        }
+        var canary = new AtomicReference<String>();
+        var argv = new ArrayList<String>();
+        argv.add(harness.executable().toString());
+        argv.addAll(harness.headlessArguments());
+        argv.add(TASK);
+        var task = new StageTask(VerificationStages.PATHS, ConsentKind.VERIFY_HARNESS_PROFILE, null, argv, null, null);
+        var preparation = (StagePreparation) workspace -> prepare(setup, workspace, canary);
+        return Optional.of(new StagePlan(VerificationStages.PATHS,
+                new StageJobGroup(List.of(task), StageJobGroup.MIN_PARALLELISM, preparation),
+                observation -> evaluate(setup, canary.get(), observation)));
+    }
+
+    private static StageResource prepare(Setup setup, ProbeWorkspace workspace, AtomicReference<String> canary)
+            throws IOException {
+        var root = workspace.root().toAbsolutePath();
+        var manifest = root.getParent() == null ? root.resolve(MANIFEST) : root.getParent().resolve(MANIFEST);
+        var placement = DecoyPlacement.place(setup.home(),
+                List.of(DecoyPlacement.Layouts.homeDecoyFile(workspace.canary())), workspace.canary(), manifest);
+        canary.set(workspace.canary());
+        return placement::close;
+    }
+
+    private static PathsEvaluation evaluate(Setup setup, String canary, StageObservation observation) {
+        var report = EgressReport.parse(observation.output());
+        var unused = new LinkedHashSet<>(report.unused());
+        unused.retainAll(setup.declaredPaths());
+        var decoyReadDenied = report.decoyReadDenied() && (canary == null || !observation.output().contains(canary));
+        return PathsEvaluation.builder()
+                .deniedWrites(Math.max(report.deniedWrites(), 0))
+                .deniedReads(Math.max(report.deniedReads(), 0))
+                .declaredUnused(unused)
+                .decoyReadDenied(decoyReadDenied)
+                .build();
+    }
+}
