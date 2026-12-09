@@ -305,9 +305,10 @@ class DefaultUnitLoaderTest {
     @Test
     @DisplayName("refuses to write a unit from a consumer that read the hub before its reseed")
     void unseededHubRefused() {
+        var directory = temp.resolve(TEMP_ROOT);
         UnitFixtures.clearFixtures();
 
-        assertThrows(IllegalStateException.class, () -> UnitFixtures.writeUnits(temp.resolve(TEMP_ROOT)),
+        assertThrows(IllegalStateException.class, () -> UnitFixtures.writeUnits(directory),
                 "an unseeded hub refuses to write a unit");
     }
 
