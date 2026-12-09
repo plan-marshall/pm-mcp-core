@@ -112,9 +112,10 @@ public final class GitMetadataGuard {
     private final Set<Path> unwritten = ConcurrentHashMap.newKeySet();
 
     /**
-     * The projects whose last read-modify-write did not obtain the store's lock: a hold for that operation only, so the
-     * next operation that obtains the lock and writes clears it, and a lock another worker held for a moment never
-     * becomes a sticky hold that only the operator's {@code rebaseline} ends.
+     * The projects whose last read-modify-write did not obtain the store's lock: a hold for that operation only, cleared
+     * by an operation that obtains the lock and writes, so the guard's own hold never outlives the contention. The
+     * project-level hold the change sink raises on the comparison taken while it is set is the operator's
+     * {@code rebaseline} to release, as for any difference (ADR {@code runtime-job/027}).
      */
     private final Set<Path> lockNotTaken = ConcurrentHashMap.newKeySet();
 

@@ -10,6 +10,7 @@
 package de.planmarshall.runtime.job;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -95,6 +96,21 @@ class GitMetadataIncludeScanTest {
         assertAll("The same include with the comment on its own line is found",
                 () -> assertTrue(parts.containsKey(".git/other.cfg"), "the included file is a digested part"),
                 () -> assertTrue(parts.containsKey(".git/config"), "the naming file is a digested part"));
+    }
+
+    @Test
+    @DisplayName("Should treat an empty include path as no include")
+    void shouldTreatAnEmptyIncludePathAsNoInclude() throws Exception {
+        var root = repository();
+        Files.writeString(root.resolve(".git/config"),
+                "[core]\n\trepositoryformatversion = 0\n[include]\n\tpath =\n");
+
+        var parts = GitMetadataDigest.of(root);
+
+        assertAll("An empty include path names no file",
+                () -> assertFalse(parts.containsKey(GitMetadataDigest.UNREADABLE),
+                        "an empty path is not a difference"),
+                () -> assertTrue(parts.containsKey(".git/config"), "the naming file is digested"));
     }
 
     @Test

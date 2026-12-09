@@ -66,7 +66,8 @@ checked file is refused at the open and never followed; a replacement of a path 
 FIFO or a device swapped in for the checked file, are not closed by the Java API — the open would follow the component or
 block on the FIFO — and that window is the confinement's, which is the enforcement this guard is defence in depth beside.
 The include scan itself needs `git` on the `PATH` the listing resolves, so a host without it answers `unreadable` for
-every project that has a configuration; that is the fail-closed direction, not a silent pass. The configuration-advancement listing applies the `MAX_ENTRIES` row bound while it reads the rows, so a text over
+every project that has a configuration; that is the fail-closed direction, not a silent pass. The
+configuration-advancement listing applies the `MAX_ENTRIES` row bound while it reads the rows, so a text over
 the bound is answered empty and no listing holds it; the digest's include scan lists the rows of every included text for
 the `include.path` and `includeIf.*.path` rows, and each listing is bounded the same way. The worktree parts are read
 before the admission lock, so a worker's link file cannot stall the admission of every job of the runtime.
