@@ -27,7 +27,6 @@ import java.util.Deque;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -36,7 +35,6 @@ import java.util.SortedMap;
 import java.util.SortedSet;
 import java.util.TreeMap;
 import java.util.TreeSet;
-import java.util.regex.Pattern;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
@@ -47,8 +45,9 @@ import org.jspecify.annotations.Nullable;
  * administration files ({@code gitdir}, {@code commondir}, {@code config.worktree}) of every linked worktree.
  * <p>
  * {@code HEAD}, the index, refs, logs, objects and the tracked source stay out, because a server {@code git} job changes
- * them legitimately. The include scan is hand-written (no JGit, no new dependency); it reads {@code include.path} and
- * {@code includeIf.*.path} relative to the including file and follows them to a fixed bound.
+ * them legitimately. The include scan takes the {@code include.path} and {@code includeIf.*.path} rows the configuration
+ * listing returns and resolves them against the file that names them, so no second reader of git's grammar decides which
+ * file is included; it follows them to a fixed bound.
  * <p>
  * The digest is read-only: it reads files, never writes or repairs one, starts no process and stores the part names with
  * their digests, never the file contents. The configuration listing is the one exception to "starts no process": it has
@@ -91,7 +90,6 @@ public final class GitMetadataDigest {
     private static final String INCLUDE = "include";
     private static final String INCLUDE_IF = "includeif";
     private static final String PATH = "path";
-    private static final String EQUALS = "=";
 
     /** The administration files of a linked worktree that are digested when they exist. */
     static final List<String> ADMINISTRATION_FILES = List.of("gitdir", "commondir", CONFIG_WORKTREE);
@@ -108,11 +106,8 @@ public final class GitMetadataDigest {
     /** How many rows one configuration file may contribute; a larger text is fail-closed rather than read. */
     static final int MAX_ENTRIES = 100_000;
 
-    /** A section header of a git config file, with an optional key or comment after the bracket. */
-    private static final Pattern SECTION = Pattern.compile("^\\s*\\[([^\\]]+)](.*)$");
-
-    /** A section header of a git config file and whatever follows its closing bracket, for the entry reader. */
-    private static final Pattern HEADER = Pattern.compile("^\\[([^\\]]*)](.*)$");
+    /** The prefix of a value git expands itself, which this scan cannot resolve. */
+    private static final String PREFIX_FUNCTION = "%(";
 
     /**
      * Digests the git metadata of a project.
@@ -462,14 +457,21 @@ public final class GitMetadataDigest {
         }
         for (var target : scan.paths()) {
             if (!Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
+                // a path git cannot resolve takes none of its remote names with it, so the advance stays fail-closed
                 continue;
             }
             var bytes = read(target);
             if (bytes.isPresent()) {
-                remotes.addAll(entryRemotes(entries(bytes.get())));
+                remotes.addAll(configuredRemotes(listedRows(bytes.get())));
             }
             pending.add(target);
         }
+    }
+
+    /** @return the rows git lists of a text, or no row when it refuses the text or it is over the row bound */
+    private static List<GitConfigurationListing.Row> listedRows(byte[] bytes) {
+        var listed = GitConfigurationListing.of(bytes);
+        return listed.isEmpty() || listed.get().size() > MAX_ENTRIES ? List.of() : listed.get();
     }
 
     /**
@@ -540,17 +542,6 @@ public final class GitMetadataDigest {
         return sha256(bytes);
     }
 
-    /** @return the remote names an included file declares, read by the include scan's own reader */
-    private static SortedSet<String> entryRemotes(List<Entry> entries) {
-        var remotes = new TreeSet<String>();
-        for (var entry : entries) {
-            if (URL.equals(entry.key()) && entry.section().startsWith(REMOTE + ".")) {
-                remotes.add(entry.section().substring(REMOTE.length() + 1));
-            }
-        }
-        return remotes;
-    }
-
     /** @return the remote names the configuration declares by a {@code remote.<name>.url} row */
     private static SortedSet<String> configuredRemotes(List<GitConfigurationListing.Row> rows) {
         var remotes = new TreeSet<String>();
@@ -563,82 +554,6 @@ public final class GitMetadataDigest {
         }
         return remotes;
     }
-
-    /**
-     * Reads the key lines of one configuration file the way git's parser reads its structure, for the include scan's
-     * remote set: a header starts a section and a key line sets a key of the section it follows. A line the scan cannot
-     * place contributes nothing — the set only ever adds a remote name, so an unplaceable form is fail-closed by
-     * omission — and a text over the row bound declares no remote this scan trusts.
-     *
-     * @return the key lines of the bytes, in the order they appear
-     */
-    private static List<Entry> entries(byte[] bytes) {
-        var entries = new ArrayList<Entry>();
-        String section = null;
-        var rows = 0;
-        for (var line : logicalLines(new String(bytes, StandardCharsets.UTF_8).lines().toList())) {
-            if (++rows > MAX_ENTRIES) {
-                // an oversized text is no evidence of a configured remote: it declares none this scan trusts
-                return List.of();
-            }
-            var stripped = line.strip();
-            if (stripped.isEmpty() || stripped.startsWith("#") || stripped.startsWith(";")) {
-                continue;
-            }
-            if (stripped.startsWith("[")) {
-                section = sectionHeader(stripped).orElse(null);
-            } else {
-                keyLine(stripped, section, entries);
-            }
-        }
-        return entries;
-    }
-
-    /** @return the section the header leaves open; empty for a line the reader cannot place */
-    private static Optional<String> sectionHeader(String line) {
-        var header = HEADER.matcher(line);
-        return header.matches() ? Optional.of(canonicalSection(header.group(1))) : Optional.empty();
-    }
-
-    /** Appends the key line's entry when the reader can place it in a section */
-    private static void keyLine(String line, @Nullable String section, List<Entry> entries) {
-        var separator = line.indexOf('=');
-        var key = (separator < 0 ? line : line.substring(0, separator)).strip().toLowerCase(Locale.ROOT);
-        if (section == null || key.isEmpty()) {
-            return;
-        }
-        var value = separator < 0 ? "" : value(line.substring(separator + 1));
-        entries.add(new Entry(section, key, value));
-    }
-
-    /**
-     * @param header the text between a section header's brackets
-     * @return the section as git names it: the lower-cased section and its subsection, {@code branch.main}
-     */
-    private static String canonicalSection(String header) {
-        var trimmed = header.strip();
-        var separator = -1;
-        for (var index = 0; index < trimmed.length() && separator < 0; index++) {
-            var character = trimmed.charAt(index);
-            if (character == '.' || character == ' ' || character == '\t') {
-                separator = index;
-            }
-        }
-        if (separator < 0) {
-            return trimmed.toLowerCase(Locale.ROOT);
-        }
-        var section = trimmed.substring(0, separator).toLowerCase(Locale.ROOT);
-        var subsection = trimmed.substring(separator + 1).strip();
-        if (subsection.length() >= 2 && subsection.startsWith("\"") && subsection.endsWith("\"")) {
-            subsection = subsection.substring(1, subsection.length() - 1);
-        }
-        return section + "." + subsection;
-    }
-
-    /** One key line of a configuration file, for the include scan's remote set. */
-    private record Entry(String section, @Nullable String key, @Nullable String value) {
-    }
-
 
     private static void includes(Path root, Path file, SortedMap<String, String> parts, Set<String> failures,
             int depth, Set<Path> visited, TraversalBudget budget) {
@@ -664,6 +579,8 @@ public final class GitMetadataDigest {
         }
         for (var target : scan.paths()) {
             if (!Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
+                // a path git cannot resolve is a difference (the operator's decision, R07), never a skipped target
+                failures.add(name(root, target));
                 continue;
             }
             digestFile(root, target, parts, failures);
@@ -687,134 +604,53 @@ public final class GitMetadataDigest {
     private record IncludeScan(List<Path> paths, boolean unreadable) {
     }
 
-    /** @return the paths a git config file includes, resolved against its directory */
+    /**
+     * @return the paths a git config file includes, taken from the {@code include.path} and {@code includeIf.*.path}
+     *         rows git lists of its bytes and resolved against the file that names them; unreadable when the text cannot
+     *         be listed, is over the row bound or names a value that cannot be resolved
+     */
     private static IncludeScan includePaths(Path file) {
         var bytes = read(file);
         if (bytes.isEmpty()) {
             return new IncludeScan(List.of(), true);
         }
-        var lines = logicalLines(new String(bytes.get(), StandardCharsets.UTF_8).lines().toList());
+        var listed = GitConfigurationListing.of(bytes.get());
+        if (listed.isEmpty()) {
+            // a text git cannot list is no evidence of an include this scan trusts
+            return new IncludeScan(List.of(), true);
+        }
         var includes = new ArrayList<Path>();
-        var inIncludeSection = false;
-        for (var line : lines) {
-            var step = scan(line, inIncludeSection, file.getParent());
-            inIncludeSection = step.inIncludeSection();
-            if (step.unreadable()) {
-                return new IncludeScan(List.of(), true);
-            }
-            if (step.include() != null) {
-                includes.add(step.include());
+        for (var row : listed.get()) {
+            if (isIncludePath(row.key())) {
+                var resolved = resolveInclude(file.getParent(), row.value());
+                if (resolved.isEmpty()) {
+                    return new IncludeScan(List.of(), true);
+                }
+                includes.add(resolved.get());
             }
         }
         return new IncludeScan(List.copyOf(includes), false);
     }
 
     /**
-     * @return the physical lines joined as git reads them: a trailing backslash joins the next line, so a value may
-     *         continue on the following physical line; a comment begins only at the start of a logical line and ends at
-     *         its newline, so a backslash inside one joins nothing — while a physical line that continues a value is
-     *         read literally, a {@code #} at its start included
+     * @param directory the directory of the file that names the include
+     * @param value     the value git lists for the include path
+     * @return the path the value names; empty when it is a value git expands itself or not a path this runtime resolves
      */
-    private static List<String> logicalLines(List<String> lines) {
-        var logical = new ArrayList<String>();
-        var current = new StringBuilder();
-        var continued = false;
-        for (var line : lines) {
-            if (!continued && isComment(line)) {
-                logical.add(line);
-                continue;
-            }
-            if (line.endsWith("\\")) {
-                current.append(line, 0, line.length() - 1);
-                continued = true;
-            } else {
-                current.append(line);
-                logical.add(current.toString());
-                current.setLength(0);
-                continued = false;
-            }
-        }
-        if (!current.isEmpty()) {
-            logical.add(current.toString());
-        }
-        return logical;
-    }
-
-    /** @return whether git reads the physical line as a comment, which its newline ends */
-    private static boolean isComment(String line) {
-        var stripped = line.strip();
-        return stripped.startsWith("#") || stripped.startsWith(";");
-    }
-
-    /**
-     * What scanning one line of a config file found.
-     *
-     * @param inIncludeSection whether the following line is inside an include section
-     * @param include          the include the line names, or {@code null}
-     * @param unreadable       whether the line names a value that cannot be resolved
-     */
-    private record ScanStep(boolean inIncludeSection, @Nullable Path include, boolean unreadable) {
-    }
-
-    /** @return what one line of the config file contributes */
-    private static ScanStep scan(String line, boolean inIncludeSection, Path directory) {
-        var section = SECTION.matcher(line);
-        if (section.matches()) {
-            var name = section.group(1).trim().toLowerCase(Locale.ROOT);
-            var inSection = INCLUDE.equals(name) || name.startsWith(INCLUDE_IF);
-            var remainder = section.group(2).strip();
-            if (remainder.isEmpty() || remainder.startsWith("#") || remainder.startsWith(";")) {
-                return new ScanStep(inSection, null, false);
-            }
-            return scan(remainder, inSection, directory);
-        }
-        if (!inIncludeSection) {
-            return new ScanStep(false, null, false);
-        }
-        var separator = line.indexOf(EQUALS);
-        if (separator < 0 || !PATH.equals(line.substring(0, separator).trim().toLowerCase(Locale.ROOT))) {
-            return new ScanStep(true, null, false);
-        }
-        var value = value(line.substring(separator + 1));
-        if (value.startsWith("%(")) {
-            return new ScanStep(true, null, true);
+    private static Optional<Path> resolveInclude(Path directory, String value) {
+        if (value.startsWith(PREFIX_FUNCTION)) {
+            return Optional.empty();
         }
         try {
-            return new ScanStep(true, value.isEmpty() ? null : resolve(directory, expandHome(value)), false);
+            return Optional.of(resolve(directory, expandHome(value)));
         } catch (InvalidPathException _) {
-            return new ScanStep(true, null, true);
+            return Optional.empty();
         }
     }
 
-    /**
-     * @return the value as git's config parser gives it: surrounding quotes removed and a comment outside the quotes cut
-     *         off, so a {@code #} inside a quoted path is part of the path
-     */
-    private static String value(String raw) {
-        var value = new StringBuilder();
-        var quoted = false;
-        var index = 0;
-        while (index < raw.length()) {
-            var character = raw.charAt(index);
-            var escaped = quoted && character == '\\' && index + 1 < raw.length();
-            if (escaped) {
-                index++;
-                var escapedCharacter = raw.charAt(index);
-                value.append(switch (escapedCharacter) {
-                    case 'n' -> '\n';
-                    case 't' -> '\t';
-                    default -> escapedCharacter;
-                });
-            } else if (character == '"') {
-                quoted = !quoted;
-            } else if (quoted || (character != '#' && character != ';')) {
-                value.append(character);
-            } else {
-                break;
-            }
-            index++;
-        }
-        return value.toString().strip();
+    /** @return whether the row's key names an include the scan follows */
+    private static boolean isIncludePath(String key) {
+        return (INCLUDE + "." + PATH).equals(key) || (key.startsWith(INCLUDE_IF + ".") && key.endsWith("." + PATH));
     }
 
     private static String expandHome(String value) {
