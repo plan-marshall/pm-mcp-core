@@ -249,50 +249,64 @@ class QuestionRecordCodecTest {
         return refusal;
     }
 
-    static Stream<String> everyEvent() {
-        return Stream.of(
-                "asked, first question of the set",
-                "asked, a further part of the set",
-                "asked by the server, outside a plan",
-                "revised, with the decision",
-                "adjudicated",
-                "delivered",
-                "answered from the terminal client",
-                "answered from the web, creating an amendment",
-                "answered by interpretation, with a number",
-                "answered with a text by the quorum",
-                "withdrawn without a reason",
-                "cancelled");
+    /** One event of the round trip: the discriminator the provider streams and the test builds the record from. */
+    enum Event {
+        ASKED_FIRST("asked, first question of the set"),
+        ASKED_FURTHER("asked, a further part of the set"),
+        ASKED_BY_SERVER("asked by the server, outside a plan"),
+        REVISED("revised, with the decision"),
+        ADJUDICATED("adjudicated"),
+        DELIVERED("delivered"),
+        ANSWERED_TERMINAL("answered from the terminal client"),
+        ANSWERED_WEB("answered from the web, creating an amendment"),
+        ANSWERED_INTERPRETED("answered by interpretation, with a number"),
+        ANSWERED_QUORUM("answered with a text by the quorum"),
+        WITHDRAWN_WITHOUT_REASON("withdrawn without a reason"),
+        CANCELLED("cancelled");
+
+        private final String label;
+
+        Event(String label) {
+            this.label = label;
+        }
+
+        @Override
+        public String toString() {
+            return label;
+        }
+    }
+
+    static Stream<Event> everyEvent() {
+        return Stream.of(Event.values());
     }
 
     /**
-     * @param name the name of the event the provider named
-     * @return the record the name selects, built from the statics the consumer's {@code @BeforeEach} seeded
+     * @param event the event the provider named
+     * @return the record the event names, built from the statics the consumer's {@code @BeforeEach} seeded
      */
-    static QuestionRecord event(String name) {
-        return switch (name) {
-            case "asked, first question of the set" -> asked("Q-001", "Q-001");
-            case "asked, a further part of the set" -> asked("Q-002", "Q-001");
-            case "asked by the server, outside a plan" -> asked("Q-001", "Q-001").toBuilder()
+    static QuestionRecord event(Event event) {
+        return switch (event) {
+            case ASKED_FIRST -> asked("Q-001", "Q-001");
+            case ASKED_FURTHER -> asked("Q-002", "Q-001");
+            case ASKED_BY_SERVER -> asked("Q-001", "Q-001").toBuilder()
                     .questionClass(QuestionClass.SETUP).origin(Origin.SERVER)
                     .sourceEntity(CoreGenerators.lowerCaseWords(3, 20).next())
                     .askingRole(null).phase(null).planTaskId(null).build();
-            case "revised, with the decision" -> revised("Q-001", 2).toBuilder().decision(decision()).build();
-            case "adjudicated" -> adjudicated("Q-001", 1);
-            case "delivered" -> delivered("Q-001", 3);
-            case "answered from the terminal client" -> answered("Q-001", 1);
-            case "answered from the web, creating an amendment" -> answered("Q-001", 1).toBuilder()
+            case REVISED -> revised("Q-001", 2).toBuilder().decision(decision()).build();
+            case ADJUDICATED -> adjudicated("Q-001", 1);
+            case DELIVERED -> delivered("Q-001", 3);
+            case ANSWERED_TERMINAL -> answered("Q-001", 1);
+            case ANSWERED_WEB -> answered("Q-001", 1).toBuilder()
                     .channel(QuestionChannel.WEB)
                     .deviceId("dev-%012x".formatted(Generators.longs(0, 0xFFFF_FFFF_FFFFL).next()))
                     .amendmentId("A-" + Generators.integers(1, 9999).next()).build();
-            case "answered by interpretation, with a number" -> answered("Q-001", 1).toBuilder()
+            case ANSWERED_INTERPRETED -> answered("Q-001", 1).toBuilder()
                     .answer(interpretedAnswer()).build();
-            case "answered with a text by the quorum" -> answered("Q-001", 1).toBuilder()
+            case ANSWERED_QUORUM -> answered("Q-001", 1).toBuilder()
                     .channel(QuestionChannel.QUORUM).answer(new Answer(AnswerKind.CHOSEN, List.of(),
                     new AnswerValue.Text(text(2)), null, null, null, false)).build();
-            case "withdrawn without a reason" -> withdrawn("Q-001").toBuilder().reason(null).build();
-            case "cancelled" -> cancelled("Q-001");
-            default -> throw new IllegalArgumentException("unknown event: " + name);
+            case WITHDRAWN_WITHOUT_REASON -> withdrawn("Q-001").toBuilder().reason(null).build();
+            case CANCELLED -> cancelled("Q-001");
         };
     }
 

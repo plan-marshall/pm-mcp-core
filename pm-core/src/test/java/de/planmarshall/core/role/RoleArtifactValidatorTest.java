@@ -157,7 +157,7 @@ class RoleArtifactValidatorTest {
         }
 
         static Stream<Case> refusals() {
-            return Stream.of(
+            return Stream.concat(Stream.of(
                     new Case("an undeclared member", Base.VALID, Step.set("/bogus", 1)),
                     new Case("a missing member", Base.VALID, Step.remove("/model")),
                     new Case("another format version", Base.VALID, Step.set("/format_version", 2)),
@@ -200,26 +200,22 @@ class RoleArtifactValidatorTest {
                             Step.set("/off_track", map("repeating", map("action", "ignore")))),
                     new Case("an undeclared off-track signal", Base.VALID,
                             Step.set("/off_track", map("bogus", map("action", "show")))),
-                    new Case("a threshold above the compiled repeating threshold", Base.VALID,
-                            Step.set("/off_track", map("repeating", map("threshold", 6, "action", "show")))),
-                    new Case("a threshold above the compiled no-progress threshold", Base.VALID,
-                            Step.set("/off_track", map("no_progress", map("threshold", 41, "action", "show")))),
-                    new Case("a threshold above the compiled failing-again threshold", Base.VALID,
-                            Step.set("/off_track", map("failing_again", map("threshold", 4, "action", "show")))),
-                    new Case("a threshold above the compiled edit-churn threshold", Base.VALID,
-                            Step.set("/off_track", map("edit_churn", map("threshold", 9, "action", "show")))),
-                    new Case("a threshold below the floor of the signal", Base.VALID,
-                            Step.set("/off_track", map("repeating", map("threshold", 0.5, "action", "show")))),
-                    new Case("a threshold below the no-progress floor", Base.VALID,
-                            Step.set("/off_track", map("no_progress", map("threshold", 4, "action", "show")))),
-                    new Case("a threshold below the failing-again floor", Base.VALID,
-                            Step.set("/off_track", map("failing_again", map("threshold", 1.5, "action", "show")))),
-                    new Case("a threshold below the edit-churn floor", Base.VALID,
-                            Step.set("/off_track", map("edit_churn", map("threshold", 2.5, "action", "show")))),
                     new Case("questions on a zero_tool role", Base.ZERO_TOOL,
                             Step.set("/questions", map("hold_seconds", 0, "resume_within_seconds", 0))),
                     new Case("off_track on a zero_tool role", Base.ZERO_TOOL,
-                            Step.set("/off_track", map("repeating", map("action", "show")))));
+                            Step.set("/off_track", map("repeating", map("action", "show"))))),
+                    offTrackThresholds());
+        }
+
+        /** One above-compiled and one below-floor threshold per signal, derived from the signal's own bounds. */
+        private static Stream<Case> offTrackThresholds() {
+            return Stream.of(RoleArtifact.OffTrackSignal.values()).flatMap(signal -> Stream.of(
+                    new Case("a threshold above the compiled " + signal.wireName() + " threshold", Base.VALID,
+                            Step.set("/off_track", map(signal.wireName(),
+                                    map("threshold", signal.compiledThreshold() + 1.0, "action", "show")))),
+                    new Case("a threshold below the " + signal.wireName() + " floor", Base.VALID,
+                            Step.set("/off_track", map(signal.wireName(),
+                                    map("threshold", signal.floor() - 0.5, "action", "show"))))));
         }
 
         @ParameterizedTest(name = "{0}")
