@@ -58,7 +58,7 @@ A `zero_tool` worker (the screener, the judge) has no MCP connection and makes n
 
 [#worker-off-track]
 == A Worker Off Track
-_Implementation watch: link:../../implementation-watch/model-work.adoc#PM-WATCH-DISP-68[PM-WATCH-DISP-68], link:../../implementation-watch/model-work.adoc#PM-WATCH-DISP-82[PM-WATCH-DISP-82]_
+_Implementation watch: link:../../implementation-watch/model-work.adoc#PM-WATCH-DISP-68[PM-WATCH-DISP-68], link:../../implementation-watch/model-work.adoc#PM-WATCH-DISP-82[PM-WATCH-DISP-82], link:../../implementation-watch/job-runtime.adoc#PM-WATCH-JOB-51[PM-WATCH-JOB-51]_
 
 _See Requirements link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WORK-7[PM-WORK-7: Worker Activity & Off-Track Signals], link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WORK-3[PM-WORK-3: Supervision & Recycling], link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WORK-1[PM-WORK-1: Roles as Configuration]_
 
