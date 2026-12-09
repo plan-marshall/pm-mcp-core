@@ -67,11 +67,12 @@ class WorkerStateCodecTest {
 
     // Fixture path: the file a refusal names.
     private static final Path FILE = Path.of("/pm-base/projects/sample-project/jobs/l-00000000000000ff.json");
-    private static final String DIGEST = hex(32);
-    private static final String HEAD = hex(20);
 
     // The drawn fixture values are assigned by reseed(), which this class and JobRecordStoreTest call from
-    // @BeforeEach, so they are drawn inside the seed of the running test and a replay reproduces them.
+    // @BeforeEach and the provider variants() calls at its own start, so they are drawn inside the seed of the
+    // running test and a replay reproduces them.
+    static String DIGEST;
+    static String HEAD;
     static Instant CONNECTED_AT;
     static String ROLE;
     static String HARNESS;
@@ -90,6 +91,8 @@ class WorkerStateCodecTest {
 
     /** Draws the fixture values of one test, inside the seed the generator controller set for it. */
     static void reseed() {
+        DIGEST = hex(32);
+        HEAD = hex(20);
         CONNECTED_AT = Instant.ofEpochSecond(Generators.longs(0, 4_000_000_000L).next());
         ROLE = CoreGenerators.lowerCaseWords(3, 12).next();
         HARNESS = CoreGenerators.lowerCaseWords(3, 12).next();
@@ -160,6 +163,8 @@ class WorkerStateCodecTest {
 
     /** One state per value of every closed enumeration, so the round trip covers each of them. */
     static List<Arguments> variants() {
+        // The provider runs before the consumer's @BeforeEach, so it draws the fixture values itself.
+        reseed();
         var variants = new ArrayList<Arguments>();
         variants.add(Arguments.of("waiting", waiting()));
         variants.add(Arguments.of("full", full()));

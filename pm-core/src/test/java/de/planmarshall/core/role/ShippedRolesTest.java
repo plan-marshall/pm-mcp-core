@@ -20,6 +20,7 @@ import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -33,6 +34,11 @@ import org.junit.jupiter.api.io.TempDir;
 // Every datum in this class is a contract: the classpath fixtures' names, class and budget are what the loader reads.
 @DisplayName("The shipped role set")
 class ShippedRolesTest {
+
+    @BeforeEach
+    void reseedFixtures() {
+        RoleFixtures.reseed();
+    }
 
     @Test
     @DisplayName("the fixture classpath supplies the shipped roles")
