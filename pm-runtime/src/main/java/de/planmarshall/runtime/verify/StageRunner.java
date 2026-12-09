@@ -192,8 +192,9 @@ public final class StageRunner {
                         .build());
                 pending.settled();
                 return observation;
-                // A last-resort handler: the cancellation must see a failure of any kind before it is rethrown, so the
-                // catch cannot name a narrower type (CLAUDE.md Code Standards, the stated suppression)
+                // A last-resort handler: the cancellation must see any runtime exception before it is rethrown, so the
+                // catch cannot name a narrower type (CLAUDE.md Code Standards, the stated suppression). A checked
+                // exception of this block reaches nothing here; it leaves through the method's own declaration.
                 // cui-rewrite:disable InvalidExceptionUsageRecipe
             } catch (RuntimeException e) {
                 pending.fail(e);
