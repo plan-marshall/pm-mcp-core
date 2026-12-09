@@ -14,9 +14,11 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -53,8 +55,8 @@ import de.planmarshall.core.profile.ProfileValidator;
  * separated by a literal), so a validated profile never reaches it. An unknown slot before a value the check holds is
  * anchored from the right end instead: the occurrences of the literal and that value are tried from the right and the
  * first whose remaining segments and slot grammars match is kept, so a value that contains the pair does not by itself
- * refuse a conforming launch, and an element of three slots is anchored as well. A later value that itself contains the
- * literal and the known text can still make the split ambiguous: the anchor decides by position, the documented limit. The composer gives a
+ * refuse a conforming launch, and an element of three slots is anchored as well. A later literal or value that contains
+ * the pair can still make the split ambiguous: the anchor decides by position, the documented limit. The composer gives a
  * path-typed slot the job-private directory with a fixed file name, so a composed launch parses back to its own values
  * unless the shape reaches the check unvalidated. The profile validator refuses two slots that touch, so every slot of a
  * validated profile has a literal or an end of the element to bound it.
@@ -285,80 +287,82 @@ class WorkerVectorCheck {
      * @return the slot values the element carries, or empty when the element does not correspond to the template
      */
     private static Optional<Match> match(List<Segment> segments, String rendered, Input input) {
-        return matchFrom(segments, 0, rendered, 0, input, new ArrayList<>(), new HashSet<>());
+        return matchFrom(segments, 0, rendered, 0, input, new HashMap<>(), new HashSet<>());
     }
 
     /**
-     * Matches the segments from {@code index} on, at {@code cursor}, accumulating the slot values. A slot with more
-     * than one possible span tries them in the order {@link #spans} answers: the first split whose slot values all match
-     * their grammars is kept, and when no split does, the first split that matches the segments is returned so that rule
-     * (c) reports the grammar at the right element. A state that found no split at all is remembered by its
-     * {@code (index, cursor)} pair, so a repeated anchor search cannot revisit it.
+     * Matches the segments from {@code index} on at {@code cursor} and answers the slot values of that suffix. A slot
+     * with more than one possible span tries them in the order {@link #spans} answers: the first suffix whose slot
+     * values all match their grammars is kept, and when none does, the first suffix that matches the segments is
+     * returned so that rule (c) reports the grammar at the right element. Both outcomes depend only on the
+     * {@code (index, cursor)} pair, so each one is remembered and a repeated anchor search cannot recompute it; a pair
+     * with no split at all is remembered as failed.
      *
      * @param segments the template element
      * @param index    the segment to match
      * @param rendered the vector element
      * @param cursor   the position the previous fragment ended at
      * @param input    the check's input, which holds the known values
-     * @param parsed   the slot values the segments before {@code index} carried
-     * @param failed   the {@code (index, cursor)} states already known to have no split
-     * @return the slot values the element carries, and whether every one of them matches its grammar
+     * @param matches  the {@code (index, cursor)} states already resolved to a suffix
+     * @param failed   the {@code (index, cursor)} states already resolved to no suffix
+     * @return the suffix's slot values, and whether every one of them matches its grammar
      */
     private static Optional<Match> matchFrom(List<Segment> segments, int index, String rendered, int cursor,
-            Input input, List<SlotValue> parsed, Set<Long> failed) {
+            Input input, Map<Long, Match> matches, Set<Long> failed) {
         if (index == segments.size()) {
-            return end(rendered, cursor, parsed, input);
+            return cursor == rendered.length() ? Optional.of(new Match(List.of(), true)) : Optional.empty();
         }
         var state = (long) index * (rendered.length() + 1) + cursor;
+        if (matches.containsKey(state)) {
+            return Optional.of(matches.get(state));
+        }
         if (failed.contains(state)) {
             return Optional.empty();
         }
         var matched = segments.get(index).isSlot()
-                ? matchSlot(segments, index, rendered, cursor, input, parsed, failed)
-                : matchLiteral(segments, index, rendered, cursor, input, parsed, failed);
-        if (matched.isEmpty()) {
+                ? matchSlot(segments, index, rendered, cursor, input, matches, failed)
+                : matchLiteral(segments, index, rendered, cursor, input, matches, failed);
+        if (matched.isPresent()) {
+            matches.put(state, matched.get());
+        } else {
             failed.add(state);
         }
         return matched;
     }
 
-    /** @return the parse of an element that ended at {@code cursor}, and whether every slot value matches its grammar */
-    private static Optional<Match> end(String rendered, int cursor, List<SlotValue> parsed, Input input) {
-        if (cursor != rendered.length()) {
-            return Optional.empty();
-        }
-        return Optional.of(new Match(List.copyOf(parsed), parsed.stream().allMatch(value -> conforms(value, input))));
-    }
-
-    /** @return the parse when the literal at {@code index} is at the cursor, or empty when it is not */
+    /** @return the suffix when the literal at {@code index} is at the cursor, or empty when it is not */
     private static Optional<Match> matchLiteral(List<Segment> segments, int index, String rendered, int cursor,
-            Input input, List<SlotValue> parsed, Set<Long> failed) {
+            Input input, Map<Long, Match> matches, Set<Long> failed) {
         var text = segments.get(index).text();
         return rendered.startsWith(text, cursor)
-                ? matchFrom(segments, index + 1, rendered, cursor + text.length(), input, parsed, failed)
+                ? matchFrom(segments, index + 1, rendered, cursor + text.length(), input, matches, failed)
                 : Optional.empty();
     }
 
-    /** @return the first grammar-clean parse of the slot at {@code index}, or the first structural parse when none is */
+    /** @return the first grammar-clean suffix of the slot at {@code index}, or the first structural suffix when none is */
     private static Optional<Match> matchSlot(List<Segment> segments, int index, String rendered, int cursor,
-            Input input, List<SlotValue> parsed, Set<Long> failed) {
+            Input input, Map<Long, Match> matches, Set<Long> failed) {
         Match fallback = null;
         for (var span : spans(segments, index, rendered, cursor, input)) {
-            parsed.add(new SlotValue(Objects.requireNonNull(segments.get(index).slot()),
-                    rendered.substring(span.start(), span.end()), span));
-            var matched = matchFrom(segments, index + 1, rendered, span.end(), input, parsed, failed);
-            parsed.removeLast();
-            if (matched.isPresent()) {
-                if (matched.get().conforming()) {
-                    return matched;
-                }
-                fallback = fallback == null ? matched.get() : fallback;
+            var own = new SlotValue(Objects.requireNonNull(segments.get(index).slot()),
+                    rendered.substring(span.start(), span.end()), span);
+            var rest = matchFrom(segments, index + 1, rendered, span.end(), input, matches, failed);
+            if (rest.isEmpty()) {
+                continue;
             }
+            var values = new ArrayList<SlotValue>();
+            values.add(own);
+            values.addAll(rest.get().values());
+            var matched = new Match(List.copyOf(values), conforms(own, input) && rest.get().conforming());
+            if (matched.conforming()) {
+                return Optional.of(matched);
+            }
+            fallback = fallback == null ? matched : fallback;
         }
         return Optional.ofNullable(fallback);
     }
 
-    /** One structurally matching parse of an element, and whether every slot value of it matches its grammar. */
+    /** One structurally matching suffix, and whether every slot value of it matches its grammar. */
     private record Match(List<SlotValue> values, boolean conforming) {
     }
 

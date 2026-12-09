@@ -41,8 +41,7 @@ literal after it.** The one case whose split no known value fixes is the residua
   literal and that value are tried from the right end of the element and the first whose remaining segments and slot
   grammars match is kept; what follows the value is read by the ordinary rules, so an element of three slots is anchored
   as well. The known value fixes the boundary, so a value that contains the pair no longer refuses a conforming launch.
-  The anchor still decides by position: a later value that contains the literal and the known text can make the split
-  ambiguous.
+  The anchor still decides by position: a later literal or value that contains the pair can make the split ambiguous.
 - *The last slot of an element carries the rest of it, up to the literals that follow it (they must end the element).*
 
 **The profile validator refuses two adjacent slots, and two unknown slots separated by a literal.** `ProfileValidator`
@@ -75,10 +74,10 @@ the harness relies on.
 
 **Anchoring a slot at the last occurrence of the literal after it.** Rejected: it moves the defect to the other side.
 In an element of two slots a value of the second that contains the literal is then given to the first, and in general
-an element whose values contain the literal has two valid parses, so the anchor decides between them by position
-rather than by what was composed. *(Amended 2026-12-08, PLAN-V2-282: the rejection holds for two slots of unknown value;
-when the value of the next slot is one the check holds, that value fixes the boundary, so the anchor decides by what was
-composed and is the decision above.)*
+an element whose values contain the literal has two valid parses, so the anchor decides between them by position rather
+than by what was composed. *(Amended 2026-12-08, PLAN-V2-282: the rejection holds for two slots of unknown value; when
+the value of the next slot is one the check holds, that value fixes the boundary, so the anchor decides by position and
+a later literal or value that contains the pair can still make the split ambiguous (the decision above).)*
 
 **A second parse against the values the composer used.** Rejected: handing the check every value the composer filled
 in makes it a second composition, the case ADR 010 rejects for re-rendering. The check holds two values of its own
@@ -116,11 +115,12 @@ The profile validation refuses the shape this residual reads, two slots of unkno
 validated profile cannot reach that residual; an unvalidated template still can. When the next slot is a value the
 check holds, the unknown slot is anchored from the right end instead: the occurrences of the pair are tried from the
 right and the first whose remaining segments and slot grammars match is kept, so a value that contains the pair no longer
-refuses a conforming launch. The anchor has a limit of its own: a later value that contains the literal and the known
-text can still make the split ambiguous, because the anchor decides by position.
+refuses a conforming launch. The anchor has a limit of its own: a later literal or value that contains the pair can
+still make the split ambiguous, because the anchor decides by position.
 
 The composer gives a path-typed slot the job-private directory with a fixed file name (`prompt.md`,
-`result-schema.json`), so a composed launch parses back to its own values unless a later value contains the literal and
+`result-schema.json`), so a composed launch parses back to its own values unless a later literal or value contains the
+literal and
 the known text (the positional limit above) or an unvalidated template of that shape is used. No template of the fixture
 profiles or of the profiles `pm-api` ships has it; a profile that adds it must be corrected.
 

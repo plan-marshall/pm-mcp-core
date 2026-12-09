@@ -139,10 +139,10 @@ also falsely refuse a conforming launch: a literal inside the first value cuts i
 directory `/opt/pm/run/jobs/gen-1` the element above renders with an earliest `-` in `gen-1`, the first value becomes
 `/opt/pm/run/jobs/gen`, and rule (c) refuses the launch. The profile validator refuses the shape the residual reads, two
 slots of unknown value separated by a literal, so a validated profile cannot reach that residual; an unvalidated template
-still can. The anchor has a limit of its own: a later value that contains the literal and the known text can still make
-the split ambiguous, because the anchor decides by position. The composer gives a path-typed slot the job-private
-directory with a fixed file name (`prompt.md`, `result-schema.json`), so a composed launch parses back to its own values
-unless a later value contains the literal and the known text (the positional limit above). No template of the fixture
+still can. The anchor has a limit of its own: a later literal or value that contains the pair can still make the split
+ambiguous, because the anchor decides by position. The composer gives a path-typed slot the job-private directory with a
+fixed file name (`prompt.md`, `result-schema.json`), so a composed launch parses back to its own values unless a later
+literal or value contains the literal and the known text (the positional limit above). No template of the fixture
 profiles or of the profiles `pm-api` ships has that shape; a profile that adds it must be
 corrected. The operator decided on 2026-11-28 to FIX the residual (PLAN-V2-282).
 

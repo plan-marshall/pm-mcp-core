@@ -1305,7 +1305,7 @@ ends at the earliest occurrence of the literal, so a different split of a path-t
 with a wrong value, and a literal inside the first value can falsely refuse a conforming launch; the profile validation
 refuses two adjacent slots in one launch argument and two slots of unknown value separated by a literal, an unknown
 slot before a known value is anchored from the right end (its occurrences tried from the right, the first whose remaining
-segments match kept), and a later value containing that pair can still make the split ambiguous):
+segments match kept), and a later literal or value containing that pair can still make the split ambiguous):
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/launch/WorkerVectorCheck.java[WorkerVectorCheck],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/launch/LaunchComposer.java[LaunchComposer],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/launch/LaunchRefusal.java[LaunchRefusal],

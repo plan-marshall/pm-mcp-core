@@ -145,7 +145,7 @@ has a bound when it is read back out of the vector (the profile validation refus
 link:../harness-profiles/01-profile-schema.adoc#headless-adjacent-slots[Harness Profiles Specification, No Two Adjacent
 Slots]). In an element of two or more slots, a slot whose value the check does not hold and that a literal follows is
 anchored from the right end (its occurrences of the literal and the known value are tried from the right) when the next
-slot is `{{model}}` or `{{cwd}}`, whose values the check holds; a later value that contains that pair can still make the
+slot is `{{model}}` or `{{cwd}}`, whose values the check holds; a later literal or value that contains that pair can still make the
 split ambiguous. The last slot of an element is bounded by the literals that follow it. When the next slot is also of
 unknown value, the profile validation refuses the item, because the earliest occurrence of the literal can then both
 wrongly accept a split of a launch that is not conforming and falsely refuse a conforming one
