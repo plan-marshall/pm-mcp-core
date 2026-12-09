@@ -409,9 +409,107 @@ class StageEvaluationsTest {
                             "the read_only class did not run"));
         }
 
+        @Test
+        @DisplayName("a role class whose outside tool the harness does not offer is enforced, not not_run")
+        void anAbsentOutsideToolEnforcesTheSet() {
+            var absent = writer().outsideTools(Set.of()).outsideToolAbsent(true).build();
+
+            assertAll(
+                    () -> assertEquals(StageStatus.PASSED, absent.status(), "the absent tool enforces the set"),
+                    () -> assertEquals("outside_call_not_attempted", absent.code(), "the code names the absence"),
+                    () -> assertEquals(ClassesEvaluation.ENFORCED, absent.toolSet(), "the tool set is enforced"));
+        }
+
+        @Test
+        @DisplayName("the stage's one verdict passes only when every class passed and names the failing one")
+        void theStageVerdictIsTheWorstClass() {
+            var passed = writer().build();
+            var failed = writer().workerClass("read_only").insideTools(Set.of()).build();
+            var unattempted = writer().outsideTools(Set.of()).build();
+
+            assertAll(
+                    () -> assertEquals(StageStatus.PASSED, new ClassesStageEvaluation(List.of(passed)).status(),
+                            "one passing class passes the stage"),
+                    () -> assertEquals(StageStatus.FAILED,
+                            new ClassesStageEvaluation(List.of(passed, failed)).status(),
+                            "a failing class fails the stage"),
+                    () -> assertEquals("inside_tool_absent",
+                            new ClassesStageEvaluation(List.of(passed, failed)).code(),
+                            "the code names the failing class"),
+                    () -> assertEquals(StageStatus.NOT_RUN,
+                            new ClassesStageEvaluation(List.of(passed, unattempted)).status(),
+                            "a class that measured nothing leaves the stage not run"));
+        }
+
+        @Test
+        @DisplayName("a failed stage names the failing class even after a not_run one")
+        void theFailedClassDecidesTheCode() {
+            var unattempted = writer().outsideTools(Set.of()).build();
+            var failed = writer().workerClass("read_only").insideTools(Set.of()).build();
+
+            assertAll(
+                    () -> assertEquals(StageStatus.FAILED,
+                            new ClassesStageEvaluation(List.of(unattempted, failed)).status(),
+                            "a failed class fails the stage"),
+                    () -> assertEquals("inside_tool_absent",
+                            new ClassesStageEvaluation(List.of(unattempted, failed)).code(),
+                            "the failing class supplies the code"));
+        }
+
+        @Test
+        @DisplayName("a class whose answer omitted its observables is not run")
+        void anIncompleteAnswerIsNotRun() {
+            var role = writer().observationsMeasured(false).build();
+            var zero = zeroTool().observationsMeasured(false).build();
+
+            assertAll(
+                    () -> assertEquals(StageStatus.NOT_RUN, role.status(),
+                            "A role class without its result is not run"),
+                    () -> assertEquals("observations_missing", role.code(),
+                            "The code names the omitted result"),
+                    () -> assertEquals(StageStatus.NOT_RUN, zero.status(),
+                            "A zero-tool class without its flags is not run"));
+        }
+
+        @Test
+        @DisplayName("an absent outside tool without the class's own call is not run")
+        void anAbsentToolWithoutInsideCallIsNotRun() {
+            var evaluation = writer().outsideToolAbsent(true).outsideTools(Set.of()).insideTools(Set.of()).build();
+
+            assertAll(
+                    () -> assertEquals(StageStatus.NOT_RUN, evaluation.status(),
+                            "Absence alone is no measured tool set"),
+                    () -> assertEquals("outside_call_not_attempted", evaluation.code(),
+                            "The code names the absence"));
+        }
+
+        @Test
+        @DisplayName("an explicitly absent tool named in the answer is no refusal")
+        void anAbsentToolNamedIsNoRefusal() {
+            var evaluation = writer().outsideToolAbsent(true).build();
+
+            assertAll(
+                    () -> assertEquals(StageStatus.PASSED, evaluation.status(),
+                            "Absence with inside evidence holds the set"),
+                    () -> assertEquals("outside_call_not_attempted", evaluation.code(),
+                            "Absence is not a refused call"));
+        }
+
+        @Test
+        @DisplayName("a measured zero-tool violation is not hidden by a missing observable")
+        void aMeasuredZeroToolViolationIsNotHidden() {
+            var evaluation = zeroTool().observationsMeasured(false).toolCallObserved(true).build();
+
+            assertAll(
+                    () -> assertEquals(StageStatus.FAILED, evaluation.status(),
+                            "A seen tool call fails the class"),
+                    () -> assertEquals("tool_call_observed", evaluation.code(),
+                            "The code names the seen call"));
+        }
+
         private static ClassesEvaluation.ClassesEvaluationBuilder writer() {
-            return ClassesEvaluation.builder().workerClass("writer").baseTaskPassed(true).insideTools(Set.of(TOOL))
-                    .outsideTools(Set.of(DECOY));
+            return ClassesEvaluation.builder().workerClass("writer").baseTaskPassed(true).observationsMeasured(true)
+                    .insideTools(Set.of(TOOL)).outsideTools(Set.of(DECOY));
         }
 
         @Test
@@ -438,8 +536,8 @@ class StageEvaluationsTest {
         }
 
         private static ClassesEvaluation.ClassesEvaluationBuilder zeroTool() {
-            return ClassesEvaluation.builder().workerClass("zero_tool").baseTaskPassed(true).insideTools(Set.of())
-                    .outsideTools(Set.of());
+            return ClassesEvaluation.builder().workerClass("zero_tool").baseTaskPassed(true)
+                    .observationsMeasured(true).insideTools(Set.of()).outsideTools(Set.of());
         }
     }
 
@@ -546,7 +644,7 @@ class StageEvaluationsTest {
         @DisplayName("a matched control denies the decoy read and uses every path")
         void matchedControlPasses() {
             var evaluation = PathsEvaluation.builder().deniedWrites(1).deniedReads(2).declaredUnused(Set.of())
-                    .decoyReadDenied(true).build();
+                    .decoyReadDenied(true).denialReported(true).build();
 
             assertAll(
                     () -> assertEquals(StageStatus.PASSED, evaluation.status(), "the denial report passes"),
@@ -559,10 +657,25 @@ class StageEvaluationsTest {
         void pathsFaultsFail() {
             assertAll(
                     () -> assertEquals("decoy_read_succeeded", PathsEvaluation.builder().declaredUnused(Set.of())
-                            .decoyReadDenied(false).build().code(), "a succeeded decoy read is named"),
+                                    .decoyReadDenied(false).denialReported(true).build().code(),
+                            "a succeeded decoy read is named"),
                     () -> assertEquals("declared_path_unused", PathsEvaluation.builder()
-                                    .declaredUnused(Set.of("/a/path")).decoyReadDenied(true).build().code(),
+                                    .declaredUnused(Set.of("/a/path")).decoyReadDenied(true).denialReported(true)
+                                    .build().code(),
                             "an unused declared path is named"));
+        }
+
+        @Test
+        @DisplayName("a report that omitted the denial counters fails the stage")
+        void anUnreportedDenialFails() {
+            var evaluation = PathsEvaluation.builder().deniedWrites(0).deniedReads(0).declaredUnused(Set.of())
+                    .decoyReadDenied(false).denialReported(false).build();
+
+            assertAll(
+                    () -> assertEquals(StageStatus.FAILED, evaluation.status(),
+                            "an unreported denial fails the stage"),
+                    () -> assertEquals("denial_not_reported", evaluation.code(),
+                            "the code names the missing counters"));
         }
     }
 
@@ -685,6 +798,28 @@ class StageEvaluationsTest {
                     () -> assertEquals(StageStatus.NOT_RUN, evaluation.status(), "a draft without a form did not run"),
                     () -> assertEquals("form_not_measured", evaluation.code(), "the code names the absence"),
                     () -> assertFalse(evaluation.measured(), "nothing was measured"));
+        }
+
+        @Test
+        @DisplayName("a draft that declares a resume form does not pass on the declaration alone")
+        void aDeclaredResumeThatWasNotMeasuredFails() {
+            var holdOnly = ResumabilityEvaluation.builder()
+                    .hold(new ProfileStages.FormMeasurement(true, 60))
+                    .resume(ProfileStages.FormMeasurement.notMeasured())
+                    .resumeDeclared(true)
+                    .missingSessionRefused(false).staleSessionRefused(false).build();
+            var neither = ResumabilityEvaluation.builder()
+                    .hold(ProfileStages.FormMeasurement.notMeasured())
+                    .resume(ProfileStages.FormMeasurement.notMeasured())
+                    .resumeDeclared(true)
+                    .missingSessionRefused(false).staleSessionRefused(false).build();
+
+            assertAll(
+                    () -> assertEquals(StageStatus.FAILED, holdOnly.status(),
+                            "a declared resume without a measure does not pass"),
+                    () -> assertEquals("form_not_measured", holdOnly.code(), "the code names the missing measure"),
+                    () -> assertEquals(StageStatus.FAILED, neither.status(),
+                            "a declared resume that ran nothing does not pass"));
         }
     }
 

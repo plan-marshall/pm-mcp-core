@@ -14,9 +14,9 @@
  * {@link de.planmarshall.runtime.verify.StageRunner} runs the stages in the order and with the prerequisites of
  * {@link de.planmarshall.core.profile.VerificationStages}, owns the lifecycle of the run's
  * {@link de.planmarshall.runtime.worker.ProbeWorkspace} — created before the first stage, observed after every job and
- * removed in a {@code finally} — starts each stage's job exactly once through the injected
+ * removed in a {@code finally} — starts each job of a stage exactly once through the injected
  * {@link de.planmarshall.runtime.verify.StageWorkers} port, consults the operator's consent before it starts anything,
- * honours a cancel request, and hands each closed observation to the stage's evaluator. It runs no program of its own:
+ * honours a cancel request, and hands each stage its closed observations. It runs no program of its own:
  * the port starts a probe or a worker job and reads its output, so the runner is testable without the job runtime and
  * against a scripted fixture harness.
  * <p>

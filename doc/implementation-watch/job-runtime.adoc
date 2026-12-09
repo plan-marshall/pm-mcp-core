@@ -269,6 +269,10 @@ proven at the argument level (`WorkerJobTest.launchedWithListedReadSet` through 
 and `JobConfinementComposerTest.ListedReadSet` at the composer level); the probe write set is composed from the probe
 start request (`ProbeJobTest.writeSetOfTheRequestPerKind`). The fixture that reads the decoy files in a confined kernel
 run remains owed, because `pm-exec`'s listed read mode is `pm-mcp-clients`' (`exec-listed-read-set`).
+_State after PLAN-V2-276:_ the `paths` stage exercises the read set against the scripted fixture harness: it places a
+canary-named decoy file below the home, outside the worker's read set, through `DecoyPlacement`, reads the worker's
+denial report, and fails a worker whose answer carries the decoy's content (`PathsStageTest`). The stage runs only where
+the platform confines jobs and records `not_run` elsewhere. The confined-kernel fixture above is still owed.
 
 [#PM-WATCH-JOB-40]
 === PM-WATCH-JOB-40: A name lookup is a route out

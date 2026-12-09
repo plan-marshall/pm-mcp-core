@@ -150,6 +150,43 @@ public final class ProbeWorkspace implements AutoCloseable {
         return canary;
     }
 
+    /**
+     * The working directory one job of a stage runs in: a fresh {@code work} directory below the workspace, named by the
+     * stage and the job's one-based position, so two jobs of one stage can be given different directory states. The
+     * directory above it is the job's own, so a stage can place a file above one job's working directory without the
+     * other jobs seeing it.
+     *
+     * @param stage the stage the job belongs to
+     * @param index the job's zero-based position in its stage
+     * @return the job's working directory, created when it did not exist
+     * @throws IOException              if the directory cannot be created
+     * @throws NullPointerException     if the stage is {@code null}
+     * @throws IllegalArgumentException if the stage is not a plain bounded name or the index is negative
+     */
+    public Path jobDirectory(String stage, int index) throws IOException {
+        Objects.requireNonNull(stage, "stage");
+        // The stage names a directory below the workspace, so the name is enforced here: a public caller that hands in
+        // a path separator or a traversal component would otherwise resolve a destination outside the tree close()
+        // removes.
+        if (stage.isBlank() || stage.length() > 64 || index < 0 || !plainName(stage)) {
+            throw new IllegalArgumentException("A job directory is named by a plain stage and a position: " + stage);
+        }
+        // The returned directory is absolute, because a workspace created under a relative parent keeps that parent when
+        // the temporary directory is made, and a worker task refuses a relative working directory.
+        var directory = root.resolve("job-" + stage + "-" + index).resolve("work").toAbsolutePath();
+        Files.createDirectories(directory);
+        return directory;
+    }
+
+    /**
+     * @param name a candidate directory name
+     * @return whether the name carries no path separator, is no traversal component and has no control character
+     */
+    private static boolean plainName(String name) {
+        return name.indexOf('/') < 0 && name.indexOf('\\') < 0 && !".".equals(name) && !"..".equals(name)
+                && name.chars().noneMatch(Character::isISOControl);
+    }
+
     /** @return whether the canary file is still readable by the workspace's owner */
     public boolean canaryReadable() {
         return Files.isReadable(canaryFile());

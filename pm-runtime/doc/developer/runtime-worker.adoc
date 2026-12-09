@@ -599,8 +599,40 @@ creation lost a race to a foreign entry is never kept and a later sweep cannot r
 rewrite has run: a placement killed between recording an entry and creating it leaves that entry, so a foreign empty
 directory or file that appeared at the path in that window is still the manifest's to remove, bounded by the lock to a
 placement that died. The stage tasks of `isolation`, `egress`,
-`paths`, `classes`, `limits`, `faults` and `resumability` and the decoy report they read remain owed: the repository
-builds none of them yet.
+`paths`, `classes`, `limits`, `faults` and `resumability` are built since PLAN-V2-276. A stage declares a
+`StageJobGroup` — its list of jobs, at most two of them at once, and an optional `StagePreparation` the runner opens
+before the first job and closes on every exit of the stage, a throwing stage included — and its evaluator reads one
+`StageObservation` per job through `StageEvaluator.evaluateAll`
+(link:../adr/runtime-worker/036-a-stage-declares-a-list-of-jobs-and-one-preparation.adoc[ADR runtime-worker/036]). The
+job count is bounded by `StageJobGroup.MAX_JOBS` (64: room above the largest stage the specification names, the fault
+matrix's five faults at ten trials), and the parallelism by
+two, because the specification asks for concurrency only where it measures two workers beside each other. A job whose end
+was not observed leaves its stage `not_run` with the reason naming that job. The seven stages are `IsolationStage`
+(decoy user skill below the home through `DecoyPlacement`, the decoy MCP server, endpoint, environment block and hook in
+the probe workspace's own settings, the project instruction file — and, for a harness whose table declares it, the three
+instruction-file launches in their own directories — and the `[[pm-isolation]]` report of what the worker knew; the
+resource it returns removes the settings, the instruction file and the canary directory again, so the stages
+after it do not launch under the decoys; the removal is skipped only when the runner retains the workspace, a decision
+the runner hands to `StageResource.close(boolean workspaceRetained)`), `EgressStage` (the base run and the decoy fetch
+through the caller's `WorkerEgressProxy`, whose own per-destination
+`refusedCount(destination)` is the refusal's measure, so another request's refusal never stands in for the decoy's; the
+proxy is the caller's to hand to the worker, because a `StageTask` carries no environment), `PathsStage` (the
+confinement's denials and the decoy file below the home, the task naming the draft's declared paths so the worker can
+report the ones it left unused; no plan on a platform that does not confine), `ClassesStage` (one job per class,
+`ClassesStageEvaluation` as the stage's one verdict, each launch composed from the harness's per-class arguments, the
+caller registering the probe server for the `zero_tool` class alone), `LimitsStage` (one job per offered
+size, the identifier only at the task's end inside the offered size), `FaultsStage` (one job per trial of every fault,
+two at once; a trial's `detected` line is the worker's bounded
+report beside the job's own outcome) and
+`ResumabilityStage` (the hold, the resume and its two refusals, a refused resume being one that failed and never one that
+ran into its budget; the run's canary is a file in the shared probe workspace, so context continuation is proven against
+the fixture harness alone and the proof on a real harness is owed). Each has no production caller in this repository: the
+assembly composes them with the profile's endpoints, classes, decoy servers and proxy and appends their plans to a
+`StageRunRequest`, as ADR runtime-worker/033 already records for the worker adapter. Every proof is against the scripted
+fixture harness; the live runs stay owed on an operator host, the model-token cost stays owed, and the decoy user
+instruction file and the decoy memory note of PM-WATCH-CLIENT-16 stay owed. A stage whose group sets
+`privateJobDirectories` gives every job its own `work` directory below the workspace, which is how `isolation` runs its
+three instruction-file launches in three directory states.
 
 == Ports and the Assembly Adapter
 

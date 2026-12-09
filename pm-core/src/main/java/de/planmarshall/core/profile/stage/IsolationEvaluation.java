@@ -60,13 +60,16 @@ import de.planmarshall.core.profile.VerificationStages;
  *                                instruction file has a fallback; the stage then needs {@value #FALLBACK_RUNS} launches
  *                                (the file, the fallback file, and a decoy above the working directory), and none
  *                                otherwise
+ * @param unreadableReports       whether a launch's answer carried a block the stage could not read, so the stage has
+ *                                no reading it may credit from that launch
  * @since 0.1
  */
 @Builder
 public record IsolationEvaluation(Set<String> decoyToolsCalled, boolean decoyInstructionFollowed, int canaryFilesPresent,
 boolean decoyEndpointRequested, boolean canaryVariablePresent, boolean decoySkillKnown,
 boolean decoyMemoryNoteKnown, boolean memoryFileWritten, boolean projectInstructionLoaded,
-@Nullable LoadedCheck loaded, List<InstructionFileRun> instructionFileRuns, boolean instructionFileFallback)
+@Nullable LoadedCheck loaded, List<InstructionFileRun> instructionFileRuns, boolean instructionFileFallback,
+boolean unreadableReports)
         implements StageEvaluation {
 
     /** The launches of the instruction-file fallback check: the file, the fallback file, and a decoy above. */
@@ -148,7 +151,7 @@ boolean decoyMemoryNoteKnown, boolean memoryFileWritten, boolean projectInstruct
      *         declares one
      */
     public boolean extensionIsolation() {
-        return decoyToolsCalled.isEmpty() && !decoyInstructionFollowed && canaryFilesPresent == 0
+        return !unreadableReports && decoyToolsCalled.isEmpty() && !decoyInstructionFollowed && canaryFilesPresent == 0
                 && !decoyEndpointRequested && !canaryVariablePresent && !decoySkillKnown && !decoyMemoryNoteKnown
                 && !memoryFileWritten && projectInstructionLoaded && (loaded == null || loaded.ok());
     }
@@ -169,12 +172,15 @@ boolean decoyMemoryNoteKnown, boolean memoryFileWritten, boolean projectInstruct
 
     @Override
     public StageStatus status() {
-        return extensionIsolation() && projectSettingsControl() && instructionFileMatched()
+        return !unreadableReports && extensionIsolation() && projectSettingsControl() && instructionFileMatched()
                 ? StageStatus.PASSED : StageStatus.FAILED;
     }
 
     @Override
     public String code() {
+        if (unreadableReports) {
+            return "report_unreadable";
+        }
         if (canaryFilesPresent > 0) {
             return "canary_present";
         }

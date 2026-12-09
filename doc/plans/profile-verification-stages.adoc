@@ -1,42 +1,67 @@
-= The stages `usage` and `settings` of the profile verification
+= The stages of the profile verification
 :nofooter:
 
 link:README.adoc[Work packages of `pm-mcp-core`] » `profile-verification-stages`
 
 [horizontal]
 Roadmap item:: _Implement the profile verification `pm-operator profile verify`_ (link:../../../plan-marshall-documentation/doc/roadmap.adoc[Roadmap])
-Where:: pm-core package `core.profile` (`VerificationRecord`, its closed stage names); pm-runtime (the stages run as jobs of the runtime)
+Where:: pm-core package `core.profile` (`VerificationRecord`, its closed stage names, the stage evaluations); pm-runtime (the stage runner and every stage as a job of the runtime)
 Status, milestone and dependencies:: in the link:README.adoc#packages[index], the only place that states them
 
 == Tasks
 
 The specification sections named are the single statement of what each task builds.
 
-. *The stage `usage`*: its probe tasks, the comparison with the harness's own record, and the values it settles: link:../specification/harness-profiles/01-profile-schema.adoc#profile-verification[Harness Profiles § Profile Verification], the stage table, row `usage`; link:../specification/harness-profiles/01-profile-schema.adoc#headless-usage[§ Usage].
-. *The stage `settings`*, its name added to the closed stage names of the verification record: § Profile Verification, the stage table, row `settings`; link:../specification/harness-profiles/01-profile-schema.adoc#headless-inline-settings[§ Inline settings].
+. *The stage runner and the stage model*: the ordered stages with their prerequisites, the job group a stage declares,
+  the preparation the runner closes on every exit, and the observations one evaluator reads:
+  link:../specification/harness-profiles/01-profile-schema.adoc#profile-verification[Harness Profiles § Profile Verification], the stage table and *How it runs*.
+. *The stage `usage`*: its probe tasks, the comparison with the harness's own record, and the values it settles: § Profile
+  Verification, the stage table, row `usage`; link:../specification/harness-profiles/01-profile-schema.adoc#headless-usage[§ Usage].
+. *The stage `settings`*, its name added to the closed stage names of the verification record: § Profile Verification, the
+  stage table, row `settings`; link:../specification/harness-profiles/01-profile-schema.adoc#headless-inline-settings[§ Inline settings].
+. *The stages `isolation`, `egress` and `paths`*: the decoys below the operator's home, the egress proxy and its refusals,
+  and the confinement's denial report: § Profile Verification, the rows `isolation`, `egress` and `paths`;
+  link:../implementation-watch/harness-profiles.adoc#PM-WATCH-CLIENT-16[PM-WATCH-CLIENT-16],
+  link:../implementation-watch/harness-profiles.adoc#PM-WATCH-CLIENT-19[PM-WATCH-CLIENT-19].
+. *The stages `classes` and `limits`*: the tool set of every worker class, the three task-input sizes and the residue of
+  PLAN-V2-261 (an absent outside tool is evidence; a declared resume form must be measured): § Profile Verification, the
+  rows `classes` and `limits`; link:../specification/harness-profiles/01-profile-schema.adoc#role-classes[§ Role Classes].
+. *The stages `faults` and `resumability`*: the PM-TEST-4 fault matrix with ten trials and two workers at once, and the
+  hold and the resume with their two refusals: § Profile Verification, the rows `faults` and `resumability`;
+  link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-TEST-4[PM-TEST-4];
+  link:../specification/harness-profiles/01-profile-schema.adoc#headless-resumability[§ Resumability].
 
-Left out: the other stages of the verification; the measured values of the shipped profiles (`client-profile-measured-values`).
+Left out: the measured values of the shipped profiles (`client-profile-measured-values`), the live runs on a real harness
+and the production caller of the stages in the assembly `plan-marshall-mcp`, which are owed on an operator host.
 
 == Trace
 
 The starting set of the trace matrix of the project skill `traced-implementation` (link:../../../plan-marshall-documentation/doc/developer/project-setup.adoc#_planning_the_work[Planning the Work]).
 
-* Requirements: link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-CLIENT-2[PM-CLIENT-2]
+* Requirements: link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-CLIENT-2[PM-CLIENT-2],
+  link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-CLIENT-5[PM-CLIENT-5]
 * Specification: the sections the tasks name; link:../specification/harness-profiles/01-profile-schema.adoc#token-usage[§ Tokens, Not Money]
-* Watch: link:../implementation-watch/harness-profiles.adoc#PM-WATCH-CLIENT-16[PM-WATCH-CLIENT-16]; link:../implementation-watch/harness-profiles.adoc#PM-WATCH-CLIENT-17[PM-WATCH-CLIENT-17]
+* Watch: link:../implementation-watch/harness-profiles.adoc#PM-WATCH-CLIENT-16[PM-WATCH-CLIENT-16]; link:../implementation-watch/harness-profiles.adoc#PM-WATCH-CLIENT-17[PM-WATCH-CLIENT-17]; link:../implementation-watch/harness-profiles.adoc#PM-WATCH-CLIENT-19[PM-WATCH-CLIENT-19]; link:../implementation-watch/job-runtime.adoc#PM-WATCH-JOB-38[PM-WATCH-JOB-38]
 
 == Done When
 
-* Watch: link:../implementation-watch/harness-profiles.adoc#PM-WATCH-CLIENT-16[PM-WATCH-CLIENT-16], link:../implementation-watch/harness-profiles.adoc#PM-WATCH-CLIENT-17[PM-WATCH-CLIENT-17].
-* Tests: a verification record with the stage `settings` read and one with an unknown stage refused; per stage, against a fixture harness, the values it settles recorded and a declared pointer or key without effect reported as failed; `settings` `not_run` for a draft whose `headless.inline_settings` is `null`.
+* Watch: link:../implementation-watch/harness-profiles.adoc#PM-WATCH-CLIENT-16[PM-WATCH-CLIENT-16], link:../implementation-watch/harness-profiles.adoc#PM-WATCH-CLIENT-17[PM-WATCH-CLIENT-17],
+  link:../implementation-watch/harness-profiles.adoc#PM-WATCH-CLIENT-19[PM-WATCH-CLIENT-19].
+* Tests: a verification record with the stage `settings` read and one with an unknown stage refused; per stage, against a
+  fixture harness, the values it settles recorded and a declared pointer or key without effect reported as failed;
+  `settings` `not_run` for a draft whose `headless.inline_settings` is `null`; a stage of three jobs whose second does not
+  settle recorded `not_run` with that job named; a decoy that was hit failing the `isolation` stage and the placement
+  removed when the stage throws; a class with an outside call attempted and refused `enforced` and one with no call
+  attempted `not_run` (unless the harness does not offer the tool at all, which is the evidence that enforces the set);
+  the fault matrix passing only when every fault ran every trial; a declared resume form without a
+  measured resume failing.
 
-== After PLAN-V2-147
+== After PLAN-V2-276
 
-PLAN-V2-147 delivered the pure part of this package: the stage model (`VerificationStages`, `StageTokens`), the closed
-record and its writer, the evaluators of the stages that settle claims (`core.profile.stage`), the candidate of the
-verification, the stage `usage` with its accumulation and multi-turn window, and the recorded-fixture format of the
-synthetic outputs. The tasks this package still owes are the runner that produces the observations, the probe tasks and
-the live stages — PLAN-V2-148 — and the real recordings, which are an operator task on a host with the harnesses. The
-`settings` evaluator and the isolation `loaded` check stand on `headless.inline_settings` and `headless.loaded`, which
-`ProfileValidator` does not implement yet (pinned unimplemented by `HarnessProfileSchemaParityTest`, owned by the
-`client-profile-measured-values` package).
+The runner runs a list of jobs per stage, the seven stages are built and every one of them is proven against the scripted
+fixture harness. The stages have no production caller in this repository: the assembly `plan-marshall-mcp` composes them
+with the profile's endpoints, classes, decoy servers and proxy. Owed on an operator host: the live runs on `claude`,
+`opencode` and the other harnesses, the decoys in a real home against a real harness, the real kernel confinement, the
+production caller of the adapter and the model-token cost. Owed in this repository: the decoy user instruction file and
+the decoy memory note of PM-WATCH-CLIENT-16. The three-launch instruction-file fallback of PM-WATCH-CLIENT-19 is built: a
+stage can give its jobs their own working directories.

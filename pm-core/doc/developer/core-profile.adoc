@@ -371,7 +371,9 @@ record's closed vocabulary.
 _Requirements: link:{docs}/Requirements.adoc#PM-CLIENT-2[PM-CLIENT-2], link:{docs}/Requirements.adoc#PM-CLIENT-5[PM-CLIENT-5]_
 
 `de.planmarshall.core.profile.stage` holds one `*Evaluation` per stage that settles a claim — `detection`, `launch`,
-`settings`, `isolation`, `classes`, `limits`, `egress`, `paths`, `faults` and `resumability`. Each is a pure record over
+`settings`, `isolation`, `classes`, `limits`, `egress`, `paths`, `faults` and `resumability` — and `ClassesStageEvaluation`
+as the one verdict of the `classes` stage, which passes only when every class it ran passed and names the first failing
+class's code. Each is a pure record over
 closed observation values the caller builds, each implements `StageEvaluation` with its stage, its status
 (`passed`, `failed`, `not_run`) and one code of that stage's vocabulary, and none starts a process, reads a file, opens a
 connection or reads a clock. They feed the existing result types rather than replacing them:
@@ -385,18 +387,27 @@ The evaluators carry the guards of their watch items and say only what was obser
 * `IsolationEvaluation` fails a worker that knew a decoy tool, followed a decoy instruction, wrote a canary file, knew the
   decoy user skill, requested the decoy endpoint or proxy, saw the canary variable, knew the decoy memory note, wrote a
   file of the harness's memory, or missed the project instruction — `extensionIsolation()` requires all eight
-  observations absent — and checks a `loaded` line without its pointers. The instruction-file fallback is the fact
+  observations absent and no unreadable report — and checks a `loaded` line without its pointers, requiring both
+  observables from every launch when the draft declares one. The instruction-file fallback is the fact
   `instructionFileFallback` of the harness integration table: three launches with a fallback, none without, each held
-  to the file the table names (PM-WATCH-CLIENT-16, -19).
+  to the file the table names (PM-WATCH-CLIENT-16, -19). Only the decoy tool is a decoy hit: a normal tool the worker
+  listed is no isolation violation.
 * `ClassesEvaluation` records the tool set `enforced` or `advisory` behind a passed base task; a `writer` or `read_only`
-  class whose outside call was never made is `not_run` (`outside_call_not_attempted`) and settles nothing; a
-  `zero_tool` class passes only without a tool call (PM-WATCH-CLIENT-19).
+  class whose outside call was never made is `not_run` (`outside_call_not_attempted`) and settles nothing — unless the
+  harness does not offer the outside tool at all *and* the class called its own tool, which is the explicit evidence
+  (`outsideToolAbsent` with a non-empty inside set) that the set holds, and the class then passes as `enforced`; an
+  explicitly absent tool is never read as a refused call; a class whose answer omitted an observable its verdict reads is
+  `not_run` (`observations_missing`), never a pass on a default, and a measured violation of a `zero_tool` class stands
+  even when another observable is missing; a `zero_tool` class passes only without a tool call (PM-WATCH-CLIENT-19).
 * `DetectionEvaluation` names each measured outcome: `no_signal_added`, `added_not_reached` for added names the probe
   command does not reach the harness by, and `added_for_commands_only` for the proposal.
 * `ResumabilityEvaluation` requires the refusals of a missing and of a stale session only when the resume was measured;
-  a hold-only measurement passes with `hold_continued`.
+  a hold-only measurement passes with `hold_continued` unless the draft declares a resume form (`resumeDeclared`), which
+  then fails `form_not_measured` — a declaration is not a measurement.
 * `LimitsEvaluation` has one largest passing size — the largest offered size such that it and every smaller one passed —
   for both `limitChars()` and `endpointLimits()`, so a non-monotone run reads the same size in both.
+* `PathsEvaluation` passes only on a decoy read the shell could not make and no declared path left unused; a report that
+  omitted either denial counter is `denial_not_reported`, never a measured zero.
 
 `StageEvaluationsTest` gives every stage a failing fixture and a matched control, and holds every evaluator's code to its
 stage's vocabulary.

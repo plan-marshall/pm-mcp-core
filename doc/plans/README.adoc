@@ -322,7 +322,7 @@ The status of a package is `open`, `blocked`, `done` or `dropped`; a `dropped` r
 |Milestone 12
 
 |link:profile-verification-stages.adoc[`profile-verification-stages`]
-|The stages `usage` and `settings` of the profile verification; outside the window: starts when its milestone is planned
+|The stage runner and every stage of the profile verification — `identity`, `launch`, `detection`, `events`, `usage`, `settings`, `egress`, `isolation`, `classes`, `limits`, `paths`, `resumability` and `faults`; outside the window: starts when its milestone is planned
 |`open`
 |nothing
 |Milestone 14

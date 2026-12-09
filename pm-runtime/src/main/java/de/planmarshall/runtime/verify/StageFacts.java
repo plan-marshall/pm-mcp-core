@@ -58,6 +58,8 @@ import de.planmarshall.core.profile.VerificationStages;
  *                                stream; {@code null} when it measured none
  * @param settingsBudgetMillis    the budget of the job the settings timeouts were measured in; {@code null} when the
  *                                runtime could not state it
+ * @param deadlineReached         whether the adapter's own settle deadline ended the wait, so the job's end is no
+ *                                evidence the harness refused anything
  * @since 0.1
  */
 @Builder
@@ -65,7 +67,8 @@ public record StageFacts(@Nullable Long exitCode, @Nullable Boolean sigtermExite
 @Nullable Boolean relayLeft, boolean resultParsed, @Nullable Boolean everyLineDeclaredFormat,
 @Nullable Set<String> environmentNames, @Nullable Set<String> eventKinds,
 @Nullable Map<String, String> usageFigures, @Nullable Boolean pointerResolved,
-@Nullable Map<String, Long> settingsTimeoutsMillis, @Nullable Long settingsBudgetMillis) {
+@Nullable Map<String, Long> settingsTimeoutsMillis, @Nullable Long settingsBudgetMillis,
+boolean deadlineReached) {
 
     /** The longest environment name an evaluator keeps (the stage model's bound). */
     static final int MAX_NAME = 64;
@@ -252,6 +255,17 @@ public record StageFacts(@Nullable Long exitCode, @Nullable Boolean sigtermExite
      */
     public StageFacts withSettingsBudget(long budgetMillis) {
         return new StageFacts(exitCode, sigtermExitedInHeldWait, relayLeft, resultParsed, everyLineDeclaredFormat,
-                environmentNames, eventKinds, usageFigures, pointerResolved, settingsTimeoutsMillis, budgetMillis);
+                environmentNames, eventKinds, usageFigures, pointerResolved, settingsTimeoutsMillis, budgetMillis,
+                deadlineReached);
+    }
+
+    /**
+     * @param reached whether the adapter's own settle deadline ended the job's wait
+     * @return these facts with that answer, so a stage does not read a deadline cancellation as the harness's evidence
+     */
+    public StageFacts withDeadlineReached(boolean reached) {
+        return new StageFacts(exitCode, sigtermExitedInHeldWait, relayLeft, resultParsed, everyLineDeclaredFormat,
+                environmentNames, eventKinds, usageFigures, pointerResolved, settingsTimeoutsMillis,
+                settingsBudgetMillis, reached);
     }
 }

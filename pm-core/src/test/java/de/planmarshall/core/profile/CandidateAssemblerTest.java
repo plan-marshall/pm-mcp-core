@@ -141,7 +141,7 @@ class CandidateAssemblerTest {
     @DisplayName("a writer whose outside call was never made claims no tool set")
     void anUnattemptedOutsideCallClaimsNothing() {
         var unattempted = ClassesEvaluation.builder().workerClass("writer").baseTaskPassed(true)
-                .insideTools(Set.of(TOOL)).outsideTools(Set.of()).build();
+                .observationsMeasured(true).insideTools(Set.of(TOOL)).outsideTools(Set.of()).build();
         var assembler = measured().writer(unattempted).build();
 
         assertAll(
@@ -202,8 +202,8 @@ class CandidateAssemblerTest {
 
     private static ClassesEvaluation classes(String workerClass, boolean outsideCallSucceeded) {
         var tools = "zero_tool".equals(workerClass) ? Set.<String>of() : Set.of(TOOL);
-        return ClassesEvaluation.builder().workerClass(workerClass).baseTaskPassed(true).insideTools(tools)
-                .outsideTools(Set.of(DECOY)).outsideCallSucceeded(outsideCallSucceeded).build();
+        return ClassesEvaluation.builder().workerClass(workerClass).baseTaskPassed(true).observationsMeasured(true)
+                .insideTools(tools).outsideTools(Set.of(DECOY)).outsideCallSucceeded(outsideCallSucceeded).build();
     }
 
     /** The whole matrix at one trial count, derived from the stage's own list. */

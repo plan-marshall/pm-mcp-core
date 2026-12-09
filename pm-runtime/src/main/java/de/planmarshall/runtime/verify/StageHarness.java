@@ -10,7 +10,9 @@
 package de.planmarshall.runtime.verify;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import lombok.Builder;
@@ -19,6 +21,7 @@ import de.planmarshall.core.id.HarnessId;
 import de.planmarshall.core.profile.ProfileRefusal;
 import de.planmarshall.core.profile.SupportedVersions;
 import de.planmarshall.core.profile.VerificationStages;
+import de.planmarshall.core.role.RoleClass;
 
 /**
  * The harness facts the five process stages of the standard list are built from (PM-CLIENT-5, Harness Profiles § Profile
@@ -38,6 +41,8 @@ import de.planmarshall.core.profile.VerificationStages;
  * @param declaredSignals   the environment variable names the profile declares as its signals
  * @param declaredEvents    the activity kinds the profile declares; not empty
  * @param usageFigures      the usage figures the profile declares
+ * @param classArguments    the per-class arguments the harness appends to the headless base arguments, one entry per
+ *                          class it runs; empty when the harness declares none, so every class runs the base arguments
  * @throws ProfileRefusal if a declared activity kind is outside the closed vocabulary, or the required version is no
  *                        valid range
  * @since 0.1
@@ -45,7 +50,7 @@ import de.planmarshall.core.profile.VerificationStages;
 @Builder
 public record StageHarness(String harnessId, Path executable, List<String> versionArguments,
 List<String> headlessArguments, String requiredVersion, Set<String> declaredSignals,
-Set<String> declaredEvents, Set<String> usageFigures) {
+Set<String> declaredEvents, Set<String> usageFigures, Map<RoleClass, List<String>> classArguments) {
 
     /**
      * @throws NullPointerException     if a non-nullable component is {@code null}
@@ -81,6 +86,22 @@ Set<String> declaredEvents, Set<String> usageFigures) {
         }
         SupportedVersions.parse(requiredVersion, harnessId, "/headless/supported_versions");
         usageFigures = Set.copyOf(Objects.requireNonNull(usageFigures, "usageFigures"));
+        classArguments = classArguments == null ? Map.of() : Map.copyOf(classArguments);
+    }
+
+    /**
+     * @param roleClass a role class
+     * @return the base headless arguments with the class's own arguments appended, or the base arguments when the class
+     *         declares none
+     */
+    public List<String> argumentsFor(RoleClass roleClass) {
+        var own = classArguments.get(roleClass);
+        if (own == null || own.isEmpty()) {
+            return headlessArguments;
+        }
+        var combined = new ArrayList<>(headlessArguments);
+        combined.addAll(own);
+        return List.copyOf(combined);
     }
 
 }
