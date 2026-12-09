@@ -158,9 +158,13 @@ public final class GitMetadataGuard {
         if (unwritten.contains(key)) {
             return;
         }
-        if (stored(key, store) instanceof Stored.Unreadable) {
+        var stored = stored(key, store);
+        if (stored instanceof Stored.Unreadable
+                || (stored instanceof Stored.Readable(var held) && held.withheld())) {
+            // a refused or withheld baseline keeps the hold: this operation read no state to compare against
             return;
         }
+        lockNotTaken.remove(key);
         var digest = GitMetadataDigest.of(key);
         if (digest.containsKey(GitMetadataDigest.UNREADABLE)) {
             if (acceptedUnreadable(key, store)) {
@@ -169,7 +173,7 @@ public final class GitMetadataGuard {
             write(key, store, GitMetadataBaseline.withholding());
             return;
         }
-        if (stored(key, store) instanceof Stored.Readable) {
+        if (stored instanceof Stored.Readable) {
             return;
         }
         write(key, store, GitMetadataBaseline.of(digest));
@@ -284,7 +288,14 @@ public final class GitMetadataGuard {
         if (advance == Advance.NONE || unwritten.contains(key)) {
             return;
         }
-        if (!(stored(key, store) instanceof Stored.Readable(var baseline)) || baseline.withheld()) {
+        var stored = stored(key, store);
+        if (stored instanceof Stored.Unreadable
+                || (stored instanceof Stored.Readable(var held) && held.withheld())) {
+            // a refused or withheld baseline keeps the hold: this operation read no state to advance over
+            return;
+        }
+        lockNotTaken.remove(key);
+        if (!(stored instanceof Stored.Readable(var baseline))) {
             return;
         }
         var current = GitMetadataDigest.of(key);
@@ -570,14 +581,12 @@ public final class GitMetadataGuard {
      * Runs a read-modify-write of the store under its advisory lock, so two runtimes on one project's store serialise
      * it. A lock that cannot be taken is a hold of this operation, never a comparison against a state the store may not
      * hold: a lock another holder released is retried by the next operation, a lock file that cannot be opened holds the
-     * project until the storage fault is gone. An action that ends normally obtained the lock and read the stored state,
-     * so it ends the previous operation's hold; a lock that stays untaken, and a stored baseline the comparison refuses
-     * or withholds, keep it.
+     * project until the storage fault is gone. The action ends the hold where it reads a consistent stored state; a lock
+     * that stays untaken, and a stored baseline the comparison refuses or withholds, keep it.
      */
     private void locked(Path key, GitMetadataBaselineStore store, Runnable action) {
         try {
             store.locked(action);
-            lockNotTaken.remove(key);
         } catch (GitMetadataBaselineStore.LockNotTakenException e) {
             LOGGER.warn(e, WARN.GIT_METADATA_STORAGE_FAULT, key, "locked", e.getMessage());
             lockNotTaken.add(key);

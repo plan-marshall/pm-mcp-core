@@ -117,8 +117,8 @@ public final class GitMetadataBaselineStore {
      * cannot block this runtime without bound.
      *
      * @param action the read-modify-write to run under the lock
-     * @throws UncheckedIOException if the lock file cannot be opened, the lock is not taken inside the bound, or the
-     *                              lock is already held by this runtime
+     * @throws UncheckedIOException if the lock file cannot be opened, the lock is not taken inside the bound, the lock
+     *                              is already held by this runtime, or the wait was interrupted
      */
     public void locked(Runnable action) {
         Objects.requireNonNull(action, "action");
@@ -136,10 +136,6 @@ public final class GitMetadataBaselineStore {
                     action.run();
                 }
             }
-        } catch (InterruptedIOException e) {
-            // an interrupted wait is a lock not taken, not a storage fault: the read-modify-write did not run, the store
-            // is unchanged, and a later operation may take the lock, so the caller retries instead of holding the project
-            throw new LockNotTakenException("Git-metadata baseline lock wait was interrupted: " + lockFile(), e);
         } catch (IOException e) {
             throw new UncheckedIOException("Git-metadata baseline cannot be locked: " + lockFile(), e);
         } catch (OverlappingFileLockException e) {
@@ -166,8 +162,8 @@ public final class GitMetadataBaselineStore {
     /**
      * @param channel the channel of the lock file
      * @return the lock; empty when another process held it for the whole bound
-     * @throws InterruptedIOException when the wait was interrupted, so the caller reports a fault of its own rather
-     *                                than reading the interruption as a foreign holder
+     * @throws LockNotTakenException when the wait was interrupted, so the caller retries rather than reading the
+     *                               interruption as a foreign holder or as a storage fault
      */
     private Optional<FileLock> awaitLock(FileChannel channel) throws IOException {
         var deadline = System.nanoTime() + lockWait.toNanos();
@@ -183,7 +179,8 @@ public final class GitMetadataBaselineStore {
                 Thread.sleep(LOCK_POLL_MILLIS);
             } catch (InterruptedException _) {
                 Thread.currentThread().interrupt();
-                throw new InterruptedIOException("the wait for " + lockFile() + " was interrupted");
+                throw new LockNotTakenException("Git-metadata baseline lock wait was interrupted: " + lockFile(),
+                        new InterruptedIOException("the wait for " + lockFile() + " was interrupted"));
             }
         }
     }

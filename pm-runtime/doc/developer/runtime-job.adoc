@@ -460,13 +460,13 @@ also leaves the project `Changed`; that hold is not cleared by a later spawn, on
 Two runtimes on one store serialise the read-modify-write through the store's advisory lock, whose bound is 10 seconds
 (proved at the store level in `GitMetadataBaselineLockTest`, because the guard's advance runs under that same bound). A
 lock that is not taken answers `LockNotTakenException` and holds that operation only: the operation does not run, the
-comparison refuses it, and the next operation that obtains the lock and reads a consistent stored state ends the hold.
-While the hold stands the git pre-check refuses every `git` job, so the advance that would write cannot run; the
-`record` of an LLM spawn is the operation that does run, reads the stored baseline under the lock and ends the hold.
-A lock that stays untaken, a stored baseline the comparison refuses or withholds, and a lock file that cannot be opened
-keep it, because the comparison refuses those on its own and a lock file that cannot be opened is a storage fault. An
-interrupt of the lock wait is such a lock not taken and is retried, never a storage fault: the read-modify-write did
-not run, so the store is unchanged and the next operation may take the lock.
+comparison refuses it, and the next operation that obtains the lock and reads a consistent stored state — a readable,
+non-withheld baseline or an absent one — ends the hold. While the hold stands the git pre-check refuses every `git` job,
+so the advance that would move the baseline cannot reach that read; the `record` of an LLM spawn is the operation that
+does run, reads the stored baseline under the lock and ends the hold. A lock that stays untaken, and a stored baseline
+the comparison refuses or withholds, keep it. An interrupt of the lock wait is such a lock not taken and is retried,
+never a storage fault: the wait raised it before the read-modify-write ran, so the store is unchanged and the next
+operation may take the lock. A lock file that cannot be opened is a storage fault and stays the sticky hold.
 
 After a `git` job whose pre-check read `Unchanged` and that ended `succeeded`, `advance` moves the baseline over the
 parts that job's own operation changes and over those only. A `git worktree` operation takes a new part only when the
