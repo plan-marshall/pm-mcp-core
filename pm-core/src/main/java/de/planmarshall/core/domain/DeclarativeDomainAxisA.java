@@ -130,6 +130,7 @@ public record DeclarativeDomainAxisA(DomainDescriptor descriptor) implements Ski
     }
 
     /** @return the universal core skill a verification task resolves */
+    @Override
     public ProfileSkills verificationSkills() {
         return new ProfileSkills(List.of(VERIFICATION_SKILL_URI), List.of());
     }

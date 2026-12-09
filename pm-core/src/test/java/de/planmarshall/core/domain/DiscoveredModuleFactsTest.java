@@ -82,17 +82,31 @@ class DiscoveredModuleFactsTest {
     @Test
     @DisplayName("a blank module id or path is refused")
     void blankIdentityRefused() {
-        var builder = DiscoveredModuleFacts.builder()
+        assertAll(
+                () -> assertThrows(IllegalArgumentException.class, DiscoveredModuleFactsTest::blankModuleId,
+                        "A blank module id is refused"),
+                () -> assertThrows(IllegalArgumentException.class, DiscoveredModuleFactsTest::blankModulePath,
+                        "A blank module path is refused"));
+    }
+
+    private static void blankModuleId() {
+        DiscoveredModuleFacts.builder()
+                .moduleId(" ")
                 .path("pm-core")
                 .declaredDependencies(List.of())
                 .buildSystems(Set.of())
-                .files(Set.of());
+                .files(Set.of())
+                .build();
+    }
 
-        assertAll(
-                () -> assertThrows(IllegalArgumentException.class, () -> builder.moduleId(" ").build(),
-                        "A blank module id is refused"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> builder.moduleId("pm-core").path("").build(), "A blank module path is refused"));
+    private static void blankModulePath() {
+        DiscoveredModuleFacts.builder()
+                .moduleId("pm-core")
+                .path("")
+                .declaredDependencies(List.of())
+                .buildSystems(Set.of())
+                .files(Set.of())
+                .build();
     }
 
     @Test

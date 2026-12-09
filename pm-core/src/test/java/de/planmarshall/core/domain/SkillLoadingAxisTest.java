@@ -435,8 +435,9 @@ class SkillLoadingAxisTest {
         @DisplayName("the catalog refuses an unknown parent")
         void catalogRefusesAnUnknownParent() {
             var orphan = synthetic(builder -> builder.domainId("orphan").additiveTo("absent")).descriptor();
+            var descriptors = List.of(orphan);
 
-            assertThrows(IllegalArgumentException.class, () -> DomainCatalog.of(List.of(orphan)),
+            assertThrows(IllegalArgumentException.class, () -> DomainCatalog.of(descriptors),
                     "A held parent is required by the catalog");
         }
 
@@ -445,8 +446,9 @@ class SkillLoadingAxisTest {
         void catalogRefusesACyclicChain() {
             var first = synthetic(builder -> builder.domainId("first").additiveTo("second")).descriptor();
             var second = synthetic(builder -> builder.domainId("second").additiveTo("first")).descriptor();
+            var descriptors = List.of(first, second);
 
-            assertThrows(IllegalArgumentException.class, () -> DomainCatalog.of(List.of(first, second)),
+            assertThrows(IllegalArgumentException.class, () -> DomainCatalog.of(descriptors),
                     "A cyclic additive chain is refused by the catalog");
         }
     }

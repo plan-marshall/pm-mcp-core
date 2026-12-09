@@ -146,12 +146,13 @@ class DeclarativeBuildSystemAxisBTest {
     @DisplayName("the module slot renders and a foreign placeholder is refused")
     void moduleSlotRenders() {
         var template = new ArgumentTemplate(List.of("verify", "-pl", ArgumentTemplate.MODULE_SLOT, "-am"));
+        var foreign = List.of("-P{profile}");
 
         assertAll(
                 () -> assertEquals(List.of("verify", "-pl", "pm-core", "-am"), template.render("pm-core"),
                         "The module slot is substituted"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> new ArgumentTemplate(List.of("-P{profile}")), "A foreign placeholder is refused"),
+                () -> assertThrows(IllegalArgumentException.class, () -> new ArgumentTemplate(foreign),
+                        "A foreign placeholder is refused"),
                 () -> assertEquals(List.of("-Pintegration-tests"),
                         new ArgumentTemplate(List.of("-Pintegration-tests")).render("pm-core"),
                         "A literal profile argument stays literal"));

@@ -239,11 +239,13 @@ class DomainDescriptorSchemaParityTest {
     @MethodSource("shapeViolations")
     @DisplayName("a document that breaks the schema's shape is refused by both")
     void shapeViolationsAreRefusedByBoth(String document) {
+        var bytes = document.getBytes(UTF_8);
+
         assertAll(
                 () -> assertFalse(SchemaValidation.validate(compiled, document).isEmpty(),
                         "The schema refuses the broken document"),
                 () -> assertThrows(DomainDescriptorRefusal.class,
-                        () -> DomainDescriptorValidator.validate(document.getBytes(UTF_8), "java.json"),
+                        () -> DomainDescriptorValidator.validate(bytes, "java.json"),
                         "The validator refuses the broken document"));
     }
 

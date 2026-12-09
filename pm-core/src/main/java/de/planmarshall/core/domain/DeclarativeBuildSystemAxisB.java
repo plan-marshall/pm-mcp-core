@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
 import lombok.Builder;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The declarative Axis B of one build system: the routes, the per-path class overrides and the argument templates a
@@ -110,7 +111,7 @@ Map<String, ArgumentTemplate> discoveryCommandTemplates) implements BuildRouting
      * @return the route with the longest glob that claims the path, the alphabetically first of equal lengths; {@code
      *         null} where no route claims it
      */
-    private BuildMapRoute claimingRoute(String path) {
+    private @Nullable BuildMapRoute claimingRoute(String path) {
         BuildMapRoute claimed = null;
         for (var route : classifyGlobs) {
             if (!route.claims(path)) {

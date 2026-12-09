@@ -62,7 +62,8 @@ public class DomainDescriptors {
         var visited = new LinkedHashSet<String>();
         visited.add(descriptor.domainId());
         chain.add(descriptor.domainId());
-        for (var cursor = parent; cursor != null; ) {
+        var cursor = parent;
+        while (cursor != null) {
             chain.add(cursor);
             if (!visited.add(cursor)) {
                 var cycle = List.copyOf(chain.subList(chain.indexOf(cursor), chain.size()));

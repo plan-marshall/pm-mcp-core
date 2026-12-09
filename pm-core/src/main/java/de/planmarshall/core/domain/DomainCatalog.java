@@ -142,7 +142,8 @@ public final class DomainCatalog {
             }
             var visited = new LinkedHashSet<String>();
             visited.add(axis.domainId());
-            for (var cursor = parent; cursor != null; ) {
+            var cursor = parent;
+            while (cursor != null) {
                 if (!visited.add(cursor)) {
                     throw new IllegalArgumentException("The additive chain cycles at '%s'".formatted(cursor));
                 }

@@ -75,16 +75,33 @@ public class DomainDescriptorValidator {
     static final Set<String> REQUIRED = Set.of(NAME_FORMAT_VERSION, NAME_DOMAIN_ID, NAME_DISPLAY_NAME,
             NAME_PROVIDES_FILE_GLOBS, NAME_SKILLS_BY_PROFILE, NAME_APPLICABILITY_RULES);
 
+    private static final String DOCUMENTATION = "documentation";
+    private static final String NAME_DEFAULTS = "defaults";
+    private static final String NAME_OPTIONALS = "optionals";
+    private static final String NAME_RULE_ID = "rule_id";
+    private static final String NAME_ACTIVATE_PROFILES = "activate_profiles";
+    private static final String NAME_PROMOTE_OPTIONAL_SKILLS = "promote_optional_skills_to_default";
+    private static final String NAME_SKILL = "skill";
+    private static final String NAME_SECTION = "section";
+    private static final String NAME_TECHNIQUE = "technique";
+    private static final String NAME_ENGINE = "engine";
+    private static final String NAME_CANONICAL_VERB = "canonical_verb";
+    private static final String NAME_FINDING_CATEGORY = "finding_category";
+    private static final String NAME_PATH_PREFIX = "path_prefix";
+    private static final String NAME_TARGET_MODULE = "target_module";
+
+    private static final String MSG_UNDECLARED_VALUE = "'%s' has the undeclared value '%s'";
+
     /** The profile keys {@code skills_by_profile} admits. */
     static final Set<String> PROFILE_KEYS = Set.of(DomainDescriptor.CORE_PROFILE, "implementation", "module_testing",
-            "integration_testing", "quality", "security", "documentation");
+            "integration_testing", "quality", "security", DOCUMENTATION);
 
     /** The {@code when.build_system} values. */
-    static final Set<String> BUILD_SYSTEMS = Set.of("maven", "gradle", "npm", "pyproject", "documentation",
+    static final Set<String> BUILD_SYSTEMS = Set.of("maven", "gradle", "npm", "pyproject", DOCUMENTATION,
             "marshall-plugin", "none");
 
     /** The {@code edge_resolvers} values. */
-    static final Set<String> EDGE_RESOLVERS = Set.of("maven", "gradle", "npm", "pyproject", "markdown", "documentation",
+    static final Set<String> EDGE_RESOLVERS = Set.of("maven", "gradle", "npm", "pyproject", "markdown", DOCUMENTATION,
             "lsp", "project-script");
 
     /** The {@code domain_verbs} values. */
@@ -94,18 +111,19 @@ public class DomainDescriptorValidator {
     static final Set<String> WHEN_MEMBERS = Set.of("build_system", "packaging_equals", "packaging_not_equals",
             "dependency_contains", "path_matches", "file_exists");
 
-    private static final Set<String> PROFILE_MEMBERS = Set.of("defaults", "optionals");
+    private static final Set<String> PROFILE_MEMBERS = Set.of(NAME_DEFAULTS, NAME_OPTIONALS);
 
-    private static final Set<String> RULE_MEMBERS = Set.of("rule_id", "when", "activate_profiles",
-            "promote_optional_skills_to_default");
+    private static final Set<String> RULE_MEMBERS = Set.of(NAME_RULE_ID, "when", NAME_ACTIVATE_PROFILES,
+            NAME_PROMOTE_OPTIONAL_SKILLS);
 
-    private static final Set<String> RULE_REQUIRED = Set.of("rule_id", "when", "activate_profiles");
+    private static final Set<String> RULE_REQUIRED = Set.of(NAME_RULE_ID, "when", NAME_ACTIVATE_PROFILES);
 
-    private static final Set<String> TECHNIQUE_MEMBERS = Set.of("skill", "section", "technique", "when");
+    private static final Set<String> TECHNIQUE_MEMBERS = Set.of(NAME_SKILL, NAME_SECTION, NAME_TECHNIQUE, "when");
 
-    private static final Set<String> ARCH_GATE_MEMBERS = Set.of("engine", "canonical_verb", "finding_category");
+    private static final Set<String> ARCH_GATE_MEMBERS = Set.of(NAME_ENGINE, NAME_CANONICAL_VERB,
+            NAME_FINDING_CATEGORY);
 
-    private static final Set<String> CLAIM_MEMBERS = Set.of("path_prefix", "target_module");
+    private static final Set<String> CLAIM_MEMBERS = Set.of(NAME_PATH_PREFIX, NAME_TARGET_MODULE);
 
     private static final String FILE_SUFFIX = ".json";
 
@@ -299,8 +317,10 @@ public class DomainDescriptorValidator {
 
         private ProfileSkills profileSkills(JsonNode node, String pointer, String profile) {
             object(node, pointer, "profileSkills", PROFILE_MEMBERS, PROFILE_MEMBERS);
-            var defaults = skillArray(required(node, pointer, "defaults"), pointer + "/defaults", "defaults");
-            var optionals = skillArray(required(node, pointer, "optionals"), pointer + "/optionals", "optionals");
+            var defaults = skillArray(required(node, pointer, NAME_DEFAULTS), pointer + "/" + NAME_DEFAULTS,
+                    NAME_DEFAULTS);
+            var optionals = skillArray(required(node, pointer, NAME_OPTIONALS), pointer + "/" + NAME_OPTIONALS,
+                    NAME_OPTIONALS);
             if (defaults.isEmpty() && optionals.isEmpty() && !CORE.equals(profile)) {
                 throw DomainDescriptorRefusal.invalid(document, pointer,
                         "the profile '%s' lists no skill; declare it in minimal_profiles".formatted(profile));
@@ -362,11 +382,12 @@ public class DomainDescriptorValidator {
             }
             var pointer = pointer("", NAME_ARCH_GATE);
             object(node, pointer, NAME_ARCH_GATE, ARCH_GATE_MEMBERS, ARCH_GATE_MEMBERS);
-            var engine = enumValue(required(node, pointer, "engine"), pointer + "/engine", "engine", ARCH_GATE_ENGINES);
-            var canonicalVerb = text(required(node, pointer, "canonical_verb"), pointer + "/canonical_verb",
-                    "canonical_verb", 32);
-            var findingCategory = text(required(node, pointer, "finding_category"), pointer + "/finding_category",
-                    "finding_category", 32);
+            var engine = enumValue(required(node, pointer, NAME_ENGINE), pointer + "/" + NAME_ENGINE, NAME_ENGINE,
+                    ARCH_GATE_ENGINES);
+            var canonicalVerb = text(required(node, pointer, NAME_CANONICAL_VERB), pointer + "/" + NAME_CANONICAL_VERB,
+                    NAME_CANONICAL_VERB, 32);
+            var findingCategory = text(required(node, pointer, NAME_FINDING_CATEGORY),
+                    pointer + "/" + NAME_FINDING_CATEGORY, NAME_FINDING_CATEGORY, 32);
             try {
                 return new ArchGateDeclaration(engine, canonicalVerb, findingCategory);
             } catch (IllegalArgumentException e) {
@@ -382,7 +403,7 @@ public class DomainDescriptorValidator {
             for (var index = 0; index < elements.size(); index++) {
                 var rule = applicabilityRule(elements.get(index), pointer + "/" + index);
                 if (!ids.add(rule.ruleId())) {
-                    throw DomainDescriptorRefusal.invalid(document, pointer + "/" + index + "/rule_id",
+                    throw DomainDescriptorRefusal.invalid(document, pointer + "/" + index + "/" + NAME_RULE_ID,
                             "the rule id '%s' occurs twice".formatted(rule.ruleId()));
                 }
                 rules.add(rule);
@@ -393,29 +414,29 @@ public class DomainDescriptorValidator {
         private ApplicabilityRule applicabilityRule(JsonNode node, String pointer) {
             object(node, pointer, "applicabilityRule", Set.of(), RULE_MEMBERS);
             requireMembers(node, pointer, RULE_REQUIRED);
-            var ruleId = text(required(node, pointer, "rule_id"), pointer + "/rule_id", "rule_id", 64);
+            var ruleId = text(required(node, pointer, NAME_RULE_ID), pointer + "/" + NAME_RULE_ID, NAME_RULE_ID, 64);
             if (!RULE_ID.matcher(ruleId).matches()) {
-                throw DomainDescriptorRefusal.invalid(document, pointer + "/rule_id", "not a rule id: '%s'"
+                throw DomainDescriptorRefusal.invalid(document, pointer + "/" + NAME_RULE_ID, "not a rule id: '%s'"
                         .formatted(ruleId));
             }
             var when = when(required(node, pointer, "when"), pointer + "/when");
-            var profiles = activatableProfiles(required(node, pointer, "activate_profiles"),
-                    pointer + "/activate_profiles");
+            var profiles = activatableProfiles(required(node, pointer, NAME_ACTIVATE_PROFILES),
+                    pointer + "/" + NAME_ACTIVATE_PROFILES);
             var promotions = promotionSkills(node, pointer);
             return new ApplicabilityRule(ruleId, when, profiles, promotions);
         }
 
         private Set<String> promotionSkills(JsonNode node, String pointer) {
-            var promotionNode = optional(node, "promote_optional_skills_to_default").orElse(null);
+            var promotionNode = optional(node, NAME_PROMOTE_OPTIONAL_SKILLS).orElse(null);
             if (promotionNode == null) {
                 return Set.of();
             }
-            var promotionPointer = pointer + "/promote_optional_skills_to_default";
-            var elements = array(promotionNode, promotionPointer, "promote_optional_skills_to_default", 0, 256);
+            var promotionPointer = pointer + "/" + NAME_PROMOTE_OPTIONAL_SKILLS;
+            var elements = array(promotionNode, promotionPointer, NAME_PROMOTE_OPTIONAL_SKILLS, 0, 256);
             var promotions = new LinkedHashSet<String>();
             for (var index = 0; index < elements.size(); index++) {
                 var skill = text(elements.get(index), promotionPointer + "/" + index,
-                        "promote_optional_skills_to_default[" + index + "]", 128);
+                        NAME_PROMOTE_OPTIONAL_SKILLS + "[" + index + "]", 128);
                 if (!SKILL_REF.matcher(skill).matches()) {
                     throw DomainDescriptorRefusal.invalid(document, promotionPointer + "/" + index,
                             "a promotion entry is a domain skill URI: '%s'".formatted(skill));
@@ -451,8 +472,8 @@ public class DomainDescriptorValidator {
                 throw DomainDescriptorRefusal.invalid(document, predicatePointer, "'%s' is not empty".formatted(name));
             }
             if (allowed != null && !allowed.contains(text)) {
-                throw DomainDescriptorRefusal.invalid(document, predicatePointer, "'%s' has the undeclared value '%s'"
-                        .formatted(name, text));
+                throw DomainDescriptorRefusal.invalid(document, predicatePointer,
+                        MSG_UNDECLARED_VALUE.formatted(name, text));
             }
             return text;
         }
@@ -480,14 +501,15 @@ public class DomainDescriptorValidator {
 
         private TechniquePrecondition techniquePrecondition(JsonNode node, String pointer) {
             object(node, pointer, "techniquePrecondition", TECHNIQUE_MEMBERS, TECHNIQUE_MEMBERS);
-            var skill = text(required(node, pointer, "skill"), pointer + "/skill", "skill", 128);
+            var skill = text(required(node, pointer, NAME_SKILL), pointer + "/" + NAME_SKILL, NAME_SKILL, 128);
             if (!SKILL_REF.matcher(skill).matches()) {
-                throw DomainDescriptorRefusal.invalid(document, pointer + "/skill",
+                throw DomainDescriptorRefusal.invalid(document, pointer + "/" + NAME_SKILL,
                         "a technique names a domain skill URI: '%s'".formatted(skill));
             }
-            var section = text(required(node, pointer, "section"), pointer + "/section", "section",
+            var section = text(required(node, pointer, NAME_SECTION), pointer + "/" + NAME_SECTION, NAME_SECTION,
                     DescriptorReader.MAX_STRING);
-            var technique = text(required(node, pointer, "technique"), pointer + "/technique", "technique", 64);
+            var technique = text(required(node, pointer, NAME_TECHNIQUE), pointer + "/" + NAME_TECHNIQUE, NAME_TECHNIQUE,
+                    64);
             if (!TECHNIQUE.matcher(technique).matches()) {
                 throw DomainDescriptorRefusal.invalid(document, pointer + "/technique",
                         "not a technique id: '%s'".formatted(technique));
@@ -508,10 +530,10 @@ public class DomainDescriptorValidator {
                 var element = elements.get(index);
                 var elementPointer = pointer + "/" + index;
                 object(element, elementPointer, "pathClaim", CLAIM_MEMBERS, CLAIM_MEMBERS);
-                var pathPrefix = text(required(element, elementPointer, "path_prefix"), elementPointer + "/path_prefix",
-                        "path_prefix", DescriptorReader.MAX_STRING);
-                var targetModule = text(required(element, elementPointer, "target_module"),
-                        elementPointer + "/target_module", "target_module", 64);
+                var pathPrefix = text(required(element, elementPointer, NAME_PATH_PREFIX),
+                        elementPointer + "/" + NAME_PATH_PREFIX, NAME_PATH_PREFIX, DescriptorReader.MAX_STRING);
+                var targetModule = text(required(element, elementPointer, NAME_TARGET_MODULE),
+                        elementPointer + "/" + NAME_TARGET_MODULE, NAME_TARGET_MODULE, 64);
                 try {
                     claims.add(new PathClaim(pathPrefix, targetModule));
                 } catch (IllegalArgumentException e) {
@@ -534,7 +556,7 @@ public class DomainDescriptorValidator {
                         DescriptorReader.MAX_STRING);
                 if (!allowed.contains(value)) {
                     throw DomainDescriptorRefusal.invalid(document, pointer + "/" + index,
-                            "'%s' has the undeclared value '%s'".formatted(name, value));
+                            MSG_UNDECLARED_VALUE.formatted(name, value));
                 }
                 if (!values.add(value)) {
                     throw DomainDescriptorRefusal.invalid(document, pointer + "/" + index,
@@ -545,11 +567,11 @@ public class DomainDescriptorValidator {
         }
 
         private Set<ActivatableProfile> activatableProfiles(JsonNode node, String pointer) {
-            var elements = array(node, pointer, "activate_profiles", 1, 64);
+            var elements = array(node, pointer, NAME_ACTIVATE_PROFILES, 1, 64);
             var profiles = new LinkedHashSet<ActivatableProfile>();
             for (var index = 0; index < elements.size(); index++) {
                 var profile = activatableProfile(elements.get(index), pointer + "/" + index,
-                        "activate_profiles[" + index + "]");
+                        NAME_ACTIVATE_PROFILES + "[" + index + "]");
                 if (!profiles.add(profile)) {
                     throw DomainDescriptorRefusal.invalid(document, pointer + "/" + index,
                             "the profile '%s' occurs twice".formatted(profile.wire()));
@@ -648,8 +670,7 @@ public class DomainDescriptorValidator {
             var value = text(node, pointer, name, DescriptorReader.MAX_STRING);
             var resolved = allowed.get(value);
             if (resolved == null) {
-                throw DomainDescriptorRefusal.invalid(document, pointer, "'%s' has the undeclared value '%s'"
-                        .formatted(name, value));
+                throw DomainDescriptorRefusal.invalid(document, pointer, MSG_UNDECLARED_VALUE.formatted(name, value));
             }
             return resolved;
         }

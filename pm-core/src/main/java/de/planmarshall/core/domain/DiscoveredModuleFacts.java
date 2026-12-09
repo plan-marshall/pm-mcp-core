@@ -48,8 +48,8 @@ Set<String> files) {
      * @throws IllegalArgumentException if the module id or the path is blank
      */
     public DiscoveredModuleFacts {
-        moduleId = requireText(moduleId, "moduleId");
-        path = requireText(path, "path");
+        requireText(moduleId, "moduleId");
+        requireText(path, "path");
         declaredDependencies = List.copyOf(Objects.requireNonNull(declaredDependencies, "declaredDependencies"));
         buildSystems = Set.copyOf(Objects.requireNonNull(buildSystems, "buildSystems"));
         files = Set.copyOf(Objects.requireNonNull(files, "files"));
@@ -87,11 +87,10 @@ Set<String> files) {
         return Optional.ofNullable(packaging);
     }
 
-    private static String requireText(String value, String name) {
+    private static void requireText(String value, String name) {
         Objects.requireNonNull(value, name);
         if (value.isBlank()) {
             throw new IllegalArgumentException("A module fact is not blank: " + name);
         }
-        return value;
     }
 }

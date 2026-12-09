@@ -87,7 +87,7 @@ public record ProfileSkills(List<String> defaults, List<String> optionals) {
     }
 
     private static List<String> merge(List<String> first, List<String> second) {
-        var merged = new LinkedHashSet<String>(first.size() + second.size());
+        var merged = LinkedHashSet.<String>newLinkedHashSet(first.size() + second.size());
         merged.addAll(first);
         merged.addAll(second);
         return List.copyOf(merged);
