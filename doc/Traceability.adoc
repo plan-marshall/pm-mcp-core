@@ -1297,12 +1297,15 @@ does not conform refuses the launch as `argument_rejected` with the job record's
 end of the composition, not as a stage of the pipeline, because a worker's vector is composed from the profile's
 template and the role and is no caller's request. Wherever its element allows it, a slot value is read by a bound, not
 by a search: the only slot of an element between the literals at both ends, `{{model}}` and `{{cwd}}` by the value the
-check holds, the last slot to the end of its element; only the value of a JSON slot is exempt from the metacharacter
-rule, and `{{tools}}` names each tool of the role once. The residual — an unknown-value slot followed by a literal in an
-element of two or more slots — is the one place the check searches: the slot ends at the earliest occurrence of the
-literal, and the vector is refused only when a slot grammar or the template then fails, so a different split of a
-path-typed slot or the session id can pass with a wrong value; the profile validation refuses two adjacent slots in
-one launch argument):
+check holds, the last slot up to the literals that follow it; only the value of a JSON slot is exempt from the metacharacter
+rule, element 0 is the enrolled executable and is not checked, and `{{tools}}` names no tool twice and no tool outside
+the set. The residual — an unknown-value slot followed by a literal in an
+element of two or more slots, whose next slot is also of unknown value — is the only search no known value fixes: the slot
+ends at the earliest occurrence of the literal, so a different split of a path-typed slot or the session id can pass
+with a wrong value, and a literal inside the first value can falsely refuse a conforming launch; the profile validation
+refuses two adjacent slots in one launch argument and two slots of unknown value separated by a literal, an unknown
+slot before a known value is anchored from the right end (its occurrences tried from the right, the first whose remaining
+segments match kept), and a later literal or value containing that pair can still make the split ambiguous):
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/launch/WorkerVectorCheck.java[WorkerVectorCheck],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/launch/LaunchComposer.java[LaunchComposer],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/launch/LaunchRefusal.java[LaunchRefusal],
@@ -2419,10 +2422,12 @@ link:../pm-core/src/main/java/de/planmarshall/core/profile/ProfileValidator.java
 Implementation (the launch contract of the profile's `headless` block: the composed argument vector is parsed back
 against the template and the closed grammar of each typed slot before the worker spawns, each slot value read by its
 bound — the only slot of an element between the literals at both ends, `{{model}}` and `{{cwd}}` by the value the check
-holds, the last slot to the end of its element — with only the value of a JSON slot exempt from the metacharacter rule
-and every tool of `{{tools}}` once; a vector that does not conform refuses the launch as `argument_rejected`, recorded
-`refused`; the profile validation refuses two adjacent slots in one launch argument, so every slot of a validated
-profile has a bound):
+holds, the last slot up to the literals that follow it — with only the value of a JSON slot exempt from the metacharacter rule,
+element 0 the enrolled executable and not checked, and `{{tools}}` naming no tool twice and no tool outside the set; a
+vector that does not conform refuses the launch as `argument_rejected`, recorded
+`refused`; the profile validation refuses two adjacent slots in one launch argument and two slots of unknown value
+separated by a literal, and an unknown slot before a known value is anchored from the right end, so every slot of a
+validated profile has a bound):
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/launch/WorkerVectorCheck.java[WorkerVectorCheck],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/launch/HeadlessBlock.java[HeadlessBlock],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/launch/LaunchComposer.java[LaunchComposer],
