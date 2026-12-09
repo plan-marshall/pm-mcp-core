@@ -58,6 +58,8 @@ class RoleDigestTest {
     }
 
     static Stream<Arguments> edits() {
+        // The provider runs before the test's own setup, so it draws the fixture values itself.
+        RoleFixtures.reseed();
         return Stream.of(
                 Arguments.of("count", (UnaryOperator<RoleFixtures.RoleFixture>) fixture ->
                         fixture.set("/count", Generators.integers(3, 16).next()), true, false),
@@ -109,6 +111,8 @@ class RoleDigestTest {
     }
 
     static Stream<Arguments> effectiveEdits() {
+        // The provider runs before the test's own setup, so it draws the fixture values itself.
+        RoleFixtures.reseed();
         return Stream.of(
                 Arguments.of("harness", (Supplier<EffectiveEdit>) () -> new EffectiveEdit(
                         "h" + Generators.letterStrings(3, 12).next(), RoleFixtures.MODEL, new EffortValue(null),

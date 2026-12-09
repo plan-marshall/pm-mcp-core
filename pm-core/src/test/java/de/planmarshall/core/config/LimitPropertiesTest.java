@@ -92,8 +92,52 @@ class LimitPropertiesTest {
                 () -> LimitProperties.read(malformed, malformedKey), "a malformed escape must fail the load");
 
         assertAll("the malformed-escape refusal",
+                () -> assertTrue(refusal.getMessage().contains("malformed escape"),
+                        "the refusal says the escape is malformed"),
                 () -> assertTrue(refusal.getMessage().contains(malformedKey), "the refusal names the limit key"),
                 () -> assertTrue(refusal.getMessage().contains(malformed), "the refusal names the resource"));
+    }
+
+    @Test
+    @DisplayName("a non-hex escape in a key fails the load, naming the key as written")
+    void aNonHexKeyEscapeFails() {
+        // contract: the non-hex escape is the content of the fixture's key, written with a backslash-u escape
+        var malformed = "/de/planmarshall/core/config/malformed-key-limits.properties";
+        var key = "pm.core.test.bad\\u00ZZ";
+
+        var refusal = assertThrows(IllegalStateException.class,
+                () -> LimitProperties.read(malformed, "pm.core.test.limit"),
+                "a non-hex escape in a key must fail the load");
+
+        assertAll("the key-escape refusal",
+                () -> assertTrue(refusal.getMessage().contains(key), "the refusal names the key as written"),
+                () -> assertTrue(refusal.getMessage().contains(malformed), "the refusal names the resource"));
+    }
+
+    @Test
+    @DisplayName("a truncated escape in a key fails the load, naming the key as written")
+    void aTruncatedKeyEscapeFails() {
+        // contract: the truncated escape is the content of the fixture's key, written with a backslash-u escape
+        var malformed = "/de/planmarshall/core/config/truncated-key-limits.properties";
+        var key = "pm.core.test.bad\\u00";
+
+        var refusal = assertThrows(IllegalStateException.class,
+                () -> LimitProperties.read(malformed, "pm.core.test.limit"),
+                "a truncated escape in a key must fail the load");
+
+        assertAll("the truncated-key refusal",
+                () -> assertTrue(refusal.getMessage().contains(key), "the refusal names the key as written"),
+                () -> assertTrue(refusal.getMessage().contains(malformed), "the refusal names the resource"));
+    }
+
+    @Test
+    @DisplayName("a key with a valid escape reads, so the refusal is specific to the fault")
+    void aValidKeyEscapeReads() {
+        // contract: the fixture's key, written with a valid backslash-u escape, decodes to pm.core.test.badA
+        var control = "/de/planmarshall/core/config/escaped-key-control-limits.properties";
+
+        assertEquals(42, LimitProperties.read(control, "pm.core.test.badA"),
+                "the valid key escape must read its value");
     }
 
     @Test
@@ -190,12 +234,16 @@ class LimitPropertiesTest {
     @Test
     @DisplayName("a value above the int range fails the load, naming the resource and key")
     void aValueAboveTheIntRangeFails() {
+        // contract: the overflowing value is the content of the fixture resource, under pm.core.test.overflow
+        var overflowKey = "pm.core.test.overflow";
+        var value = LimitProperties.read(RESOURCE, overflowKey);
+
         var refusal = assertThrows(IllegalStateException.class,
-                () -> LimitProperties.intRanged(Integer.MAX_VALUE + 1L, KEY, RESOURCE),
+                () -> LimitProperties.intRanged(value, overflowKey, RESOURCE),
                 "a value above the int range must fail the load");
 
         assertAll(
-                () -> assertTrue(refusal.getMessage().contains(KEY), "the refusal must name the limit key"),
+                () -> assertTrue(refusal.getMessage().contains(overflowKey), "the refusal must name the limit key"),
                 () -> assertTrue(refusal.getMessage().contains(RESOURCE), "the refusal must name the resource"));
     }
 

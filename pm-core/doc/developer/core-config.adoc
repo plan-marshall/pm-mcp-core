@@ -46,7 +46,8 @@ automatic run and the plan axes those sections also describe are not implemented
 
 `LimitProperties` reads a numeric limit from a properties resource of the calling module when the constant that names
 it is initialized (PM-ARCH-8, PM-IMPL-5). An absent resource, an absent key, a non-numeric value, a negative value and
-a malformed escape fail the load instead of defaulting, naming the resource and, where it applies, the key; a value that
+a malformed escape in a key or a value fail the load instead of defaulting, naming the resource and, where it applies,
+the key; a value that
 sizes an `int` is read through `readInt`, which refuses one above `Integer.MAX_VALUE` the same way. A limit of zero is a
 valid non-negative value and is not refused. A constant that reads a limit is initialized through a package-private seam
 that takes the resource, so a test proves it takes the value of the resource it is given rather than a fixed one.

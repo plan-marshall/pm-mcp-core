@@ -26,6 +26,7 @@ import java.util.Map;
 import java.util.Optional;
 
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -60,6 +61,11 @@ class DefaultUnitLoaderTest {
 
     @TempDir
     Path temp;
+
+    @BeforeEach
+    void reseedFixtures() {
+        UnitFixtures.reseed();
+    }
 
     /**
      * Loads the fixture units written into the temporary directory, each mutation applied, through a class loader

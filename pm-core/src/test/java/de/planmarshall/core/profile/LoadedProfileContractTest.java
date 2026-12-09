@@ -98,6 +98,16 @@ class LoadedProfileContractTest implements ShouldHandleObjectContracts<LoadedPro
                 LoadedProfile.State.VERIFIED, verification);
         var otherState = new LoadedProfile(harnessId, ProfileSetKind.MACHINE, document, bytes.clone(),
                 LoadedProfile.State.VERIFIED_ON_OTHER_BUILD, verification);
+        var otherVerification = new VerificationRecord(VerificationRecord.FORMAT_VERSION, harnessId,
+                "%064x".formatted(Generators.longs().next()),
+                Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next()),
+                new VerificationRecord.Tool("1.0.0", "%07x".formatted(Generators.integers(0, 0x0FFFFFF).next())),
+                new VerificationRecord.HarnessBuild("acme-cli", "1.4.0",
+                        "sha256:" + "%064x".formatted(Generators.longs().next()), List.of()),
+                new VerificationRecord.Platform("linux", "x86_64", "none"),
+                Map.of());
+        var otherRecord = new LoadedProfile(harnessId, ProfileSetKind.MACHINE, document, bytes.clone(),
+                LoadedProfile.State.VERIFIED, otherVerification);
         var withoutRecord = new LoadedProfile(harnessId, ProfileSetKind.MACHINE, document, bytes.clone(),
                 LoadedProfile.State.VERIFIED, null);
 
@@ -105,7 +115,8 @@ class LoadedProfileContractTest implements ShouldHandleObjectContracts<LoadedPro
                 () -> assertNotEquals(base, otherHarness, "a different harness id is a different profile"),
                 () -> assertNotEquals(base, otherKind, "a different set is a different profile"),
                 () -> assertNotEquals(base, otherState, "a different state is a different profile"),
-                () -> assertNotEquals(base, withoutRecord, "a different record is a different profile"));
+                () -> assertNotEquals(base, otherRecord, "another record is a different profile"),
+                () -> assertNotEquals(base, withoutRecord, "an absent record is a different profile"));
     }
 
     /**

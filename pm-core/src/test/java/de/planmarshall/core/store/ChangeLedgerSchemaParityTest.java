@@ -13,7 +13,6 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -173,19 +172,19 @@ class ChangeLedgerSchemaParityTest {
     }
 
     @Test
-    @DisplayName("the comparison reports a member the file has and the record lacks")
+    @DisplayName("the comparison reports exactly the member the file has and the record lacks")
     void fileOnlyNegativeControl() {
         var diffs = SchemaParity.withFileOnly(SchemaParity.members(written()), SchemaParity.load(RESOURCE),
                 "synthetic_member");
 
-        assertTrue(diffs.contains("file-only:synthetic_member"), "the extra file member should be reported");
+        assertEquals(List.of("file-only:synthetic_member"), diffs, "only the extra file member is reported");
     }
 
     @Test
-    @DisplayName("the comparison reports a member the record has and the file lacks")
+    @DisplayName("the comparison reports exactly the member the record has and the file lacks")
     void recordOnlyNegativeControl() {
         var diffs = SchemaParity.withRecordOnly(SchemaParity.members(written()), SchemaParity.load(RESOURCE), "kind");
 
-        assertTrue(diffs.contains("record-only:kind"), "the missing file member should be reported");
+        assertEquals(List.of("record-only:kind"), diffs, "only the missing file member is reported");
     }
 }
