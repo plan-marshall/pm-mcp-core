@@ -37,8 +37,9 @@ import de.planmarshall.core.queue.QueueTaskRecord.Outcome;
  * the loop-back and the diagrams): whatever order the calls take, the task closes at most once with the outcome of its
  * own transition, and at least one run reaches the submission.
  */
-// The contract of this class is the re-offer budget; the seeds and the turn bound are the test's own chosen fuzzing
-// inputs, not a specification's.
+// The contract of this class is the re-offer budget and the interleaving invariant (at most one close, only through the
+// task's own transition, at least one run reaching the submission); the seeds and the turn bound are the test's own
+// chosen fuzzing inputs, not a specification's.
 @SuppressWarnings("java:S5778")
 // the seeded runs are one scenario per case, by design
 @DisplayName("Task protocol interleavings")

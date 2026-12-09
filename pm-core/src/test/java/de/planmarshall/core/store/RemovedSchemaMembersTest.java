@@ -46,7 +46,7 @@ import de.planmarshall.core.SchemaValidation;
  * Every schema file here is test input (R10): the members it declares are the contract this test pins.
  */
 // The contract of this class is the schema files, their member and value sets, and the specification's description
-// prose; the helper record's free members are chosen for their shape.
+// prose; the replan record's free member values are chosen for their shape.
 @DisplayName("The schema members the specification dropped are gone")
 class RemovedSchemaMembersTest {
 
