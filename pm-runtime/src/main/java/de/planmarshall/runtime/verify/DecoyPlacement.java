@@ -27,6 +27,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The decoy placement of the {@code isolation} and {@code classes} stages (PM-CLIENT-5, Harness Profiles § Profile
@@ -583,47 +584,74 @@ public final class DecoyPlacement implements AutoCloseable {
         }
         var problems = new ArrayList<Exception>();
         var owned = !lock.isReleased();
-        ManifestLock retryLock = null;
-        if (!owned) {
-            try {
-                retryLock = ManifestLock.acquire(manifest);
-            } catch (IllegalStateException _) {
-                // Another placement owns the manifest now: its manifest is authoritative, so this retry removes only
-                // its own files and leaves the manifest alone.
-                // cui-rewrite:disable InvalidExceptionUsageRecipe
-            } catch (IOException failure) {
-                // The lock file could not be opened: the manifest cannot be reconciled, so the retry stays visible.
-                problems.add(failure);
-            }
-        }
+        var retryLock = retried(problems, owned);
         try {
             remove(files, directories, problems);
             if (owned || retryLock != null) {
-                try {
-                    var entries = survivors();
-                    if (retryLock != null) {
-                        // The retry reacquired a manifest that may name another placement's entries: keep them.
-                        entries = merge(readManifest(manifest), entries);
-                    }
-                    writeManifest(manifest, entries);
-                    // cui-rewrite:disable InvalidExceptionUsageRecipe
-                } catch (IOException e) {
-                    problems.add(e);
-                }
+                reconcile(retryLock != null, problems);
             }
         } finally {
-            if (retryLock != null) {
-                retryLock.release();
-            }
-            lock.release();
+            release(retryLock);
         }
+        finish(problems);
+    }
+
+    /**
+     * @param problems where a lock failure is collected
+     * @param owned    whether the original lock is still held
+     * @return the lock a retried close reacquired, or {@code null} when the original lock is still held or another
+     *         placement owns the manifest
+     */
+    private @Nullable ManifestLock retried(List<Exception> problems, boolean owned) {
+        if (owned) {
+            return null;
+        }
+        try {
+            return ManifestLock.acquire(manifest);
+        } catch (IllegalStateException _) {
+            // Another placement owns the manifest now: its manifest is authoritative, so this retry removes only its
+            // own files and leaves the manifest alone.
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
+            return null;
+        } catch (IOException failure) {
+            problems.add(failure);
+            return null;
+        }
+    }
+
+    /**
+     * @param retry    whether the manifest was reacquired, so its entries are merged with the retry's survivors
+     * @param problems where a manifest failure is collected
+     */
+    private void reconcile(boolean retry, List<Exception> problems) {
+        try {
+            var entries = survivors();
+            if (retry) {
+                // The retry reacquired a manifest that may name another placement's entries: keep them.
+                entries = merge(readManifest(manifest), entries);
+            }
+            writeManifest(manifest, entries);
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
+        } catch (IOException e) {
+            problems.add(e);
+        }
+    }
+
+    private void release(@Nullable ManifestLock retryLock) {
+        if (retryLock != null) {
+            retryLock.release();
+        }
+        lock.release();
+    }
+
+    private void finish(List<Exception> problems) {
         if (problems.isEmpty()) {
             closed = true;
-        } else {
-            var failure = new IllegalStateException("The decoy placement could not be removed completely");
-            problems.forEach(failure::addSuppressed);
-            throw failure;
+            return;
         }
+        var failure = new IllegalStateException("The decoy placement could not be removed completely");
+        problems.forEach(failure::addSuppressed);
+        throw failure;
     }
 
     /**
