@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-V2-277",
+  "slug": "test-sweep-and-limits-remainder",
+  "workstream": "WS-11",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "v2-277-test-sweep-and-limits-remainder",
+  "pr": "#815",
+  "landing": "landings/PLAN-V2-277.md",
+  "seq": 265
+}
