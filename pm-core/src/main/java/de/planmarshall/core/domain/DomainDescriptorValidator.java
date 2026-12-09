@@ -531,9 +531,9 @@ public class DomainDescriptorValidator {
                 var elementPointer = pointer + "/" + index;
                 object(element, elementPointer, "pathClaim", CLAIM_MEMBERS, CLAIM_MEMBERS);
                 var pathPrefix = text(required(element, elementPointer, NAME_PATH_PREFIX),
-                        elementPointer + "/" + NAME_PATH_PREFIX, NAME_PATH_PREFIX, DescriptorReader.MAX_STRING);
+                        pointer(elementPointer, NAME_PATH_PREFIX), NAME_PATH_PREFIX, DescriptorReader.MAX_STRING);
                 var targetModule = text(required(element, elementPointer, NAME_TARGET_MODULE),
-                        elementPointer + "/" + NAME_TARGET_MODULE, NAME_TARGET_MODULE, 64);
+                        pointer(elementPointer, NAME_TARGET_MODULE), NAME_TARGET_MODULE, 64);
                 try {
                     claims.add(new PathClaim(pathPrefix, targetModule));
                 } catch (IllegalArgumentException e) {
