@@ -1,0 +1,68 @@
+= ADR core-domain/002: A Descriptor Is Validated Fail-Closed Before It Is Used
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-09.
+
+== Context
+
+Domain Extensions § Core Architectural Invariants requires that a domain descriptor is validated against its closed
+JSON Schema and that any schema violation or unresolvable reference causes an immediate, explicit diagnostic failure
+rather than silent degradation, unlike `plan-marshall`'s loader, which logged a warning for a broken module and loaded
+the others. The descriptor is compiled content of a deployment but still untrusted input to the engine: a member the
+schema does not declare, a value outside an enumeration or a profile that is both listed and minimal would otherwise be
+ignored or defaulted.
+
+`ProfileValidator` is the module's precedent for a hand-written closed-schema validator over Jackson streaming, and
+`pm-core` declares `jackson-core` at compile scope and a JSON-schema library at test scope only. A new dependency for
+schema validation was ruled out by the plan's standing constraint.
+
+== Decision
+
+`DomainDescriptorValidator` is hand-written over the module's bounded JSON tree, read by `DescriptorReader` from
+`jackson-core` streaming: every object is closed, every enumeration is closed, every array is bounded and carries its
+declared uniqueness, and every string is bounded. It validates the schema's shape and the prose rules it states (a
+listed profile names a skill, a profile is never listed and minimal, `implementation` and `module_testing` are each
+listed or minimal, a technique never carries diverging preconditions), and it refuses the document as a whole with a
+`DomainDescriptorRefusal` naming the file and the JSON Pointer of the failing member.
+
+`DomainDescriptors.validateAll` adds the rules that span documents: an `additive_to` that names no held descriptor and
+an `additive_to` cycle refuse the descriptor that carries the link. Nothing is applied partially: a set with one broken
+link yields no descriptors.
+
+`DomainDescriptorSchemaParityTest` keeps the validator and the schema file in step: the member set, the required
+members, the profile keys, the closed enumerations and the string grammars are the schema's, and a shape violation is
+refused by both. The schema file stays the one normative statement of the shape, beside the code
+(ADR `doc/adr/016`); the specification points to the developer guide instead of repeating it.
+
+== Alternatives Considered
+
+* *Validate with a JSON-schema library at compile scope*: not taken. `pm-core` carries `jackson-core` only, and the
+  plan's standing constraint forbids a new dependency; the test scope keeps the library for the parity test, which is
+  where a real schema engine is wanted.
+* *Validate lazily, member by member where a value is used*: not taken. It is the hazard PM-WATCH-EXT-41 names: an
+  undeclared member would be accepted and a missing one defaulted, so the fail-closed loading never runs.
+* *Reuse `ProfileValidator` itself*: not taken. Its document, its member sets and its refusals are the harness
+  profile's; sharing the tree (`JsonNode`) is enough, and the refusal vocabulary stays the domain's own.
+
+== Consequences
+
+* A broken descriptor fails at load with the file and the key, never at the first use of a value.
+* Every new descriptor member is a change of the schema file and of the validator, and the parity test fails until both
+  agree.
+* The module record's `build_systems` change (ADR core-domain/001) is validated through the same discipline where a
+  reader validates it; the store's codec keeps the value opaque, as the derived-facts store does.
+
+== Source
+
+The pull request of PLAN-V2-09 (`feature/v2-09-domain-axes-and-descriptors`); work package
+link:../../../../doc/plans/domain-extensions-and-architecture.adoc[`domain-extensions-and-architecture`];
+link:../../../../doc/specification/domain-extensions/01-four-axis-architecture.adoc#_core_architectural_invariants[Domain
+Extensions § Core Architectural Invariants];
+link:../../../../doc/specification/domain-extensions/01-four-axis-architecture.adoc#_declarative_domain_descriptor_schema_domain_id_json[Domain
+Extensions § Declarative Domain Descriptor Schema]; PM-WATCH-EXT-41.

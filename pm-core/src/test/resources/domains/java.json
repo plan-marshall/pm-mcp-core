@@ -1,0 +1,37 @@
+{
+  "format_version": 1,
+  "domain_id": "java",
+  "display_name": "Java",
+  "provides_file_globs": ["**/*.java", "pom.xml", "build.gradle"],
+  "skills_by_profile": {
+    "core": {
+      "defaults": ["skill://pm/domain/java/java-core"],
+      "optionals": []
+    },
+    "implementation": {
+      "defaults": ["skill://pm/domain/java/java-lombok"],
+      "optionals": ["skill://pm/domain/java/java-cdi"]
+    },
+    "module_testing": {
+      "defaults": ["skill://pm/domain/java/junit-core"],
+      "optionals": []
+    },
+    "documentation": {
+      "defaults": ["skill://pm/domain/java/javadoc"],
+      "optionals": []
+    }
+  },
+  "minimal_profiles": ["integration_testing", "quality", "security"],
+  "applicability_rules": [
+    {
+      "rule_id": "maven-module",
+      "when": {"build_system": "maven"},
+      "activate_profiles": ["implementation", "module_testing", "documentation"]
+    },
+    {
+      "rule_id": "gradle-module",
+      "when": {"build_system": "gradle"},
+      "activate_profiles": ["implementation"]
+    }
+  ]
+}

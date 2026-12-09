@@ -1,0 +1,54 @@
+{
+  "format_version": 1,
+  "domain_id": "full",
+  "display_name": "Every member",
+  "additive_to": null,
+  "always_on": true,
+  "provides_file_globs": ["**/*.kt"],
+  "skills_by_profile": {
+    "core": {
+      "defaults": ["skill://pm/domain/full/core"],
+      "optionals": []
+    },
+    "implementation": {
+      "defaults": ["skill://pm/domain/full/implementation"],
+      "optionals": []
+    },
+    "module_testing": {
+      "defaults": ["skill://pm/domain/full/module-testing"],
+      "optionals": []
+    },
+    "quality": {
+      "defaults": [],
+      "optionals": ["skill://pm/domain/full/lint"]
+    }
+  },
+  "minimal_profiles": ["integration_testing", "security", "documentation"],
+  "triage_skill": "skill://pm/triage/full",
+  "arch_gate": {
+    "engine": "archunit",
+    "canonical_verb": "arch-gate",
+    "finding_category": "arch-constraint"
+  },
+  "applicability_rules": [
+    {
+      "rule_id": "everything",
+      "when": {},
+      "activate_profiles": ["implementation", "module_testing", "quality"],
+      "promote_optional_skills_to_default": ["skill://pm/domain/full/lint"]
+    }
+  ],
+  "technique_preconditions": [
+    {
+      "skill": "skill://pm/domain/full/implementation",
+      "section": "tests",
+      "technique": "property-based",
+      "when": {"build_system": "maven"}
+    }
+  ],
+  "edge_resolvers": ["markdown", "lsp"],
+  "claim_paths": [
+    {"path_prefix": "docs/", "target_module": "full"}
+  ],
+  "domain_verbs": ["asciidoc.validate"]
+}

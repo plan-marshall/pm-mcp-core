@@ -1,0 +1,25 @@
+{
+  "format_version": 1,
+  "domain_id": "documentation",
+  "display_name": "Documentation",
+  "always_on": true,
+  "provides_file_globs": ["**/*.adoc", "**/*.md"],
+  "skills_by_profile": {
+    "core": {
+      "defaults": ["skill://pm/domain/documentation/doc-core"],
+      "optionals": []
+    },
+    "documentation": {
+      "defaults": ["skill://pm/domain/documentation/asciidoc"],
+      "optionals": ["skill://pm/domain/documentation/narrative-styles"]
+    }
+  },
+  "minimal_profiles": ["implementation", "module_testing", "integration_testing", "quality", "security"],
+  "applicability_rules": [
+    {
+      "rule_id": "documentation-build",
+      "when": {"build_system": "documentation"},
+      "activate_profiles": ["documentation"]
+    }
+  ]
+}
