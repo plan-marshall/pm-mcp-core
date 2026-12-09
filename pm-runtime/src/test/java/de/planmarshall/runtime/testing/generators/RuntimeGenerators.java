@@ -46,6 +46,14 @@ public class RuntimeGenerators {
         return new WordGenerator(2, 10);
     }
 
+    /**
+     * @return a generator of lower-case words of four to sixteen letters, for a canary and for content that must not
+     *         collide with it by a one-letter draw
+     */
+    public static TypedGenerator<String> canaries() {
+        return new WordGenerator(4, 16);
+    }
+
     /** @return a generator of versions in the written form {@code major.minor.patch}, always inside the supported range */
     public static TypedGenerator<String> versions() {
         return new VersionGenerator();

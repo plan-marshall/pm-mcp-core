@@ -1,6 +1,6 @@
 = 034 — The decoy placement writes only new canary files and removes them again
-:revdate: 2026-12-07
-:revnumber: 1
+:revdate: 2026-12-09
+:revnumber: 2
 
 == Status
 
@@ -47,6 +47,11 @@ that cannot damage the home.
   mark of a creation killed between creating and writing the canary), and the directories it names once they are empty.
   A file it does not name, a file of another canary and a non-empty file that changed are never removed. The manifest
   itself must not be a symbolic link, so a `dir` record can never be read from a manifest that lives inside the home.
+* It holds an **exclusive lock** beside the manifest for as long as it is open, so a second `place` or an explicit
+  `sweep` over the same manifest is refused while one is live (the answer of PLAN-V2-284 Deliverable 1). A process that
+  died releases the lock, so a later sweep removes only what a dead placement left. The manifest records only the paths
+  this placement created: a location whose creation lost a race to a foreign entry is dropped at rollback, so a later
+  sweep cannot remove that foreign file or directory.
 * `close()` keeps what it could not remove, so a second `close()` retries a directory a harness filled
   (`DirectoryNotEmptyException`); no list is cleared before its removal succeeded.
 * It is the stage's `finally` obligation, not this class's mechanism: the stage plans that will use a placement — in
@@ -97,6 +102,7 @@ opens no connection and listens nowhere.
 
 == Source
 
-PLAN-V2-274 Deliverable 3; the operator's answer of 2026-12-07 on the ask-at-refine (new canary files, never overwrite,
-remove in a `finally`); Harness Profiles § Profile Verification (the `isolation` row), § Endpoint Harnesses; PM-WATCH-CLIENT-16;
-`ProbeWorkspace`, `DecoyServers`, `DecoyPlacement`.
+PLAN-V2-274 Deliverable 3; PLAN-V2-275 Deliverable 3 (the manifest and the recovery); PLAN-V2-284 Deliverable 1 (the
+lock and the entries kept only for what the placement created); the operator's answer of 2026-12-07 on the ask-at-refine
+(new canary files, never overwrite, remove in a `finally`); Harness Profiles § Profile Verification (the `isolation`
+row), § Endpoint Harnesses; PM-WATCH-CLIENT-16; `ProbeWorkspace`, `DecoyServers`, `DecoyPlacement`.

@@ -70,7 +70,14 @@ The cancel that the supervisor refuses for an already settled job now stores tha
 
 The tests pin the difference: a cancelled run whose worker does not settle keeps its workspace and is `not_run` with the
 reason (the matched control is a cancelled run whose worker settles, whose workspace is removed), and a cancel refused
-after the job settled stores its record. Dropping the read of `cancel()`'s answer fails the first.
+after the job settled stores its record. Dropping the read of `cancel()`'s answer fails
+`anUnobservedEndWithASettledCancelRemovesTheWorkspace`, not the unsettled test: the nice mock's `endObserved()` defaults
+to `false`, so the unsettled test keeps its workspace whichever way the answer is read.
+
+The two `catch (RuntimeException e)` of `StageRunner` are last-resort handlers this ADR names: the observation block's
+catch rethrows after `PendingJob.fail`, so the cancellation reads a failure before it leaves, and the pending-job
+`finish` catch suppresses the cancel's failure onto the primary instead of swallowing it. Both carry
+`@SuppressWarnings("java:S112")` with their reason.
 
 No real harness was run: every proof is against the scripted fixture harness, and one real-child proof beside them starts
 a process through the real `SubprocessJobRunner` (not a harness) and interrupts its held wait. The live runs on a real
