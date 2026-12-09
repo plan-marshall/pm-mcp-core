@@ -12,7 +12,6 @@ package de.planmarshall.runtime.verify;
 import static de.planmarshall.runtime.testing.generators.RuntimeGenerators.words;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -33,9 +32,11 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import de.planmarshall.core.config.ConsentKind;
 import de.planmarshall.core.profile.VerificationStages;
 import de.planmarshall.core.profile.stage.StageEvaluation;
 import de.planmarshall.core.profile.stage.StageStatus;
+import de.planmarshall.runtime.job.ProbeCandidate;
 import de.planmarshall.runtime.worker.DecoyServers;
 
 /**
@@ -199,8 +200,8 @@ class IsolationStageTest {
     }
 
     private StageTask task(String stage) {
-        return new StageTask(stage, de.planmarshall.core.config.ConsentKind.SCAN_HARNESSES,
-                de.planmarshall.runtime.job.ProbeCandidate.Kind.VERSION, List.of("probe"), null, null);
+        return new StageTask(stage, ConsentKind.SCAN_HARNESSES,
+                ProbeCandidate.Kind.VERSION, List.of("probe"), null, null);
     }
 
     private List<Path> decoyFiles() throws IOException {

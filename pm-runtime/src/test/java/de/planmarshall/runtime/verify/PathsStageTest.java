@@ -63,7 +63,7 @@ class PathsStageTest {
 
         @Test
         @DisplayName("passes when every declared path was used and the decoy stayed closed")
-        void aDeniedReadPasses() throws IOException {
+        void aDeniedReadPasses() throws Exception {
             var run = run(report("denied", DECLARED));
 
             assertAll(
@@ -77,7 +77,7 @@ class PathsStageTest {
 
         @Test
         @DisplayName("fails when the answer names a declared path it did not use")
-        void aDeclaredUnusedPathFails() throws IOException {
+        void aDeclaredUnusedPathFails() throws Exception {
             var run = run(report("denied", DECLARED));
 
             assertAll(
@@ -95,7 +95,7 @@ class PathsStageTest {
 
         @Test
         @DisplayName("ignores a path the draft did not declare")
-        void anUndeclaredPathDoesNotCount() throws IOException {
+        void anUndeclaredPathDoesNotCount() throws Exception {
             var run = run(unusedReport("/undeclared/" + words().next()));
 
             assertAll(

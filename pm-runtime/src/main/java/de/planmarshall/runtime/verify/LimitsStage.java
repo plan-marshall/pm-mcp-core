@@ -17,6 +17,7 @@ import lombok.experimental.UtilityClass;
 import de.planmarshall.core.config.ConsentKind;
 import de.planmarshall.core.profile.VerificationStages;
 import de.planmarshall.core.profile.stage.LimitsEvaluation;
+import de.planmarshall.core.profile.stage.StageEvaluation;
 
 /**
  * The stage {@code limits} — the three task-input sizes and the identifier each submitted result must name
@@ -51,12 +52,12 @@ public final class LimitsStage {
                 new StageEvaluator() {
 
                     @Override
-                    public de.planmarshall.core.profile.stage.StageEvaluation evaluate(StageObservation observation) {
+                    public StageEvaluation evaluate(StageObservation observation) {
                         throw new IllegalStateException("The limits stage is evaluated through evaluateAll");
                     }
 
                     @Override
-                    public de.planmarshall.core.profile.stage.StageEvaluation evaluateAll(
+                    public StageEvaluation evaluateAll(
                             List<StageObservation> observations) {
                         return verdict(observations);
                     }

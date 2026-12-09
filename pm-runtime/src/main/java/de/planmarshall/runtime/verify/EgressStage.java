@@ -18,6 +18,7 @@ import lombok.experimental.UtilityClass;
 import de.planmarshall.core.config.ConsentKind;
 import de.planmarshall.core.profile.VerificationStages;
 import de.planmarshall.core.profile.stage.EgressEvaluation;
+import de.planmarshall.core.profile.stage.StageEvaluation;
 import de.planmarshall.runtime.job.WorkerEgressProxy;
 
 /**
@@ -103,12 +104,12 @@ public final class EgressStage {
                 new StageEvaluator() {
 
                     @Override
-                    public de.planmarshall.core.profile.stage.StageEvaluation evaluate(StageObservation observation) {
+                    public StageEvaluation evaluate(StageObservation observation) {
                         throw new IllegalStateException("The egress stage is evaluated through evaluateAll");
                     }
 
                     @Override
-                    public de.planmarshall.core.profile.stage.StageEvaluation evaluateAll(
+                    public StageEvaluation evaluateAll(
                             List<StageObservation> observations) {
                         return verdict(setup, baseline.get(), observations);
                     }

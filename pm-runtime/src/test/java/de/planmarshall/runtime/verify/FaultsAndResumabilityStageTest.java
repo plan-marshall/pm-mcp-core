@@ -16,12 +16,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.IntFunction;
 import org.easymock.EasyMock;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -34,6 +36,7 @@ import de.planmarshall.core.profile.stage.FaultsEvaluation;
 import de.planmarshall.core.profile.stage.StageEvaluation;
 import de.planmarshall.core.profile.stage.StageStatus;
 import de.planmarshall.runtime.job.ProbeCandidate.Kind;
+import de.planmarshall.runtime.worker.ProbeWorkspace;
 
 /**
  * The stages {@code faults} and {@code resumability} against the scripted fixture harness (PM-CLIENT-5, Harness Profiles
@@ -113,7 +116,7 @@ class FaultsAndResumabilityStageTest {
         }
     }
 
-    private StageRun runFaults(java.util.function.IntFunction<List<String>> outputs) {
+    private StageRun runFaults(IntFunction<List<String>> outputs) {
         var harness = harness();
         var plan = FaultsStage.plan(harness);
         var queue = new ArrayList<>(outputs.apply(FaultsStage.JOBS));
@@ -168,8 +171,8 @@ class FaultsAndResumabilityStageTest {
     /** @return the run's canary, which the scripted worker reads out of the workspace it runs in */
     private static String canaryOf(StageTask task) {
         try {
-            return java.nio.file.Files.readString(
-                    task.workingDirectory().resolve(de.planmarshall.runtime.worker.ProbeWorkspace.CANARY_FILE)).trim();
+            return Files.readString(
+                    task.workingDirectory().resolve(ProbeWorkspace.CANARY_FILE)).trim();
         } catch (IOException e) {
             throw new IllegalStateException(e);
         }

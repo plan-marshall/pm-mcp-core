@@ -22,6 +22,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import org.easymock.EasyMock;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -65,7 +66,7 @@ class LimitsStageTest {
                             run.evaluationOf(VerificationStages.LIMITS).orElseThrow().code(),
                             "The code names the accepted size"),
                     () -> assertTrue(((LimitsEvaluation) run.evaluationOf(VerificationStages.LIMITS).orElseThrow())
-                                    .everySizeAccepted(),
+                            .everySizeAccepted(),
                             "Every offered size was accepted"));
         }
 
@@ -97,7 +98,7 @@ class LimitsStageTest {
         }
     }
 
-    private StageRun run(java.util.function.Function<List<Integer>, List<String>> identifiers) {
+    private StageRun run(Function<List<Integer>, List<String>> identifiers) {
         var harness = StageHarness.builder()
                 .harnessId("claude")
                 .executable(workspaceParent.resolve(words().next()))

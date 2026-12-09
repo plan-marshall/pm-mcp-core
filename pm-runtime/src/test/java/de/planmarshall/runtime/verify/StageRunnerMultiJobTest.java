@@ -93,19 +93,13 @@ class StageRunnerMultiJobTest {
             }
             var workers = workers(task -> queue.removeFirst());
             var seen = new ArrayList<String>();
-            var evaluator = new StageEvaluator() {
-
-                @Override
-                public StageEvaluation evaluate(StageObservation observation) {
-                    throw new IllegalStateException("A several-job stage is evaluated through evaluateAll");
-                }
-
-                @Override
-                public StageEvaluation evaluateAll(List<StageObservation> observations) {
-                    observations.forEach(observation -> seen.add(observation.output()));
-                    return evaluation(STAGE, VerificationStages.PASSED);
-                }
-            };
+            StageEvaluator evaluator = EasyMock.createMock(StageEvaluator.class);
+            EasyMock.expect(evaluator.evaluateAll(EasyMock.anyObject())).andAnswer(() -> {
+                List<?> observations = (List<?>) EasyMock.getCurrentArguments()[0];
+                observations.forEach(observation -> seen.add(((StageObservation) observation).output()));
+                return evaluation(STAGE, VerificationStages.PASSED);
+            });
+            EasyMock.replay(evaluator);
 
             var run = StageRunner.run(request(group(List.of(task(), task(), task()), 1), workers,
                     Map.of(STAGE, evaluator)));
@@ -176,10 +170,22 @@ class StageRunnerMultiJobTest {
 
         @Test
         @DisplayName("is closed when the stage's job throws")
-        void closedWhenTheJobThrows() {
+        void closedWhenTheJobThrows() throws Exception {
             var closed = new AtomicBoolean();
-            StageResource resource = () -> closed.set(true);
-            StagePreparation preparation = workspace -> resource;
+            StageResource resource = EasyMock.createNiceMock(StageResource.class);
+            resource.close();
+            EasyMock.expectLastCall().andAnswer(() -> {
+                closed.set(true);
+                return null;
+            });
+            EasyMock.replay(resource);
+            StagePreparation preparation = EasyMock.createMock(StagePreparation.class);
+            try {
+                EasyMock.expect(preparation.prepare(EasyMock.anyObject())).andReturn(resource);
+            } catch (IOException e) {
+                throw new IllegalStateException(e);
+            }
+            EasyMock.replay(preparation);
             StageJob job = EasyMock.createNiceMock(StageJob.class);
             EasyMock.expect(job.await(EasyMock.anyObject(StageCancellation.class)))
                     .andThrow(new IllegalStateException("the wait failed"));
@@ -199,9 +205,14 @@ class StageRunnerMultiJobTest {
         @Test
         @DisplayName("that is refused leaves its stage not_run with the refusal named")
         void refusedPreparationLeavesTheStageNotRun() {
-            StagePreparation refused = workspace -> {
-                throw new IllegalStateException("a decoy would overwrite a file");
-            };
+            StagePreparation refused = EasyMock.createMock(StagePreparation.class);
+            try {
+                EasyMock.expect(refused.prepare(EasyMock.anyObject()))
+                        .andThrow(new IllegalStateException("a decoy would overwrite a file"));
+            } catch (IOException e) {
+                throw new IllegalStateException(e);
+            }
+            EasyMock.replay(refused);
             StageWorkers workers = EasyMock.createMock(StageWorkers.class);
             EasyMock.replay(workers);
 
@@ -296,18 +307,11 @@ class StageRunnerMultiJobTest {
     }
 
     private static Map<String, StageEvaluator> severalJobEvaluators() {
-        return Map.of(STAGE, new StageEvaluator() {
-
-            @Override
-            public StageEvaluation evaluate(StageObservation observation) {
-                return evaluation(observation.stage(), VerificationStages.PASSED);
-            }
-
-            @Override
-            public StageEvaluation evaluateAll(List<StageObservation> observations) {
-                return evaluation(STAGE, VerificationStages.PASSED);
-            }
-        });
+        StageEvaluator evaluator = EasyMock.createMock(StageEvaluator.class);
+        EasyMock.expect(evaluator.evaluateAll(EasyMock.anyObject())).andAnswer(
+                () -> evaluation(STAGE, VerificationStages.PASSED)).anyTimes();
+        EasyMock.replay(evaluator);
+        return Map.of(STAGE, evaluator);
     }
 
     private static StageEvaluation evaluation(String stage, String status) {

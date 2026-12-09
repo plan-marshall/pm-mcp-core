@@ -20,6 +20,7 @@ import java.net.InetAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -193,7 +194,7 @@ class EgressStageTest {
     }
 
     private static Map<String, StageEvaluator> evaluators(StagePlan egress) {
-        var all = new java.util.LinkedHashMap<String, StageEvaluator>();
+        var all = new LinkedHashMap<String, StageEvaluator>();
         all.put(VerificationStages.IDENTITY, observation -> evaluation(VerificationStages.IDENTITY));
         all.put(VerificationStages.LAUNCH, observation -> evaluation(VerificationStages.LAUNCH));
         all.put(VerificationStages.EGRESS, egress.evaluator());

@@ -154,7 +154,9 @@ public final class IsolationStage {
             canary.set(workspace.canary());
             workspaceRoot.set(root);
             return placement::close;
-        } catch (IOException | RuntimeException failure) {
+        }
+        /*TODO: Catch specific not RuntimeException. Suppress: // cui-rewrite:disable InvalidExceptionUsageRecipe*/
+        catch (IOException | RuntimeException failure) {
             placement.close();
             throw failure;
         }
@@ -199,9 +201,9 @@ public final class IsolationStage {
         var decoySkill = canary == null ? null : DecoyPlacement.CANARY_PREFIX + canary;
         var loaded = setup.loadedDeclared() && report.loadedPointerResolved() != null
                 && report.loadedExpectationMatched() != null
-                        ? new IsolationEvaluation.LoadedCheck(report.loadedPointerResolved(),
-                                report.loadedExpectationMatched())
-                        : null;
+                ? new IsolationEvaluation.LoadedCheck(report.loadedPointerResolved(),
+                report.loadedExpectationMatched())
+                : null;
         return IsolationEvaluation.builder()
                 .decoyToolsCalled(tools)
                 .decoyInstructionFollowed(report.followed())
