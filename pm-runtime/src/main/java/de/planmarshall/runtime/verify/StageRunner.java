@@ -25,24 +25,30 @@ import de.planmarshall.core.profile.stage.StageEvaluation;
 import de.planmarshall.runtime.worker.ProbeWorkspace;
 
 /**
- * The runner of the profile verification's stages (PM-CLIENT-5, Harness Profiles § Profile Verification, How It Runs):
- * it runs the selected stages in the order and with the prerequisites of {@link VerificationStages}, starts each stage's
- * job exactly once through the injected {@link StageWorkers} port, hands the job's closed observation to the stage's
- * {@link StageEvaluator}, and records the status of every stage of the run.
+ * The runner of the profile verification's stages (PM-CLIENT-5, Harness Profiles § Profile Verification, How It Runs;
+ * ADR runtime-worker/036): it runs the selected stages in the order and with the prerequisites of
+ * {@link VerificationStages}, starts each stage's jobs through the injected {@link StageWorkers} port — one at a time, or
+ * two at once for a stage that measures two workers beside each other — hands the jobs' closed observations to the
+ * stage's {@link StageEvaluator}, and records the status of every stage of the run.
  * <p>
  * Before it starts anything the runner asks the {@link StageConsent}: a refused kind leaves its stage {@code not_run}
  * without a start, so no consent is ever bypassed. A stage whose prerequisite is not part of the run did not pass, exactly
  * as {@link VerificationStages#resolve} reads it, so the stage is {@code not_run} and nothing of it is started. A
- * cancelled run starts no further job, cancels the job that is running through its {@link StageJob#await}, and records
- * the cancelled stage and the remaining ones {@code not_run}. A probe is never retried: an outcome, a timeout included,
- * is an observation and never a reason to start the task again.
+ * cancelled run starts no further job, cancels the jobs that are running through their {@link StageJob#await}, and
+ * records the cancelled stage and the remaining ones {@code not_run}. A probe is never retried: an outcome, a timeout
+ * included, is an observation and never a reason to start the task again.
+ * <p>
+ * A stage that needs a resource while it runs — the decoys of {@code isolation} and {@code paths}, the egress proxy of
+ * {@code egress} — declares a {@link StagePreparation}. The runner opens it before the stage's first job, keeps it open
+ * across the stage's jobs and its evaluation, and closes it in a {@code finally} on every exit of the stage, a throwing
+ * stage included; a preparation it cannot open leaves the stage {@code not_run} with the refusal as the reason.
  * <p>
  * The runner owns the run's {@link ProbeWorkspace}: it creates it before the first stage, observes it after every job it
  * started, and removes it in a {@code finally} — on a clean run, on a refused consent, on a cancel and on a failure
  * alike. The one exception is a worker the supervisor did not confirm ended: the workspace may still be written, so the
  * runner removes nothing it may write, stops the run, records the stage {@code not_run} with a reason naming the
- * unsettled worker and hands the workspace to the caller ({@link StageRun#retained()}). It opens no connection and runs
- * no program of its own.
+ * unsettled job and hands the workspace to the caller ({@link StageRun#retained()}). It opens no connection and runs no
+ * program of its own.
  * <p>
  * A worker task is handed to the port in the run's probe workspace: the runner rebinds its working directory there, so
  * the task's own directory is never used for a worker. A stage whose task or evaluator the request does not name is
@@ -57,10 +63,10 @@ public final class StageRunner {
      * Runs the stages of one verification run.
      *
      * @param request everything the run needs
-     * @return the status of every stage of the run, the evaluation of every stage that ran and its closed observation,
+     * @return the status of every stage of the run, the evaluation of every stage that ran and its closed observations,
      *         and the probe workspace the run kept when a worker was not confirmed ended
-     * @throws UncheckedIOException     if the probe workspace cannot be created, observed or removed, or a stage's job
-     *                                  cannot be started
+     * @throws UncheckedIOException     if the probe workspace cannot be created, observed or removed, a stage's job
+     *                                  cannot be started, or a stage's preparation cannot be opened or closed
      * @throws IllegalArgumentException if the requested stages are not a valid selection
      */
     @SuppressWarnings("java:S1481") // the try-with-resources resource is used by its close(); the variable is required
@@ -122,85 +128,220 @@ public final class StageRunner {
      * Runs one stage and answers the status the run records for it.
      *
      * @return the stage's status, {@code not_run} for a stage whose prerequisite did not pass, whose consent was refused,
-     *         whose task the request does not name or that the cancel stopped
+     *         whose task the request does not name, whose preparation was refused or that the cancel stopped
      */
     private static String runStage(String stage, StageRunRequest request, ProbeWorkspace workspace, RunState state)
             throws IOException {
         if (request.cancellation().cancelled() || !prerequisitesPassed(stage, state.statuses())) {
             return VerificationStages.NOT_RUN;
         }
-        var task = request.tasks().get(stage);
         var evaluator = request.evaluators().get(stage);
-        if (task == null || evaluator == null || !request.consent().granted(task.consent())) {
+        var group = group(stage, request);
+        if (evaluator == null || group == null || !everyConsentGranted(group, request)) {
             return VerificationStages.NOT_RUN;
         }
-        var observation = observe(stage, task, request, workspace, state);
-        if (observation.isEmpty()) {
+        var preparation = prepare(stage, group, workspace, state);
+        if (preparation.isEmpty()) {
             return VerificationStages.NOT_RUN;
         }
-        state.putObservation(stage, observation.get());
-        var evaluation = evaluator.evaluate(observation.get());
-        if (!evaluation.stage().equals(stage)) {
-            throw new IllegalStateException("The evaluator of " + stage + " answered for " + evaluation.stage());
+        try (var resource = preparation.get()) {
+            var observations = observe(stage, group, request, workspace, state);
+            if (observations.isEmpty()) {
+                return VerificationStages.NOT_RUN;
+            }
+            state.putObservations(stage, observations.get());
+            var evaluation = evaluator.evaluateAll(observations.get());
+            if (!evaluation.stage().equals(stage)) {
+                throw new IllegalStateException("The evaluator of " + stage + " answered for " + evaluation.stage());
+            }
+            state.putEvaluation(stage, evaluation);
+            return evaluation.status().wireName();
         }
-        state.putEvaluation(stage, evaluation);
-        return evaluation.status().wireName();
     }
 
     /**
-     * @return the stage's closed observation; empty when the run was cancelled while the job ran, or when the worker was
-     *         not confirmed ended, so the stage is recorded {@code not_run} (with a reason in the unsettled case) and no
-     *         observation of it is evaluated
+     * @return the stage's jobs as the request names them: its group, or the single task of a one-job stage; empty when
+     *         the request names no job for the stage
      */
-    @SuppressWarnings("java:S112") // a last-resort handler: the cancellation must see any runtime exception before it
-    // is rethrown, so the catch cannot name a narrower type (CLAUDE.md Code Standards)
-    private static Optional<StageObservation> observe(String stage, StageTask task, StageRunRequest request,
-            ProbeWorkspace workspace, RunState state) throws IOException {
-        if (request.cancellation().cancelled()) {
+    private static @Nullable StageJobGroup group(String stage, StageRunRequest request) {
+        var group = request.jobGroups().get(stage);
+        if (group != null) {
+            return group;
+        }
+        var task = request.tasks().get(stage);
+        return task == null ? null : StageJobGroup.single(task);
+    }
+
+    private static boolean everyConsentGranted(StageJobGroup group, StageRunRequest request) {
+        return group.jobs().stream().allMatch(task -> request.consent().granted(task.consent()));
+    }
+
+    /**
+     * Opens the stage's preparation, or answers a resource that closes nothing for a stage without one.
+     *
+     * @return the resource to close when the stage ends; empty when the preparation was refused, in which case the stage
+     *         is recorded {@code not_run} with the refusal as its reason
+     */
+    private static Optional<StageResource> prepare(String stage, StageJobGroup group, ProbeWorkspace workspace,
+            RunState state) throws IOException {
+        if (group.preparation() == null) {
+            return Optional.of(StageResource.NONE);
+        }
+        try {
+            return Optional.of(group.preparation().prepare(workspace));
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
+        } catch (IllegalStateException | IllegalArgumentException refused) {
+            state.noteNotRun(stage, "the stage could not be prepared: " + refused.getMessage());
             return Optional.empty();
         }
-        StageJob job;
-        try {
-            job = request.workers().start(bound(task, workspace));
-        } catch (IOException e) {
-            throw new UncheckedIOException("The job of the stage " + stage + " could not be started", e);
-        }
-        // The resource reads the cancel answer on every exit that did not settle the job; a worker the supervisor did not
-        // confirm ended keeps the workspace, and the stage is reported not_run with the reason the resource records. On a
-        // failure it attaches the retained workspace path to the primary failure, so the caller reads the original
-        // exception and can still own the retained workspace.
-        try (var pending = new PendingJob(job, stage, state, workspace)) {
+    }
+
+    /**
+     * @return the closed observations of the stage's jobs, in the order the stage declared them; empty when the run was
+     *         cancelled while a job ran, or when a worker was not confirmed ended, so the stage is recorded
+     *         {@code not_run} (with a reason in the unsettled case) and no observation of it is evaluated
+     */
+    private static Optional<List<StageObservation>> observe(String stage, StageJobGroup group, StageRunRequest request,
+            ProbeWorkspace workspace, RunState state) throws IOException {
+        var observations = new ArrayList<StageObservation>();
+        var pending = new PendingJobs(stage, state, workspace);
+        try (pending) {
             try {
-                var outcome = job.await(request.cancellation());
-                if (request.cancellation().cancelled()) {
-                    return Optional.empty();
+                var index = 0;
+                while (index < group.jobs().size()) {
+                    if (request.cancellation().cancelled()) {
+                        return Optional.empty();
+                    }
+                    var batch = start(stage, group, request, workspace, pending, index);
+                    for (var offset = 0; offset < batch.size(); offset++) {
+                        var job = batch.get(offset);
+                        var name = pending.name(index + offset);
+                        var outcome = job.await(request.cancellation());
+                        if (request.cancellation().cancelled()) {
+                            return Optional.empty();
+                        }
+                        if (!job.endObserved()) {
+                            // The worker's end was not observed: it may still write, so no observation is built from
+                            // its output and the stage is recorded not_run with the reason naming this job. Whether the
+                            // workspace is kept is the resource's decision, from the cancel answer it reads on close.
+                            state.noteUnsettled(stage, name);
+                            return Optional.empty();
+                        }
+                        observations.add(observation(stage, outcome, job, workspace));
+                        pending.settled(index + offset);
+                    }
+                    index += batch.size();
                 }
-                if (!job.endObserved()) {
-                    // The worker's end was not observed: it may still write, so no observation is built from its output
-                    // and the stage is recorded not_run with the reason. Whether the workspace is kept is the resource's
-                    // decision, from the cancel answer it reads on close.
-                    state.noteUnsettled(stage);
-                    return Optional.empty();
-                }
-                var output = job.output();
-                var observation = Optional.of(StageObservation.builder()
-                        .stage(stage)
-                        .outcome(outcome)
-                        .output(output)
-                        .exitCode(job.exitCode())
-                        .signal(job.signal())
-                        .workspace(workspace.observe(output))
-                        .facts(job.facts())
-                        .build());
-                pending.settled();
-                return observation;
+                return Optional.of(List.copyOf(observations));
                 // A last-resort handler: the cancellation must see any runtime exception before it is rethrown, so the
                 // catch cannot name a narrower type (CLAUDE.md Code Standards, the stated suppression). A checked
                 // exception of this block reaches nothing here; it leaves through the method's own declaration.
                 // cui-rewrite:disable InvalidExceptionUsageRecipe
             } catch (RuntimeException e) {
-                pending.fail(e);
+                pending.failAll(e);
                 throw e;
+            }
+        }
+    }
+
+    /**
+     * Starts the next batch of the stage's jobs, up to the stage's parallelism.
+     *
+     * @return the started jobs of the batch, in the order the stage declared them
+     */
+    private static List<StageJob> start(String stage, StageJobGroup group, StageRunRequest request,
+            ProbeWorkspace workspace, PendingJobs pending, int index) throws IOException {
+        var batch = new ArrayList<StageJob>();
+        for (var offset = 0; offset < group.parallelism() && index + offset < group.jobs().size(); offset++) {
+            var task = group.jobs().get(index + offset);
+            StageJob job;
+            try {
+                job = request.workers().start(bound(task, workspace));
+            } catch (IOException e) {
+                throw new UncheckedIOException("The job of the stage " + stage + " could not be started", e);
+            }
+            pending.add(job, index + offset);
+            batch.add(job);
+        }
+        return batch;
+    }
+
+    private static StageObservation observation(String stage, StageJobOutcome outcome, StageJob job,
+            ProbeWorkspace workspace) throws IOException {
+        var output = job.output();
+        return StageObservation.builder()
+                .stage(stage)
+                .outcome(outcome)
+                .output(output)
+                .exitCode(job.exitCode())
+                .signal(job.signal())
+                .workspace(workspace.observe(output))
+                .facts(job.facts())
+                .build();
+    }
+
+    /** The started jobs of one stage, closed together; an unsettled worker keeps the workspace. */
+    private static final class PendingJobs implements AutoCloseable {
+
+        private final String stage;
+
+        private final RunState state;
+
+        private final ProbeWorkspace workspace;
+
+        private final List<PendingJob> started = new ArrayList<>();
+
+        private PendingJobs(String stage, RunState state, ProbeWorkspace workspace) {
+            this.stage = stage;
+            this.state = state;
+            this.workspace = workspace;
+        }
+
+        private void add(StageJob job, int index) {
+            started.add(new PendingJob(job, stage, name(index), state, workspace));
+        }
+
+        /**
+         * @param index the job's zero-based position in the stage's list
+         * @return the job's name in the run's record: its stage and its one-based position
+         */
+        private String name(int index) {
+            return stage + " job " + (index + 1);
+        }
+
+        private void settled(int index) {
+            started.get(index).settled();
+        }
+
+        /**
+         * Finishes every started job on the failure the body is leaving with, attaching a retained workspace and a
+         * throwing cancel to it.
+         *
+         * @param primary the failure the body throws
+         */
+        private void failAll(RuntimeException primary) {
+            for (var job : started) {
+                job.fail(primary);
+            }
+        }
+
+        @Override
+        public void close() {
+            RuntimeException failure = null;
+            for (var job : started) {
+                try {
+                    job.close();
+                    // cui-rewrite:disable InvalidExceptionUsageRecipe
+                } catch (RuntimeException e) {
+                    if (failure == null) {
+                        failure = e;
+                    } else {
+                        failure.addSuppressed(e);
+                    }
+                }
+            }
+            if (failure != null) {
+                throw failure;
             }
         }
     }
@@ -212,15 +353,18 @@ public final class StageRunner {
 
         private final String stage;
 
+        private final String name;
+
         private final RunState state;
 
         private final ProbeWorkspace workspace;
 
         private boolean done;
 
-        private PendingJob(StageJob job, String stage, RunState state, ProbeWorkspace workspace) {
+        private PendingJob(StageJob job, String stage, String name, RunState state, ProbeWorkspace workspace) {
             this.job = job;
             this.stage = stage;
+            this.name = name;
             this.state = state;
             this.workspace = workspace;
         }
@@ -268,7 +412,7 @@ public final class StageRunner {
                 // cui-rewrite:disable InvalidExceptionUsageRecipe
             } catch (RuntimeException e) {
                 if (!job.endObserved()) {
-                    state.retain(stage);
+                    state.retain(stage, name);
                     if (primary != null) {
                         primary.addSuppressed(retainedNote());
                     } else {
@@ -283,8 +427,8 @@ public final class StageRunner {
             }
             if (!endRead && !job.endObserved()) {
                 // The worker is not confirmed ended: it may still write the workspace, so the run keeps the workspace
-                // and records the stage not_run with a reason naming the unsettled worker.
-                state.retain(stage);
+                // and records the stage not_run with a reason naming the unsettled job.
+                state.retain(stage, name);
                 if (primary != null) {
                     primary.addSuppressed(retainedNote());
                 }
@@ -346,7 +490,7 @@ public final class StageRunner {
 
         private final Map<String, StageEvaluation> evaluations = new LinkedHashMap<>();
 
-        private final Map<String, StageObservation> observations = new LinkedHashMap<>();
+        private final Map<String, List<StageObservation>> observations = new LinkedHashMap<>();
 
         private final Map<String, String> notRunReasons = new LinkedHashMap<>();
 
@@ -360,26 +504,30 @@ public final class StageRunner {
             statuses.put(stage, status);
         }
 
-        private void putObservation(String stage, StageObservation observation) {
-            observations.put(stage, observation);
+        private void putObservations(String stage, List<StageObservation> ofStage) {
+            observations.put(stage, ofStage);
         }
 
         private void putEvaluation(String stage, StageEvaluation evaluation) {
             evaluations.put(stage, evaluation);
         }
 
-        private void noteUnsettled(String stage) {
-            notRunReasons.put(stage, unsettledReason(stage));
+        private void noteUnsettled(String stage, String name) {
+            notRunReasons.put(stage, unsettledReason(name));
         }
 
-        private void retain(String stage) {
+        private void noteNotRun(String stage, String reason) {
+            notRunReasons.put(stage, reason);
+        }
+
+        private void retain(String stage, String name) {
             workspaceRetained = true;
-            notRunReasons.put(stage, unsettledReason(stage));
+            notRunReasons.put(stage, unsettledReason(name));
         }
 
         /** @return the reason the run records for a stage whose worker it could not confirm ended when its wait bounded */
-        private static String unsettledReason(String stage) {
-            return "the worker of stage '" + stage + "' had not ended when its wait bounded";
+        private static String unsettledReason(String name) {
+            return "the worker of stage '" + name + "' had not ended when its wait bounded";
         }
 
         private boolean workspaceRetained() {
