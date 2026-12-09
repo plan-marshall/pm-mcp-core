@@ -23,13 +23,14 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Pattern;
 
-import org.jspecify.annotations.Nullable;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.SchemaResource;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The size the writer puts into {@code references.json} against the schema that holds it

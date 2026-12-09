@@ -52,17 +52,13 @@ class GlabCommandsTest {
 
     @BeforeEach
     void generate() {
-        host = word() + "." + word();
-        group = word();
-        project = word();
+        host = CoreGenerators.lowerCaseWords(3, 12).next() + "." + CoreGenerators.lowerCaseWords(3, 12).next();
+        group = CoreGenerators.lowerCaseWords(3, 12).next();
+        project = CoreGenerators.lowerCaseWords(3, 12).next();
         // the URL encoding of the separator of a project path (contract: GitLab API project ids)
         encodedProject = group + "%2F" + project;
         mergeRequest = Generators.integers(1, 100_000).next();
         glab = new GlabCommands(host, group + "/" + project);
-    }
-
-    private static String word() {
-        return CoreGenerators.lowerCaseWords(3, 12).next();
     }
 
     /** @return the head commit id of a generated merge request fixture */
@@ -102,13 +98,13 @@ class GlabCommandsTest {
         // an adversarial reply: a flag, a markdown heading, quotes and a command substitution
         String reply = "--force\n# heading\n\"quoted\" $(rm -rf /)";
         var discussion = sha();
-        var sourceBranch = word() + "/" + word();
+        var sourceBranch = CoreGenerators.lowerCaseWords(3, 12).next() + "/" + CoreGenerators.lowerCaseWords(3, 12).next();
         // long enough that no other generated value of the invocation contains it
         var secondLine = Generators.letterStrings(24, 32).next();
-        var description = word() + "\n\n" + secondLine;
+        var description = CoreGenerators.lowerCaseWords(3, 12).next() + "\n\n" + secondLine;
 
         var invocation = glab.reply(mergeRequest, discussion, reply);
-        var create = glab.createMergeRequest(sourceBranch, word(), word(), description);
+        var create = glab.createMergeRequest(sourceBranch, CoreGenerators.lowerCaseWords(3, 12).next(), CoreGenerators.lowerCaseWords(3, 12).next(), description);
 
         assertAll(
                 () -> assertTrue(invocation.argv().stream().noneMatch(a -> a.contains("rm -rf") || a.contains("heading")),
@@ -132,7 +128,7 @@ class GlabCommandsTest {
     @Test
     @DisplayName("builds the read invocations without standard input")
     void reads() {
-        var discussion = word();
+        var discussion = CoreGenerators.lowerCaseWords(3, 12).next();
         var job = Generators.integers(1, 100_000).next();
 
         assertAll(
@@ -161,9 +157,9 @@ class GlabCommandsTest {
     @DisplayName("refuses invalid hosts, branches and ids (a flag-like host and branch, a zero and a negative number)")
     void refusesOtherValues() {
         var path = group + "/" + project;
-        var target = word();
-        var title = word();
-        var body = word();
+        var target = CoreGenerators.lowerCaseWords(3, 12).next();
+        var title = CoreGenerators.lowerCaseWords(3, 12).next();
+        var body = CoreGenerators.lowerCaseWords(3, 12).next();
         var sha = sha();
 
         assertAll(

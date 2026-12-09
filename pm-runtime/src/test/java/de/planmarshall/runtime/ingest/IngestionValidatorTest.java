@@ -33,10 +33,6 @@ class IngestionValidatorTest {
 
     private final IngestionValidator validator = new IngestionValidator();
 
-    private static String lower() {
-        return CoreGenerators.lowerCaseWords(3, 12).next();
-    }
-
     @Test
     @DisplayName("accepts plain Markdown with https and relative links")
     void shouldAcceptCleanText() {
@@ -44,8 +40,10 @@ class IngestionValidatorTest {
                 # %s
 
                 See [%s](https://example.com/%s/%s?%s=%d) and [%s](%s.md).
-                """.formatted(lower(), lower(), lower(), lower(), lower(), Generators.integers(0, 1_000).next(),
-                lower(), lower()));
+                """.formatted(CoreGenerators.lowerCaseWords(3, 12).next(), CoreGenerators.lowerCaseWords(3, 12).next(),
+                CoreGenerators.lowerCaseWords(3, 12).next(), CoreGenerators.lowerCaseWords(3, 12).next(),
+                CoreGenerators.lowerCaseWords(3, 12).next(), Generators.integers(0, 1_000).next(),
+                CoreGenerators.lowerCaseWords(3, 12).next(), CoreGenerators.lowerCaseWords(3, 12).next()));
 
         assertFalse(report.refused(), "clean Markdown with safe links must pass");
     }

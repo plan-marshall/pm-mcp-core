@@ -59,9 +59,9 @@ The architecture rules of the runtime (`OutboundCallsArchTest`: no class opens a
 The test scope is published as the `pm-runtime:tests` test JAR (the `tests` classifier, built by `verify` and
 deployed with the `SNAPSHOT`). It holds the fixtures the tests of the assembly share (`TestBases`, `FakeBus`,
 `FakeSecretService` and `FakePmExec`, the test launcher of the job runtime) and, beside them, the package
-`de.planmarshall.runtime.testing.generators` with the eleven factory methods of `RuntimeGenerators`, each returning
-one `TypedGenerator<T>`: resolved skills, words and short words, plan, project, job, queue-task and question ids,
-SHA-256 digests, HMAC keys and the exit codes of a failed process. Unlike the five generator
+`de.planmarshall.runtime.testing.generators` with the twelve factory methods of `RuntimeGenerators`, each returning
+one `TypedGenerator<T>`: resolved skills, words and short words, versions, plan, project, job, queue-task and question
+ids, SHA-256 digests, HMAC keys and the exit codes of a failed process. Unlike the five generator
 artifacts, this one keeps the whole test scope, because the assembly already consumes `TestBases` and the
 fakes there. The assembly `plan-marshall-mcp` is the only consumer of this artifact.
 

@@ -42,11 +42,12 @@ import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
  * <p>
  * A project whose recovery has not finished is skipped in a run and taken up by the next; a project whose recovery
  * failed is skipped as well, because its stores wait for the integrity breach to be resolved. A failing step, one
- * that reports a failure or throws one of the runtime exceptions the containment names, is logged and stops neither the
- * other steps nor the other projects. Each run logs its counts. A scheduled run is contained for the three runtime
- * exceptions the catch names ({@code IllegalStateException}, {@code IllegalArgumentException},
- * {@code UncheckedIOException}); any other runtime exception from a caller seam escapes and suppresses the task, and an
- * {@code Error} ends it (the answer to question 1). {@link #stop()} ends
+ * that reports a failure or throws anything at all — the step runs inside {@code CompletableFuture.exceptionally}, which
+ * receives every {@code Throwable} — is logged and stops neither the other steps nor the other projects. Each run logs
+ * its counts. The scheduled run around those steps is contained for the three runtime exceptions its catch names
+ * ({@code IllegalStateException}, {@code IllegalArgumentException}, {@code UncheckedIOException}); any other runtime
+ * exception from a caller seam escapes and suppresses the task, and an {@code Error} ends it (the answer to question 1).
+ * {@link #stop()} ends
  * the schedule for the drain and unregisters the heartbeat, so the drain
  * reports nothing late; a run in progress finishes. A scheduled run refreshes the heartbeat before each
  * project and each step without recording a stamp, so a run that outlasts the threshold is not judged late while the

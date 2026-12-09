@@ -28,8 +28,8 @@ class ForgeNameGeneratorTest {
     private final ForgeNameGenerator generator = new ForgeNameGenerator();
 
     @Test
-    @DisplayName("Should yield short lower-case names that never name the target")
-    void shouldYieldNamesThatNeverNameTheTarget() {
+    @DisplayName("Should yield lower-case names")
+    void shouldYieldLowerCaseNames() {
         var names = IntStream.range(0, DRAWS).mapToObj(index -> generator.next()).toList();
 
         assertTrue(names.stream().allMatch(name -> name.equals(name.toLowerCase(Locale.ROOT))),
@@ -43,6 +43,15 @@ class ForgeNameGeneratorTest {
 
         assertTrue(names.stream().noneMatch(name -> name.contains("c") || name.contains("i") || name.contains("o")
                 || name.contains("s") || name.contains("u")), "No name carries a letter of the target");
+    }
+
+    @Test
+    @DisplayName("Should yield names inside the 3 to 12 bound on every draw")
+    void shouldStayInsideTheLengthBound() {
+        var names = IntStream.range(0, DRAWS).mapToObj(index -> generator.next()).toList();
+
+        assertTrue(names.stream().allMatch(name -> name.length() >= 3 && name.length() <= 12),
+                "Every forge name keeps the length bound");
     }
 
     @Test

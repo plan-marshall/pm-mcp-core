@@ -84,15 +84,11 @@ class EnrolmentIntegrityStepTest {
     private byte[] newFile;
     private byte[] newSidecar;
 
-    private static String name() {
-        return CoreGenerators.lowerCaseWords(3, 12).next();
-    }
-
     /** Enrols both projects; keeps the bytes of the old and of a new pair of the project, the old one in place. */
     @BeforeEach
     void enrol() throws IOException {
         project = RuntimeGenerators.projectIds().next();
-        other = "other-" + name();
+        other = "other-" + CoreGenerators.lowerCaseWords(3, 12).next();
         fixture = new EnrolmentFixture(base);
         step = new EnrolmentIntegrityStep(fixture.store, fixture.check, fixture.locks);
         fixture.enrol(project, true);
@@ -286,7 +282,7 @@ class EnrolmentIntegrityStepTest {
         @Test
         @DisplayName("a file that is a symbolic link is insecure")
         void symbolicLink() throws Exception {
-            var target = Files.move(fixture.store.file(project), base.resolve(name() + ".json"));
+            var target = Files.move(fixture.store.file(project), base.resolve(CoreGenerators.lowerCaseWords(3, 12).next() + ".json"));
             Files.createSymbolicLink(fixture.store.file(project), target);
 
             var reason = failure(step.run(project));
@@ -369,7 +365,7 @@ class EnrolmentIntegrityStepTest {
     @Test
     @DisplayName("an invalid project id is not caught by the step; the recovery records it as a failed step")
     void invalidProjectId() {
-        var invalid = "../" + name();
+        var invalid = "../" + CoreGenerators.lowerCaseWords(3, 12).next();
 
         assertThrows(IllegalArgumentException.class, () -> step.run(invalid),
                 "an id that leaves the store must be refused");

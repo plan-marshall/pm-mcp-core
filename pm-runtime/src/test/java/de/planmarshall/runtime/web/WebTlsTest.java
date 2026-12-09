@@ -52,11 +52,6 @@ class WebTlsTest {
     /** Contract literal: the loopback name every certificate carries. */
     private static final String LOCALHOST = "localhost";
 
-    /** @return a generated host name, a single lower-case DNS label */
-    private static String hostName() {
-        return CoreGenerators.lowerCaseWords(3, 12).next();
-    }
-
     /** @return a generated address of the private range 10.0.0.0/8, as an interface of the host carries it */
     private static String interfaceAddress() {
         return "10.%d.%d.%d".formatted(Generators.integers(0, 255).next(), Generators.integers(0, 255).next(),
@@ -66,7 +61,7 @@ class WebTlsTest {
     @Test
     @DisplayName("generates a verifiable ECDSA P-256 certificate with host, interface and loopback names")
     void shouldGenerateCertificate() throws Exception {
-        var host = hostName();
+        var host = CoreGenerators.lowerCaseWords(3, 12).next();
         var address = interfaceAddress();
         var tls = WebTls.generate(host, List.of(InetAddress.getByName(address)), new SecureRandom(),
                 Instant.now());
@@ -145,7 +140,7 @@ class WebTlsTest {
     @DisplayName("every generated key pair yields strict DER, a matching key and a certificate that verifies")
     void shouldGenerateValidMaterialForManyKeyPairs() throws Exception {
         var random = new SecureRandom();
-        var host = hostName();
+        var host = CoreGenerators.lowerCaseWords(3, 12).next();
         var addresses = List.of(InetAddress.getByName(interfaceAddress()));
         for (int i = 0; i < GENERATED_PAIRS; i++) {
             var tls = WebTls.generate(host, addresses, random, Instant.now());

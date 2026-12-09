@@ -73,16 +73,12 @@ class CrossScopeReconciliationStepTest {
     private JournalScope authoritative;
     private JournalScope derived;
 
-    private static String name() {
-        return CoreGenerators.lowerCaseWords(3, 12).next();
-    }
-
     @BeforeEach
     void createScopes() {
-        content = ("{\"state\":\"" + name() + "\"}").getBytes(StandardCharsets.UTF_8);
+        content = ("{\"state\":\"" + CoreGenerators.lowerCaseWords(3, 12).next() + "\"}").getBytes(StandardCharsets.UTF_8);
         lockManager = new FileLockManager(auditSink);
         authoritative = JournalScope.plan(base, PROJECT_A, RuntimeGenerators.planIds().next());
-        derived = JournalScope.plan(base, PROJECT_A, "derived-" + name());
+        derived = JournalScope.plan(base, PROJECT_A, "derived-" + CoreGenerators.lowerCaseWords(3, 12).next());
     }
 
     private CrossScopeReconciliationStep step(CrossScopeReconciler... reconcilers) {
@@ -101,7 +97,7 @@ class CrossScopeReconciliationStepTest {
     @DisplayName("runs after the roll-forward and derives from the rolled-forward authoritative store")
     void shouldRunAfterRollForward() throws Exception {
         RecoveryStepFixtures.interruptedReplace(authoritative, content);
-        var rolledForward = name();
+        var rolledForward = CoreGenerators.lowerCaseWords(3, 12).next();
         RecoveryStep rollForward = new JournalRollForwardStep(_ -> {
             calls.add(rolledForward);
             return List.of(authoritative);
@@ -166,8 +162,10 @@ class CrossScopeReconciliationStepTest {
     @DisplayName("runs the reconcilers in their order and reports what each applied (the outcome text is the format)")
     void shouldRunReconcilersInOrder() {
         var order = new ArrayList<String>();
-        var firstRule = new Reconciliation("rule-" + name(), "store-" + name());
-        var secondRule = new Reconciliation("rule-" + name(), "store-" + name());
+        var firstRule = new Reconciliation("rule-" + CoreGenerators.lowerCaseWords(3, 12).next(),
+                "store-" + CoreGenerators.lowerCaseWords(3, 12).next());
+        var secondRule = new Reconciliation("rule-" + CoreGenerators.lowerCaseWords(3, 12).next(),
+                "store-" + CoreGenerators.lowerCaseWords(3, 12).next());
         CrossScopeReconciler first = (_, _) -> {
             order.add(firstRule.name());
             return List.of(firstRule);
@@ -196,7 +194,7 @@ class CrossScopeReconciliationStepTest {
             throw new UncheckedIOException(reason, new IOException(reason));
         };
         CrossScopeReconciler after = (_, _) -> {
-            order.add(name());
+            order.add(CoreGenerators.lowerCaseWords(3, 12).next());
             return List.of();
         };
 

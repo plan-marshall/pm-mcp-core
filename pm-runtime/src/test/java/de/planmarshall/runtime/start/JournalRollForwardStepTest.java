@@ -65,15 +65,11 @@ class JournalRollForwardStepTest {
     private JournalScope planA;
     private JournalScope planB;
 
-    private static String name() {
-        return CoreGenerators.lowerCaseWords(3, 12).next();
-    }
-
     @BeforeEach
     void createScopes() {
-        content = ("{\"state\":\"" + name() + "\"}").getBytes(StandardCharsets.UTF_8);
+        content = ("{\"state\":\"" + CoreGenerators.lowerCaseWords(3, 12).next() + "\"}").getBytes(StandardCharsets.UTF_8);
         planAId = RuntimeGenerators.planIds().next();
-        planBId = "other-" + name();
+        planBId = "other-" + CoreGenerators.lowerCaseWords(3, 12).next();
         lockManager = new FileLockManager(auditSink);
         planA = JournalScope.plan(base, PROJECT_A, planAId);
         planB = JournalScope.plan(base, PROJECT_A, planBId);

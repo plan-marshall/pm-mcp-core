@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -36,6 +37,19 @@ class CommitIdGeneratorTest {
                 () -> assertTrue(commitIds.stream().allMatch(commitId -> commitId.matches("[0-9a-f]{40}")),
                         "Every commit id is a full object name"),
                 () -> assertTrue(commitIds.stream().distinct().count() > 1, "Repeated draws differ"));
+    }
+
+    @Test
+    @DisplayName("Should draw from the whole hex alphabet, not a narrowed one")
+    void shouldDrawFromTheWholeHexAlphabet() {
+        var alphabet = IntStream.range(0, DRAWS).mapToObj(index -> generator.next())
+                .flatMap(commitId -> commitId.chars().mapToObj(character -> (char) character))
+                .distinct()
+                .sorted()
+                .map(String::valueOf)
+                .collect(Collectors.joining());
+
+        assertEquals("0123456789abcdef", alphabet, "every hex digit is drawn, so no alphabet is narrowed");
     }
 
     @Test

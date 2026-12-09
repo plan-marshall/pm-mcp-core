@@ -156,10 +156,6 @@ class ServiceUnitInstallerTest {
         return Generators.letterStrings(3, 60).next();
     }
 
-    private static String name() {
-        return CoreGenerators.lowerCaseWords(3, 12).next();
-    }
-
     private static ServiceUnitException failure() {
         return new ServiceUnitException(Generators.letterStrings(3, 40).next());
     }
@@ -171,7 +167,7 @@ class ServiceUnitInstallerTest {
     /** Makes the path a non-empty directory, which cannot be replaced or removed as a file. */
     private static void blockWithDirectory(Path path) throws IOException {
         Files.createDirectories(path);
-        Files.writeString(path.resolve(name()), content());
+        Files.writeString(path.resolve(CoreGenerators.lowerCaseWords(3, 12).next()), content());
     }
 
     private static String golden(Platform platform) throws IOException {

@@ -61,10 +61,6 @@ class RuntimeLogMessagesTest {
     /** Contract literals: the level holders of the catalogue. */
     private static final List<String> LEVELS = List.of("INFO", "WARN", "ERROR");
 
-    private static String lower() {
-        return CoreGenerators.lowerCaseWords(3, 12).next();
-    }
-
     @ParameterizedTest(name = "{0} holds identifiers {1} to {2}")
     @CsvSource({"INFO, 1, 99", "WARN, 100, 199", "ERROR, 200, 299"})
     @DisplayName("every message lies in the range of its level and carries the prefix (the specified ranges)")
@@ -331,10 +327,11 @@ class RuntimeLogMessagesTest {
         @Test
         @DisplayName("the lock order violation message names the requested and the held lock paths")
         void lockOrderViolation() {
-            var locks = "/" + lower() + "/projects/" + lower() + "/locks/";
+            var locks = "/" + CoreGenerators.lowerCaseWords(3, 12).next() + "/projects/"
+                    + CoreGenerators.lowerCaseWords(3, 12).next() + "/locks/";
             // Contract literals: the file names of the queue lock and of a plan lock
             var queueLock = locks + "queue.lock";
-            var planLock = locks + "plan-" + lower() + ".lock";
+            var planLock = locks + "plan-" + CoreGenerators.lowerCaseWords(3, 12).next() + ".lock";
 
             var message = RuntimeLogMessages.ERROR.LOCK_ORDER_VIOLATION.format(planLock, List.of(queueLock));
 
