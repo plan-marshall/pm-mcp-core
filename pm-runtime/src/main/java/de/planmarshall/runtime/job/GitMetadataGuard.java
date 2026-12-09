@@ -115,7 +115,7 @@ public final class GitMetadataGuard {
      * The projects whose last read-modify-write did not obtain the store's lock: a hold for that operation only, cleared
      * by the next operation that obtains the lock and reads a consistent stored state, so the guard's own hold never
      * outlives the contention. A lock that stays untaken keeps it, and so does a stored baseline the comparison refuses
-     * or withholds — {@link #verify} answers those on its own. The project-level hold the change sink raises on the
+     * or withholds. The project-level hold the change sink raises on the
      * comparison taken while it is set is the operator's {@code rebaseline} to release, as for any difference (ADR
      * {@code runtime-job/027}).
      */
@@ -581,8 +581,9 @@ public final class GitMetadataGuard {
      * Runs a read-modify-write of the store under its advisory lock, so two runtimes on one project's store serialise
      * it. A lock that cannot be taken is a hold of this operation, never a comparison against a state the store may not
      * hold: a lock another holder released is retried by the next operation, a lock file that cannot be opened holds the
-     * project until the storage fault is gone. The action ends the hold where it reads a consistent stored state; a lock
-     * that stays untaken, and a stored baseline the comparison refuses or withholds, keep it.
+     * project until the storage fault is gone. The action ends the hold where it reads a consistent stored state (a
+     * {@code rebaseline}'s write ends it too); a lock that stays untaken, and a stored baseline the comparison refuses
+     * or withholds, keep it.
      */
     private void locked(Path key, GitMetadataBaselineStore store, Runnable action) {
         try {
