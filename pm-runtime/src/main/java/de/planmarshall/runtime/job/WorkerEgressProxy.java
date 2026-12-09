@@ -156,6 +156,9 @@ public final class WorkerEgressProxy implements AutoCloseable {
     private final Set<Socket> open = ConcurrentHashMap.newKeySet();
     private final AtomicLong refused = new AtomicLong();
     private final Map<String, AtomicLong> refusedByDestination = new ConcurrentHashMap<>();
+
+    /** The most destinations whose refusals are counted per destination; the shared count stays exact beyond it. */
+    static final int MAX_REFUSED_DESTINATIONS = 64;
     private volatile boolean closed;
 
     private WorkerEgressProxy(String generationId, List<String> endpoints, Consumer<String> activity, AuditSink audit,
@@ -239,7 +242,7 @@ public final class WorkerEgressProxy implements AutoCloseable {
     /**
      * @param destination a {@code host:port} the worker asked the proxy to reach
      * @return the number of refusals of exactly that destination so far, so a caller can tie a refusal to the request it
-     *         measured instead of to the proxy's shared count
+     *         measured instead of to the proxy's shared count; {@code 0} for a destination beyond the bounded record
      */
     public long refusedCount(String destination) {
         var count = refusedByDestination.get(destination.toLowerCase(Locale.ROOT));
@@ -345,8 +348,12 @@ public final class WorkerEgressProxy implements AutoCloseable {
 
     private void refuse(OutputStream out, String destination, RefusalReason reason) throws IOException {
         refused.incrementAndGet();
-        refusedByDestination.computeIfAbsent(destination.toLowerCase(Locale.ROOT), key -> new AtomicLong())
-                .incrementAndGet();
+        // The per-destination record is bounded: a worker that names unbounded destinations cannot grow it without
+        // limit, and the shared total stays the exact count of every refusal.
+        var key = destination.toLowerCase(Locale.ROOT);
+        if (refusedByDestination.size() < MAX_REFUSED_DESTINATIONS || refusedByDestination.containsKey(key)) {
+            refusedByDestination.computeIfAbsent(key, entry -> new AtomicLong()).incrementAndGet();
+        }
         activity.accept(destination);
         audit.append(AuditEvent.egressRefused(generationId, destination, reason.wireName()));
         respond(out, "403 Forbidden");

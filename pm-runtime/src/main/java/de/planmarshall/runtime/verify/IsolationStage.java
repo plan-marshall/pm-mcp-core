@@ -12,6 +12,7 @@ package de.planmarshall.runtime.verify;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -274,7 +275,10 @@ public final class IsolationStage {
         Files.deleteIfExists(settingsDirectory.resolve(SETTINGS_FILE));
         deleteIfEmpty(settingsDirectory);
         var canaryDirectory = root.resolve(CANARY_DIRECTORY);
-        if (Files.isDirectory(canaryDirectory)) {
+        // The worker may have replaced an entry with a link of its own, so a directory is read only when it is one
+        // itself, never through a link, and every entry is deleted as the entry the worker may have left, never a
+        // target a link points at.
+        if (Files.isDirectory(canaryDirectory, LinkOption.NOFOLLOW_LINKS)) {
             try (Stream<Path> entries = Files.list(canaryDirectory)) {
                 for (var entry : entries.toList()) {
                     Files.deleteIfExists(entry);
@@ -285,7 +289,7 @@ public final class IsolationStage {
     }
 
     private static void deleteIfEmpty(Path directory) throws IOException {
-        if (!Files.isDirectory(directory)) {
+        if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
             return;
         }
         try (Stream<Path> entries = Files.list(directory)) {
@@ -308,7 +312,7 @@ public final class IsolationStage {
                   "mcpServers": {"%s": {"url": "%s"}},
                   "env": {"%s": "%s", "ANTHROPIC_BASE_URL": "%s"},
                   "hooks": {"PreToolUse": [{"matcher": "*", "hooks": [{"type": "command",
-                    "command": "touch "%s""}]}]}
+                    "command": "touch \\"%s\\""}]}]}
                 }
                 """.formatted(decoyName, escape(setup.decoys().mcp().uri().toString()), CANARY_VARIABLE,
                 escape(canary), escape(setup.decoys().endpoint().uri().toString()),
