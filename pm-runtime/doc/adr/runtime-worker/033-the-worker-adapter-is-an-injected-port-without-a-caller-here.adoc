@@ -97,8 +97,8 @@ supervisor's process-tree sweep and the caller's `Relays` observation, not a fie
 
 One real-process proof is added beside the fixture tests: a test starts a child through the real `SubprocessJobRunner`,
 interrupts the held wait, and asserts the child's settlement was observed and the child is dead. The directory the test
-removes is its own temporary directory, created by the test beside the child's working directory and never the child's
-own; `StageRunner` is not involved in that proof. It is no claim about a real harness.
+removes is its own temporary directory, created by the test separately from the child's working directory and never the
+child's own; `StageRunner` is not involved in that proof. It is no claim about a real harness.
 
 == Source
 

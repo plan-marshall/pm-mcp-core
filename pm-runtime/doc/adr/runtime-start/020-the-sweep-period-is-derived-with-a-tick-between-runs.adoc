@@ -48,7 +48,7 @@ whether a scheduled run stamps its heartbeat at each project boundary or at the 
    threshold fires no tick and would be reported late although it is healthy (the answer to question 2, reading A,
    2026-12-06). The run therefore refreshes the heartbeat between its projects and steps. The refresh ends the episode
    as a stamp does and nothing else: the gap statistics stay the tick cadence, so the percentiles still measure the
-   schedule (the operator's answer of 2026-12-06, handle-open proposal 1; ADR 021's amendment). A project blocked on its
+   schedule (the operator's answer of 2026-12-06, handle-open proposal 1; the amendment of 2026-12-08 below). A project blocked on its
    workspace lock, a store or the filesystem stops the refresh, so its hang is dumped; a second hang of the same run is
    dumped again, because the touch after the first one opened a new episode. The cost: a run that hangs, refreshes and
    hangs again writes one thread dump per hang, and a step that itself lasts longer than the threshold is dumped while it

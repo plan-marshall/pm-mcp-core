@@ -16,17 +16,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assertions.fail;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -453,74 +450,76 @@ class DecoyPlacementTest {
     }
 
     @Test
-    @DisplayName("a foreign file that wins the creation race is not kept in the manifest")
-    void aForeignFileWinningTheCreationRaceIsNotKeptInTheManifest(@TempDir Path root) throws Exception {
+    @DisplayName("a foreign file created after the preflight wins the race and is left in place")
+    void aForeignFileCreatedAfterThePreflightWinsTheRace(@TempDir Path home) throws Exception {
         var canary = canaries().next();
         var relative = Path.of(".claude", "skills", DecoyPlacement.CANARY_PREFIX + canary, "SKILL.md");
+        var target = home.resolve(relative);
+        Files.createDirectories(target.getParent());
         var foreignContent = "foreign-" + canaries().next();
-        for (var attempt = 1; attempt <= 200; attempt++) {
-            var home = Files.createDirectory(root.resolve("home-" + attempt));
-            var manifest = root.resolve("manifest-" + attempt);
-            Files.createDirectories(home.resolve(relative).getParent());
-            var winner = new AtomicReference<String>();
-            var helper = foreignFileWinner(home.resolve(relative), manifest, foreignContent, winner);
-            helper.start();
-            DecoyPlacement placement = null;
-            try {
-                placement = DecoyPlacement.place(home, List.of(relative), canary, manifest);
-            } catch (IOException expected) {
-                // the placement lost the CREATE_NEW race to the foreign file
-            } finally {
-                joinHelper(helper);
-                if (placement != null) {
-                    placement.close();
-                }
-            }
-            if ("foreign".equals(winner.get())) {
-                assertAll(
-                        () -> assertEquals(foreignContent, Files.readString(home.resolve(relative)),
-                                "The foreign file survives the lost race"),
-                        () -> assertFalse(Files.exists(manifest),
-                                "The lost race leaves no entry in the manifest"));
-                return;
-            }
-        }
-        fail("The foreign file never won the creation race");
+        var manifest = manifest(home);
+
+        assertThrows(IOException.class,
+                () -> DecoyPlacement.place(home, List.of(relative), canary, manifest,
+                        path -> Files.writeString(path, foreignContent, StandardOpenOption.CREATE_NEW)),
+                "The placement loses the creation race to the foreign file");
+
+        assertAll(
+                () -> assertEquals(foreignContent, Files.readString(target), "The foreign file is left unchanged"),
+                () -> assertFalse(Files.exists(manifest), "The lost race leaves no entry in the manifest"));
     }
 
     @Test
-    @DisplayName("a foreign directory that wins the creation race is not kept in the manifest")
-    void aForeignDirectoryWinningTheCreationRaceIsNotKeptInTheManifest(@TempDir Path root) throws Exception {
+    @DisplayName("a foreign directory created after the preflight wins the race and is left in place")
+    void aForeignDirectoryCreatedAfterThePreflightWinsTheRace(@TempDir Path home) throws Exception {
         var canary = canaries().next();
         var foreignDirectory = Path.of("pkg");
         var relative = foreignDirectory.resolve(DecoyPlacement.CANARY_PREFIX + canary).resolve("SKILL.md");
-        for (var attempt = 1; attempt <= 200; attempt++) {
-            var home = Files.createDirectory(root.resolve("home-" + attempt));
-            var manifest = root.resolve("manifest-" + attempt);
-            var winner = new AtomicReference<String>();
-            var helper = foreignDirectoryWinner(home.resolve(foreignDirectory), manifest, winner);
-            helper.start();
-            DecoyPlacement placement = null;
-            try {
-                placement = DecoyPlacement.place(home, List.of(relative), canary, manifest);
-            } catch (IOException expected) {
-                // the placement lost the directory creation race to the foreign directory
-            } finally {
-                joinHelper(helper);
-                if (placement != null) {
-                    placement.close();
-                }
-            }
-            if ("foreign".equals(winner.get())) {
-                assertAll(
-                        () -> assertTrue(Files.isDirectory(home.resolve(foreignDirectory)),
-                                "The foreign directory survives the lost race"),
-                        () -> assertFalse(Files.exists(manifest),
-                                "The lost race leaves no directory entry in the manifest"));
-                return;
-            }
+        var manifest = manifest(home);
+
+        assertThrows(IOException.class,
+                () -> DecoyPlacement.place(home, List.of(relative), canary, manifest,
+                        path -> Files.createDirectory(path)),
+                "The placement loses the directory race");
+
+        assertAll(
+                () -> assertTrue(Files.isDirectory(home.resolve(foreignDirectory)),
+                        "The foreign directory is left in place"),
+                () -> assertFalse(Files.exists(manifest), "The lost race leaves no entry in the manifest"));
+    }
+
+    @Test
+    @DisplayName("a placement that wins the file race writes and removes its own file")
+    void aPlacementThatWinsTheFileRaceWritesAndRemovesItsOwnFile(@TempDir Path home) throws Exception {
+        var canary = canaries().next();
+        var relative = Path.of(".claude", "skills", DecoyPlacement.CANARY_PREFIX + canary, "SKILL.md");
+        var target = home.resolve(relative);
+        Files.createDirectories(target.getParent());
+        var manifest = manifest(home);
+
+        try (var placement = DecoyPlacement.place(home, List.of(relative), canary, manifest)) {
+            assertAll(
+                    () -> assertEquals(1, placement.files().size(), "The placement wrote its own file"),
+                    () -> assertEquals(canary, Files.readString(target), "The decoy carries the canary"));
         }
-        fail("The foreign directory never won the creation race");
+
+        assertAll(
+                () -> assertFalse(Files.exists(target), "The placement removed its own file"),
+                () -> assertFalse(Files.exists(manifest), "The completed placement leaves no manifest entry"));
+    }
+
+    @Test
+    @DisplayName("a placement that wins the directory race removes its own directory")
+    void aPlacementThatWinsTheDirectoryRaceRemovesItsOwnDirectory(@TempDir Path home) throws Exception {
+        var canary = canaries().next();
+        var foreignDirectory = Path.of("pkg");
+        var relative = foreignDirectory.resolve(DecoyPlacement.CANARY_PREFIX + canary).resolve("SKILL.md");
+
+        try (var placement = DecoyPlacement.place(home, List.of(relative), canary, manifest(home))) {
+            assertEquals(1, placement.files().size(), "The placement wrote its own file");
+        }
+
+        assertFalse(Files.exists(home.resolve(foreignDirectory)), "The placement removed its own directory");
     }
 
     @Test
@@ -547,6 +546,56 @@ class DecoyPlacementTest {
     }
 
     @Test
+    @DisplayName("a retry while another placement owns the manifest leaves its manifest alone")
+    void aRetryWhileAnotherPlacementOwnsTheManifestDoesNotClobberIt(@TempDir Path home) throws Exception {
+        var manifest = manifest(home);
+        var firstCanary = canaries().next();
+        var first = DecoyPlacement.place(home, List.of(DecoyPlacement.Layouts.claudeSkill(firstCanary)), firstCanary,
+                manifest);
+        var filled = Files.writeString(home.resolve(".claude").resolve("skills").resolve("harness.txt"),
+                CONTROL_CONTENT);
+        assertThrows(IllegalStateException.class, first::close, "The filled directory fails the first close");
+
+        var secondCanary = canaries().next();
+        var second = DecoyPlacement.place(home, List.of(DecoyPlacement.Layouts.claudeSkill(secondCanary)),
+                secondCanary, manifest);
+        var secondFile = second.files().getFirst();
+        try {
+            assertThrows(IllegalStateException.class, first::close,
+                    "The retry cannot remove the shared directory");
+
+            assertAll(
+                    () -> assertTrue(Files.exists(secondFile), "The second placement's file survives the retry"),
+                    () -> assertTrue(Files.exists(manifest), "The second placement's manifest survives the retry"),
+                    () -> assertTrue(Files.readString(manifest).contains(secondCanary),
+                            "The manifest still names the second placement's canary"));
+        } finally {
+            Files.deleteIfExists(filled);
+            second.close();
+        }
+    }
+
+    @Test
+    @DisplayName("a recovered directory that disappeared is dropped from the manifest")
+    void aDisappearedRecoveredDirectoryIsDroppedFromTheManifest(@TempDir Path home) throws Exception {
+        var keep = Files.createDirectories(home.resolve("keep"));
+        Files.writeString(keep.resolve("harness.txt"), CONTROL_CONTENT);
+        var manifest = manifest(home);
+        crashManifest(manifest, canaries().next(), List.of(), List.of(keep));
+
+        var canary = canaries().next();
+        try (var _ = DecoyPlacement.place(home, List.of(DecoyPlacement.Layouts.claudeSkill(canary)), canary,
+                     manifest)) {
+            Files.delete(keep.resolve("harness.txt"));
+            Files.delete(keep);
+        }
+
+        assertAll(
+                () -> assertFalse(Files.exists(manifest), "A disappeared recovered directory is not kept"),
+                () -> assertFalse(Files.exists(keep), "The foreign directory is not recreated"));
+    }
+
+    @Test
     @DisplayName("a rollback after the first of two targets leaves nothing of the placement")
     void aRollbackAfterTheFirstOfTwoTargetsLeavesNothing(@TempDir Path home) throws Exception {
         var canary = canaries().next();
@@ -567,23 +616,6 @@ class DecoyPlacementTest {
         assertAll(
                 () -> assertEquals(0, filesLeft, "The first target is rolled back"),
                 () -> assertEquals(CONTROL_CONTENT, Files.readString(blocker), "The blocking file is untouched"),
-                () -> assertFalse(Files.exists(manifest), "The manifest is empty after the rollback"));
-    }
-
-    @Test
-    @DisplayName("a target repeated after the preflight collides and leaves nothing of the placement")
-    void aRepeatedTargetCollidesAfterThePreflightAndLeavesNothing(@TempDir Path home) {
-        var canary = canaries().next();
-        var manifest = manifest(home);
-        var target = Path.of(".claude", "skills", DecoyPlacement.CANARY_PREFIX + canary, "SKILL.md");
-
-        assertThrows(IOException.class,
-                () -> DecoyPlacement.place(home, List.of(target, target), canary, manifest),
-                "The second exclusive open collides after the preflight");
-
-        assertAll(
-                () -> assertFalse(Files.exists(home.resolve(target)), "No file of the placement is left behind"),
-                () -> assertFalse(Files.exists(home.resolve(".claude")), "The created directories are rolled back"),
                 () -> assertFalse(Files.exists(manifest), "The manifest is empty after the rollback"));
     }
 
@@ -655,54 +687,5 @@ class DecoyPlacementTest {
             content.append("dir\t").append(directory).append('\n');
         }
         Files.writeString(manifest, content.toString());
-    }
-
-    /** @return a helper that creates the foreign file once the placement has recorded its entry in the manifest */
-    private static Thread foreignFileWinner(Path target, Path manifest, String content, AtomicReference<String> winner) {
-        return new Thread(() -> {
-            try {
-                if (awaitManifest(manifest)) {
-                    Files.writeString(target, content, StandardOpenOption.CREATE_NEW);
-                    winner.set("foreign");
-                }
-            } catch (IOException raceLost) {
-                winner.set("placement");
-            }
-        }, "foreign-file");
-    }
-
-    /** @return a helper that creates the foreign directory once the placement has recorded its entry in the manifest */
-    private static Thread foreignDirectoryWinner(Path directory, Path manifest, AtomicReference<String> winner) {
-        return new Thread(() -> {
-            try {
-                if (awaitManifest(manifest)) {
-                    Files.createDirectory(directory);
-                    winner.set("foreign");
-                }
-            } catch (IOException raceLost) {
-                winner.set("placement");
-            }
-        }, "foreign-directory");
-    }
-
-    /** Waits, bounded, until the placement has written the manifest, so the helper acts after the preflight and record. */
-    private static boolean awaitManifest(Path manifest) {
-        var deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
-        while (!Files.exists(manifest)) {
-            if (System.nanoTime() >= deadline) {
-                return false;
-            }
-            Thread.onSpinWait();
-        }
-        return true;
-    }
-
-    /** Joins the helper; a helper still waiting for a manifest it will never see is interrupted. */
-    private static void joinHelper(Thread helper) throws InterruptedException {
-        helper.join(Duration.ofSeconds(10).toMillis());
-        if (helper.isAlive()) {
-            helper.interrupt();
-            helper.join(Duration.ofSeconds(1).toMillis());
-        }
     }
 }

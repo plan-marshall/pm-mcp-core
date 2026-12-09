@@ -74,6 +74,11 @@ after the job settled stores its record. Dropping the read of `cancel()`'s answe
 `anUnobservedEndWithASettledCancelRemovesTheWorkspace`, not the unsettled test: the nice mock's `endObserved()` defaults
 to `false`, so the unsettled test keeps its workspace whichever way the answer is read.
 
+The two `catch (RuntimeException e)` of `StageRunner` are last-resort handlers this ADR names: the observation block's
+catch rethrows after `PendingJob.fail`, so the cancellation reads a failure before it leaves, and the pending-job
+`finish` catch suppresses the cancel's failure onto the primary instead of swallowing it. Both carry
+`@SuppressWarnings("java:S112")` with their reason.
+
 No real harness was run: every proof is against the scripted fixture harness, and one real-child proof beside them starts
 a process through the real `SubprocessJobRunner` (not a harness) and interrupts its held wait. The live runs on a real
 harness and the assembly's wiring of the worker adapter remain owed on an operator host.

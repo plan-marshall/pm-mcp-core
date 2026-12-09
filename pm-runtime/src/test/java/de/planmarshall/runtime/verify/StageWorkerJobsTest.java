@@ -648,7 +648,6 @@ class StageWorkerJobsTest {
 
         StageJobOutcome outcome;
         boolean restored;
-        Thread.currentThread().interrupt();
         try {
             outcome = job.await(StageCancellation.none());
             restored = Thread.currentThread().isInterrupted();
@@ -762,7 +761,8 @@ class StageWorkerJobsTest {
                         () -> assertFalse(settledChildAlive(runner, jobId),
                                 "The child is dead before the test removes the workspace"));
             } finally {
-                // The test removes its own workspace only after the end above was observed, as the runner does.
+                // The test's own temporary directory is separate from the child's working directory, so it is removed
+                // unconditionally here, also when an assertion above failed.
                 deleteTree(probeWorkspace);
                 killLeftovers(runner, started);
             }
