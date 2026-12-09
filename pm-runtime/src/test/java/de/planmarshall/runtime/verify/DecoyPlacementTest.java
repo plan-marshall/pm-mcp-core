@@ -582,8 +582,7 @@ class DecoyPlacementTest {
         var canary = canaries().next();
         var placement = DecoyPlacement.place(home, List.of(DecoyPlacement.Layouts.claudeSkill(canary)), canary,
                 manifest);
-        var filled = Files.writeString(home.resolve(".claude").resolve("skills").resolve("harness.txt"),
-                CONTROL_CONTENT);
+        Files.writeString(home.resolve(".claude").resolve("skills").resolve("harness.txt"), CONTROL_CONTENT);
         assertThrows(IllegalStateException.class, placement::close, "The filled directory fails the first close");
 
         var otherCanary = canaries().next();
@@ -689,8 +688,10 @@ class DecoyPlacementTest {
     @DisplayName("a placement without a location is refused")
     void aPlacementWithoutALocationIsRefused(@TempDir Path home) {
         var canary = canaries().next();
+        List<Path> noLocations = List.of();
+        var manifest = manifest(home);
         assertThrows(IllegalArgumentException.class,
-                () -> DecoyPlacement.place(home, List.of(), canary, manifest(home)),
+                () -> DecoyPlacement.place(home, noLocations, canary, manifest),
                 "A placement names at least one location");
     }
 
@@ -735,12 +736,34 @@ class DecoyPlacementTest {
         var manifest = manifest(home);
         var lockPath = manifest.resolveSibling(manifest.getFileName() + ".lock");
         var canary = canaries().next();
-        try (var channel = FileChannel.open(lockPath, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
-             var direct = channel.lock()) {
+        var layout = List.of(DecoyPlacement.Layouts.claudeSkill(canary));
+        try (var channel = FileChannel.open(lockPath, StandardOpenOption.CREATE, StandardOpenOption.WRITE)) {
+            channel.lock();
             assertThrows(IllegalStateException.class,
-                    () -> DecoyPlacement.place(home, List.of(DecoyPlacement.Layouts.claudeSkill(canary)), canary,
-                            manifest),
+                    () -> DecoyPlacement.place(home, layout, canary, manifest),
                     "A lock outside the registry is refused");
+        }
+    }
+
+    @Test
+    @DisplayName("a manifest reached through a symlinked parent shares one reservation")
+    void aManifestThroughASymlinkedParentSharesOneReservation(@TempDir Path home, @TempDir Path outside)
+            throws Exception {
+        var real = Files.createDirectory(outside.resolve("real"));
+        var alias = Files.createSymbolicLink(outside.resolve("alias"), real);
+        var manifest = real.resolve("manifest");
+        var aliased = alias.resolve("manifest");
+        var canary = canaries().next();
+        var placement = DecoyPlacement.place(home, List.of(DecoyPlacement.Layouts.claudeSkill(canary)), canary,
+                manifest);
+        var secondCanary = canaries().next();
+        var layout = List.of(DecoyPlacement.Layouts.claudeSkill(secondCanary));
+        try {
+            assertThrows(IllegalStateException.class,
+                    () -> DecoyPlacement.place(home, layout, secondCanary, aliased),
+                    "The aliased manifest shares the live reservation");
+        } finally {
+            placement.close();
         }
     }
 

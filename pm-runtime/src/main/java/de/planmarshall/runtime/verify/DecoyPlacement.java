@@ -848,11 +848,13 @@ public final class DecoyPlacement implements AutoCloseable {
          */
         private static ManifestLock acquire(Path manifest) throws IOException {
             var lockPath = manifest.toAbsolutePath().resolveSibling(manifest.getFileName() + ".lock");
-            var key = lockPath.toAbsolutePath().normalize();
             var parent = lockPath.getParent();
             if (parent != null) {
                 Files.createDirectories(parent);
+                // The real parent, so two paths through different symlinked parents share one reservation.
+                parent = parent.toRealPath();
             }
+            var key = parent == null ? lockPath.toAbsolutePath().normalize() : parent.resolve(lockPath.getFileName());
             // Refuse a second placement of this JVM before another descriptor is opened: closing that descriptor can
             // release the process's lock on Linux, so the registry is the same-JVM guard and tryLock the cross-process one.
             if (!LIVE.add(key)) {
