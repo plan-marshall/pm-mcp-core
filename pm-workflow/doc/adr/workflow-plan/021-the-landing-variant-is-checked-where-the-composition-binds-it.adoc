@@ -66,8 +66,9 @@ calls on its own, leaving the composition free to bind a variant no check had se
 * *The pin also reads a merged variant, 2026-12-08 (PLAN-V2-283):* `LandingStepComposition` merges the bound landing
   variant's step states into the finalize phase without a call, so `previousLandingVariant` also reads the variant whose
   every step state the previous version's composed finalize phase carries, the merge refusing two variants that declare
-  one state. The merge's wiring into the assembly is still owed; the pin holds for the merged shape once that wiring
-  composes it.
+  one state. Only a non-shipped variant is read that way: the shipped variant's step states are the phase's own, so an
+  unmerged phase would look like a merge of it and the pin keeps the facts' variant. The merge's wiring into the
+  assembly is still owed; the pin holds for the merged shape once that wiring composes it.
 * The `Project` value is passed per call, not stored in `CompositionRequest`: the record's facts stay the values the
   composition reads, and a request built by a caller without a project is unchanged.
 * The check does not decide which level set the variant: the reason names the variant, and a machine default that does not

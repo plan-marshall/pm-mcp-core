@@ -1959,6 +1959,24 @@ class PlanInstanceComposerTest {
                     () -> assertNotEquals(laterFacts.digest(), next.header().inputs().planFactsDigest(),
                             "the header does not digest the changed variant"));
         }
+
+        @Test
+        @DisplayName("an unmerged finalize phase does not read the shipped variant as merged")
+        void landingImmuneKeepsTheFactsWhenThePhaseHoldsOnlyTheShippedSteps() {
+            var admitted = composed(PlanFixtures.mergedLandingComposer().compose(PlanFixtures.mergedLandingRequest(
+                    CompositionEvent.START,
+                    facts().axis(PlanFacts.Axis.LANDING, PlanFacts.Level.PLAN, "landing.main").build(),
+                    null, AT_START)));
+            var previous = PlanFixtures.unmergedLandingVersion(admitted);
+            var laterFacts = PlanFixtures.facts(CompositionEvent.WAIVER)
+                    .axis(PlanFacts.Axis.LANDING, PlanFacts.Level.PLAN, "landing.main").build();
+
+            var next = composed(PlanFixtures.mergedLandingComposer().compose(
+                    PlanFixtures.mergedLandingRequest(CompositionEvent.WAIVER, laterFacts, previous, AT_START)));
+
+            assertEquals(laterFacts.digest(), next.header().inputs().planFactsDigest(),
+                    "the facts' variant stands when nothing was merged");
+        }
     }
 
     /**

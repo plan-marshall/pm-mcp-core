@@ -274,8 +274,10 @@ the digest it supplied with the header's must compare the pinned facts (`PlanFac
 The pin reads a landing variant from a call of the plan unit or a composed file, and also from a variant
 `LandingStepComposition` merged into the finalize phase without a call: the bound variant is the landing variant whose
 every step state the composed finalize phase carries, because the merge carries them without a call and refuses two
-variants that declare one state. The merge's wiring into the assembly is still owed; the pin holds for the merged shape
-once that wiring composes it.
+variants that declare one state. Only a non-shipped variant is read that way: the shipped variant's step states are the
+finalize phase's own, so an unmerged phase would otherwise look like a merge of it, and the pin keeps the facts'
+variant. The merge's wiring into the assembly is still owed; the pin holds for the merged shape once that wiring
+composes it.
 The bound variant is the nearest level that set it, so a machine default that does not fit the project is refused for that
 project at its start exactly like a project's own choice — the caller resolves the level, and the reason names the
 variant, not the level. The one-argument

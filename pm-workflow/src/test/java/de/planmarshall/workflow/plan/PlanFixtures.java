@@ -714,16 +714,27 @@ final class PlanFixtures {
      *         writes it
      */
     static PlanInstance mergedLandingVersion(PlanInstance admitted) {
-        var phase = parse("phase-6-finalize.pmwf", mergedFinalize(), UnitOrigin.DEFAULT);
+        var phase = parse("phase-6-finalize.pmwf", mergedFinalize("finalize.land-main"), UnitOrigin.DEFAULT);
         return new PlanInstance(admitted.version(), admitted.header(), admitted.unit(), admitted.text(),
                 List.of(ComposedUnit.of(phase.id(), phase)), null);
     }
 
-    private static String mergedFinalize() {
+    /**
+     * @param admitted a version whose landed variant is {@code landing.main}
+     * @return the version with the finalize phase's own shipped step {@code finalize.push-barrier}, as an unmerged
+     *         phase writes it
+     */
+    static PlanInstance unmergedLandingVersion(PlanInstance admitted) {
+        var phase = parse("phase-6-finalize.pmwf", mergedFinalize("finalize.push-barrier"), UnitOrigin.DEFAULT);
+        return new PlanInstance(admitted.version(), admitted.header(), admitted.unit(), admitted.text(),
+                List.of(ComposedUnit.of(phase.id(), phase)), null);
+    }
+
+    private static String mergedFinalize(String step) {
         return """
                 ---
                 name: phase-6-finalize
-                description: The finalize phase with the merged landing step of the fixture.
+                description: The finalize phase with one landing step of the fixture.
                 type: subworkflow
                 icon: workflow.default
                 entry: start
@@ -734,14 +745,14 @@ final class PlanFixtures {
                 ---
                 workflow phase-6-finalize version 1 format 1
                 scope subworkflow
-                entry start -> finalize.land-main
+                entry start -> %1$s
 
-                state finalize.land-main
+                state %1$s
                     auto test.proceed
                         done -> finalize.done
 
                 state finalize.done terminal done success
-                """;
+                """.formatted(step);
     }
 
     /**

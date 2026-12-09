@@ -527,16 +527,20 @@ public final class PlanInstanceComposer {
      * The merge of {@link LandingStepComposition} carries the bound variant's step states into the finalize phase
      * without a call, so the variant is read from the steps the phase declares: a landing variant whose every step
      * state the composed phase carries is the bound one, and the merge refuses two variants that declare one state.
+     * The shipped variant is not read: its step states are the phase's own, so an unmerged phase would look like a
+     * merge of it, and the pin keeps the facts' variant instead. Only a non-shipped variant's states prove a merge.
      */
     private static Optional<String> mergedLandingVariant(ComposedUnit composed,
             List<CompositionRequest.SubUnit> subUnits) {
         if (!LandingStepComposition.holdsLandingSteps(composed.definition())) {
             return Optional.empty();
         }
+        var shipped = PlanFacts.Axis.LANDING.shipped();
         var present = composed.definition().states().keySet();
         for (var subUnit : subUnits) {
             var definition = subUnit.definition();
-            if (PlanFacts.Axis.ofVariant(definition.id()).orElse(null) != PlanFacts.Axis.LANDING) {
+            if (PlanFacts.Axis.ofVariant(definition.id()).orElse(null) != PlanFacts.Axis.LANDING
+                    || definition.id().equals(shipped)) {
                 continue;
             }
             var steps = LandingStepComposition.stepStates(definition);
