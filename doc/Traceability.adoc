@@ -2512,10 +2512,11 @@ link:../pm-core/src/main/java/de/planmarshall/core/profile/VerificationRecord.ja
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/launch/HarnessEnrolment.java[HarnessEnrolment],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/launch/HarnessEnrolmentStore.java[HarnessEnrolmentStore]
 
-Implementation (the stage runner with a list of jobs per stage and a preparation it closes on every exit, and the seven
+Implementation (the stage runner with a list of jobs per stage, each in its own directory where a stage needs three
+directory states, and a preparation it closes on every exit, and the seven
 stages `isolation`, `egress`, `paths`, `classes`, `limits`, `faults` and `resumability` — proven against the scripted
-fixture harness; the live runs and the production caller in the assembly are owed on an operator host, and the
-three-launch instruction-file fallback of PM-WATCH-CLIENT-19 is owed in this repository):
+fixture harness; the live runs and the production caller in the assembly are owed on an operator host, and the decoy user
+instruction file and the decoy memory note of PM-WATCH-CLIENT-16 are owed in this repository):
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/verify/StageRunner.java[StageRunner],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/verify/StageJobGroup.java[StageJobGroup],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/verify/IsolationStage.java[IsolationStage],

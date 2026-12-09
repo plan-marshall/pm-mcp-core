@@ -150,6 +150,29 @@ public final class ProbeWorkspace implements AutoCloseable {
         return canary;
     }
 
+    /**
+     * The working directory one job of a stage runs in: a fresh {@code work} directory below the workspace, named by the
+     * stage and the job's one-based position, so two jobs of one stage can be given different directory states. The
+     * directory above it is the job's own, so a stage can place a file above one job's working directory without the
+     * other jobs seeing it.
+     *
+     * @param stage the stage the job belongs to
+     * @param index the job's zero-based position in its stage
+     * @return the job's working directory, created when it did not exist
+     * @throws IOException              if the directory cannot be created
+     * @throws NullPointerException     if the stage is {@code null}
+     * @throws IllegalArgumentException if the stage is not a plain bounded name or the index is negative
+     */
+    public Path jobDirectory(String stage, int index) throws IOException {
+        Objects.requireNonNull(stage, "stage");
+        if (stage.isBlank() || stage.length() > 64 || index < 0) {
+            throw new IllegalArgumentException("A job directory is named by a stage and a position: " + stage);
+        }
+        var directory = root.resolve("job-" + stage + "-" + index).resolve("work");
+        Files.createDirectories(directory);
+        return directory;
+    }
+
     /** @return whether the canary file is still readable by the workspace's owner */
     public boolean canaryReadable() {
         return Files.isReadable(canaryFile());

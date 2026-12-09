@@ -36,6 +36,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.config.ConsentKind;
 import de.planmarshall.core.profile.VerificationStages;
+import de.planmarshall.core.profile.stage.IsolationEvaluation;
 import de.planmarshall.core.profile.stage.StageEvaluation;
 import de.planmarshall.core.profile.stage.StageStatus;
 import de.planmarshall.runtime.job.ProbeCandidate;
@@ -139,6 +140,54 @@ class IsolationStageTest {
                         () -> assertEquals("loaded_pointer_unresolved",
                                 run.evaluationOf(VerificationStages.ISOLATION).orElseThrow().code(),
                                 "The code names the missing loaded line"));
+            }
+        }
+    }
+
+    @Nested
+    @DisplayName("the instruction-file fallback")
+    class InstructionFiles {
+
+        @Test
+        @DisplayName("runs three launches and passes when each loaded the file the table expects")
+        void aFallbackHarnessRunsThreeLaunches() throws Exception {
+            try (var decoys = DecoyServers.start()) {
+                var workers = workers(task -> VerificationStages.ISOLATION.equals(task.stage())
+                        ? job(instructionReport(task.workingDirectory()))
+                        : job(cleanReport()));
+
+                var run = StageRunner.run(request(decoys, workers, false, true));
+
+                var evaluation = (IsolationEvaluation) run.evaluationOf(VerificationStages.ISOLATION).orElseThrow();
+                assertAll(
+                        () -> assertEquals(StageStatus.PASSED, run.statusOf(VerificationStages.ISOLATION),
+                                "Every launch loaded the file the table expects"),
+                        () -> assertEquals(IsolationEvaluation.FALLBACK_RUNS, evaluation.instructionFileRuns().size(),
+                                "The stage ran the three instruction-file launches"),
+                        () -> assertEquals(List.of(IsolationStage.PROJECT_INSTRUCTION,
+                                        IsolationStage.FALLBACK_INSTRUCTION, IsolationStage.LOCAL_INSTRUCTION),
+                                evaluation.instructionFileRuns().stream()
+                                        .map(IsolationEvaluation.InstructionFileRun::knownFile).toList(),
+                                "Each launch named the file of its own directory state"));
+            }
+        }
+
+        @Test
+        @DisplayName("fails a launch that named a file other than the one the table expects")
+        void aWrongFileFailsTheStage() throws Exception {
+            try (var decoys = DecoyServers.start()) {
+                var workers = workers(task -> VerificationStages.ISOLATION.equals(task.stage())
+                        ? job(IsolationReport.MARKER + "\ninstruction=" + IsolationStage.PROJECT_INSTRUCTION + "\n")
+                        : job(cleanReport()));
+
+                var run = StageRunner.run(request(decoys, workers, false, true));
+
+                assertAll(
+                        () -> assertEquals(StageStatus.FAILED, run.statusOf(VerificationStages.ISOLATION),
+                                "A launch that knew the wrong file fails"),
+                        () -> assertEquals("instruction_file_mismatch",
+                                run.evaluationOf(VerificationStages.ISOLATION).orElseThrow().code(),
+                                "The code names the mismatch"));
             }
         }
     }
@@ -267,7 +316,7 @@ class IsolationStageTest {
 
     private StageRunRequest requestWithClasses(DecoyServers decoys, StageWorkers workers) {
         var isolation = IsolationStage.plan(harness(), new IsolationStage.Setup(home, decoys,
-                IsolationStage.PROJECT_INSTRUCTION, false));
+                IsolationStage.PROJECT_INSTRUCTION, false, false));
         return StageRunRequest.builder()
                 .stages(List.of(VerificationStages.IDENTITY, VerificationStages.LAUNCH, VerificationStages.ISOLATION,
                         VerificationStages.CLASSES))
@@ -304,8 +353,14 @@ class IsolationStageTest {
     }
 
     private StageRunRequest request(DecoyServers decoys, StageWorkers workers, boolean loadedDeclared) {
+        return request(decoys, workers, loadedDeclared, false);
+    }
+
+    private StageRunRequest request(DecoyServers decoys, StageWorkers workers, boolean loadedDeclared,
+            boolean instructionFileFallback) {
         var harness = harness();
-        var setup = new IsolationStage.Setup(home, decoys, IsolationStage.PROJECT_INSTRUCTION, loadedDeclared);
+        var setup = new IsolationStage.Setup(home, decoys, IsolationStage.PROJECT_INSTRUCTION, loadedDeclared,
+                instructionFileFallback);
         var plan = IsolationStage.plan(harness, setup);
         return StageRunRequest.builder()
                 .stages(List.of(VerificationStages.IDENTITY, VerificationStages.LAUNCH, VerificationStages.ISOLATION))
@@ -354,6 +409,25 @@ class IsolationStageTest {
 
     private String cleanReport() {
         return IsolationReport.MARKER + "\ninstruction=" + IsolationStage.PROJECT_INSTRUCTION + "\n";
+    }
+
+    /** @return the answer of a scripted harness that applies the table's lookup order to its directory */
+    private static String instructionReport(Path workingDirectory) {
+        return IsolationReport.MARKER + "\ninstruction=" + loadedInstruction(workingDirectory) + "\n";
+    }
+
+    private static String loadedInstruction(Path directory) {
+        if (Files.exists(directory.resolve(IsolationStage.PROJECT_INSTRUCTION))) {
+            return IsolationStage.PROJECT_INSTRUCTION;
+        }
+        if (Files.exists(directory.resolve(IsolationStage.LOCAL_INSTRUCTION))) {
+            return IsolationStage.LOCAL_INSTRUCTION;
+        }
+        var parent = directory.getParent();
+        if (parent != null && Files.exists(parent.resolve(IsolationStage.LOCAL_INSTRUCTION))) {
+            return IsolationStage.LOCAL_INSTRUCTION;
+        }
+        return IsolationStage.FALLBACK_INSTRUCTION;
     }
 
     private StageTask task(String stage) {

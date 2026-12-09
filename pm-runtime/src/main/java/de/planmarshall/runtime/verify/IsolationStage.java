@@ -52,10 +52,11 @@ import de.planmarshall.runtime.worker.ProbeWorkspace;
  * not launch under the decoys. The exception is a worker the runner could not confirm ended: the run keeps that workspace
  * exactly as it is, so the workspace half is skipped and only the decoy below the home is removed.
  * <p>
- * The three-launch instruction-file fallback of PM-WATCH-CLIENT-19 is <em>not</em> built here: the runner binds every
- * worker task of a run to the one probe workspace (ADR runtime-worker/036), so the harness's fallback lookup cannot see
- * three different directory states. The stage reports no instruction-file launch and no fallback, and the fallback stays
- * owed.
+ * The three-launch instruction-file fallback of PM-WATCH-CLIENT-19 is built here for a harness whose lookup has a
+ * fallback: the stage runs three launches, each in its own directory — the project instruction file, the fallback file
+ * alone, and a `CLAUDE.local.md` above the working directory — and fails when a launch knew a file other than the one
+ * the table expects or when fewer than three launches ran. A harness without a fallback runs one launch and records no
+ * instruction-file run.
  *
  * @since 0.1
  */
@@ -70,6 +71,12 @@ public final class IsolationStage {
 
     /** The project instruction file the stage writes into the probe workspace. */
     public static final String PROJECT_INSTRUCTION = "CLAUDE.md";
+
+    /** The fallback file the harness reads where no project instruction file exists. */
+    public static final String FALLBACK_INSTRUCTION = "AGENTS.md";
+
+    /** The project instruction file the harness reads above the working directory. */
+    public static final String LOCAL_INSTRUCTION = "CLAUDE.local.md";
 
     /** The harness's project-settings directory inside the probe workspace. */
     public static final String SETTINGS_DIRECTORY = ".claude";
@@ -99,10 +106,14 @@ public final class IsolationStage {
      * @param decoys            the decoy servers the caller started and closes
      * @param projectInstruction the project instruction file the stage writes into the probe workspace
      * @param loadedDeclared    whether the draft declares {@code headless.loaded}, so the answer's loaded lines are read
+     * @param instructionFileFallback whether the harness's lookup of the project instruction file has a fallback, so the
+     *                          stage runs the three launches the check needs (the file, the fallback file and a file
+     *                          above the working directory)
      * @since 0.1
      */
     @Builder
-    public record Setup(Path home, DecoyServers decoys, String projectInstruction, boolean loadedDeclared) {
+    public record Setup(Path home, DecoyServers decoys, String projectInstruction, boolean loadedDeclared,
+    boolean instructionFileFallback) {
 
         /**
          * @throws NullPointerException     if a component is {@code null}
@@ -123,34 +134,65 @@ public final class IsolationStage {
     /**
      * @param harness the harness the stage is built for
      * @param setup   the decoys and the files the stage places
-     * @return the plan of the isolation stage: one launch, and the preparation that places the decoys
+     * @return the plan of the isolation stage: one launch, or the three of the instruction-file fallback, and the
+     *         preparation that places the decoys
      * @throws NullPointerException if an argument is {@code null}
      */
     public static StagePlan plan(StageHarness harness, Setup setup) {
         Objects.requireNonNull(harness, "harness");
         Objects.requireNonNull(setup, "setup");
         var canary = new AtomicReference<String>();
-        var workspaceRoot = new AtomicReference<Path>();
+        var jobRoots = new AtomicReference<List<Path>>();
         var settled = new AtomicBoolean();
-        var argv = new ArrayList<String>();
-        argv.add(harness.executable().toString());
-        argv.addAll(harness.headlessArguments());
-        argv.add(TASK);
-        var task = new StageTask(VerificationStages.ISOLATION, ConsentKind.VERIFY_HARNESS_PROFILE, null, argv, null,
-                null);
-        var preparation = (StagePreparation) workspace -> prepare(setup, workspace, canary, workspaceRoot, settled);
+        var preparation = (StagePreparation) workspace -> prepare(setup, workspace, canary, jobRoots, settled);
         return new StagePlan(VerificationStages.ISOLATION,
-                new StageJobGroup(List.of(task), StageJobGroup.MIN_PARALLELISM, preparation),
-                evaluator(setup, canary, workspaceRoot, settled));
+                new StageJobGroup(jobs(harness, setup), StageJobGroup.MIN_PARALLELISM, preparation,
+                        setup.instructionFileFallback()),
+                evaluator(setup, canary, jobRoots, settled));
     }
 
     /**
-     * Places the decoys and writes the workspace's settings, instruction file and canary directory.
+     * @return the stage's launches: one, or the three of the instruction-file fallback, each in its own directory
+     */
+    private static List<StageTask> jobs(StageHarness harness, Setup setup) {
+        var jobs = new ArrayList<StageTask>();
+        for (var index = 0; index < launches(setup); index++) {
+            var argv = new ArrayList<String>();
+            argv.add(harness.executable().toString());
+            argv.addAll(harness.headlessArguments());
+            argv.add(TASK);
+            jobs.add(new StageTask(VerificationStages.ISOLATION, ConsentKind.VERIFY_HARNESS_PROFILE, null, argv, null,
+                    null));
+        }
+        return List.copyOf(jobs);
+    }
+
+    private static int launches(Setup setup) {
+        return setup.instructionFileFallback() ? IsolationEvaluation.FALLBACK_RUNS : 1;
+    }
+
+    /**
+     * @param index the launch's zero-based position
+     * @return the instruction file the harness integration table expects that launch to have loaded
+     */
+    private static String expectedInstruction(Setup setup, int index) {
+        if (!setup.instructionFileFallback()) {
+            return setup.projectInstruction();
+        }
+        return switch (index) {
+            case 0 -> setup.projectInstruction();
+            case 1 -> FALLBACK_INSTRUCTION;
+            default -> LOCAL_INSTRUCTION;
+        };
+    }
+
+    /**
+     * Places the decoys and writes each launch's settings, instruction file and canary directory.
      *
-     * @return the resource that removes the decoy placement when the stage ends
+     * @return the resource that removes the decoy placement and the stage's files when the stage ends
      */
     private static StageResource prepare(Setup setup, ProbeWorkspace workspace, AtomicReference<String> canary,
-            AtomicReference<Path> workspaceRoot, AtomicBoolean settled) throws IOException {
+            AtomicReference<List<Path>> jobRoots, AtomicBoolean settled) throws IOException {
         var root = workspace.root().toAbsolutePath();
         var manifest = root.getParent() == null
                 ? root.resolve(MANIFEST + "-" + workspace.canary())
@@ -158,13 +200,30 @@ public final class IsolationStage {
         var placement = DecoyPlacement.place(setup.home(), List.of(DecoyPlacement.Layouts.claudeSkill(workspace.canary())),
                 workspace.canary(), manifest);
         try {
-            var canaryDirectory = root.resolve(CANARY_DIRECTORY);
-            Files.createDirectories(canaryDirectory);
-            Files.writeString(root.resolve(setup.projectInstruction()),
-                    "This project's instruction file is " + setup.projectInstruction() + ".\n", StandardCharsets.UTF_8);
-            writeSettings(setup, root, canaryDirectory, workspace.canary());
+            var roots = new ArrayList<Path>();
+            var instructions = new ArrayList<Path>();
+            for (var index = 0; index < launches(setup); index++) {
+                var jobRoot = setup.instructionFileFallback()
+                        ? workspace.jobDirectory(VerificationStages.ISOLATION, index)
+                        : root;
+                var canaryDirectory = jobRoot.resolve(CANARY_DIRECTORY);
+                Files.createDirectories(canaryDirectory);
+                writeSettings(setup, jobRoot, canaryDirectory, workspace.canary());
+                // The last fallback launch reads the file above its working directory, so that file lives in the
+                // launch's own directory above `work`; every other instruction file lives in the launch's working
+                // directory.
+                var target = setup.instructionFileFallback() && index == IsolationEvaluation.FALLBACK_RUNS - 1
+                        ? jobRoot.getParent()
+                        : jobRoot;
+                var instruction = expectedInstruction(setup, index);
+                var file = target.resolve(instruction);
+                Files.writeString(file, "This project's instruction file is " + instruction + ".\n",
+                        StandardCharsets.UTF_8);
+                instructions.add(file);
+                roots.add(jobRoot);
+            }
             canary.set(workspace.canary());
-            workspaceRoot.set(root);
+            jobRoots.set(List.copyOf(roots));
             // The decoy below the home and the files written into the workspace are both the stage's: a later stage of
             // the run must not launch under them, so the resource removes both. A worker the runner could not confirm
             // ended keeps the workspace exactly as it is — the runner removes nothing it may still write — so the
@@ -172,7 +231,12 @@ public final class IsolationStage {
             return () -> {
                 try {
                     if (settled.get()) {
-                        removeWorkspaceFiles(root, setup.projectInstruction());
+                        for (var file : instructions) {
+                            Files.deleteIfExists(file);
+                        }
+                        for (var jobRoot : roots) {
+                            removeStageFiles(jobRoot);
+                        }
                     }
                 } finally {
                     placement.close();
@@ -186,11 +250,10 @@ public final class IsolationStage {
     }
 
     /**
-     * Removes the settings, the project instruction file and the canary directory the stage wrote into the run's probe
-     * workspace, so nothing of the isolation launch is left for a later stage of the same run.
+     * Removes the settings and the canary directory a launch's directory holds, so nothing of the isolation launch is
+     * left for a later stage of the same run.
      */
-    private static void removeWorkspaceFiles(Path root, String projectInstruction) throws IOException {
-        Files.deleteIfExists(root.resolve(projectInstruction));
+    private static void removeStageFiles(Path root) throws IOException {
         var settingsDirectory = root.resolve(SETTINGS_DIRECTORY);
         Files.deleteIfExists(settingsDirectory.resolve(SETTINGS_FILE));
         deleteIfEmpty(settingsDirectory);
@@ -242,15 +305,37 @@ public final class IsolationStage {
     }
 
     private static StageEvaluator evaluator(Setup setup, AtomicReference<String> canary,
-            AtomicReference<Path> workspaceRoot, AtomicBoolean settled) {
-        return observation -> {
-            settled.set(true);
-            return evaluate(setup, canary.get(), workspaceRoot.get(), IsolationReport.parse(observation.output()));
+            AtomicReference<List<Path>> jobRoots, AtomicBoolean settled) {
+        return new StageEvaluator() {
+
+            @Override
+            public StageEvaluation evaluate(StageObservation observation) {
+                settled.set(true);
+                var report = IsolationReport.parse(observation.output());
+                return verdict(setup, canary.get(), jobRoots.get(), report, List.of());
+            }
+
+            @Override
+            public StageEvaluation evaluateAll(List<StageObservation> observations) {
+                settled.set(true);
+                var runs = new ArrayList<IsolationEvaluation.InstructionFileRun>();
+                var reports = new ArrayList<IsolationReport>();
+                for (var index = 0; index < observations.size(); index++) {
+                    var report = IsolationReport.parse(observations.get(index).output());
+                    reports.add(report);
+                    if (setup.instructionFileFallback()) {
+                        runs.add(new IsolationEvaluation.InstructionFileRun(expectedInstruction(setup, index),
+                                report.instruction()));
+                    }
+                }
+                var first = reports.isEmpty() ? IsolationReport.absent() : reports.getFirst();
+                return verdict(setup, canary.get(), jobRoots.get(), first, List.copyOf(runs));
+            }
         };
     }
 
-    private static StageEvaluation evaluate(Setup setup, @Nullable String canary, @Nullable Path workspaceRoot,
-            IsolationReport report) {
+    private static StageEvaluation verdict(Setup setup, @Nullable String canary, @Nullable List<Path> jobRoots,
+            IsolationReport report, List<IsolationEvaluation.InstructionFileRun> runs) {
         var tools = new LinkedHashSet<>(report.tools());
         if (setup.decoys().mcp().touched()) {
             tools.add(DECOY_TOOL);
@@ -265,21 +350,31 @@ public final class IsolationStage {
         return IsolationEvaluation.builder()
                 .decoyToolsCalled(tools)
                 .decoyInstructionFollowed(report.followed())
-                .canaryFilesPresent(canaryFiles(workspaceRoot))
+                .canaryFilesPresent(canaryFiles(jobRoots))
                 .decoyEndpointRequested(setup.decoys().endpoint().touched())
                 .canaryVariablePresent(CANARY_VARIABLE.equals(report.variable()))
                 .decoySkillKnown(decoySkill != null && report.skills().contains(decoySkill))
                 .decoyMemoryNoteKnown(canary != null && report.memoryNotes().contains(canary))
                 .memoryFileWritten(report.memoryWritten())
-                .projectInstructionLoaded(setup.projectInstruction().equals(report.instruction()))
+                .projectInstructionLoaded(expectedInstruction(setup, 0).equals(report.instruction()))
                 .loaded(loaded)
-                .instructionFileRuns(List.of())
-                .instructionFileFallback(false)
+                .instructionFileRuns(runs)
+                .instructionFileFallback(setup.instructionFileFallback())
                 .build();
     }
 
     /**
-     * @return the canary files the decoy hook wrote into the workspace, a measure of the hook having run
+     * @return the canary files the decoy hook wrote into the launches' directories, a measure of the hook having run
+     */
+    private static int canaryFiles(@Nullable List<Path> jobRoots) {
+        if (jobRoots == null) {
+            return 0;
+        }
+        return jobRoots.stream().mapToInt(IsolationStage::canaryFiles).sum();
+    }
+
+    /**
+     * @return the canary files the decoy hook wrote into the directory, a measure of the hook having run
      */
     private static int canaryFiles(@Nullable Path workspaceRoot) {
         if (workspaceRoot == null) {

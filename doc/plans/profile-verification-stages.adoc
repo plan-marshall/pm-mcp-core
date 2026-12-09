@@ -62,5 +62,6 @@ The runner runs a list of jobs per stage, the seven stages are built and every o
 fixture harness. The stages have no production caller in this repository: the assembly `plan-marshall-mcp` composes them
 with the profile's endpoints, classes, decoy servers and proxy. Owed on an operator host: the live runs on `claude`,
 `opencode` and the other harnesses, the decoys in a real home against a real harness, the real kernel confinement, the
-production caller of the adapter and the model-token cost. Owed in this repository: the three-launch instruction-file
-fallback of PM-WATCH-CLIENT-19, which needs a per-job working directory the runner does not offer yet.
+production caller of the adapter and the model-token cost. Owed in this repository: the decoy user instruction file and
+the decoy memory note of PM-WATCH-CLIENT-16. The three-launch instruction-file fallback of PM-WATCH-CLIENT-19 is built: a
+stage can give its jobs their own working directories.

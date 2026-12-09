@@ -256,7 +256,7 @@ public final class StageRunner {
             var task = group.jobs().get(index + offset);
             StageJob job;
             try {
-                job = request.workers().start(bound(task, workspace));
+                job = request.workers().start(bound(task, workspace, group, index + offset));
             } catch (IOException e) {
                 throw new UncheckedIOException("The job of the stage " + stage + " could not be started", e);
             }
@@ -462,17 +462,24 @@ public final class StageRunner {
 
     /**
      * A worker task runs in the run's probe workspace, which is the worker's project root: the runner binds it there
-     * before the port starts it, so the adapter never composes a working directory of its own. A probe runs in its own
+     * before the port starts it, so the adapter never composes a working directory of its own. A stage whose jobs need
+     * different directory states gives each job its own directory below that workspace. A probe runs in its own
      * job-private directory and keeps the task's directory.
      *
      * @param task      the stage's task
      * @param workspace the run's probe workspace
+     * @param group     the stage's job group, which decides whether every job gets its own directory
+     * @param index     the job's zero-based position in the stage
      * @return the task as the port starts it
      */
-    private static StageTask bound(StageTask task, ProbeWorkspace workspace) {
-        return task.probe() ? task
-                : new StageTask(task.stage(), task.consent(), task.probeKind(), task.argv(),
-                workspace.root().toAbsolutePath(), task.input());
+    private static StageTask bound(StageTask task, ProbeWorkspace workspace, StageJobGroup group, int index)
+            throws IOException {
+        if (task.probe()) {
+            return task;
+        }
+        var directory = group.privateJobDirectories() ? workspace.jobDirectory(task.stage(), index)
+                : workspace.root().toAbsolutePath();
+        return new StageTask(task.stage(), task.consent(), task.probeKind(), task.argv(), directory, task.input());
     }
 
     /**

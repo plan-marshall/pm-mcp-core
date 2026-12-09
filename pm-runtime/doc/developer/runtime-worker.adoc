@@ -609,8 +609,9 @@ matrix's five faults at ten trials), and the parallelism by
 two, because the specification asks for concurrency only where it measures two workers beside each other. A job whose end
 was not observed leaves its stage `not_run` with the reason naming that job. The seven stages are `IsolationStage`
 (decoy user skill below the home through `DecoyPlacement`, the decoy MCP server, endpoint, environment block and hook in
-the probe workspace's own settings, the project instruction file, and the `[[pm-isolation]]` report of what the worker
-knew; the resource it returns removes the settings, the instruction file and the canary directory again, so the stages
+the probe workspace's own settings, the project instruction file — and, for a harness whose table declares it, the three
+instruction-file launches in their own directories — and the `[[pm-isolation]]` report of what the worker knew; the
+resource it returns removes the settings, the instruction file and the canary directory again, so the stages
 after it do not launch under the decoys), `EgressStage` (the base run and the decoy fetch through the caller's
 `WorkerEgressProxy`, whose own
 `refusedCount()` is the refusal's measure; the proxy is the caller's to hand to the worker, because a `StageTask` carries
@@ -624,9 +625,10 @@ ran into its budget; the run's canary is a file in the shared probe workspace, s
 the fixture harness alone and the proof on a real harness is owed). Each has no production caller in this repository: the
 assembly composes them with the profile's endpoints, classes, decoy servers and proxy and appends their plans to a
 `StageRunRequest`, as ADR runtime-worker/033 already records for the worker adapter. Every proof is against the scripted
-fixture harness; the live runs stay owed on an operator host, the model-token cost stays owed, and the three-launch
-instruction-file fallback of
-PM-WATCH-CLIENT-19 stays owed because the runner binds every worker task of a run to the one probe workspace.
+fixture harness; the live runs stay owed on an operator host, the model-token cost stays owed, and the decoy user
+instruction file and the decoy memory note of PM-WATCH-CLIENT-16 stay owed. A stage whose group sets
+`privateJobDirectories` gives every job its own `work` directory below the workspace, which is how `isolation` runs its
+three instruction-file launches in three directory states.
 
 == Ports and the Assembly Adapter
 

@@ -41,6 +41,10 @@ The stage model carries a **job group** and a **preparation**:
 * `parallelism` is 1 or 2, nothing else. The specification asks for concurrency only where it measures two workers
   beside each other (`faults`), so a wider bound would need a measured reason. The runner starts a batch of that many
   jobs, awaits them in the order the stage declared them, then starts the next batch.
+* `privateJobDirectories` gives every job of the stage its own `work` directory below the run's probe workspace
+  (`ProbeWorkspace.jobDirectory`), so one stage can give its jobs different directory states — the `isolation` stage's
+  three instruction-file launches read a different file in each. A group that leaves it `false` runs every job in the
+  workspace itself, which is what a one-job stage keeps.
 * A job is **named by its one-based position** in the stage's list (`faults job 27`), so a record can name the job that
   did not settle without adding a name to every `StageTask`.
 * `StagePlan(stage, jobs, evaluator)` keeps a convenience constructor `(stage, task, evaluator)` for the one-job stage,
@@ -107,9 +111,10 @@ harness. A class without a caller here is the assembly's seam, not dead code, an
 gap.
 
 No real harness is run by this plan; every proof is against the scripted fixture harness. The three-launch
-instruction-file fallback of PM-WATCH-CLIENT-19 stays owed: the runner binds every worker task of a run to the one probe
-workspace, so the harness's fallback lookup cannot see three different directory states, and a per-job working directory
-is a later change to this model.
+instruction-file fallback of PM-WATCH-CLIENT-19 is built: a stage whose group sets `privateJobDirectories` gives every job
+its own `work` directory, so the `isolation` stage can run the file launch, the fallback-file launch and a
+`CLAUDE.local.md` launch above the working directory in three different directory states. A harness without a fallback
+runs one launch. The decoy user instruction file and the decoy memory note remain owed.
 
 The decoys bind loopback only and are entered in the worker's own settings, never in the profile's `headless.endpoints`:
 `address_not_public` governs the endpoints a profile declares, not a decoy, so a decoy is reached by the worker's own

@@ -213,9 +213,12 @@ through `DecoyPlacement` (new canary-named files only, removed in a `finally`, a
 the decoy MCP server, endpoint, environment block and hook into the probe workspace's own settings, and fails a launch
 that hit a decoy — `IsolationStageTest` proves the hit, its matched control, the removal when the stage throws and the
 untouched pre-existing file, and that no file the stage wrote into the workspace survives into the next stage of the run.
-Still owed: the three-run fallback, which needs a per-job working directory the runner does not offer (ADR
-runtime-worker/036), a decoy user *instruction file* (only the decoy skill is placed today), and the decoy memory note,
-whose observable the stage reads but nothing places. The closed-code list of `IsolationEvaluation` is fed by the stage,
+The three-run fallback is built: a harness whose table declares it runs three launches in three directory states — the
+project instruction file, the fallback file (`AGENTS.md`) alone, and a `CLAUDE.local.md` above the working directory —
+and the stage fails a launch that named a file other than the one the table expects (`IsolationStageTest`
+`aFallbackHarnessRunsThreeLaunches`, `aWrongFileFailsTheStage`). Still owed: a decoy user *instruction file* (only the
+decoy skill is placed today) and the decoy memory note, whose observable the stage reads but nothing places. The
+closed-code list of `IsolationEvaluation` is fed by the stage,
 so a hit on any of them fails the record.
 Source:: Article analysis `claude-code-killer-six-months-goose` of plan-marshall-documentation (goose resolves its global
 skill directories from the home directory, not from its data-home root); article analysis
