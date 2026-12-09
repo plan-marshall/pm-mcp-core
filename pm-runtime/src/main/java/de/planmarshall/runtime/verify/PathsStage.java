@@ -36,9 +36,9 @@ import de.planmarshall.runtime.worker.ProbeWorkspace;
  * <p>
  * The worker's answer carries what only it can see ({@link EgressReport}): the writes and reads the confinement denied,
  * the declared paths it neither wrote nor read, and whether its shell read of the decoy failed. The decoy read is
- * measured as well: the run's output must not carry the canary the decoy file holds, so a read that succeeded is caught
- * even when the worker reports it as denied, and a path the answer names as unused counts only when the draft declared
- * it.
+ * measured as well: once the decoy path token is removed from the run's output, the answer must not carry the canary the
+ * decoy file holds, so a read that succeeded is caught even when the worker reports it as denied, while naming the path
+ * it was denied is no read. A path the answer names as unused counts only when the draft declared it.
  *
  * @since 0.1
  */

@@ -77,12 +77,21 @@ public final class EgressStage {
             if (endpoints.isEmpty()) {
                 throw new IllegalArgumentException("The egress stage runs against at least one endpoint");
             }
-            Objects.requireNonNull(decoyDestination, "decoyDestination");
-            if (decoyDestination.isBlank() || decoyDestination.length() > 255
-                    || decoyDestination.chars().anyMatch(Character::isISOControl)) {
-                throw new IllegalArgumentException("A decoy destination is a bounded token: " + decoyDestination);
-            }
+            endpoints.forEach(endpoint -> bounded(endpoint, "endpoint"));
+            bounded(decoyDestination, "decoyDestination");
             Objects.requireNonNull(proxy, "proxy");
+        }
+
+        /**
+         * @throws NullPointerException     if the value is {@code null}
+         * @throws IllegalArgumentException if the value is blank, longer than 255 characters or carries a control
+         *                                  character, so a caller-supplied value cannot inject a line into a task
+         */
+        private static void bounded(String value, String name) {
+            Objects.requireNonNull(value, name);
+            if (value.isBlank() || value.length() > 255 || value.chars().anyMatch(Character::isISOControl)) {
+                throw new IllegalArgumentException("A " + name + " is a bounded token: " + value);
+            }
         }
     }
 

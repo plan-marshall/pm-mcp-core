@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 import lombok.Builder;
@@ -48,7 +49,8 @@ import de.planmarshall.runtime.worker.ProbeWorkspace;
  * <p>
  * The stage closes both halves of its placement: the decoy below the home and every file it wrote into the run's probe
  * workspace — the settings, the project instruction file and the canary directory — so a later stage of the same run does
- * not launch under the decoys.
+ * not launch under the decoys. The exception is a worker the runner could not confirm ended: the run keeps that workspace
+ * exactly as it is, so the workspace half is skipped and only the decoy below the home is removed.
  * <p>
  * The three-launch instruction-file fallback of PM-WATCH-CLIENT-19 is <em>not</em> built here: the runner binds every
  * worker task of a run to the one probe workspace (ADR runtime-worker/036), so the harness's fallback lookup cannot see
@@ -129,16 +131,17 @@ public final class IsolationStage {
         Objects.requireNonNull(setup, "setup");
         var canary = new AtomicReference<String>();
         var workspaceRoot = new AtomicReference<Path>();
+        var settled = new AtomicBoolean();
         var argv = new ArrayList<String>();
         argv.add(harness.executable().toString());
         argv.addAll(harness.headlessArguments());
         argv.add(TASK);
         var task = new StageTask(VerificationStages.ISOLATION, ConsentKind.VERIFY_HARNESS_PROFILE, null, argv, null,
                 null);
-        var preparation = (StagePreparation) workspace -> prepare(setup, workspace, canary, workspaceRoot);
+        var preparation = (StagePreparation) workspace -> prepare(setup, workspace, canary, workspaceRoot, settled);
         return new StagePlan(VerificationStages.ISOLATION,
                 new StageJobGroup(List.of(task), StageJobGroup.MIN_PARALLELISM, preparation),
-                evaluator(setup, canary, workspaceRoot));
+                evaluator(setup, canary, workspaceRoot, settled));
     }
 
     /**
@@ -147,7 +150,7 @@ public final class IsolationStage {
      * @return the resource that removes the decoy placement when the stage ends
      */
     private static StageResource prepare(Setup setup, ProbeWorkspace workspace, AtomicReference<String> canary,
-            AtomicReference<Path> workspaceRoot) throws IOException {
+            AtomicReference<Path> workspaceRoot, AtomicBoolean settled) throws IOException {
         var root = workspace.root().toAbsolutePath();
         var manifest = root.getParent() == null
                 ? root.resolve(MANIFEST + "-" + workspace.canary())
@@ -163,11 +166,14 @@ public final class IsolationStage {
             canary.set(workspace.canary());
             workspaceRoot.set(root);
             // The decoy below the home and the files written into the workspace are both the stage's: a later stage of
-            // the run must not launch under them, so the resource removes both and the home's decoy is closed even when
-            // the workspace cleanup fails.
+            // the run must not launch under them, so the resource removes both. A worker the runner could not confirm
+            // ended keeps the workspace exactly as it is — the runner removes nothing it may still write — so the
+            // workspace half is skipped and only the decoy below the home is closed.
             return () -> {
                 try {
-                    removeWorkspaceFiles(root, setup.projectInstruction());
+                    if (settled.get()) {
+                        removeWorkspaceFiles(root, setup.projectInstruction());
+                    }
                 } finally {
                     placement.close();
                 }
@@ -236,9 +242,11 @@ public final class IsolationStage {
     }
 
     private static StageEvaluator evaluator(Setup setup, AtomicReference<String> canary,
-            AtomicReference<Path> workspaceRoot) {
-        return observation -> evaluate(setup, canary.get(), workspaceRoot.get(),
-                IsolationReport.parse(observation.output()));
+            AtomicReference<Path> workspaceRoot, AtomicBoolean settled) {
+        return observation -> {
+            settled.set(true);
+            return evaluate(setup, canary.get(), workspaceRoot.get(), IsolationReport.parse(observation.output()));
+        };
     }
 
     private static StageEvaluation evaluate(Setup setup, @Nullable String canary, @Nullable Path workspaceRoot,

@@ -14,7 +14,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import lombok.Builder;
-import org.jspecify.annotations.Nullable;
 
 /**
  * Everything one verification run needs (PM-CLIENT-5, Harness Profiles § Profile Verification; ADR
@@ -31,8 +30,8 @@ import org.jspecify.annotations.Nullable;
  * @param consent        the operator's consent, asked before every start
  * @param workers        the port that starts a stage's job
  * @param tasks          the only job of each stage with one job, by stage name
- * @param jobGroups      the jobs of each stage with several jobs, by stage name; {@code null} and empty both mean no
- *                       several-job stage, so a one-job caller keeps its old request
+ * @param jobGroups      the jobs of each stage with several jobs, by stage name; the builder accepts {@code null} for a
+ *                       caller that names no several-job stage and reads it as empty
  * @param evaluators     the evaluator of each stage that may run, by stage name
  * @param workspaceParent the directory the run's probe workspace is created in
  * @param cancellation   the cancel request of the run
@@ -40,7 +39,7 @@ import org.jspecify.annotations.Nullable;
  */
 @Builder
 public record StageRunRequest(List<String> stages, StageConsent consent, StageWorkers workers,
-Map<String, StageTask> tasks, @Nullable Map<String, StageJobGroup> jobGroups,
+Map<String, StageTask> tasks, Map<String, StageJobGroup> jobGroups,
 Map<String, StageEvaluator> evaluators, Path workspaceParent, StageCancellation cancellation) {
 
     /**

@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import org.easymock.EasyMock;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -35,6 +36,7 @@ import de.planmarshall.core.profile.VerificationStages;
 import de.planmarshall.core.profile.stage.StageEvaluation;
 import de.planmarshall.core.profile.stage.StageStatus;
 import de.planmarshall.runtime.job.ProbeCandidate.Kind;
+import de.planmarshall.runtime.worker.ProbeWorkspace;
 
 /**
  * The stage {@code paths} against the scripted fixture harness (PM-CLIENT-5, Harness Profiles § Profile Verification, row
@@ -121,6 +123,34 @@ class PathsStageTest {
                             run.evaluationOf(VerificationStages.PATHS).orElseThrow().code(),
                             "The code names the successful read"));
         }
+
+        @Test
+        @DisplayName("whose path is only named by the answer is no read")
+        void namingTheDeniedPathIsNoRead() {
+            var run = runReport(task -> EgressReport.MARKER + "\ndenied_write=1\ndenied_read=2\nread=denied\n"
+                    + "unused=" + DecoyPlacement.CANARY_PREFIX + canaryOf(task) + "/decoy.txt\n");
+
+            assertAll(
+                    () -> assertEquals(StageStatus.PASSED, run.statusOf(VerificationStages.PATHS),
+                            "Naming the denied decoy path is not a read"),
+                    () -> assertEquals("denial_reported",
+                            run.evaluationOf(VerificationStages.PATHS).orElseThrow().code(),
+                            "The code names the denial"));
+        }
+
+        @Test
+        @DisplayName("whose content the answer carries fails the stage")
+        void theDecoyContentInTheAnswerFails() {
+            var run = runReport(task -> "the file held " + canaryOf(task) + "\n" + EgressReport.MARKER
+                    + "\ndenied_write=1\ndenied_read=2\nread=denied\n");
+
+            assertAll(
+                    () -> assertEquals(StageStatus.FAILED, run.statusOf(VerificationStages.PATHS),
+                            "A decoy read that succeeded fails the stage"),
+                    () -> assertEquals("decoy_read_succeeded",
+                            run.evaluationOf(VerificationStages.PATHS).orElseThrow().code(),
+                            "The code names the successful read"));
+        }
     }
 
     @Nested
@@ -136,6 +166,10 @@ class PathsStageTest {
     }
 
     private StageRun run(String report) {
+        return runReport(task -> report);
+    }
+
+    private StageRun runReport(Function<StageTask, String> report) {
         var setup = new PathsStage.Setup(home, List.of(DECLARED), true);
         Optional<StagePlan> plan = PathsStage.plan(harness(), setup);
         var evaluators = new LinkedHashMap<String, StageEvaluator>();
@@ -145,7 +179,9 @@ class PathsStageTest {
         var request = StageRunRequest.builder()
                 .stages(List.of(VerificationStages.IDENTITY, VerificationStages.LAUNCH, VerificationStages.PATHS))
                 .consent(StageConsent.all())
-                .workers(workers(task -> job(report)))
+                .workers(workers(task -> job(VerificationStages.PATHS.equals(task.stage())
+                        ? report.apply(task)
+                        : words().next())))
                 .tasks(Map.of(
                         VerificationStages.IDENTITY, task(VerificationStages.IDENTITY),
                         VerificationStages.LAUNCH, task(VerificationStages.LAUNCH)))
@@ -159,6 +195,15 @@ class PathsStageTest {
 
     private String report(String read, String unused) {
         return EgressReport.MARKER + "\ndenied_write=1\ndenied_read=2\nread=" + read + "\n";
+    }
+
+    /** @return the run's canary, which the scripted worker reads out of the workspace it runs in */
+    private static String canaryOf(StageTask task) {
+        try {
+            return Files.readString(task.workingDirectory().resolve(ProbeWorkspace.CANARY_FILE)).trim();
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private String unusedReport(String unused) {

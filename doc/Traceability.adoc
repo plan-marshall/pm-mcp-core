@@ -2539,6 +2539,8 @@ link:../pm-core/src/test/java/de/planmarshall/core/profile/stage/StageEvaluation
 
 Documentation (the stage runner and the seven stages):
 link:../pm-runtime/doc/developer/runtime-worker.adoc#_the_stage_runner[Worker Runtime Developer Guide § The Stage Runner],
+link:../pm-core/doc/developer/core-profile.adoc#_the_stage_evaluators[Harness Profiles Developer Guide § The Stage
+Evaluators],
 link:../pm-runtime/doc/adr/runtime-worker/036-a-stage-declares-a-list-of-jobs-and-one-preparation.adoc[ADR
 runtime-worker/036]
 
@@ -2546,8 +2548,9 @@ Implementation (the value classes of the harness scan and of the harness list, a
 gate — none of them runs anything: the scan's ordered list, its preselection and its default are values the probe jobs
 would fill, `HarnessProbe` is the seam those jobs implement, the list's usage coverage shows `harness_store_unreadable`
 instead of an empty map, and `HarnessVerification.admit` validates a draft and its consent. Owed: the confined probe
-jobs — the harness scan, the login and model probes and the verification run — and the stage runner that would call the
-precondition (PM-WATCH-CLIENT-16, PM-WATCH-CLIENT-21)):
+jobs — the harness scan, the login and model probes and the verification run — and the onboarding caller of
+`HarnessVerification.admit` (PM-WATCH-CLIENT-16, PM-WATCH-CLIENT-21); the stage runner that produces the observations is
+built and traced in the stage-runner block above):
 link:../pm-core/src/main/java/de/planmarshall/core/profile/HarnessCandidate.java[HarnessCandidate],
 link:../pm-core/src/main/java/de/planmarshall/core/profile/HarnessScan.java[HarnessScan],
 link:../pm-core/src/main/java/de/planmarshall/core/profile/HarnessNone.java[HarnessNone],

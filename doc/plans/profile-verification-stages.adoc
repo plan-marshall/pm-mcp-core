@@ -52,7 +52,8 @@ The starting set of the trace matrix of the project skill `traced-implementation
   `settings` `not_run` for a draft whose `headless.inline_settings` is `null`; a stage of three jobs whose second does not
   settle recorded `not_run` with that job named; a decoy that was hit failing the `isolation` stage and the placement
   removed when the stage throws; a class with an outside call attempted and refused `enforced` and one with no call
-  attempted `not_run`; the fault matrix passing only when every fault ran every trial; a declared resume form without a
+  attempted `not_run` (unless the harness does not offer the tool at all, which is the evidence that enforces the set);
+  the fault matrix passing only when every fault ran every trial; a declared resume form without a
   measured resume failing.
 
 == After PLAN-V2-276

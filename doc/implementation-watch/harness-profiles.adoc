@@ -168,8 +168,8 @@ link:../../pm-core/src/test/java/de/planmarshall/core/profile/stage/StageEvaluat
 a recorded `loaded` line joins
 link:../../pm-core/src/test/resources/de/planmarshall/core/profile/recorded/README.adoc[`recorded/`] when it is recorded.
 _State after PLAN-V2-276:_ `IsolationStage` feeds `loaded` from the launch it runs, and a draft that declares
-`headless.loaded` passes only on a line it could read — a report without the two observables fails the stage with
-`loaded_pointer_unresolved` (`IsolationStageTest.aDeclaredLoadedLineMustBeRead`). The control launch that takes
+`headless.loaded` passes only on a line it could read — a block that parses without the two observables fails the stage
+with `loaded_pointer_unresolved` (`IsolationStageTest.aDeclaredLoadedLineMustBeRead`). The control launch that takes
 `expected_plugins` from a launch without decoys and fails unless the decoy plugin and MCP server are reported is still
 owed: the stage runs one launch, so the expectation has no second launch to come from.
 Source:: Article analysis `claude-mods` of plan-marshall-documentation (Claude Code's `system` `init` line names the

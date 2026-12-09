@@ -371,7 +371,9 @@ record's closed vocabulary.
 _Requirements: link:{docs}/Requirements.adoc#PM-CLIENT-2[PM-CLIENT-2], link:{docs}/Requirements.adoc#PM-CLIENT-5[PM-CLIENT-5]_
 
 `de.planmarshall.core.profile.stage` holds one `*Evaluation` per stage that settles a claim — `detection`, `launch`,
-`settings`, `isolation`, `classes`, `limits`, `egress`, `paths`, `faults` and `resumability`. Each is a pure record over
+`settings`, `isolation`, `classes`, `limits`, `egress`, `paths`, `faults` and `resumability` — and `ClassesStageEvaluation`
+as the one verdict of the `classes` stage, which passes only when every class it ran passed and names the first failing
+class's code. Each is a pure record over
 closed observation values the caller builds, each implements `StageEvaluation` with its stage, its status
 (`passed`, `failed`, `not_run`) and one code of that stage's vocabulary, and none starts a process, reads a file, opens a
 connection or reads a clock. They feed the existing result types rather than replacing them:
@@ -389,12 +391,15 @@ The evaluators carry the guards of their watch items and say only what was obser
   `instructionFileFallback` of the harness integration table: three launches with a fallback, none without, each held
   to the file the table names (PM-WATCH-CLIENT-16, -19).
 * `ClassesEvaluation` records the tool set `enforced` or `advisory` behind a passed base task; a `writer` or `read_only`
-  class whose outside call was never made is `not_run` (`outside_call_not_attempted`) and settles nothing; a
+  class whose outside call was never made is `not_run` (`outside_call_not_attempted`) and settles nothing — unless the
+  harness does not offer the outside tool at all, which is the explicit evidence (`outsideToolAbsent`) that the set holds,
+  and the class then passes as `enforced`; a
   `zero_tool` class passes only without a tool call (PM-WATCH-CLIENT-19).
 * `DetectionEvaluation` names each measured outcome: `no_signal_added`, `added_not_reached` for added names the probe
   command does not reach the harness by, and `added_for_commands_only` for the proposal.
 * `ResumabilityEvaluation` requires the refusals of a missing and of a stale session only when the resume was measured;
-  a hold-only measurement passes with `hold_continued`.
+  a hold-only measurement passes with `hold_continued` unless the draft declares a resume form (`resumeDeclared`), which
+  then fails `form_not_measured` — a declaration is not a measurement.
 * `LimitsEvaluation` has one largest passing size — the largest offered size such that it and every smaller one passed —
   for both `limitChars()` and `endpointLimits()`, so a non-monotone run reads the same size in both.
 

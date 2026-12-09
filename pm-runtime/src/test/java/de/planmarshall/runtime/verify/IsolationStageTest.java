@@ -220,6 +220,26 @@ class IsolationStageTest {
                                 "No isolation file survives into the next stage"));
             }
         }
+
+        @Test
+        @DisplayName("keeps the workspace exactly when the worker did not settle")
+        void anUnsettledWorkerKeepsTheWorkspaceFiles() throws Exception {
+            try (var decoys = DecoyServers.start()) {
+                var workers = workers(task -> VerificationStages.ISOLATION.equals(task.stage())
+                        ? unsettledJob()
+                        : job(cleanReport()));
+
+                var run = StageRunner.run(request(decoys, workers));
+
+                var retained = run.retained().orElseThrow();
+                assertAll(
+                        () -> assertEquals(StageStatus.NOT_RUN, run.statusOf(VerificationStages.ISOLATION),
+                                "An unsettled worker leaves the stage not run"),
+                        () -> assertTrue(Files.exists(retained.root().resolve(IsolationStage.PROJECT_INSTRUCTION)),
+                                "The kept workspace still holds the instruction file"),
+                        () -> assertTrue(decoyFiles().isEmpty(), "The decoy below the home is removed"));
+            }
+        }
     }
 
     /**
@@ -377,6 +397,16 @@ class IsolationStageTest {
         EasyMock.expect(job.output()).andReturn(output);
         EasyMock.expect(job.endObserved()).andReturn(true).anyTimes();
         EasyMock.expect(job.cancel()).andReturn(true).anyTimes();
+        EasyMock.replay(job);
+        return job;
+    }
+
+    /** A job whose end is not observed: its cancel confirms nothing, so the runner keeps the workspace. */
+    private static StageJob unsettledJob() {
+        StageJob job = EasyMock.createNiceMock(StageJob.class);
+        EasyMock.expect(job.await(EasyMock.anyObject(StageCancellation.class))).andReturn(StageJobOutcome.CANCELLED);
+        EasyMock.expect(job.endObserved()).andReturn(false).anyTimes();
+        EasyMock.expect(job.cancel()).andReturn(false);
         EasyMock.replay(job);
         return job;
     }

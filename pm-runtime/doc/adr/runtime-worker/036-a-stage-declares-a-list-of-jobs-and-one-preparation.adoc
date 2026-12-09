@@ -16,15 +16,16 @@ The stage model of the profile verification runs **one job per stage** (ADR runt
 carries one `StageTask` per stage, `StageRunner` starts it, awaits it and cancels it, and the stage's evaluator reads the
 one closed `StageObservation` it produced. The five process stages and `settings` fit that shape.
 
-Four of the seven stages this plan wires do not: `limits` offers three task-input sizes and needs one job per size,
-`faults` runs the PM-TEST-4 matrix with ten trials per fault and two workers at once, `resumability` runs a hold, a
-resume, a resume of a missing session and a resume of an old one, and the instruction-file fallback of `isolation` would
-need three launches (PM-WATCH-CLIENT-19), which this plan leaves owed. `limits`, `faults` and `resumability` each hand
-their evaluator more than one observation.
+Three of the seven stages this plan wires do not: `limits` offers three task-input sizes and needs one job per size,
+`faults` runs the PM-TEST-4 matrix with ten trials per fault and two workers at once, and `resumability` runs a hold, a
+resume, a resume of a missing session and a resume of an old one. Each hands its evaluator more than one observation. A
+fourth stage would also need it: the instruction-file fallback of `isolation` needs three launches (PM-WATCH-CLIENT-19),
+which this plan leaves owed because a per-job working directory is not part of this model.
 
-Two of those stages also need a **resource that lives while the stage runs**: `isolation` and `paths` place their decoys
-through `DecoyPlacement` (ADR runtime-worker/034), whose contract is that the placement is closed in a `finally` on every
-exit — a stage that throws included — and `egress` runs a `WorkerEgressProxy` for its two fetches. With one job per
+Three of those stages also need a **resource that lives while the stage runs**: `isolation` and `paths` place their
+decoys through `DecoyPlacement` (ADR runtime-worker/034), whose contract is that the placement is closed in a `finally` on
+every exit — a stage that throws included — and `egress` reads the refusals of the `WorkerEgressProxy` the caller starts
+and closes. With one job per
 stage and the runner owning no hook around a stage, that `finally` would have to live in every caller.
 
 == Decision
@@ -60,6 +61,9 @@ The stage model carries a **job group** and a **preparation**:
 * A job whose end was not observed leaves its stage `not_run` with the reason naming **that job**, cancels the jobs of
   the stage that are still running and keeps the probe workspace exactly as the one-job rule of ADR
   runtime-worker/035 states; the other jobs of the stage are not started, and no observation of the stage is evaluated.
+  A stage whose resource would also remove files it wrote into that workspace removes none of them in this case: the
+  runner keeps the workspace as the worker left it, and the `isolation` stage's resource closes only the decoy below the
+  home.
 
 == Alternatives Considered
 
@@ -105,6 +109,12 @@ No real harness is run by this plan; every proof is against the scripted fixture
 instruction-file fallback of PM-WATCH-CLIENT-19 stays owed: the runner binds every worker task of a run to the one probe
 workspace, so the harness's fallback lookup cannot see three different directory states, and a per-job working directory
 is a later change to this model.
+
+The decoys bind loopback only and are entered in the worker's own settings, never in the profile's `headless.endpoints`:
+`address_not_public` governs the endpoints a profile declares, not a decoy, so a decoy is reached by the worker's own
+client — which is the isolation violation the stage measures — while a worker that must go through `WorkerEgressProxy`
+has a loopback address refused by the proxy. The stage therefore widens no outbound-call exemption: the decoy servers are
+the caller's listeners, and no class of the engine opens a connection of its own.
 
 == Source
 

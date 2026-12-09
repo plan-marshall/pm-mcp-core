@@ -620,7 +620,8 @@ one verdict, the caller registering the probe server for the `zero_tool` class a
 size), `FaultsStage` (one job per trial of every fault, two at once; a trial's `detected` line is the worker's bounded
 report beside the job's own outcome) and
 `ResumabilityStage` (the hold, the resume and its two refusals, a refused resume being one that failed and never one that
-ran into its budget). Each has no production caller in this repository: the
+ran into its budget; the run's canary is a file in the shared probe workspace, so context continuation is proven against
+the fixture harness alone and the proof on a real harness is owed). Each has no production caller in this repository: the
 assembly composes them with the profile's endpoints, classes, decoy servers and proxy and appends their plans to a
 `StageRunRequest`, as ADR runtime-worker/033 already records for the worker adapter. Every proof is against the scripted
 fixture harness; the live runs stay owed on an operator host, the model-token cost stays owed, and the three-launch
