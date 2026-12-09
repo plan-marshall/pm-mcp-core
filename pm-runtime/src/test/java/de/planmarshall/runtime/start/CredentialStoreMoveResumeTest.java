@@ -108,10 +108,6 @@ class CredentialStoreMoveResumeTest {
     private Path stateDirectory;
     private CredentialStoreMoveResume resume;
 
-    private static String name() {
-        return CoreGenerators.lowerCaseWords(3, 12).next();
-    }
-
     private static String secret() {
         return Generators.letterStrings(16, 40).next();
     }
@@ -127,8 +123,8 @@ class CredentialStoreMoveResumeTest {
 
     @BeforeEach
     void setUp() throws IOException {
-        github = CredentialAccount.global("token-" + name());
-        sonar = CredentialAccount.project(RuntimeGenerators.projectIds().next(), "token-" + name());
+        github = CredentialAccount.global("token-" + CoreGenerators.lowerCaseWords(3, 12).next());
+        sonar = CredentialAccount.project(RuntimeGenerators.projectIds().next(), "token-" + CoreGenerators.lowerCaseWords(3, 12).next());
         githubSecret = secret();
         sonarSecret = secret();
         started = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 2_000_000_000L).next());

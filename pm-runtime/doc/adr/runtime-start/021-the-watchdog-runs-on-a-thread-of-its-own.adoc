@@ -7,7 +7,7 @@ Accepted
 
 == Date
 
-2026-12-01
+2026-12-01 (amended 2026-12-08)
 
 == Context
 
@@ -61,9 +61,21 @@ concurrently with itself, and it would then be unable to dump the very hang it e
   work in `plan-marshall-mcp`; no code of this repository calls either.
 * The thread's name appears in its own dump, which makes the dump's origin visible.
 
+== Amendment (2026-12-08): What One Check Contains
+
+A check contains the three runtime exceptions `RuntimeSelfWatch.check()` names — `IllegalStateException`,
+`IllegalArgumentException` and `UncheckedIOException` — logs each as `PM_RUNTIME-157` and goes on with the next
+heartbeat, whose unacknowledged episode the next tick reports again. Any other unchecked exception, and any `Error`,
+ends the watchdog thread; `start()` replaces the dead thread when it is called again, and no code of this repository
+calls it, so until the assembly restarts the registry a heartbeat is reported by `late()` alone (the answer to question 1
+of `PLAN-V2-260`, reading A, 2026-12-06). `PeriodicSweep.scheduledRun` names the same three exceptions for its own
+containment (ADR 020); the containment of one sweep step is wider, because `CompletableFuture.exceptionally` receives
+every `Throwable` a step throws.
+
 == Source
 
 * Plan spec `PLAN-V2-222` of the epic `pm-mcp-core-m2-m4-v2`
 * link:../../../../doc/specification/runtime-lifecycle/01-startup-recovery-drain.adoc#runtime-self-watch[Runtime Lifecycle
   Specification, Runtime Self-Watch]
 * Work package link:../../../../doc/plans/stall-clocks-and-overdue-waits.adoc[`stall-clocks-and-overdue-waits`], task 4
+* Amendment: plan spec `PLAN-V2-279` of the epic `pm-mcp-core-m2-m4-v2` (the Q1 (A) containment recorded, 2026-12-08)
