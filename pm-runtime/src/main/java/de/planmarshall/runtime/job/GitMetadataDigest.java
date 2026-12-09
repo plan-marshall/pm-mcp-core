@@ -437,7 +437,7 @@ public final class GitMetadataDigest {
                 continue;
             }
             remotes.addAll(configuredRemotes(listed.get()));
-            remotes.addAll(includedRemotes(file));
+            remotes.addAll(includedRemotes(file, listed.get()));
             files.add(Map.entry(part, listed.get()));
         }
         var entries = new TreeMap<String, String>();
@@ -476,36 +476,38 @@ public final class GitMetadataDigest {
 
     /**
      * @param file the configuration file whose include rows are read
+     * @param rows the rows git lists of it, the same read its part was hashed from
      * @return the remote names the files a configuration file includes declare, followed to the digest's own bound
      */
-    private static SortedSet<String> includedRemotes(Path file) {
+    private static SortedSet<String> includedRemotes(Path file, List<GitConfigurationListing.Row> rows) {
         var remotes = new TreeSet<String>();
         var budget = new TraversalBudget();
-        var pending = new ArrayDeque<Map.Entry<Path, List<GitConfigurationListing.Row>>>();
+        var pending = new ArrayDeque<Path>();
         var listed = new HashSet<Path>();
         listed.add(file.toAbsolutePath().normalize());
-        if (budget.take()) {
-            pending.add(Map.entry(file, listedRowsOf(file)));
+        if (!budget.take()) {
+            return remotes;
         }
+        collectRemotes(file, rows, remotes, pending, listed, budget);
         while (!pending.isEmpty()) {
             var next = pending.poll();
-            collectRemotes(next.getKey(), next.getValue(), remotes, pending, listed, budget);
+            collectRemotes(next, listedRowsOf(next), remotes, pending, listed, budget);
         }
         return remotes;
     }
 
     /**
-     * Adds the remotes the rows of one included file declare and queues its own includes. Every distinct target is listed
-     * once, however many rows name it, and the listing is the one both the remote set and the include paths are read
-     * from; each queued target is charged to the traversal budget, and a budget that runs out ends the scan, so the
+     * Adds the remotes the rows of one included file declare and queues its own includes. Every distinct target is queued
+     * once, however many rows name it, and listed once when it is dequeued; the rows it is processed with are the one
+     * listing both the remote set and the include paths are read from, so no target's listing is retained while another
+     * is pending. Each queued target is charged to the traversal budget, and a budget that runs out ends the scan, so the
      * remote set is then incomplete and the advance stays fail-closed.
      */
     // java:S135 does not apply: one pass over the listed targets, where a repeat, an exhausted budget and a missing
     // target each end that pass rather than nesting the rest of it
     @SuppressWarnings("java:S135")
     private static void collectRemotes(Path file, List<GitConfigurationListing.Row> rows, SortedSet<String> remotes,
-            Deque<Map.Entry<Path, List<GitConfigurationListing.Row>>> pending, Set<Path> listed,
-            TraversalBudget budget) {
+            Deque<Path> pending, Set<Path> listed, TraversalBudget budget) {
         remotes.addAll(configuredRemotes(rows));
         var scan = includePaths(file, rows);
         if (scan.unreadable()) {
@@ -523,7 +525,7 @@ public final class GitMetadataDigest {
                 // a path git cannot resolve takes none of its remote names with it, so the advance stays fail-closed
                 continue;
             }
-            pending.add(Map.entry(target, listedRowsOf(target)));
+            pending.add(target);
         }
     }
 
