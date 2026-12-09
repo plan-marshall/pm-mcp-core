@@ -1,11 +1,11 @@
 {
-  "id": "PLAN-V2-284",
-  "slug": "closeout-of-275-and-the-residue-of-279",
+  "id": "PLAN-V2-285",
+  "slug": "test-sweep-seed-order-and-statements-remainder",
   "workstream": "WS-11",
   "status": "staged",
   "lane": "runbook",
   "plan_marshall_plan_id": "",
   "pr": "",
   "landing": "",
-  "seq": 272
+  "seq": 273
 }
