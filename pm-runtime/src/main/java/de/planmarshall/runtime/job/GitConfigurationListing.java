@@ -63,7 +63,7 @@ final class GitConfigurationListing {
     private static final String PROGRAM = "git";
 
     /** The prefix and suffix of the private copy the listing runs on. */
-    private static final String TEMPORARY_PREFIX = "pm-git-config-";
+    static final String TEMPORARY_PREFIX = "pm-git-config-";
     private static final String TEMPORARY_SUFFIX = ".config";
 
     /** The mode of the private copy: the runtime's own user alone may read and write it. */

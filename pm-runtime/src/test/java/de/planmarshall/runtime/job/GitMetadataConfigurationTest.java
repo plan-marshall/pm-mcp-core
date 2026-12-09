@@ -116,14 +116,17 @@ class GitMetadataConfigurationTest {
                 \tpushRemote = attacker
                 """);
 
-        var advanceable = GitMetadataDigest.configuration(root).advanceable();
+        var configuration = GitMetadataDigest.configuration(root);
+        var advanceable = configuration.advanceable();
 
         assertAll("Only the keys a push -u writes are advanceable",
                 () -> assertTrue(advanceable.contains(".git/config#branch.main.remote#1"),
                         "a remote naming a configured remote is advanceable"),
                 () -> assertTrue(advanceable.contains(".git/config#branch.main.merge#1"),
                         "a merge key is advanceable"),
-                () -> assertFalse(advanceable.contains(".git/config#branch.main.pushRemote#1"),
+                () -> assertTrue(configuration.entries().containsKey(".git/config#branch.main.pushremote#1"),
+                        "the fixture's pushRemote is a listed entry"),
+                () -> assertFalse(advanceable.contains(".git/config#branch.main.pushremote#1"),
                         "a pushRemote is never advanceable"),
                 () -> assertFalse(advanceable.contains(".git/config#remote.origin.url#1"),
                         "a remote url is never advanceable"));

@@ -296,12 +296,29 @@ public final class GitMetadataGuard {
         }
         var advanced = switch (advance) {
             case WORKTREE -> advancedWorktreeParts(key, baseline.parts(), current, worktreeParts, worktreeSubcommand);
-            case BRANCH_CONFIG -> advancedConfigurationParts(baseline.parts(), configurationSnapshot, configuration);
+            case BRANCH_CONFIG -> configurationMatchesDigest(configuration, current)
+                    ? advancedConfigurationParts(baseline.parts(), configurationSnapshot, configuration)
+                    : baseline.parts();
             case NONE -> baseline.parts();
         };
         if (!advanced.equals(baseline.parts())) {
             write(key, store, GitMetadataBaseline.of(advanced));
         }
+    }
+
+    /**
+     * @return whether the configuration the advance read before the lock is the one the locked digest took, so the
+     *         entries a baseline would persist are the entries of the tree the baseline is compared with; a read the
+     *         lock window's write has superseded advances nothing, so the next comparison reports the difference
+     */
+    private static boolean configurationMatchesDigest(GitMetadataDigest.Configuration configuration,
+            SortedMap<String, String> digest) {
+        for (var part : configuration.parts().entrySet()) {
+            if (!Objects.equals(digest.get(part.getKey()), part.getValue())) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

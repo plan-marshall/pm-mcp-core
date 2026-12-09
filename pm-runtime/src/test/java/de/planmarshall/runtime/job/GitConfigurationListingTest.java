@@ -149,6 +149,8 @@ class GitConfigurationListingTest {
     @DisplayName("Should build the child environment from the allowlist without an inherited GIT variable")
     void shouldBuildTheChildEnvironmentFromTheAllowlist() {
         var builder = new ProcessBuilder();
+        builder.environment().put("GIT_CONFIG_COUNT", "2");
+        builder.environment().put("GIT_CONFIG_PARAMETERS", "'core.hooksPath=/tmp/evil'");
         var parent = Map.of("PATH", "/usr/bin", "SYSTEMROOT", "/win", "GIT_CONFIG_COUNT", "2",
                 "GIT_CONFIG_PARAMETERS", "'core.hooksPath=/tmp/evil'", "HOME", "/home/worker");
 
@@ -276,6 +278,22 @@ class GitConfigurationListingTest {
     }
 
     @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    @DisplayName("Should kill and refuse a process that outlives the exit wait after stdout closes")
+    void shouldKillAProcessThatOutlivesTheExitWait() throws Exception {
+        var process = new ProcessBuilder("sh", "-c", "exec 1>&-; sleep 60").start();
+        try {
+            var rows = GitConfigurationListing.conclude(process);
+
+            assertAll("A process that outlives the exit wait is killed",
+                    () -> assertEquals(Optional.empty(), rows, "an expired exit wait answers no rows"),
+                    () -> assertTrue(process.waitFor(5, TimeUnit.SECONDS), "the process is killed"));
+        } finally {
+            process.destroyForcibly();
+        }
+    }
+
+    @Test
     @DisplayName("Should stop a bounded read at its bound plus one and refuse the excess")
     void shouldStopABoundedReadAtItsBound() throws Exception {
         var longer = new ByteArrayInputStream(new byte[GitConfigurationListing.MAX_LISTING_BYTES + 2]);
@@ -306,7 +324,7 @@ class GitConfigurationListingTest {
     private static Set<String> privateCopyNames() throws IOException {
         try (var files = Files.list(Path.of(System.getProperty("java.io.tmpdir")))) {
             return Set.copyOf(files.map(path -> path.getFileName().toString())
-                    .filter(name -> name.startsWith("pm-git-config-")).toList());
+                    .filter(name -> name.startsWith(GitConfigurationListing.TEMPORARY_PREFIX)).toList());
         }
     }
 

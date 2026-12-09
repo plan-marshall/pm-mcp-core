@@ -66,7 +66,9 @@ checked file is refused at the open and never followed; a replacement of a path 
 FIFO or a device swapped in for the checked file, are not closed by the Java API — the open would follow the component or
 block on the FIFO — and that window is the confinement's, which is the enforcement this guard is defence in depth beside.
 The include scan itself needs `git` on the `PATH` the listing resolves, so a host without it answers `unreadable` for
-every project that has a configuration; that is the fail-closed direction, not a silent pass. The
+every project that has a configuration; that is the fail-closed direction, not a silent pass. A bare `include.path` and an
+explicit `path =` read alike in the listing and name no target; git refuses the former when includes are enabled and
+applies no include for either, so the scan misses no file either way. The
 configuration-advancement listing applies the `MAX_ENTRIES` row bound while it reads the rows, so a text over
 the bound is answered empty and no listing holds it; the digest's include scan lists the rows of every included text for
 the `include.path` and `includeIf.*.path` rows, and each listing is bounded the same way. The worktree parts are read
@@ -129,20 +131,20 @@ the guard's advance re-reads the configuration from a seam that carries no enrol
 with no hook, no pager and an environment built from an allowlist without an inherited `GIT_*` variable. The runtime's job
 verification still resolves the enrolled `git` by its absolute path and digest for the jobs themselves.
 
-The store lock and the configuration read are kept apart, because the bound of each is the other's input. The advance
-takes the configuration listing of the job's own files before it enters the monitor and before the store's advisory lock
-(the read-modify-write decision then uses that one read), so no lock a job waits on is held while `git` lists a text; what
-remains inside the lock is the digest of the tree, whose include scan lists every configuration file and every file they
-include (one subprocess per distinct listed text, however many rows name it, bounded by `MAX_INCLUDE_FILES`, 1024 files),
-and each listing bounds its read and its run at `LISTING_TIMEOUT_SECONDS` each, so one listing can take twice that in the
-worst case. The store's lock wait is
-10 seconds, so one advance that holds the lock across a slow digest can outlast the wait of N concurrent advances of the
-same project; each of those answers `LockNotTakenException` and is held for that operation only: the operation does not
-run and the comparison refuses it, and the next operation that obtains the lock and writes clears the hold. A comparison
-taken while the hold is set answers `Changed`, so the job that asked is refused with `git_metadata_changed` and the
-project-level hold the sink raises is the operator's `rebaseline` to release, as for any difference; the retry keeps the
-guard's own hold from outliving the contention, not the sink's. A lock FILE that cannot be opened is a storage fault and
-stays the sticky hold.
+The store lock and the configuration read are kept apart, because the bound of each is the other's input. The
+branch-configuration read is taken before the monitor and before the store's advisory lock (the read-modify-write decision
+then uses that one read), so no lock a job waits on is held while `git` lists that text; what remains inside the lock is
+the digest of the tree, which lists every configuration file and every file they include (one subprocess per distinct
+listed text, however many rows name it, bounded by `MAX_INCLUDE_FILES`, 1024 files), and each listing bounds its read and
+its run at `LISTING_TIMEOUT_SECONDS` each, so one listing can take twice that in the worst case. The digest that runs
+under the lock lists too, so the claim above is the branch-configuration read's and not the digest's. The store's lock
+wait is 10 seconds, so one advance that holds the lock across a slow digest can outlast the wait of N concurrent advances
+of the same project; each of those answers `LockNotTakenException` and is held for that operation only: the operation does
+not run and the comparison refuses it, and the next operation that obtains the lock and writes clears the hold. A
+comparison taken while the hold is set answers `Changed`, so the job that asked is refused with `git_metadata_changed`,
+and the project-level hold — where the assembly wires a sink that raises one — is the operator's `rebaseline` to release,
+as for any difference; the retry keeps the guard's own hold from outliving the contention, not the sink's. A lock FILE
+that cannot be opened is a storage fault and stays the sticky hold.
 
 The retired `#stable` parts are not migrated (the standing constraint forbids a migration of the earlier stored form). A
 baseline persisted before this decision still names them, and a new digest has no counterpart, so the first comparison

@@ -167,9 +167,9 @@ public final class GitMetadataDigest {
         var config = gitDirectory.resolve(CONFIG);
         var worktreeConfig = gitDirectory.resolve(CONFIG_WORKTREE);
         digestFile(root, config, parts, failures);
-        includes(root, config, parts, failures, 0, new HashSet<>(), budget);
+        follow(root, config, parts, failures, budget);
         digestFile(root, worktreeConfig, parts, failures);
-        includes(root, worktreeConfig, parts, failures, 0, new HashSet<>(), budget);
+        follow(root, worktreeConfig, parts, failures, budget);
     }
 
     /** Digests every linked worktree's link file and its administration files, their worktree config included. */
@@ -187,7 +187,7 @@ public final class GitMetadataDigest {
                 if (Files.exists(candidate, LinkOption.NOFOLLOW_LINKS)) {
                     digestFile(root, candidate, parts, failures);
                     if (CONFIG_WORKTREE.equals(file)) {
-                        includes(root, candidate, parts, failures, 0, new HashSet<>(), budget);
+                        follow(root, candidate, parts, failures, budget);
                     }
                 }
             }
@@ -219,7 +219,7 @@ public final class GitMetadataDigest {
                 if (Files.exists(candidate, LinkOption.NOFOLLOW_LINKS)) {
                     digestFile(root, candidate, parts, failures);
                     if (CONFIG_WORKTREE.equals(file)) {
-                        includes(root, candidate, parts, failures, 0, new HashSet<>(), budget);
+                        follow(root, candidate, parts, failures, budget);
                     }
                 }
             }
@@ -437,28 +437,33 @@ public final class GitMetadataDigest {
     private static SortedSet<String> includedRemotes(Path file) {
         var remotes = new TreeSet<String>();
         var budget = new TraversalBudget();
-        var pending = new ArrayDeque<Path>();
+        var pending = new ArrayDeque<Map.Entry<Path, List<GitConfigurationListing.Row>>>();
         var listed = new HashSet<Path>();
-        if (budget.take() && listed.add(file.toAbsolutePath().normalize())) {
-            pending.add(file);
+        listed.add(file.toAbsolutePath().normalize());
+        if (budget.take()) {
+            pending.add(Map.entry(file, listedRowsOf(file)));
         }
         while (!pending.isEmpty()) {
-            collectRemotes(pending.poll(), remotes, pending, listed, budget);
+            var next = pending.poll();
+            collectRemotes(next.getKey(), next.getValue(), remotes, pending, listed, budget);
         }
         return remotes;
     }
 
     /**
-     * Adds the remotes one included file declares and queues its own includes. Every distinct target is listed once,
-     * however many rows name it, and each listing is charged to the traversal budget; a budget that runs out ends the
-     * scan, so the remote set is then incomplete and the advance stays fail-closed.
+     * Adds the remotes the rows of one included file declare and queues its own includes. Every distinct target is listed
+     * once, however many rows name it, and the listing is the one both the remote set and the include paths are read
+     * from; each queued target is charged to the traversal budget, and a budget that runs out ends the scan, so the
+     * remote set is then incomplete and the advance stays fail-closed.
      */
     // java:S135 does not apply: one pass over the listed targets, where a repeat, an exhausted budget and a missing
     // target each end that pass rather than nesting the rest of it
     @SuppressWarnings("java:S135")
-    private static void collectRemotes(Path file, SortedSet<String> remotes, Deque<Path> pending, Set<Path> listed,
+    private static void collectRemotes(Path file, List<GitConfigurationListing.Row> rows, SortedSet<String> remotes,
+            Deque<Map.Entry<Path, List<GitConfigurationListing.Row>>> pending, Set<Path> listed,
             TraversalBudget budget) {
-        var scan = includePaths(file);
+        remotes.addAll(configuredRemotes(rows));
+        var scan = includePaths(file, rows);
         if (scan.unreadable()) {
             return;
         }
@@ -474,12 +479,13 @@ public final class GitMetadataDigest {
                 // a path git cannot resolve takes none of its remote names with it, so the advance stays fail-closed
                 continue;
             }
-            var bytes = read(target);
-            if (bytes.isPresent()) {
-                remotes.addAll(configuredRemotes(listedRows(bytes.get())));
-            }
-            pending.add(target);
+            pending.add(Map.entry(target, listedRowsOf(target)));
         }
+    }
+
+    /** @return the rows git lists of a file; no row when it cannot be read or the text is refused */
+    private static List<GitConfigurationListing.Row> listedRowsOf(Path file) {
+        return read(file).map(GitMetadataDigest::listedRows).orElse(List.of());
     }
 
     /** @return the rows git lists of a text, or no row when it refuses the text or is over the row bound */
@@ -587,20 +593,13 @@ public final class GitMetadataDigest {
     }
 
     private static void includes(Path root, Path file, SortedMap<String, String> parts, Set<String> failures,
-            int depth, Set<Path> visited, TraversalBudget budget) {
-        if (depth > MAX_INCLUDE_DEPTH) {
-            failures.add(name(root, file));
-            return;
-        }
-        if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
-            return;
-        }
-        if (!budget.take()) {
-            failures.add(name(root, file));
-            return;
-        }
+            int depth, Set<Path> active, Set<Path> completed, TraversalBudget budget) {
         var canonical = file.toAbsolutePath().normalize();
-        if (!visited.add(canonical)) {
+        if (completed.contains(canonical)) {
+            // a shared include is digested and listed once, however many parents name it
+            return;
+        }
+        if (!active.add(canonical)) {
             failures.add(name(root, canonical));
             return;
         }
@@ -614,10 +613,29 @@ public final class GitMetadataDigest {
                 failures.add(name(root, target));
                 continue;
             }
+            if (depth + 1 > MAX_INCLUDE_DEPTH || !budget.take()) {
+                // a target the scan will not follow is refused before it is read, never after
+                failures.add(name(root, target));
+                continue;
+            }
             digestFile(root, target, parts, failures);
-            includes(root, target, parts, failures, depth + 1, visited, budget);
+            includes(root, target, parts, failures, depth + 1, active, completed, budget);
         }
-        visited.remove(canonical);
+        active.remove(canonical);
+        completed.add(canonical);
+    }
+
+    /** Digests the file and follows its includes, the root of one traversal; the budget is charged for the root here. */
+    private static void follow(Path root, Path file, SortedMap<String, String> parts, Set<String> failures,
+            TraversalBudget budget) {
+        if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
+            return;
+        }
+        if (!budget.take()) {
+            failures.add(name(root, file));
+            return;
+        }
+        includes(root, file, parts, failures, 0, new HashSet<>(), new HashSet<>(), budget);
     }
 
     /** The aggregate budget of one digest's include traversal, so a fan-out cannot multiply the work. */
@@ -635,6 +653,9 @@ public final class GitMetadataDigest {
     private record IncludeScan(List<Path> paths, boolean unreadable) {
     }
 
+    /** The include scan of a text the runtime cannot read as git reads it: the fail-closed part of a traversal. */
+    private static final IncludeScan UNREADABLE_SCAN = new IncludeScan(List.of(), true);
+
     /**
      * @return the paths a git config file includes, taken from the {@code include.path} and {@code includeIf.*.path}
      *         rows git lists of its bytes and resolved against the file that names them; unreadable when the text cannot
@@ -643,26 +664,42 @@ public final class GitMetadataDigest {
     private static IncludeScan includePaths(Path file) {
         var bytes = read(file);
         if (bytes.isEmpty()) {
-            return new IncludeScan(List.of(), true);
+            return UNREADABLE_SCAN;
         }
         var listed = GitConfigurationListing.of(bytes.get());
         if (listed.isEmpty()) {
             // a text git cannot list is no evidence of an include this scan trusts
-            return new IncludeScan(List.of(), true);
+            return UNREADABLE_SCAN;
         }
+        return includePaths(file, listed.get());
+    }
+
+    /**
+     * @param file the file the rows were listed from
+     * @param rows the rows git lists of it
+     * @return the distinct paths the include rows name, resolved against the file's directory; unreadable for a bare
+     *         directive git would refuse, more distinct targets than the traversal admits, or a value it cannot resolve
+     */
+    private static IncludeScan includePaths(Path file, List<GitConfigurationListing.Row> rows) {
         var includes = new LinkedHashSet<Path>();
-        for (var row : listed.get()) {
-            if (isIncludePath(row.key()) && !row.value().isEmpty()) {
-                var resolved = resolveInclude(file.getParent(), row.value());
-                if (resolved.isEmpty()) {
-                    return new IncludeScan(List.of(), true);
-                }
-                includes.add(resolved.get());
+        for (var row : rows) {
+            if (!isIncludePath(row.key())) {
+                continue;
             }
+            if (row.value().isEmpty()) {
+                // a bare include.path and an explicit empty value read alike in the listing, and both name no target:
+                // git refuses the former and applies no include for it, so nothing can be missed
+                continue;
+            }
+            var resolved = resolveInclude(file.getParent(), row.value());
+            if (resolved.isEmpty()) {
+                return UNREADABLE_SCAN;
+            }
+            includes.add(resolved.get());
         }
         if (includes.size() > MAX_INCLUDE_FILES) {
             // a text that names more targets than the traversal admits is fail-closed, never followed in part
-            return new IncludeScan(List.of(), true);
+            return UNREADABLE_SCAN;
         }
         return new IncludeScan(List.copyOf(includes), false);
     }
