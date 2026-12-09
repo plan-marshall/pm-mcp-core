@@ -92,6 +92,8 @@ class LimitPropertiesTest {
                 () -> LimitProperties.read(malformed, malformedKey), "a malformed escape must fail the load");
 
         assertAll("the malformed-escape refusal",
+                () -> assertTrue(refusal.getMessage().contains("malformed escape"),
+                        "the refusal says the escape is malformed"),
                 () -> assertTrue(refusal.getMessage().contains(malformedKey), "the refusal names the limit key"),
                 () -> assertTrue(refusal.getMessage().contains(malformed), "the refusal names the resource"));
     }
@@ -232,12 +234,16 @@ class LimitPropertiesTest {
     @Test
     @DisplayName("a value above the int range fails the load, naming the resource and key")
     void aValueAboveTheIntRangeFails() {
+        // contract: the overflowing value is the content of the fixture resource, under pm.core.test.overflow
+        var overflowKey = "pm.core.test.overflow";
+        var value = LimitProperties.read(RESOURCE, overflowKey);
+
         var refusal = assertThrows(IllegalStateException.class,
-                () -> LimitProperties.intRanged(Integer.MAX_VALUE + 1L, KEY, RESOURCE),
+                () -> LimitProperties.intRanged(value, overflowKey, RESOURCE),
                 "a value above the int range must fail the load");
 
         assertAll(
-                () -> assertTrue(refusal.getMessage().contains(KEY), "the refusal must name the limit key"),
+                () -> assertTrue(refusal.getMessage().contains(overflowKey), "the refusal must name the limit key"),
                 () -> assertTrue(refusal.getMessage().contains(RESOURCE), "the refusal must name the resource"));
     }
 
