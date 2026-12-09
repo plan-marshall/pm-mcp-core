@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-V2-279",
+  "slug": "closeouts-of-203-260-261-and-the-heartbeat-episode",
+  "workstream": "WS-11",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "v2-279-closeouts-of-203-260-261-and-the-heartbeat-episode",
+  "pr": "#811",
+  "landing": "landings/PLAN-V2-279.md",
+  "seq": 267
+}
