@@ -43,9 +43,10 @@ import lombok.experimental.UtilityClass;
  * permissions, and git lists that copy with {@code --no-includes}: an include is one {@code include.path} row and is
  * never followed here, so git reads no path the text names. Git runs with an environment this call builds from an
  * allowlist, so no inherited {@code GIT_*} variable, no global and no system configuration takes part; it runs no hook
- * and no pager, and its output and its run are both bounded. A git that cannot be started, refuses the text, overruns
- * its bound or writes more rows than the bound admits answers empty: the caller then refuses the configuration, never
- * an empty list of rows.
+ * and no pager, and its output and its run are both bounded. The row bound is applied while the rows are read, so a
+ * listing never holds more rows than the bound admits. A git that cannot be started, refuses the text, overruns its bound
+ * or writes more rows than the bound admits answers empty: the caller then refuses the configuration, never an empty list
+ * of rows.
  *
  * @since 0.1
  */

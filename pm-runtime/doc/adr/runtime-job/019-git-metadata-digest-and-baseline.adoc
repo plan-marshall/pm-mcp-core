@@ -6,7 +6,10 @@
 Accepted. The storage of the baseline is amended by
 link:026-the-baseline-is-persisted-and-advances-after-a-git-job.adoc[ADR 026]: the baseline is persisted below the
 project's store and advances after a `git` job whose pre-check read `Unchanged`, over the parts that job's operation
-changes; the digest, the comparison points, the refusal and the operator's act stay as decided here.
+changes; the digest, the comparison points, the refusal and the operator's act stay as decided here. The include scan's
+reader is amended by
+link:027-the-advance-takes-only-what-the-job-derives.adoc[ADR 027] (PLAN-V2-278): it takes the `include.path` rows git
+lists instead of a hand-written reader of the grammar, so nothing is hand-written but the resolution and its bound.
 
 == Date
 

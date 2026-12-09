@@ -498,10 +498,10 @@ class GitMetadataDigestTest {
                 "[include]\n\tpath = big.cfg\n[branch \"main\"]\n\tremote = origin\n");
         Files.writeString(root.resolve(".git/big.cfg"),
                 includedConfigurationRows(GitMetadataDigest.MAX_ENTRIES + 1));
-        var over = GitMetadataDigest.advanceableConfigurationEntries(root);
+        var over = GitMetadataDigest.configuration(root).advanceable();
         Files.writeString(root.resolve(".git/big.cfg"),
                 includedConfigurationRows(GitMetadataDigest.MAX_ENTRIES));
-        var under = GitMetadataDigest.advanceableConfigurationEntries(root);
+        var under = GitMetadataDigest.configuration(root).advanceable();
 
         assertAll("The include scan's row bound",
                 () -> assertFalse(over.contains(".git/config#branch.main.remote#1"),

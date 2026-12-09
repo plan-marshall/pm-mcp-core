@@ -6,7 +6,10 @@
 Accepted. Amends link:026-the-baseline-is-persisted-and-advances-after-a-git-job.adoc[ADR 026]. Amended 2026-12-07 by
 PLAN-V2-273: the configuration is read as git lists it, the row order the listing keeps is digested, a worker's file is
 read bounded and typed, and the statements about the second grammar, the snapshot's site and a `repair` the pre-check
-refuses are corrected.
+refuses are corrected. Amended 2026-12-09 by PLAN-V2-278: the include scan takes the rows git lists of the included
+text too, so no second grammar of the configuration syntax remains; every open of a worker-writable file refuses a link
+itself; the listing applies its row bound while it reads; and a lock that was not taken holds one operation instead of
+the project.
 
 == Date
 
@@ -57,11 +60,13 @@ so a hook or an include target named `*#stable` is a difference like any other.
 
 A worker's file is untrusted input. The link file, a record's `gitdir`/`commondir` and a configuration file are checked
 to be a regular file without following a link before they are opened, so a pre-existing symbolic link, a FIFO or a device
-is refused, and the read itself is bounded (`readNBytes(limit + 1)` rather than a size check followed by an unbounded
-read). A worker that replaces the checked path in the window between the check and the open is not closed by this read:
-the open is by pathname, the Java API exposes no descriptor-typed open, and that window is the confinement's, which is the
-enforcement this guard is defence in depth beside. The configuration-advancement listing refuses more than
-`MAX_ENTRIES` rows; the whole digest does not list rows and therefore carries no row bound. The worktree parts are read
+is refused without blocking, and the read itself is bounded (`readNBytes(limit + 1)` rather than a size check followed by
+an unbounded read). The open behind that check takes `NOFOLLOW_LINKS` as well, so a link a worker swaps in for the
+checked file is refused at the open and never followed; a replacement of a path COMPONENT (a swapped directory) is not
+closed by the Java API, and that window is the confinement's, which is the enforcement this guard is defence in depth
+beside. The configuration-advancement listing applies the `MAX_ENTRIES` row bound while it reads the rows, so a text over
+the bound is answered empty and no listing holds it; the digest's include scan lists the rows of every included text for
+the `include.path` and `includeIf.*.path` rows, and each listing is bounded the same way. The worktree parts are read
 before the admission lock, so a worker's link file cannot stall the admission of every job of the runtime.
 
 The advance of a `worktree` operation takes a new part only when the job's own operation derives it: the link file, the
@@ -86,9 +91,10 @@ A hand-written reader of git's configuration grammar was rejected: the landing o
 second parser of a grammar git owns drifts, and the reader that decides advanceability must then agree with git on
 quoted subsections, comments, continuations and includes. Letting git list the text costs one subprocess per `push` start
 and per advance, on a private copy the runtime wrote and with includes not followed, and it removes the second grammar
-from the advanceability decision. The one bounded, fail-closed reader that remains is the include scan, which no listing
-follows: it finds the remote names an included file declares and digests the included files, and it reads a quoted include
-path that continues onto a `#` line as git reads it.
+from the advanceability decision. The include scan takes the same listing's `include.path` and `includeIf.*.path` rows
+and resolves them against the file that names them, so no second grammar remains there either: the scan keeps only the
+`~` expansion, the resolution and its bound, and a path git cannot resolve is the fail-closed part. An open of a
+worker-writable file takes `NOFOLLOW_LINKS`, so the check and the open agree that a symbolic link is refused.
 
 Blessing branch sections wholesale was rejected: a `pushRemote` or a `url` written in a push window can redirect a later
 argument-less push. Taking every new worktree part was rejected: the advance would bless a worker's `config.worktree`.

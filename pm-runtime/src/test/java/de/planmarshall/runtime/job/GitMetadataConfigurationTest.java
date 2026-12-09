@@ -46,10 +46,10 @@ class GitMetadataConfigurationTest {
         Files.writeString(root.resolve(".git/config"),
                 "[core]\n\trepositoryformatversion = 0\n[branch \"main\"]\n\tremote = origin\n");
 
-        var entries = GitMetadataDigest.configurationEntries(root);
+        var entries = GitMetadataDigest.configuration(root).entries();
         Files.writeString(root.resolve(".git/config"),
                 "[core]\n\trepositoryformatversion = 0\n[branch \"main\"] [core]\n\tfsmonitor = attacker\n");
-        var sameLine = GitMetadataDigest.configurationEntries(root);
+        var sameLine = GitMetadataDigest.configuration(root).entries();
 
         assertAll("The entries are named by section and key",
                 () -> assertTrue(entries.containsKey(".git/config#branch.main.remote#1"),
@@ -71,7 +71,7 @@ class GitMetadataConfigurationTest {
                 "[core]\n\trepositoryformatversion = 0\n"
                         + "# x \\\n[core]\n# y \\\n\tfsmonitor = /tmp/evil\n");
 
-        var entries = GitMetadataDigest.configurationEntries(root);
+        var entries = GitMetadataDigest.configuration(root).entries();
 
         assertAll("A comment ends at its newline",
                 () -> assertTrue(entries.containsKey(".git/config#core.fsmonitor#1"),
@@ -86,9 +86,9 @@ class GitMetadataConfigurationTest {
         var root = repository();
         var config = root.resolve(".git/config");
         Files.writeString(config, "[credential]\n\thelper = first\n\thelper = second\n");
-        var before = GitMetadataDigest.configurationEntries(root);
+        var before = GitMetadataDigest.configuration(root).entries();
         Files.writeString(config, "[credential]\n\thelper = attacker\n\thelper = second\n");
-        var after = GitMetadataDigest.configurationEntries(root);
+        var after = GitMetadataDigest.configuration(root).entries();
 
         assertAll("A repeated key keeps every occurrence",
                 () -> assertTrue(before.containsKey(".git/config#credential.helper#1"),
@@ -116,7 +116,7 @@ class GitMetadataConfigurationTest {
                 \tpushRemote = attacker
                 """);
 
-        var advanceable = GitMetadataDigest.advanceableConfigurationEntries(root);
+        var advanceable = GitMetadataDigest.configuration(root).advanceable();
 
         assertAll("Only the keys a push -u writes are advanceable",
                 () -> assertTrue(advanceable.contains(".git/config#branch.main.remote#1"),
@@ -163,7 +163,7 @@ class GitMetadataConfigurationTest {
         Files.writeString(root.resolve(".git/remote.cfg"),
                 "[remote \"origin\"]\n\turl = https://example.invalid/repo\n");
 
-        var advanceable = GitMetadataDigest.advanceableConfigurationEntries(root);
+        var advanceable = GitMetadataDigest.configuration(root).advanceable();
 
         assertTrue(advanceable.contains(".git/config#branch.main.remote#1"),
                 "a remote an included file declares is configured");
@@ -180,7 +180,7 @@ class GitMetadataConfigurationTest {
         Files.writeString(root.resolve(".git/re#more.cfg"),
                 "[remote \"origin\"]\n\turl = https://example.invalid/repo\n");
 
-        var advanceable = GitMetadataDigest.advanceableConfigurationEntries(root);
+        var advanceable = GitMetadataDigest.configuration(root).advanceable();
 
         assertTrue(advanceable.contains(".git/config#branch.main.remote#1"),
                 "the joined quoted include path is followed");

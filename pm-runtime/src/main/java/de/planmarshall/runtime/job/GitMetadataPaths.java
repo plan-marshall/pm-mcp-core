@@ -19,6 +19,7 @@ import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
@@ -89,28 +90,29 @@ public final class GitMetadataPaths {
         var root = projectRoot.toAbsolutePath().normalize();
         var dotGit = root.resolve(GIT);
         var attributes = attributes(dotGit);
-        if (attributes == null) {
+        if (attributes.isEmpty()) {
             return empty();
         }
-        if (attributes.isSymbolicLink()) {
+        if (attributes.get().isSymbolicLink()) {
             return refused(dotGit);
         }
         var linkFiles = new ArrayList<Path>();
         var skipped = new ArrayList<Skipped>();
         var refused = new ArrayList<Refused>();
-        @Nullable Path gitDirectory;
-        if (attributes.isDirectory()) {
-            gitDirectory = dotGit;
-        } else if (attributes.isRegularFile()) {
-            gitDirectory = linkedWorktreeGitDirectory(dotGit, skipped, refused);
+        Optional<Path> resolved;
+        if (attributes.get().isDirectory()) {
+            resolved = Optional.of(dotGit);
+        } else if (attributes.get().isRegularFile()) {
+            resolved = linkedWorktreeGitDirectory(dotGit, skipped, refused);
             linkFiles.add(dotGit);
         } else {
             skipped.add(new Skipped(dotGit, UNREADABLE_POINTER));
-            gitDirectory = null;
+            resolved = Optional.empty();
         }
-        if (gitDirectory == null) {
+        if (resolved.isEmpty()) {
             return new Result(null, List.copyOf(linkFiles), List.copyOf(skipped), List.copyOf(refused));
         }
+        var gitDirectory = resolved.get();
         if (Files.isSymbolicLink(gitDirectory)) {
             refused.add(new Refused(gitDirectory, PATH_TRAVERSAL_REJECTED));
             return new Result(null, List.copyOf(linkFiles), List.copyOf(skipped), List.copyOf(refused));
@@ -124,23 +126,21 @@ public final class GitMetadataPaths {
      * directory its {@code .git} link file names. A missing {@code commondir} record leaves the administration directory
      * itself, which is the layout of a gitfile that points at a git directory directly.
      */
-    private static @Nullable Path linkedWorktreeGitDirectory(Path linkFile, List<Skipped> skipped,
+    private static Optional<Path> linkedWorktreeGitDirectory(Path linkFile, List<Skipped> skipped,
             List<Refused> refused) {
         var administration = pointer(linkFile, GITDIR_PREFIX);
-        if (administration == null) {
+        if (administration.isEmpty()) {
             skipped.add(new Skipped(linkFile, UNREADABLE_POINTER));
-            return null;
+            return Optional.empty();
         }
-        var administrationDirectory = resolve(linkFile.getParent(), administration);
+        var administrationDirectory = resolve(linkFile.getParent(), administration.get());
         if (Files.isSymbolicLink(administrationDirectory)) {
             refused.add(new Refused(administrationDirectory, PATH_TRAVERSAL_REJECTED));
-            return null;
+            return Optional.empty();
         }
-        var common = pointer(administrationDirectory.resolve(COMMONDIR), "");
-        if (common == null) {
-            return administrationDirectory;
-        }
-        return resolve(administrationDirectory, common);
+        return Optional.of(pointer(administrationDirectory.resolve(COMMONDIR), "")
+                .map(common -> resolve(administrationDirectory, common))
+                .orElse(administrationDirectory));
     }
 
     /** Adds every linked worktree's link file, skipping the records that do not name one. */
@@ -160,11 +160,11 @@ public final class GitMetadataPaths {
         }
         for (var gitdirFile : records) {
             var target = pointer(gitdirFile, "");
-            if (target == null) {
+            if (target.isEmpty()) {
                 skipped.add(new Skipped(gitdirFile, UNREADABLE_POINTER));
                 continue;
             }
-            var linkFile = resolve(gitdirFile.getParent(), target);
+            var linkFile = resolve(gitdirFile.getParent(), target.get());
             if (!Files.exists(linkFile, LinkOption.NOFOLLOW_LINKS)) {
                 skipped.add(new Skipped(linkFile, TARGET_MISSING));
             } else if (Files.isSymbolicLink(linkFile)) {
@@ -180,31 +180,30 @@ public final class GitMetadataPaths {
     /** @return whether the link file names the administration directory back */
     private static boolean namesBack(Path linkFile, Path administration) {
         var back = pointer(linkFile, GITDIR_PREFIX);
-        if (back == null) {
+        if (back.isEmpty()) {
             return false;
         }
-        return resolve(linkFile.getParent(), back).equals(administration.toAbsolutePath().normalize());
+        return resolve(linkFile.getParent(), back.get()).equals(administration.toAbsolutePath().normalize());
     }
 
     /**
-     * @return the path a pointer file names after its prefix, or {@code null} when the file is no regular file, is too
-     *         large, lacks the prefix or names nothing
+     * @return the path a pointer file names after its prefix; empty when the file is no regular file, is too large,
+     *         lacks the prefix or names nothing
      */
-    private static @Nullable String pointer(Path file, String prefix) {
+    private static Optional<String> pointer(Path file, String prefix) {
         try {
-            var attributes = Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-            if (!attributes.isRegularFile()) {
-                return null;
+            if (!Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS).isRegularFile()) {
+                return Optional.empty();
             }
         } catch (IOException _) {
-            return null;
+            return Optional.empty();
         }
-        var content = GitMetadataDigest.pointerText(file, POINTER_FILE_LIMIT).orElse(null);
-        if (content == null || !content.startsWith(prefix)) {
-            return null;
+        var content = GitMetadataDigest.pointerText(file, POINTER_FILE_LIMIT);
+        if (content.isEmpty() || !content.get().startsWith(prefix)) {
+            return Optional.empty();
         }
-        var target = content.substring(prefix.length()).strip();
-        return target.isEmpty() ? null : target;
+        var target = content.get().substring(prefix.length()).strip();
+        return target.isEmpty() ? Optional.empty() : Optional.of(target);
     }
 
     /** @return the pointer target resolved against its directory, absolute and normalized */
@@ -212,12 +211,12 @@ public final class GitMetadataPaths {
         return directory.resolve(target).toAbsolutePath().normalize();
     }
 
-    /** @return the attributes of the path without following a link, or {@code null} when nothing has that name */
-    private static @Nullable BasicFileAttributes attributes(Path path) {
+    /** @return the attributes of the path without following a link; empty when nothing has that name */
+    private static Optional<BasicFileAttributes> attributes(Path path) {
         try {
-            return Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            return Optional.of(Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS));
         } catch (IOException _) {
-            return null;
+            return Optional.empty();
         }
     }
 

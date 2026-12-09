@@ -53,8 +53,9 @@ import org.jspecify.annotations.Nullable;
  * file is included; it follows them to a fixed bound.
  * <p>
  * The digest is read-only: it reads files, never writes or repairs one, starts no process and stores the part names with
- * their digests, never the file contents. The configuration listing is the one exception to "starts no process": it has
- * git itself list the text, so the rows are git's reading and not a second parser's. An input that exists but cannot be
+ * their digests, never the file contents. The configuration listing is the exception to "starts no process": it has git
+ * itself list the text of every configuration file and of every file they include, so the rows are git's reading and not
+ * a second parser's. An input that exists but cannot be
  * read, an include cycle and a bound exceeded are the fail-closed part {@link #UNREADABLE}: an unreadable metadata tree is
  * a difference, never a pass. A
  * linked worktree whose directory was removed before {@code git worktree prune} is the opposite, a recorded and
@@ -314,32 +315,30 @@ public final class GitMetadataDigest {
                 }
             }
             var link = linkTarget(administration);
-            if (link != null) {
-                names.add(name(root, link));
-            }
+            link.ifPresent(target -> names.add(name(root, target)));
         }
         return names;
     }
 
-    /** @return the link file a worktree record names, or {@code null} when it names none */
-    private static @Nullable Path linkTarget(Path administration) {
+    /** @return the link file a worktree record names; empty when it names none */
+    private static Optional<Path> linkTarget(Path administration) {
         var gitdir = administration.resolve("gitdir");
         try {
             if (!Files.readAttributes(gitdir, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS).isRegularFile()) {
-                return null;
+                return Optional.empty();
             }
         } catch (IOException _) {
-            return null;
+            return Optional.empty();
         }
         var content = pointerText(gitdir, GitMetadataPaths.POINTER_FILE_LIMIT);
         if (content.isEmpty() || content.get().isEmpty()) {
-            return null;
+            return Optional.empty();
         }
         try {
             var path = Path.of(content.get());
-            return (path.isAbsolute() ? path : administration.resolve(path)).toAbsolutePath().normalize();
+            return Optional.of((path.isAbsolute() ? path : administration.resolve(path)).toAbsolutePath().normalize());
         } catch (InvalidPathException _) {
-            return null;
+            return Optional.empty();
         }
     }
 
@@ -486,22 +485,6 @@ public final class GitMetadataDigest {
             return true;
         }
         return key.endsWith("." + REMOTE) && remotes.contains(row.value());
-    }
-
-    /**
-     * @param projectRoot the canonical enrolled project root
-     * @return the entry names with the digest of their text, sorted; empty for a project without git
-     */
-    static SortedMap<String, String> configurationEntries(Path projectRoot) {
-        return configuration(projectRoot).entries();
-    }
-
-    /**
-     * @param projectRoot the canonical enrolled project root
-     * @return the entry names a {@code push -u} may write, sorted; empty for a project without git
-     */
-    static SortedSet<String> advanceableConfigurationEntries(Path projectRoot) {
-        return configuration(projectRoot).advanceable();
     }
 
     /** @return the configuration files the digest covers: the git directory's and every worktree's */
@@ -710,12 +693,12 @@ public final class GitMetadataDigest {
             return;
         }
         for (var file : files) {
-            var digest = Files.isSymbolicLink(file) ? null : digest(file);
-            if (digest == null) {
+            var digest = Files.isSymbolicLink(file) ? Optional.<String>empty() : digest(file);
+            if (digest.isEmpty()) {
                 failures.add(name(root, file));
                 continue;
             }
-            parts.put(name(root, file), digest + ":" + mode(file, failures, root));
+            parts.put(name(root, file), digest.get() + ":" + mode(file, failures, root));
         }
     }
 
@@ -724,11 +707,11 @@ public final class GitMetadataDigest {
             return;
         }
         var digest = digest(file);
-        if (digest == null) {
+        if (digest.isEmpty()) {
             failures.add(name(root, file));
             return;
         }
-        parts.put(name(root, file), digest);
+        parts.put(name(root, file), digest.get());
     }
 
     private static String mode(Path file, Set<String> failures, Path root) {
@@ -743,16 +726,17 @@ public final class GitMetadataDigest {
         }
     }
 
-    private static @Nullable String digest(Path file) {
+    /** @return the digest of a regular file within the bound; empty when it is no regular file, over the bound or unreadable */
+    private static Optional<String> digest(Path file) {
         try {
             if (!Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS).isRegularFile()
                     || Files.size(file) > MAX_INPUT_BYTES) {
-                return null;
+                return Optional.empty();
             }
         } catch (IOException _) {
-            return null;
+            return Optional.empty();
         }
-        return openNoFollow(file, MAX_INPUT_BYTES).map(GitMetadataDigest::sha256).orElse(null);
+        return openNoFollow(file, MAX_INPUT_BYTES).map(GitMetadataDigest::sha256);
     }
 
     /**

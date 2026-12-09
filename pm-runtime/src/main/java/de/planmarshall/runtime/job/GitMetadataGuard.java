@@ -232,6 +232,10 @@ public final class GitMetadataGuard {
      * validated on: a link file that names its record back, a {@code gitdir} that names its link back, and a
      * {@code commondir} that names the git directory itself. Nothing is advanced for a project whose baseline is absent,
      * withheld or refused, nor for an unreadable tree, which turns the baseline {@code withheld}.
+     * <p>
+     * This overload serves a caller that names no {@code git worktree} subcommand: the runner always passes the
+     * subcommand of the operation it ran, so no production code names none, and the tests state with it that no rewrite
+     * of a record's {@code gitdir} is derived.
      *
      * @param projectRoot            the canonical enrolled project root
      * @param store                  the project's baseline store
