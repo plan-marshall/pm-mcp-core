@@ -266,7 +266,8 @@ class DomainDescriptorValidatorTest {
 
         @Test
         @DisplayName("a listed profile without a skill is refused")
-        void emptyProfileRefused() {            var document = """
+        void emptyProfileRefused() {
+            var document = """
                     {
                       "format_version": 1,
                       "domain_id": "empty-profile",

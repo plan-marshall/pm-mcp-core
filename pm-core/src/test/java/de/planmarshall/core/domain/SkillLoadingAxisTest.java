@@ -345,7 +345,7 @@ class SkillLoadingAxisTest {
                     () -> assertTrue(match.activates(ActivatableProfile.DOCUMENTATION),
                             "The documentation profile activates"),
                     () -> assertEquals(List.of("skill://pm/domain/documentation/doc-core",
-                            "skill://pm/domain/documentation/asciidoc"), documentation.defaults(),
+                                    "skill://pm/domain/documentation/asciidoc"), documentation.defaults(),
                             "The documentation skills follow the domain's core"),
                     () -> assertEquals(List.of("skill://pm/domain/documentation/narrative-styles"),
                             documentation.optionals(), "The documentation optionals are carried"),
