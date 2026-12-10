@@ -1,0 +1,277 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.store;
+
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.core.JsonToken;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.core.store.DecisionPart.AnswerType;
+import de.planmarshall.core.store.DecisionPart.Dependency;
+import de.planmarshall.core.store.DecisionPart.PartOption;
+import de.planmarshall.core.store.DecisionPart.ValueSchema;
+
+/**
+ * Reads one part of a decision from the envelope text a question record keeps verbatim (Model Work Specification, The
+ * Decision Structure; the schema {@code question-envelope-v1.schema.json} of {@code pm-workflow}).
+ * <p>
+ * The question record stores the envelope as the JSON text of one object and writes it back unchanged, so the part is
+ * read here whenever the engine needs its shape: the answer endpoint validates an answer against it, and the support per
+ * option uses its option keys. A text that is not the object of a part is a {@link Refused} value, never an exception:
+ * the store accepted the text as one JSON object, and a part that does not parse is reported to the caller that read it.
+ * The recommendation is no member of the part this reads: the answer never depends on it, and a vote task never sees it.
+ *
+ * @since 0.1
+ */
+@UtilityClass
+public class DecisionPartReader {
+
+    private static final String PART = "question envelope";
+
+    private static final String FIELD_PART_KEY = "part_key";
+    private static final String FIELD_QUESTION_TEXT = "question_text";
+    private static final String FIELD_ANSWER_TYPE = "answer_type";
+    private static final String FIELD_VALUE_SCHEMA = "value_schema";
+    private static final String FIELD_OPTIONS = "options";
+    private static final String FIELD_DEPENDS_ON = "depends_on";
+    private static final String FIELD_OWN_WORDS = "own_words";
+    private static final String FIELD_NOTE = "note";
+    private static final String FIELD_DELEGATION = "delegation";
+    private static final String FIELD_BRANCH_KEY = "branch_key";
+    private static final String FIELD_LABEL = "label";
+    private static final String FIELD_TYPE = "type";
+    private static final String FIELD_MAX_LENGTH = "max_length";
+    private static final String FIELD_MINIMUM = "minimum";
+    private static final String FIELD_MAXIMUM = "maximum";
+    private static final String FIELD_KEYS = "keys";
+
+    /**
+     * What a read of a part found.
+     *
+     * @since 0.1
+     */
+    public sealed interface PartRead permits Read, Refused {
+
+        /** @return the part, when it was read */
+        Optional<DecisionPart> part();
+
+        /** @return why the text is no part, when it was refused */
+        Optional<String> reason();
+    }
+
+    /**
+     * @param value the part
+     * @since 0.1
+     */
+    public record Read(DecisionPart value) implements PartRead {
+
+        /** @throws NullPointerException if the part is {@code null} */
+        public Read {
+            Objects.requireNonNull(value, "value");
+        }
+
+        @Override
+        public Optional<DecisionPart> part() {
+            return Optional.of(value);
+        }
+
+        @Override
+        public Optional<String> reason() {
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * @param message why the text is no part
+     * @since 0.1
+     */
+    public record Refused(String message) implements PartRead {
+
+        /** @throws NullPointerException if the message is {@code null} */
+        public Refused {
+            Objects.requireNonNull(message, "message");
+        }
+
+        @Override
+        public Optional<DecisionPart> part() {
+            return Optional.empty();
+        }
+
+        @Override
+        public Optional<String> reason() {
+            return Optional.of(message);
+        }
+    }
+
+    /**
+     * @param questionId the server's question id of a persisted part; {@code null} to read a model-supplied part, whose
+     *                   {@code part_key} is its identity
+     * @param envelope   the envelope text of the part, one JSON object
+     * @return the part, or why the text is none
+     */
+    public static PartRead read(@Nullable String questionId, String envelope) {
+        Objects.requireNonNull(envelope, "envelope");
+        try (var parser = StrictJson.factory().createParser(envelope)) {
+            if (parser.nextToken() != JsonToken.START_OBJECT) {
+                return new Refused(PART + " is one JSON object");
+            }
+            return new Read(read(questionId, parser));
+        } catch (IOException | StrictJson.Malformed | IllegalArgumentException e) {
+            return new Refused(e.getMessage() == null ? PART + " cannot be read" : e.getMessage());
+        }
+    }
+
+    /**
+     * @param questionId the server's question id of a persisted part; {@code null} to read a model-supplied part
+     * @param parser     a parser positioned on the {@code START_OBJECT} of the part
+     * @return the part
+     * @throws IOException              if the document does not parse as JSON
+     * @throws StrictJson.Malformed     if the object is not one part
+     * @throws IllegalArgumentException if a member breaks the part's rules
+     */
+    public static DecisionPart read(@Nullable String questionId, JsonParser parser) throws IOException {
+        try {
+            return readPart(questionId, parser);
+        } catch (StrictJson.Malformed e) {
+            throw new IllegalArgumentException(e.getMessage(), e);
+        }
+    }
+
+    private static DecisionPart readPart(@Nullable String questionId, JsonParser parser) throws IOException {
+        String partKey = null;
+        String questionText = null;
+        AnswerType answerType = null;
+        var options = new ArrayList<PartOption>();
+        ValueSchema valueSchema = null;
+        Dependency dependsOn = null;
+        var ownWords = false;
+        var note = false;
+        var delegation = false;
+        var seen = new HashSet<String>();
+        while (parser.nextToken() == JsonToken.FIELD_NAME) {
+            var field = StrictJson.nextField(parser, seen);
+            switch (field) {
+                case FIELD_PART_KEY -> partKey = StrictJson.string(parser, field);
+                case FIELD_QUESTION_TEXT -> questionText = StrictJson.string(parser, field);
+                case FIELD_ANSWER_TYPE -> answerType = answerType(StrictJson.string(parser, field));
+                case FIELD_OPTIONS -> options = new ArrayList<>(StrictJson.array(parser, field,
+                        DecisionPartReader::readOption));
+                case FIELD_VALUE_SCHEMA -> valueSchema = skipNull(parser) ? null : readValueSchema(parser);
+                case FIELD_DEPENDS_ON -> dependsOn = skipNull(parser) ? null : readDependency(parser);
+                case FIELD_OWN_WORDS -> ownWords = StrictJson.bool(parser, field);
+                case FIELD_NOTE -> note = StrictJson.bool(parser, field);
+                case FIELD_DELEGATION -> delegation = StrictJson.bool(parser, field);
+                default -> parser.skipChildren();
+            }
+        }
+        StrictJson.requireFields(seen, PART, FIELD_QUESTION_TEXT, FIELD_ANSWER_TYPE, FIELD_OPTIONS, FIELD_OWN_WORDS,
+                FIELD_NOTE, FIELD_DELEGATION);
+        return DecisionPart.builder()
+                .questionId(questionId)
+                .partKey(questionId == null ? required(partKey, FIELD_PART_KEY) : null)
+                .questionText(required(questionText, FIELD_QUESTION_TEXT))
+                .answerType(required(answerType, FIELD_ANSWER_TYPE))
+                .options(options)
+                .valueSchema(valueSchema)
+                .dependsOn(dependsOn)
+                .ownWords(ownWords)
+                .note(note)
+                .delegation(delegation)
+                .build();
+    }
+
+    private static AnswerType answerType(String wireName) {
+        return AnswerType.fromWireName(wireName)
+                .orElseThrow(() -> StrictJson.unreadable("not an answer type: " + wireName));
+    }
+
+    private static <T> T required(@Nullable T value, String name) {
+        if (value == null) {
+            throw StrictJson.unreadable("the part lacks '%s'".formatted(name));
+        }
+        return value;
+    }
+
+    private static boolean skipNull(JsonParser parser) {
+        return parser.currentToken() == JsonToken.VALUE_NULL;
+    }
+
+    private static PartOption readOption(JsonParser parser, String name) throws IOException {
+        StrictJson.requireObject(parser, name);
+        String branchKey = null;
+        String label = null;
+        var seen = new HashSet<String>();
+        while (parser.nextToken() == JsonToken.FIELD_NAME) {
+            var field = StrictJson.nextField(parser, seen);
+            switch (field) {
+                case FIELD_BRANCH_KEY -> branchKey = StrictJson.string(parser, field);
+                case FIELD_LABEL -> label = StrictJson.string(parser, field);
+                default -> parser.skipChildren();
+            }
+        }
+        StrictJson.requireFields(seen, name, FIELD_BRANCH_KEY, FIELD_LABEL);
+        return new PartOption(Objects.requireNonNull(branchKey, FIELD_BRANCH_KEY),
+                Objects.requireNonNull(label, FIELD_LABEL));
+    }
+
+    private static ValueSchema readValueSchema(JsonParser parser) throws IOException {
+        StrictJson.requireObject(parser, FIELD_VALUE_SCHEMA);
+        String type = null;
+        Long maxLength = null;
+        Long minimum = null;
+        Long maximum = null;
+        List<String> keys = null;
+        var seen = new HashSet<String>();
+        while (parser.nextToken() == JsonToken.FIELD_NAME) {
+            var field = StrictJson.nextField(parser, seen);
+            switch (field) {
+                case FIELD_TYPE -> type = StrictJson.string(parser, field);
+                case FIELD_MAX_LENGTH -> maxLength = StrictJson.integer(parser, field);
+                case FIELD_MINIMUM -> minimum = StrictJson.integer(parser, field);
+                case FIELD_MAXIMUM -> maximum = StrictJson.integer(parser, field);
+                case FIELD_KEYS -> keys = StrictJson.stringList(parser, field);
+                default -> parser.skipChildren();
+            }
+        }
+        StrictJson.requireFields(seen, FIELD_VALUE_SCHEMA, FIELD_TYPE);
+        return switch (Objects.requireNonNull(type, FIELD_TYPE)) {
+            case "text" -> new ValueSchema.Text(Objects.requireNonNull(maxLength, FIELD_MAX_LENGTH).intValue());
+            case "integer" -> new ValueSchema.IntegerRange(Objects.requireNonNull(minimum, FIELD_MINIMUM).intValue(),
+                    Objects.requireNonNull(maximum, FIELD_MAXIMUM).intValue());
+            case "key" -> new ValueSchema.ClosedKeys(Objects.requireNonNull(keys, FIELD_KEYS));
+            default -> throw StrictJson.unreadable("not a value schema type: " + type);
+        };
+    }
+
+    private static Dependency readDependency(JsonParser parser) throws IOException {
+        StrictJson.requireObject(parser, FIELD_DEPENDS_ON);
+        String partKey = null;
+        List<String> options = null;
+        var seen = new HashSet<String>();
+        while (parser.nextToken() == JsonToken.FIELD_NAME) {
+            var field = StrictJson.nextField(parser, seen);
+            switch (field) {
+                case FIELD_PART_KEY -> partKey = StrictJson.string(parser, field);
+                case FIELD_OPTIONS -> options = StrictJson.stringList(parser, field);
+                default -> parser.skipChildren();
+            }
+        }
+        StrictJson.requireFields(seen, FIELD_DEPENDS_ON, FIELD_PART_KEY, FIELD_OPTIONS);
+        return new Dependency(Objects.requireNonNull(partKey, FIELD_PART_KEY),
+                Objects.requireNonNull(options, FIELD_OPTIONS));
+    }
+}

@@ -1,0 +1,259 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.question;
+
+import com.fasterxml.jackson.core.JsonFactory;
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.core.JsonToken;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.core.store.DecisionPart;
+import de.planmarshall.core.store.DecisionPartReader;
+import de.planmarshall.core.store.QuestionRecord.Reversibility;
+
+/**
+ * Reads the decision envelope a worker supplies (Model Work Specification, The Decision Structure; the schema
+ * {@code decision-envelope-v1.schema.json} of this package) and refuses a payload that carries a server-owned field.
+ * <p>
+ * The server owns the question id, the class, the origin, the source entity, the asking role and the phase, the
+ * question set, the plan task, the revision and the decision id — and what the decision blocks, which is no stored field
+ * at all but derived on every read. A payload that carries one of them is refused with {@code invalid_link_args}, the
+ * code the model's submit is refused with. The refusal of {@code blocks} is therefore a refusal of the payload, not a
+ * member of the envelope: the envelope has no such member, and the value is derived from the scope's runnable work.
+ * <p>
+ * The parts are read through {@link DecisionPartReader}, so a part the worker supplied is the same shape the store reads
+ * once the server persisted it.
+ *
+ * @since 0.1
+ */
+@UtilityClass
+public class DecisionEnvelopeReader {
+
+    /** The error code of a payload the server refuses: an argument of the worker's submit. */
+    public static final String INVALID_LINK_ARGS = "invalid_link_args";
+
+    private static final String ENVELOPE = "decision envelope";
+
+    private static final String FIELD_TITLE = "title";
+    private static final String FIELD_HEADER = "header";
+    private static final String FIELD_DESCRIPTION = "description";
+    private static final String FIELD_EVIDENCE = "evidence";
+    private static final String FIELD_REVERSIBILITY = "reversibility";
+    private static final String FIELD_REVISITS = "revisits";
+    private static final String FIELD_PARTS = "parts";
+
+    /** The fields the server assigns, and what the decision blocks, which is derived and never supplied. */
+    private static final Set<String> SERVER_OWNED = Set.of("question_id", "class", "origin", "source_entity",
+            "asking_role", "phase", "question_set", "plan_task_id", "revision", "decision_id", "at", "blocks");
+
+    /**
+     * What a read of the envelope found.
+     *
+     * @since 0.1
+     */
+    public sealed interface EnvelopeRead permits Read, Refused {
+
+        /** @return the envelope, when it was read */
+        java.util.Optional<DecisionEnvelope> envelope();
+
+        /** @return the refusal code, when the payload was refused */
+        java.util.Optional<String> code();
+
+        /** @return what the refusal says, when the payload was refused */
+        java.util.Optional<String> detail();
+    }
+
+    /**
+     * @param value the envelope
+     * @since 0.1
+     */
+    public record Read(DecisionEnvelope value) implements EnvelopeRead {
+
+        /** @throws NullPointerException if the envelope is {@code null} */
+        public Read {
+            Objects.requireNonNull(value, "value");
+        }
+
+        @Override
+        public java.util.Optional<DecisionEnvelope> envelope() {
+            return java.util.Optional.of(value);
+        }
+
+        @Override
+        public java.util.Optional<String> code() {
+            return java.util.Optional.empty();
+        }
+
+        @Override
+        public java.util.Optional<String> detail() {
+            return java.util.Optional.empty();
+        }
+    }
+
+    /**
+     * @param message what the refusal says
+     * @since 0.1
+     */
+    public record Refused(String message) implements EnvelopeRead {
+
+        /** @throws NullPointerException if the message is {@code null} */
+        public Refused {
+            Objects.requireNonNull(message, "message");
+        }
+
+        @Override
+        public java.util.Optional<DecisionEnvelope> envelope() {
+            return java.util.Optional.empty();
+        }
+
+        @Override
+        public java.util.Optional<String> code() {
+            return java.util.Optional.of(INVALID_LINK_ARGS);
+        }
+
+        @Override
+        public java.util.Optional<String> detail() {
+            return java.util.Optional.of(message);
+        }
+    }
+
+    /**
+     * The decision envelope a worker supplies: what the decision is, and its parts.
+     *
+     * @param title         the title, 3 to 80 characters
+     * @param header        the header, at most 200 characters
+     * @param description   why the decision is needed now, 10 to 4000 characters
+     * @param evidence      the {@code pm://} URIs the decision rests on
+     * @param reversibility how reversible the decision is
+     * @param revisits      the standing decision the decision reopens; {@code null} if it reopens none
+     * @param parts         the parts, at least one
+     * @since 0.1
+     */
+    @Builder
+    public record DecisionEnvelope(String title, String header, String description, List<String> evidence,
+    Reversibility reversibility, @Nullable String revisits, List<DecisionPart> parts) {
+
+        /**
+         * @throws NullPointerException if a component is {@code null}
+         */
+        public DecisionEnvelope {
+            Objects.requireNonNull(title, "title");
+            Objects.requireNonNull(header, "header");
+            Objects.requireNonNull(description, "description");
+            evidence = List.copyOf(evidence);
+            Objects.requireNonNull(reversibility, "reversibility");
+            parts = List.copyOf(parts);
+            if (parts.isEmpty()) {
+                throw new IllegalArgumentException("A decision has at least one part");
+            }
+        }
+    }
+
+    /**
+     * @param document the model-supplied decision envelope, one JSON object
+     * @return the envelope, or the refusal of the payload
+     */
+    public static EnvelopeRead read(String document) {
+        Objects.requireNonNull(document, "document");
+        try (var parser = new JsonFactory().createParser(document)) {
+            if (parser.nextToken() != JsonToken.START_OBJECT) {
+                return refused(ENVELOPE + " is one JSON object");
+            }
+            String title = null;
+            String header = null;
+            String description = null;
+            List<String> evidence = new ArrayList<>();
+            Reversibility reversibility = null;
+            String revisits = null;
+            var parts = new ArrayList<DecisionPart>();
+            var seen = new HashSet<String>();
+            while (parser.nextToken() == JsonToken.FIELD_NAME) {
+                var field = Objects.requireNonNull(parser.currentName(), "field");
+                if (!seen.add(field)) {
+                    return refused("the field '%s' occurs twice".formatted(field));
+                }
+                if (SERVER_OWNED.contains(field)) {
+                    return new Refused("the payload carries the server-owned field '%s'".formatted(field));
+                }
+                parser.nextToken();
+                switch (field) {
+                    case FIELD_TITLE -> title = parser.getText();
+                    case FIELD_HEADER -> header = parser.getText();
+                    case FIELD_DESCRIPTION -> description = parser.getText();
+                    case FIELD_EVIDENCE -> evidence = new ArrayList<>(stringList(parser, field));
+                    case FIELD_REVERSIBILITY -> reversibility = reversibility(parser.getText());
+                    case FIELD_REVISITS -> revisits = parser.currentToken() == JsonToken.VALUE_NULL ? null
+                            : parser.getText();
+                    case FIELD_PARTS -> parts = new ArrayList<>(readParts(parser));
+                    default -> parser.skipChildren();
+                }
+            }
+            requireSeen(seen);
+            return new Read(new DecisionEnvelope(title, header, description, evidence, reversibility, revisits, parts));
+        } catch (IOException | IllegalArgumentException | NullPointerException e) {
+            return refused(e.getMessage() == null ? ENVELOPE + " cannot be read" : e.getMessage());
+        }
+    }
+
+    private static List<DecisionPart> readParts(JsonParser parser) throws IOException {
+        if (parser.currentToken() != JsonToken.START_ARRAY) {
+            throw new IllegalArgumentException("'parts' is an array of question envelopes");
+        }
+        var parts = new ArrayList<DecisionPart>();
+        while (parser.nextToken() != JsonToken.END_ARRAY) {
+            if (parser.currentToken() != JsonToken.START_OBJECT) {
+                throw new IllegalArgumentException("a part of a decision is one JSON object");
+            }
+            parts.add(DecisionPartReader.read(null, parser));
+        }
+        return parts;
+    }
+
+    private static List<String> stringList(JsonParser parser, String field) throws IOException {
+        if (parser.currentToken() != JsonToken.START_ARRAY) {
+            throw new IllegalArgumentException("'%s' is an array of texts".formatted(field));
+        }
+        var values = new ArrayList<String>();
+        while (parser.nextToken() != JsonToken.END_ARRAY) {
+            values.add(parser.getText());
+        }
+        return values;
+    }
+
+    private static Reversibility reversibility(String wireName) {
+        return switch (wireName) {
+            case "reversible" -> Reversibility.REVERSIBLE;
+            case "costly" -> Reversibility.COSTLY;
+            case "irreversible" -> Reversibility.IRREVERSIBLE;
+            default -> throw new IllegalArgumentException("not a reversibility: " + wireName);
+        };
+    }
+
+    private static void requireSeen(Set<String> seen) {
+        for (var field : List.of(FIELD_TITLE, FIELD_HEADER, FIELD_DESCRIPTION, FIELD_EVIDENCE, FIELD_REVERSIBILITY,
+                FIELD_PARTS)) {
+            if (!seen.contains(field)) {
+                throw new IllegalArgumentException("the payload lacks the field '%s'".formatted(field));
+            }
+        }
+    }
+
+    private static Refused refused(String detail) {
+        return new Refused(detail);
+    }
+}
