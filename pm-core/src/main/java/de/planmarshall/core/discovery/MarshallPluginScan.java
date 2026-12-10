@@ -10,6 +10,7 @@
 package de.planmarshall.core.discovery;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -89,33 +90,95 @@ public final class MarshallPluginScan {
     }
 
     /**
-     * Scans a project root.
+     * The result of a scan: the bundles and the per-bundle manifest failures.
+     *
+     * @param bundles     the discovered bundles
+     * @param diagnostics the per-manifest parse failures
+     * @since 0.1
+     */
+    public record ScanResult(List<PluginBundle> bundles, List<DiscoveryDiagnostic> diagnostics) {
+
+        /**
+         * @param bundles     the discovered bundles
+         * @param diagnostics the per-manifest parse failures
+         */
+        public ScanResult {
+            bundles = List.copyOf(bundles);
+            diagnostics = List.copyOf(diagnostics);
+        }
+    }
+
+    /**
+     * Scans a project root. A malformed marketplace or bundle manifest is a diagnostic and never aborts the remaining
+     * bundles (ADR core-discovery/003).
      *
      * @param projectRoot the confined project root
-     * @return the bundle modules, empty when the project carries no active marketplace
-     * @throws DescriptorParseException if a marketplace descriptor is unreadable
+     * @return the bundles and the per-manifest failures
      */
-    public static List<PluginBundle> scan(Path projectRoot) {
+    public static ScanResult scan(Path projectRoot) {
         var marketplaceRoot = projectRoot.resolve(MARKETPLACE);
         var marketplaceJson = marketplaceRoot.resolve(CLAUDE_PLUGIN).resolve("marketplace.json");
         if (!Files.isRegularFile(marketplaceJson)) {
-            return List.of();
+            return new ScanResult(List.of(), List.of());
         }
         var descriptor = "marketplace/.claude-plugin/marketplace.json";
-        if (!(JsonTreeReader.read(bytes(marketplaceJson), descriptor) instanceof Map<?, ?> root)) {
-            throw new DescriptorParseException("%s: the document is not a JSON object".formatted(descriptor));
+        Map<?, ?> root;
+        try {
+            if (!(JsonTreeReader.read(bytes(marketplaceJson), descriptor) instanceof Map<?, ?> read)) {
+                throw new DescriptorParseException("%s: the document is not a JSON object".formatted(descriptor));
+            }
+            root = read;
+        } catch (DescriptorParseException e) {
+            return new ScanResult(List.of(), List.of(new DiscoveryDiagnostic(descriptor, e.getMessage())));
         }
         if (!PLAN_MARSHALL.equals(text(root.get("name")))
                 || !(root.get("plugins") instanceof List<?> plugins)) {
-            return List.of();
+            return new ScanResult(List.of(), List.of());
         }
         var bundles = new ArrayList<PluginBundle>();
+        var diagnostics = new ArrayList<DiscoveryDiagnostic>();
         for (var element : plugins) {
             if (element instanceof Map<?, ?> plugin) {
-                bundle(projectRoot, marketplaceRoot, plugin).ifPresent(bundles::add);
+                try {
+                    bundle(projectRoot, marketplaceRoot, plugin).ifPresent(bundles::add);
+                } catch (DescriptorParseException e) {
+                    diagnostics.add(new DiscoveryDiagnostic(
+                            manifest(projectRoot, marketplaceRoot, plugin), e.getMessage()));
+                    skeleton(projectRoot, marketplaceRoot, plugin).ifPresent(bundles::add);
+                }
             }
         }
-        return List.copyOf(bundles);
+        return new ScanResult(bundles, diagnostics);
+    }
+
+    private static String manifest(Path projectRoot, Path marketplaceRoot, Map<?, ?> plugin) {
+        var source = text(plugin.get("source"));
+        if (source == null) {
+            return "marketplace/.claude-plugin/marketplace.json";
+        }
+        var bundleDir = marketplaceRoot.resolve(source).normalize();
+        return repositoryPath(projectRoot, bundleDir.resolve(CLAUDE_PLUGIN).resolve("plugin.json"));
+    }
+
+    private static Optional<PluginBundle> skeleton(Path projectRoot, Path marketplaceRoot, Map<?, ?> plugin) {
+        var name = text(plugin.get("name"));
+        var source = text(plugin.get("source"));
+        if (name == null || source == null) {
+            return Optional.empty();
+        }
+        var bundleDir = marketplaceRoot.resolve(source).normalize();
+        if (!bundleDir.startsWith(marketplaceRoot) || !Files.isDirectory(bundleDir)) {
+            return Optional.empty();
+        }
+        return Optional.of(PluginBundle.builder()
+                .bundleId(name)
+                .path(repositoryPath(projectRoot, bundleDir))
+                .description(text(plugin.get("description")))
+                .skills(List.of())
+                .agents(List.of())
+                .commands(List.of())
+                .componentRefs(List.of())
+                .build());
     }
 
     private static Optional<PluginBundle> bundle(Path projectRoot, Path marketplaceRoot,
@@ -164,7 +227,7 @@ public final class MarshallPluginScan {
                     .map(child -> new PluginPackage(child.getFileName().toString(),
                             frontmatter(child.resolve(SKILL))))
                     .toList();
-        } catch (IOException e) {
+        } catch (IOException | UncheckedIOException e) {
             throw new DescriptorParseException("%s: not readable: %s".formatted(directory, e.getMessage()), e);
         }
     }
@@ -180,7 +243,7 @@ public final class MarshallPluginScan {
                     .map(child -> new PluginPackage(stripMarkdown(child.getFileName().toString()),
                             frontmatter(child)))
                     .toList();
-        } catch (IOException e) {
+        } catch (IOException | UncheckedIOException e) {
             throw new DescriptorParseException("%s: not readable: %s".formatted(directory, e.getMessage()), e);
         }
     }

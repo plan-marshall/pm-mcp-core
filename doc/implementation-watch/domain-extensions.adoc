@@ -123,10 +123,10 @@ Source:: plan-marshall code-intelligence-substrate PLAN-CIS-054 D1 item 5 (300/G
 
 Anchor:: link:../specification/domain-extensions/03-module-discovery.adoc#_server_owned_module_discovery_enrolled_discovery_jobs[Domain Extensions § Server-Owned Module Discovery]
 Hazard:: A cached index could hide a module that exists on disk.
-Guard:: Negative control: the test adds a module directory absent from the snapshot and asserts discovery; the
-mutation "the crawl reads the index" turns it red. The crawl of PLAN-V2-14 reads no snapshot at all — it walks the live
-worktree and never consults an index (ADR `core-discovery/001`) — so the negative control has no seam there and the item
-is retained until a consumer that reads the snapshot exists.
+Guard:: Negative control: the guard's test — add a module directory absent from the snapshot and assert discovery, the
+mutation "the crawl reads the index" turning it red — has no seam while the crawl reads no snapshot. The crawl of
+PLAN-V2-14 walks the live worktree and never consults an index (ADR `core-discovery/001`), so the item is retained until
+a consumer that reads the snapshot exists.
 Source:: plan-marshall code-intelligence-substrate PLAN-CIS-054 D2 item 1 (150/G18–G20).
 
 [#PM-WATCH-EXT-8]

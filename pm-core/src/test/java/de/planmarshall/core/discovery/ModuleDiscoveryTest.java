@@ -135,6 +135,29 @@ class ModuleDiscoveryTest {
         }
 
         @Test
+        @DisplayName("discovers the documentation module files module-relative")
+        void discoversDocumentationFilesModuleRelative(@TempDir Path root) throws Exception {
+            DiscoveryFixtures.file(root, "doc/guide.adoc", "link:reference.adoc[the reference]\n");
+            DiscoveryFixtures.file(root, "doc/reference.adoc", "the reference\n");
+
+            var documentation = discover(root).module("documentation").orElseThrow();
+
+            assertTrue(documentation.files().contains("reference.adoc"),
+                    "The reference is stored relative to the module");
+        }
+
+        @Test
+        @DisplayName("records a npm test directory as the test-directory fact")
+        void recordsNpmTestDirectory(@TempDir Path root) throws Exception {
+            DiscoveryFixtures.file(root, "package.json", "{ \"name\": \"fixture\" }");
+            DiscoveryFixtures.directory(root, "test");
+
+            var module = discover(root).module("fixture").orElseThrow();
+
+            assertTrue(module.testDirectoryPresent(), "The test directory is a module fact");
+        }
+
+        @Test
         @DisplayName("discovers the documentation and marshall-plugin modules")
         void discoversDocumentationAndPlugin(@TempDir Path root) throws Exception {
             DiscoveryFixtures.file(root, "doc/guide.adoc", "the guide\n");

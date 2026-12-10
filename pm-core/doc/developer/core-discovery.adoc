@@ -80,11 +80,13 @@ construct` for the file, and nothing is read from it: the reader never guesses.
 
 * `DocumentationScan` yields one `documentation` module for a `doc/` or `docs/` directory holding `.adoc` or `.md` files
   at any depth, or for a root `README.adoc`, with its outbound cross-document references materialized from the
-  `link:`, `xref:` and Markdown links that name an existing file inside the project root.
+  `link:`, `xref:` and Markdown links that name an existing file inside the project root. The crawl stores those
+  references relative to the documentation root, so `files` stays a module-relative set.
 * `MarshallPluginScan` yields one `marshall-plugin` module per bundle of
   `marketplace/.claude-plugin/marketplace.json`, active only when the marketplace is named `plan-marshall`. Each bundle
   carries its skills, agents and commands as packages with their frontmatter descriptions and the bundles it declares in
-  its `dependencies` as `component_refs`.
+  its `dependencies` as `component_refs`. The crawl records the skill, agent and command packages as module files; the
+  `component_refs` are the scan's value and are not part of the Axis A projection.
 
 == The Snapshot and Its Shape
 

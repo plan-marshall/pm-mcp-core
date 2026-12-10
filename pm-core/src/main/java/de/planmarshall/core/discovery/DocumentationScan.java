@@ -10,6 +10,7 @@
 package de.planmarshall.core.discovery;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -97,7 +98,7 @@ public final class DocumentationScan {
                     .sorted()
                     .limit(MAX_FILES)
                     .toList();
-        } catch (IOException e) {
+        } catch (IOException | UncheckedIOException e) {
             throw new DescriptorParseException("%s: the documentation tree is not readable: %s"
                     .formatted(directory, e.getMessage()), e);
         }
@@ -111,11 +112,22 @@ public final class DocumentationScan {
     private static List<String> references(Path projectRoot, List<Path> files) {
         var references = new TreeSet<String>();
         for (var file : files) {
+            if (oversized(file)) {
+                continue;
+            }
             var text = read(file);
             collect(file, projectRoot, text, AS_CIIDOC_LINK, references);
             collect(file, projectRoot, text, MARKDOWN_LINK, references);
         }
         return List.copyOf(references);
+    }
+
+    private static boolean oversized(Path file) {
+        try {
+            return Files.size(file) > MAX_FILE_BYTES;
+        } catch (IOException _) {
+            return true;
+        }
     }
 
     private static void collect(Path file, Path projectRoot, String text, Pattern pattern,
@@ -142,10 +154,6 @@ public final class DocumentationScan {
 
     private static String read(Path file) {
         try {
-            if (Files.size(file) > MAX_FILE_BYTES) {
-                throw new DescriptorParseException("%s: the document is larger than the %d bytes of a scanned document"
-                        .formatted(file, MAX_FILE_BYTES));
-            }
             return new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
         } catch (IOException e) {
             throw new DescriptorParseException("%s: not readable: %s".formatted(file, e.getMessage()), e);

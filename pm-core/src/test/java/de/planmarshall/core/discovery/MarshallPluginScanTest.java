@@ -60,7 +60,7 @@ class MarshallPluginScanTest {
     void yieldsBundle(@TempDir Path root) throws Exception {
         marketplace(root, "plan-marshall");
 
-        var bundles = MarshallPluginScan.scan(root);
+        var bundles = MarshallPluginScan.scan(root).bundles();
 
         assertEquals(1, bundles.size(), "The scan yields one bundle");
         var bundle = bundles.getFirst();
@@ -82,14 +82,27 @@ class MarshallPluginScanTest {
     void yieldsNothingForAnotherMarketplace(@TempDir Path root) throws Exception {
         marketplace(root, "another-marketplace");
 
-        assertTrue(MarshallPluginScan.scan(root).isEmpty(),
+        assertTrue(MarshallPluginScan.scan(root).bundles().isEmpty(),
                 "A marketplace of another name is inactive");
+    }
+
+    @Test
+    @DisplayName("reports a malformed bundle manifest and keeps the bundle")
+    void reportsMalformedBundleManifest(@TempDir Path root) throws Exception {
+        marketplace(root, "plan-marshall");
+        DiscoveryFixtures.file(root, "marketplace/bundles/one/.claude-plugin/plugin.json", "{");
+
+        var result = MarshallPluginScan.scan(root);
+
+        assertAll(
+                () -> assertEquals(1, result.diagnostics().size(), "The malformed manifest is reported"),
+                () -> assertEquals(1, result.bundles().size(), "The bundle is still named"));
     }
 
     @Test
     @DisplayName("yields nothing for a project without a marketplace")
     void yieldsNothingWithoutMarketplace(@TempDir Path root) {
-        assertTrue(MarshallPluginScan.scan(root).isEmpty(),
+        assertTrue(MarshallPluginScan.scan(root).bundles().isEmpty(),
                 "A project without a marketplace carries no bundle");
     }
 }

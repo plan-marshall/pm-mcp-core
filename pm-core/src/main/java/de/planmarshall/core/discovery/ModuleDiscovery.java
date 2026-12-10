@@ -123,11 +123,7 @@ public final class ModuleDiscovery {
             }
         }
         documentation(root, modules, diagnostics);
-        try {
-            marshallPlugins(root, descriptors, modules);
-        } catch (DescriptorParseException e) {
-            diagnostics.add(new DiscoveryDiagnostic(MARKETPLACE_JSON, e.getMessage()));
-        }
+        marshallPlugins(root, descriptors, modules, diagnostics);
         return new ModuleDiscoverySnapshot(digest(descriptors), values(modules), diagnostics);
     }
 
@@ -193,19 +189,26 @@ public final class ModuleDiscovery {
         var prefix = ROOT.equals(module.documentationRoot()) ? "" : module.documentationRoot() + "/";
         var files = new TreeSet<String>();
         for (var reference : module.componentRefs()) {
-            files.add(reference.startsWith(prefix) ? reference.substring(prefix.length()) : reference);
+            if (prefix.isEmpty()) {
+                files.add(reference);
+            } else if (reference.startsWith(prefix)) {
+                files.add(reference.substring(prefix.length()));
+            }
         }
         merge(modules, module.documentationRoot(), "documentation", null, "documentation", List.of(), false, files);
     }
 
-    private static void marshallPlugins(Path root, Map<String, byte[]> descriptors, Map<String, Facts> modules) {
+    private static void marshallPlugins(Path root, Map<String, byte[]> descriptors, Map<String, Facts> modules,
+            List<DiscoveryDiagnostic> diagnostics) {
         var marketplace = root.resolve(MARKETPLACE_JSON);
-        if (Files.isRegularFile(marketplace)) {
+        var scan = MarshallPluginScan.scan(root);
+        diagnostics.addAll(scan.diagnostics());
+        if (Files.isReadable(marketplace)) {
             descriptors.put(MARKETPLACE_JSON, read(marketplace));
         }
-        for (var bundle : MarshallPluginScan.scan(root)) {
+        for (var bundle : scan.bundles()) {
             var manifest = root.resolve(bundle.path()).resolve(PLUGIN_JSON);
-            if (Files.isRegularFile(manifest)) {
+            if (Files.isReadable(manifest)) {
                 descriptors.put(repositoryPath(root, manifest), read(manifest));
             }
             var files = new TreeSet<String>();

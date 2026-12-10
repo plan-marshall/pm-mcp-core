@@ -13,7 +13,8 @@ Accepted.
 
 The persisted `module_discovery` derived fact is shaped by `fact-module-discovery.schema.json` and is written through
 `DerivedFactStore`. The discovery package owns the crawl, not the store, and its per-module output is the value Axis A
-evaluates, `DiscoveredModuleFacts`, which is the projection of the schema's module record.
+evaluates, `DiscoveredModuleFacts`, which is the Axis A projection that the store writer maps into the schema's module
+record.
 
 == Decision
 
