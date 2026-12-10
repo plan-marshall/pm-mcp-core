@@ -158,7 +158,7 @@ public final class VerificationStages {
         map.put(PATHS, Set.of("denial_reported", "decoy_read_succeeded", "declared_path_unused",
                 "denial_not_reported"));
         map.put(RESUMABILITY, Set.of("hold_continued", "resume_continued", "resume_of_missing_session_started",
-                "resume_did_not_fail", "form_not_measured"));
+                "resume_did_not_fail", "form_not_measured", "not_declared"));
         map.put(FAULTS, Set.of("stall_detected", "fault_failed", "not_measured"));
         return Map.copyOf(map);
     }

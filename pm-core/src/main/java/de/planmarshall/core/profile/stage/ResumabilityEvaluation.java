@@ -27,6 +27,8 @@ import de.planmarshall.core.profile.VerificationStages;
  *
  * @param hold                 what the stage measured of a worker holding its task for the answer
  * @param resume               what the stage measured of a generation resumed from a stored session
+ * @param declared             whether the draft declares any form, the hold or the resume; a draft that declares none
+ *                             ran nothing and is {@code not_declared}
  * @param resumeDeclared       whether the draft declares a resume form; the record then passes only on a measured resume
  * @param missingSessionRefused whether a resume of a missing session failed at once; read only when the resume was
  *                              measured
@@ -36,7 +38,8 @@ import de.planmarshall.core.profile.VerificationStages;
  */
 @Builder
 public record ResumabilityEvaluation(ProfileStages.FormMeasurement hold, ProfileStages.FormMeasurement resume,
-boolean resumeDeclared, boolean missingSessionRefused, boolean staleSessionRefused) implements StageEvaluation {
+boolean declared, boolean resumeDeclared, boolean missingSessionRefused, boolean staleSessionRefused)
+        implements StageEvaluation {
 
     /**
      * @throws NullPointerException if a measurement is {@code null}
@@ -58,10 +61,14 @@ boolean resumeDeclared, boolean missingSessionRefused, boolean staleSessionRefus
 
     @Override
     public StageStatus status() {
+        if (!declared) {
+            // A draft that declares neither form declares nothing the stage runs on: it ran no job and settled nothing.
+            return StageStatus.NOT_RUN;
+        }
         if (!measured()) {
-            // A draft that declares a resume form has not settled it until the stage measured one: the record may not
-            // pass on the declaration alone.
-            return resumeDeclared ? StageStatus.FAILED : StageStatus.NOT_RUN;
+            // A declared form has not settled the stage until the stage measured one: the record may not pass on the
+            // declaration alone.
+            return StageStatus.FAILED;
         }
         if (resumeDeclared && !resume.measured()) {
             return StageStatus.FAILED;
@@ -72,6 +79,9 @@ boolean resumeDeclared, boolean missingSessionRefused, boolean staleSessionRefus
 
     @Override
     public String code() {
+        if (!declared) {
+            return "not_declared";
+        }
         if (!measured() || resumeDeclared && !resume.measured()) {
             return "form_not_measured";
         }

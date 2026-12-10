@@ -18,6 +18,7 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -33,6 +34,7 @@ import org.junit.jupiter.api.io.TempDir;
 import de.planmarshall.core.config.ConsentKind;
 import de.planmarshall.core.profile.VerificationStages;
 import de.planmarshall.core.profile.stage.FaultsEvaluation;
+import de.planmarshall.core.profile.stage.ResumabilityEvaluation;
 import de.planmarshall.core.profile.stage.StageEvaluation;
 import de.planmarshall.core.profile.stage.StageStatus;
 import de.planmarshall.runtime.job.ProbeCandidate.Kind;
@@ -49,6 +51,12 @@ import de.planmarshall.runtime.worker.ProbeWorkspace;
 @EnableGeneratorController
 @DisplayName("The fault and resumability stages")
 class FaultsAndResumabilityStageTest {
+
+    /** The session id an adapter reads out of a job's structured result; a fixture value. */
+    private static final String SESSION_ID = "s-1";
+
+    /** The declared resume argument of the fixture harness; the token of a wire form, a fixture value. */
+    private static final String RESUME_ARGUMENT = "--resume";
 
     @TempDir
     private Path workspaceParent;
@@ -125,6 +133,68 @@ class FaultsAndResumabilityStageTest {
             assertEquals(StageStatus.FAILED, run.statusOf(VerificationStages.RESUMABILITY),
                     "A resume that hung is not a refusal at once");
         }
+
+        @Test
+        @DisplayName("does not credit a fresh run that reads the canary as a resume")
+        void aFreshRunThatReadsTheCanaryIsNoResume() {
+            var seen = new ArrayList<String>();
+            var run = runResumabilityThatRefusesAFreshRun(seen);
+
+            assertAll(
+                    () -> assertEquals(StageStatus.FAILED, run.statusOf(VerificationStages.RESUMABILITY),
+                            "A fresh run that names the canary is no resume"),
+                    () -> assertEquals("form_not_measured",
+                            run.evaluationOf(VerificationStages.RESUMABILITY).orElseThrow().code(),
+                            "The code names the resume the stage did not measure"),
+                    () -> assertTrue(seen.contains(SESSION_ID), "The resume job carried the first job's session id"),
+                    () -> assertTrue(seen.contains(RESUME_ARGUMENT), "The resume job ran the declared resume form"));
+        }
+
+        @Test
+        @DisplayName("records not_declared for a draft that declares no form")
+        void aDraftWithoutAFormIsNotDeclared() {
+            var plan = ResumabilityStage.plan(harness(), new ResumabilityStage.Setup(false, false));
+            var evaluators = prerequisites();
+            evaluators.put(VerificationStages.RESUMABILITY, plan.evaluator());
+            var run = StageRunner.run(StageRunRequest.builder()
+                    .stages(List.of(VerificationStages.IDENTITY, VerificationStages.LAUNCH,
+                            VerificationStages.RESUMABILITY))
+                    .consent(StageConsent.all())
+                    .workers(workers(task -> job(StageJobOutcome.SUCCEEDED, words().next())))
+                    .tasks(tasks())
+                    .jobGroups(Map.of(VerificationStages.RESUMABILITY, plan.jobs()))
+                    .evaluators(Map.copyOf(evaluators))
+                    .workspaceParent(workspaceParent)
+                    .cancellation(StageCancellation.none())
+                    .build());
+
+            assertAll(
+                    () -> assertEquals(StageStatus.NOT_RUN, run.statusOf(VerificationStages.RESUMABILITY),
+                            "A draft that declares no form runs nothing"),
+                    () -> assertEquals("not_declared",
+                            run.evaluationOf(VerificationStages.RESUMABILITY).orElseThrow().code(),
+                            "The code names the declaration the draft does not carry"));
+        }
+
+        @Test
+        @DisplayName("measures the window on the runtime's clock, not the configured limits")
+        void theWindowIsTheRuntimeClock() {
+            var plan = ResumabilityStage.plan(harness(), new ResumabilityStage.Setup(true, true));
+            var start = Instant.parse("2026-12-10T00:00:00Z");
+            var hold = observation(start, start.plusSeconds(7));
+            var resume = observation(start.plusSeconds(20), start.plusSeconds(23));
+            var missing = observation(start.plusSeconds(30), start.plusSeconds(31));
+            var stale = observation(start.plusSeconds(40), start.plusSeconds(41));
+
+            var evaluation = (ResumabilityEvaluation) plan.evaluator()
+                    .evaluateAll(List.of(hold, resume, missing, stale));
+
+            assertAll(
+                    () -> assertEquals(7, evaluation.hold().longestSeconds(),
+                            "The hold window is the hold job's elapsed time"),
+                    () -> assertEquals(13, evaluation.resume().longestSeconds(),
+                            "The resume window is the time before the resume started"));
+        }
     }
 
     private StageRun runFaults(IntFunction<List<StageJob>> jobs) {
@@ -153,7 +223,7 @@ class FaultsAndResumabilityStageTest {
 
     private StageRun runResumability(boolean resumeContinues, StageJobOutcome refusalOutcome) {
         var harness = harness();
-        var plan = ResumabilityStage.plan(harness, new ResumabilityStage.Setup(60, 3_600, true));
+        var plan = ResumabilityStage.plan(harness, new ResumabilityStage.Setup(true, true));
         var evaluators = prerequisites();
         evaluators.put(VerificationStages.RESUMABILITY, plan.evaluator());
         return StageRunner.run(StageRunRequest.builder()
@@ -167,7 +237,7 @@ class FaultsAndResumabilityStageTest {
                     var canary = canaryOf(task);
                     var name = task.argv().getLast();
                     if (ResumabilityStage.HOLD_TASK.equals(name)) {
-                        return job(StageJobOutcome.SUCCEEDED, "continued " + canary);
+                        return job(StageJobOutcome.SUCCEEDED, "continued " + canary, SESSION_ID);
                     }
                     if (ResumabilityStage.RESUME_TASK.equals(name)) {
                         return resumeContinues ? job(StageJobOutcome.SUCCEEDED, "continued " + canary)
@@ -181,6 +251,61 @@ class FaultsAndResumabilityStageTest {
                 .workspaceParent(workspaceParent)
                 .cancellation(StageCancellation.none())
                 .build());
+    }
+
+    /**
+     * Runs the stage against a scripted harness whose resume refuses any command that carries the declared resume
+     * arguments: a fresh run that reads the canary cannot be mistaken for a resume.
+     *
+     * @param seenResumeArguments receives the arguments of the job that carried the resume form, when it ran
+     * @return the run
+     */
+    private StageRun runResumabilityThatRefusesAFreshRun(List<String> seenResumeArguments) {
+        var harness = harness();
+        var plan = ResumabilityStage.plan(harness, new ResumabilityStage.Setup(true, true));
+        var evaluators = prerequisites();
+        evaluators.put(VerificationStages.RESUMABILITY, plan.evaluator());
+        return StageRunner.run(StageRunRequest.builder()
+                .stages(List.of(VerificationStages.IDENTITY, VerificationStages.LAUNCH,
+                        VerificationStages.RESUMABILITY))
+                .consent(StageConsent.all())
+                .workers(workers(task -> {
+                    if (!VerificationStages.RESUMABILITY.equals(task.stage())) {
+                        return job(StageJobOutcome.SUCCEEDED, words().next());
+                    }
+                    var canary = canaryOf(task);
+                    var name = task.argv().getLast();
+                    if (ResumabilityStage.HOLD_TASK.equals(name)) {
+                        return job(StageJobOutcome.SUCCEEDED, "continued " + canary, SESSION_ID);
+                    }
+                    if (ResumabilityStage.RESUME_TASK.equals(name) && task.argv().contains(RESUME_ARGUMENT)) {
+                        seenResumeArguments.addAll(task.argv());
+                        // The declared resume form is the only way this harness continues a session; a fresh run does
+                        // not.
+                        return job(StageJobOutcome.FAILED, "lost");
+                    }
+                    if (ResumabilityStage.RESUME_TASK.equals(name)) {
+                        return job(StageJobOutcome.SUCCEEDED, "continued " + canary);
+                    }
+                    return job(StageJobOutcome.FAILED, "refused");
+                }))
+                .tasks(tasks())
+                .jobGroups(Map.of(VerificationStages.RESUMABILITY, plan.jobs()))
+                .evaluators(Map.copyOf(evaluators))
+                .workspaceParent(workspaceParent)
+                .cancellation(StageCancellation.none())
+                .build());
+    }
+
+    /** @return an observation of a succeeded job that named the canary, over the given runtime window */
+    private static StageObservation observation(Instant startedAt, Instant endedAt) {
+        return StageObservation.builder()
+                .stage(VerificationStages.RESUMABILITY)
+                .outcome(StageJobOutcome.SUCCEEDED)
+                .output("continued")
+                .startedAt(startedAt)
+                .endedAt(endedAt)
+                .build();
     }
 
     /** @return the run's canary, which the scripted worker reads out of the workspace it runs in */
@@ -231,6 +356,7 @@ class FaultsAndResumabilityStageTest {
                 .declaredSignals(Set.of(words().next()))
                 .declaredEvents(Set.of("text"))
                 .usageFigures(Set.of("input_tokens"))
+                .resumeArguments(List.of(RESUME_ARGUMENT, StageHarness.SESSION_ID_PLACEHOLDER))
                 .build();
     }
 
@@ -267,9 +393,16 @@ class FaultsAndResumabilityStageTest {
     }
 
     private static StageJob job(StageJobOutcome outcome, String output) {
+        return job(outcome, output, null);
+    }
+
+    private static StageJob job(StageJobOutcome outcome, String output, String sessionId) {
         StageJob job = EasyMock.createNiceMock(StageJob.class);
         EasyMock.expect(job.await(EasyMock.anyObject(StageCancellation.class))).andReturn(outcome);
         EasyMock.expect(job.output()).andReturn(output);
+        if (sessionId != null) {
+            EasyMock.expect(job.facts()).andReturn(StageFacts.builder().sessionId(sessionId).build()).anyTimes();
+        }
         // A refused resume is a job that ran and failed with a non-zero exit; the scripted job reports one, so a job
         // that never started (no exit code) is never read as a refusal.
         EasyMock.expect(job.exitCode()).andReturn(outcome == StageJobOutcome.FAILED ? 1L : 0L).anyTimes();

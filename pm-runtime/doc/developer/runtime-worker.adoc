@@ -606,8 +606,15 @@ before the first job and closes on every exit of the stage, a throwing stage inc
 (link:../adr/runtime-worker/036-a-stage-declares-a-list-of-jobs-and-one-preparation.adoc[ADR runtime-worker/036]). The
 job count is bounded by `StageJobGroup.MAX_JOBS` (64: room above the largest stage the specification names, the fault
 matrix's five faults at ten trials), and the parallelism by
-two, because the specification asks for concurrency only where it measures two workers beside each other. A job whose end
-was not observed leaves its stage `not_run` with the reason naming that job. The seven stages are `IsolationStage`
+two, because the specification asks for concurrency only where it measures two workers beside each other. A group may
+declare **no job**: `resumability` runs nothing for a draft that declares no form and records `not_declared`, and the
+runner evaluates the stage on its empty observation list. A job whose end
+was not observed leaves its stage `not_run` with the reason naming that job. A job whose command depends on an earlier
+job's observation is derived at start time through `StageJobGroup.taskSource`; `resumability` derives its resume job
+from the session id the first job's structured result carries (`StageFacts.measuredSessionId()`), so the draft's
+`resume.argv` is run with that id and a fresh run is never credited as a resume. `StageObservation` carries the runtime's
+own clock (`startedAt`, `endedAt`), and a stage that measures a window reads it rather than the configured limit. The
+seven stages are `IsolationStage`
 (decoy user skill below the home through `DecoyPlacement`, the decoy MCP server, endpoint, environment block and hook in
 the probe workspace's own settings, the project instruction file — and, for a harness whose table declares it, the three
 instruction-file launches in their own directories — and the `[[pm-isolation]]` report of what the worker knew; the
@@ -622,11 +629,13 @@ report the ones it left unused; no plan on a platform that does not confine), `C
 `ClassesStageEvaluation` as the stage's one verdict, each launch composed from the harness's per-class arguments, the
 caller registering the probe server for the `zero_tool` class alone), `LimitsStage` (one job per offered
 size, the identifier only at the task's end inside the offered size), `FaultsStage` (one job per trial of every fault,
-two at once; a trial's `detected` line is the worker's bounded
-report beside the job's own outcome) and
+two at once; a fault is credited as detected only where the runtime measured the detection on the trial's own job, so a
+matrix no record measures is `not_measured` and settles no eligibility, and the worker's `detected` line settles
+nothing) and
 `ResumabilityStage` (the hold, the resume and its two refusals, a refused resume being one that failed and never one that
-ran into its budget; the run's canary is a file in the shared probe workspace, so context continuation is proven against
-the fixture harness alone and the proof on a real harness is owed). Each has no production caller in this repository: the
+ran into its budget; the resume job runs the draft's declared form with the session id of the first job, and both windows
+are the runtime's own clock, so context continuation is proven against the fixture harness alone and the proof on a real
+harness is owed; a draft that declares no form is `not_declared`). Each has no production caller in this repository: the
 assembly composes them with the profile's endpoints, classes, decoy servers and proxy and appends their plans to a
 `StageRunRequest`, as ADR runtime-worker/033 already records for the worker adapter. Every proof is against the scripted
 fixture harness; the live runs stay owed on an operator host, the model-token cost stays owed, and the decoy user

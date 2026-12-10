@@ -191,6 +191,7 @@ public final class StageWorkerJobs implements StageWorkers {
                 .pointerResolved(stream.pointerResolved())
                 .settingsTimeoutsMillis(stream.settingsTimeoutsMillis())
                 .settingsBudgetMillis(stream.settingsBudgetMillis())
+                .sessionId(stream.sessionId())
                 .build();
     }
 

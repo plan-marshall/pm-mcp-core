@@ -11,6 +11,7 @@ package de.planmarshall.runtime.verify;
 
 import java.util.List;
 import java.util.Objects;
+import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -31,18 +32,41 @@ import org.jspecify.annotations.Nullable;
  * At most {@value #MAX_PARALLELISM} jobs run at once. The specification asks for concurrency only where it measures two
  * workers beside each other ({@code faults}: the fault matrix with two workers at once); every other stage runs its
  * jobs one after the other, so a wider bound would need a measured reason and is refused here.
+ * <p>
+ * A stage may declare no job at all: {@code resumability} runs nothing for a draft that declares no form, and the runner
+ * then evaluates the stage on its empty observation list. A job whose command depends on an earlier job's observation —
+ * the resume of the session the first job returned — is derived through {@link StageTaskSource} at start time.
  *
- * @param jobs        the stage's jobs, in the order the stage declares them
+ * @param jobs        the stage's jobs, in the order the stage declares them; empty for a stage that runs none
  * @param parallelism how many jobs of the stage run at once, {@value #MIN_PARALLELISM} to {@value #MAX_PARALLELISM}
  * @param preparation what the stage opens before its first job and closes when its last evaluation is read;
  *                    {@code null} for a stage that needs none
  * @param privateJobDirectories whether every job runs in its own directory below the run's probe workspace, so the jobs
  *                    of one stage can be given different directory states; {@code false} runs every job in the
  *                    workspace itself, which is what a one-job stage keeps
+ * @param taskSource  the source of a job whose command depends on the observations of the jobs before it; {@code null}
+ *                    when every job's command is declared up front
  * @since 0.1
  */
+@Builder
 public record StageJobGroup(List<StageTask> jobs, int parallelism, @Nullable StagePreparation preparation,
-boolean privateJobDirectories) {
+boolean privateJobDirectories, @Nullable StageTaskSource taskSource) {
+
+    /**
+     * The source of a job whose command depends on an earlier job's observation.
+     *
+     * @since 0.1
+     */
+    @FunctionalInterface
+    public interface StageTaskSource {
+
+        /**
+         * @param index    the job's zero-based position in the group
+         * @param previous the observations of the jobs before it, in the order they ran
+         * @return the task to start
+         */
+        StageTask task(int index, List<StageObservation> previous);
+    }
 
     /**
      * The most jobs one stage may declare: a fixed bound with room above the largest stage the specification names (the
@@ -64,19 +88,27 @@ boolean privateJobDirectories) {
      * @param preparation what the stage opens before its first job and closes when its last evaluation is read
      */
     public StageJobGroup(List<StageTask> jobs, int parallelism, @Nullable StagePreparation preparation) {
-        this(jobs, parallelism, preparation, false);
+        this(jobs, parallelism, preparation, false, null);
+    }
+
+    /**
+     * @param jobs                  the stage's jobs
+     * @param parallelism           how many jobs of the stage run at once
+     * @param preparation           what the stage opens before its first job and closes when its last evaluation is read
+     * @param privateJobDirectories whether every job runs in its own directory
+     */
+    public StageJobGroup(List<StageTask> jobs, int parallelism, @Nullable StagePreparation preparation,
+            boolean privateJobDirectories) {
+        this(jobs, parallelism, preparation, privateJobDirectories, null);
     }
 
     /**
      * @throws NullPointerException     if the list or an element is {@code null}
-     * @throws IllegalArgumentException if the list is empty, above {@value #MAX_JOBS}, or the parallelism outside
+     * @throws IllegalArgumentException if the list is above {@value #MAX_JOBS} or the parallelism outside
      *                                  {@value #MIN_PARALLELISM} to {@value #MAX_PARALLELISM}
      */
     public StageJobGroup {
         jobs = List.copyOf(Objects.requireNonNull(jobs, "jobs"));
-        if (jobs.isEmpty()) {
-            throw new IllegalArgumentException("A stage declares at least one job");
-        }
         if (jobs.size() > MAX_JOBS) {
             throw new IllegalArgumentException("A stage declares at most %d jobs: %d"
                     .formatted(MAX_JOBS, jobs.size()));
@@ -85,6 +117,19 @@ boolean privateJobDirectories) {
             throw new IllegalArgumentException("A stage runs %d to %d jobs at once: %d"
                     .formatted(MIN_PARALLELISM, MAX_PARALLELISM, parallelism));
         }
+    }
+
+    /**
+     * @param index    the job's zero-based position
+     * @param previous the observations of the jobs before it
+     * @return the task to start: the declared one, or the one the source derives
+     * @throws NullPointerException if the task source answers {@code null}
+     */
+    public StageTask taskAt(int index, List<StageObservation> previous) {
+        if (taskSource == null) {
+            return jobs.get(index);
+        }
+        return Objects.requireNonNull(taskSource.task(index, previous), "the derived stage task");
     }
 
     /**
@@ -99,5 +144,10 @@ boolean privateJobDirectories) {
     /** @return whether the stage declares more than one job */
     public boolean several() {
         return jobs.size() > 1;
+    }
+
+    /** @return whether the stage declares no job and is evaluated on its empty observation list */
+    public boolean runsNothing() {
+        return jobs.isEmpty();
     }
 }

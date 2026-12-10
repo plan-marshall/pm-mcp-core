@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import lombok.Builder;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.id.HarnessId;
 import de.planmarshall.core.profile.ProfileRefusal;
@@ -43,6 +44,9 @@ import de.planmarshall.core.role.RoleClass;
  * @param usageFigures      the usage figures the profile declares
  * @param classArguments    the per-class arguments the harness appends to the headless base arguments, one entry per
  *                          class it runs; empty when the harness declares none, so every class runs the base arguments
+ * @param resumeArguments   the arguments of the resume form the draft declares ({@code headless.resumability.resume
+ *                          .argv}), with exactly one {@value #SESSION_ID_PLACEHOLDER} token that the stage replaces by the
+ *                          session id the first job returned; {@code null} when the draft declares no resume form
  * @throws ProfileRefusal if a declared activity kind is outside the closed vocabulary, or the required version is no
  *                        valid range
  * @since 0.1
@@ -50,12 +54,17 @@ import de.planmarshall.core.role.RoleClass;
 @Builder
 public record StageHarness(String harnessId, Path executable, List<String> versionArguments,
 List<String> headlessArguments, String requiredVersion, Set<String> declaredSignals,
-Set<String> declaredEvents, Set<String> usageFigures, Map<RoleClass, List<String>> classArguments) {
+Set<String> declaredEvents, Set<String> usageFigures, Map<RoleClass, List<String>> classArguments,
+@Nullable List<String> resumeArguments) {
+
+    /** The token of a declared resume form that the stage replaces by the session id of the first job. */
+    public static final String SESSION_ID_PLACEHOLDER = "{{session_id}}";
 
     /**
      * @throws NullPointerException     if a non-nullable component is {@code null}
      * @throws IllegalArgumentException if the harness id does not match the profile schema, the executable is not
-     *                                  absolute, the required version is blank, or the profile declares no activity kind
+     *                                  absolute, the required version is blank, the profile declares no activity kind, or
+     *                                  a declared resume form does not carry the session-id token exactly once
      * @throws ProfileRefusal           if a declared activity kind is outside the closed vocabulary, or the required
      *                                  version is no range
      */
@@ -87,6 +96,11 @@ Set<String> declaredEvents, Set<String> usageFigures, Map<RoleClass, List<String
         SupportedVersions.parse(requiredVersion, harnessId, "/headless/supported_versions");
         usageFigures = Set.copyOf(Objects.requireNonNull(usageFigures, "usageFigures"));
         classArguments = classArguments == null ? Map.of() : Map.copyOf(classArguments);
+        resumeArguments = resumeArguments == null ? null : List.copyOf(resumeArguments);
+        if (resumeArguments != null && resumeArguments.stream()
+                .filter(argument -> argument.contains(SESSION_ID_PLACEHOLDER)).count() != 1) {
+            throw new IllegalArgumentException("A resume form names the session id exactly once: " + resumeArguments);
+        }
     }
 
     /**
@@ -102,6 +116,11 @@ Set<String> declaredEvents, Set<String> usageFigures, Map<RoleClass, List<String
         var combined = new ArrayList<>(headlessArguments);
         combined.addAll(own);
         return List.copyOf(combined);
+    }
+
+    /** @return whether the draft declares a resume form the stage can run */
+    public boolean resumeDeclared() {
+        return resumeArguments != null;
     }
 
 }

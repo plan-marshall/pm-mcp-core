@@ -12,6 +12,7 @@ package de.planmarshall.runtime.verify;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -215,14 +216,15 @@ public final class StageRunner {
                     if (request.cancellation().cancelled()) {
                         return Optional.empty();
                     }
-                    var batch = start(stage, group, request, workspace, pending, state, index);
+                    var batch = start(stage, group, request, workspace, pending, state, index, observations);
                     if (batch.isEmpty()) {
                         // No job of the batch was started: the run's cancel was raised or a consent was refused, and
                         // the stage is recorded not_run with the reason the start named.
                         return Optional.empty();
                     }
                     for (var offset = 0; offset < batch.size(); offset++) {
-                        var job = batch.get(offset);
+                        var started = batch.get(offset);
+                        var job = started.job();
                         var name = pending.name(index + offset);
                         var outcome = job.await(request.cancellation());
                         if (request.cancellation().cancelled()) {
@@ -235,7 +237,7 @@ public final class StageRunner {
                             state.noteUnsettled(stage, name);
                             return Optional.empty();
                         }
-                        observations.add(observation(stage, outcome, job, workspace));
+                        observations.add(observation(stage, outcome, started, workspace));
                         pending.settled(index + offset);
                     }
                     index += batch.size();
@@ -258,16 +260,21 @@ public final class StageRunner {
      * are read immediately before every start, so a cancel raised or a consent withdrawn after an earlier job of the
      * batch started is honoured for the next one instead of being read once for the whole batch.
      *
-     * @return the started jobs of the batch, in the order the stage declared them; empty when nothing was started
+     * @param previous the observations of the jobs the stage already ran, in order, so a job whose command depends on an
+     *                 earlier one is derived from it
+     * @return the started jobs of the batch with the instant each was started, in the order the stage declared them;
+     *         empty when nothing was started
      */
-    private static List<StageJob> start(String stage, StageJobGroup group, StageRunRequest request,
-            ProbeWorkspace workspace, PendingJobs pending, RunState state, int index) throws IOException {
-        var batch = new ArrayList<StageJob>();
+    private static List<Started> start(String stage, StageJobGroup group, StageRunRequest request,
+            ProbeWorkspace workspace, PendingJobs pending, RunState state, int index, List<StageObservation> previous)
+            throws IOException {
+        var batch = new ArrayList<Started>();
         for (var offset = 0; offset < group.parallelism() && index + offset < group.jobs().size(); offset++) {
             if (request.cancellation().cancelled()) {
                 break;
             }
-            var task = group.jobs().get(index + offset);
+            var position = index + offset;
+            var task = group.taskAt(position, List.copyOf(previous));
             if (!request.consent().granted(task.consent())) {
                 state.noteNotRun(stage,
                         "the consent for " + task.consent() + " was refused before the job started");
@@ -277,14 +284,42 @@ public final class StageRunner {
             }
             StageJob job;
             try {
-                job = request.workers().start(bound(task, workspace, group, index + offset));
+                var startedAt = Instant.now();
+                job = request.workers().start(bound(task, workspace, group, position));
+                batch.add(new Started(job, startedAt));
             } catch (IOException e) {
                 throw new UncheckedIOException("The job of the stage " + stage + " could not be started", e);
             }
-            pending.add(job, index + offset);
-            batch.add(job);
+            pending.add(job, position);
         }
-        return batch;
+        return List.copyOf(batch);
+    }
+
+    private static StageObservation observation(String stage, StageJobOutcome outcome, Started started,
+            ProbeWorkspace workspace) throws IOException {
+        var job = started.job();
+        var output = job.output();
+        return StageObservation.builder()
+                .stage(stage)
+                .outcome(outcome)
+                .output(output)
+                .exitCode(job.exitCode())
+                .signal(job.signal())
+                .workspace(workspace.observe(output))
+                .facts(job.facts())
+                .startedAt(started.startedAt())
+                .endedAt(Instant.now())
+                .build();
+    }
+
+    /**
+     * A started job with the instant the runner started it, so an evaluator that measures a window reads the runtime's
+     * own clock.
+     *
+     * @param job       the started job
+     * @param startedAt the instant the runner asked the port to start it
+     */
+    private record Started(StageJob job, Instant startedAt) {
     }
 
     private static StageObservation observation(String stage, StageJobOutcome outcome, StageJob job,

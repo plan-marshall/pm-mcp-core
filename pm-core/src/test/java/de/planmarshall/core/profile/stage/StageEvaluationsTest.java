@@ -754,6 +754,7 @@ class StageEvaluationsTest {
             var evaluation = ResumabilityEvaluation.builder()
                     .hold(new ProfileStages.FormMeasurement(true, 60))
                     .resume(ProfileStages.FormMeasurement.notMeasured())
+                    .declared(true)
                     .missingSessionRefused(true).staleSessionRefused(true).build();
 
             assertAll(
@@ -768,6 +769,7 @@ class StageEvaluationsTest {
             var evaluation = ResumabilityEvaluation.builder()
                     .hold(ProfileStages.FormMeasurement.notMeasured())
                     .resume(new ProfileStages.FormMeasurement(true, 60))
+                    .declared(true)
                     .missingSessionRefused(false).staleSessionRefused(true).build();
 
             assertAll(
@@ -781,6 +783,7 @@ class StageEvaluationsTest {
             var evaluation = ResumabilityEvaluation.builder()
                     .hold(new ProfileStages.FormMeasurement(true, Generators.integers(1, 600).next()))
                     .resume(ProfileStages.FormMeasurement.notMeasured())
+                    .declared(true)
                     .missingSessionRefused(false).staleSessionRefused(false).build();
 
             assertAll(
@@ -794,6 +797,7 @@ class StageEvaluationsTest {
             var evaluation = ResumabilityEvaluation.builder()
                     .hold(new ProfileStages.FormMeasurement(true, 60))
                     .resume(new ProfileStages.FormMeasurement(true, 60))
+                    .declared(true)
                     .missingSessionRefused(true).staleSessionRefused(false).build();
 
             assertAll(
@@ -811,7 +815,7 @@ class StageEvaluationsTest {
 
             assertAll(
                     () -> assertEquals(StageStatus.NOT_RUN, evaluation.status(), "a draft without a form did not run"),
-                    () -> assertEquals("form_not_measured", evaluation.code(), "the code names the absence"),
+                    () -> assertEquals("not_declared", evaluation.code(), "the code names the absent declaration"),
                     () -> assertFalse(evaluation.measured(), "nothing was measured"));
         }
 
@@ -821,11 +825,13 @@ class StageEvaluationsTest {
             var holdOnly = ResumabilityEvaluation.builder()
                     .hold(new ProfileStages.FormMeasurement(true, 60))
                     .resume(ProfileStages.FormMeasurement.notMeasured())
+                    .declared(true)
                     .resumeDeclared(true)
                     .missingSessionRefused(false).staleSessionRefused(false).build();
             var neither = ResumabilityEvaluation.builder()
                     .hold(ProfileStages.FormMeasurement.notMeasured())
                     .resume(ProfileStages.FormMeasurement.notMeasured())
+                    .declared(true)
                     .resumeDeclared(true)
                     .missingSessionRefused(false).staleSessionRefused(false).build();
 

@@ -13,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
@@ -60,6 +61,8 @@ import de.planmarshall.core.profile.VerificationStages;
  *                                runtime could not state it
  * @param deadlineReached         whether the adapter's own settle deadline ended the wait, so the job's end is no
  *                                evidence the harness refused anything
+ * @param sessionId               the session id the job's structured result carried at {@code session_id}; {@code null}
+ *                                when the runtime read no result or the result named none
  * @since 0.1
  */
 @Builder
@@ -68,7 +71,7 @@ public record StageFacts(@Nullable Long exitCode, @Nullable Boolean sigtermExite
 @Nullable Set<String> environmentNames, @Nullable Set<String> eventKinds,
 @Nullable Map<String, String> usageFigures, @Nullable Boolean pointerResolved,
 @Nullable Map<String, Long> settingsTimeoutsMillis, @Nullable Long settingsBudgetMillis,
-boolean deadlineReached) {
+boolean deadlineReached, @Nullable String sessionId) {
 
     /** The longest environment name an evaluator keeps (the stage model's bound). */
     static final int MAX_NAME = 64;
@@ -97,6 +100,10 @@ boolean deadlineReached) {
             eventKinds = Set.copyOf(eventKinds);
         }
         settingsTimeoutsMillis = validatedTimeouts(settingsTimeoutsMillis);
+        if (sessionId != null && (sessionId.isBlank() || sessionId.length() > MAX_NAME
+                || sessionId.chars().anyMatch(character -> Character.isISOControl((char) character)))) {
+            throw new IllegalArgumentException("Not a bounded session id: " + sessionId);
+        }
     }
 
     /**
@@ -187,6 +194,13 @@ boolean deadlineReached) {
         return valid.isEmpty() && !timeouts.isEmpty() ? null : Map.copyOf(valid);
     }
 
+    /**
+     * @return the session id the job's structured result carried; empty when the runtime read none
+     */
+    public Optional<String> measuredSessionId() {
+        return Optional.ofNullable(sessionId);
+    }
+
     /** @return the facts of a job the runtime measured nothing of */
     public static StageFacts unmeasured() {
         return UNMEASURED;
@@ -256,7 +270,7 @@ boolean deadlineReached) {
     public StageFacts withSettingsBudget(long budgetMillis) {
         return new StageFacts(exitCode, sigtermExitedInHeldWait, relayLeft, resultParsed, everyLineDeclaredFormat,
                 environmentNames, eventKinds, usageFigures, pointerResolved, settingsTimeoutsMillis, budgetMillis,
-                deadlineReached);
+                deadlineReached, sessionId);
     }
 
     /**
@@ -266,6 +280,6 @@ boolean deadlineReached) {
     public StageFacts withDeadlineReached(boolean reached) {
         return new StageFacts(exitCode, sigtermExitedInHeldWait, relayLeft, resultParsed, everyLineDeclaredFormat,
                 environmentNames, eventKinds, usageFigures, pointerResolved, settingsTimeoutsMillis,
-                settingsBudgetMillis, reached);
+                settingsBudgetMillis, reached, sessionId);
     }
 }
