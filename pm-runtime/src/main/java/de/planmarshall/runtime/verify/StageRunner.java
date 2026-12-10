@@ -209,6 +209,7 @@ public final class StageRunner {
             ProbeWorkspace workspace, RunState state) throws IOException {
         var observations = new ArrayList<StageObservation>();
         var pending = new PendingJobs(stage, state, workspace);
+        var cycle = new StageCycle(stage, group, request, workspace, pending, state);
         try (pending) {
             try {
                 var index = 0;
@@ -216,7 +217,7 @@ public final class StageRunner {
                     if (request.cancellation().cancelled()) {
                         return Optional.empty();
                     }
-                    var batch = start(stage, group, request, workspace, pending, state, index, observations);
+                    var batch = cycle.start(index, observations);
                     if (batch.isEmpty()) {
                         // No job of the batch was started: the run's cancel was raised or a consent was refused, and
                         // the stage is recorded not_run with the reason the start named.
@@ -256,43 +257,71 @@ public final class StageRunner {
     }
 
     /**
-     * Starts the next batch of the stage's jobs, up to the stage's parallelism. The run's cancel and the job's consent
-     * are read immediately before every start, so a cancel raised or a consent withdrawn after an earlier job of the
-     * batch started is honoured for the next one instead of being read once for the whole batch.
-     *
-     * @param previous the observations of the jobs the stage already ran, in order, so a job whose command depends on an
-     *                 earlier one is derived from it
-     * @return the started jobs of the batch with the instant each was started, in the order the stage declared them;
-     *         empty when nothing was started
+     * One stage's job cycle: its stage, group, request, workspace and the run's bookkeeping, so the start of a batch is
+     * one call with the position and the observations the stage already has.
      */
-    private static List<Started> start(String stage, StageJobGroup group, StageRunRequest request,
-            ProbeWorkspace workspace, PendingJobs pending, RunState state, int index, List<StageObservation> previous)
-            throws IOException {
-        var batch = new ArrayList<Started>();
-        for (var offset = 0; offset < group.parallelism() && index + offset < group.jobs().size(); offset++) {
-            if (request.cancellation().cancelled()) {
-                break;
-            }
-            var position = index + offset;
-            var task = group.taskAt(position, List.copyOf(previous));
-            if (!request.consent().granted(task.consent())) {
-                state.noteNotRun(stage,
-                        "the consent for " + task.consent() + " was refused before the job started");
-                // The jobs already started of this batch are awaited by the caller; no further job starts, and the
-                // next start of this stage finds the refusal and ends the stage not_run.
-                return List.copyOf(batch);
-            }
-            StageJob job;
-            try {
-                var startedAt = Instant.now();
-                job = request.workers().start(bound(task, workspace, group, position));
-                batch.add(new Started(job, startedAt));
-            } catch (IOException e) {
-                throw new UncheckedIOException("The job of the stage " + stage + " could not be started", e);
-            }
-            pending.add(job, position);
+    private static final class StageCycle {
+
+        private final String stage;
+
+        private final StageJobGroup group;
+
+        private final StageRunRequest request;
+
+        private final ProbeWorkspace workspace;
+
+        private final PendingJobs pending;
+
+        private final RunState state;
+
+        private StageCycle(String stage, StageJobGroup group, StageRunRequest request, ProbeWorkspace workspace,
+                PendingJobs pending, RunState state) {
+            this.stage = stage;
+            this.group = group;
+            this.request = request;
+            this.workspace = workspace;
+            this.pending = pending;
+            this.state = state;
         }
-        return List.copyOf(batch);
+
+        /**
+         * Starts the next batch of the stage's jobs, up to the stage's parallelism. The run's cancel and the job's
+         * consent are read immediately before every start, so a cancel raised or a consent withdrawn after an earlier job
+         * of the batch started is honoured for the next one instead of being read once for the whole batch.
+         *
+         * @param index    the position of the batch's first job
+         * @param previous the observations of the jobs the stage already ran, in order, so a job whose command depends on
+         *                 an earlier one is derived from it
+         * @return the started jobs of the batch with the instant each was started, in the order the stage declared them;
+         *         empty when nothing was started
+         */
+        private List<Started> start(int index, List<StageObservation> previous) throws IOException {
+            var batch = new ArrayList<Started>();
+            for (var offset = 0; offset < group.parallelism() && index + offset < group.jobs().size(); offset++) {
+                if (request.cancellation().cancelled()) {
+                    break;
+                }
+                var position = index + offset;
+                var task = group.taskAt(position, List.copyOf(previous));
+                if (!request.consent().granted(task.consent())) {
+                    state.noteNotRun(stage,
+                            "the consent for " + task.consent() + " was refused before the job started");
+                    // The jobs already started of this batch are awaited by the caller; no further job starts, and the
+                    // next start of this stage finds the refusal and ends the stage not_run.
+                    return List.copyOf(batch);
+                }
+                StageJob job;
+                try {
+                    var startedAt = Instant.now();
+                    job = request.workers().start(bound(task, workspace, group, position));
+                    batch.add(new Started(job, startedAt));
+                } catch (IOException e) {
+                    throw new UncheckedIOException("The job of the stage " + stage + " could not be started", e);
+                }
+                pending.add(job, position);
+            }
+            return List.copyOf(batch);
+        }
     }
 
     private static StageObservation observation(String stage, StageJobOutcome outcome, Started started,

@@ -107,11 +107,13 @@ public final class ResumabilityStage {
             jobs.add(task(harness, MISSING_TASK));
             jobs.add(task(harness, STALE_TASK));
         }
-        var taskSource = runsResume
-                ? (StageJobGroup.StageTaskSource) (index, previous) -> index == RESUME_INDEX
-                ? resumeTask(harness, previous)
-                : jobs.get(index)
-                : null;
+        StageJobGroup.StageTaskSource taskSource = null;
+        if (runsResume) {
+            // The resume job's command is derived at start time: it needs the session id the first job returned.
+            taskSource = (index, previous) -> index == RESUME_INDEX
+                    ? resumeTask(harness, previous)
+                    : jobs.get(index);
+        }
         var preparation = (StagePreparation) workspace -> {
             canary.set(workspace.canary());
             return StageResource.NONE;
@@ -216,8 +218,8 @@ public final class ResumabilityStage {
         if (!continued) {
             return ProfileStages.FormMeasurement.notMeasured();
         }
-        var seconds = Math.min(Math.max(1, (window.toMillis() + 999) / 1_000), Integer.MAX_VALUE);
-        return new ProfileStages.FormMeasurement(true, (int) seconds);
+        var seconds = Math.clamp((window.toMillis() + 999) / 1_000, 1, Integer.MAX_VALUE);
+        return new ProfileStages.FormMeasurement(true, seconds);
     }
 
     /**
