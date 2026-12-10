@@ -133,7 +133,7 @@ Written by `pm-mcp-core-m2-m4/cleanup`, measured against `main` at `88ec9c70` (t
 
 ## Dependencies and Sequencing
 
-- Depends on: PLAN-V2-21, PLAN-V2-22, PLAN-V2-23, PLAN-V2-27, PLAN-V2-38, PLAN-V2-83
+- Depends on: PLAN-V2-21, PLAN-V2-22, PLAN-V2-23, PLAN-V2-27, PLAN-V2-38, PLAN-V2-83, PLAN-V2-295
 - Dependency notes (cleanup 2026-12-10, the previous wording of the bullet above, moved because the bullet is machine-read; plans of the earlier epic and packages without a ledger row are named here only): PLAN-V2-83 (`skills-conformance-foundation`: the dependencies and rule R20); and then: PLAN-42 (`operator-wait-and-machine-scope`); PLAN-V2-21 (`plan-and-epic-control`) (the plan's outcomes, its end, and its holds); PLAN-V2-27 (`epic-resource-and-release`) (the end of an epic, the release of a project); PLAN-V2-38 (`epic-auto`); PLAN-V2-23 (`decision-engine`); PLAN-V2-22 (`start-source-intake`) (a screened source flagged); PLAN-61 (`token-usage`); PLAN-66 (`worker-activity`) (`task.off_track`)
 - Blocks: PLAN-V2-74 (`cleanup`)
 
