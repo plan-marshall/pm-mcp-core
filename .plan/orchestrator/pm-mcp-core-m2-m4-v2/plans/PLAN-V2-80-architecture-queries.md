@@ -74,7 +74,8 @@ Plan-specific constraints (the epic-wide rules are in `standing-rules.md`, named
 
 ## Dependencies and Sequencing
 
-- Depends on: PLAN-V2-83 (`skills-conformance-foundation`: the dependencies and rule R20); and then: PLAN-V2-30 (`architecture-merges`), PLAN-V2-79 (`architecture-resolvers`), PLAN-V2-14 (`module-discovery`), PLAN-V2-35 (`build-map-and-derive-verification`).
+- Depends on: PLAN-V2-14, PLAN-V2-30, PLAN-V2-35, PLAN-V2-79, PLAN-V2-83
+- Dependency notes (cleanup 2026-12-10, the previous wording of the bullet above, moved because the bullet is machine-read; plans of the earlier epic and packages without a ledger row are named here only): PLAN-V2-83 (`skills-conformance-foundation`: the dependencies and rule R20); and then: PLAN-V2-30 (`architecture-merges`), PLAN-V2-79 (`architecture-resolvers`), PLAN-V2-14 (`module-discovery`), PLAN-V2-35 (`build-map-and-derive-verification`).
 - Overlaps with: the parked PLAN-V2-78 `change-map` declares `core/discovery/` (it follows this package); none with PLAN-46, PLAN-105, PLAN-V2-39, PLAN-V2-43.
 - Adjacent to: `plan-marshall-mcp` `pm-mcp-server` (the `pm://architecture/*` routing); `change-map` and `finalize-pipeline-and-merge` (blocked, read the module crawl and the dependency parser).
 
@@ -108,4 +109,4 @@ sole sanctioned write mechanism are stated in
 
 Read by a read-only leaf (R21) from the head; each contradicted claim above is absorbed here (`rescoped: yes`); the claim bullets are not rewritten. Where a claim above and this record disagree, the record is what is true at the head.
 
-- At head doc/plans/domain-extensions-and-architecture.adoc has == Tasks (seven numbered tasks, the sixth the pm://architecture/* resources) and == Done When (two bullets, Watch and Tests); no What section, no six paragraphs. README.adoc:240-244 row is open, depends on nothing, Milestone 6. Package state: core.domain and core.discovery hold only package-info.java, but core.architecture also holds EnrichmentOffer.java (record of modules and expectedTokens, added by #496, 9695e3f4, PLAN-V2-17), so not every class of this package is new. The resource table of 03-module-discovery.adoc is :87-123 (heading :82).
+- At head doc/plans/domain-extensions-and-architecture.adoc has == Tasks (seven numbered tasks, the sixth the pm://architecture/* resources) and == Done When (two bullets, Watch and Tests); no What section, no six paragraphs. README.adoc:240-244 row is open, waits on nothing, Milestone 6. Package state: core.domain and core.discovery hold only package-info.java, but core.architecture also holds EnrichmentOffer.java (record of modules and expectedTokens, added by #496, 9695e3f4, PLAN-V2-17), so not every class of this package is new. The resource table of 03-module-discovery.adoc is :87-123 (heading :82).

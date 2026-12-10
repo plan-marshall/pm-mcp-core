@@ -60,7 +60,7 @@ Plan-specific constraints (the epic-wide rules are in `standing-rules.md`, named
 
 - OBSERVED: the Objective, Deliverables, Done when and Trace above are the package file's own — read at `doc/plans/runtime-metrics.adoc` § What, Trace, Done When on `origin/main` at `4617865` (6 bullets; the spec is regenerated from it by cleanup on 2026-10-22)
   - verdict: contradicted | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: doc/plans/runtime-metrics.adoc has == Tasks :11 (five numbered :15-19), == Trace :23, == Done When :32 (two bullets :34-35); no What section.
-- OBSERVED: the package file and its index row (`open`; depends on PLAN-30 (`supervisor`); PLAN-28 (`task-queue-and-protocol`); PLAN-31 (`slots-usage-and-budgets`); PLAN-61 (`token-usage`); PLAN-V2-21 (`plan-and-epic-control`) (held and paused)) — read at `doc/plans/runtime-metrics.adoc` and `doc/plans/README.adoc` on `origin/main` at `4617865`
+- OBSERVED: the package file and its index row (`open`; waits on PLAN-30 (`supervisor`); PLAN-28 (`task-queue-and-protocol`); PLAN-31 (`slots-usage-and-budgets`); PLAN-61 (`token-usage`); PLAN-V2-21 (`plan-and-epic-control`) (held and paused)) — read at `doc/plans/runtime-metrics.adoc` and `doc/plans/README.adoc` on `origin/main` at `4617865`
   - verdict: contradicted | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: yes | evidence: README.adoc:198-202 runtime-metrics is open and depends only on plan-and-epic-control (held and paused); PLAN-30, 28, 31, 61 are no longer listed.
 - HYPOTHESIS: the Expected Surface below is inferred from the `Where` line only — confirm/refute at the trace matrix (verify-at-outline)
   - verdict: unverifiable | checked_at: 3fbf23897d911a246e14984cdf1ed0ee9f4f497d | by: pm-mcp-core-m2-m4-v2/cleanup | rescoped: n/a | evidence: Statement about how the spec's Expected Surface was inferred; the package file has no such section; settled only at the trace matrix.
@@ -138,7 +138,7 @@ Written by `pm-mcp-core-m2-m4/cleanup`, measured against `main` at `88ec9c70` (t
 
 ### Premises corrected (contradicted at HEAD, re-scoped here)
 
-- Claim 1: README row runtime-metrics at HEAD depends on supervisor, token-usage, plan-and-epic-control (held and paused) only; PLAN-28 task-queue shipped (#160 2709d289) and PLAN-31 slots shipped (#164 88ec9c70) and left the row. The stale metrics-library entry is not in the row.
+- Claim 1: README row runtime-metrics at HEAD waits on supervisor, token-usage, plan-and-epic-control (held and paused) only; PLAN-28 task-queue shipped (#160 2709d289) and PLAN-31 slots shipped (#164 88ec9c70) and left the row. The stale metrics-library entry is not in the row.
 
 ### Surface
 
@@ -157,7 +157,8 @@ Written by `pm-mcp-core-m2-m4/cleanup`, measured against `main` at `88ec9c70` (t
 
 ## Dependencies and Sequencing
 
-- Depends on: PLAN-V2-83 (`skills-conformance-foundation`: the dependencies and rule R20); and then: PLAN-30 (`supervisor`); PLAN-28 (`task-queue-and-protocol`); PLAN-31 (`slots-usage-and-budgets`); PLAN-61 (`token-usage`); PLAN-V2-21 (`plan-and-epic-control`) (held and paused)
+- Depends on: PLAN-V2-21, PLAN-V2-83
+- Dependency notes (cleanup 2026-12-10, the previous wording of the bullet above, moved because the bullet is machine-read; plans of the earlier epic and packages without a ledger row are named here only): PLAN-V2-83 (`skills-conformance-foundation`: the dependencies and rule R20); and then: PLAN-30 (`supervisor`); PLAN-28 (`task-queue-and-protocol`); PLAN-31 (`slots-usage-and-budgets`); PLAN-61 (`token-usage`); PLAN-V2-21 (`plan-and-epic-control`) (held and paused)
 - Blocks: PLAN-V2-74 (`cleanup`)
 - Adjacent to: `pm-mcp-server` in `plan-marshall-mcp` (the `quarkus-micrometer` extension, the registry bean, the native build of `pm-mcpd`), which stays untouched here; the native-build evidence is produced there
 
@@ -173,7 +174,7 @@ Written by the `cleanup` verb after a read-only leaf compared every claim of thi
 Written by the orchestrator from the verdicts of a read-only leaf (its statements are not re-read here; the executing plan re-reads each at its outline). Since the first pass of the day (`3d453e6c`) the docs review #484 changed 128 documentation files (package files now carry Tasks, Trace and Done When instead of What; the index dependency sets changed; schema blocks are included JSON files); code under `pm-*/src` is unchanged. Each contradicted claim below is stamped `rescoped: yes` with this section as its record; where a claim and this section differ, this section is the later reading.
 
 - Claim 0 (contradicted): doc/plans/runtime-metrics.adoc now has 5 numbered Tasks, Trace, 2-bullet Done When; no What section and not 6 bullets Correction: Say: five Tasks (registry and seam, closed catalogue, gauges and windows, endpoints and stream, OpenMetrics exposition).
-- Claim 1 (contradicted): README.adoc:216-220 runtime-metrics is open and depends only on plan-and-epic-control (held and paused); PLAN-30, PLAN-28, PLAN-31 and PLAN-61 are no longer listed Correction: Say: depends on plan-and-epic-control (held and paused) alone.
+- Claim 1 (contradicted): README.adoc:216-220 runtime-metrics is open and waits only on plan-and-epic-control (held and paused); PLAN-30, PLAN-28, PLAN-31 and PLAN-61 are no longer listed Correction: Say: waits on plan-and-epic-control (held and paused) alone.
 
 ## Hand-Off Command
 
