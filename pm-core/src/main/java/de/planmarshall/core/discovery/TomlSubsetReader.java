@@ -306,7 +306,13 @@ public final class TomlSubsetReader {
             case 'U' -> result.append(unicode(body, backslash + 2, 8, fileName, line));
             default -> throw unsupported(fileName, line, "the escape '\\%s'".formatted(marker));
         }
-        return marker == 'u' ? backslash + 6 : marker == 'U' ? backslash + 10 : backslash + 2;
+        if (marker == 'u') {
+            return backslash + 6;
+        }
+        if (marker == 'U') {
+            return backslash + 10;
+        }
+        return backslash + 2;
     }
 
     private static String unicode(String body, int from, int length, String fileName, int line) {
@@ -376,6 +382,8 @@ public final class TomlSubsetReader {
         return -1;
     }
 
+    // One single-pass lexer keeps the quote and bracket state; splitting it would obscure the state machine.
+    @SuppressWarnings("java:S3776")
     private static List<String> split(String body, char separator, String fileName, int line) {
         var parts = new ArrayList<String>();
         var from = 0;

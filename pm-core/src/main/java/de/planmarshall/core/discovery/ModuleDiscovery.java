@@ -28,6 +28,7 @@ import java.util.TreeSet;
 import java.util.stream.Stream;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.discovery.DocumentationScan.DocumentedModule;
@@ -92,8 +93,8 @@ public final class ModuleDiscovery {
      */
     public static DiscoveryOutcome discover(WorkspaceRoots roots, Path projectRoot) {
         var confinement = PathConfinement.confine(roots, projectRoot.toString());
-        if (confinement instanceof ConfinementOutcome.Confined confined) {
-            return new DiscoveryOutcome.Discovered(crawl(confined.path()));
+        if (confinement instanceof ConfinementOutcome.Confined(var root)) {
+            return new DiscoveryOutcome.Discovered(crawl(root));
         }
         if (confinement instanceof ConfinementOutcome.Rejected rejected) {
             return new DiscoveryOutcome.Refused(projectRoot.toString(), rejected);
@@ -350,7 +351,7 @@ public final class ModuleDiscovery {
         return slash < 0 ? cleaned : cleaned.substring(slash + 1);
     }
 
-    private static String sanitize(String moduleId) {
+    private static @NonNull String sanitize(String moduleId) {
         var builder = new StringBuilder();
         for (var index = 0; index < moduleId.length(); index++) {
             var character = moduleId.charAt(index);
@@ -389,14 +390,14 @@ public final class ModuleDiscovery {
     private static final class Facts {
 
         private final String path;
-        private final String moduleId;
+        private final @NonNull String moduleId;
         private String packaging;
         private final Set<String> buildSystems = new TreeSet<>();
         private final Set<String> declaredDependencies = new LinkedHashSet<>();
         private boolean testDirectoryPresent;
         private final Set<String> files = new TreeSet<>();
 
-        private Facts(String path, String moduleId) {
+        private Facts(String path, @NonNull String moduleId) {
             this.path = path;
             this.moduleId = moduleId;
         }

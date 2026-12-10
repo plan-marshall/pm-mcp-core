@@ -133,7 +133,7 @@ public final class PomDescriptorParser {
         private String packaging;
         private String parentGroupId;
         private String parentArtifactId;
-        private StringBuilder module;
+        private @Nullable StringBuilder module;
         private boolean projectModules;
 
         private void start(String local, Deque<String> stack) {
@@ -163,10 +163,10 @@ public final class PomDescriptorParser {
 
         private void project(String local, String text) {
             switch (local) {
-                case GROUP_ID -> groupId = value(groupId, text);
-                case ARTIFACT_ID -> artifactId = value(artifactId, text);
-                case VERSION -> version = value(version, text);
-                case PACKAGING -> packaging = value(packaging, text);
+                case GROUP_ID -> groupId = text.strip();
+                case ARTIFACT_ID -> artifactId = text.strip();
+                case VERSION -> version = text.strip();
+                case PACKAGING -> packaging = text.strip();
                 default -> {
                     // Every other project element is not a declared module fact.
                 }
@@ -175,8 +175,8 @@ public final class PomDescriptorParser {
 
         private void parent(String local, String text) {
             switch (local) {
-                case GROUP_ID -> parentGroupId = value(parentGroupId, text);
-                case ARTIFACT_ID -> parentArtifactId = value(parentArtifactId, text);
+                case GROUP_ID -> parentGroupId = text.strip();
+                case ARTIFACT_ID -> parentArtifactId = text.strip();
                 default -> {
                     // Every other parent element is not a declared module fact.
                 }
@@ -194,22 +194,18 @@ public final class PomDescriptorParser {
             stack.pop();
         }
 
+        private static @Nullable String parentOf(Deque<String> stack) {
+            var iterator = stack.iterator();
+            if (iterator.hasNext()) {
+                iterator.next();
+            }
+            return iterator.hasNext() ? iterator.next() : null;
+        }
+
         private MavenDescriptor descriptor() {
             return new MavenDescriptor(groupId, artifactId, version, packaging == null ? DEFAULT_PACKAGING : packaging,
                     parentGroupId, parentArtifactId, modules);
         }
-    }
-
-    private static @Nullable String parentOf(Deque<String> stack) {
-        var iterator = stack.iterator();
-        if (iterator.hasNext()) {
-            iterator.next();
-        }
-        return iterator.hasNext() ? iterator.next() : null;
-    }
-
-    private static String value(String current, String text) {
-        return current != null ? current : text.strip();
     }
 
     private static XMLInputFactory factory() {
