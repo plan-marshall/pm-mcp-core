@@ -283,6 +283,20 @@ class ModuleDiscoveryTest {
         }
 
         @Test
+        @DisplayName("tolerates a directory where a bundle manifest is expected")
+        void toleratesDirectoryManifest(@TempDir Path root) throws Exception {
+            DiscoveryFixtures.file(root, "marketplace/.claude-plugin/marketplace.json", """
+                    { "name": "plan-marshall", "plugins": [ { "name": "bundle", "source": "./bundles/b" } ] }
+                    """);
+            DiscoveryFixtures.directory(root, "marketplace/bundles/b/.claude-plugin/plugin.json");
+
+            var snapshot = discover(root);
+
+            assertTrue(snapshot.module("bundle").isPresent(),
+                    "A directory where a manifest is expected does not abort");
+        }
+
+        @Test
         @DisplayName("does not invent a missing Gradle subproject")
         void doesNotInventAMissingGradleSubproject(@TempDir Path root) throws Exception {
             DiscoveryFixtures.file(root, "settings.gradle", "include 'missing'\n");

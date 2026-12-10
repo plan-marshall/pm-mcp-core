@@ -203,13 +203,22 @@ public final class ModuleDiscovery {
         var marketplace = root.resolve(MARKETPLACE_JSON);
         var scan = MarshallPluginScan.scan(root);
         diagnostics.addAll(scan.diagnostics());
-        if (Files.isReadable(marketplace)) {
-            descriptors.put(MARKETPLACE_JSON, read(marketplace));
+        if (Files.isRegularFile(marketplace)) {
+            try {
+                descriptors.put(MARKETPLACE_JSON, read(marketplace));
+            } catch (DescriptorParseException e) {
+                diagnostics.add(new DiscoveryDiagnostic(MARKETPLACE_JSON, e.getMessage()));
+            }
         }
         for (var bundle : scan.bundles()) {
             var manifest = root.resolve(bundle.path()).resolve(PLUGIN_JSON);
-            if (Files.isReadable(manifest)) {
-                descriptors.put(repositoryPath(root, manifest), read(manifest));
+            var manifestPath = repositoryPath(root, manifest);
+            if (Files.isRegularFile(manifest)) {
+                try {
+                    descriptors.put(manifestPath, read(manifest));
+                } catch (DescriptorParseException e) {
+                    diagnostics.add(new DiscoveryDiagnostic(manifestPath, e.getMessage()));
+                }
             }
             var files = new TreeSet<String>();
             bundle.skills().forEach(skill -> files.add("skills/" + skill.name()));
