@@ -74,41 +74,50 @@ public final class TomlSubsetReader {
     private static List<String> logicalLines(String text, String fileName) {
         var statements = new ArrayList<String>();
         var current = new StringBuilder();
-        var depth = 0;
-        var quote = 0;
+        var balance = new Balance(0, 0);
         for (var line : text.split("\\R", -1)) {
             var stripped = stripComment(line);
             current.append(stripped).append('\n');
-            var index = 0;
-            while (index < stripped.length()) {
-                var character = stripped.charAt(index);
-                if (quote == 0) {
-                    if (character == '[' || character == '{') {
-                        depth++;
-                    } else if (character == ']' || character == '}') {
-                        depth--;
-                    } else if (character == '"' || character == '\'') {
-                        quote = character;
-                    }
-                } else if (character == '\\' && quote == '"') {
-                    index++;
-                } else if (character == quote) {
-                    quote = 0;
-                }
-                index++;
-            }
-            if (depth <= 0 && quote == 0) {
+            balance = balance(stripped, balance);
+            if (balance.depth() <= 0 && balance.quote() == 0) {
                 statements.add(current.toString());
                 current.setLength(0);
             }
         }
-        if (quote != 0) {
+        if (balance.quote() != 0) {
             throw unsupported(fileName, 0, "an unterminated string");
         }
         if (!current.isEmpty()) {
             statements.add(current.toString());
         }
         return statements;
+    }
+
+    private static Balance balance(String text, Balance balance) {
+        var depth = balance.depth();
+        var quote = balance.quote();
+        var index = 0;
+        while (index < text.length()) {
+            var character = text.charAt(index);
+            if (quote == 0) {
+                if (character == '[' || character == '{') {
+                    depth++;
+                } else if (character == ']' || character == '}') {
+                    depth--;
+                } else if (character == '"' || character == '\'') {
+                    quote = character;
+                }
+            } else if (character == '\\' && quote == '"') {
+                index++;
+            } else if (character == quote) {
+                quote = 0;
+            }
+            index++;
+        }
+        return new Balance(depth, quote);
+    }
+
+    private record Balance(int depth, int quote) {
     }
 
     private static Map<String, Object> line(Map<String, Object> root, Map<String, Object> current,

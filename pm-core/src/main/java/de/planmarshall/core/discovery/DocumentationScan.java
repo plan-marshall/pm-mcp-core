@@ -152,41 +152,68 @@ public final class DocumentationScan {
     }
 
     /**
-     * Reads the link targets in one forward pass. A delimiter whose closing character does not occur again is not
-     * searched again, so a text of repeated incomplete links stays linear.
+     * Reads the link targets in one forward pass per dialect. A delimiter whose closing character does not occur again
+     * is not searched again, so a text of repeated incomplete links stays linear.
      *
      * @param text the document text
      * @return the raw targets
      */
     static List<String> linkTargets(String text) {
         var targets = new ArrayList<String>();
+        targets.addAll(asciidocTargets(text));
+        targets.addAll(markdownTargets(text));
+        return targets;
+    }
+
+    private static List<String> asciidocTargets(String text) {
+        var targets = new ArrayList<String>();
         var index = 0;
-        var asciidocOpen = true;
-        var markdownOpen = true;
         while (index < text.length()) {
-            if (asciidocOpen && (text.startsWith(LINK, index) || text.startsWith(XREF, index))) {
-                var start = index + LINK.length();
-                var end = text.indexOf('[', start);
-                if (end < 0) {
-                    asciidocOpen = false;
-                } else if (end > start) {
-                    targets.add(text.substring(start, end));
-                    index = end;
-                    continue;
-                }
+            var start = asciidocOpen(text, index);
+            if (start < 0) {
+                return targets;
             }
-            if (markdownOpen && text.startsWith(MARKDOWN_LINK, index)) {
-                var start = index + MARKDOWN_LINK.length();
-                var end = text.indexOf(')', start);
-                if (end < 0) {
-                    markdownOpen = false;
-                } else if (end > start) {
-                    targets.add(text.substring(start, end));
-                    index = end;
-                    continue;
-                }
+            var end = text.indexOf('[', start);
+            if (end < 0) {
+                return targets;
             }
-            index++;
+            if (end > start) {
+                targets.add(text.substring(start, end));
+            }
+            index = end + 1;
+        }
+        return targets;
+    }
+
+    private static int asciidocOpen(String text, int from) {
+        var link = text.indexOf(LINK, from);
+        var xref = text.indexOf(XREF, from);
+        if (link < 0) {
+            return xref < 0 ? -1 : xref + XREF.length();
+        }
+        if (xref < 0) {
+            return link + LINK.length();
+        }
+        return Math.min(link, xref) + LINK.length();
+    }
+
+    private static List<String> markdownTargets(String text) {
+        var targets = new ArrayList<String>();
+        var index = 0;
+        while (index < text.length()) {
+            var open = text.indexOf(MARKDOWN_LINK, index);
+            if (open < 0) {
+                return targets;
+            }
+            var start = open + MARKDOWN_LINK.length();
+            var end = text.indexOf(')', start);
+            if (end < 0) {
+                return targets;
+            }
+            if (end > start) {
+                targets.add(text.substring(start, end));
+            }
+            index = end + 1;
         }
         return targets;
     }
