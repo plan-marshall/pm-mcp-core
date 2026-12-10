@@ -98,6 +98,41 @@ class DecisionEnvelopeReaderTest {
     }
 
     @Test
+    @DisplayName("a payload that repeats a member is refused")
+    void refusesARepeatedMember() {
+        var read = DecisionEnvelopeReader.read(envelope(",\"title\":\"Which lane again\""));
+
+        assertTrue(read.envelope().isEmpty(), "a repeated member should refuse the payload");
+    }
+
+    @Test
+    @DisplayName("evidence that is no pm:// URI is refused")
+    void refusesEvidenceOutsideTheScope() {
+        var read = DecisionEnvelopeReader.read("""
+                {"title":"Which lane","header":"The lane of the plan","description":"The work is bounded",
+                 "evidence":["https://example.org"],"reversibility":"reversible","parts":[%s]}"""
+                .formatted(PART));
+
+        assertTrue(read.envelope().isEmpty(), "evidence outside pm:// should refuse the payload");
+    }
+
+    @Test
+    @DisplayName("content after the object is refused")
+    void refusesTrailingContent() {
+        var read = DecisionEnvelopeReader.read(envelope("") + "{\"blocks\":\"plan\"}");
+
+        assertTrue(read.envelope().isEmpty(), "content after the object should refuse the payload");
+    }
+
+    @Test
+    @DisplayName("a revisits that is no decision id is refused")
+    void refusesARevisitsOutsideItsForm() {
+        var read = DecisionEnvelopeReader.read(envelope(",\"revisits\":\"D-1\""));
+
+        assertTrue(read.envelope().isEmpty(), "a revisits outside its form should refuse the payload");
+    }
+
+    @Test
     @DisplayName("a part carrying a server-owned member is refused")
     void refusesServerOwnedPartMember() {
         var read = DecisionEnvelopeReader.read("""

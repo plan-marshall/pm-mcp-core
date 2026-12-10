@@ -423,6 +423,54 @@ class DecisionAnswerEndpointTest {
     }
 
     @Test
+    @DisplayName("a part the decision does not have is refused invalid_answer")
+    void unknownPartIsRefused() {
+        askTwoParts(true);
+
+        var outcome = answer(request(1, Map.of(SET, chosen("light"), "Q-009", chosen("narrow"))));
+
+        assertEquals(Reason.INVALID_ANSWER, outcome.refusal().orElseThrow().reason(),
+                "an unknown part should be refused invalid_answer");
+    }
+
+    @Test
+    @DisplayName("a log that holds a refused line is unreadable")
+    void unreadableLogIsRefused() throws IOException {
+        askTwoParts(true);
+        java.nio.file.Files.writeString(log().store(), "{not json\n");
+
+        var outcome = answer(request(1, Map.of(SET, chosen("light"), SECOND, chosen("narrow"))));
+
+        assertEquals(Reason.UNREADABLE, outcome.refusal().orElseThrow().reason(),
+                "a log with a refused line should be unreadable");
+    }
+
+    @Test
+    @DisplayName("a part whose envelope is no part is unreadable")
+    void unreadableEnvelopeIsRefused() {
+        DecisionStore.append(locks, plan, DecisionStore.asked(SET, SET, "{}"), DecisionStore.delivered(SET, 1));
+
+        var outcome = answer(request(1, Map.of(SET, chosen("light"))));
+
+        assertEquals(Reason.UNREADABLE, outcome.refusal().orElseThrow().reason(),
+                "an envelope that is no part should be unreadable");
+    }
+
+    @Test
+    @DisplayName("a part the answer leaves unanswered is refused invalid_answer")
+    void offeredPartLeftUnanswered() {
+        askTwoParts(true);
+        var before = DecisionStore.size(log());
+
+        var outcome = answer(request(1, Map.of(SET, chosen("light"))));
+
+        assertAll("A missing offered part is refused",
+                () -> assertEquals(Reason.INVALID_ANSWER, outcome.refusal().orElseThrow().reason(),
+                        "the missing part should be refused invalid_answer"),
+                () -> assertEquals(before, DecisionStore.size(log()), "the record should not change"));
+    }
+
+    @Test
     @DisplayName("one of two answers that arrive at once wins")
     void oneOfTwoConcurrentAnswersWins() throws Exception {
         askTwoParts(true);
