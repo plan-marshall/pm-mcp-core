@@ -307,7 +307,7 @@ class GeneratedBuilderContractTest {
         }
         try {
             return canonicalConstructor(type).newInstance(arguments);
-        } catch (ReflectiveOperationException refused) {
+        } catch (ReflectiveOperationException _) {
             return null;
         }
     }
@@ -347,7 +347,7 @@ class GeneratedBuilderContractTest {
     private static Class<?> load(String name) {
         try {
             return Class.forName(name, false, GeneratedBuilderContractTest.class.getClassLoader());
-        } catch (ClassNotFoundException | LinkageError absent) {
+        } catch (ClassNotFoundException | LinkageError _) {
             return null;
         }
     }
