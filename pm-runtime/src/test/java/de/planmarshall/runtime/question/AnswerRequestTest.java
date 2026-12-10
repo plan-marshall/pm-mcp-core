@@ -66,52 +66,58 @@ class AnswerRequestTest {
     @Test
     @DisplayName("a web answer without a device is refused")
     void webAnswerWithoutDevice() {
-        assertThrows(IllegalArgumentException.class, () -> builder().channel(QuestionChannel.WEB).build(),
-                "a web answer should need its device");
+        var request = builder().channel(QuestionChannel.WEB);
+
+        assertThrows(IllegalArgumentException.class, request::build, "a web answer should need its device");
     }
 
     @Test
     @DisplayName("a cli answer with a device is refused")
     void cliAnswerWithDevice() {
-        assertThrows(IllegalArgumentException.class, () -> builder().deviceId("dev-0123456789ab").build(),
-                "a cli answer should carry no device");
+        var request = builder().deviceId("dev-0123456789ab");
+
+        assertThrows(IllegalArgumentException.class, request::build, "a cli answer should carry no device");
     }
 
     @Test
     @DisplayName("a question id outside its form is refused")
     void questionIdOutsideItsForm() {
-        assertThrows(IllegalArgumentException.class, () -> builder().questionId("Q-1").build(),
-                "a short question id should be refused");
+        var request = builder().questionId("Q-1");
+
+        assertThrows(IllegalArgumentException.class, request::build, "a short question id should be refused");
     }
 
     @Test
     @DisplayName("a decision id outside its form is refused")
     void decisionIdOutsideItsForm() {
-        assertThrows(IllegalArgumentException.class, () -> builder().decisionId("D-1").build(),
-                "a short decision id should be refused");
+        var request = builder().decisionId("D-1");
+
+        assertThrows(IllegalArgumentException.class, request::build, "a short decision id should be refused");
     }
 
     @Test
     @DisplayName("a revision below one is refused")
     void revisionBelowOne() {
-        assertThrows(IllegalArgumentException.class, () -> builder().revision(0).build(),
-                "the revision should count from one");
+        var request = builder().revision(0);
+
+        assertThrows(IllegalArgumentException.class, request::build, "the revision should count from one");
     }
 
     @Test
     @DisplayName("an answer without a part is refused")
     void withoutPart() {
-        assertThrows(IllegalArgumentException.class, () -> builder().parts(Map.of()).build(),
-                "an answer should answer a part");
+        var request = builder().parts(Map.of());
+
+        assertThrows(IllegalArgumentException.class, request::build, "an answer should answer a part");
     }
 
     @Test
     @DisplayName("a chat without an answer that followed one is refused")
     void chatWithoutAfterChat() {
         var chat = new ChatReference("chat-0123456789abcdef", null);
+        var request = builder().chat(chat);
 
-        assertThrows(IllegalArgumentException.class, () -> builder().chat(chat).build(),
-                "a chat should need after chat");
+        assertThrows(IllegalArgumentException.class, request::build, "a chat should need after chat");
     }
 
     @Test
@@ -155,17 +161,19 @@ class AnswerRequestTest {
     void ownOptionNeedsWords() {
         var interpretation = new QuestionRecord.Interpretation(QuestionRecord.InterpretationResult.OWN_OPTION,
                 null, List.of("the right lane"), "qt-0123456789abcdef");
+        var answer = PartAnswer.builder().kind(AnswerKind.OWN_OPTION).branchKeys(List.of())
+                .interpretation(interpretation);
 
-        assertThrows(IllegalArgumentException.class, () -> PartAnswer.builder().kind(AnswerKind.OWN_OPTION)
-                        .branchKeys(List.of()).interpretation(interpretation).build(),
+        assertThrows(IllegalArgumentException.class, answer::build,
                 "an own option should carry the operator's words");
     }
 
     @Test
     @DisplayName("a part answer refuses a value of the wrong type")
     void partAnswerRefusesDuplicateKeys() {
-        assertThrows(IllegalArgumentException.class, () -> PartAnswer.builder().kind(AnswerKind.CHOSEN)
-                        .branchKeys(List.of("light", "light")).build(),
+        var answer = PartAnswer.builder().kind(AnswerKind.CHOSEN).branchKeys(List.of("light", "light"));
+
+        assertThrows(IllegalArgumentException.class, answer::build,
                 "duplicate branch keys should be refused");
     }
 

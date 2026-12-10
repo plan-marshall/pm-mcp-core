@@ -89,8 +89,11 @@ class DecisionVoteTest {
     @Test
     @DisplayName("a rationale above its bound is refused")
     void rationaleAboveItsBound() {
-        assertThrows(IllegalArgumentException.class, () -> new DecisionVote("review", false, "opencode", "model",
-                        QUEUE_TASK, Outcome.SUBMITTED, "keep", 70, "x".repeat(501)),
+        var rationale = "x".repeat(501);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> new DecisionVote("review", false, "opencode", "model", QUEUE_TASK, Outcome.SUBMITTED, "keep", 70,
+                        rationale),
                 "a rationale above 500 characters should be refused");
     }
 
