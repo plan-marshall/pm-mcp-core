@@ -451,5 +451,17 @@ class SkillLoadingAxisTest {
             assertThrows(IllegalArgumentException.class, () -> DomainCatalog.of(descriptors),
                     "A cyclic additive chain is refused by the catalog");
         }
+
+        @Test
+        @DisplayName("the catalog refuses a chain that reaches no held domain")
+        void catalogRefusesAnAbsentGrandparent() {
+            var first = synthetic(builder -> builder.domainId("first").additiveTo("second")).descriptor();
+            var second = synthetic(builder -> builder.domainId("second").additiveTo("zz")).descriptor();
+            var descriptors = List.of(first, second);
+
+            var refusal = assertThrows(IllegalArgumentException.class, () -> DomainCatalog.of(descriptors),
+                    "A chain to no held domain is refused");
+            assertTrue(refusal.getMessage().contains("zz"), "The refusal names the absent domain");
+        }
     }
 }

@@ -266,8 +266,8 @@ public class DomainDescriptorValidator {
             var pointer = pointer("", NAME_DISPLAY_NAME);
             var value = text(required(root, "", NAME_DISPLAY_NAME), pointer, NAME_DISPLAY_NAME,
                     DISPLAY_NAME_MAX_LENGTH);
-            if (value.isEmpty()) {
-                throw DomainDescriptorRefusal.invalid(document, pointer, "a display name is not empty");
+            if (value.isBlank()) {
+                throw DomainDescriptorRefusal.invalid(document, pointer, "a display name is not blank");
             }
             return value;
         }
@@ -659,9 +659,10 @@ public class DomainDescriptorValidator {
         private String text(JsonNode node, String pointer, String name, int max) {
             var value = node.text().orElseThrow(() -> DomainDescriptorRefusal.invalid(document, pointer,
                     "'%s' is a JSON string".formatted(name)));
-            if (value.length() > max) {
+            var characters = value.codePointCount(0, value.length());
+            if (characters > max) {
                 throw DomainDescriptorRefusal.invalid(document, pointer, "'%s' has %d characters, more than %d"
-                        .formatted(name, value.length(), max));
+                        .formatted(name, characters, max));
             }
             return value;
         }
@@ -676,13 +677,32 @@ public class DomainDescriptorValidator {
         }
 
         private int integer(JsonNode node, String pointer, String name, int min, int max) {
-            var value = node.integerValue().orElseThrow(() -> DomainDescriptorRefusal.invalid(document, pointer,
-                    "'%s' is a JSON integer".formatted(name)));
+            var value = integralValue(node, pointer, name);
             if (value < min || value > max) {
                 throw DomainDescriptorRefusal.invalid(document, pointer, "'%s' is %d, outside %d..%d"
                         .formatted(name, value, min, max));
             }
             return Math.toIntExact(value);
+        }
+
+        private long integralValue(JsonNode node, String pointer, String name) {
+            var integer = node.integerValue();
+            if (integer.isPresent()) {
+                return integer.getAsLong();
+            }
+            var decimal = node.decimalValue().orElseThrow(() -> DomainDescriptorRefusal.invalid(document, pointer,
+                    "'%s' is a JSON integer".formatted(name)));
+            var stripped = decimal.stripTrailingZeros();
+            if (stripped.scale() > 0) {
+                throw DomainDescriptorRefusal.invalid(document, pointer, "'%s' is not an integer: '%s'"
+                        .formatted(name, decimal.toPlainString()));
+            }
+            try {
+                return stripped.longValueExact();
+            } catch (ArithmeticException _) {
+                throw DomainDescriptorRefusal.invalid(document, pointer, "'%s' is outside the range of a long"
+                        .formatted(name));
+            }
         }
 
         private boolean bool(JsonNode node, String pointer, String name) {

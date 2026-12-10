@@ -144,10 +144,14 @@ public final class DomainCatalog {
             visited.add(axis.domainId());
             var cursor = parent;
             while (cursor != null) {
+                var link = domains.get(cursor);
+                if (link == null) {
+                    throw new IllegalArgumentException("The additive chain reaches no held domain: " + cursor);
+                }
                 if (!visited.add(cursor)) {
                     throw new IllegalArgumentException("The additive chain cycles at '%s'".formatted(cursor));
                 }
-                cursor = domains.get(cursor).additiveTo().orElse(null);
+                cursor = link.additiveTo().orElse(null);
             }
         }
     }

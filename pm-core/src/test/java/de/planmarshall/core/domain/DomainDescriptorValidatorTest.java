@@ -149,6 +149,24 @@ class DomainDescriptorValidatorTest {
             assertTrue(descriptor.applicabilityRules().getFirst().when().isEmpty(),
                     "The empty when carries no predicate");
         }
+
+        @Test
+        @DisplayName("an integral decimal format version is accepted")
+        void integralDecimalFormatVersionAccepted() {
+            var descriptor = validate(mutated(JAVA, "\"format_version\": 1", "\"format_version\": 1.0"), "java.json");
+
+            assertEquals(1, descriptor.formatVersion(), "An integral decimal is the format version");
+        }
+
+        @Test
+        @DisplayName("a display name of emoji code points is counted as characters")
+        void emojiDisplayNameAccepted() {
+            var name = "😀".repeat(41);
+            var document = mutated(JAVA, "\"display_name\": \"Java\"", "\"display_name\": \"" + name + "\"");
+            var descriptor = validate(document, "java.json");
+
+            assertEquals(name, descriptor.displayName(), "The code points are the schema's characters");
+        }
     }
 
     @Nested
@@ -325,6 +343,50 @@ class DomainDescriptorValidatorTest {
         void foreignFormatVersionRefused() {
             assertRefused(refused(mutated(JAVA, "\"format_version\": 1", "\"format_version\": 2"), "java.json"),
                     "java.json", "format_version", Outcome.DESCRIPTOR_INVALID);
+        }
+
+        @Test
+        @DisplayName("a fractional format version is refused")
+        void fractionalFormatVersionRefused() {
+            assertRefused(refused(mutated(JAVA, "\"format_version\": 1", "\"format_version\": 1.5"), "java.json"),
+                    "java.json", "format_version", Outcome.DESCRIPTOR_INVALID);
+        }
+
+        @Test
+        @DisplayName("a blank display name is refused")
+        void blankDisplayNameRefused() {
+            var document = mutated(JAVA, "\"display_name\": \"Java\"", "\"display_name\": \"   \"");
+
+            assertRefused(refused(document, "java.json"), "java.json", "display_name",
+                    Outcome.DESCRIPTOR_INVALID);
+        }
+
+        @Test
+        @DisplayName("a document beyond the reader's size is unreadable")
+        void oversizedDocumentUnreadable() {
+            var document = "{\"display_name\": \"" + "x".repeat(70_000) + "\"}";
+
+            assertEquals(Outcome.DESCRIPTOR_UNREADABLE, refused(document, "big.json").outcome(),
+                    "The size bound is a reader failure");
+        }
+
+        @Test
+        @DisplayName("a chain that reaches an absent grandparent is refused")
+        void absentGrandparentRefused() {
+            var documents = new LinkedHashMap<String, byte[]>();
+            documents.put("java.json", mutated(JAVA, "\"domain_id\": \"java\",",
+                    "\"domain_id\": \"java\"," + System.lineSeparator() + "  \"additive_to\": \"java-cui\",")
+                    .getBytes(UTF_8));
+            documents.put("java-cui.json", mutated(JAVA_CUI, "\"additive_to\": \"java\"",
+                    "\"additive_to\": \"zz\"").getBytes(UTF_8));
+
+            var refusal = assertThrows(DomainDescriptorRefusal.class,
+                    () -> DomainDescriptors.validateAll(documents), "The absent grandparent is refused");
+            assertAll(
+                    () -> assertEquals(Outcome.DESCRIPTOR_UNRESOLVED, refusal.outcome(),
+                            "The absent grandparent is an unresolved identity"),
+                    () -> assertTrue(refusal.getMessage().contains("java.json"), "The refusal names the file"),
+                    () -> assertTrue(refusal.getMessage().contains("zz"), "The refusal names the absent domain"));
         }
 
         @Test

@@ -22,6 +22,10 @@ import java.util.regex.Pattern;
  * template that names its build profile literally ({@code -Pintegration-tests}) is a literal argument, not a
  * placeholder, and renders unchanged.
  *
+ * devoid of the module-argument group: the group and the whole-tree form are the enrolled command's contract
+ * (`ProjectEnrolment.Argv`, `ArgumentCheck`), which a later plan wires; this type carries the declared vector Axis B
+ * states and renders its one slot.
+ *
  * @param arguments the argument vector template, in order
  * @since 0.1
  */

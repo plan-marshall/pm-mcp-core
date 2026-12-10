@@ -64,13 +64,18 @@ public class DomainDescriptors {
         chain.add(descriptor.domainId());
         var cursor = parent;
         while (cursor != null) {
+            var link = descriptors.get(cursor);
+            if (link == null) {
+                throw DomainDescriptorRefusal.unresolved(descriptor.domainId() + ".json", "/additive_to",
+                        "the chain reaches '%s', which no held descriptor names".formatted(cursor));
+            }
             chain.add(cursor);
             if (!visited.add(cursor)) {
                 var cycle = List.copyOf(chain.subList(chain.indexOf(cursor), chain.size()));
                 throw DomainDescriptorRefusal.unresolved(descriptor.domainId() + ".json", "/additive_to",
                         "the additive chain cycles: %s".formatted(String.join(" -> ", cycle)));
             }
-            cursor = descriptors.get(cursor).additiveTo();
+            cursor = link.additiveTo();
         }
     }
 }

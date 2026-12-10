@@ -12,6 +12,8 @@ package de.planmarshall.core.domain;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -46,7 +48,8 @@ Map<String, ArgumentTemplate> discoveryCommandTemplates) implements BuildRouting
 
     /**
      * @throws NullPointerException     if a component or an entry is {@code null}
-     * @throws IllegalArgumentException if the build system id or the served domain key is blank
+     * @throws IllegalArgumentException if the build system id or the served domain key is blank, a glob occurs twice,
+     *                                  or a template or override value is {@code null}
      */
     public DeclarativeBuildSystemAxisB {
         if (Objects.requireNonNull(buildSystemId, "buildSystemId").isBlank()) {
@@ -56,14 +59,28 @@ Map<String, ArgumentTemplate> discoveryCommandTemplates) implements BuildRouting
             throw new IllegalArgumentException("A build system names its served domain key: " + buildSystemId);
         }
         classifyGlobs = List.copyOf(Objects.requireNonNull(classifyGlobs, "classifyGlobs"));
+        var globs = new LinkedHashSet<String>();
+        for (var route : classifyGlobs) {
+            if (!globs.add(route.glob())) {
+                throw new IllegalArgumentException("A route glob occurs twice: " + route.glob());
+            }
+        }
         buildClassOverrides = Collections
-                .unmodifiableMap(new TreeMap<>(Objects.requireNonNull(buildClassOverrides, "buildClassOverrides")));
+                .unmodifiableMap(new TreeMap<>(nonNullEntries(buildClassOverrides, "buildClassOverrides")));
         var templates = new EnumMap<CanonicalBuildVerb, ArgumentTemplate>(CanonicalBuildVerb.class);
-        templates.putAll(Objects.requireNonNull(canonicalCommandTemplates, "canonicalCommandTemplates"));
+        templates.putAll(nonNullEntries(canonicalCommandTemplates, "canonicalCommandTemplates"));
         canonicalCommandTemplates = Collections.unmodifiableMap(templates);
         discoveryCommandTemplates = Collections
-                .unmodifiableMap(new TreeMap<>(Objects.requireNonNull(discoveryCommandTemplates,
-                        "discoveryCommandTemplates")));
+                .unmodifiableMap(new TreeMap<>(nonNullEntries(discoveryCommandTemplates, "discoveryCommandTemplates")));
+    }
+
+    private static <K, V> Map<K, V> nonNullEntries(Map<K, V> entries, String name) {
+        var copy = new LinkedHashMap<K, V>();
+        for (var entry : Objects.requireNonNull(entries, name).entrySet()) {
+            copy.put(Objects.requireNonNull(entry.getKey(), name + " key"),
+                    Objects.requireNonNull(entry.getValue(), name + " value"));
+        }
+        return copy;
     }
 
     @Override

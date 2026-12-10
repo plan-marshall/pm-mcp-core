@@ -9,7 +9,6 @@
  */
 package de.planmarshall.core.domain;
 
-import java.util.regex.Pattern;
 import lombok.experimental.UtilityClass;
 
 /**
@@ -17,12 +16,16 @@ import lombok.experimental.UtilityClass;
  * {@code path_matches}) and the {@code fnmatch} route glob of Axis B ({@code classify_globs}).
  * <p>
  * Both dialects share one syntax, stated once in Domain Extensions § Build Map &amp; Deterministic
- * {@code derive-verification}: a single {@code *} matches any sequence of characters, the {@code /} included; a glob
- * without a {@code /} is a bare basename and matches that file name at any depth; and {@code **} is no recursive
- * operator. The dialects are kept apart by two entry points and one rule: a build-map route never carries {@code **},
- * so {@link #buildMapRoute(String, String)} refuses it, while the detection dialect reads {@code **} as the two single
- * stars it is, because the specification gives the detection globs no narrower syntax. A path-bearing route matches the
- * whole repository-relative path.
+ * {@code derive-verification}: a single {@code *} matches any sequence of characters, line terminators and the {@code
+ * /} included; a glob without a {@code /} is a bare basename and matches that file name at any depth; and {@code **} is
+ * no recursive operator. The dialects are kept apart by two entry points and one rule: a build-map route never carries
+ * {@code **}, so {@link #buildMapRoute(String, String)} refuses it, while the detection dialect reads {@code **} as the
+ * two single stars it is, because the specification gives the detection globs no narrower syntax. A path-bearing route
+ * matches the whole repository-relative path.
+ * <p>
+ * The matcher walks the glob and the text once with one remembered star (the classic wildcard scan), so its cost does
+ * not grow with the number of stars: a glob with many {@code *} cannot make Axis A's per-module evaluation stall on a
+ * path that does not match.
  *
  * @since 0.1
  */
@@ -66,33 +69,33 @@ final class GlobPattern {
 
     private static boolean matches(String glob, String path) {
         if (glob.indexOf('/') < 0) {
-            var name = path.substring(path.lastIndexOf('/') + 1);
-            return pattern(glob).matcher(name).matches();
+            return wildcard(glob, path.substring(path.lastIndexOf('/') + 1));
         }
-        return pattern(glob).matcher(path).matches();
+        return wildcard(glob, path);
     }
 
-    private static Pattern pattern(String glob) {
-        var regex = new StringBuilder();
-        var literal = new StringBuilder();
-        for (var index = 0; index < glob.length(); index++) {
-            var character = glob.charAt(index);
-            if (character == '*') {
-                flush(literal, regex);
-                regex.append(".*");
+    private static boolean wildcard(String glob, String text) {
+        var globAt = 0;
+        var textAt = 0;
+        var star = -1;
+        var starText = 0;
+        while (textAt < text.length()) {
+            if (globAt < glob.length() && glob.charAt(globAt) != '*' && glob.charAt(globAt) == text.charAt(textAt)) {
+                globAt++;
+                textAt++;
+            } else if (globAt < glob.length() && glob.charAt(globAt) == '*') {
+                star = globAt++;
+                starText = textAt;
+            } else if (star >= 0) {
+                globAt = star + 1;
+                textAt = ++starText;
             } else {
-                literal.append(character);
+                return false;
             }
         }
-        flush(literal, regex);
-        return Pattern.compile(regex.toString());
-    }
-
-    private static void flush(StringBuilder literal, StringBuilder regex) {
-        if (literal.isEmpty()) {
-            return;
+        while (globAt < glob.length() && glob.charAt(globAt) == '*') {
+            globAt++;
         }
-        regex.append(Pattern.quote(literal.toString()));
-        literal.setLength(0);
+        return globAt == glob.length();
     }
 }

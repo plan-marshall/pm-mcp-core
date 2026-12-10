@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
@@ -140,6 +141,47 @@ class DeclarativeBuildSystemAxisBTest {
                         () -> new BuildMapRoute("**/*.java", BuildMapRole.PRODUCTION), "A recursive glob is refused"),
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> new BuildMapRoute(" ", BuildMapRole.PRODUCTION), "A blank glob is refused"));
+    }
+
+    @Test
+    @DisplayName("a glob that occurs twice is refused")
+    void duplicateGlobRefused() {
+        var builder = DeclarativeBuildSystemAxisB.builder()
+                .buildSystemId("twice")
+                .servedDomainKey("twice")
+                .classifyGlobs(List.of(
+                        new BuildMapRoute("*.java", BuildMapRole.PRODUCTION),
+                        new BuildMapRoute("*.java", BuildMapRole.TEST)))
+                .buildClassOverrides(Map.of())
+                .canonicalCommandTemplates(Map.of())
+                .discoveryCommandTemplates(Map.of());
+
+        assertThrows(IllegalArgumentException.class, builder::build, "A glob that occurs twice is refused");
+    }
+
+    @Test
+    @DisplayName("a null template value is refused")
+    void nullTemplateValueRefused() {
+        var templates = new HashMap<CanonicalBuildVerb, ArgumentTemplate>();
+        templates.put(CanonicalBuildVerb.COMPILE, null);
+        var builder = DeclarativeBuildSystemAxisB.builder()
+                .buildSystemId("null")
+                .servedDomainKey("null")
+                .classifyGlobs(List.of())
+                .buildClassOverrides(Map.of())
+                .canonicalCommandTemplates(templates)
+                .discoveryCommandTemplates(Map.of());
+
+        assertThrows(NullPointerException.class, builder::build, "A null template value is refused");
+    }
+
+    @Test
+    @DisplayName("a wildcard matches a line terminator in the path")
+    void wildcardMatchesALineTerminator() {
+        var classified = maven().classifyPaths(List.of("pm-core/src/main/java/Line\nBreak.java"));
+
+        assertEquals("pm-core/src/main/java/Line\nBreak.java", classified.getFirst().path(),
+                "A path with a line terminator is claimed");
     }
 
     @Test
