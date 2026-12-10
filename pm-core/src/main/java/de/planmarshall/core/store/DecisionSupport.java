@@ -60,7 +60,7 @@ public class DecisionSupport {
 
     private static List<String> distinct(List<@Nullable String> values) {
         var distinct = new LinkedHashSet<String>();
-        values.stream().filter(value -> value != null).forEach(distinct::add);
+        values.stream().filter(Objects::nonNull).forEach(distinct::add);
         return List.copyOf(distinct);
     }
 

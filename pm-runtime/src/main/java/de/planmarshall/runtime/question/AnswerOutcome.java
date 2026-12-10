@@ -100,7 +100,7 @@ public sealed interface AnswerOutcome permits AnswerOutcome.Accepted, AnswerOutc
 
     /** @return the answered lines, when the answer was accepted */
     default Optional<List<QuestionRecord>> answeredLines() {
-        return this instanceof Accepted accepted ? Optional.of(accepted.lines()) : Optional.empty();
+        return this instanceof Accepted(List<QuestionRecord> lines) ? Optional.of(lines) : Optional.empty();
     }
 
     /** @return the refusal, when the answer was refused */

@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
@@ -174,49 +175,45 @@ public class DecisionEnvelopeReader {
             if (parser.nextToken() != JsonToken.START_OBJECT) {
                 return refused(ENVELOPE + " is one JSON object");
             }
-            String title = null;
-            String header = null;
-            String description = null;
-            List<String> evidence = new ArrayList<>();
-            Reversibility reversibility = null;
-            String revisits = null;
-            var parts = new ArrayList<DecisionPart>();
-            var seen = new HashSet<String>();
-            while (parser.nextToken() == JsonToken.FIELD_NAME) {
-                var field = Objects.requireNonNull(parser.currentName(), "field");
-                if (!seen.add(field)) {
-                    return refused("the field '%s' occurs twice".formatted(field));
-                }
-                if (SERVER_OWNED.contains(field)) {
-                    return new Refused("the payload carries the server-owned field '%s'".formatted(field));
-                }
-                parser.nextToken();
-                switch (field) {
-                    case FIELD_TITLE -> title = text(parser, field, 3, 80);
-                    case FIELD_HEADER -> header = text(parser, field, 3, 200);
-                    case FIELD_DESCRIPTION -> description = text(parser, field, 10, 4000);
-                    case FIELD_EVIDENCE -> evidence = new ArrayList<>(stringList(parser, field));
-                    case FIELD_REVERSIBILITY -> reversibility = reversibility(text(parser, field, 1,
-                            Integer.MAX_VALUE));
-                    case FIELD_REVISITS -> revisits = parser.currentToken() == JsonToken.VALUE_NULL ? null
-                            : revisits(text(parser, field, 6, 11));
-                    case FIELD_PARTS -> parts = new ArrayList<>(readParts(parser));
-                    default -> throw new IllegalArgumentException("the payload carries no field '%s'".formatted(field));
-                }
+            var members = new Members();
+            var refusal = readMembers(parser, members);
+            if (refusal.isPresent()) {
+                return refusal.get();
             }
-            requireSeen(seen);
+            members.require();
             if (parser.nextToken() != null) {
                 throw new IllegalArgumentException(ENVELOPE + " is one JSON object, nothing after it");
             }
-            for (var uri : evidence) {
-                if (!uri.startsWith("pm://")) {
-                    throw new IllegalArgumentException("evidence is a pm:// URI, not " + uri);
-                }
-            }
-            return new Read(new DecisionEnvelope(title, header, description, evidence, reversibility, revisits, parts));
+            members.requireEvidence();
+            return new Read(members.envelope());
         } catch (IOException | IllegalArgumentException | NullPointerException e) {
             return refused(e.getMessage() == null ? ENVELOPE + " cannot be read" : e.getMessage());
         }
+    }
+
+    /** Reads the members of the envelope, or the refusal of the first the payload may not carry. */
+    private static Optional<Refused> readMembers(JsonParser parser, Members members) throws IOException {
+        var seen = new HashSet<String>();
+        while (parser.nextToken() == JsonToken.FIELD_NAME) {
+            var field = Objects.requireNonNull(parser.currentName(), "field");
+            var refusal = refuseField(field, seen);
+            if (refusal.isPresent()) {
+                return refusal;
+            }
+            parser.nextToken();
+            members.read(parser, field);
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<Refused> refuseField(String field, Set<String> seen) {
+        if (!seen.add(field)) {
+            return Optional.of(refused("the field '%s' occurs twice".formatted(field)));
+        }
+        if (SERVER_OWNED.contains(field)) {
+            return Optional.of(refused("the payload carries the server-owned field '%s'".formatted(field)));
+        }
+        return Optional.empty();
     }
 
     private static List<DecisionPart> readParts(JsonParser parser) throws IOException {
@@ -262,7 +259,7 @@ public class DecisionEnvelopeReader {
 
     /** The standing decision a decision reopens is named by its decision id, {@code D-} and 4 to 7 digits. */
     private static String revisits(String value) {
-        if (!value.matches("D-[0-9]{4,7}")) {
+        if (!value.matches("D-\\d{4,7}")) {
             throw new IllegalArgumentException("Not a decision id (D- and 4 to 7 digits): " + value);
         }
         return value;
@@ -276,10 +273,56 @@ public class DecisionEnvelopeReader {
         };
     }
 
-    private static void requireSeen(Set<String> seen) {
-        for (var field : List.of(FIELD_TITLE, FIELD_HEADER, FIELD_DESCRIPTION, FIELD_EVIDENCE, FIELD_REVERSIBILITY,
-                FIELD_PARTS)) {
-            if (!seen.contains(field)) {
+    /** The members of the envelope as the payload supplies them, and their shape. */
+    private static final class Members {
+
+        private String title;
+        private String header;
+        private String description;
+        private List<String> evidence = new ArrayList<>();
+        private Reversibility reversibility;
+        private String revisits;
+        private final List<DecisionPart> parts = new ArrayList<>();
+
+        private void read(JsonParser parser, String field) throws IOException {
+            switch (field) {
+                case FIELD_TITLE -> title = text(parser, field, 3, 80);
+                case FIELD_HEADER -> header = text(parser, field, 3, 200);
+                case FIELD_DESCRIPTION -> description = text(parser, field, 10, 4000);
+                case FIELD_EVIDENCE -> evidence = stringList(parser, field);
+                case FIELD_REVERSIBILITY -> reversibility = reversibility(text(parser, field, 1,
+                        Integer.MAX_VALUE));
+                case FIELD_REVISITS -> revisits = parser.currentToken() == JsonToken.VALUE_NULL ? null
+                        : revisits(text(parser, field, 6, 11));
+                case FIELD_PARTS -> parts.addAll(readParts(parser));
+                default -> throw new IllegalArgumentException("the payload carries no field '%s'".formatted(field));
+            }
+        }
+
+        private void require() {
+            requireMember(title, FIELD_TITLE);
+            requireMember(header, FIELD_HEADER);
+            requireMember(description, FIELD_DESCRIPTION);
+            requireMember(reversibility, FIELD_REVERSIBILITY);
+            if (parts.isEmpty()) {
+                throw new IllegalArgumentException("the payload lacks the field '%s'".formatted(FIELD_PARTS));
+            }
+        }
+
+        private void requireEvidence() {
+            for (var uri : evidence) {
+                if (!uri.startsWith("pm://")) {
+                    throw new IllegalArgumentException("evidence is a pm:// URI, not " + uri);
+                }
+            }
+        }
+
+        private DecisionEnvelope envelope() {
+            return new DecisionEnvelope(title, header, description, evidence, reversibility, revisits, parts);
+        }
+
+        private static void requireMember(@Nullable Object value, String field) {
+            if (value == null) {
                 throw new IllegalArgumentException("the payload lacks the field '%s'".formatted(field));
             }
         }

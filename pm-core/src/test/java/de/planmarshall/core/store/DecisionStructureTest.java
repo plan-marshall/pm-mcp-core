@@ -121,7 +121,7 @@ class DecisionStructureTest {
                 () -> assertEquals(1, lane.support().get(0).votes(), "light should count one vote"),
                 () -> assertEquals(1, lane.support().get(1).votes(), "deep should count one vote"),
                 () -> assertEquals(1, lane.support().get(0).dissent().size(), "light should carry one dissent"),
-                () -> assertTrue(structure.parts().get(1).support().get(1).votes() == 1,
+                () -> assertEquals(1, structure.parts().get(1).support().get(1).votes(),
                         "narrow should count one vote"));
     }
 

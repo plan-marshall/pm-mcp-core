@@ -10,10 +10,13 @@
 package de.planmarshall.core.store;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
@@ -91,33 +94,44 @@ DecisionBlocks blocks, List<PartStructure> parts) {
             DecisionBlocks blocks, Map<String, List<DecisionVote>> votes) {
         Objects.requireNonNull(address, "address");
         Objects.requireNonNull(votes, "votes");
-        var questions = new java.util.LinkedHashSet<String>();
-        QuestionRecord.Decision decision = null;
-        for (var line : lines) {
-            if (line.event() == QuestionEvent.ASKED && address.questionId().equals(line.questionSet())) {
-                questions.add(line.questionId());
-                if (address.questionId().equals(line.questionId())) {
-                    decision = line.decision();
-                }
-            }
-        }
+        var questions = questionsOf(lines, address);
+        var decision = decisionOf(lines, address);
         if (decision == null) {
             return Optional.empty();
         }
-        var revision = 0;
-        var parts = new ArrayList<PartStructure>();
-        var envelopes = new java.util.HashMap<String, String>();
-        for (var line : lines) {
-            if (!questions.contains(line.questionId())) {
-                continue;
-            }
-            if (line.revision() != null) {
-                revision = Math.max(revision, line.revision());
-            }
-            if (line.envelope() != null) {
-                envelopes.put(line.questionId(), line.envelope());
-            }
-        }
+        return Optional.of(new DecisionStructure(address, revisionOf(lines, questions), decision, blocks,
+                partsOf(lines, questions, votes)));
+    }
+
+    /** The questions of the decision's set, in the order of the log. */
+    private static LinkedHashSet<String> questionsOf(List<QuestionRecord> lines, DecisionAddress address) {
+        var questions = new LinkedHashSet<String>();
+        lines.stream().filter(line -> line.event() == QuestionEvent.ASKED
+                && address.questionId().equals(line.questionSet())).forEach(line -> questions.add(line.questionId()));
+        return questions;
+    }
+
+    /** The decision carried by the first question's asked line; {@code null} when the log holds none. */
+    private static QuestionRecord.@Nullable Decision decisionOf(List<QuestionRecord> lines, DecisionAddress address) {
+        return lines.stream()
+                .filter(line -> line.event() == QuestionEvent.ASKED
+                        && address.questionId().equals(line.questionId()))
+                .findFirst().map(QuestionRecord::decision).orElse(null);
+    }
+
+    /** The current revision of the decision, from 1. */
+    private static int revisionOf(List<QuestionRecord> lines, Set<String> questions) {
+        return Math.max(1, lines.stream().filter(line -> questions.contains(line.questionId()))
+                .map(QuestionRecord::revision).filter(Objects::nonNull).mapToInt(Integer::intValue).max().orElse(0));
+    }
+
+    /** The parts of the decision with their option keys, recommendation and support. */
+    private static List<PartStructure> partsOf(List<QuestionRecord> lines, Set<String> questions,
+            Map<String, List<DecisionVote>> votes) {
+        var envelopes = new HashMap<String, String>();
+        lines.stream().filter(line -> questions.contains(line.questionId()) && line.envelope() != null)
+                .forEach(line -> envelopes.put(line.questionId(), line.envelope()));
+        var parts = new ArrayList<PartStructure>(questions.size());
         for (var questionId : questions) {
             var envelope = envelopes.get(questionId);
             var part = envelope == null ? Optional.<DecisionPart>empty()
@@ -127,6 +141,6 @@ DecisionBlocks blocks, List<PartStructure> parts) {
             parts.add(new PartStructure(questionId, optionKeys, DecisionSupport.derive(partVotes, optionKeys),
                     part.map(DecisionPart::recommendation).orElse(null)));
         }
-        return Optional.of(new DecisionStructure(address, Math.max(1, revision), decision, blocks, parts));
+        return List.copyOf(parts);
     }
 }

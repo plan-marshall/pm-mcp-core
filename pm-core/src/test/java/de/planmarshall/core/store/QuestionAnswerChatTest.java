@@ -50,12 +50,12 @@ class QuestionAnswerChatTest {
     @Test
     @DisplayName("an answer that followed a chat names the chat and the turn it took")
     void chatRoundTrips() {
-        var record = answered(answer(true, new ChatReference("chat-0123456789abcdef", "t-0001")));
+        var written = answered(answer(true, new ChatReference("chat-0123456789abcdef", "t-0001")));
 
-        var read = QuestionRecordCodec.read(FILE, QuestionRecordCodec.write(record));
+        var read = QuestionRecordCodec.read(FILE, QuestionRecordCodec.write(written));
 
         assertAll("The chat survives the record",
-                () -> assertEquals(record, read, "the record should read back unchanged"),
+                () -> assertEquals(written, read, "the record should read back unchanged"),
                 () -> assertTrue(read.answer().afterChat(), "the answer should say it followed a chat"),
                 () -> assertEquals("chat-0123456789abcdef", read.answer().chat().chatId(),
                         "the answer should name its chat"),
@@ -66,8 +66,9 @@ class QuestionAnswerChatTest {
     @Test
     @DisplayName("a chat without an answer that followed one is refused")
     void chatWithoutAfterChatIsRefused() {
-        assertThrows(IllegalArgumentException.class,
-                () -> answer(false, new ChatReference("chat-0123456789abcdef", null)),
+        var chat = new ChatReference("chat-0123456789abcdef", null);
+
+        assertThrows(IllegalArgumentException.class, () -> answer(false, chat),
                 "a chat needs an answer that followed one");
     }
 
@@ -81,13 +82,13 @@ class QuestionAnswerChatTest {
     @Test
     @DisplayName("a withdrawn decision keeps the reason of its closure")
     void withdrawnKeepsItsReason() {
-        var record = QuestionRecord.builder().event(QuestionEvent.WITHDRAWN).questionId("Q-001")
+        var written = QuestionRecord.builder().event(QuestionEvent.WITHDRAWN).questionId("Q-001")
                 .reason("removed_by_revision").at(AT).build();
 
-        var read = QuestionRecordCodec.read(FILE, QuestionRecordCodec.write(record));
+        var read = QuestionRecordCodec.read(FILE, QuestionRecordCodec.write(written));
 
         assertAll("The closure keeps its reason",
-                () -> assertEquals(record, read, "the withdrawn line should read back unchanged"),
+                () -> assertEquals(written, read, "the withdrawn line should read back unchanged"),
                 () -> assertEquals("removed_by_revision", read.reason(), "the reason should name the closure"));
     }
 }

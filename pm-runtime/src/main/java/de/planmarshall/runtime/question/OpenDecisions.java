@@ -22,13 +22,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Stream;
-import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.store.DecisionAddress;
 import de.planmarshall.core.store.DecisionBlocks;
 import de.planmarshall.core.store.DecisionBlocks.ScopeKind;
 import de.planmarshall.core.store.DecisionStructure;
-import de.planmarshall.core.store.DecisionVote;
 import de.planmarshall.core.store.EntryId;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.LockKey;
@@ -147,23 +145,28 @@ public final class OpenDecisions {
             return List.of();
         }
         var decisions = new ArrayList<OpenDecision>();
-        for (var entry : sets(records).entrySet()) {
-            var first = entry.getValue().getFirst();
-            if (first.decision() == null || closes(records, first.questionId())) {
-                continue;
-            }
-            var since = deliveredAt(records, first.questionId());
-            if (since.isEmpty()) {
-                continue;
-            }
-            var work = activity.of(scope.scope().type(), scope.scopeId(), first);
-            var blocks = DecisionBlocks.derive(kind(scope), work.otherRunnableWork(), work.askingTaskWaits(),
-                    work.declared());            var voteFree = Map.<String, List<DecisionVote>>of();
-            var structure = DecisionStructure.read(new DecisionAddress(scope.scopeId(), first.questionId()), records,
-                    blocks, voteFree);
-            structure.ifPresent(value -> decisions.add(new OpenDecision(value, scope.scope().type(), since.get())));
+        for (var set : sets(records).values()) {
+            openDecision(scope, records, set.getFirst(), activity).ifPresent(decisions::add);
         }
         return decisions;
+    }
+
+    /** The open decision whose first question is the given asked line; empty when it is no open decision. */
+    private static Optional<OpenDecision> openDecision(QuestionScope scope, List<QuestionRecord> records,
+            QuestionRecord first, ScopeActivity activity) {
+        if (first.decision() == null || closes(records, first.questionId())) {
+            return Optional.empty();
+        }
+        var since = deliveredAt(records, first.questionId());
+        if (since.isEmpty()) {
+            return Optional.empty();
+        }
+        var work = activity.of(scope.scope().type(), scope.scopeId(), first);
+        var blocks = DecisionBlocks.derive(kind(scope), work.otherRunnableWork(), work.askingTaskWaits(),
+                work.declared());
+        var structure = DecisionStructure.read(new DecisionAddress(scope.scopeId(), first.questionId()), records,
+                blocks, Map.of());
+        return structure.map(value -> new OpenDecision(value, scope.scope().type(), since.get()));
     }
 
     /** The asked lines of every decision of a log, grouped by the set's first question, in the log's order. */

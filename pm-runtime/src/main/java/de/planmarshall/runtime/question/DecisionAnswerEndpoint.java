@@ -103,39 +103,12 @@ public final class DecisionAnswerEndpoint {
         } catch (java.io.UncheckedIOException _) {
             return AnswerOutcome.refused(Reason.UNREADABLE, "the question log cannot be read");
         }
-        var refusedLine = lines.refused().stream().findFirst();
-        if (refusedLine.isPresent()) {
-            return AnswerOutcome.refused(Reason.UNREADABLE,
-                    "the question log holds a refused line " + refusedLine.get().line());
+        var refusal = refusalOf(lines, request);
+        if (refusal.isPresent()) {
+            return refusal.get();
         }
         var records = lines.records();
         var ids = questionsOf(records, request.questionId());
-        if (ids.isEmpty()) {
-            return AnswerOutcome.refused(Reason.INVALID_ANSWER,
-                    "the decision %s is not in the log".formatted(request.questionId()));
-        }
-        var first = records.stream().filter(line -> line.event() == QuestionEvent.ASKED
-                && request.questionId().equals(line.questionId())).findFirst();
-        if (first.isEmpty() || first.get().decision() == null) {
-            return AnswerOutcome.refused(Reason.INVALID_ANSWER,
-                    "the question %s is no first question of a decision".formatted(request.questionId()));
-        }
-        for (var key : request.parts().keySet()) {
-            if (ids.contains(key) && lines.isClosed(key)) {
-                return AnswerOutcome.refused(Reason.ALREADY_ANSWERED, "the part %s is closed".formatted(key));
-            }
-        }
-        for (var key : request.parts().keySet()) {
-            if (!ids.contains(key)) {
-                continue;
-            }
-            var current = lines.currentRevision(key);
-            if (current.isPresent() && current.getAsInt() != request.revision()) {
-                return AnswerOutcome.conflict(current.getAsInt(),
-                        "the part %s is at revision %d, not %d".formatted(key, current.getAsInt(),
-                                request.revision()));
-            }
-        }
         var partsRead = partsOf(records, ids);
         if (partsRead instanceof PartsRead.PartsUnreadable(var reason)) {
             return AnswerOutcome.refused(Reason.UNREADABLE, reason);
@@ -146,28 +119,89 @@ public final class DecisionAnswerEndpoint {
             return AnswerOutcome.refused(reason, detail);
         }
         var keys = ((OfferRead.Offered) offered).keys();
-        var answered = new ArrayList<QuestionRecord>();
-        for (var entry : parts.entrySet()) {
-            if (!keys.contains(entry.getKey())) {
-                continue;
-            }
-            var partAnswer = request.parts().get(entry.getKey());
-            var noneFitsOffered = request.noneFitsOffered() || first.get().askingRole() != null;
-            var violation = validate(entry.getValue(), partAnswer, noneFitsOffered);
-            if (violation.isPresent()) {
-                return AnswerOutcome.refused(Reason.INVALID_ANSWER, violation.get());
-            }
-            answered.add(answeredLine(request, entry.getKey(), partAnswer));
+        var noneFits = request.noneFitsOffered() || asksWithARole(records, request.questionId());
+        var answered = answerOfferedParts(parts, keys, request, noneFits);
+        if (answered instanceof PartsAnswered.Unanswered(var refusal2)) {
+            return refusal2;
         }
+        var accepted = new ArrayList<>(((PartsAnswered.Answered) answered).lines());
         try {
-            var refusal = log.answer(transaction, answered);
-            if (refusal.isPresent()) {
-                return fromStore(refusal.get());
+            var storeRefusal = log.answer(transaction, accepted);
+            if (storeRefusal.isPresent()) {
+                return fromStore(storeRefusal.get());
             }
         } catch (java.io.UncheckedIOException _) {
             return AnswerOutcome.refused(Reason.UNREADABLE, "the question log cannot be written");
         }
-        return new Accepted(answered);
+        return new Accepted(accepted);
+    }
+
+    /** The refusals the answer meets before its parts are checked: the log, the decision, closure and the revision. */
+    private static Optional<AnswerOutcome> refusalOf(QuestionLog.Lines lines, AnswerRequest request) {
+        var refusedLine = lines.refused().stream().findFirst();
+        if (refusedLine.isPresent()) {
+            return Optional.of(AnswerOutcome.refused(Reason.UNREADABLE,
+                    "the question log holds a refused line " + refusedLine.get().line()));
+        }
+        var records = lines.records();
+        var ids = questionsOf(records, request.questionId());
+        if (ids.isEmpty()) {
+            return Optional.of(AnswerOutcome.refused(Reason.INVALID_ANSWER,
+                    "the decision %s is not in the log".formatted(request.questionId())));
+        }
+        var first = records.stream().filter(line -> line.event() == QuestionEvent.ASKED
+                && request.questionId().equals(line.questionId())).findFirst();
+        if (first.isEmpty() || first.get().decision() == null) {
+            return Optional.of(AnswerOutcome.refused(Reason.INVALID_ANSWER,
+                    "the question %s is no first question of a decision".formatted(request.questionId())));
+        }
+        var closed = request.parts().keySet().stream()
+                .filter(key -> ids.contains(key) && lines.isClosed(key)).findFirst();
+        if (closed.isPresent()) {
+            return Optional.of(AnswerOutcome.refused(Reason.ALREADY_ANSWERED,
+                    "the part %s is closed".formatted(closed.get())));
+        }
+        return revisionRefusal(lines, request, ids);
+    }
+
+    private static Optional<AnswerOutcome> revisionRefusal(QuestionLog.Lines lines, AnswerRequest request,
+            List<String> ids) {
+        for (var key : request.parts().keySet()) {
+            if (ids.contains(key)) {
+                var current = lines.currentRevision(key);
+                if (current.isPresent() && current.getAsInt() != request.revision()) {
+                    return Optional.of(AnswerOutcome.conflict(current.getAsInt(),
+                            "the part %s is at revision %d, not %d".formatted(key, current.getAsInt(),
+                                    request.revision())));
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** The answered lines of the offered parts, or the refusal of the first part that does not fit. */
+    private PartsAnswered answerOfferedParts(Map<String, DecisionPart> parts, Set<String> keys,
+            AnswerRequest request, boolean noneFitsOffered) {
+        var answered = new ArrayList<QuestionRecord>();
+        for (var entry : parts.entrySet()) {
+            if (keys.contains(entry.getKey())) {
+                var partAnswer = request.parts().get(entry.getKey());
+                var violation = validate(entry.getValue(), partAnswer, noneFitsOffered);
+                if (violation.isPresent()) {
+                    return new PartsAnswered.Unanswered(
+                            AnswerOutcome.refused(Reason.INVALID_ANSWER, violation.get()));
+                }
+                answered.add(answeredLine(request, entry.getKey(), partAnswer));
+            }
+        }
+        return new PartsAnswered.Answered(answered);
+    }
+
+    /** Whether the decision's first question was asked by a task of a role, which offers _none fits_. */
+    private static boolean asksWithARole(List<QuestionRecord> records, String questionId) {
+        return records.stream().filter(line -> line.event() == QuestionEvent.ASKED
+                        && questionId.equals(line.questionId())).findFirst()
+                .map(line -> line.askingRole() != null).orElse(false);
     }
 
     private static List<String> questionsOf(List<QuestionRecord> records, String questionSet) {
@@ -209,47 +243,59 @@ public final class DecisionAnswerEndpoint {
      * dependency is always offered), and the refusal of an answer that answers a part it does not offer.
      */
     private static OfferRead offer(Map<String, DecisionPart> parts, AnswerRequest request) {
+        var offered = offeredByDependency(parts, request);
+        if (offered instanceof OfferRead.NotOffered refused) {
+            return refused;
+        }
+        var keys = ((OfferRead.Offered) offered).keys();
+        return suppliedNotOffered(parts, keys, request.parts())
+                .<OfferRead>map(refusal -> refusal)
+                .orElseGet(() -> new OfferRead.Offered(keys));
+    }
+
+    /** The parts the dependencies of the answer open; a part of an unsatisfied dependency is not offered. */
+    private static OfferRead offeredByDependency(Map<String, DecisionPart> parts, AnswerRequest request) {
         var offered = new LinkedHashSet<String>();
         for (var entry : parts.entrySet()) {
             var part = entry.getValue();
             if (part.dependsOn() == null) {
                 offered.add(entry.getKey());
-                continue;
-            }
-            var dependency = dependencyPart(parts, part.dependsOn().part());
-            if (dependency.isEmpty()) {
+            } else if (dependencyPart(parts, part.dependsOn().part()).isEmpty()) {
                 return new OfferRead.NotOffered(Reason.DEPENDENCY_UNANSWERED,
                         "the dependency %s of %s is no part of the decision".formatted(part.dependsOn().part(),
                                 entry.getKey()));
-            }
-            var answer = request.parts().get(dependency.get());
-            if (answer == null || answer.branchKeys().stream().noneMatch(part.dependsOn().options()::contains)) {
-                if (request.parts().containsKey(entry.getKey())) {
-                    return new OfferRead.NotOffered(Reason.DEPENDENCY_UNANSWERED,
-                            "the part %s waits on the part %s, which the answer leaves unsatisfied".formatted(
-                                    entry.getKey(), dependency.get()));
-                }
-                continue;
-            }
-            offered.add(entry.getKey());
-        }
-        for (var key : request.parts().keySet()) {
-            if (!parts.containsKey(key)) {
-                return new OfferRead.NotOffered(Reason.INVALID_ANSWER,
-                        "the decision has no part %s".formatted(key));
-            }
-            if (!offered.contains(key)) {
+            } else if (dependencySatisfied(parts, request, part)) {
+                offered.add(entry.getKey());
+            } else if (request.parts().containsKey(entry.getKey())) {
                 return new OfferRead.NotOffered(Reason.DEPENDENCY_UNANSWERED,
-                        "the part %s is not offered by this answer".formatted(key));
+                        "the part %s waits on a part the answer leaves unsatisfied".formatted(entry.getKey()));
             }
         }
-        for (var key : offered) {
-            if (!request.parts().containsKey(key)) {
-                return new OfferRead.NotOffered(Reason.INVALID_ANSWER,
-                        "the answer leaves the offered part %s unanswered".formatted(key));
-            }
+        return new OfferRead.Offered(offered);
+    }
+
+    private static boolean dependencySatisfied(Map<String, DecisionPart> parts, AnswerRequest request,
+            DecisionPart part) {
+        var dependency = dependencyPart(parts, part.dependsOn().part()).orElseThrow();
+        var answer = request.parts().get(dependency);
+        return answer != null && answer.branchKeys().stream().anyMatch(part.dependsOn().options()::contains);
+    }
+
+    /** The refusal of a supplied part the decision does not have or does not offer, or of an offered part left unanswered. */    private static Optional<OfferRead.NotOffered> suppliedNotOffered(Map<String, DecisionPart> parts, Set<String> keys,
+            Map<String, PartAnswer> supplied) {
+        var unknown = supplied.keySet().stream().filter(key -> !parts.containsKey(key)).findFirst();
+        if (unknown.isPresent()) {
+            return Optional.of(new OfferRead.NotOffered(Reason.INVALID_ANSWER,
+                    "the decision has no part %s".formatted(unknown.get())));
         }
-        return new OfferRead.Offered(Set.copyOf(offered));
+        var notOffered = supplied.keySet().stream().filter(key -> !keys.contains(key)).findFirst();
+        if (notOffered.isPresent()) {
+            return Optional.of(new OfferRead.NotOffered(Reason.DEPENDENCY_UNANSWERED,
+                    "the part %s is not offered by this answer".formatted(notOffered.get())));
+        }
+        return keys.stream().filter(key -> !supplied.containsKey(key)).findFirst()
+                .map(key -> new OfferRead.NotOffered(Reason.INVALID_ANSWER,
+                        "the answer leaves the offered part %s unanswered".formatted(key)));
     }
 
     private static Optional<String> dependencyPart(Map<String, DecisionPart> parts, String key) {
@@ -393,10 +439,11 @@ public final class DecisionAnswerEndpoint {
     }
 
     private static AnswerOutcome fromStore(QuestionRefusal refusal) {
-        if (refusal instanceof QuestionRefusal.Conflict conflict) {
-            return AnswerOutcome.conflict(conflict.currentRevision(), conflict.code());
+        if (refusal instanceof QuestionRefusal.Conflict(String questionId, int currentRevision)) {
+            return AnswerOutcome.conflict(currentRevision, questionId);
         }
-        var reason = refusal instanceof QuestionRefusal.AlreadyAnswered ? Reason.ALREADY_ANSWERED : Reason.UNREADABLE;
+        var reason = refusal instanceof QuestionRefusal.AlreadyAnswered(String questionId) ? Reason.ALREADY_ANSWERED
+                : Reason.UNREADABLE;
         return AnswerOutcome.refused(reason, refusal.code());
     }
 
@@ -433,6 +480,24 @@ public final class DecisionAnswerEndpoint {
             public NotOffered {
                 Objects.requireNonNull(reason, "reason");
                 Objects.requireNonNull(detail, "detail");
+            }
+        }
+    }
+
+    /** The answered lines of the offered parts, or the refusal of the first part that does not fit. */
+    private sealed interface PartsAnswered {
+
+        record Answered(List<QuestionRecord> lines) implements PartsAnswered {
+
+            public Answered {
+                lines = List.copyOf(lines);
+            }
+        }
+
+        record Unanswered(AnswerOutcome refusal) implements PartsAnswered {
+
+            public Unanswered {
+                Objects.requireNonNull(refusal, "refusal");
             }
         }
     }
