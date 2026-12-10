@@ -1,0 +1,253 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.discovery;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.TreeSet;
+import java.util.stream.Stream;
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * Scans a project for its {@code marshall-plugin} modules (Domain Extensions § Server-Owned Module Discovery, Plugin
+ * bundles row; mirrors {@code pm-plugin-development} {@code plugin_discover.py}): one module per bundle of
+ * {@code marketplace/.claude-plugin/marketplace.json}, active only when the marketplace is named {@code plan-marshall}.
+ * <p>
+ * Skills, agents and commands are discovered as packages with their frontmatter descriptions, and the outbound
+ * {@code component_refs} name the bundles a bundle declares as its dependencies. The scan reads descriptor files and
+ * frontmatter only and issues no child process.
+ *
+ * @since 0.1
+ */
+@UtilityClass
+public final class MarshallPluginScan {
+
+    private static final String MARKETPLACE = "marketplace";
+    private static final String CLAUDE_PLUGIN = ".claude-plugin";
+    private static final String MARKER = "---";
+    private static final String PLAN_MARSHALL = "plan-marshall";
+    private static final String SKILL = "SKILL.md";
+    private static final String MARKDOWN = ".md";
+    private static final long MAX_FRONTMATTER_BYTES = 64 * 1024;
+
+    /**
+     * One skill, agent or command package with its frontmatter description.
+     *
+     * @param name        the package name
+     * @param description the frontmatter description, {@code null} where the package declares none
+     * @since 0.1
+     */
+    public record PluginPackage(String name, @Nullable String description) {
+    }
+
+    /**
+     * One {@code marshall-plugin} bundle module.
+     *
+     * @param bundleId      the bundle id
+     * @param path          the repository-relative bundle directory
+     * @param description   the bundle description, {@code null} where none is declared
+     * @param skills        the skill packages
+     * @param agents        the agent packages
+     * @param commands      the command packages
+     * @param componentRefs the bundles this bundle declares as its dependencies
+     * @since 0.1
+     */
+    @Builder
+    public record PluginBundle(String bundleId, String path, @Nullable String description, List<PluginPackage> skills,
+    List<PluginPackage> agents, List<PluginPackage> commands, List<String> componentRefs) {
+
+        /**
+         * @param bundleId      the bundle id
+         * @param path          the bundle directory
+         * @param description   the bundle description
+         * @param skills        the skill packages
+         * @param agents        the agent packages
+         * @param commands      the command packages
+         * @param componentRefs the declared dependency bundles
+         */
+        public PluginBundle {
+            skills = List.copyOf(skills);
+            agents = List.copyOf(agents);
+            commands = List.copyOf(commands);
+            componentRefs = List.copyOf(componentRefs);
+        }
+    }
+
+    /**
+     * Scans a project root.
+     *
+     * @param projectRoot the confined project root
+     * @return the bundle modules, empty when the project carries no active marketplace
+     * @throws DescriptorParseException if a marketplace descriptor is unreadable
+     */
+    public static List<PluginBundle> scan(Path projectRoot) {
+        var marketplaceRoot = projectRoot.resolve(MARKETPLACE);
+        var marketplaceJson = marketplaceRoot.resolve(CLAUDE_PLUGIN).resolve("marketplace.json");
+        if (!Files.isRegularFile(marketplaceJson)) {
+            return List.of();
+        }
+        var descriptor = "marketplace/.claude-plugin/marketplace.json";
+        if (!(JsonTreeReader.read(bytes(marketplaceJson), descriptor) instanceof Map<?, ?> root)) {
+            throw new DescriptorParseException("%s: the document is not a JSON object".formatted(descriptor));
+        }
+        if (!PLAN_MARSHALL.equals(text(root.get("name")))
+                || !(root.get("plugins") instanceof List<?> plugins)) {
+            return List.of();
+        }
+        var bundles = new ArrayList<PluginBundle>();
+        for (var element : plugins) {
+            if (element instanceof Map<?, ?> plugin) {
+                bundle(projectRoot, marketplaceRoot, plugin).ifPresent(bundles::add);
+            }
+        }
+        return List.copyOf(bundles);
+    }
+
+    private static Optional<PluginBundle> bundle(Path projectRoot, Path marketplaceRoot,
+            Map<?, ?> plugin) {
+        var name = text(plugin.get("name"));
+        var source = text(plugin.get("source"));
+        if (name == null || source == null) {
+            return Optional.empty();
+        }
+        var bundleDir = marketplaceRoot.resolve(source).normalize();
+        if (!bundleDir.startsWith(marketplaceRoot) || !Files.isDirectory(bundleDir)) {
+            return Optional.empty();
+        }
+        var pluginJson = bundleDir.resolve(CLAUDE_PLUGIN).resolve("plugin.json");
+        var description = text(plugin.get("description"));
+        var componentRefs = new TreeSet<String>();
+        if (Files.isRegularFile(pluginJson)) {
+            if (!(JsonTreeReader.read(bytes(pluginJson), repositoryPath(projectRoot, pluginJson))
+                    instanceof Map<?, ?> manifest)) {
+                throw new DescriptorParseException("%s: the document is not a JSON object"
+                        .formatted(repositoryPath(projectRoot, pluginJson)));
+            }
+            description = firstNonNull(text(manifest.get("description")), description);
+            componentRefs.addAll(strings(manifest.get("dependencies")));
+            componentRefs.addAll(strings(manifest.get("component_refs")));
+            componentRefs.addAll(strings(manifest.get("componentRefs")));
+        }
+        return Optional.of(PluginBundle.builder()
+                .bundleId(name)
+                .path(repositoryPath(projectRoot, bundleDir))
+                .description(description)
+                .skills(nestedPackages(bundleDir.resolve("skills")))
+                .agents(markdownPackages(bundleDir.resolve("agents")))
+                .commands(markdownPackages(bundleDir.resolve("commands")))
+                .componentRefs(List.copyOf(componentRefs))
+                .build());
+    }
+
+    private static List<PluginPackage> nestedPackages(Path directory) {
+        if (!Files.isDirectory(directory)) {
+            return List.of();
+        }
+        try (Stream<Path> children = Files.list(directory)) {
+            return children.filter(Files::isDirectory)
+                    .sorted()
+                    .map(child -> new PluginPackage(child.getFileName().toString(),
+                            frontmatter(child.resolve(SKILL))))
+                    .toList();
+        } catch (IOException e) {
+            throw new DescriptorParseException("%s: not readable: %s".formatted(directory, e.getMessage()), e);
+        }
+    }
+
+    private static List<PluginPackage> markdownPackages(Path directory) {
+        if (!Files.isDirectory(directory)) {
+            return List.of();
+        }
+        try (Stream<Path> children = Files.list(directory)) {
+            return children.filter(Files::isRegularFile)
+                    .filter(child -> child.getFileName().toString().endsWith(MARKDOWN))
+                    .sorted()
+                    .map(child -> new PluginPackage(stripMarkdown(child.getFileName().toString()),
+                            frontmatter(child)))
+                    .toList();
+        } catch (IOException e) {
+            throw new DescriptorParseException("%s: not readable: %s".formatted(directory, e.getMessage()), e);
+        }
+    }
+
+    private static @Nullable String frontmatter(Path file) {
+        if (!Files.isRegularFile(file)) {
+            return null;
+        }
+        try {
+            if (Files.size(file) > MAX_FRONTMATTER_BYTES) {
+                return null;
+            }
+            var lines = Files.readString(file, StandardCharsets.UTF_8).split("\\R");
+            if (lines.length == 0 || !MARKER.equals(lines[0].strip())) {
+                return null;
+            }
+            for (int index = 1; index < lines.length; index++) {
+                var line = lines[index];
+                if (MARKER.equals(line.strip())) {
+                    return null;
+                }
+                if (line.strip().startsWith("description:")) {
+                    return unquote(line.substring(line.indexOf(':') + 1).strip());
+                }
+            }
+            return null;
+        } catch (IOException e) {
+            throw new DescriptorParseException("%s: not readable: %s".formatted(file, e.getMessage()), e);
+        }
+    }
+
+    private static String unquote(String value) {
+        if (value.length() >= 2 && (value.startsWith("\"") && value.endsWith("\"")
+                || value.startsWith("'") && value.endsWith("'"))) {
+            return value.substring(1, value.length() - 1);
+        }
+        return value;
+    }
+
+    private static String stripMarkdown(String name) {
+        return name.substring(0, name.length() - MARKDOWN.length());
+    }
+
+    private static List<String> strings(Object value) {
+        if (!(value instanceof List<?> list)) {
+            return List.of();
+        }
+        return list.stream().filter(String.class::isInstance).map(String.class::cast).toList();
+    }
+
+    private static @Nullable String firstNonNull(String first, @Nullable String second) {
+        return first != null ? first : second;
+    }
+
+    private static @Nullable String text(Object value) {
+        return value instanceof String text ? text : null;
+    }
+
+    private static byte[] bytes(Path file) {
+        try {
+            return Files.readAllBytes(file);
+        } catch (IOException e) {
+            throw new DescriptorParseException("%s: not readable: %s".formatted(file, e.getMessage()), e);
+        }
+    }
+
+    private static String repositoryPath(Path projectRoot, Path path) {
+        return projectRoot.relativize(path).toString().replace('\\', '/');
+    }
+}
