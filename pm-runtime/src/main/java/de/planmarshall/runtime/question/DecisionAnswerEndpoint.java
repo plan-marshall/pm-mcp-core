@@ -19,7 +19,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.OptionalInt;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
@@ -142,7 +141,7 @@ public final class DecisionAnswerEndpoint {
             return AnswerOutcome.refused(Reason.UNREADABLE, reason);
         }
         var parts = ((PartsRead.PartsOk) partsRead).parts();
-        var offered = offer(parts, request);
+        var offered = offer(parts, request, records);
         if (offered instanceof OfferRead.NotOffered(var reason, var detail)) {
             return AnswerOutcome.refused(reason, detail);
         }
@@ -205,7 +204,8 @@ public final class DecisionAnswerEndpoint {
      * The parts the answer must answer: every part whose dependency is satisfied by the answer itself (a part without a
      * dependency is always offered), and the refusal of an answer that answers a part it does not offer.
      */
-    private static OfferRead offer(Map<String, DecisionPart> parts, AnswerRequest request) {
+    private static OfferRead offer(Map<String, DecisionPart> parts, AnswerRequest request,
+            List<QuestionRecord> records) {
         var offered = new LinkedHashSet<String>();
         for (var entry : parts.entrySet()) {
             var part = entry.getValue();
@@ -219,8 +219,9 @@ public final class DecisionAnswerEndpoint {
                         "the dependency %s of %s is no part of the decision".formatted(part.dependsOn().part(),
                                 entry.getKey()));
             }
-            var answer = request.parts().get(dependency);
-            if (answer == null || answer.branchKeys().stream().noneMatch(part.dependsOn().options()::contains)) {
+            var chosen = request.parts().containsKey(dependency) ? request.parts().get(dependency).branchKeys()
+                    : answeredOptions(records, dependency);
+            if (chosen.stream().noneMatch(part.dependsOn().options()::contains)) {
                 if (request.parts().containsKey(entry.getKey())) {
                     return new OfferRead.NotOffered(Reason.DEPENDENCY_UNANSWERED,
                             "the part %s waits on the part %s, which the answer leaves unsatisfied".formatted(
@@ -249,8 +250,16 @@ public final class DecisionAnswerEndpoint {
         return new OfferRead.Offered(Set.copyOf(offered));
     }
 
-    private static @Nullable String dependencyPart(Map<String, DecisionPart> parts, String key) {
-        for (var entry : parts.entrySet()) {
+    /** The options a closed part was answered with, as its answered line recorded them; empty when it is open. */
+    private static List<String> answeredOptions(List<QuestionRecord> records, String questionId) {
+        return records.stream()
+                .filter(line -> line.questionId().equals(questionId) && line.event() == QuestionEvent.ANSWERED)
+                .reduce((first, second) -> second)
+                .map(line -> line.answer().branchKeys())
+                .orElse(List.of());
+    }
+
+    private static @Nullable String dependencyPart(Map<String, DecisionPart> parts, String key) {        for (var entry : parts.entrySet()) {
             if (entry.getKey().equals(key) || key.equals(entry.getValue().partKey())) {
                 return entry.getKey();
             }

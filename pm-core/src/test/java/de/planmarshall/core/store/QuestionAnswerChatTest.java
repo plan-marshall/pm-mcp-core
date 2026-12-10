@@ -50,29 +50,31 @@ class QuestionAnswerChatTest {
     @Test
     @DisplayName("an answer that followed a chat names the chat and the turn it took")
     void chatRoundTrips() {
-        var record = answered(answer(true, new ChatReference("chat-7", "turn-3")));
+        var record = answered(answer(true, new ChatReference("chat-0123456789abcdef", "t-0001")));
 
         var read = QuestionRecordCodec.read(FILE, QuestionRecordCodec.write(record));
 
         assertAll("The chat survives the record",
                 () -> assertEquals(record, read, "the record should read back unchanged"),
                 () -> assertTrue(read.answer().afterChat(), "the answer should say it followed a chat"),
-                () -> assertEquals("chat-7", read.answer().chat().chatId(), "the answer should name its chat"),
-                () -> assertEquals("turn-3", read.answer().chat().turnId(),
+                () -> assertEquals("chat-0123456789abcdef", read.answer().chat().chatId(),
+                        "the answer should name its chat"),
+                () -> assertEquals("t-0001", read.answer().chat().turnId(),
                         "the answer should name the turn it took"));
     }
 
     @Test
     @DisplayName("a chat without an answer that followed one is refused")
     void chatWithoutAfterChatIsRefused() {
-        assertThrows(IllegalArgumentException.class, () -> answer(false, new ChatReference("chat-7", null)),
+        assertThrows(IllegalArgumentException.class,
+                () -> answer(false, new ChatReference("chat-0123456789abcdef", null)),
                 "a chat needs an answer that followed one");
     }
 
     @Test
-    @DisplayName("a chat id outside its form is refused")
+    @DisplayName("a chat id outside its registry form is refused")
     void chatIdOutsideItsForm() {
-        assertThrows(IllegalArgumentException.class, () -> new ChatReference("chat 7", "turn-3"),
+        assertThrows(IllegalArgumentException.class, () -> new ChatReference("chat 7", "t-0001"),
                 "a chat id with a space should be refused");
     }
 

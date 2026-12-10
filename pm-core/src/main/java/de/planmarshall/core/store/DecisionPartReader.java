@@ -21,8 +21,10 @@ import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.store.DecisionPart.AnswerType;
+import de.planmarshall.core.store.DecisionPart.DecisionKind;
 import de.planmarshall.core.store.DecisionPart.Dependency;
 import de.planmarshall.core.store.DecisionPart.PartOption;
+import de.planmarshall.core.store.DecisionPart.Recommendation;
 import de.planmarshall.core.store.DecisionPart.ValueSchema;
 
 /**
@@ -44,6 +46,7 @@ public class DecisionPartReader {
 
     private static final String FIELD_PART_KEY = "part_key";
     private static final String FIELD_QUESTION_TEXT = "question_text";
+    private static final String FIELD_DECISION_KIND = "decision_kind";
     private static final String FIELD_ANSWER_TYPE = "answer_type";
     private static final String FIELD_VALUE_SCHEMA = "value_schema";
     private static final String FIELD_OPTIONS = "options";
@@ -54,6 +57,8 @@ public class DecisionPartReader {
     private static final String FIELD_RECOMMENDATION = "recommendation";
     private static final String FIELD_BRANCH_KEY = "branch_key";
     private static final String FIELD_LABEL = "label";
+    private static final String FIELD_CONFIDENCE = "confidence";
+    private static final String FIELD_RATIONALE = "rationale";
     private static final String FIELD_DESCRIPTION = "description";
     private static final String FIELD_CONSEQUENCES = "consequences";
     private static final String FIELD_PREVIEW = "preview";
@@ -158,10 +163,12 @@ public class DecisionPartReader {
     private static DecisionPart readPart(@Nullable String questionId, JsonParser parser) throws IOException {
         String partKey = null;
         String questionText = null;
+        DecisionKind decisionKind = null;
         AnswerType answerType = null;
         var options = new ArrayList<PartOption>();
         ValueSchema valueSchema = null;
         Dependency dependsOn = null;
+        Recommendation recommendation = null;
         var ownWords = false;
         var note = false;
         var delegation = false;
@@ -171,32 +178,40 @@ public class DecisionPartReader {
             switch (field) {
                 case FIELD_PART_KEY -> partKey = StrictJson.string(parser, field);
                 case FIELD_QUESTION_TEXT -> questionText = StrictJson.string(parser, field);
+                case FIELD_DECISION_KIND -> decisionKind = decisionKind(StrictJson.string(parser, field));
                 case FIELD_ANSWER_TYPE -> answerType = answerType(StrictJson.string(parser, field));
                 case FIELD_OPTIONS -> options = new ArrayList<>(StrictJson.array(parser, field,
                         DecisionPartReader::readOption));
                 case FIELD_VALUE_SCHEMA -> valueSchema = skipNull(parser) ? null : readValueSchema(parser);
                 case FIELD_DEPENDS_ON -> dependsOn = skipNull(parser) ? null : readDependency(parser);
+                case FIELD_RECOMMENDATION -> recommendation = skipNull(parser) ? null : readRecommendation(parser);
                 case FIELD_OWN_WORDS -> ownWords = StrictJson.bool(parser, field);
                 case FIELD_NOTE -> note = StrictJson.bool(parser, field);
                 case FIELD_DELEGATION -> delegation = StrictJson.bool(parser, field);
-                case FIELD_RECOMMENDATION -> parser.skipChildren();
                 default -> throw StrictJson.undeclared(field);
             }
         }
-        StrictJson.requireFields(seen, PART, FIELD_QUESTION_TEXT, FIELD_ANSWER_TYPE, FIELD_OPTIONS, FIELD_OWN_WORDS,
-                FIELD_NOTE, FIELD_DELEGATION);
+        StrictJson.requireFields(seen, PART, FIELD_QUESTION_TEXT, FIELD_DECISION_KIND, FIELD_ANSWER_TYPE,
+                FIELD_OPTIONS, FIELD_OWN_WORDS, FIELD_NOTE, FIELD_DELEGATION);
         return DecisionPart.builder()
                 .questionId(questionId)
                 .partKey(partKey)
                 .questionText(required(questionText, FIELD_QUESTION_TEXT))
+                .decisionKind(required(decisionKind, FIELD_DECISION_KIND))
                 .answerType(required(answerType, FIELD_ANSWER_TYPE))
                 .options(options)
                 .valueSchema(valueSchema)
                 .dependsOn(dependsOn)
+                .recommendation(recommendation)
                 .ownWords(ownWords)
                 .note(note)
                 .delegation(delegation)
                 .build();
+    }
+
+    private static DecisionKind decisionKind(String wireName) {
+        return DecisionKind.fromWireName(wireName)
+                .orElseThrow(() -> StrictJson.unreadable("not a decision kind: " + wireName));
     }
 
     private static AnswerType answerType(String wireName) {
@@ -264,8 +279,27 @@ public class DecisionPartReader {
         };
     }
 
-    private static Dependency readDependency(JsonParser parser) throws IOException {
-        StrictJson.requireObject(parser, FIELD_DEPENDS_ON);
+    private static Recommendation readRecommendation(JsonParser parser) throws IOException {
+        StrictJson.requireObject(parser, FIELD_RECOMMENDATION);
+        String branchKey = null;
+        Long confidence = null;
+        String rationale = null;
+        var seen = new HashSet<String>();
+        while (parser.nextToken() == JsonToken.FIELD_NAME) {
+            var field = StrictJson.nextField(parser, seen);
+            switch (field) {
+                case FIELD_BRANCH_KEY -> branchKey = StrictJson.string(parser, field);
+                case FIELD_CONFIDENCE -> confidence = StrictJson.integer(parser, field);
+                case FIELD_RATIONALE -> rationale = StrictJson.string(parser, field);
+                default -> throw StrictJson.undeclared(field);
+            }
+        }
+        StrictJson.requireFields(seen, FIELD_RECOMMENDATION, FIELD_BRANCH_KEY, FIELD_CONFIDENCE, FIELD_RATIONALE);
+        return new Recommendation(branchKey,
+                Objects.requireNonNull(confidence, FIELD_CONFIDENCE).intValue(), rationale);
+    }
+
+    private static Dependency readDependency(JsonParser parser) throws IOException {        StrictJson.requireObject(parser, FIELD_DEPENDS_ON);
         String partKey = null;
         List<String> options = null;
         var seen = new HashSet<String>();

@@ -370,8 +370,8 @@ public record QuestionRecord(QuestionEvent event, String questionId, @Nullable Q
     public record ChatReference(String chatId, @Nullable String turnId) {
 
         private static final int MAX_CHAT_ID = 64;
-        private static final Pattern CHAT_ID = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]*");
-        private static final Pattern TURN_ID = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]*");
+        private static final Pattern CHAT_ID = Pattern.compile("chat-[0-9a-f]{16}");
+        private static final Pattern TURN_ID = Pattern.compile("t-[0-9]{4,}");
 
         /**
          * @throws NullPointerException     if the chat id is {@code null}
@@ -382,8 +382,7 @@ public record QuestionRecord(QuestionEvent event, String questionId, @Nullable Q
             if (!CHAT_ID.matcher(chatId).matches()
                     || chatId.codePointCount(0, chatId.length()) > MAX_CHAT_ID) {
                 throw new IllegalArgumentException("Not a chat id: " + chatId);
-            }
-            if (turnId != null && !TURN_ID.matcher(turnId).matches()) {
+            }            if (turnId != null && !TURN_ID.matcher(turnId).matches()) {
                 throw new IllegalArgumentException("Not a turn id: " + turnId);
             }
         }

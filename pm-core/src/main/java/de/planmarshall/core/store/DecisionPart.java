@@ -30,10 +30,12 @@ import org.jspecify.annotations.Nullable;
  * @param questionId   the server's question id of a persisted part; {@code null} for a model-supplied part
  * @param partKey      the model's {@code part_key} of a model-supplied part; {@code null} for a persisted part
  * @param questionText the question, 10 to 500 characters
+ * @param decisionKind the kind of the part's decision
  * @param answerType   what the part's answer is
  * @param options      the options of the answer types {@code one} and {@code several}; empty for {@code value}
  * @param valueSchema  the schema of the answer type {@code value}; {@code null} for the other types
  * @param dependsOn    the dependency on options of another part; {@code null} if the part has none
+ * @param recommendation the recommendation of the part; {@code null} if it carries none
  * @param ownWords     whether the operator's own words are allowed
  * @param note         whether a note is allowed
  * @param delegation   whether a delegation ("you decide") is allowed
@@ -41,8 +43,9 @@ import org.jspecify.annotations.Nullable;
  */
 @Builder
 public record DecisionPart(@Nullable String questionId, @Nullable String partKey, String questionText,
-AnswerType answerType, List<PartOption> options, @Nullable ValueSchema valueSchema,
-@Nullable Dependency dependsOn, boolean ownWords, boolean note, boolean delegation) {
+DecisionKind decisionKind, AnswerType answerType, List<PartOption> options, @Nullable ValueSchema valueSchema,
+@Nullable Dependency dependsOn, @Nullable Recommendation recommendation, boolean ownWords, boolean note,
+boolean delegation) {
 
     private static final int MIN_QUESTION = 10;
     private static final int MAX_QUESTION = 500;
@@ -63,6 +66,7 @@ AnswerType answerType, List<PartOption> options, @Nullable ValueSchema valueSche
                     MAX_QUESTION, length));
         }
         Objects.requireNonNull(answerType, "answerType");
+        Objects.requireNonNull(decisionKind, "decisionKind");
         options = List.copyOf(options);
         if (answerType == AnswerType.VALUE && !options.isEmpty()) {
             throw new IllegalArgumentException("A part of the answer type value offers no options");
@@ -73,6 +77,52 @@ AnswerType answerType, List<PartOption> options, @Nullable ValueSchema valueSche
         }
         if ((valueSchema != null) != (answerType == AnswerType.VALUE)) {
             throw new IllegalArgumentException("Only a part of the answer type value carries a value schema");
+        }
+    }
+
+    /**
+     * The kind of a part's decision (Model Work Specification, Decision Kinds): the closed set the envelope names.
+     *
+     * @since 0.1
+     */
+    public enum DecisionKind {
+
+        /** A reading of the operator's own words. */
+        INTERPRETATION("interpretation"),
+        /** An approach. */
+        APPROACH("approach"),
+        /** A granularity. */
+        GRANULARITY("granularity"),
+        /** A placement. */
+        PLACEMENT("placement"),
+        /** A test strategy. */
+        TEST_STRATEGY("test_strategy"),
+        /** A scope. */
+        SCOPE("scope"),
+        /** A product behaviour. */
+        PRODUCT_BEHAVIOUR("product_behaviour"),
+        /** An assurance. */
+        ASSURANCE("assurance"),
+        /** A fact only the operator holds. */
+        EXTERNAL_FACT("external_fact");
+
+        private final String wireName;
+
+        DecisionKind(String wireName) {
+            this.wireName = wireName;
+        }
+
+        /** @return the name of the kind in a record */
+        public String wireName() {
+            return wireName;
+        }
+
+        /**
+         * @param wireName the name of a kind in a record
+         * @return the kind of that name; empty if no kind has it
+         */
+        public static Optional<DecisionKind> fromWireName(String wireName) {
+            return Arrays.stream(values()).filter(value -> value.wireName.equals(wireName)).findFirst();
         }
     }
 
@@ -216,6 +266,34 @@ AnswerType answerType, List<PartOption> options, @Nullable ValueSchema valueSche
             options = List.copyOf(options);
             if (options.isEmpty()) {
                 throw new IllegalArgumentException("A dependency names at least one option: " + part);
+            }
+        }
+    }
+
+    /**
+     * The recommendation of a part (Model Work Specification, The Decision Structure): a field of the part and never
+     * part of an option's label — the recommended option, the confidence and the rationale, and who recommends it.
+     *
+     * @param branchKey  the recommended option
+     * @param confidence the recommender's confidence, 0 to 100
+     * @param rationale  why it recommends it, 10 to 500 characters
+     * @since 0.1
+     */
+    public record Recommendation(String branchKey, int confidence, String rationale) {
+
+        /**
+         * @throws NullPointerException     if a component is {@code null}
+         * @throws IllegalArgumentException if the confidence lies outside 0 to 100 or the rationale its length
+         */
+        public Recommendation {
+            Objects.requireNonNull(branchKey, "branchKey");
+            Objects.requireNonNull(rationale, "rationale");
+            if (confidence < 0 || confidence > 100) {
+                throw new IllegalArgumentException("A confidence lies between 0 and 100: " + confidence);
+            }
+            var length = rationale.codePointCount(0, rationale.length());
+            if (length < 10 || length > 500) {
+                throw new IllegalArgumentException("A rationale has 10 to 500 characters, not " + length);
             }
         }
     }

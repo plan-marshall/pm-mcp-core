@@ -48,8 +48,8 @@ import de.planmarshall.core.store.QuestionRecord;
  * the decision log holds them.
  * <p>
  * The listing is a read: it takes no lock and writes nothing. A scope whose log cannot be read contributes nothing rather
- * than failing the whole list, so the operator still sees the other scopes' decisions; a log that holds a line refused
- * when read marks its decision unknown and is not announced.
+ * than failing the whole list, so the operator still sees the other scopes' decisions; a scope whose log holds a line
+ * refused when read contributes none of its decisions.
  *
  * @since 0.1
  */
@@ -82,13 +82,15 @@ public final class OpenDecisions {
         return List.copyOf(decisions);
     }
 
-    /** The scopes of the project store: the workspace, every plan, every epic and every pending entry. */
+    /** The scopes of the project store: the workspace, every live plan, every epic and every pending entry. */
     private List<QuestionScope> scopes() {
         var projectStore = LockKey.projectStore(base, projectId);
         var scopes = new ArrayList<QuestionScope>();
         scopes.add(new QuestionScope(JournalScope.workspace(base, projectId), null));
         for (var planId : directories(projectStore.resolve("plans"))) {
-            addPlan(planId, scopes);
+            if (livePlan(projectStore.resolve("plans").resolve(planId))) {
+                addPlan(planId, scopes);
+            }
         }
         for (var epicId : directories(projectStore.resolve("epics"))) {
             addEpic(epicId, scopes);
@@ -98,6 +100,11 @@ public final class OpenDecisions {
             entryId.ifPresent(id -> scopes.add(new QuestionScope(JournalScope.workspace(base, projectId), id)));
         }
         return scopes;
+    }
+
+    /** A plan is live when its workflow state exists; every enumeration of live plans lists only such directories. */
+    private static boolean livePlan(Path planDirectory) {
+        return Files.exists(planDirectory.resolve("mcp").resolve("status.json"));
     }
 
     /** A directory whose name is no plan id is no scope: a stray directory is skipped, never failing the listing. */
@@ -149,10 +156,9 @@ public final class OpenDecisions {
             if (since.isEmpty()) {
                 continue;
             }
-            var work = activity.of(scope.scope().type(), scope.scope().scopeId(), first);
+            var work = activity.of(scope.scope().type(), scope.scopeId(), first);
             var blocks = DecisionBlocks.derive(kind(scope), work.otherRunnableWork(), work.askingTaskWaits(),
-                    work.declared());
-            var voteFree = Map.<String, List<DecisionVote>>of();
+                    work.declared());            var voteFree = Map.<String, List<DecisionVote>>of();
             var structure = DecisionStructure.read(new DecisionAddress(scope.scopeId(), first.questionId()), records,
                     blocks, voteFree);
             structure.ifPresent(value -> decisions.add(new OpenDecision(value, scope.scope().type(), since.get())));
@@ -176,9 +182,17 @@ public final class OpenDecisions {
 
     /** When the revision in force of the first question was delivered; empty if no delivered line is readable. */
     private static Optional<Instant> deliveredAt(List<QuestionRecord> records, String questionId) {
-        return records.stream().filter(line -> line.questionId().equals(questionId)
-                        && line.event() == QuestionEvent.DELIVERED).map(QuestionRecord::at).reduce((first, second) ->
-                        second);
+        var revision = records.stream()
+                .filter(line -> line.questionId().equals(questionId) && (line.event() == QuestionEvent.ASKED
+                        || line.event() == QuestionEvent.REVISED))
+                .map(QuestionRecord::revision).reduce((first, second) -> second);
+        if (revision.isEmpty()) {
+            return Optional.empty();
+        }
+        return records.stream()
+                .filter(line -> line.questionId().equals(questionId) && line.event() == QuestionEvent.DELIVERED
+                        && revision.get().equals(line.revision()))
+                .map(QuestionRecord::at).reduce((first, second) -> second);
     }
 
     private static ScopeKind kind(QuestionScope scope) {

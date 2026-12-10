@@ -9,7 +9,6 @@
  */
 package de.planmarshall.runtime.question;
 
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Pattern;
@@ -83,10 +82,5 @@ boolean afterChat, @Nullable ChatReference chat, boolean noneFitsOffered) {
         if (!afterChat && chat != null) {
             throw new IllegalArgumentException("A chat belongs to an answer that followed one");
         }
-    }
-
-    /** @return the question ids the request answers */
-    public List<String> answeredParts() {
-        return parts.keySet().stream().toList();
     }
 }

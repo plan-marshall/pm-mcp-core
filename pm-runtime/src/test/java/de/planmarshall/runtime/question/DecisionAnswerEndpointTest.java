@@ -351,7 +351,7 @@ class DecisionAnswerEndpointTest {
     @DisplayName("an answer that followed a chat records the chat it took")
     void answerAfterChatRecordsItsChat() {
         askTwoParts(true);
-        var chat = new QuestionRecord.ChatReference("chat-7", "turn-3");
+        var chat = new QuestionRecord.ChatReference("chat-0123456789abcdef", "t-0001");
         var request = AnswerRequest.builder().scopeId(PLAN).questionId(SET).revision(1)
                 .parts(Map.of(SET, chosen("light"), SECOND, chosen("narrow"))).channel(QuestionChannel.CLI)
                 .decisionId("D-0001").afterChat(true).chat(chat).build();
@@ -362,7 +362,8 @@ class DecisionAnswerEndpointTest {
                 () -> assertTrue(outcome.accepted(), "the answer should be accepted"),
                 () -> assertTrue(log().read().current(SET).orElseThrow().answer().afterChat(),
                         "the answered line should say it followed a chat"),
-                () -> assertEquals("chat-7", log().read().current(SET).orElseThrow().answer().chat().chatId(),
+                () -> assertEquals("chat-0123456789abcdef",
+                        log().read().current(SET).orElseThrow().answer().chat().chatId(),
                         "the answered line should name its chat"));
     }
 

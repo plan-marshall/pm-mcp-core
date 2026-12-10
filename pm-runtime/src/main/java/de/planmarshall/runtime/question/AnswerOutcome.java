@@ -13,7 +13,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
-import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.store.QuestionRecord;
 
@@ -112,11 +111,6 @@ public sealed interface AnswerOutcome permits AnswerOutcome.Accepted, AnswerOutc
     /** @return whether the answer was accepted */
     default boolean accepted() {
         return this instanceof Accepted;
-    }
-
-    /** @return the current revision a refusal carries, if one */
-    static OptionalInt noRevision() {
-        return OptionalInt.empty();
     }
 
     /** @return a refusal that carries no revision */

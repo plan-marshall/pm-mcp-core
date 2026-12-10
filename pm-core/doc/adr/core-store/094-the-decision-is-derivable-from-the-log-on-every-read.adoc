@@ -22,7 +22,7 @@ Question Record of the specification name the members of the decision and of its
 
 The decision as the operator meets it is a read model of `core.store`, built from the log and nothing else:
 `DecisionStructure.read(address, lines, blocks, votes)` answers the address, the current revision, the first question's
-`Decision`, the derived `DecisionBlocks` and the parts with their `OptionSupport`. `DecisionSupport.derive(votes,
+`Decision`, what it blocks as the caller derived it and the parts with their recommendation and `OptionSupport`. `DecisionSupport.derive(votes,
 optionKeys)` derives the support from the votes; a vote without a valid answer counts for no option and is no dissent.
 `DecisionPartReader` reads one part from the envelope text the record keeps verbatim, so the answer endpoint validates
 against the shape the store persisted. The chat an answer followed is kept in the answered line itself

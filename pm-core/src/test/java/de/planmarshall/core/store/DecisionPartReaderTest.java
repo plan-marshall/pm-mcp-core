@@ -35,24 +35,27 @@ import de.planmarshall.core.store.DecisionPartReader.PartRead;
 class DecisionPartReaderTest {
 
     private static final String ONE_PART = """
-            {"part_key":"lane","question_text":"Which planning lane does this work take?","answer_type":"one",
+            {"part_key":"lane","question_text":"Which planning lane does this work take?","decision_kind":"approach",
+             "answer_type":"one",
              "options":[{"branch_key":"light","label":"Light"},{"branch_key":"deep","label":"Deep"}],
              "recommendation":{"branch_key":"light","confidence":80,"rationale":"few files are touched"},
              "own_words":true,"note":false,"delegation":false}""";
 
     private static final String VALUE_PART = """
-            {"part_key":"cap","question_text":"Which retry cap does the plan carry?","answer_type":"value",
+            {"part_key":"cap","question_text":"Which retry cap does the plan carry?","decision_kind":"assurance",
+             "answer_type":"value",
              "value_schema":{"type":"integer","minimum":1,"maximum":5},
              "options":[],"own_words":false,"note":true,"delegation":true}""";
 
     private static final String DEPENDENT_PART = """
-            {"part_key":"depth","question_text":"How deep does the deep lane narrow?","answer_type":"one",
+            {"part_key":"depth","question_text":"How deep does the deep lane narrow?","decision_kind":"scope",
+             "answer_type":"one",
              "options":[{"branch_key":"wide","label":"Wide"},{"branch_key":"narrow","label":"Narrow"}],
              "depends_on":{"part_key":"lane","options":["deep"]},
              "own_words":false,"note":false,"delegation":false}""";
 
     private static final String CLOSED_PART = """
-            {"part_key":"posture","question_text":"Which posture does the project run?",
+            {"part_key":"posture","question_text":"Which posture does the project run?","decision_kind":"assurance",
              "answer_type":"value","value_schema":{"type":"key","keys":["minimal","standard"]},
              "options":[],"own_words":false,"note":false,"delegation":false}""";
 
@@ -113,14 +116,21 @@ class DecisionPartReaderTest {
     }
 
     @ParameterizedTest(name = "[{index}] {0}")
-    @ValueSource(strings = {"{\"part_key\":\"lane\",\"question_text\":\"A question here\",\"answer_type\":\"pair\","
-            + "\"options\":[],\"own_words\":false,\"note\":false,\"delegation\":false}",
-            "{\"part_key\":\"lane\",\"answer_type\":\"one\",\"options\":[{\"branch_key\":\"light\",\"label\":\"L\"}],"
-                    + "\"own_words\":false,\"note\":false,\"delegation\":false}",
-            "{\"part_key\":\"lane\",\"question_text\":\"A question here\",\"answer_type\":\"value\",\"options\":[],"
-                    + "\"own_words\":false,\"note\":false,\"delegation\":false}",
-            "{\"part_key\":\"lane\",\"question_text\":\"A question here\",\"answer_type\":\"one\",\"options\":[],"
-                    + "\"own_words\":false,\"note\":false,\"delegation\":false}"})
+    @ValueSource(strings = {"{\"part_key\":\"lane\",\"question_text\":\"A question here\",\"decision_kind\":\"pair\","
+            + "\"answer_type\":\"one\",\"options\":[],\"own_words\":false,\"note\":false,\"delegation\":false}",
+            "{\"part_key\":\"lane\",\"question_text\":\"A question here\",\"decision_kind\":\"approach\","
+                    + "\"answer_type\":\"pair\",\"options\":[],\"own_words\":false,\"note\":false,\"delegation\":false}",
+            "{\"part_key\":\"lane\",\"decision_kind\":\"approach\",\"answer_type\":\"one\","
+                    + "\"options\":[{\"branch_key\":\"light\",\"label\":\"L\"}],\"own_words\":false,\"note\":false,"
+                    + "\"delegation\":false}",
+            "{\"part_key\":\"lane\",\"question_text\":\"A question here\",\"decision_kind\":\"approach\","
+                    + "\"answer_type\":\"value\",\"options\":[],\"own_words\":false,\"note\":false,"
+                    + "\"delegation\":false}",
+            "{\"part_key\":\"lane\",\"question_text\":\"A question here\",\"decision_kind\":\"approach\","
+                    + "\"answer_type\":\"one\",\"options\":[],\"own_words\":false,\"note\":false,\"delegation\":false}",
+            "{\"part_key\":\"lane\",\"question_text\":\"A question here\",\"decision_kind\":\"approach\","
+                    + "\"answer_type\":\"one\",\"options\":[{\"branch_key\":\"light\",\"label\":\"L\"}],"
+                    + "\"own_words\":false,\"note\":false,\"delegation\":false,\"blocks\":\"plan\"}"})
     @DisplayName("a part outside the schema is refused")
     void refusedPart(String text) {
         assertTrue(DecisionPartReader.read("Q-007", text).part().isEmpty(),

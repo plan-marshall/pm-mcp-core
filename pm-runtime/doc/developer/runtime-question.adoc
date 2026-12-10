@@ -115,7 +115,8 @@ derived from the votes, which the listing reads as none until the decision log h
 `DecisionStructure` of `core.store`, the scope type and `since`.
 
 The listing takes no lock and writes nothing; a scope whose log cannot be read contributes nothing rather than failing
-the whole list, so the operator still sees the other scopes' decisions.
+the whole list, so the operator still sees the other scopes' decisions. A scope contributes none of its decisions while
+its log holds a line refused when read, and only a live plan (one whose `mcp/status.json` exists) is listed.
 
 == The One Answer Endpoint
 

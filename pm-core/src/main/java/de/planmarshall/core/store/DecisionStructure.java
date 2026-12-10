@@ -15,6 +15,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.Builder;
+import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.core.store.DecisionPart.Recommendation;
 
 /**
  * The decision as the operator meets it (Model Work Specification, The Decision Structure): its address, its revision,
@@ -54,12 +57,15 @@ DecisionBlocks blocks, List<PartStructure> parts) {
     /**
      * One part of the decision with the support its options got.
      *
-     * @param questionId the part's question id
-     * @param optionKeys the option keys of the part, in the order it offers them
-     * @param support    the support per option, in the order of the option keys
+     * @param questionId     the part's question id
+     * @param optionKeys     the option keys of the part, in the order it offers them
+     * @param support        the support per option, in the order of the option keys
+     * @param recommendation the part's recommendation; {@code null} if it carries none
      * @since 0.1
      */
-    public record PartStructure(String questionId, List<String> optionKeys, List<OptionSupport> support) {
+    @Builder
+    public record PartStructure(String questionId, List<String> optionKeys, List<OptionSupport> support,
+    @Nullable Recommendation recommendation) {
 
         /**
          * @throws NullPointerException if a component is {@code null}
@@ -118,7 +124,8 @@ DecisionBlocks blocks, List<PartStructure> parts) {
                     : DecisionPartReader.read(questionId, envelope).part();
             var optionKeys = part.map(DecisionPart::optionKeys).orElse(List.of());
             var partVotes = votes.getOrDefault(questionId, List.of());
-            parts.add(new PartStructure(questionId, optionKeys, DecisionSupport.derive(partVotes, optionKeys)));
+            parts.add(new PartStructure(questionId, optionKeys, DecisionSupport.derive(partVotes, optionKeys),
+                    part.map(DecisionPart::recommendation).orElse(null)));
         }
         return Optional.of(new DecisionStructure(address, Math.max(1, revision), decision, blocks, parts));
     }

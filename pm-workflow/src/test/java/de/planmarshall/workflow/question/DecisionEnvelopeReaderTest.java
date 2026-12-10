@@ -35,7 +35,8 @@ import de.planmarshall.workflow.question.DecisionEnvelopeReader.EnvelopeRead;
 class DecisionEnvelopeReaderTest {
 
     private static final String PART = """
-            {"part_key":"lane","question_text":"Which planning lane does this work take?","answer_type":"one",
+            {"part_key":"lane","question_text":"Which planning lane does this work take?","decision_kind":"approach",
+             "answer_type":"one",
              "options":[{"branch_key":"light","label":"Light"},{"branch_key":"deep","label":"Deep"}],
              "recommendation":{"branch_key":"light","confidence":80,"rationale":"few files are touched"},
              "own_words":true,"note":false,"delegation":false}""";
@@ -101,7 +102,8 @@ class DecisionEnvelopeReaderTest {
         var read = DecisionEnvelopeReader.read("""
                 {"title":"Which lane","header":"The lane of the plan","description":"The work is bounded",
                  "evidence":[],"reversibility":"reversible","parts":[
-                 {"part_key":"lane","question_text":"Which planning lane does this take?","answer_type":"one",
+                 {"part_key":"lane","question_text":"Which planning lane does this take?","decision_kind":"approach",
+                  "answer_type":"one",
                   "options":[{"branch_key":"light","label":"Light"}],"own_words":false,"note":false,
                   "delegation":false,"blocks":"plan"}]}""");
 
@@ -117,13 +119,15 @@ class DecisionEnvelopeReaderTest {
         var shortTitle = DecisionEnvelopeReader.read("""
                 {"title":"ab","header":"The lane of the plan","description":"The work is bounded",
                  "evidence":[],"reversibility":"reversible","parts":[
-                 {"part_key":"lane","question_text":"Which planning lane does this take?","answer_type":"one",
+                 {"part_key":"lane","question_text":"Which planning lane does this take?","decision_kind":"approach",
+                  "answer_type":"one",
                   "options":[{"branch_key":"light","label":"Light"}],"own_words":false,"note":false,
                   "delegation":false}]}""");
         var objectTitle = DecisionEnvelopeReader.read("""
                 {"title":{"x":1},"header":"The lane of the plan","description":"The work is bounded",
                  "evidence":[],"reversibility":"reversible","parts":[
-                 {"part_key":"lane","question_text":"Which planning lane does this take?","answer_type":"one",
+                 {"part_key":"lane","question_text":"Which planning lane does this take?","decision_kind":"approach",
+                  "answer_type":"one",
                   "options":[{"branch_key":"light","label":"Light"}],"own_words":false,"note":false,
                   "delegation":false}]}""");
 
