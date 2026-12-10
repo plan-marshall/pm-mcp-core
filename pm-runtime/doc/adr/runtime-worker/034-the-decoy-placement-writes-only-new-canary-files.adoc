@@ -113,9 +113,9 @@ opens no connection and listens nowhere.
   serialised, so a concurrent verification of one home fails closed), a dead run's lock is released by the OS, and a lock
   path that cannot be opened — a pre-created directory, or a file the user cannot write — is a different outcome: it raises
   an `IOException` that the runner's preparation does not convert, so the run aborts rather than recording the stage
-  `not_run`. A manifest another user could have written is refused before it is read (`requireTrustedManifest`: the file
-  must be owned by the user running the verification and carry no group or other write bit), so a forged record cannot
-  name an operator entry the sweep then removes. The
+  `not_run`. A manifest another user could have written is refused before it is read
+  (`requireTrustedManifest`: the file must be owned by the same user as the home it recovers and carry no group or other
+  write bit), so a forged record cannot name an operator entry the sweep then removes. The
   manifest's directory is world-writable and age-cleaned, so a pre-created `.lock` makes the stage `not_run` for that home
   and a cleaned manifest loses the recovery of an older decoy; one zero-byte `.lock` file per home stays, because deleting
   it while another process holds it would let a third acquire a second lock.

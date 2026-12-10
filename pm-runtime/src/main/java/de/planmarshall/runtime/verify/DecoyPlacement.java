@@ -207,7 +207,7 @@ public final class DecoyPlacement implements AutoCloseable {
             // Recover the killed placement's eligible entries first, so a retry with the same canary and layout finds its
             // own decoy swept before the collision check refuses it; a changed file it does not authorize stays and is
             // refused.
-            var swept = sweep(readManifest(manifest), realHome);
+            var swept = sweep(readManifest(manifest, realHome), realHome);
             var targets = validatedTargets(realHome, relativePaths, canary);
             var draft = new Draft(canary, realHome, manifest, swept, manifestLock, beforeCreate);
             try {
@@ -431,7 +431,7 @@ public final class DecoyPlacement implements AutoCloseable {
         refuseManifestInsideHome(manifest, realHome);
         var manifestLock = ManifestLock.acquire(manifest);
         try {
-            writeManifest(manifest, sweep(readManifest(manifest), realHome));
+            writeManifest(manifest, sweep(readManifest(manifest, realHome), realHome));
         } finally {
             manifestLock.release();
         }
@@ -688,7 +688,7 @@ public final class DecoyPlacement implements AutoCloseable {
             var entries = survivors();
             if (retry) {
                 // The retry reacquired a manifest that may name another placement's entries: keep them.
-                entries = merge(readManifest(manifest), entries);
+                entries = merge(readManifest(manifest, realHome), entries);
             }
             writeManifest(manifest, entries);
             // cui-rewrite:disable InvalidExceptionUsageRecipe
@@ -859,11 +859,11 @@ public final class DecoyPlacement implements AutoCloseable {
      * @throws IOException if the manifest cannot be read
      * @throws IllegalStateException if a line is not a {@code file<TAB>canary<TAB>path} or {@code dir<TAB>path} entry
      */
-    private static Manifest readManifest(Path manifest) throws IOException {
+    private static Manifest readManifest(Path manifest, Path realHome) throws IOException {
         if (!Files.exists(manifest, LinkOption.NOFOLLOW_LINKS)) {
             return new Manifest(List.of(), List.of());
         }
-        requireTrustedManifest(manifest);
+        requireTrustedManifest(manifest, realHome);
         var files = new ArrayList<FileEntry>();
         var directories = new ArrayList<DirEntry>();
         for (var line : Files.readAllLines(manifest, StandardCharsets.UTF_8)) {
@@ -884,15 +884,20 @@ public final class DecoyPlacement implements AutoCloseable {
 
     /**
      * Refuses a manifest another user could have written, so a forged record cannot name an entry the sweep then removes:
-     * the file must carry no group or other write bit. A manifest in the JVM's temporary directory is further protected by
-     * that directory's sticky bit, which stops another user from replacing or removing an entry that is not theirs. A
-     * platform whose permissions cannot be read refuses the manifest (fail closed).
+     * the file must belong to the same user as the home it recovers and must carry no group or other write bit. The
+     * ownership check is what stops another local user from pre-creating the predictable manifest; the write-bit check
+     * stops a manifest being rewritten in place. A platform whose owner or permissions cannot be read refuses the
+     * manifest (fail closed).
      *
      * @param manifest the manifest about to be read
-     * @throws IOException           if the permissions cannot be read
-     * @throws IllegalStateException if any other user may write the file
+     * @param realHome the home the manifest belongs to, whose owner the manifest must share
+     * @throws IOException           if the owner or the permissions cannot be read
+     * @throws IllegalStateException if another user owns the file or any other user may write it
      */
-    private static void requireTrustedManifest(Path manifest) throws IOException {
+    private static void requireTrustedManifest(Path manifest, Path realHome) throws IOException {
+        if (!Files.getOwner(manifest).equals(Files.getOwner(realHome))) {
+            throw new IllegalStateException("The decoy manifest belongs to another user: " + manifest);
+        }
         for (var permission : Files.getPosixFilePermissions(manifest)) {
             if (permission == PosixFilePermission.GROUP_WRITE || permission == PosixFilePermission.OTHERS_WRITE) {
                 throw new IllegalStateException("The decoy manifest is writable by others: " + manifest);
