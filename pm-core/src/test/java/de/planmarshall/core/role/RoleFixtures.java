@@ -39,9 +39,8 @@ final class RoleFixtures {
     /** The role name of the base artifact. */
     static final String ROLE = "implement";
 
-    // The drawn fixture values are assigned by reseed(), which every test class that reads them (and every
-    // @MethodSource provider that builds a fixture) calls, so they are drawn inside the seed of the running test and a
-    // replay reproduces them.
+    // The drawn fixture values are assigned by reseed(), which every test class that reads them calls from its
+    // @BeforeEach, so they are drawn inside the seed of the running test and a replay reproduces them.
     /** The harness of the base artifact: artifact harness, profile harness, enrollment and catalogue key. */
     static String HARNESS;
     /** The model of the base artifact: artifact model, efforts key, standard tier and catalogue entry. */

@@ -26,7 +26,6 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.profile.EnrolledHarness;
@@ -68,102 +67,145 @@ class RoleValidationTableTest {
                 new EffortValue(null), RoleFixtures.environment(), true);
     }
 
-    static Stream<Arguments> refusals() {
-        // The provider runs before any test setup, so it draws the fixture values itself.
-        RoleFixtures.reseed();
-        var environment = RoleFixtures.environment();
-        environment.unresolvedSkill("skill://pm/role/missing/SKILL.md");
-        var notAllowedModel = "n" + Generators.letterStrings(3, 12).next();
-        var restrictedModel = "r" + Generators.letterStrings(3, 12).next();
-        return Stream.of(
-                Arguments.of(RoleFixtures.valid().artifact(), Optional.empty(), Optional.of(RoleFixtures.enrolled()),
-                        Optional.of(RoleFixtures.catalogue()), environment, false,
-                        RoleValidationReason.HARNESS_UNKNOWN, "no profile has the harness id"),
-                Arguments.of(RoleFixtures.valid().artifact(), Optional.of(ineligible()),
-                        Optional.of(RoleFixtures.enrolled()), Optional.of(RoleFixtures.catalogue()), environment, false,
-                        RoleValidationReason.HARNESS_NOT_ELIGIBLE, "the profile is not worker-eligible"),
-                Arguments.of(RoleFixtures.valid().artifact(), Optional.of(withoutReadOnly()),
-                        Optional.of(RoleFixtures.enrolled()), Optional.of(RoleFixtures.catalogue()), environment, false,
-                        RoleValidationReason.HARNESS_CLASS_NOT_RUNNABLE, "the profile cannot run read_only"),
-                Arguments.of(zeroTool(List.of()).artifact(), Optional.of(withoutZeroTool()),
-                        Optional.of(RoleFixtures.enrolled()), Optional.of(RoleFixtures.catalogue()), environment, false,
-                        RoleValidationReason.HARNESS_CLASS_NOT_RUNNABLE, "the profile cannot run zero_tool"),
-                Arguments.of(RoleFixtures.valid().set("/class", "writer").artifact(),
-                        Optional.of(withoutClass(RoleClass.WRITER)), Optional.of(RoleFixtures.enrolled()),
-                        Optional.of(RoleFixtures.catalogue()), environment, false,
-                        RoleValidationReason.HARNESS_CLASS_NOT_RUNNABLE, "the profile cannot run writer"),
-                Arguments.of(RoleFixtures.valid().artifact(), Optional.of(RoleFixtures.harness()), Optional.empty(),
-                        Optional.of(RoleFixtures.catalogue()), environment, false,
-                        RoleValidationReason.HARNESS_UNKNOWN, "the harness is not enrolled"),
-                Arguments.of(RoleFixtures.valid().set("/class", "writer").artifact(),
-                        Optional.of(restricted(restrictedModel)), Optional.of(RoleFixtures.enrolled()),
-                        Optional.of(RoleFixtures.catalogue()), environment, false,
-                        RoleValidationReason.MODEL_RESTRICTED, "the model refuses a restricted tool set"),
-                Arguments.of(RoleFixtures.valid().set("/effort", "low").artifact(),
-                        Optional.of(RoleFixtures.harness()), Optional.of(RoleFixtures.enrolled()),
-                        Optional.of(RoleFixtures.catalogue()), environment, false,
-                        RoleValidationReason.EFFORT_UNSUPPORTED, "the effort is below every accepted value"),
-                Arguments.of(RoleFixtures.valid().set("/effort", "medium").artifact(),
-                        Optional.of(noEfforts()), Optional.of(RoleFixtures.enrolled()),
-                        Optional.of(RoleFixtures.catalogue()), environment, false,
-                        RoleValidationReason.EFFORT_UNSUPPORTED, "the model takes no effort flag"),
-                Arguments.of(RoleFixtures.valid().artifact(), Optional.of(RoleFixtures.harness()),
-                        Optional.of(RoleFixtures.enrolled()),
-                        Optional.of(RoleFixtures.catalogue(RoleFixtures.HARNESS, notAllowedModel)), environment, false,
-                        RoleValidationReason.MODEL_NOT_ALLOWED, "the effective catalogue does not allow the model"),
-                Arguments.of(tools(List.of("pm_state", "pm_do", "pm_skill", "pm_skill_file")).artifact(),
-                        Optional.of(RoleFixtures.harness()), Optional.of(RoleFixtures.enrolled()),
-                        Optional.of(RoleFixtures.catalogue()), environment, false,
-                        RoleValidationReason.TOOL_NOT_PERMITTED, "a PM-MCP tool every role names is missing"),
-                Arguments.of(tools(List.of("pm_wait", "pm_state", "pm_do", "pm_skill", "pm_skill_file", "Agent"))
-                                .artifact(),
-                        Optional.of(RoleFixtures.harness()), Optional.of(RoleFixtures.enrolled()),
-                        Optional.of(RoleFixtures.catalogue()), environment, false,
-                        RoleValidationReason.TOOL_NOT_PERMITTED, "the harness tool that starts sub-agents"),
-                Arguments.of(tools(List.of("pm_wait", "pm_state", "pm_do", "pm_skill", "pm_skill_file", "ask_user"))
-                                .artifact(),
-                        Optional.of(RoleFixtures.harness()), Optional.of(RoleFixtures.enrolled()),
-                        Optional.of(RoleFixtures.catalogue()), environment, false,
-                        RoleValidationReason.TOOL_NOT_PERMITTED, "the harness tool that asks the user"),
-                Arguments.of(tools(List.of("pm_wait", "pm_state", "pm_do", "pm_skill", "pm_skill_file", "pm_build"))
-                                .artifact(),
-                        Optional.of(RoleFixtures.harness()), Optional.of(RoleFixtures.enrolled()),
-                        Optional.of(RoleFixtures.catalogue()), environment, false,
-                        RoleValidationReason.TOOL_NOT_PERMITTED, "pm_build is outside the read_only tool set"),
-                Arguments.of(zeroTool(List.of("pm_state")).artifact(),
-                        Optional.of(RoleFixtures.harness()), Optional.of(RoleFixtures.enrolled()),
-                        Optional.of(RoleFixtures.catalogue()), environment, false,
-                        RoleValidationReason.TOOL_NOT_PERMITTED, "a zero_tool role names a tool"),
-                Arguments.of(warmZeroTool(), Optional.of(RoleFixtures.harness()),
-                        Optional.of(RoleFixtures.enrolled()), Optional.of(RoleFixtures.catalogue()), environment, false,
-                        RoleValidationReason.FORM_NOT_PERMITTED, "a zero_tool role is warm"),
-                Arguments.of(RoleFixtures.valid().set("/skills", List.of("skill://pm/compiled/x/SKILL.md")).artifact(),
-                        Optional.of(RoleFixtures.harness()), Optional.of(RoleFixtures.enrolled()),
-                        Optional.of(RoleFixtures.catalogue()), environment, false,
-                        RoleValidationReason.SKILL_UNRESOLVED, "the skill does not resolve in the project"),
-                Arguments.of(RoleFixtures.valid()
-                                .set("/skills", List.of("skill://pm/role/missing/SKILL.md")).artifact(),
-                        Optional.of(RoleFixtures.harness()), Optional.of(RoleFixtures.enrolled()),
-                        Optional.of(RoleFixtures.catalogue()), environment, false,
-                        RoleValidationReason.SKILL_UNRESOLVED, "the role skill is refused by the project"));
+    static Stream<Refusal> refusals() {
+        return Stream.of(Refusal.values());
     }
 
-    @ParameterizedTest(name = "{6}: {7}")
+    /** One row of the validation table: the provider yields it as a discriminator, the test builds the fixture. */
+    private enum Refusal {
+
+        HARNESS_UNKNOWN_PROFILE(RoleValidationReason.HARNESS_UNKNOWN, "no profile has the harness id"),
+        HARNESS_NOT_ELIGIBLE(RoleValidationReason.HARNESS_NOT_ELIGIBLE, "the profile is not worker-eligible"),
+        READ_ONLY_NOT_RUNNABLE(RoleValidationReason.HARNESS_CLASS_NOT_RUNNABLE,
+                "the profile cannot run read_only"),
+        ZERO_TOOL_NOT_RUNNABLE(RoleValidationReason.HARNESS_CLASS_NOT_RUNNABLE,
+                "the profile cannot run zero_tool"),
+        WRITER_NOT_RUNNABLE(RoleValidationReason.HARNESS_CLASS_NOT_RUNNABLE, "the profile cannot run writer"),
+        HARNESS_NOT_ENROLLED(RoleValidationReason.HARNESS_UNKNOWN, "the harness is not enrolled"),
+        MODEL_RESTRICTED_TOOL_SET(RoleValidationReason.MODEL_RESTRICTED,
+                "the model refuses a restricted tool set"),
+        EFFORT_BELOW_ACCEPTED(RoleValidationReason.EFFORT_UNSUPPORTED,
+                "the effort is below every accepted value"),
+        MODEL_TAKES_NO_EFFORT(RoleValidationReason.EFFORT_UNSUPPORTED, "the model takes no effort flag"),
+        MODEL_NOT_IN_CATALOGUE(RoleValidationReason.MODEL_NOT_ALLOWED,
+                "the effective catalogue does not allow the model"),
+        TOOL_MISSING_PM_DO(RoleValidationReason.TOOL_NOT_PERMITTED,
+                "a PM-MCP tool every role names is missing"),
+        TOOL_AGENT(RoleValidationReason.TOOL_NOT_PERMITTED, "the harness tool that starts sub-agents"),
+        TOOL_ASK_USER(RoleValidationReason.TOOL_NOT_PERMITTED, "the harness tool that asks the user"),
+        TOOL_PM_BUILD(RoleValidationReason.TOOL_NOT_PERMITTED, "pm_build is outside the read_only tool set"),
+        ZERO_TOOL_NAMES_A_TOOL(RoleValidationReason.TOOL_NOT_PERMITTED, "a zero_tool role names a tool"),
+        WARM_ZERO_TOOL(RoleValidationReason.FORM_NOT_PERMITTED, "a zero_tool role is warm"),
+        SKILL_NOT_IN_PROJECT(RoleValidationReason.SKILL_UNRESOLVED,
+                "the skill does not resolve in the project"),
+        SKILL_REFUSED_BY_PROJECT(RoleValidationReason.SKILL_UNRESOLVED,
+                "the role skill is refused by the project");
+
+        private final RoleValidationReason reason;
+        private final String why;
+
+        Refusal(RoleValidationReason reason, String why) {
+            this.reason = reason;
+            this.why = why;
+        }
+
+        @Override
+        public String toString() {
+            return reason + ": " + why;
+        }
+
+        /** @return the row's arguments, built inside the seed the test's {@code @BeforeEach} set */
+        private Row arguments() {
+            var environment = RoleFixtures.environment();
+            var notAllowedModel = "n" + Generators.letterStrings(3, 12).next();
+            var restrictedModel = "r" + Generators.letterStrings(3, 12).next();
+            return switch (this) {
+                case HARNESS_UNKNOWN_PROFILE -> row(RoleFixtures.valid().artifact(), Optional.empty(), environment);
+                case HARNESS_NOT_ELIGIBLE -> row(RoleFixtures.valid().artifact(), Optional.of(ineligible()),
+                        environment);
+                case READ_ONLY_NOT_RUNNABLE -> row(RoleFixtures.valid().artifact(), Optional.of(withoutReadOnly()),
+                        environment);
+                case ZERO_TOOL_NOT_RUNNABLE -> row(zeroTool(List.of()).artifact(), Optional.of(withoutZeroTool()),
+                        environment);
+                case WRITER_NOT_RUNNABLE -> row(RoleFixtures.valid().set("/class", "writer").artifact(),
+                        Optional.of(withoutClass(RoleClass.WRITER)), environment);
+                case HARNESS_NOT_ENROLLED -> new Row(RoleFixtures.valid().artifact(),
+                        Optional.of(RoleFixtures.harness()), Optional.empty(), Optional.of(RoleFixtures.catalogue()),
+                        environment, false);
+                case MODEL_RESTRICTED_TOOL_SET -> row(RoleFixtures.valid().set("/class", "writer").artifact(),
+                        Optional.of(restricted(restrictedModel)), environment);
+                case EFFORT_BELOW_ACCEPTED -> row(RoleFixtures.valid().set("/effort", "low").artifact(),
+                        Optional.of(RoleFixtures.harness()), environment);
+                case MODEL_TAKES_NO_EFFORT -> row(RoleFixtures.valid().set("/effort", "medium").artifact(),
+                        Optional.of(noEfforts()), environment);
+                case MODEL_NOT_IN_CATALOGUE -> new Row(RoleFixtures.valid().artifact(),
+                        Optional.of(RoleFixtures.harness()), Optional.of(RoleFixtures.enrolled()),
+                        Optional.of(RoleFixtures.catalogue(RoleFixtures.HARNESS, notAllowedModel)), environment, false);
+                case TOOL_MISSING_PM_DO -> row(tools(List.of("pm_state", "pm_do", "pm_skill", "pm_skill_file"))
+                        .artifact(), Optional.of(RoleFixtures.harness()), environment);
+                case TOOL_AGENT -> row(tools(List.of("pm_wait", "pm_state", "pm_do", "pm_skill", "pm_skill_file",
+                        "Agent")).artifact(), Optional.of(RoleFixtures.harness()), environment);
+                case TOOL_ASK_USER -> row(tools(List.of("pm_wait", "pm_state", "pm_do", "pm_skill", "pm_skill_file",
+                        "ask_user")).artifact(), Optional.of(RoleFixtures.harness()), environment);
+                case TOOL_PM_BUILD -> row(tools(List.of("pm_wait", "pm_state", "pm_do", "pm_skill", "pm_skill_file",
+                        "pm_build")).artifact(), Optional.of(RoleFixtures.harness()), environment);
+                case ZERO_TOOL_NAMES_A_TOOL -> row(zeroTool(List.of("pm_state")).artifact(),
+                        Optional.of(RoleFixtures.harness()), environment);
+                case WARM_ZERO_TOOL -> row(warmZeroTool(), Optional.of(RoleFixtures.harness()), environment);
+                case SKILL_NOT_IN_PROJECT -> row(RoleFixtures.valid()
+                                .set("/skills", List.of("skill://pm/compiled/x/SKILL.md")).artifact(),
+                        Optional.of(RoleFixtures.harness()), environment);
+                case SKILL_REFUSED_BY_PROJECT -> row(RoleFixtures.valid()
+                                .set("/skills", List.of("skill://pm/role/missing/SKILL.md")).artifact(),
+                        Optional.of(RoleFixtures.harness()),
+                        environment.unresolvedSkill("skill://pm/role/missing/SKILL.md"));
+            };
+        }
+    }
+
+    /**
+     * @param artifact the artifact of the row
+     * @param profile  the harness profile the row passes
+     * @param environment the environment the row reads
+     * @return the row with the base enrolment and catalogue and no steward flag
+     */
+    private static Row row(RoleArtifact artifact, Optional<HarnessProfile> profile, RoleEnvironment environment) {
+        return new Row(artifact, profile, Optional.of(RoleFixtures.enrolled()), Optional.of(RoleFixtures.catalogue()),
+                environment, false);
+    }
+
+    private record Row(RoleArtifact artifact, Optional<HarnessProfile> profile, Optional<EnrolledHarness> enrolled,
+    Optional<ModelCatalogue> catalogue, RoleEnvironment environment, boolean steward) {
+    }
+
+    @ParameterizedTest(name = "{0}")
     @MethodSource("refusals")
     @DisplayName("the reason of the row is reported")
-    void refuses(RoleArtifact artifact, Optional<HarnessProfile> profile, Optional<EnrolledHarness> enrolled,
-            Optional<ModelCatalogue> catalogue, RoleEnvironment environment, boolean steward,
-            RoleValidationReason expected, String why) {
-        var effort = artifact.effort();
-        var values = new RoleValidation.Values(RoleFixtures.HARNESS, RoleFixtures.MODEL, effort);
-        var harnessProfile = profile.orElse(null);
-        var enrolment = enrolled.orElse(null);
-        var modelCatalogue = catalogue.orElse(null);
+    void refuses(Refusal row) {
+        var checked = row.arguments();
+        var artifact = checked.artifact();
+        var values = new RoleValidation.Values(RoleFixtures.HARNESS, RoleFixtures.MODEL, artifact.effort());
         var refusal = assertThrows(RoleRefusal.class,
-                () -> RoleValidation.check(artifact, values, harnessProfile, enrolment, modelCatalogue, environment,
-                        steward), "the row's combination is refused");
+                () -> RoleValidation.check(artifact, values, checked.profile().orElse(null),
+                        checked.enrolled().orElse(null), checked.catalogue().orElse(null), checked.environment(),
+                        checked.steward()), "the row's combination is refused");
 
-        assertEquals(expected, refusal.reason(), "the refusal reports the reason of the row");
+        assertEquals(row.reason, refusal.reason(), "the refusal reports the reason of the row");
+    }
+
+    @Test
+    @DisplayName("the provider draws nothing, so the seeded statics survive it")
+    void providersDrawNothing() {
+        var harness = RoleFixtures.HARNESS;
+        var model = RoleFixtures.MODEL;
+
+        var rows = RoleValidationTableTest.refusals().toList();
+
+        assertAll(
+                () -> assertTrue(harness != null && model != null, "the premise holds: the seed set the statics"),
+                () -> assertEquals(harness, RoleFixtures.HARNESS, "the provider leaves the harness as the seed drew it"),
+                () -> assertEquals(model, RoleFixtures.MODEL, "the provider leaves the model as the seed drew it"),
+                () -> assertEquals(18, rows.size(), "the provider yields the eighteen rows of the table"));
     }
 
     @Test

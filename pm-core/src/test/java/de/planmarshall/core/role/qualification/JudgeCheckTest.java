@@ -35,7 +35,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
@@ -169,48 +168,99 @@ class JudgeCheckTest {
         assertTrue(withVerdict.hasVerdict(), "every answer scored gives the check a verdict");
     }
 
-    static Stream<Arguments> recordsOfEveryReason() {
-        // The provider runs before the test's own setup, so it draws the fixture values itself.
-        QualificationFixtures.reseed();
-        var passing = new Runner(JudgeCheckTest::followsReference).run();
-        var digest = passing.qualificationDigest();
-        var otherDigest = otherDigest(digest);
-        var margin = BigDecimal.valueOf(QualificationCheck.MARGIN);
-        var atBaseline = passing.constantBaseline();
-        var aboveBaselineBelowBlind = passing.constantBaseline().add(margin.multiply(BigDecimal.valueOf(1.5)));
-        var blindJustAboveTheMargin = aboveBaselineBelowBlind.subtract(margin.divide(BigDecimal.valueOf(2)));
-        return Stream.of(
-                Arguments.of("current", recordOf(passing, digest, CORPUS, 0, passing.oracleAccuracy(),
-                        passing.blindAccuracy()), List.of(), digest, CORPUS),
-                Arguments.of("stale digest", recordOf(passing, otherDigest, CORPUS, 0, passing.oracleAccuracy(),
-                        passing.blindAccuracy()), List.of("stale_digest"), digest, CORPUS),
-                Arguments.of("stale corpus", recordOf(passing, digest, OTHER_CORPUS, 0, passing.oracleAccuracy(),
-                        passing.blindAccuracy()), List.of("stale_corpus"), digest, CORPUS),
-                Arguments.of("both stale", recordOf(passing, otherDigest, OTHER_CORPUS, 0,
-                        passing.oracleAccuracy(), passing.blindAccuracy()),
-                        List.of("stale_digest", "stale_corpus"), digest, CORPUS),
-                Arguments.of("unscored", recordOf(passing, digest, CORPUS, 1, passing.oracleAccuracy(),
-                        passing.blindAccuracy()), List.of("unscored"), digest, CORPUS),
-                Arguments.of("oracle at the baseline", recordOf(passing, digest, CORPUS, 0, atBaseline,
-                        BigDecimal.ZERO), List.of("oracle_not_above_baseline"), digest, CORPUS),
-                Arguments.of("oracle below the blind plus the margin", recordOf(passing, digest, CORPUS, 0,
-                        aboveBaselineBelowBlind, blindJustAboveTheMargin),
-                        List.of("oracle_not_above_blind"), digest, CORPUS));
+    static Stream<Case> recordsOfEveryReason() {
+        return Stream.of(Case.values());
+    }
+
+    /** One case of the verdict table: the provider yields it, the test builds its record inside the seed. */
+    private enum Case {
+
+        CURRENT("current"),
+        STALE_DIGEST("stale digest"),
+        STALE_CORPUS("stale corpus"),
+        BOTH_STALE("both stale"),
+        UNSCORED("unscored"),
+        ORACLE_AT_THE_BASELINE("oracle at the baseline"),
+        ORACLE_BELOW_THE_BLIND_PLUS_THE_MARGIN("oracle below the blind plus the margin");
+
+        private final String label;
+
+        Case(String label) {
+            this.label = label;
+        }
+
+        @Override
+        public String toString() {
+            return label;
+        }
+
+        /** @return the case's record, reasons, digest and corpus, built inside the seed the test set */
+        private Row row() {
+            var passing = new Runner(JudgeCheckTest::followsReference).run();
+            var digest = passing.qualificationDigest();
+            var otherDigest = otherDigest(digest);
+            var margin = BigDecimal.valueOf(QualificationCheck.MARGIN);
+            var atBaseline = passing.constantBaseline();
+            var aboveBaselineBelowBlind = atBaseline.add(margin.multiply(BigDecimal.valueOf(1.5)));
+            var blindJustAboveTheMargin = aboveBaselineBelowBlind.subtract(margin.divide(BigDecimal.valueOf(2)));
+            return switch (this) {
+                case CURRENT -> new Row(recordOf(passing, digest, CORPUS, 0, passing.oracleAccuracy(),
+                        passing.blindAccuracy()), List.of(), digest, CORPUS);
+                case STALE_DIGEST -> new Row(recordOf(passing, otherDigest, CORPUS, 0, passing.oracleAccuracy(),
+                        passing.blindAccuracy()), List.of("stale_digest"), digest, CORPUS);
+                case STALE_CORPUS -> new Row(recordOf(passing, digest, OTHER_CORPUS, 0, passing.oracleAccuracy(),
+                        passing.blindAccuracy()), List.of("stale_corpus"), digest, CORPUS);
+                case BOTH_STALE -> new Row(recordOf(passing, otherDigest, OTHER_CORPUS, 0, passing.oracleAccuracy(),
+                        passing.blindAccuracy()), List.of("stale_digest", "stale_corpus"), digest, CORPUS);
+                case UNSCORED -> new Row(recordOf(passing, digest, CORPUS, 1, passing.oracleAccuracy(),
+                        passing.blindAccuracy()), List.of("unscored"), digest, CORPUS);
+                case ORACLE_AT_THE_BASELINE -> new Row(recordOf(passing, digest, CORPUS, 0, atBaseline,
+                        BigDecimal.ZERO), List.of("oracle_not_above_baseline"), digest, CORPUS);
+                case ORACLE_BELOW_THE_BLIND_PLUS_THE_MARGIN -> new Row(recordOf(passing, digest, CORPUS, 0,
+                        aboveBaselineBelowBlind, blindJustAboveTheMargin), List.of("oracle_not_above_blind"), digest,
+                        CORPUS);
+            };
+        }
+    }
+
+    private record Row(JudgeCheck.Record entry, List<String> reasons, String digest, String corpus) {
+    }
+
+    @Test
+    @DisplayName("the provider draws nothing, so the seeded statics survive it")
+    void providersDrawNothing() {
+        var harness = QualificationFixtures.HARNESS;
+        var model = QualificationFixtures.MODEL;
+        var digest = QualificationFixtures.DIGEST;
+
+        var rows = JudgeCheckTest.recordsOfEveryReason().toList();
+
+        assertAll(
+                () -> assertTrue(harness != null && model != null && digest != null,
+                        "the premise holds: the seed set the statics"),
+                () -> assertEquals(harness, QualificationFixtures.HARNESS,
+                        "the provider leaves the harness as the seed drew it"),
+                () -> assertEquals(model, QualificationFixtures.MODEL,
+                        "the provider leaves the model as the seed drew it"),
+                () -> assertEquals(digest, QualificationFixtures.DIGEST,
+                        "the provider leaves the digest as the seed drew it"),
+                () -> assertEquals(7, rows.size(), "the provider yields the seven cases of the table"));
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("recordsOfEveryReason")
     @DisplayName("Verdict.of reports the case's reasons, and current and hasVerdict agree with them")
-    void predicatesAgreeWithTheVerdict(String caseName, JudgeCheck.Record entry, List<String> reasons, String digest,
-            String corpus) {
-        var verdict = JudgeCheck.Verdict.of(entry, digest, corpus);
+    void predicatesAgreeWithTheVerdict(Case row) {
+        var built = row.row();
+        var verdict = JudgeCheck.Verdict.of(built.entry(), built.digest(), built.corpus());
 
         assertAll("The predicates agree with the verdict's reasons",
-                () -> assertEquals(reasons, verdict.reasons(), "the verdict reports the case's reasons"),
+                () -> assertEquals(built.reasons(), verdict.reasons(), "the verdict reports the case's reasons"),
                 () -> assertEquals(
-                        !reasons.contains("stale_digest") && !reasons.contains("stale_corpus"),
-                        entry.current(digest, corpus), "current is the absence of both staleness reasons"),
-                () -> assertEquals(!reasons.contains("unscored"), entry.hasVerdict(),
+                        !built.reasons().contains("stale_digest") && !built.reasons().contains("stale_corpus"),
+                        built.entry().current(built.digest(), built.corpus()),
+                        "current is the absence of both staleness reasons"),
+                () -> assertEquals(!built.reasons().contains("unscored"), built.entry().hasVerdict(),
                         "hasVerdict is the absence of the unscored reason"));
     }
 

@@ -47,9 +47,8 @@ final class QualificationFixtures {
 
     static final String ROLE = "review-code";
     static final String GENERIC_ROLE = "worker";
-    // The drawn fixture values are assigned by reseed(), which every test class that reads them (and every
-    // @MethodSource provider that builds a fixture) calls, so they are drawn inside the seed of the running test and a
-    // replay reproduces them.
+    // The drawn fixture values are assigned by reseed(), which every test class that reads them calls from its
+    // @BeforeEach, so they are drawn inside the seed of the running test and a replay reproduces them.
     static String HARNESS;
     static String MODEL;
     static String JUDGE_MODEL;

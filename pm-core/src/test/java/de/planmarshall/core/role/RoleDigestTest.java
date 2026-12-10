@@ -12,6 +12,7 @@ package de.planmarshall.core.role;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -58,8 +59,6 @@ class RoleDigestTest {
     }
 
     static Stream<Arguments> edits() {
-        // The provider runs before the test's own setup, so it draws the fixture values itself.
-        RoleFixtures.reseed();
         return Stream.of(
                 Arguments.of("count", (UnaryOperator<RoleFixtures.RoleFixture>) fixture ->
                         fixture.set("/count", Generators.integers(3, 16).next()), true, false),
@@ -111,8 +110,6 @@ class RoleDigestTest {
     }
 
     static Stream<Arguments> effectiveEdits() {
-        // The provider runs before the test's own setup, so it draws the fixture values itself.
-        RoleFixtures.reseed();
         return Stream.of(
                 Arguments.of("harness", (Supplier<EffectiveEdit>) () -> new EffectiveEdit(
                         "h" + Generators.letterStrings(3, 12).next(), RoleFixtures.MODEL, new EffortValue(null),
@@ -145,6 +142,27 @@ class RoleDigestTest {
                         values.configuration),
                 () -> assertQualificationDigest(base.qualificationDigest(), edited.qualificationDigest(),
                         values.qualification));
+    }
+
+    @Test
+    @DisplayName("the providers draw nothing, so the seeded statics survive them")
+    void providersDrawNothing() {
+        var harness = RoleFixtures.HARNESS;
+        var model = RoleFixtures.MODEL;
+        var digest = RoleFixtures.SKILL_DIGEST;
+
+        var edits = RoleDigestTest.edits().toList();
+        var effective = RoleDigestTest.effectiveEdits().toList();
+
+        assertAll(
+                () -> assertTrue(harness != null && model != null && digest != null,
+                        "the premise holds: the seed set the statics"),
+                () -> assertEquals(harness, RoleFixtures.HARNESS, "the providers leave the harness as the seed drew it"),
+                () -> assertEquals(model, RoleFixtures.MODEL, "the providers leave the model as the seed drew it"),
+                () -> assertEquals(digest, RoleFixtures.SKILL_DIGEST,
+                        "the providers leave the skill digest as the seed drew it"),
+                () -> assertEquals(9, edits.size(), "the edits provider yields its nine rows"),
+                () -> assertEquals(5, effective.size(), "the effective edits provider yields its five rows"));
     }
 
     @Test
