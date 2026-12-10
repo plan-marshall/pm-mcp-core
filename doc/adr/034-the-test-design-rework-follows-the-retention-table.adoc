@@ -571,6 +571,47 @@ against the `CLAUDE.md` rule for the epic, not fixed here because this plan chan
 `ProjectEnrolment.toBuilder`), and `pm-workflow` `plan.PlanFacts` carries a hand-written builder without a per-component
 setter.
 
+=== Deliverable 4 — the merges
+
+The one unit per group is one test class with `@Nested` classes (ADR 025 F5). No test method is removed: each row's
+retained `@Nested` class carries the same methods as the class it replaces, so the break-the-code column says *none
+needed*; the guard is the method count, 34 for the question log and 54 for the resolution, unchanged before and after.
+
+[cols="2,2,3,3",options="header"]
+|===
+|Removed test |Retained test |Assertions carrying the behaviour |Break-the-code evidence
+
+|`QuestionLogTest` |`QuestionLogStoreTest.Location` |its one test, unchanged |none needed; 34 methods before and after
+|`QuestionLogClosingTest` |`QuestionLogStoreTest.Closing` |its three tests, unchanged |none needed
+|`QuestionLogCurrentLineTest` |`QuestionLogStoreTest.CurrentLine` |its three tests, unchanged |none needed
+|`QuestionLogAnswerRevisionTest` |`QuestionLogStoreTest.AnswerRevision` |its four tests, unchanged |none needed
+|`QuestionLogRevisionTest` |`QuestionLogStoreTest.Revision` |its ten tests, unchanged |none needed
+|`QuestionLogRefusedLineTest` |`QuestionLogStoreTest.RefusedLine` |its five tests, unchanged |none needed
+|`QuestionLogMalformedTest` |`QuestionLogStoreTest.Malformed` |its eight tests, unchanged |none needed
+|`ProjectResolverContractTest` |`ProjectResolverTest.Contract` |its four tests, unchanged |none needed; 54 methods before and after
+|`ProjectResolverEnrolmentTest` |`ProjectResolverTest.Enrolment` |its nine tests, unchanged |none needed
+|`ProjectResolverMainCheckoutTest` |`ProjectResolverTest.MainCheckoutPaths` |its four tests, unchanged |none needed
+|`ProjectResolverMovedCheckoutTest` |`ProjectResolverTest.MovedCheckout` |its three tests, unchanged |none needed
+|`ProjectResolverNestedCheckoutTest` |`ProjectResolverTest.NestedCheckout` |its two tests, unchanged |none needed
+|`ProjectResolverUnenrolledTest` |`ProjectResolverTest.Unenrolled` |its three tests, unchanged |none needed
+|`ProjectResolverUnrecognisedGitTest` |`ProjectResolverTest.UnrecognisedGit` |its three tests, unchanged |none needed
+|`ProjectResolverWorktreeTest` |`ProjectResolverTest.LinkedWorktree` |its nine tests, unchanged |none needed
+|===
+
+The two `TestBases` users that bind no Unix-domain socket take a `@TempDir`; their tests, names and assertions keep:
+
+[cols="3,2,4",options="header"]
+|===
+|Test class |Module |Change
+
+|`JobDrainParticipantTest` |`pm-runtime` |`TestBases` base replaced by `@TempDir`; the manual delete removed
+|`WebTlsTest` |`pm-runtime` |the local `TestBases` base replaced by a `@TempDir` field; the manual delete removed
+|===
+
+`RuntimeDrainTest` and `StartupSequenceTest` keep `TestBases`: both bind the runtime's Unix-domain socket
+(`MachinePaths.socket()`), whose path the short base keeps below `sun_path` (S7, ADR 025 F10).
+
+
 
 == Source
 

@@ -41,6 +41,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
+import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.service.JobRunner;
 import de.planmarshall.core.service.JobRunner.CancelCause;
@@ -59,7 +60,6 @@ import de.planmarshall.runtime.job.ProcessGroupSignals;
 import de.planmarshall.runtime.job.SubprocessJobRunner;
 import de.planmarshall.runtime.job.TerminationProtocol;
 import de.planmarshall.runtime.job.VerifyNotResolvePipeline;
-import de.planmarshall.runtime.test.TestBases;
 
 /**
  * The drain participant of the job runner (PM-ARCH-7, PM-EXEC-4) over a real {@link SubprocessJobRunner}, the fake
@@ -85,6 +85,7 @@ class JobDrainParticipantTest {
             exec @SLEEP@ "$1"
             """;
 
+    @TempDir
     private Path base;
     private Path probe;
     private SubprocessJobRunner runner;
@@ -92,7 +93,6 @@ class JobDrainParticipantTest {
 
     @BeforeEach
     void setUp() throws IOException {
-        base = Files.createDirectories(TestBases.create("pmdrn")).toRealPath();
         var enrolment = new EnrolmentFixture(base);
         probe = base.resolve("found/probe");
         Files.createDirectories(probe.getParent());
@@ -111,15 +111,11 @@ class JobDrainParticipantTest {
 
     @AfterEach
     void tearDown() {
-        try {
-            for (var jobId : runner.runningJobs()) {
-                runner.cancel(jobId, CancelCause.ENGINE_CANCEL);
-                runner.awaitSettled(jobId, SETTLE_TIMEOUT);
-            }
-            runner.settleQueued();
-        } finally {
-            TestBases.delete(base);
+        for (var jobId : runner.runningJobs()) {
+            runner.cancel(jobId, CancelCause.ENGINE_CANCEL);
+            runner.awaitSettled(jobId, SETTLE_TIMEOUT);
         }
+        runner.settleQueued();
     }
 
     /** @return a generated sleep that outlasts every wait of a test */
