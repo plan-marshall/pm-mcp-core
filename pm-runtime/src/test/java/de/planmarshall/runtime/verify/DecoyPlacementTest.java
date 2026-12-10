@@ -25,8 +25,10 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.PosixFilePermission;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -789,10 +791,10 @@ class DecoyPlacementTest {
     void aWritableManifestIsRefused(@TempDir Path home) throws Exception {
         var manifest = manifest(home);
         Files.writeString(manifest, "");
-        Files.setPosixFilePermissions(manifest, java.util.Set.of(
-                java.nio.file.attribute.PosixFilePermission.OWNER_READ,
-                java.nio.file.attribute.PosixFilePermission.GROUP_WRITE,
-                java.nio.file.attribute.PosixFilePermission.OTHERS_WRITE));
+        Files.setPosixFilePermissions(manifest, Set.of(
+                PosixFilePermission.OWNER_READ,
+                PosixFilePermission.GROUP_WRITE,
+                PosixFilePermission.OTHERS_WRITE));
 
         assertThrows(IllegalStateException.class,
                 () -> DecoyPlacement.sweep(manifest, home),
@@ -910,9 +912,9 @@ class DecoyPlacementTest {
     private static void writeManifest(Path manifest, String content) throws IOException {
         Files.writeString(manifest, content);
         try {
-            Files.setPosixFilePermissions(manifest, java.util.Set.of(
-                    java.nio.file.attribute.PosixFilePermission.OWNER_READ,
-                    java.nio.file.attribute.PosixFilePermission.OWNER_WRITE));
+            Files.setPosixFilePermissions(manifest, Set.of(
+                    PosixFilePermission.OWNER_READ,
+                    PosixFilePermission.OWNER_WRITE));
         } catch (UnsupportedOperationException _) {
             // a filesystem without POSIX permissions; the temporary directory's own mode bounds access
         }

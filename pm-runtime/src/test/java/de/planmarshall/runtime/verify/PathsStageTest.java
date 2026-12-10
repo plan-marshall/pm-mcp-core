@@ -20,6 +20,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermission;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -312,8 +313,8 @@ class PathsStageTest {
     private static void ownerOnly(Path manifest) throws IOException {
         try {
             Files.setPosixFilePermissions(manifest,
-                    java.util.Set.of(java.nio.file.attribute.PosixFilePermission.OWNER_READ,
-                            java.nio.file.attribute.PosixFilePermission.OWNER_WRITE));
+                    Set.of(PosixFilePermission.OWNER_READ,
+                            PosixFilePermission.OWNER_WRITE));
         } catch (UnsupportedOperationException _) {
             // a filesystem without POSIX permissions; the temporary directory's own mode bounds access
         }

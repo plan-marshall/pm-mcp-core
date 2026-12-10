@@ -24,6 +24,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermission;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -712,8 +713,8 @@ class IsolationStageTest {
     private static void ownerOnly(Path manifest) throws IOException {
         try {
             Files.setPosixFilePermissions(manifest,
-                    java.util.Set.of(java.nio.file.attribute.PosixFilePermission.OWNER_READ,
-                            java.nio.file.attribute.PosixFilePermission.OWNER_WRITE));
+                    Set.of(PosixFilePermission.OWNER_READ,
+                            PosixFilePermission.OWNER_WRITE));
         } catch (UnsupportedOperationException _) {
             // a filesystem without POSIX permissions; the temporary directory's own mode bounds access
         }
