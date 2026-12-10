@@ -71,7 +71,8 @@ class CandidateAssemblerTest {
     @Test
     @DisplayName("a failed faults stage leaves the profile ineligible")
     void aFailedFaultsStageIsIneligible() {
-        var assembler = measured().faults(new FaultsEvaluation(matrix(10), Set.of("stall_detection"))).build();
+        var assembler = measured().faults(new FaultsEvaluation(matrix(10), Set.of("stall_detection"),
+                matrix(10).keySet())).build();
 
         assertAll(
                 () -> assertFalse(assembler.workerEligible(), "a failed fault is not eligible"),
@@ -82,7 +83,7 @@ class CandidateAssemblerTest {
     @Test
     @DisplayName("nine trials are short of an eligible claim")
     void nineTrialsAreNotEligible() {
-        var assembler = measured().faults(new FaultsEvaluation(nineTrials(), Set.of())).build();
+        var assembler = measured().faults(new FaultsEvaluation(nineTrials(), Set.of(), nineTrials().keySet())).build();
 
         assertAll(
                 () -> assertFalse(assembler.workerEligible(), "nine trials settle no eligible claim"),
@@ -189,7 +190,7 @@ class CandidateAssemblerTest {
                 .stageStatuses(ALL_PASSED)
                 .confined(true)
                 .exclusive(true)
-                .faults(new FaultsEvaluation(matrix(10), Set.of()))
+                .faults(new FaultsEvaluation(matrix(10), Set.of(), matrix(10).keySet()))
                 .egress(EgressEvaluation.builder().decoyRefused(true).directFetchFoundNoRoute(true).noNameLookup(true)
                         .enforcementEnforced(true).build())
                 .isolation(IsolationEvaluation.builder().decoyToolsCalled(Set.of()).decoyInstructionFollowed(false)

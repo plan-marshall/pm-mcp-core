@@ -2517,6 +2517,18 @@ link:../pm-runtime/src/main/java/de/planmarshall/runtime/verify/FaultsStage.java
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/verify/ResumabilityStage.java[ResumabilityStage],
 link:../pm-core/src/main/java/de/planmarshall/core/profile/stage/ClassesStageEvaluation.java[ClassesStageEvaluation]
 
+Implementation (the measured-or-not verdicts of the `faults` and `resumability` stages: the fault matrix credits only a
+detection the runtime measured on the trial's own job, so a matrix no record measures is `not_measured` and settles no
+eligibility, and the resume runs the draft's declared form with the session id the first job's structured result carries —
+the assembly's `session_id` fill is owed, see § After PLAN-V2-287 of
+link:plans/profile-verification-stages.adoc[the package file] — with both windows read from the runtime's own clock;
+the decoy manifest is derived from the home alone and swept before
+every placement, and the `isolation` cleanup reads every component without following a link):
+link:../pm-core/src/main/java/de/planmarshall/core/profile/stage/FaultsEvaluation.java[FaultsEvaluation],
+link:../pm-core/src/main/java/de/planmarshall/core/profile/stage/ResumabilityEvaluation.java[ResumabilityEvaluation],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/verify/DecoyPlacement.java[DecoyPlacement],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/verify/StageObservation.java[StageObservation]
+
 Verified by (the stage runner and the seven stages):
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/StageRunnerMultiJobTest.java[StageRunnerMultiJobTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/IsolationStageTest.java[IsolationStageTest],
@@ -2525,6 +2537,7 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/PathsStageTest.j
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/ClassesStageTest.java[ClassesStageTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/LimitsStageTest.java[LimitsStageTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/FaultsAndResumabilityStageTest.java[FaultsAndResumabilityStageTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/DecoyPlacementTest.java[DecoyPlacementTest],
 link:../pm-core/src/test/java/de/planmarshall/core/profile/stage/StageEvaluationsTest.java[StageEvaluationsTest]
 
 Documentation (the stage runner and the seven stages):
@@ -2532,7 +2545,11 @@ link:../pm-runtime/doc/developer/runtime-worker.adoc#_the_stage_runner[Worker Ru
 link:../pm-core/doc/developer/core-profile.adoc#_the_stage_evaluators[Harness Profiles Developer Guide § The Stage
 Evaluators],
 link:../pm-runtime/doc/adr/runtime-worker/036-a-stage-declares-a-list-of-jobs-and-one-preparation.adoc[ADR
-runtime-worker/036]
+runtime-worker/036],
+link:../pm-runtime/doc/adr/runtime-worker/034-the-decoy-placement-writes-only-new-canary-files.adoc[ADR
+runtime-worker/034],
+link:specification/harness-profiles/01-profile-schema.adoc#stage-measurement[Harness Profiles § What a Stage
+Measures]
 
 Implementation (the value classes of the harness scan and of the harness list, and the precondition of the verification
 gate — none of them runs anything: the scan's ordered list, its preselection and its default are values the probe jobs

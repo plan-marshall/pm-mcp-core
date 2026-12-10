@@ -12,12 +12,15 @@ package de.planmarshall.runtime.verify;
 import static de.planmarshall.runtime.testing.generators.RuntimeGenerators.words;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -31,8 +34,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.config.ConsentKind;
+import de.planmarshall.core.profile.ProfileStages;
 import de.planmarshall.core.profile.VerificationStages;
 import de.planmarshall.core.profile.stage.FaultsEvaluation;
+import de.planmarshall.core.profile.stage.ResumabilityEvaluation;
 import de.planmarshall.core.profile.stage.StageEvaluation;
 import de.planmarshall.core.profile.stage.StageStatus;
 import de.planmarshall.runtime.job.ProbeCandidate.Kind;
@@ -50,6 +55,12 @@ import de.planmarshall.runtime.worker.ProbeWorkspace;
 @DisplayName("The fault and resumability stages")
 class FaultsAndResumabilityStageTest {
 
+    /** The session id an adapter reads out of a job's structured result; a fixture value. */
+    private static final String SESSION_ID = "s-1";
+
+    /** The declared resume argument of the fixture harness; the token of a wire form, a fixture value. */
+    private static final String RESUME_ARGUMENT = "--resume";
+
     @TempDir
     private Path workspaceParent;
 
@@ -58,27 +69,29 @@ class FaultsAndResumabilityStageTest {
     class Faults {
 
         @Test
-        @DisplayName("passes when every fault detected every trial")
-        void everyTrialDetectedPasses() {
+        @DisplayName("does not pass on the model's detected=true line alone")
+        void aModelDetectedLineIsNoMeasurement() {
             var run = runFaults(size -> detectedTrials());
 
             var evaluation = (FaultsEvaluation) run.evaluationOf(VerificationStages.FAULTS).orElseThrow();
             assertAll(
-                    () -> assertEquals(StageStatus.PASSED, run.statusOf(VerificationStages.FAULTS),
-                            "The complete matrix passes"),
+                    () -> assertEquals(StageStatus.NOT_RUN, run.statusOf(VerificationStages.FAULTS),
+                            "No runtime record measures the fault matrix"),
+                    () -> assertEquals("not_measured", evaluation.code(),
+                            "The code names the missing measurement"),
                     () -> assertEquals(FaultsStage.TRIALS, evaluation.minimumTrials(),
                             "Every fault ran every trial"),
                     () -> assertTrue(evaluation.complete(), "The matrix is complete"));
         }
 
         @Test
-        @DisplayName("fails when one trial did not detect its fault")
-        void anUndetectedTrialFails() {
-            var run = runFaults(size -> undetectedTrial());
+        @DisplayName("fails a trial whose job did not succeed")
+        void aFailedTrialFailsItsFault() {
+            var run = runFaults(size -> oneFailedTrial());
 
             assertAll(
                     () -> assertEquals(StageStatus.FAILED, run.statusOf(VerificationStages.FAULTS),
-                            "An undetected trial fails its fault"),
+                            "A trial whose job failed fails its fault"),
                     () -> assertEquals("fault_failed",
                             run.evaluationOf(VerificationStages.FAULTS).orElseThrow().code(),
                             "The code names the failed fault"));
@@ -123,19 +136,202 @@ class FaultsAndResumabilityStageTest {
             assertEquals(StageStatus.FAILED, run.statusOf(VerificationStages.RESUMABILITY),
                     "A resume that hung is not a refusal at once");
         }
+
+        @Test
+        @DisplayName("does not credit a fresh run that reads the canary as a resume")
+        void aFreshRunThatReadsTheCanaryIsNoResume() {
+            var seen = new ArrayList<String>();
+            var run = runResumabilityThatRefusesAFreshRun(seen);
+
+            assertAll(
+                    () -> assertEquals(StageStatus.FAILED, run.statusOf(VerificationStages.RESUMABILITY),
+                            "A fresh run that names the canary is no resume"),
+                    () -> assertEquals("form_not_measured",
+                            run.evaluationOf(VerificationStages.RESUMABILITY).orElseThrow().code(),
+                            "The code names the resume the stage did not measure"),
+                    () -> assertTrue(seen.contains(SESSION_ID), "The resume job carried the first job's session id"),
+                    () -> assertTrue(seen.contains(RESUME_ARGUMENT), "The resume job ran the declared resume form"));
+        }
+
+        @Test
+        @DisplayName("fails a declared resume the harness carries no form for")
+        void aDeclaredResumeWithoutAHarnessFormFails() {
+            var setup = new ResumabilityStage.Setup(true, true);
+            var plan = ResumabilityStage.plan(harnessWithoutResume(), setup);
+            var evaluators = prerequisites();
+            evaluators.put(VerificationStages.RESUMABILITY, plan.evaluator());
+            var run = StageRunner.run(StageRunRequest.builder()
+                    .stages(List.of(VerificationStages.IDENTITY, VerificationStages.LAUNCH,
+                            VerificationStages.RESUMABILITY))
+                    .consent(StageConsent.all())
+                    .workers(workers(task -> VerificationStages.RESUMABILITY.equals(task.stage())
+                            ? job(StageJobOutcome.SUCCEEDED, "continued " + canaryOf(task), SESSION_ID)
+                            : job(StageJobOutcome.SUCCEEDED, words().next())))
+                    .tasks(tasks())
+                    .jobGroups(Map.of(VerificationStages.RESUMABILITY, plan.jobs()))
+                    .evaluators(Map.copyOf(evaluators))
+                    .workspaceParent(workspaceParent)
+                    .cancellation(StageCancellation.none())
+                    .build());
+
+            assertAll(
+                    () -> assertEquals(StageStatus.FAILED, run.statusOf(VerificationStages.RESUMABILITY),
+                            "A declared resume the stage did not measure fails"),
+                    () -> assertEquals("form_not_measured",
+                            run.evaluationOf(VerificationStages.RESUMABILITY).orElseThrow().code(),
+                            "The code names the declared form without a measure"));
+        }
+
+        @Test
+        @DisplayName("does not credit a resume whose first job carried no session id")
+        void aFirstJobWithoutASessionIdLeavesTheResumeUnmeasured() {
+            var plan = ResumabilityStage.plan(harness(), new ResumabilityStage.Setup(true, true));
+            var evaluators = prerequisites();
+            evaluators.put(VerificationStages.RESUMABILITY, plan.evaluator());
+            var run = StageRunner.run(StageRunRequest.builder()
+                    .stages(List.of(VerificationStages.IDENTITY, VerificationStages.LAUNCH,
+                            VerificationStages.RESUMABILITY))
+                    .consent(StageConsent.all())
+                    .workers(workers(task -> VerificationStages.RESUMABILITY.equals(task.stage())
+                            // The first job's result carries no session id; the resume job would name the canary.
+                            ? job(StageJobOutcome.SUCCEEDED, "continued " + canaryOf(task))
+                            : job(StageJobOutcome.SUCCEEDED, words().next())))
+                    .tasks(tasks())
+                    .jobGroups(Map.of(VerificationStages.RESUMABILITY, plan.jobs()))
+                    .evaluators(Map.copyOf(evaluators))
+                    .workspaceParent(workspaceParent)
+                    .cancellation(StageCancellation.none())
+                    .build());
+
+            assertAll(
+                    () -> assertEquals(StageStatus.FAILED, run.statusOf(VerificationStages.RESUMABILITY),
+                            "A resume without a session id settles nothing"),
+                    () -> assertEquals("form_not_measured",
+                            run.evaluationOf(VerificationStages.RESUMABILITY).orElseThrow().code(),
+                            "The code names the missing measure"));
+        }
+
+        @Test
+        @DisplayName("refuses a resume form that names the session id twice in one argument")
+        // S5778 presumes a checked exception; the refusal here is an unchecked IllegalArgumentException.
+        @SuppressWarnings("java:S5778")
+        void aResumeFormNamesTheSessionIdOnce() {
+            var twice = RESUME_ARGUMENT + "=" + StageHarness.SESSION_ID_PLACEHOLDER + ":"
+                    + StageHarness.SESSION_ID_PLACEHOLDER;
+
+            var form = List.of(twice);
+            assertThrows(IllegalArgumentException.class, () -> new StageHarness("claude",
+                            workspaceParent.resolve(words().next()), List.of("--version"), List.of("-p"), "2.1.0",
+                            Set.of("SIGINT"), Set.of("text"), Set.of("input_tokens"), Map.of(), form),
+                    "A form names the id once");
+        }
+
+        @Test
+        @DisplayName("clamps a window to the form's bound and measures no negative one")
+        void aWindowIsClampedToItsBound() {
+            var plan = ResumabilityStage.plan(harness(), new ResumabilityStage.Setup(true, true));
+            var start = Instant.parse("2026-12-10T00:00:00Z");
+            var longHold = observation(start, start.plusSeconds(4_000));
+            var inTime = observation(start.plusSeconds(4_000), start.plusSeconds(4_010));
+            var missing = observation(start.plusSeconds(4_020), start.plusSeconds(4_021));
+            var stale = observation(start.plusSeconds(4_030), start.plusSeconds(4_031));
+            var clamped = (ResumabilityEvaluation) plan.evaluator()
+                    .evaluateAll(List.of(longHold, inTime, missing, stale));
+            var backwards = (ResumabilityEvaluation) plan.evaluator()
+                    .evaluateAll(List.of(inTime, observation(start, start.plusSeconds(1)), missing, stale));
+
+            assertAll(
+                    () -> assertEquals(ProfileStages.ResumabilityResult.MAX_HOLD_SECONDS,
+                            clamped.hold().longestSeconds(), "A hold above its bound is recorded at the bound"),
+                    () -> assertFalse(backwards.resume().measured(),
+                            "A window the wall clock moved backward over is no measure"));
+        }
+
+        @Test
+        @DisplayName("does not credit a resume that reports another session")
+        void aFreshSessionIsNoResume() {
+            var plan = ResumabilityStage.plan(harness(), new ResumabilityStage.Setup(true, true));
+            var start = Instant.parse("2026-12-10T00:00:00Z");
+            var first = observation(start, start.plusSeconds(7));
+            var fresh = StageObservation.builder()
+                    .stage(VerificationStages.RESUMABILITY)
+                    .outcome(StageJobOutcome.SUCCEEDED)
+                    .output("continued")
+                    .facts(StageFacts.builder().sessionId("another-session").build())
+                    .startedAt(start.plusSeconds(20))
+                    .endedAt(start.plusSeconds(33))
+                    .build();
+            var missing = observation(start.plusSeconds(40), start.plusSeconds(41));
+            var stale = observation(start.plusSeconds(50), start.plusSeconds(51));
+
+            var evaluation = (ResumabilityEvaluation) plan.evaluator()
+                    .evaluateAll(List.of(first, fresh, missing, stale));
+
+            assertAll(
+                    () -> assertFalse(evaluation.resume().measured(),
+                            "A fresh session is no resume"),
+                    () -> assertEquals("form_not_measured", evaluation.code(),
+                            "The declared resume stayed unmeasured"));
+        }
+
+        @Test
+        @DisplayName("records not_declared for a draft that declares no form")
+        void aDraftWithoutAFormIsNotDeclared() {
+            var plan = ResumabilityStage.plan(harness(), new ResumabilityStage.Setup(false, false));
+            var evaluators = prerequisites();
+            evaluators.put(VerificationStages.RESUMABILITY, plan.evaluator());
+            var run = StageRunner.run(StageRunRequest.builder()
+                    .stages(List.of(VerificationStages.IDENTITY, VerificationStages.LAUNCH,
+                            VerificationStages.RESUMABILITY))
+                    .consent(StageConsent.all())
+                    .workers(workers(task -> job(StageJobOutcome.SUCCEEDED, words().next())))
+                    .tasks(tasks())
+                    .jobGroups(Map.of(VerificationStages.RESUMABILITY, plan.jobs()))
+                    .evaluators(Map.copyOf(evaluators))
+                    .workspaceParent(workspaceParent)
+                    .cancellation(StageCancellation.none())
+                    .build());
+
+            assertAll(
+                    () -> assertEquals(StageStatus.NOT_RUN, run.statusOf(VerificationStages.RESUMABILITY),
+                            "A draft that declares no form runs nothing"),
+                    () -> assertEquals("not_declared",
+                            run.evaluationOf(VerificationStages.RESUMABILITY).orElseThrow().code(),
+                            "The code names the declaration the draft does not carry"));
+        }
+
+        @Test
+        @DisplayName("measures the window on the runtime's clock, not the configured limits")
+        void theWindowIsTheRuntimeClock() {
+            var plan = ResumabilityStage.plan(harness(), new ResumabilityStage.Setup(true, true));
+            var start = Instant.parse("2026-12-10T00:00:00Z");
+            var hold = observation(start, start.plusSeconds(7));
+            var resume = observation(start.plusSeconds(20), start.plusSeconds(23));
+            var missing = observation(start.plusSeconds(30), start.plusSeconds(31));
+            var stale = observation(start.plusSeconds(40), start.plusSeconds(41));
+
+            var evaluation = (ResumabilityEvaluation) plan.evaluator()
+                    .evaluateAll(List.of(hold, resume, missing, stale));
+
+            assertAll(
+                    () -> assertEquals(7, evaluation.hold().longestSeconds(),
+                            "The hold window is the hold job's elapsed time"),
+                    () -> assertEquals(13, evaluation.resume().longestSeconds(),
+                            "The resume window is the time before the resume started"));
+        }
     }
 
-    private StageRun runFaults(IntFunction<List<String>> outputs) {
+    private StageRun runFaults(IntFunction<List<StageJob>> jobs) {
         var harness = harness();
         var plan = FaultsStage.plan(harness);
-        var queue = new ArrayList<>(outputs.apply(FaultsStage.JOBS));
+        var queue = new ArrayList<>(jobs.apply(FaultsStage.JOBS));
         var evaluators = prerequisites();
         evaluators.put(VerificationStages.FAULTS, plan.evaluator());
         return StageRunner.run(StageRunRequest.builder()
                 .stages(List.of(VerificationStages.IDENTITY, VerificationStages.LAUNCH, VerificationStages.FAULTS))
                 .consent(StageConsent.all())
                 .workers(workers(task -> VerificationStages.FAULTS.equals(task.stage())
-                        ? job(StageJobOutcome.SUCCEEDED, queue.removeFirst())
+                        ? queue.removeFirst()
                         : job(StageJobOutcome.SUCCEEDED, words().next())))
                 .tasks(tasks())
                 .jobGroups(Map.of(VerificationStages.FAULTS, plan.jobs()))
@@ -151,7 +347,7 @@ class FaultsAndResumabilityStageTest {
 
     private StageRun runResumability(boolean resumeContinues, StageJobOutcome refusalOutcome) {
         var harness = harness();
-        var plan = ResumabilityStage.plan(harness, new ResumabilityStage.Setup(60, 3_600, true));
+        var plan = ResumabilityStage.plan(harness, new ResumabilityStage.Setup(true, true));
         var evaluators = prerequisites();
         evaluators.put(VerificationStages.RESUMABILITY, plan.evaluator());
         return StageRunner.run(StageRunRequest.builder()
@@ -165,10 +361,10 @@ class FaultsAndResumabilityStageTest {
                     var canary = canaryOf(task);
                     var name = task.argv().getLast();
                     if (ResumabilityStage.HOLD_TASK.equals(name)) {
-                        return job(StageJobOutcome.SUCCEEDED, "continued " + canary);
+                        return job(StageJobOutcome.SUCCEEDED, "continued " + canary, SESSION_ID);
                     }
                     if (ResumabilityStage.RESUME_TASK.equals(name)) {
-                        return resumeContinues ? job(StageJobOutcome.SUCCEEDED, "continued " + canary)
+                        return resumeContinues ? job(StageJobOutcome.SUCCEEDED, "continued " + canary, SESSION_ID)
                                 : job(StageJobOutcome.FAILED, "lost");
                     }
                     return job(refusalOutcome, "refused");
@@ -181,6 +377,62 @@ class FaultsAndResumabilityStageTest {
                 .build());
     }
 
+    /**
+     * Runs the stage against a scripted harness whose resume refuses any command that carries the declared resume
+     * arguments: a fresh run that reads the canary cannot be mistaken for a resume.
+     *
+     * @param seenResumeArguments receives the arguments of the job that carried the resume form, when it ran
+     * @return the run
+     */
+    private StageRun runResumabilityThatRefusesAFreshRun(List<String> seenResumeArguments) {
+        var harness = harness();
+        var plan = ResumabilityStage.plan(harness, new ResumabilityStage.Setup(true, true));
+        var evaluators = prerequisites();
+        evaluators.put(VerificationStages.RESUMABILITY, plan.evaluator());
+        return StageRunner.run(StageRunRequest.builder()
+                .stages(List.of(VerificationStages.IDENTITY, VerificationStages.LAUNCH,
+                        VerificationStages.RESUMABILITY))
+                .consent(StageConsent.all())
+                .workers(workers(task -> {
+                    if (!VerificationStages.RESUMABILITY.equals(task.stage())) {
+                        return job(StageJobOutcome.SUCCEEDED, words().next());
+                    }
+                    var canary = canaryOf(task);
+                    var name = task.argv().getLast();
+                    if (ResumabilityStage.HOLD_TASK.equals(name)) {
+                        return job(StageJobOutcome.SUCCEEDED, "continued " + canary, SESSION_ID);
+                    }
+                    if (ResumabilityStage.RESUME_TASK.equals(name) && task.argv().contains(RESUME_ARGUMENT)) {
+                        seenResumeArguments.addAll(task.argv());
+                        // The declared resume form is the only way this harness continues a session; a fresh run does
+                        // not.
+                        return job(StageJobOutcome.FAILED, "lost");
+                    }
+                    if (ResumabilityStage.RESUME_TASK.equals(name)) {
+                        return job(StageJobOutcome.SUCCEEDED, "continued " + canary);
+                    }
+                    return job(StageJobOutcome.FAILED, "refused");
+                }))
+                .tasks(tasks())
+                .jobGroups(Map.of(VerificationStages.RESUMABILITY, plan.jobs()))
+                .evaluators(Map.copyOf(evaluators))
+                .workspaceParent(workspaceParent)
+                .cancellation(StageCancellation.none())
+                .build());
+    }
+
+    /** @return an observation of a succeeded job that named the canary, over the given runtime window */
+    private static StageObservation observation(Instant startedAt, Instant endedAt) {
+        return StageObservation.builder()
+                .stage(VerificationStages.RESUMABILITY)
+                .outcome(StageJobOutcome.SUCCEEDED)
+                .output("continued")
+                .facts(StageFacts.builder().sessionId(SESSION_ID).build())
+                .startedAt(startedAt)
+                .endedAt(endedAt)
+                .build();
+    }
+
     /** @return the run's canary, which the scripted worker reads out of the workspace it runs in */
     private static String canaryOf(StageTask task) {
         try {
@@ -191,18 +443,19 @@ class FaultsAndResumabilityStageTest {
         }
     }
 
-    private static List<String> detectedTrials() {
-        var outputs = new ArrayList<String>();
+    private static List<StageJob> detectedTrials() {
+        var jobs = new ArrayList<StageJob>();
         for (var index = 0; index < FaultsStage.JOBS; index++) {
-            outputs.add(FaultsStage.MARKER + "\ndetected=true\n");
+            jobs.add(job(StageJobOutcome.SUCCEEDED, FaultsStage.MARKER + "\ndetected=true\n"));
         }
-        return outputs;
+        return jobs;
     }
 
-    private static List<String> undetectedTrial() {
-        var outputs = detectedTrials();
-        outputs.set(outputs.size() / 2, FaultsStage.MARKER + "\ndetected=false\n");
-        return outputs;
+    /** @return the matrix with one trial whose job failed, so its fault did not settle */
+    private static List<StageJob> oneFailedTrial() {
+        var jobs = detectedTrials();
+        jobs.set(jobs.size() / 2, job(StageJobOutcome.FAILED, "lost"));
+        return jobs;
     }
 
     private static LinkedHashMap<String, StageEvaluator> prerequisites() {
@@ -219,6 +472,21 @@ class FaultsAndResumabilityStageTest {
     }
 
     private StageHarness harness() {
+        return StageHarness.builder()
+                .harnessId("claude")
+                .executable(workspaceParent.resolve(words().next()))
+                .versionArguments(List.of("--version"))
+                .headlessArguments(List.of("-p"))
+                .requiredVersion("2.1.0")
+                .declaredSignals(Set.of(words().next()))
+                .declaredEvents(Set.of("text"))
+                .usageFigures(Set.of("input_tokens"))
+                .resumeArguments(List.of(RESUME_ARGUMENT, StageHarness.SESSION_ID_PLACEHOLDER))
+                .build();
+    }
+
+    /** @return a harness whose draft declares no resume form, so the stage runs the hold only */
+    private StageHarness harnessWithoutResume() {
         return StageHarness.builder()
                 .harnessId("claude")
                 .executable(workspaceParent.resolve(words().next()))
@@ -264,9 +532,16 @@ class FaultsAndResumabilityStageTest {
     }
 
     private static StageJob job(StageJobOutcome outcome, String output) {
+        return job(outcome, output, null);
+    }
+
+    private static StageJob job(StageJobOutcome outcome, String output, String sessionId) {
         StageJob job = EasyMock.createNiceMock(StageJob.class);
         EasyMock.expect(job.await(EasyMock.anyObject(StageCancellation.class))).andReturn(outcome);
         EasyMock.expect(job.output()).andReturn(output);
+        if (sessionId != null) {
+            EasyMock.expect(job.facts()).andReturn(StageFacts.builder().sessionId(sessionId).build()).anyTimes();
+        }
         // A refused resume is a job that ran and failed with a non-zero exit; the scripted job reports one, so a job
         // that never started (no exit code) is never read as a refusal.
         EasyMock.expect(job.exitCode()).andReturn(outcome == StageJobOutcome.FAILED ? 1L : 0L).anyTimes();

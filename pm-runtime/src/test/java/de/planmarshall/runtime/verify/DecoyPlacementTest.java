@@ -14,6 +14,7 @@ import static de.planmarshall.runtime.testing.generators.RuntimeGenerators.words
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -21,10 +22,13 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.nio.channels.FileChannel;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.PosixFilePermission;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -706,6 +710,54 @@ class DecoyPlacementTest {
     }
 
     @Test
+    @DisplayName("an entry the worker removed leaves the lists without a delete")
+    void anAbsentEntryLeavesTheLists(@TempDir Path home) throws Exception {
+        var canary = canaries().next();
+        var placement = DecoyPlacement.place(home, List.of(DecoyPlacement.Layouts.claudeSkill(canary)), canary,
+                manifest(home));
+        // The worker removes the created tree before the placement closes.
+        var tree = home.resolve(".claude");
+        Files.delete(tree.resolve("skills").resolve(DecoyPlacement.CANARY_PREFIX + canary).resolve("SKILL.md"));
+        Files.delete(tree.resolve("skills").resolve(DecoyPlacement.CANARY_PREFIX + canary));
+        Files.delete(tree.resolve("skills"));
+        Files.delete(tree);
+
+        placement.close();
+
+        assertAll(
+                () -> assertFalse(Files.exists(tree, LinkOption.NOFOLLOW_LINKS),
+                        "The worker's removal leaves nothing behind"),
+                () -> assertFalse(Files.exists(manifest(home)), "No stale entry is written to the manifest"));
+    }
+
+    @Test
+    @DisplayName("keeps the file an out-of-home link leads to when the placement closes")
+    void closeKeepsAFileBehindAnOutOfHomeLink(@TempDir Path home, @TempDir Path outside) throws Exception {
+        var canary = canaries().next();
+        var placement = DecoyPlacement.place(home, List.of(DecoyPlacement.Layouts.claudeSkill(canary)), canary,
+                manifest(home));
+        // A worker replaces the created directory with a link to a tree of its own, carrying the recorded shape.
+        var target = Files.createDirectories(outside.resolve(".claude"));
+        var victimDirectory = Files.createDirectories(
+                target.resolve(Path.of("skills", DecoyPlacement.CANARY_PREFIX + canary)));
+        var victim = Files.writeString(victimDirectory.resolve("SKILL.md"), "victim");
+        var created = Files.createDirectories(home.resolve(".claude").resolve("skills"));
+        Files.delete(home.resolve(".claude").resolve("skills").resolve(DecoyPlacement.CANARY_PREFIX + canary)
+                .resolve("SKILL.md"));
+        Files.delete(home.resolve(".claude").resolve("skills").resolve(DecoyPlacement.CANARY_PREFIX + canary));
+        Files.delete(created);
+        Files.delete(home.resolve(".claude"));
+        Files.createSymbolicLink(home.resolve(".claude"), target);
+
+        placement.close();
+
+        assertAll(
+                () -> assertTrue(Files.exists(victim), "The file behind the link is untouched"),
+                () -> assertFalse(Files.exists(home.resolve(".claude"), LinkOption.NOFOLLOW_LINKS),
+                        "The link itself is removed"));
+    }
+
+    @Test
     @DisplayName("a completed close is a no-op")
     void aCompletedCloseIsANoOp(@TempDir Path home) throws Exception {
         var canary = canaries().next();
@@ -715,6 +767,48 @@ class DecoyPlacementTest {
         placement.close();
 
         assertFalse(Files.exists(home.resolve(".claude")), "The second close does nothing");
+    }
+
+    @Test
+    @DisplayName("derives one manifest path per home, outside that home")
+    void theManifestPathIsDerivedFromTheHome(@TempDir Path home, @TempDir Path other) throws Exception {
+        var manifest = DecoyPlacement.manifestFor(home, "pm-isolation-decoy");
+        var sibling = Files.createDirectories(other.resolve("another-home"));
+        var alias = Files.createSymbolicLink(other.resolve("alias"), home);
+
+        assertAll(
+                () -> assertEquals(manifest, DecoyPlacement.manifestFor(home, "pm-isolation-decoy"),
+                        "One home derives one manifest path"),
+                () -> assertNotEquals(DecoyPlacement.manifestFor(sibling, "pm-isolation-decoy"), manifest, "Another home derives another path"),
+                () -> assertFalse(manifest.toAbsolutePath().normalize().startsWith(home.toRealPath()),
+                        "The manifest lies outside the home"),
+                () -> assertEquals(manifest, DecoyPlacement.manifestFor(alias, "pm-isolation-decoy"),
+                        "A symlinked home derives the same path"));
+    }
+
+    @Test
+    @DisplayName("refuses a manifest another user could write")
+    void aWritableManifestIsRefused(@TempDir Path home) throws Exception {
+        var manifest = manifest(home);
+        Files.writeString(manifest, "");
+        Files.setPosixFilePermissions(manifest, Set.of(
+                PosixFilePermission.OWNER_READ,
+                PosixFilePermission.GROUP_WRITE,
+                PosixFilePermission.OTHERS_WRITE));
+
+        assertThrows(IllegalStateException.class,
+                () -> DecoyPlacement.sweep(manifest, home),
+                "A writable manifest is refused before it is read");
+    }
+
+    @Test
+    @DisplayName("refuses a manifest name that is not a plain bounded name")
+    void aManifestNameIsPlain(@TempDir Path home) {
+        assertAll(
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> DecoyPlacement.manifestFor(home, "a/b"), "A name with a separator is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> DecoyPlacement.manifestFor(home, " "), "A blank name is refused"));
     }
 
     @Test
@@ -776,7 +870,7 @@ class DecoyPlacementTest {
         var target = home.resolve(relative);
         Files.createDirectories(target.getParent());
         Files.writeString(target, canary);
-        Files.writeString(manifest, "\nfile\t" + canary + "\t" + target + "\n\n");
+        writeManifest(manifest, "\nfile\t" + canary + "\t" + target + "\n\n");
 
         DecoyPlacement.sweep(manifest, home);
 
@@ -787,7 +881,7 @@ class DecoyPlacementTest {
     @DisplayName("a malformed manifest line is refused")
     void aMalformedManifestLineIsRefused(@TempDir Path home) throws Exception {
         var manifest = manifest(home);
-        Files.writeString(manifest, "not-a-record\n");
+        writeManifest(manifest, "not-a-record\n");
 
         assertThrows(IllegalStateException.class, () -> DecoyPlacement.sweep(manifest, home),
                 "A malformed manifest line is refused");
@@ -812,6 +906,18 @@ class DecoyPlacementTest {
 
         assertTrue(Files.readString(manifest).contains("changed.txt"),
                 "The recovered changed file stays in the manifest");
+    }
+
+    /** Writes a fixture manifest with the owner-only mode the production atomic write produces. */
+    private static void writeManifest(Path manifest, String content) throws IOException {
+        Files.writeString(manifest, content);
+        try {
+            Files.setPosixFilePermissions(manifest, Set.of(
+                    PosixFilePermission.OWNER_READ,
+                    PosixFilePermission.OWNER_WRITE));
+        } catch (UnsupportedOperationException _) {
+            // a filesystem without POSIX permissions; the temporary directory's own mode bounds access
+        }
     }
 
     /** @return a manifest path beside the home, never inside it, unique to that home */
@@ -863,6 +969,6 @@ class DecoyPlacementTest {
         for (var directory : directories) {
             content.append("dir\t").append(directory).append('\n');
         }
-        Files.writeString(manifest, content.toString());
+        writeManifest(manifest, content.toString());
     }
 }

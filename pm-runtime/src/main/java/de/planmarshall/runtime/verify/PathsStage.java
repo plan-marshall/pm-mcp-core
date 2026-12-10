@@ -45,8 +45,8 @@ import de.planmarshall.runtime.worker.ProbeWorkspace;
 @UtilityClass
 public final class PathsStage {
 
-    /** The decoy placement's manifest, beside the run's probe workspace and never in the home. */
-    public static final String MANIFEST = "pm-paths-decoy.manifest";
+    /** The decoy placement's manifest name; {@link DecoyPlacement#manifestFor(Path, String)} derives its path per home. */
+    public static final String MANIFEST = DecoyPlacement.MANIFEST_NAME;
 
     /** The compiled task of the paths stage, naming the declared paths the worker must use. */
     static String task(List<String> declaredPaths) {
@@ -109,10 +109,9 @@ public final class PathsStage {
 
     private static StageResource prepare(Setup setup, ProbeWorkspace workspace, AtomicReference<String> canary)
             throws IOException {
-        var root = workspace.root().toAbsolutePath();
-        var manifest = root.getParent() == null
-                ? root.resolve(MANIFEST + "-" + workspace.canary())
-                : root.getParent().resolve(MANIFEST + "-" + workspace.canary());
+        // The manifest is derived from the home alone, so a placement a dead run left is swept here before this run
+        // places its own, whatever canary that run used.
+        var manifest = DecoyPlacement.manifestFor(setup.home(), MANIFEST);
         var placement = DecoyPlacement.place(setup.home(),
                 List.of(DecoyPlacement.Layouts.homeDecoyFile(workspace.canary())), workspace.canary(), manifest);
         canary.set(workspace.canary());

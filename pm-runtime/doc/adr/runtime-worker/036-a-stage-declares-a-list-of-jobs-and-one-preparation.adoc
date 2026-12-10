@@ -90,6 +90,14 @@ The stage model carries a **job group** and a **preparation**:
 
 == Consequences
 
+The specification states which observables a stage measures and which stay a worker's statement
+(link:../../../../doc/specification/harness-profiles/01-profile-schema.adoc#stage-measurement[Harness
+Profiles § What a Stage Measures], implemented by this repository): the exit, the signal, the relay, the environment
+names, the stream facts, the decoy hits and canary files, the egress proxy's refusals per destination and the runtime's own
+job instants are measurements; a tool set a role reports, a decoy a worker says it knew, an instruction it says it
+followed and a fault it says it detected are statements, reported as such. A stage that can measure none of its
+observables is `not_measured` and settles nothing.
+
 The five process stages and the settings stage behave exactly as before: one job, one observation, one evaluation, and
 their tests pass without edit. The seven new stages declare their jobs as a list, and the two that need a resource
 declare a preparation.
@@ -127,9 +135,36 @@ client — which is the isolation violation the stage measures — while a worke
 has a loopback address refused by the proxy. The stage therefore widens no outbound-call exemption: the decoy servers are
 the caller's listeners, and no class of the engine opens a connection of its own.
 
+== Amendment (2026-12-10): A Stage May Declare No Job, and a Job May Derive Its Command
+
+`PLAN-V2-287` (deliverable 2) changes two rules of the Decision, and adds the runtime's own clock to the observation.
+
+* *A group may declare no job.* `resumability` runs nothing for a draft that declares no form, and the stage is then
+  `not_run` with `not_declared`. The runner reaches that shape without a new path: an empty list runs no batch, the
+  preparation is absent, and the evaluator reads an empty observation list. The bound of 64 and the parallelism of 1 to 2
+  are unchanged, and the group's `runsNothing()` makes the intent explicit.
+* *A job may derive its command from the jobs before it.* `StageJobGroup.taskSource` is an optional
+  `StageTaskSource.task(index, previous)` that the runner consults at start time; without a source the declared task is
+  used, so every existing stage is unchanged. `resumability` derives its resume job this way: the draft's declared
+  `resume.argv` needs the session id that the first job's structured result carries, and that id exists only after that
+  job settled. The derivation stays inside the runner's one place that starts a job, so the consent check, the job
+  account and the cancellation keep their single owner.
+* *The observation carries the runtime's clock.* `StageObservation` gains `startedAt` and `endedAt`, the instant the
+  runner started the job and the instant its wait returned, and `measuredWindow()` reads them. A stage that measures a
+  window (`resumability`) reads the runtime's own clock, never the configured limit it was given.
+
+== Alternatives Considered (the amendment)
+
+* **Deriving the resume job in the stage and starting it outside the runner.** The stage would become a second place that
+  starts, awaits and cancels a job, and a cancelled run could no longer stop it.
+* **Running a placeholder job for a draft that declares nothing.** It would spend a worker run to measure nothing, and a
+  harness that answered it could be credited as a form the draft never declared.
+* **Keeping the configured limit as the measured window.** It reports a proof the stage never took; the landing analysis
+  of PLAN-V2-276 (L3-2) found exactly that.
+
 == Source
 
-PLAN-V2-276 Deliverable 1; PLAN-V2-275 Deliverable 1 (the one-job rule this extends); ADR runtime-worker/030 (the runner
-behind an injected port), /031 (the compiled task list), /032 (the measured facts), /034 (the decoy placement's
-`finally`); Harness Profiles § Profile Verification (the stage table rows `limits`, `faults`, `isolation`,
-`resumability`); PM-WATCH-CLIENT-19; PM-TEST-4.
+PLAN-V2-276 Deliverable 1; PLAN-V2-275 Deliverable 1 (the one-job rule this extends); PLAN-V2-287 Deliverable 2 (this
+amendment); ADR runtime-worker/030 (the runner behind an injected port), /031 (the compiled task list), /032 (the measured
+facts), /034 (the decoy placement's `finally`); Harness Profiles § Profile Verification (the stage table rows `limits`,
+`faults`, `isolation`, `resumability`); PM-WATCH-CLIENT-19, -22; PM-TEST-4.

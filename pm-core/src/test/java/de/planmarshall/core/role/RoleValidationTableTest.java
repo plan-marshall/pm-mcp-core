@@ -183,7 +183,7 @@ class RoleValidationTableTest {
 
     @Builder
     private record Row(RoleArtifact artifact, Optional<HarnessProfile> profile, Optional<EnrolledHarness> enrolled,
-            Optional<ModelCatalogue> catalogue, RoleEnvironment environment, boolean steward) {
+    Optional<ModelCatalogue> catalogue, RoleEnvironment environment, boolean steward) {
     }
 
     @ParameterizedTest(name = "{0}")

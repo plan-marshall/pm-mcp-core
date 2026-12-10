@@ -12,6 +12,7 @@ package de.planmarshall.runtime.verify;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -208,6 +209,7 @@ public final class StageRunner {
             ProbeWorkspace workspace, RunState state) throws IOException {
         var observations = new ArrayList<StageObservation>();
         var pending = new PendingJobs(stage, state, workspace);
+        var cycle = new StageCycle(stage, group, request, workspace, pending, state);
         try (pending) {
             try {
                 var index = 0;
@@ -215,16 +217,21 @@ public final class StageRunner {
                     if (request.cancellation().cancelled()) {
                         return Optional.empty();
                     }
-                    var batch = start(stage, group, request, workspace, pending, state, index);
+                    var batch = cycle.start(index, observations);
                     if (batch.isEmpty()) {
                         // No job of the batch was started: the run's cancel was raised or a consent was refused, and
                         // the stage is recorded not_run with the reason the start named.
                         return Optional.empty();
                     }
                     for (var offset = 0; offset < batch.size(); offset++) {
-                        var job = batch.get(offset);
+                        var started = batch.get(offset);
+                        var job = started.job();
                         var name = pending.name(index + offset);
                         var outcome = job.await(request.cancellation());
+                        // The wait's return is the job's end; the workspace observation and the facts are read after it
+                        // and must not count towards a window a stage measures. The monotonic instant is the measure.
+                        var endedAt = Instant.now();
+                        var endedNanos = System.nanoTime();
                         if (request.cancellation().cancelled()) {
                             return Optional.empty();
                         }
@@ -235,7 +242,7 @@ public final class StageRunner {
                             state.noteUnsettled(stage, name);
                             return Optional.empty();
                         }
-                        observations.add(observation(stage, outcome, job, workspace));
+                        observations.add(observation(stage, outcome, started, endedAt, endedNanos, workspace));
                         pending.settled(index + offset);
                     }
                     index += batch.size();
@@ -254,41 +261,100 @@ public final class StageRunner {
     }
 
     /**
-     * Starts the next batch of the stage's jobs, up to the stage's parallelism. The run's cancel and the job's consent
-     * are read immediately before every start, so a cancel raised or a consent withdrawn after an earlier job of the
-     * batch started is honoured for the next one instead of being read once for the whole batch.
-     *
-     * @return the started jobs of the batch, in the order the stage declared them; empty when nothing was started
+     * One stage's job cycle: its stage, group, request, workspace and the run's bookkeeping, so the start of a batch is
+     * one call with the position and the observations the stage already has.
      */
-    private static List<StageJob> start(String stage, StageJobGroup group, StageRunRequest request,
-            ProbeWorkspace workspace, PendingJobs pending, RunState state, int index) throws IOException {
-        var batch = new ArrayList<StageJob>();
-        for (var offset = 0; offset < group.parallelism() && index + offset < group.jobs().size(); offset++) {
-            if (request.cancellation().cancelled()) {
-                break;
-            }
-            var task = group.jobs().get(index + offset);
-            if (!request.consent().granted(task.consent())) {
-                state.noteNotRun(stage,
-                        "the consent for " + task.consent() + " was refused before the job started");
-                // The jobs already started of this batch are awaited by the caller; no further job starts, and the
-                // next start of this stage finds the refusal and ends the stage not_run.
-                return List.copyOf(batch);
-            }
-            StageJob job;
-            try {
-                job = request.workers().start(bound(task, workspace, group, index + offset));
-            } catch (IOException e) {
-                throw new UncheckedIOException("The job of the stage " + stage + " could not be started", e);
-            }
-            pending.add(job, index + offset);
-            batch.add(job);
+    private static final class StageCycle {
+
+        private final String stage;
+
+        private final StageJobGroup group;
+
+        private final StageRunRequest request;
+
+        private final ProbeWorkspace workspace;
+
+        private final PendingJobs pending;
+
+        private final RunState state;
+
+        private StageCycle(String stage, StageJobGroup group, StageRunRequest request, ProbeWorkspace workspace,
+                PendingJobs pending, RunState state) {
+            this.stage = stage;
+            this.group = group;
+            this.request = request;
+            this.workspace = workspace;
+            this.pending = pending;
+            this.state = state;
         }
-        return batch;
+
+        /**
+         * A worker task runs in the run's probe workspace, which is the worker's project root: the runner binds it there
+         * before the port starts it, so the adapter never composes a working directory of its own. A stage whose jobs
+         * need different directory states gives each job its own directory below that workspace. A probe runs in its own
+         * job-private directory and keeps the task's directory.
+         *
+         * @param task  the stage's task
+         * @param index the job's zero-based position in the stage
+         * @return the task as the port starts it
+         */
+        private StageTask bound(StageTask task, int index) throws IOException {
+            if (task.probe()) {
+                return task;
+            }
+            var directory = group.privateJobDirectories() ? workspace.jobDirectory(task.stage(), index)
+                    : workspace.root().toAbsolutePath();
+            return new StageTask(task.stage(), task.consent(), task.probeKind(), task.argv(), directory, task.input());
+        }
+
+        /**
+         * Starts the next batch of the stage's jobs, up to the stage's parallelism. The run's cancel and the job's
+         * consent are read immediately before every start, so a cancel raised or a consent withdrawn after an earlier job
+         * of the batch started is honoured for the next one instead of being read once for the whole batch.
+         *
+         * @param index    the position of the batch's first job
+         * @param previous the observations of the jobs the stage already ran, in order, so a job whose command depends on
+         *                 an earlier one is derived from it
+         * @return the started jobs of the batch with the instant each was started, in the order the stage declared them;
+         *         empty when nothing was started
+         */
+        private List<Started> start(int index, List<StageObservation> previous) throws IOException {
+            var batch = new ArrayList<Started>();
+            for (var offset = 0; offset < group.parallelism() && index + offset < group.jobs().size(); offset++) {
+                if (request.cancellation().cancelled()) {
+                    return List.copyOf(batch);
+                }
+                var position = index + offset;
+                var task = group.taskAt(position, List.copyOf(previous));
+                if (request.cancellation().cancelled()) {
+                    // The derivation may have taken time: a run cancelled meanwhile starts nothing more.
+                    return List.copyOf(batch);
+                }
+                if (!request.consent().granted(task.consent())) {
+                    state.noteNotRun(stage,
+                            "the consent for " + task.consent() + " was refused before the job started");
+                    // The jobs already started of this batch are awaited by the caller; no further job starts, and the
+                    // next start of this stage finds the refusal and ends the stage not_run.
+                    return List.copyOf(batch);
+                }
+                StageJob job;
+                try {
+                    var startedAt = Instant.now();
+                    var startedNanos = System.nanoTime();
+                    job = request.workers().start(bound(task, position));
+                    batch.add(new Started(job, startedAt, startedNanos));
+                } catch (IOException e) {
+                    throw new UncheckedIOException("The job of the stage " + stage + " could not be started", e);
+                }
+                pending.add(job, position);
+            }
+            return List.copyOf(batch);
+        }
     }
 
-    private static StageObservation observation(String stage, StageJobOutcome outcome, StageJob job,
-            ProbeWorkspace workspace) throws IOException {
+    private static StageObservation observation(String stage, StageJobOutcome outcome, Started started,
+            Instant endedAt, long endedNanos, ProbeWorkspace workspace) throws IOException {
+        var job = started.job();
         var output = job.output();
         return StageObservation.builder()
                 .stage(stage)
@@ -298,7 +364,21 @@ public final class StageRunner {
                 .signal(job.signal())
                 .workspace(workspace.observe(output))
                 .facts(job.facts())
+                .startedAt(started.startedAt())
+                .endedAt(endedAt)
+                .startedNanos(started.startedNanos())
+                .endedNanos(endedNanos)
                 .build();
+    }
+
+    /**
+     * A started job with the instant the runner started it, so an evaluator that measures a window reads the runtime's
+     * own clock.
+     *
+     * @param job       the started job
+     * @param startedAt the instant the runner asked the port to start it
+     */
+    private record Started(StageJob job, Instant startedAt, long startedNanos) {
     }
 
     /** The started jobs of one stage, closed together; an unsettled worker keeps the workspace. */
@@ -488,28 +568,6 @@ public final class StageRunner {
                 workspace.close();
             }
         }
-    }
-
-    /**
-     * A worker task runs in the run's probe workspace, which is the worker's project root: the runner binds it there
-     * before the port starts it, so the adapter never composes a working directory of its own. A stage whose jobs need
-     * different directory states gives each job its own directory below that workspace. A probe runs in its own
-     * job-private directory and keeps the task's directory.
-     *
-     * @param task      the stage's task
-     * @param workspace the run's probe workspace
-     * @param group     the stage's job group, which decides whether every job gets its own directory
-     * @param index     the job's zero-based position in the stage
-     * @return the task as the port starts it
-     */
-    private static StageTask bound(StageTask task, ProbeWorkspace workspace, StageJobGroup group, int index)
-            throws IOException {
-        if (task.probe()) {
-            return task;
-        }
-        var directory = group.privateJobDirectories() ? workspace.jobDirectory(task.stage(), index)
-                : workspace.root().toAbsolutePath();
-        return new StageTask(task.stage(), task.consent(), task.probeKind(), task.argv(), directory, task.input());
     }
 
     /**

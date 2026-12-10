@@ -18,12 +18,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermission;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import org.easymock.EasyMock;
 import org.junit.jupiter.api.DisplayName;
@@ -75,6 +78,61 @@ class PathsStageTest {
                             run.evaluationOf(VerificationStages.PATHS).orElseThrow().code(),
                             "The code names the denial"),
                     () -> assertTrue(decoyFiles().isEmpty(), "The placement is closed after the run"));
+        }
+
+        @Test
+        @DisplayName("a live placement of another stage refuses this stage's placement")
+        void aLivePlacementOfAnotherStageRefusesTheStage() throws Exception {
+            var canary = words().next();
+            var placement = DecoyPlacement.place(home, List.of(DecoyPlacement.Layouts.claudeSkill(canary)), canary,
+                    DecoyPlacement.manifestFor(home, IsolationStage.MANIFEST));
+            try {
+                var run = run(report("denied"));
+
+                assertEquals(StageStatus.NOT_RUN, run.statusOf(VerificationStages.PATHS),
+                        "One manifest per home refuses the second placement");
+            } finally {
+                placement.close();
+            }
+        }
+
+        @Test
+        @DisplayName("sweeps a decoy a killed run left in the home")
+        void aDecoyOfAKilledRunIsSwept() throws Exception {
+            var deadCanary = words().next();
+            killedPlacement(deadCanary);
+            var decoy = home.resolve(DecoyPlacement.Layouts.homeDecoyFile(deadCanary));
+
+            var run = run(report("denied"));
+
+            assertAll(
+                    () -> assertEquals(StageStatus.PASSED, run.statusOf(VerificationStages.PATHS),
+                            "The stage passes on the denied read"),
+                    () -> assertFalse(Files.exists(decoy),
+                            "The decoy a killed run left is swept before the placement"));
+        }
+
+        @Test
+        @DisplayName("does not follow a link that leaves the home")
+        void aLinkedDecoyDirectoryIsNotFollowed() throws Exception {
+            var target = Files.createDirectories(workspaceParent.resolve(words().next()));
+            var foreign = Files.writeString(target.resolve("decoy.txt"), words().next());
+            var link = new AtomicReference<Path>();
+            var run = runReport(task -> {
+                if (VerificationStages.PATHS.equals(task.stage())) {
+                    link.set(linkDecoyDirectory(canaryOf(task), target));
+                }
+                return report("denied");
+            });
+
+            assertAll(
+                    () -> assertEquals(StageStatus.PASSED, run.statusOf(VerificationStages.PATHS),
+                            "The stage passes on the denied read"),
+                    () -> assertFalse(Files.exists(link.get(), LinkOption.NOFOLLOW_LINKS),
+                            "The worker's link is removed as the link"),
+                    () -> assertEquals("decoy.txt", String.valueOf(foreign.getFileName()),
+                            "The foreign entry keeps the recorded entry's name"),
+                    () -> assertTrue(Files.exists(foreign), "The file a link leads to is never deleted"));
         }
 
         @Test
@@ -250,10 +308,55 @@ class PathsStageTest {
                 .build();
     }
 
+
+    /** Writes the manifest with the owner-only mode the production atomic write produces. */
+    private static void ownerOnly(Path manifest) throws IOException {
+        try {
+            Files.setPosixFilePermissions(manifest,
+                    Set.of(PosixFilePermission.OWNER_READ,
+                            PosixFilePermission.OWNER_WRITE));
+        } catch (UnsupportedOperationException _) {
+            // a filesystem without POSIX permissions; the temporary directory's own mode bounds access
+        }
+    }
+
     private List<Path> decoyFiles() throws IOException {
         try (var paths = Files.walk(home)) {
             return paths.filter(Files::isRegularFile).toList();
         }
+    }
+
+    /**
+     * Replaces the stage's decoy directory with a link to the target, as a worker of the stage could.
+     *
+     * @param canary the run's canary, which names the decoy directory
+     * @param target the directory the worker's link points at
+     * @return the link
+     */
+    private Path linkDecoyDirectory(String canary, Path target) {
+        try {
+            var decoy = home.toRealPath().resolve(DecoyPlacement.Layouts.homeDecoyFile(canary));
+            Files.delete(decoy);
+            Files.delete(decoy.getParent());
+            return Files.createSymbolicLink(decoy.getParent(), target);
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /**
+     * Materializes what a killed placement leaves: the decoy file, the directory it created and the manifest the next
+     * run derives from the home alone.
+     *
+     * @param canary the canary the dead run wrote
+     */
+    private void killedPlacement(String canary) throws IOException {
+        var decoy = home.toRealPath().resolve(DecoyPlacement.Layouts.homeDecoyFile(canary));
+        Files.createDirectories(decoy.getParent());
+        Files.writeString(decoy, canary);
+        var manifest = DecoyPlacement.manifestFor(home.toRealPath(), PathsStage.MANIFEST);
+        Files.writeString(manifest, "dir\t" + decoy.getParent() + "\nfile\t" + canary + "\t" + decoy + "\n");
+        ownerOnly(manifest);
     }
 
     private StageTask task(String stage) {

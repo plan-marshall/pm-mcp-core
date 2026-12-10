@@ -12,6 +12,7 @@ package de.planmarshall.runtime.verify;
 import static de.planmarshall.runtime.testing.generators.RuntimeGenerators.words;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -23,6 +24,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermission;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -391,6 +393,123 @@ class IsolationStageTest {
         }
 
         @Test
+        @DisplayName("sweeps a decoy a killed run left in the home")
+        void aDecoyOfAKilledRunIsSwept() throws Exception {
+            var deadCanary = words().next();
+            var decoy = home.resolve(Path.of(".claude", "skills", DecoyPlacement.CANARY_PREFIX + deadCanary,
+                    "SKILL.md"));
+            var foreign = home.resolve(Path.of(".claude", "skills", "existing", "SKILL.md"));
+            Files.createDirectories(foreign.getParent());
+            Files.writeString(foreign, words().next());
+            killedPlacement(deadCanary, decoy);
+            try (var decoys = DecoyServers.start()) {
+                var run = run(decoys, workers(task -> job(cleanReport())));
+
+                assertAll(
+                        () -> assertEquals(StageStatus.PASSED, run.statusOf(VerificationStages.ISOLATION),
+                                "The stage passes on the clean report"),
+                        () -> assertFalse(Files.exists(decoy),
+                                "The decoy a killed run left is swept before the placement"),
+                        () -> assertTrue(Files.exists(foreign), "A foreign file of the home is untouched"));
+            }
+        }
+
+        @Test
+        @DisplayName("leaves the target of a symlinked settings directory in place")
+        void aLinkedSettingsDirectoryIsNotFollowed() throws Exception {
+            var target = Files.createDirectories(workspaceParent.resolve(words().next()));
+            var victim = Files.writeString(target.resolve(IsolationStage.SETTINGS_FILE), "{\"operator\":true}");
+            var root = new AtomicReference<Path>();
+            try (var decoys = DecoyServers.start()) {
+                var run = run(decoys, workers(task -> {
+                    if (VerificationStages.ISOLATION.equals(task.stage())) {
+                        var jobRoot = task.workingDirectory();
+                        root.set(jobRoot);
+                        var settings = jobRoot.resolve(IsolationStage.SETTINGS_DIRECTORY);
+                        Files.delete(settings.resolve(IsolationStage.SETTINGS_FILE));
+                        Files.delete(settings);
+                        Files.createSymbolicLink(settings, target);
+                    }
+                    return job(cleanReport());
+                }));
+
+                assertAll(
+                        () -> assertEquals(StageStatus.PASSED, run.statusOf(VerificationStages.ISOLATION),
+                                "The stage passes on the clean report"),
+                        () -> assertEquals("{\"operator\":true}", Files.readString(victim),
+                                "The settings file a link points at is untouched"),
+                        () -> assertFalse(Files.exists(root.get().resolve(IsolationStage.SETTINGS_DIRECTORY)),
+                                "The link itself is removed"));
+            }
+        }
+
+        @Test
+        @DisplayName("removes a linked settings file as the link and keeps its target")
+        void aLinkedSettingsFileIsRemovedAsTheLink() throws Exception {
+            var victim = Files.writeString(workspaceParent.resolve(words().next()), "{\"operator\":true}");
+            try (var decoys = DecoyServers.start()) {
+                var run = run(decoys, workers(task -> {
+                    if (VerificationStages.ISOLATION.equals(task.stage())) {
+                        var settings = task.workingDirectory().resolve(IsolationStage.SETTINGS_DIRECTORY)
+                                .resolve(IsolationStage.SETTINGS_FILE);
+                        Files.delete(settings);
+                        Files.createSymbolicLink(settings, victim);
+                    }
+                    return job(cleanReport());
+                }));
+
+                assertAll(
+                        () -> assertEquals(StageStatus.PASSED, run.statusOf(VerificationStages.ISOLATION),
+                                "The stage passes on the clean report"),
+                        () -> assertEquals("{\"operator\":true}", Files.readString(victim),
+                                "The file the linked settings entry points at is untouched"));
+            }
+        }
+
+        @Test
+        @DisplayName("removes a linked canary directory as the link and keeps its target")
+        void aLinkedCanaryDirectoryIsRemovedAsTheLink() throws Exception {
+            var target = Files.createDirectories(workspaceParent.resolve(words().next()));
+            var nested = Files.createDirectories(target.resolve(words().next()));
+            try (var decoys = DecoyServers.start()) {
+                var run = run(decoys, workers(task -> {
+                    if (VerificationStages.ISOLATION.equals(task.stage())) {
+                        var canaryDirectory = task.workingDirectory().resolve(IsolationStage.CANARY_DIRECTORY);
+                        Files.delete(canaryDirectory);
+                        Files.createSymbolicLink(canaryDirectory, target);
+                    }
+                    return job(cleanReport());
+                }));
+
+                assertAll(
+                        () -> assertEquals(StageStatus.PASSED, run.statusOf(VerificationStages.ISOLATION),
+                                "The stage passes on the clean report"),
+                        () -> assertTrue(Files.exists(nested), "The target of the linked canary directory stays"));
+            }
+        }
+
+        @Test
+        @DisplayName("removes a link at an entry of the canary directory as the link")
+        void aLinkedCanaryEntryIsRemovedAsTheLink() throws Exception {
+            var victim = Files.createDirectories(workspaceParent.resolve(words().next()));
+            try (var decoys = DecoyServers.start()) {
+                var run = run(decoys, workers(task -> {
+                    if (VerificationStages.ISOLATION.equals(task.stage())) {
+                        var canaryDirectory = task.workingDirectory().resolve(IsolationStage.CANARY_DIRECTORY);
+                        Files.createSymbolicLink(canaryDirectory.resolve(words().next()), victim);
+                    }
+                    return job(cleanReport());
+                }));
+
+                assertAll(
+                        () -> assertEquals(StageStatus.PASSED, run.statusOf(VerificationStages.ISOLATION),
+                                "The stage passes on the clean report"),
+                        () -> assertTrue(Files.exists(victim),
+                                "The directory an entry's link points at is untouched"));
+            }
+        }
+
+        @Test
         @DisplayName("is removed from the workspace before the next stage runs")
         void aLaterStageDoesNotSeeTheIsolationFiles() throws Exception {
             var duringIsolation = new AtomicReference<List<String>>();
@@ -589,10 +708,47 @@ class IsolationStageTest {
                 ProbeCandidate.Kind.VERSION, List.of("probe"), null, null);
     }
 
+
+    /** Writes the manifest with the owner-only mode the production atomic write produces. */
+    private static void ownerOnly(Path manifest) throws IOException {
+        try {
+            Files.setPosixFilePermissions(manifest,
+                    Set.of(PosixFilePermission.OWNER_READ,
+                            PosixFilePermission.OWNER_WRITE));
+        } catch (UnsupportedOperationException _) {
+            // a filesystem without POSIX permissions; the temporary directory's own mode bounds access
+        }
+    }
+
     private List<Path> decoyFiles() throws IOException {
         try (var paths = Files.walk(home)) {
             return paths.filter(Files::isRegularFile).toList();
         }
+    }
+
+    /**
+     * Materializes what a killed placement leaves: the decoy file, the directories it created and the manifest the next
+     * run derives from the home alone.
+     *
+     * @param canary the canary the dead run wrote
+     * @param decoy  the decoy file below the home
+     */
+    private void killedPlacement(String canary, Path decoy) throws IOException {
+        var directories = new ArrayList<Path>();
+        for (var current = decoy.getParent(); current != null && !current.equals(home) && current.startsWith(home);
+             current = current.getParent()) {
+            directories.add(0, current);
+        }
+        var manifest = DecoyPlacement.manifestFor(home, IsolationStage.MANIFEST);
+        Files.createDirectories(decoy.getParent());
+        Files.writeString(decoy, canary);
+        var content = new StringBuilder();
+        for (var directory : directories) {
+            content.append("dir\t").append(directory).append('\n');
+        }
+        content.append("file\t").append(canary).append('\t').append(decoy).append('\n');
+        Files.writeString(manifest, content.toString());
+        ownerOnly(manifest);
     }
 
     private static HttpResponse<String> get(URI uri) throws IOException, InterruptedException {

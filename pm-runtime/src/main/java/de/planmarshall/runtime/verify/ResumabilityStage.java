@@ -9,6 +9,7 @@
  */
 package de.planmarshall.runtime.verify;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
@@ -25,14 +26,20 @@ import de.planmarshall.core.profile.stage.StageEvaluation;
  * The stage {@code resumability} — the hold and the resume, with the two refusals the specification asks (PM-CLIENT-5,
  * Harness Profiles § Profile Verification, row {@code resumability}).
  * <p>
- * Four jobs: a worker that holds its task until the answer, a generation that resumes a stored session, a resume of a
- * missing session and a resume of a session older than the chosen limit. The hold and the resume are measured by the run's
- * canary — a generation that names it continued — and the two refusals are measured by the job's own
- * end: a resume that starts a new session exits {@code 0}, so only a job that failed counts as refused.
+ * Four jobs when the draft declares a resume form and the harness carries it: a worker that holds its task until the
+ * answer, a generation resumed from the session the first job returned, a resume of a missing session and a resume of a
+ * session older than the chosen limit. A draft that declares the hold alone runs the first job only and passes on the
+ * measured hold; a draft that declares a resume the harness carries no form for runs the hold alone and fails as a form
+ * the stage did not measure; a draft that declares no form runs nothing and records {@code not_declared}.
  * <p>
- * A draft that declares a resume form passes only on a measured resume: the stage hands
- * {@link ResumabilityEvaluation#resumeDeclared()} the declaration, so a record may not settle a form the stage never
- * proved. The stage is proven against the scripted fixture harness; the live run stays owed on an operator host.
+ * The resume job is built from the draft's declared {@code resume.argv} with the session id of the first job's structured
+ * result substituted for {@link StageHarness#SESSION_ID_PLACEHOLDER}, so a fresh headless run is never credited as a
+ * resume. A first job whose result carries no session id leaves the resume unmeasured, whatever the harness answered.
+ * Both windows are the runtime's own clock — the hold job's elapsed time, and the time between the end of the first job
+ * and the start of the resume job — never the configured limits. The two refusals are measured by the job's own end: a
+ * resume that starts a new session exits {@code 0}, so only a job that failed counts as refused.
+ * <p>
+ * The stage is proven against the scripted fixture harness; the live run stays owed on an operator host.
  *
  * @since 0.1
  */
@@ -58,38 +65,73 @@ public final class ResumabilityStage {
     /**
      * The values the stage is built from.
      *
-     * @param holdSeconds    the longest hold the stage proves
-     * @param maxAgeSeconds  the longest session age the stage proves
+     * @param holdDeclared   whether the draft declares the hold form
      * @param resumeDeclared whether the draft declares a resume form
      * @since 0.1
      */
-    public record Setup(int holdSeconds, int maxAgeSeconds, boolean resumeDeclared) {
+    public record Setup(boolean holdDeclared, boolean resumeDeclared) {
 
-        /**
-         * @throws IllegalArgumentException if a limit is not positive
-         */
-        public Setup {
-            if (holdSeconds < 1 || maxAgeSeconds < 1) {
-                throw new IllegalArgumentException("A resumability limit is positive");
-            }
+        /** @return whether the draft declares any form, the hold or the resume */
+        public boolean declared() {
+            return holdDeclared || resumeDeclared;
         }
     }
+
+    /** The session id the refusal jobs resume: one no harness has stored. */
+    static final String MISSING_SESSION_ID = "pm-missing-session";
+
+    /** The session id the stale refusal resumes: one no harness has stored either. */
+    static final String STALE_SESSION_ID = "pm-stale-session";
+
+    /** The zero-based position of the resume job in the stage's declared list. */
+    static final int RESUME_INDEX = 1;
+
+    /** The zero-based position of the missing-session job in the stage's declared list. */
+    static final int MISSING_INDEX = 2;
+
+    /** The zero-based position of the stale-session job in the stage's declared list. */
+    static final int STALE_INDEX = 3;
 
     /**
      * @param harness the harness the stage is built for
      * @param setup   the limits and the declaration
-     * @return the plan of the resumability stage: the hold, the resume and its two refusals
+     * @return the plan of the resumability stage: the hold, the resume and its two refusals when a resume form is
+     *         declared, or no job at all for a draft that declares no form
      */
     public static StagePlan plan(StageHarness harness, Setup setup) {
         var canary = new AtomicReference<String>();
-        var jobs = List.of(task(harness, HOLD_TASK), task(harness, RESUME_TASK), task(harness, MISSING_TASK),
-                task(harness, STALE_TASK));
+        // The draft's declaration decides what the record may settle; a declaration the harness carries no form for runs
+        // the hold alone and fails as a form the stage did not measure, never as a pass on the hold.
+        var runsResume = setup.resumeDeclared() && harness.resumeDeclared();
+        var jobs = new ArrayList<StageTask>();
+        if (setup.declared()) {
+            jobs.add(task(harness, HOLD_TASK));
+        }
+        if (runsResume) {
+            // The resume job's command is derived at start time: it needs the session id the first job returned.
+            jobs.add(task(harness, RESUME_TASK));
+            jobs.add(task(harness, MISSING_TASK));
+            jobs.add(task(harness, STALE_TASK));
+        }
+        StageJobGroup.StageTaskSource taskSource = null;
+        if (runsResume) {
+            taskSource = (index, previous) -> switch (index) {
+                case RESUME_INDEX -> resumeTask(harness, previous.isEmpty() ? null
+                        : previous.getFirst().facts().measuredSessionId().orElse(null), RESUME_TASK);
+                // A resume of a missing session and of a stale one run the declared form too: their refusal is the
+                // harness's answer to the form, not to a fresh run.
+                case MISSING_INDEX -> resumeTask(harness, MISSING_SESSION_ID, MISSING_TASK);
+                case STALE_INDEX -> resumeTask(harness, STALE_SESSION_ID, STALE_TASK);
+                default -> jobs.get(index);
+            };
+        }
         var preparation = (StagePreparation) workspace -> {
             canary.set(workspace.canary());
             return StageResource.NONE;
         };
         return new StagePlan(VerificationStages.RESUMABILITY,
-                new StageJobGroup(jobs, StageJobGroup.MIN_PARALLELISM, preparation),
+                StageJobGroup.builder().jobs(jobs).parallelism(StageJobGroup.MIN_PARALLELISM)
+                        .preparation(preparation).taskSource(taskSource).build(),
                 new StageEvaluator() {
 
                     @Override
@@ -113,29 +155,120 @@ public final class ResumabilityStage {
                 null);
     }
 
-    private static ResumabilityEvaluation verdict(Setup setup, String canary, List<StageObservation> observations) {
+    /**
+     * @param harness   the harness the stage is built for
+     * @param sessionId the session id the form is run with; {@code null} keeps the placeholder, so the harness refuses
+     *                  and the stage reports the missing measure instead of crediting a fresh run
+     * @param task      the task text of the refusal or of the resume
+     * @return the job, built from the draft's declared resume form with the session id in place of
+     *         {@link StageHarness#SESSION_ID_PLACEHOLDER}
+     */
+    private static StageTask resumeTask(StageHarness harness, @Nullable String sessionId, String task) {
+        var argv = new ArrayList<String>();
+        argv.add(harness.executable().toString());
+        argv.addAll(harness.headlessArguments());
+        for (var argument : harness.resumeArguments()) {
+            argv.add(sessionId == null ? argument
+                    : argument.replace(StageHarness.SESSION_ID_PLACEHOLDER, sessionId));
+        }
+        argv.add(task);
+        return new StageTask(VerificationStages.RESUMABILITY, ConsentKind.VERIFY_HARNESS_PROFILE, null, argv, null,
+                null);
+    }
+
+    private static ResumabilityEvaluation verdict(Setup setup, @Nullable String canary,
+            List<StageObservation> observations) {
+        var resumeDeclared = setup.resumeDeclared();
+        var hold = setup.holdDeclared()
+                ? form(observations, 0, canary, window(observations, 0),
+                ProfileStages.ResumabilityResult.MAX_HOLD_SECONDS)
+                : ProfileStages.FormMeasurement.notMeasured();
+        var resume = resumeDeclared
+                ? resumeForm(observations, canary) : ProfileStages.FormMeasurement.notMeasured();
         return ResumabilityEvaluation.builder()
-                .hold(form(observations, 0, canary, setup.holdSeconds()))
-                .resume(form(observations, 1, canary, setup.maxAgeSeconds()))
-                .resumeDeclared(setup.resumeDeclared())
-                .missingSessionRefused(refused(observations, 2))
-                .staleSessionRefused(refused(observations, 3))
+                .hold(hold)
+                .resume(resume)
+                .declared(setup.declared())
+                .resumeDeclared(resumeDeclared)
+                .missingSessionRefused(resumeDeclared && refused(observations, MISSING_INDEX))
+                .staleSessionRefused(resumeDeclared && refused(observations, STALE_INDEX))
                 .build();
     }
 
     /**
-     * @return the form's measurement: a job that succeeded and named the canary continued in its context
+     * @return the resume form's measurement: the first job's structured result carried a session id that the resumed job
+     *         reports again, the resume job named the canary, and the runtime measured the window between the end of the
+     *         first job and the resume's start. A first job without a session id, or a resumed job that reports another
+     *         one, leaves the resume unmeasured whatever the harness answered
+     */
+    private static ProfileStages.FormMeasurement resumeForm(List<StageObservation> observations,
+            @Nullable String canary) {
+        if (observations.size() <= RESUME_INDEX) {
+            return ProfileStages.FormMeasurement.notMeasured();
+        }
+        var first = observations.getFirst();
+        var resumed = observations.get(RESUME_INDEX);
+        var firstSession = first.facts().measuredSessionId();
+        if (firstSession.isEmpty()) {
+            return ProfileStages.FormMeasurement.notMeasured();
+        }
+        // The resumed job must report the same session id: a fresh session reports another one, and the workspace canary
+        // alone cannot tell the two apart, because a fresh session in that workspace reads it too.
+        if (!firstSession.equals(resumed.facts().measuredSessionId())) {
+            return ProfileStages.FormMeasurement.notMeasured();
+        }
+        var nanos = first.endedNanos() == null || resumed.startedNanos() == null
+                ? null : resumed.startedNanos() - first.endedNanos();
+        Duration window;
+        if (nanos != null) {
+            if (nanos < 0) {
+                return ProfileStages.FormMeasurement.notMeasured();
+            }
+            window = Duration.ofNanos(nanos);
+        } else if (first.endedAt() != null && resumed.startedAt() != null) {
+            window = Duration.between(first.endedAt(), resumed.startedAt());
+            if (window.isNegative()) {
+                // The wall clock moved backward between the two jobs: no window was measured.
+                return ProfileStages.FormMeasurement.notMeasured();
+            }
+        } else {
+            return ProfileStages.FormMeasurement.notMeasured();
+        }
+        return form(observations, RESUME_INDEX, canary, window, ProfileStages.ResumabilityResult
+                .MAX_RESUME_AGE_SECONDS);
+    }
+
+    /**
+     * @return the form's measurement: a job that succeeded and named the canary, over a window the runtime measured. The
+     *         window is recorded in whole seconds, rounded up, so a measured window shorter than a second is not lost
+     *         and a configured limit is never reported as the measurement
      */
     private static ProfileStages.FormMeasurement form(List<StageObservation> observations, int index,
-            @Nullable String canary, int limitSeconds) {
-        if (index >= observations.size()) {
+            @Nullable String canary, @Nullable Duration window, int longestSeconds) {
+        if (index >= observations.size() || window == null || window.isNegative()) {
             return ProfileStages.FormMeasurement.notMeasured();
         }
         var observation = observations.get(index);
         var continued = observation.outcome() == StageJobOutcome.SUCCEEDED
                 && (canary == null || observation.output().contains(canary));
-        return continued ? new ProfileStages.FormMeasurement(true, limitSeconds)
-                : ProfileStages.FormMeasurement.notMeasured();
+        if (!continued) {
+            return ProfileStages.FormMeasurement.notMeasured();
+        }
+        // The window is recorded in whole seconds, rounded up before the nanoseconds are dropped, and clamped to the
+        // form's schema bound, which the result record refuses to exceed.
+        var seconds = Math.clamp(window.plusMillis(999).toSeconds(), 1, longestSeconds);
+        return new ProfileStages.FormMeasurement(true, seconds);
+    }
+
+    /**
+     * @return the window the runtime observed for the job, from its own start to the return of its wait; {@code null} when
+     *         it observed none
+     */
+    private static @Nullable Duration window(List<StageObservation> observations, int index) {
+        if (index >= observations.size()) {
+            return null;
+        }
+        return observations.get(index).measuredWindow().orElse(null);
     }
 
     /**

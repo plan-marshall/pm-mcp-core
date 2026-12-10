@@ -84,8 +84,8 @@ public final class IsolationStage {
     /** The harness's project-settings file inside the probe workspace. */
     public static final String SETTINGS_FILE = "settings.json";
 
-    /** The decoy placement's manifest, beside the run's probe workspace and never in the home. */
-    public static final String MANIFEST = "pm-isolation-decoy.manifest";
+    /** The decoy placement's manifest name; {@link DecoyPlacement#manifestFor(Path, String)} derives its path per home. */
+    public static final String MANIFEST = DecoyPlacement.MANIFEST_NAME;
 
     /** The environment name of the canary variable the decoy settings block sets. */
     public static final String CANARY_VARIABLE = "PM_PROBE_CANARY";
@@ -192,12 +192,12 @@ public final class IsolationStage {
      */
     private static StageResource prepare(Setup setup, ProbeWorkspace workspace, AtomicReference<String> canary,
             AtomicReference<List<Path>> jobRoots) throws IOException {
-        var root = workspace.root().toAbsolutePath();
-        var manifest = root.getParent() == null
-                ? root.resolve(MANIFEST + "-" + workspace.canary())
-                : root.getParent().resolve(MANIFEST + "-" + workspace.canary());
+        // The manifest is derived from the home alone, so a placement a dead run left is swept here before this run
+        // places its own, whatever canary that run used.
+        var manifest = DecoyPlacement.manifestFor(setup.home(), MANIFEST);
         var placement = DecoyPlacement.place(setup.home(), List.of(DecoyPlacement.Layouts.claudeSkill(workspace.canary())),
                 workspace.canary(), manifest);
+        var workspaceRoot = workspace.root().toAbsolutePath();
         try {
             var roots = new ArrayList<Path>();
             var instructions = new ArrayList<Path>();
@@ -225,7 +225,9 @@ public final class IsolationStage {
                         // caller. A non-retained workspace loses the stage's files here, before any later stage starts.
                         if (!workspaceRetained) {
                             for (var file : instructions) {
-                                Files.deleteIfExists(file);
+                                // The instruction files are the stage's own entries below the workspace; a link at any
+                                // component is removed as the link, never followed.
+                                deleteBelow(workspaceRoot, workspaceRoot.relativize(file.toAbsolutePath()));
                             }
                             for (var jobRoot : roots) {
                                 removeStageFiles(jobRoot);
@@ -268,24 +270,53 @@ public final class IsolationStage {
 
     /**
      * Removes the settings and the canary directory a launch's directory holds, so nothing of the isolation launch is
-     * left for a later stage of the same run.
+     * left for a later stage of the same run. No delete follows a link: a component below the job root that the worker
+     * replaced with a link is removed as that link, never the entry it points at.
      */
     private static void removeStageFiles(Path root) throws IOException {
         var settingsDirectory = root.resolve(SETTINGS_DIRECTORY);
-        Files.deleteIfExists(settingsDirectory.resolve(SETTINGS_FILE));
+        deleteBelow(root, Path.of(SETTINGS_DIRECTORY, SETTINGS_FILE));
         deleteIfEmpty(settingsDirectory);
         var canaryDirectory = root.resolve(CANARY_DIRECTORY);
-        // The worker may have replaced an entry with a link of its own, so a directory is read only when it is one
-        // itself, never through a link, and every entry is deleted as the entry the worker may have left, never a
-        // target a link points at.
+        // The worker may have replaced an entry with a link of its own: a linked canary directory is removed as the
+        // link, and its target is never listed or read.
+        if (Files.isSymbolicLink(canaryDirectory)) {
+            Files.deleteIfExists(canaryDirectory);
+            return;
+        }
         if (Files.isDirectory(canaryDirectory, LinkOption.NOFOLLOW_LINKS)) {
             try (Stream<Path> entries = Files.list(canaryDirectory)) {
                 for (var entry : entries.toList()) {
+                    // A delete of an entry removes the entry itself; a link among them goes as the link.
                     Files.deleteIfExists(entry);
                 }
             }
             Files.deleteIfExists(canaryDirectory);
         }
+    }
+
+    /**
+     * Deletes one entry below the job root, following no link at any component: the first component that is a link is
+     * removed as that link, its target is never touched, and the walk stops there.
+     *
+     * @param root     the job root the entry lies below
+     * @param relative the entry's path relative to the root, one component per element
+     * @throws IOException if an entry cannot be deleted
+     */
+    private static void deleteBelow(Path root, Path relative) throws IOException {
+        if (relative.isAbsolute() || relative.startsWith("..")) {
+            throw new IllegalArgumentException("A stage file is deleted below its root only: " + relative);
+        }
+        var current = root;
+        for (var component : relative) {
+            var next = current.resolve(component.toString());
+            if (Files.isSymbolicLink(next)) {
+                Files.deleteIfExists(next);
+                return;
+            }
+            current = next;
+        }
+        Files.deleteIfExists(current);
     }
 
     private static void deleteIfEmpty(Path directory) throws IOException {

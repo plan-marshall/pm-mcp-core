@@ -27,12 +27,20 @@ import de.planmarshall.core.profile.VerificationStages;
  * The matrix is exactly-once submit, exit detection, stall detection by silence, fencing of late calls, and the
  * acknowledgement latency. The stage settles {@code worker.eligible} with the trial count it ran, which the record keeps
  * as {@code stages.faults.trials}; the eligibility gate needs at least ten.
+ * <p>
+ * A fault counts as detected only where the runtime measured the detection on the job it started. The observables of the
+ * matrix — the fence, the acknowledgement and the submit count — live in the harness's own runtime, and no record of this
+ * repository carries them, so a trial whose job succeeded credits no detection and the stage records
+ * {@code not_measured} for the matrix. The model's {@code detected=true} line is what the worker said about its own run,
+ * never a measurement, and it no longer decides the stage.
  *
  * @param trialsPerFault the trials each fault ran, by the fault's name
  * @param failedFaults   the faults that did not settle
+ * @param measuredFaults the faults whose detection the runtime measured; a fault of the matrix outside this set was not
+ *                       measured, whatever the worker's answer said
  * @since 0.1
  */
-public record FaultsEvaluation(Map<String, Integer> trialsPerFault, Set<String> failedFaults)
+public record FaultsEvaluation(Map<String, Integer> trialsPerFault, Set<String> failedFaults, Set<String> measuredFaults)
         implements StageEvaluation {
 
     /**
@@ -44,12 +52,15 @@ public record FaultsEvaluation(Map<String, Integer> trialsPerFault, Set<String> 
 
     /**
      * @throws NullPointerException     if a component or an element is {@code null}
-     * @throws IllegalArgumentException if a trial count is below one or a fault is not one of the five
+     * @throws IllegalArgumentException if a trial count is below one, a fault is not one of the five, or a measured or
+     *                                  failed fault ran no trial
      */
     public FaultsEvaluation {
         trialsPerFault = Collections.unmodifiableMap(new LinkedHashMap<>(
                 Objects.requireNonNull(trialsPerFault, "trialsPerFault")));
         failedFaults = Collections.unmodifiableSet(new TreeSet<>(Objects.requireNonNull(failedFaults, "failedFaults")));
+        measuredFaults = Collections.unmodifiableSet(new TreeSet<>(
+                Objects.requireNonNull(measuredFaults, "measuredFaults")));
         for (var entry : trialsPerFault.entrySet()) {
             if (!MATRIX.contains(entry.getKey())) {
                 throw new IllegalArgumentException("Not a fault of the matrix: " + entry.getKey());
@@ -60,6 +71,9 @@ public record FaultsEvaluation(Map<String, Integer> trialsPerFault, Set<String> 
         }
         if (!trialsPerFault.keySet().containsAll(failedFaults)) {
             throw new IllegalArgumentException("A failed fault was run: " + failedFaults);
+        }
+        if (!trialsPerFault.keySet().containsAll(measuredFaults)) {
+            throw new IllegalArgumentException("A measured fault was run: " + measuredFaults);
         }
     }
 
@@ -73,6 +87,11 @@ public record FaultsEvaluation(Map<String, Integer> trialsPerFault, Set<String> 
         return trialsPerFault.keySet().containsAll(MATRIX);
     }
 
+    /** @return whether the runtime measured the detection of every one of the five checks */
+    public boolean everyFaultMeasured() {
+        return measuredFaults.containsAll(MATRIX);
+    }
+
     @Override
     public String stage() {
         return VerificationStages.FAULTS;
@@ -80,12 +99,25 @@ public record FaultsEvaluation(Map<String, Integer> trialsPerFault, Set<String> 
 
     @Override
     public StageStatus status() {
-        return complete() && failedFaults.isEmpty() ? StageStatus.PASSED : StageStatus.FAILED;
+        if (!failedFaults.isEmpty()) {
+            return StageStatus.FAILED;
+        }
+        if (!complete()) {
+            // A fault of the matrix ran no trial: the stage ran and did not settle, which is a failure, not "did not run".
+            return StageStatus.FAILED;
+        }
+        // A matrix the runtime measured no detection of settles nothing: the model's answer is no measurement, so the
+        // stage is not_run rather than passed, and worker.eligible is not settled on it.
+        return everyFaultMeasured() ? StageStatus.PASSED : StageStatus.NOT_RUN;
     }
 
     @Override
     public String code() {
-        return passed() ? "stall_detected" : "fault_failed";
+        return switch (status()) {
+            case PASSED -> "stall_detected";
+            case FAILED -> "fault_failed";
+            case NOT_RUN -> "not_measured";
+        };
     }
 
     /** @return the faults in their name order, for a report */

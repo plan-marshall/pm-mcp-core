@@ -294,6 +294,103 @@ and `recorded/usage-acme-running-total.json`], read by `RecordedOutputsTest`, an
 Source:: Article analysis `symphony` of plan-marshall-documentation: Codex reports the thread's running totals beside
 the increment of the last turn, and Symphony's own accounting notes warn against adding the totals.
 
+[#PM-WATCH-CLIENT-22]
+=== PM-WATCH-CLIENT-22: A stage verdict credits only what the runtime measured, never the model's own report
+
+Anchor:: link:../specification/harness-profiles/01-profile-schema.adoc#profile-verification[Harness Profiles § Profile
+Verification] (rows `resumability` and `faults`),
+link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-TEST-4[PM-TEST-4]
+
+Hazard:: A stage settles a claim on what the worker said about its own run. The `faults` stage read the model's
+`detected=true` line after the marker and credited every fault with it, while nothing injected a fault: a harness that
+answered the line passed the matrix with ten trials and settled `worker.eligible` without one fault ever being
+exercised. The `resumability` stage credited a *fresh* headless run as a resume because the run read the workspace
+canary, and reported the configured `holdSeconds` and `maxAgeSeconds` as the measured window although nothing waited
+that long.
+
+Guard:: The `faults` stage credits a fault only where the runtime measured the detection on the trial's own job; a
+matrix no runtime record measured is `not_run` with `not_measured`, so no eligibility rests on a model line. The
+`resumability` stage builds the resume job from the draft's declared `resume.argv` and the session id the first job
+returned, measures the window on the runtime's own clock (the hold job's elapsed time, and the time between the end of
+the first job and the start of the resume job), and reports `not_declared` for a draft that declares no form. Matched
+control: an evaluator fed a measured observation passes — for `faults` that is `FaultsEvaluation` with every fault
+measured, for `resumability` a measured hold and resume — because no adapter of this repository produces a measured fault
+yet, so no stage run can pass the matrix.
+
+Fixtures:: `FaultsAndResumabilityStageTest` in
+link:../../pm-runtime/src/test/java/de/planmarshall/runtime/verify/FaultsAndResumabilityStageTest.java[`runtime.verify`]:
+a scripted harness that answers the marker with `detected=true` is `not_measured`, a trial whose job did not succeed
+fails its fault, a harness that refuses the declared resume form is not credited on a fresh run, a declared resume the
+harness carries no form for fails, a resume whose first job carried no session id is not credited, the resume job carries
+the first job's session id, and both windows are the runtime's own. `StageEvaluationsTest` holds both evaluators' codes to
+the stage model and carries the measured controls.
+
+_State after PLAN-V2-287:_ the `faults` stage no longer reads the answer; no adapter of this repository measures one of
+the matrix observables, so every run is `not_measured` and the live measurement stays owed on an operator host. A
+consequence stated rather than hidden: no profile can become `worker.eligible` until an adapter measures a fault, because
+the eligibility gate requires the `faults` stage to pass. The session id and the resume argv are carried by `StageHarness`
+and `StageFacts`, which the assembly `plan-marshall-mcp` fills (its follow-up is named in the package file): a first job
+whose result carries no session id leaves the resume unmeasured, whatever the worker answered.
+The specification states which observables a stage measures and which stay a worker's statement
+(link:../specification/harness-profiles/01-profile-schema.adoc#stage-measurement[Harness Profiles § What a Stage
+Measures]); the `egress` stage's refusal is measured per destination by the caller's proxy, the `classes` stage's
+"explicit evidence" of an absent outside tool beside a called inside tool is the worker's own line, and the `isolation`
+placement covers the `claude` user-level layout alone, so a harness that reads another layout is not covered by it. Those
+three statements are the residue of the same hollowness this item closes for `faults` and `resumability`.
+
+Source:: The landing analysis of PLAN-V2-276 (findings L3-1 and L3-2) and the operator's staged fix plan of 2026-12-10.
+
+[#PM-WATCH-CLIENT-23]
+=== PM-WATCH-CLIENT-23: The operator's home survives a crash, and no stage cleanup follows a link
+
+Anchor:: link:../specification/harness-profiles/01-profile-schema.adoc#user-level-files[Harness Profiles § Nothing of the
+Operator's Own],
+link:../specification/harness-profiles/01-profile-schema.adoc#profile-verification[§ Profile Verification] (rows
+`isolation` and `paths`), link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-CLIENT-2[PM-CLIENT-2]
+
+Hazard:: A stage places a decoy below the operator's real home and records it in a manifest. The manifest was named after
+the run's canary and lay beside that run's probe workspace, so a run whose process or host died between placing and
+closing left its decoy in the home, and no later run could derive the manifest — the next run used another canary and
+another workspace — so nothing ever swept it and later real sessions loaded the decoy. The second hazard is the cleanup
+itself: `IsolationStage` deleted the settings file of its job root through `root.resolve(".claude").resolve("settings.json")`,
+which checks the last component only, so a worker that replaced `.claude` with a link to the operator's `.claude` made the
+cleanup delete the operator's `settings.json`.
+
+Guard:: The manifest path is derived from the home alone (`DecoyPlacement.manifestFor`), so the next run of any canary
+finds it, and a placement sweeps the recovered manifest before it writes its own entries. Every stage cleanup that deletes
+below its job root reads each component with `NOFOLLOW_LINKS`: the first component that is a link is removed as the link,
+its target is never listed or deleted, and the walk stops there. A decoy placement deletes only the entries it recorded,
+and an entry whose own directory leads outside the home through a link is kept, never followed; a link at the entry
+itself is removed as the link by the live `close()`, while a recovered manifest is swept under the stricter rule of
+`removableFile` — a regular file or a directory, never a link — so a recovered link entry is left to the operator. An entry
+the worker removed leaves the lists without a delete, so a path that reappears later is never deleted on a stale record.
+Matched control: a real settings directory is cleaned as before.
+
+Fixtures:: `IsolationStageTest` (a decoy a killed run left is swept by the next stage run; a symlinked `.claude` leaves the
+target's `settings.json`, a linked settings file, a linked canary directory and a linked entry of it are removed as the
+links, a real settings directory is cleaned) and `PathsStageTest` (a decoy a killed run left is swept; a linked decoy
+directory goes as the link and a same-named file behind it survives) in
+link:../../pm-runtime/src/test/java/de/planmarshall/runtime/verify/[`runtime.verify`]; `DecoyPlacementTest` pins the derived
+manifest path, one per home and outside it, and that `close` keeps a file an out-of-home link leads to while removing the
+link itself.
+
+_State after PLAN-V2-287:_ both stages derive the manifest from the home and sweep it before placing; `IsolationStage`'s
+cleanup follows no link at any component; the placement keeps an entry whose directory leads outside the home. Known
+limits, stated rather than hidden: the manifest lies below the JVM's temporary directory, which is world-writable and
+age-cleaned, so a cleaned manifest loses the recovery of an older decoy; a temporary directory that lies inside the home
+is refused (fail-closed) and makes both stages `not_run`; one zero-byte `.lock` file per home remains, because deleting a
+lock file while another process holds it would let a third acquire a second lock. The lock's outcomes are the code's, not
+a hope: a live placement over the same home is refused with an `IllegalStateException`, which the runner records as the
+stage `not_run`; a lock path that cannot be opened (a pre-created directory, or a file the operator cannot write) raises an
+`IOException` that the preparation does not convert, so the run aborts with an `UncheckedIOException`; and a stale lock
+left by a process that died is released by the OS, so the next placement acquires it. A worker that swaps a checked
+component for a link in the window between the check and the delete is not caught by the check (the variants that follow no
+link at all need a `SecureDirectoryStream` walk, owed as a follow-up). Two concurrent verifications of one home are refused
+by the lock, not serialised, so the later run's `isolation` and `paths` are `not_run`. All stages of one home share one
+manifest and one lock, so a live placement of `isolation` also refuses `paths` and a killed one is recovered by either.
+
+Source:: The landing analysis of PLAN-V2-276 (findings L3-3 and L3-4) and the operator's staged fix plan of 2026-12-10.
+
 == On-the-Fly Placeholder Rendering Rules
 
 [#PM-WATCH-CLIENT-1]

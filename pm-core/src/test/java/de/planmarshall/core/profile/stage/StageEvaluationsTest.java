@@ -697,7 +697,7 @@ class StageEvaluationsTest {
         @Test
         @DisplayName("a matched control settles the matrix with ten trials")
         void matchedControlPasses() {
-            var evaluation = new FaultsEvaluation(MATRIX, Set.of());
+            var evaluation = new FaultsEvaluation(MATRIX, Set.of(), MATRIX.keySet());
 
             assertAll(
                     () -> assertEquals(StageStatus.PASSED, evaluation.status(), "the fault matrix settled"),
@@ -706,9 +706,20 @@ class StageEvaluationsTest {
         }
 
         @Test
+        @DisplayName("a matrix no runtime record measured is not_run")
+        void anUnmeasuredMatrixIsNotRun() {
+            var evaluation = new FaultsEvaluation(MATRIX, Set.of(), Set.of());
+
+            assertAll(
+                    () -> assertEquals(StageStatus.NOT_RUN, evaluation.status(), "an unmeasured matrix settled nothing"),
+                    () -> assertEquals("not_measured", evaluation.code(), "the code names the missing measure"),
+                    () -> assertTrue(evaluation.complete(), "the matrix did run every fault"));
+        }
+
+        @Test
         @DisplayName("a fault that did not settle fails the stage")
         void failedFaultFails() {
-            var evaluation = new FaultsEvaluation(MATRIX, Set.of("stall_detection"));
+            var evaluation = new FaultsEvaluation(MATRIX, Set.of("stall_detection"), MATRIX.keySet());
 
             assertAll(
                     () -> assertEquals(StageStatus.FAILED, evaluation.status(), "the failed fault fails"),
@@ -718,14 +729,19 @@ class StageEvaluationsTest {
         @Test
         @DisplayName("an incomplete matrix fails the stage")
         void anIncompleteMatrixFails() {
-            var evaluation = new FaultsEvaluation(Map.of("stall_detection", 10), Set.of());
+            var evaluation = new FaultsEvaluation(Map.of("stall_detection", 10), Set.of(), Set.of("stall_detection"));
 
             assertAll(
                     () -> assertEquals(StageStatus.FAILED, evaluation.status(), "one check is no matrix"),
+                    () -> assertEquals("fault_failed", evaluation.code(), "the code names the failed matrix"),
                     () -> assertFalse(evaluation.complete(), "the matrix is not complete"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> new FaultsEvaluation(Map.of("made_up_fault", 10), Set.of()),
-                            "an unknown fault is refused"));
+                            () -> new FaultsEvaluation(Map.of("made_up_fault", 10), Set.of(), Set.of()),
+                            "an unknown fault is refused"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> new FaultsEvaluation(Map.of("stall_detection", 10), Set.of(),
+                                    Set.of("exit_detection")),
+                            "a measured fault that ran no trial is refused"));
         }
     }
 
@@ -739,6 +755,7 @@ class StageEvaluationsTest {
             var evaluation = ResumabilityEvaluation.builder()
                     .hold(new ProfileStages.FormMeasurement(true, 60))
                     .resume(ProfileStages.FormMeasurement.notMeasured())
+                    .declared(true)
                     .missingSessionRefused(true).staleSessionRefused(true).build();
 
             assertAll(
@@ -753,6 +770,7 @@ class StageEvaluationsTest {
             var evaluation = ResumabilityEvaluation.builder()
                     .hold(ProfileStages.FormMeasurement.notMeasured())
                     .resume(new ProfileStages.FormMeasurement(true, 60))
+                    .declared(true)
                     .missingSessionRefused(false).staleSessionRefused(true).build();
 
             assertAll(
@@ -766,6 +784,7 @@ class StageEvaluationsTest {
             var evaluation = ResumabilityEvaluation.builder()
                     .hold(new ProfileStages.FormMeasurement(true, Generators.integers(1, 600).next()))
                     .resume(ProfileStages.FormMeasurement.notMeasured())
+                    .declared(true)
                     .missingSessionRefused(false).staleSessionRefused(false).build();
 
             assertAll(
@@ -779,6 +798,7 @@ class StageEvaluationsTest {
             var evaluation = ResumabilityEvaluation.builder()
                     .hold(new ProfileStages.FormMeasurement(true, 60))
                     .resume(new ProfileStages.FormMeasurement(true, 60))
+                    .declared(true)
                     .missingSessionRefused(true).staleSessionRefused(false).build();
 
             assertAll(
@@ -796,7 +816,7 @@ class StageEvaluationsTest {
 
             assertAll(
                     () -> assertEquals(StageStatus.NOT_RUN, evaluation.status(), "a draft without a form did not run"),
-                    () -> assertEquals("form_not_measured", evaluation.code(), "the code names the absence"),
+                    () -> assertEquals("not_declared", evaluation.code(), "the code names the absent declaration"),
                     () -> assertFalse(evaluation.measured(), "nothing was measured"));
         }
 
@@ -806,11 +826,13 @@ class StageEvaluationsTest {
             var holdOnly = ResumabilityEvaluation.builder()
                     .hold(new ProfileStages.FormMeasurement(true, 60))
                     .resume(ProfileStages.FormMeasurement.notMeasured())
+                    .declared(true)
                     .resumeDeclared(true)
                     .missingSessionRefused(false).staleSessionRefused(false).build();
             var neither = ResumabilityEvaluation.builder()
                     .hold(ProfileStages.FormMeasurement.notMeasured())
                     .resume(ProfileStages.FormMeasurement.notMeasured())
+                    .declared(true)
                     .resumeDeclared(true)
                     .missingSessionRefused(false).staleSessionRefused(false).build();
 
@@ -954,7 +976,7 @@ class StageEvaluationsTest {
                 new LimitsEvaluation(List.of(8_000), Set.of()),
                 EgressEvaluation.builder().build(),
                 PathsEvaluation.builder().declaredUnused(Set.of()).build(),
-                new FaultsEvaluation(Map.of("stall_detection", 1), Set.of()),
+                new FaultsEvaluation(Map.of("stall_detection", 1), Set.of(), Set.of()),
                 ResumabilityEvaluation.builder().hold(ProfileStages.FormMeasurement.notMeasured())
                         .resume(ProfileStages.FormMeasurement.notMeasured()).build());
 
