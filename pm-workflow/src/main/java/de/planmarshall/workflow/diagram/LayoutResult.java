@@ -10,7 +10,6 @@
 package de.planmarshall.workflow.diagram;
 
 import java.util.Objects;
-import java.util.Optional;
 
 /**
  * The answer of {@link PositionedLayout} for a graph: either the positioned form, or the refusal
@@ -20,11 +19,6 @@ import java.util.Optional;
  * @since 0.1
  */
 sealed interface LayoutResult {
-
-    /**
-     * @return the positioned form when the graph was laid out; empty when it was refused
-     */
-    Optional<LayoutForm> positionedForm();
 
     /**
      * The graph was laid out.
@@ -37,11 +31,6 @@ sealed interface LayoutResult {
         public Laid {
             Objects.requireNonNull(form, "form");
         }
-
-        @Override
-        public Optional<LayoutForm> positionedForm() {
-            return Optional.of(form);
-        }
     }
 
     /**
@@ -51,10 +40,5 @@ sealed interface LayoutResult {
      * @param nodeCount the number of nodes the graph has
      */
     record TooLarge(int nodeCount) implements LayoutResult {
-
-        @Override
-        public Optional<LayoutForm> positionedForm() {
-            return Optional.empty();
-        }
     }
 }

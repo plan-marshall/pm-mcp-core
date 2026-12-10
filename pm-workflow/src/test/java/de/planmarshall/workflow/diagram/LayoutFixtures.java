@@ -26,7 +26,7 @@ import java.util.Objects;
  * Every graph is written for these tests, never copied from a unit or a change map of the product; the identifiers,
  * the kinds and the labels below are therefore contract, not arbitrary test data. The {@code unit} graph is derived
  * from the fixture unit {@code diagram/diagram-fixture.pmwf} the generator tests already use, by reading its states in
- * declaration order and its outcome transitions, which is what an adapter of a caller does.
+ * declaration order and its transitions, which is what an adapter of a caller does.
  * <p>
  * A golden file is refreshed by running the tests with the system property
  * {@code planmarshall.diagram.layout.regenerate=true} and committing the rewritten files, the way the log-message
@@ -35,7 +35,7 @@ import java.util.Objects;
  */
 final class LayoutFixtures {
 
-    /** The graph of the fixture unit, its states in declaration order and its outcome transitions as edges. */
+    /** The graph of the fixture unit, its states in declaration order and its transitions as edges. */
     static final String UNIT = "unit";
 
     /** A graph whose cycle closes a back edge. */

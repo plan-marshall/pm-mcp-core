@@ -210,9 +210,10 @@ The layout types are package-private; a caller gets its graph laid out through t
 === The form
 
 The document is `{width, height, direction, nodes[], edges[]}`: a node `{node_id, kind, label_lines[], x, y, w, h}`,
-an edge `{from, to, kind, label, back, points[]}`. The fields are written in that order, the nodes and the edges in
-layout order, and every coordinate is an integer. A point of a polyline is the array `[x, y]`. A graph of more than
-`200` nodes is not laid out; the answer is then `{status: "too_large", node_count}`.
+an edge `{from, to, kind, label, back, points[]}`. The fields are written in that order, the boxes in layout order,
+layer by layer, the edges in the order they are routed, and every coordinate is an integer. A point of a polyline is
+the array `[x, y]`. A graph of more than `200` nodes is not laid out; the answer is then
+`{status: "too_large", node_count}`.
 
 The excerpt below is copied from the golden file `layout-back-edge.json` of the test fixture graph of the same name;
 `gamma` closes a cycle back to `beta`, so that edge is reversed to layer the graph, drawn in its own direction and

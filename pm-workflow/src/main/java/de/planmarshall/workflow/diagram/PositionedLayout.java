@@ -116,6 +116,7 @@ final class PositionedLayout {
         private final List<List<Integer>> outgoing = new ArrayList<>();
         private final List<List<Integer>> predecessors = new ArrayList<>();
         private final List<List<Integer>> successors = new ArrayList<>();
+        private final List<Integer> layoutOrder = new ArrayList<>();
 
         Geometry(List<LayoutGraph.Node> nodes, LayoutDirection direction) {
             this.size = nodes.size();
@@ -341,6 +342,7 @@ final class PositionedLayout {
                 var nodes = layers.get(index);
                 var along = 0;
                 for (var node : nodes) {
+                    layoutOrder.add(node);
                     if (down) {
                         x[node] = (acrossExtent - layerWidth[index]) / 2 + along;
                         y[node] = cursor + (layerHeight[index] - h[node]) / 2;
@@ -445,7 +447,7 @@ final class PositionedLayout {
                     height = Math.max(height, point.y());
                 }
             }
-            for (var node = 0; node < size; node++) {
+            for (var node : layoutOrder) {
                 boxes.add(LayoutForm.Node.builder()
                         .nodeId(nodeIds.get(node))
                         .kind(kinds.get(node))

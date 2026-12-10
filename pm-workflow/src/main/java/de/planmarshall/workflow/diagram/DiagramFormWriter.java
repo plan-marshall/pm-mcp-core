@@ -25,8 +25,8 @@ import lombok.experimental.UtilityClass;
  * Positioned Layout, Form).
  * <p>
  * The document is written with the streaming {@link JsonGenerator} of {@code jackson-core}, not with an object mapper:
- * the fields follow the specification's order exactly, the nodes and the edges follow in layout order, and every
- * coordinate is written as an integer. A laid-out graph reads
+ * the fields follow the specification's order exactly, the boxes follow in layout order and the edges in the order they
+ * are routed, and every coordinate is written as an integer. A laid-out graph reads
  * {@code {width, height, direction, nodes[], edges[]}}; a node {@code {node_id, kind, label_lines[], x, y, w, h}}; an
  * edge {@code {from, to, kind, label, back, points[]}}, a point being the array {@code [x, y]}. A graph the layout
  * refused reads {@code {status: "too_large", node_count}}.
@@ -39,7 +39,7 @@ import lombok.experimental.UtilityClass;
 final class DiagramFormWriter {
 
     /** The status a refused graph is answered with. */
-    static final String TOO_LARGE = "too_large";
+    private static final String TOO_LARGE = "too_large";
 
     private static final String WIDTH = "width";
     private static final String HEIGHT = "height";

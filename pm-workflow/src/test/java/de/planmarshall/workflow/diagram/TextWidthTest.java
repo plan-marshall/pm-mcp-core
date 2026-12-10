@@ -121,13 +121,11 @@ class TextWidthTest {
         @Test
         @DisplayName("derives the box from the widest line and the line count")
         void derivesTheBoxFromTheLines() {
-            var lines = TextWidth.wrap("aaaa bbbb", false);
+            var lines = List.of("i", "W");
 
-            assertAll("The box of a short label",
-                    () -> assertEquals(1, lines.size(), "the short label stays on one line"),
-                    () -> assertEquals(TextWidth.width(lines.get(0), false), TextWidth.boxWidth(lines, false),
-                            "the box is as wide as its widest line"),
-                    () -> assertEquals(20, TextWidth.boxHeight(lines), "one line is one line height"));
+            assertAll("The box of two lines",
+                    () -> assertEquals(13, TextWidth.boxWidth(lines, false), "the box is as wide as its widest line"),
+                    () -> assertEquals(40, TextWidth.boxHeight(lines), "two lines are two line heights"));
         }
 
         @Test

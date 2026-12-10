@@ -11,7 +11,6 @@ package de.planmarshall.workflow.diagram;
 
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 
 import lombok.Builder;
@@ -66,25 +65,6 @@ record LayoutGraph(List<Node> nodes, List<Edge> edges, LayoutDirection direction
         }
         nodes = List.copyOf(nodes);
         edges = List.copyOf(edges);
-    }
-
-    /**
-     * @param nodes     the nodes, in declaration order
-     * @param edges     the edges, in declaration order
-     * @param direction the direction the graph grows in
-     * @return a graph of these parts
-     */
-    static LayoutGraph of(List<Node> nodes, List<Edge> edges, LayoutDirection direction) {
-        return new LayoutGraph(nodes, edges, direction);
-    }
-
-    /**
-     * @return the nodes of the graph by their identifier, in declaration order
-     */
-    Map<String, Node> nodesById() {
-        var byId = new LinkedHashMap<String, Node>();
-        nodes.forEach(node -> byId.put(node.id(), node));
-        return byId;
     }
 
     /**

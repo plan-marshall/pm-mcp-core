@@ -18,14 +18,14 @@ import lombok.Builder;
  * of the whole diagram, the direction it grows in, and its boxes and routed edges.
  * <p>
  * Every coordinate and every size is an integer number of pixels at the font size of
- * {@link TextWidth#FONT_SIZE_PX}, which the client scales. The nodes and the edges are in layout order, so a client
- * that draws them in that order paints the edges over the boxes they pass behind.
+ * {@link TextWidth#FONT_SIZE_PX}, which the client scales. The nodes are in layout order, layer by layer; the edges are
+ * in the order they were routed.
  *
- * @param width     the extent of the diagram across the layers, in pixels
- * @param height    the extent of the diagram along the layers, in pixels
+ * @param width     the horizontal extent of the diagram, in pixels
+ * @param height    the vertical extent of the diagram, in pixels
  * @param direction the direction the graph grows in
  * @param nodes     the boxes, in layout order
- * @param edges     the routed edges, in layout order
+ * @param edges     the routed edges, in routing order
  * @since 0.1
  */
 @Builder
@@ -65,8 +65,9 @@ record LayoutForm(int width, int height, LayoutDirection direction, List<Node> n
      * @param to     the identifier of the target node, as the neutral graph declares the edge
      * @param kind   the kind of the edge, as the neutral graph names it
      * @param label  the text of the edge; the empty string for an edge without a label
-     * @param back   whether the edge closes a cycle and was reversed to layer the graph; it is drawn in its own
-     *               direction and marked
+     * @param back   whether the edge closes a cycle: it is the edge the depth-first search found into a node of its own
+     *               stack, so the layering leaves it out and the edge is drawn against the direction of its layers
+     *               and marked; a self-loop closes a cycle over its own node and is drawn as a loop beside its box
      * @param points the corners of the polyline, from the source border to the target border: two points for an edge
      *               between adjacent layers, one more point per crossed layer
      */

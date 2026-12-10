@@ -101,6 +101,15 @@ class PositionedLayoutTest {
 
             assertNotEquals(order.stream().sorted().toList(), order, "the layout order is not the sorted one");
         }
+
+        @Test
+        @DisplayName("emits the boxes in layout order, layer by layer")
+        void emitsTheBoxesInLayoutOrder() {
+            var order = nodeOrder(LayoutFixtures.TIE);
+
+            assertEquals(List.of("p", "zeta", "alpha", "y-two", "b-two"), order,
+                    "the boxes follow the layout order of the layers");
+        }
     }
 
     @Nested
@@ -140,10 +149,13 @@ class PositionedLayoutTest {
             assertInstanceOf(LayoutResult.Laid.class, PositionedLayout.layout(LayoutFixtures.chain(200)),
                     "a graph of 200 nodes is laid out");
 
-            var refused = assertInstanceOf(LayoutResult.TooLarge.class,
-                    PositionedLayout.layout(LayoutFixtures.chain(201)), "a graph of 201 nodes is refused");
+            var refused = PositionedLayout.layout(LayoutFixtures.chain(201));
 
-            assertEquals(201, refused.nodeCount(), "the refusal names the node count");
+            assertAll("The refusal of a graph above the bound",
+                    () -> assertEquals(new LayoutResult.TooLarge(201), refused, "the refusal carries the node count"),
+                    // The document is the wire format the client reads: it is the contract, not test data.
+                    () -> assertEquals("{\"status\":\"too_large\",\"node_count\":201}",
+                            DiagramFormWriter.write(refused), "the answer is the too_large document"));
         }
     }
 
